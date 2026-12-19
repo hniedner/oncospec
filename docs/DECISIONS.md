@@ -210,8 +210,7 @@ completion only.
   stated ranking and tie rules (nci-sip-mcp #1211, #1212), which an explicit order states.
 - Cost. AWS's public price list for us-east-1, published 2026-12-10, shows a provisioned
   OpenSearch node costing the same as or less than RDS PostgreSQL with the same memory: for
-  example 8 GiB, $0.135 an hour against $0.168. OpenSearch Serverless bills at least about
-  $175 a month (AWS documentation). The cost that counts is the second system, since
+  example 8 GiB, $0.135 an hour against $0.168. The cost that counts is the second system, since
   OpenSearch never replaces PostgreSQL here, and a JVM needs more memory for the same data.
   The cloud target is undecided (D2).
 
@@ -227,6 +226,13 @@ need a new evaluation on either engine.
   recorded search answers (D6);
 - the descendants of C3262 paged by cursor to the end, and S4's join for a broad concept, under
   300 ms a page.
+
+The queries are named in the milestone 0 plan before the run, taken from nci-sip-mcp's
+recorded search requests, so the set cannot be tuned afterwards. The check fails if a time
+limit is missed, or if, without an explanation, a concept that a stated match type must
+include is missing from an answer or one it must exclude is present. An order that differs
+from a recorded EVS answer is listed and explained; it is no failure by itself, since EVS's
+ranking does not define the match types.
 
 If the search parts fail, OpenSearch comes in for search and completion. Items and lists stay
 in PostgreSQL, so nothing built is discarded. Until the owner answers, this entry stays a
@@ -410,13 +416,15 @@ current issues or codebase miss functionality send a message to the datatables-a
 - So this project builds no index of its own. S1's `semantic` and `hybrid` modes use what
   `datatables-backend` provides, once it exists. The two projects share no store and no
   service.
-- **State in `datatables-backend`** (read 2026-12-19). Its #547 is decided: an app hands a
-  table up to 256 ranked keys, and "the library never calls a model itself". Its #553 is
-  planned on demand: a vector search inside the table's query, on pgvector and OpenSearch k-NN,
-  with the app's embed function. Neither covers providers, model checks, field vectors, hybrid
+- **State in `datatables-backend`** (read 2026-12-19). Its #547 is open: an app hands a table
+  up to 256 ranked keys, because "the library cannot run that search itself"; the issue's body
+  records the owner's decisions of 2026-12-19 on the argument's name, the cap and the
+  requirements' wording. Its #553 is planned on demand: a vector search inside the table's
+  query, on pgvector and OpenSearch k-NN, where the app supplies the embed function and "the
+  library never calls a model itself". Neither covers providers, model checks, field vectors, hybrid
   ranking, builds or evaluation. The coordinator sent that gap list to `dt-backend-advisor`,
-  which takes the scope to the owner, since it changes that library's purpose and today's
-  decision on #547.
+  which takes the scope to the owner, since it changes that library's purpose and the design
+  of #547 and #553.
 - **What this project needs from it**, as sent: search with filters applied inside the
   neighbour search and paging past the first 256 hits for the browsing tables; for S1, a call
   outside the DataTables wire contract (D8) that returns ranked keys with scores, the matched
