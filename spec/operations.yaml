@@ -354,10 +354,9 @@ bridge:
     source: own
     note: >-
       Lexical mode only in the first version. The modes `semantic` and `hybrid` are `later`:
-      they are built against the read contract and the full-corpus evaluation that nci-sip-mcp
-      defines for its own index (docs/index-migration.md, docs/retrieval-evaluation.md), and
-      every result then names the model and its revision. Forms are not searched until they
-      have a source (B8).
+      they use the search by meaning that datatables-backend provides (docs/DECISIONS.md,
+      D12), and every result then names the model and its revision.
+      Forms are not searched until they have a source (B8).
   - id: S2
     title: Match described entities to data elements
     form:

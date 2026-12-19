@@ -9,8 +9,8 @@ Content moves left to right, once per content state. A request moves right to le
 
 ```text
 source files ──▶ builder ──▶ state store ──▶ read store ──▶ service ──▶ client
-(NCIt release,   checks,     immutable       OpenSearch     FastAPI,
- caDSR export)   precomputes files           indexes        stateless
+(NCIt release,   checks,     immutable       PostgreSQL     FastAPI,
+ caDSR export)   precomputes files           schemas        stateless
 ```
 
 ## Content states
@@ -40,10 +40,11 @@ publishes. Nothing is computed at request time that the builder can compute once
 **State store.** A directory of immutable, checksummed files, one folder per content state.
 Every load and every recovery starts from it.
 
-**Read store.** OpenSearch, one set of indexes per content state, loaded beside its
-predecessor. Moving an alias makes a state current; moving it back is the rollback. Items and
-precomputed lists are read by key through an item-store interface with a stated maximum item
-size; long lists are stored in chunks. Search and completion use the index directly.
+**Read store.** PostgreSQL, one schema per content state, loaded beside its predecessor
+(`DECISIONS.md`, D13). A small table names the state that `current` resolves to; changing it
+makes a state current, and changing it back is the rollback. Items and precomputed lists are
+tables, read by key and by keyset cursor. Search and completion use PostgreSQL's full-text
+search; OpenSearch is added for them only if the measured check in D5 fails.
 
 **Service.** One stateless FastAPI process serving the terminology, registry, bridge and
 platform operations of `spec/operations.yaml`. Cursors are self-contained. The rules that are
@@ -55,7 +56,8 @@ switched off locally. Tiers, quotas and compression belong to the cloud phase.
 
 **Interfaces for people, later.** A browsing interface built with `@coding_doc/sveltedt` and
 `datatables-backend`, reading the same read store; and a curator interface with its own
-PostgreSQL database. The curator interface writes proposals; it never writes served content.
+PostgreSQL database on the same server. The curator interface writes proposals; it never
+writes served content.
 A proposal reaches readers only through a build, and only in an overlay state that names the
 proposal set.
 
