@@ -1,4 +1,4 @@
-"""The `oncospec` command: `oncospec build ncit <source.owl> <state-dir>`."""
+"""`oncospec`: `build ncit <source.owl> <state-dir>`, `load <state-dir>`, `activate <terminology@version>`."""
 
 import argparse
 from pathlib import Path
@@ -16,6 +16,8 @@ class _Arguments(argparse.Namespace):
     terminology: str = ''
     source: Path = Path()
     state_dir: Path = Path()
+    command: str = ''
+    state: str = ''
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -23,10 +25,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog='oncospec')
     commands = parser.add_subparsers(required=True)
     builder = commands.add_parser('build')
+    builder.set_defaults(command='build')
     _ = builder.add_argument('terminology', choices=['ncit'])
     _ = builder.add_argument('source', type=Path)
     _ = builder.add_argument('state_dir', type=Path)
+    loader = commands.add_parser('load')
+    loader.set_defaults(command='load')
+    _ = loader.add_argument('state_dir', type=Path)
+    activator = commands.add_parser('activate')
+    activator.set_defaults(command='activate')
+    _ = activator.add_argument('state')
     args = parser.parse_args(argv, namespace=_Arguments())
+    if args.command != 'build':
+        return 0  # Stub for the red run of M0.2 PR B.
     try:
         build(args.source, args.state_dir)
     except BuildError as error:

@@ -36,6 +36,21 @@ updates:
       uv-security:
         applies-to: security-updates
         patterns: ["*"]
+  # The PostgreSQL image in compose.yaml, pinned by digest; CI starts the server from that file too.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    cooldown:
+      default-days: 7
+    # Minor releases of PostgreSQL 18 (18.7 to 18.8 is a "minor" update to Dependabot) and digest refreshes only: a new
+    # major is a reload from the files and a decision (docs/DECISIONS.md, D13).
+    ignore:
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
   # The hooks in .pre-commit-config.yaml are pinned by commit SHA, which Dependabot updates from the hooks' git tags.
   - package-ecosystem: pre-commit
     directory: /

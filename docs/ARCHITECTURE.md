@@ -41,8 +41,9 @@ publishes. Nothing is computed at request time that the builder can compute once
 Every load and every recovery starts from it.
 
 **Read store.** PostgreSQL, one schema per content state, loaded beside its predecessor
-(`DECISIONS.md`, D13). A small table names the state that `current` resolves to; changing it
-makes a state current, and changing it back is the rollback. Items and precomputed lists are
+(`DECISIONS.md`, D13). A catalogue schema, `oncospec`, lists the loaded states, and a small
+table in it names the state that `current` resolves to; changing it makes a state current, and
+changing it back is the rollback. A state's schema is `state_<id>`, from its catalogue row. Items and precomputed lists are
 tables, read by key and by keyset cursor. Search and completion use PostgreSQL's full-text
 search; OpenSearch is added for them only if the measured check in D5 fails.
 
