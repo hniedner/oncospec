@@ -465,13 +465,14 @@ sentence-transformers/all-mpnet-base-v2?"):
 
 Replaces D5's read store, its item-store interface and its known limits. The rest of D5's
 table stands. The owner: "yes, PostgreSQL first", confirming the recommendation recorded in D5
-with its check and its fallback.
+with its check and its fallback. The owner decided the store, as the table states. The bullets
+below are the design that follows from it: the coordinator's, with the advisor agreeing.
 
 | Function | Local |
 |---|---|
 | Items, precomputed lists, browsing tables | PostgreSQL |
 | Search and completion | PostgreSQL full-text search, unless D5's check fails; then OpenSearch for these alone |
-| Vectors for search by meaning | with `datatables-backend` (D12), on pgvector; not in the first version |
+| Vectors for search by meaning | with `datatables-backend` (D12), expected on pgvector; not in the first version |
 | Curation | PostgreSQL, a database of its own, added with the curator interface |
 
 - **One server, separate databases.** Served content and curation share the server, not a
@@ -482,8 +483,13 @@ with its check and its fallback.
 - **Lists** (descendants, permissible values, usage) are tables read by keyset cursors with
   a total order, the code or key being the last key. No maximum item size and no chunking are
   needed.
-- **Reference status per NCIt release** (D3) is a table keyed by release and code, so loading
-  another NCIt release adds rows and does not reload the registry.
+- **Reference status per NCIt release** (D3) needs nothing stored: it is a join of the
+  registry's references with that release's concepts. Whether to precompute it, in the check
+  state's own schema, is decided with D3 and by measurement.
 - **No result window.** D5's known limit for `datatables-backend` on OpenSearch does not arise.
+  So one of D8's reasons, that wrapping its offset paging in a cursor inherits that refusal,
+  no longer applies. D8's conclusion now rests on the wire-contract differences alone: offset
+  paging, errors as HTTP 200, and DataTables' own request model. D8's rule, restated: the
+  tables are declared once in this project, and both query paths use that declaration.
 - **The check** in D5 runs early in milestone 0 and decides whether OpenSearch enters. Its
   result is recorded here when it has run.

@@ -10,7 +10,7 @@ Content moves left to right, once per content state. A request moves right to le
 ```text
 source files ──▶ builder ──▶ state store ──▶ read store ──▶ service ──▶ client
 (NCIt release,   checks,     immutable       PostgreSQL     FastAPI,
- caDSR export)   precomputes files           indexes        stateless
+ caDSR export)   precomputes files           schemas        stateless
 ```
 
 ## Content states
