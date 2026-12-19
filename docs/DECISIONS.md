@@ -142,7 +142,7 @@ and `ThesaurusInf_26.09d.OWL.zip` answers `application/zip`, 49,763,211 bytes.
 **Not verified:** which NCIt file (stated, inferred or flat) reproduces the hierarchy that EVS
 serves; whether older registry exports exist in an archive folder.
 
-## D5 · Local infrastructure (to confirm)
+## D5 · Local infrastructure (to confirm; its read store replaced by D13)
 
 | Function | Local |
 |---|---|
@@ -460,3 +460,30 @@ sentence-transformers/all-mpnet-base-v2?"):
 - What the answer is worth: if `fine_tuned` is true and the weights are not published, knowing
   the base model does not reproduce caDSR's vectors. D1 already says caDSR's matching models
   cannot be mirrored.
+
+## D13 · The read store is PostgreSQL first (owner, 2026-12-19)
+
+Replaces D5's read store, its item-store interface and its known limits. The rest of D5's
+table stands. The owner: "yes, PostgreSQL first", confirming the recommendation recorded in D5
+with its check and its fallback.
+
+| Function | Local |
+|---|---|
+| Items, precomputed lists, browsing tables | PostgreSQL |
+| Search and completion | PostgreSQL full-text search, unless D5's check fails; then OpenSearch for these alone |
+| Vectors for search by meaning | with `datatables-backend` (D12), on pgvector; not in the first version |
+| Curation | PostgreSQL, a database of its own, added with the curator interface |
+
+- **One server, separate databases.** Served content and curation share the server, not a
+  database. The curator interface never writes served content (`ARCHITECTURE.md`).
+- **Content states.** Each content state is loaded into a schema of its own, beside its
+  predecessor. A small table names the state that `current` resolves to; changing that row
+  is the switch, and changing it back is the rollback. A loaded schema is never changed (D2).
+- **Lists** (descendants, permissible values, usage) are tables read by keyset cursors with
+  a total order, the code or key being the last key. No maximum item size and no chunking are
+  needed.
+- **Reference status per NCIt release** (D3) is a table keyed by release and code, so loading
+  another NCIt release adds rows and does not reload the registry.
+- **No result window.** D5's known limit for `datatables-backend` on OpenSearch does not arise.
+- **The check** in D5 runs early in milestone 0 and decides whether OpenSearch enters. Its
+  result is recorded here when it has run.
