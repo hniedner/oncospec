@@ -8,6 +8,24 @@ apply as well; this file adds only what is specific to the project.
 A local implementation of the target-state API for NCI Thesaurus and caDSR content. Scope:
 `spec/operations.yaml`. Decisions: `docs/DECISIONS.md`. Parts: `docs/ARCHITECTURE.md`.
 
+## Roles
+
+Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
+
+- **Coordinator** (`oncospec-coordinator`): manages the implementation. It plans, builds and
+  decides in its own context, and delegates only work that needs little of that context.
+- **Advisor** (`oncospec-advisor`): reviews each plan before it is built on and each finished
+  milestone before it merges, gives a second opinion, and breaks ties. Where the two disagree
+  the advisor decides; the owner can overrule either.
+
+## Quality bar
+
+- Production code, tests and documentation of release quality. Standard tooling and
+  industry practice; no custom solution where a standard one does the job. Simple but
+  effective wins (KISS, DRY).
+- Line and branch coverage above 95 %, without padding: every test states a behaviour.
+- No flaky test. Every test is shown to fail when the behaviour it claims to check is broken.
+
 ## Scope rules
 
 - An operation is built only when the catalogue lists it with `scope: in`. Changing a scope

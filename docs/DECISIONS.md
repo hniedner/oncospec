@@ -169,3 +169,40 @@ is built on them.
 - **Response times.** Item read 300 ms, completion 200 ms, search 1 s at the 95th percentile,
   measured locally on one process. The brief defines them under a load model that is not
   reproduced here.
+
+## D7 · Reuse datatables-backend and sveltedt; roles and quality bar (owner, 2026-12-19)
+
+The owner's words: "The goal is to reuse datatables-backend (which will get semantic search
+ability), we also want the GUI from ontoprism (or better) but leveraging the sveltest package."
+
+- **Browsing interface.** Its tables are answered by `datatables-backend` (PyPI) and drawn with
+  `@coding_doc/sveltedt` (npm); its look and its pages start from the ONTOPRISM frontend
+  (`ontoprism/frontend`: SvelteKit, Svelte 5, Tailwind 4), copied, never changed there.
+  "sveltest" is read as `@coding_doc/sveltedt`; **to confirm**.
+- **Where `datatables-backend` fits.** It serves the browsing tables and nothing in
+  `spec/operations.yaml`. Its answer is DataTables' wire contract, which differs from the
+  catalogue's rules in what they are about, not in detail (its `docs/rules.md` and
+  `docs/PRD.md`, read 2026-12-19):
+  - paging is by offset (`start`, `length`); X4 asks for cursors;
+  - a user's mistake is HTTP 200 with `error` and `errorCode`; X2 asks for the status code and
+    a problem detail;
+  - the request is DataTables' column, order and search model; the catalogue's operations take
+    their own parameters;
+  - an OpenSearch page in the middle of a result larger than the index's result window
+    (10,000 by default) is refused with `page_out_of_range`; the first and the last pages are
+    read.
+
+  Serving a catalogue operation through it would mean translating both contracts in each
+  direction and inheriting its paging limit. The browsing routes are the interface's own,
+  outside the catalogue; they read the same indexes of a named content state and show which.
+- **Search by meaning.** `datatables-backend` has no semantic search today; no issue, branch
+  or document of that repository describes it (checked 2026-12-19). What it will offer bears
+  on D5 (the encoder line) and on S1's `semantic` mode, which stays `later`. **To confirm**
+  with the owner when its design exists. Changes to it are made in its own repository.
+- **Correction to D5.** D5's known limit reads "at most the first 10,000 matches". As above,
+  the first and last pages of any result are read; only middle pages beyond the window are
+  refused.
+- **Roles and quality bar**, as `AGENTS.md` states them: a coordinator that manages the
+  implementation, and an advisor that reviews plans and milestones, decides where the two
+  disagree, and holds the quality bar (standard tooling, KISS and DRY, coverage above 95 %
+  without padding, no flaky tests, every test shown to test what it claims).
