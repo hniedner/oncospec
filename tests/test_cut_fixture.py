@@ -202,8 +202,21 @@ def test_each_licensed_rule_is_reported_with_concept_and_value(rule: str) -> Non
     findings = licensed_findings(with_blocks(licensed_class('C900001', rule)))
 
     assert len(findings) == 1
-    assert 'C900001' in findings[0]
+    assert findings[0].startswith('C900001: ')
     assert finding_value(rule) in findings[0]
+
+
+def test_only_the_target_terminology_of_a_mapping_decides_licensing() -> None:
+    """Given a GDC Maps_To axiom whose target term and target code read like ICD, then nothing is reported.
+
+    Synthetic: only P396 names the code system a mapping points into; other qualifiers are free text.
+    """
+    text = with_blocks(
+        klass('C900001')
+        + axiom('C900001', 'P375', 'ICD-like term', ('P392', 'ICD-like term'), ('P395', 'ICD10'), ('P396', 'GDC'))
+    )
+
+    assert licensed_findings(text) == []
 
 
 def test_one_finding_per_piece_of_licensed_content() -> None:
@@ -453,3 +466,18 @@ def test_committed_fixture_holds_exactly_the_listed_codes_as_classes() -> None:
     listed = sorted(FIXTURE_CODES.read_text(encoding='utf-8').split())
 
     assert sorted(codes_of(fixture_lines(), 'Class')) == listed
+
+
+def test_cut_keeps_a_self_closing_top_level_element_and_the_block_after_it(tmp_path: Path) -> None:
+    """Given a self-closing annotation property (the release has five such lines, e.g. dc:date) just before a class
+    that is not listed, then it is kept as its one line, the unlisted class is left out, and the listed class after it
+    is kept whole. Synthetic: the mini source has no self-closing element."""
+    line = '    <owl:AnnotationProperty rdf:about="http://purl.org/dc/elements/1.1/date"/>'
+    opener = f'    <owl:Class rdf:about="{NS}C92919">'
+    text = mini().replace(opener, line + '\n' + opener, 1)
+
+    lines = run_cut(tmp_path, text, ['C9292'])
+
+    assert line in lines
+    assert codes_of(lines, 'Class') == ['C9292']
+    assert position(lines, element(text.splitlines(), f'    <owl:Class rdf:about="{NS}C9292">'), 0) > lines.index(line)

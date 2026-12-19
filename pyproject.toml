@@ -22,10 +22,12 @@ dev = [
     "actionlint-py>=1.7.12",
     "basedpyright>=1.40",
     "diff-cover>=12",
+    "mutmut>=3.10",
     "pre-commit>=4.7",
     "pytest>=9",
     "pytest-cov>=7",
     "ruff>=0.8",
+    "types-defusedxml>=0.7.0.20260504",
     "zizmor>=1.32",
 ]
 
@@ -34,7 +36,7 @@ packages = ["src/oncospec"]
 
 [tool.ruff]
 line-length = 120
-extend-exclude = ["data", "tmp"]
+extend-exclude = ["data", "tmp", "mutants"]
 target-version = "py314"
 
 [tool.ruff.format]
@@ -72,3 +74,9 @@ source = ["oncospec", "scripts"]
 [tool.coverage.report]
 fail_under = 95
 show_missing = true
+
+[tool.mutmut]
+# Stock mutmut on the modules a PR changes, before it merges; survivors are triaged in the PR.
+paths_to_mutate = ["src/oncospec/", "scripts/"]
+tests_dir = ["tests/"]
+also_copy = ["tests/fixtures/"]

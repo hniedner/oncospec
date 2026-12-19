@@ -58,24 +58,24 @@ def licensed_findings(owl: str) -> list[str]:
     return findings
 
 
+# (qualifier, what it names, values that are licensed besides the prefixes). P396 occurs only on Maps_To (P375)
+# axioms in the release (31,807 of each, counted on 26.09d).
+_RULES = (
+    ('P396', 'Maps_To target terminology', _LICENSED_TARGETS),
+    ('P384', 'term source', _LICENSED_SOURCES),
+    ('P378', 'definition source', _LICENSED_SOURCES),
+)
+
+
 def _axiom_findings(axiom: Element) -> list[str]:
     source = axiom.find(f'{_OWL}annotatedSource')
-    prop = axiom.find(f'{_OWL}annotatedProperty')
     code = '' if source is None else source.get(f'{_RDF}resource', '').removeprefix(NS)
-    found: list[str] = []
-    if prop is not None and prop.get(f'{_RDF}resource') == f'{NS}P375':
-        found += [
-            f'{code}: Maps_To target terminology (P396) {target.text}'
-            for target in axiom.iter(f'{_THESAURUS}P396')
-            if _licensed(target.text or '', _LICENSED_TARGETS)
-        ]
-    for tag, what in (('P384', 'term source'), ('P378', 'definition source')):
-        found += [
-            f'{code}: {what} ({tag}) {value.text}'
-            for value in axiom.iter(f'{_THESAURUS}{tag}')
-            if _licensed(value.text or '', _LICENSED_SOURCES)
-        ]
-    return found
+    return [
+        f'{code}: {what} ({tag}) {value.text}'
+        for tag, what, exact in _RULES
+        for value in axiom.iter(f'{_THESAURUS}{tag}')
+        if _licensed(value.text or '', exact)
+    ]
 
 
 def _rest_of(tag: str, lines: Iterator[str]) -> list[str]:
@@ -92,13 +92,13 @@ def _blocks(lines: Iterator[str]) -> Iterator[tuple[str, str, list[str]]]:
     """Yield (tag, subject, lines) for each top-level element after the ontology; the subject of an axiom is its
     source. Lines between elements (comments, blank lines) and the closing `</rdf:RDF>` are skipped."""
     for line in lines:
-        start = _START.match(line.rstrip('\n'))
+        start = _START.match(line)
         if start is None:
             continue
         block = [line] if start['empty'] else [line, *_rest_of(start['tag'], lines)]
         subject = start['about'] or ''
         if start['tag'] == 'owl:Axiom':
-            matched = _SOURCE.match(block[1].rstrip('\n')) if len(block) > 1 else None
+            matched = _SOURCE.match(block[1])
             subject = matched['about'] if matched else ''
         yield start['tag'], subject.removeprefix(NS), block
 
@@ -140,9 +140,9 @@ def cut(source: Path, codes: Sequence[str], out: Path) -> None:
     _ = out.write_text(text, encoding='utf-8')
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str]) -> int:
     """`cut_fixture.py <source> <codes.txt> <out>`: 0 on success, 1 with the reason on stderr."""
-    source, codes, out = argv if argv is not None else sys.argv[1:]
+    source, codes, out = argv
     try:
         cut(Path(source), Path(codes).read_text(encoding='utf-8').split(), Path(out))
     except ValueError as error:
@@ -152,4 +152,4 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

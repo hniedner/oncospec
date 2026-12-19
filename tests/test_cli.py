@@ -1,13 +1,11 @@
 """Behaviour of the `oncospec` command: `oncospec build ncit <source.owl> <state-dir>`."""
 
 from pathlib import Path
-from typing import TYPE_CHECKING
 from typing import Final
 
-from oncospec.cli import main
+import pytest
 
-if TYPE_CHECKING:
-    import pytest
+from oncospec.cli import main
 
 FIXTURE: Final = Path(__file__).parent / 'fixtures' / 'ncit' / 'ncit-26.09d-fixture.owl'
 
@@ -31,3 +29,19 @@ def test_a_source_that_cannot_be_built_prints_the_reason_to_stderr_and_returns_o
     assert main(['build', 'ncit', str(source), str(state)]) == 1
     assert 'versionInfo' in capsys.readouterr().err
     assert not (state / 'manifest.json').exists()
+
+
+def test_a_terminology_other_than_ncit_is_refused_as_a_usage_error(tmp_path: Path) -> None:
+    """Given `oncospec build snomed ...`, then argparse refuses it with exit status 2 and builds nothing."""
+    state = tmp_path / 'state'
+    with pytest.raises(SystemExit) as refused:
+        _ = main(['build', 'snomed', str(FIXTURE), str(state)])
+    assert refused.value.code == 2
+    assert not state.exists()
+
+
+def test_no_command_is_a_usage_error() -> None:
+    """Given `oncospec` with no command, then argparse refuses it with exit status 2."""
+    with pytest.raises(SystemExit) as refused:
+        _ = main([])
+    assert refused.value.code == 2
