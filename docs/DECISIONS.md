@@ -211,8 +211,8 @@ are about, not in detail (its `docs/rules.md` and `docs/PRD.md`, read 2026-12-19
 
 The alternative, the library underneath catalogue operations with an opaque cursor wrapping an
 offset, inherits that refusal and so breaks X4 on any list longer than the window, such as
-the descendants of a broad concept (C3262, about 15,000 by the advisor's estimate; not yet
-measured here). The browsing routes are the
+the descendants of a broad concept: for Neoplasm (C3262) Shared SI counted 15,863 on
+7 December 2026 (the brief, page 23). The browsing routes are the
 interface's own, outside the catalogue; they read the same indexes of a named content state
 and show which.
 
