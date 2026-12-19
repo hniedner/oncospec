@@ -555,3 +555,19 @@ in milestone 0.3. Nothing is built for vectors before S1's `semantic` mode.
 D5's check covers lexical search only. Ranking quality for search by meaning on PostgreSQL is
 unmeasured until S1's `semantic` mode is built; if it then proves too weak, the same fallback
 applies as for lexical search (a search engine beside PostgreSQL, the items staying).
+
+## D15 · The rest of D5 is confirmed (owner, 2026-12-19)
+
+The owner: "agreed", to the rest of D5's table: the state store as a directory of immutable,
+checksummed files; one FastAPI process on Python 3.14; a command-line build per content state;
+no gateway or edge. The read store is D13's.
+
+The three points the owner agreed with in view, as the advisor put them:
+
+- The file state store is now a choice, not a necessity, since the read store is PostgreSQL.
+  It is kept: every load and every recovery starts from it, and a published state can be
+  checked against its checksums.
+- Python 3.14 only. PyPI shows builds for 3.14 of the packages that need them (for example
+  asyncpg 0.32.0); that a package installs is not yet that it runs, which each milestone shows.
+- No gateway means no authentication and no rate limit. That is right for one workstation
+  only; the cloud phase decides it (D2).
