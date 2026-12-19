@@ -100,7 +100,7 @@ def _blocks(lines: Iterator[str]) -> Iterator[tuple[str, str, list[str]]]:
 
 def _axiom_source(block: list[str]) -> str:
     """The source of an axiom block, which the OWL API writes on its second line; refused when it is not there."""
-    matched = _SOURCE.match(block[1].rstrip('\r\n')) if len(block) > 1 else None
+    matched = _SOURCE.match(block[1]) if len(block) > 1 else None
     if matched is None:
         raise ValueError(f'an owl:Axiom block whose second line is not its annotatedSource: {block[0].strip()}')
     return matched['about']

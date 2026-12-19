@@ -311,9 +311,7 @@ def _read_axiom(element: Element, release: _Release) -> None:
             return
         raise BuildError(f'an axiom on {iri!r}, which is neither a concept nor a subject the file declared before')
     _no_text(code, element)
-    for part in (source, prop, target):
-        _expect_attributes(code, part, _AXIOM_PARTS[part.tag])
-        _ = _text(code, part)
+    _check_parts(code, source, prop, target)
     entries = [_qualifier(code, qualifier, release) for qualifier in qualifiers]
     axiom = _Axiom(code, _local(prop.get(_RESOURCE)), _text(code, target), entries)
     if code in release.concepts:
@@ -332,6 +330,16 @@ def _axiom_parts(element: Element) -> tuple[Element, Element, Element, list[Elem
         raise BuildError('an owl:Axiom without exactly one annotatedSource, annotatedProperty and annotatedTarget')
     (source,), (prop,), (target,) = parts.values()
     return source, prop, target, qualifiers
+
+
+def _check_parts(code: str, source: Element, prop: Element, target: Element) -> None:
+    """Each part carries only its attribute; the source and the property name a resource and hold nothing."""
+    for part in (source, prop, target):
+        _expect_attributes(code, part, _AXIOM_PARTS[part.tag])
+    for part in (source, prop):
+        text = _text(code, part)
+        if text.strip():
+            raise BuildError(f'{code}: text {text!r} inside {part.tag}, which names its resource only')
 
 
 def _qualifier(code: str, qualifier: Element, release: _Release) -> dict[str, str]:
