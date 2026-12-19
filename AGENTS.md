@@ -58,13 +58,21 @@ Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
     (format and lint), basedpyright, the lock check, actionlint, zizmor and the file checks.
   - `uv audit --locked` checks the locked packages against the OSV advisory database, as the
     daily `Audit` workflow does.
-  - `uv run pytest --cov` runs the tests with branch coverage (at least 95 %); CI also runs
+  - `CONTAINER_CONNECTION=oncospec-vm podman compose up -d --wait` starts the local PostgreSQL
+    from `compose.yaml` (CI runs `docker compose up --detach --wait`); its libpq variables are in
+    the uncommitted `.env` (README, "Run it locally"). The tests need it and fail without it.
+  - `uv run --env-file .env pytest --cov` runs the tests with branch coverage (at least 95 %); CI also runs
     `uv run diff-cover coverage.xml --compare-branch=<base> --fail-under=95` on a pull request.
-  - `uv run mutmut run`, then `uv run mutmut results`: stock mutation testing of `src/` and
+  - `uv run --env-file .env mutmut run`, then `uv run mutmut results`: stock mutation testing of `src/` and
     `scripts/`, run before a pull request that changes them merges; its survivors are triaged
     in the pull request.
   - `uv run oncospec build ncit <Thesaurus.owl> <state-dir>` builds an NCIt content state from
-    a release file.
+    a release file; `uv run --env-file .env oncospec load <state-dir>` loads it, and
+    `uv run --env-file .env oncospec activate ncit@<version>` makes it current.
+  - Each test makes a database `oncospec_test_<pid>_<hex>` (and one test a role
+    `oncospec_test_role_<hex>`) and drops it; what a killed run left behind (mutmut kills mutants
+    on timeout) is dropped, only while no test or mutmut run is in progress, by
+    `scripts/drop_test_databases.sh`.
   - `uv run python scripts/cut_fixture.py <Thesaurus.owl> tests/fixtures/ncit/fixture-codes.txt
     tests/fixtures/ncit/ncit-26.09d-fixture.owl` re-cuts the committed fixture from the 26.09d
     release (the result is byte-identical).

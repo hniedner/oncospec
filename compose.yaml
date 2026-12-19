@@ -1,0 +1,26 @@
+# The local read store (docs/DECISIONS.md, D13): one PostgreSQL server, reachable from this machine only.
+# The libpq variables come from the uncommitted .env (README, "Run it locally"); in CI the job generates them.
+# The encoding and collation are named here once: the builtin provider with C.UTF-8 sorts the same on every platform,
+# and every database created from template1 (the tests' included) inherits them.
+services:
+  postgres:
+    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    environment:
+      POSTGRES_USER: ${PGUSER:?set PGUSER}
+      POSTGRES_PASSWORD: ${PGPASSWORD:?set PGPASSWORD}
+      POSTGRES_DB: ${PGDATABASE:?set PGDATABASE}
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8
+    ports:
+      - 127.0.0.1:${PGPORT:?set PGPORT}:5432
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: the image's temporary server during initdb listens on the Unix socket only, so a socket probe
+      # could report healthy before the real server takes connections.
+      test: [CMD-SHELL, pg_isready --host=127.0.0.1 --username="$$POSTGRES_USER" --dbname="$$POSTGRES_DB"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres-data:

@@ -4,7 +4,8 @@ A local implementation of the target-state API for NCI Thesaurus (EVS) and caDSR
 terminology, registry, the bridge between them, and the platform functions they share. The
 target is the one the NCI SIP MCP project specifies.
 
-**Status:** founding documents only. No code yet. This is an independent project; it is not an
+**Status:** milestone 0, the walking skeleton: an NCIt release builds into a content state and
+loads into PostgreSQL; no operation is served yet. This is an independent project; it is not an
 NCI service and holds no content of its own. Everything it serves is built from files that
 EVS and caDSR publish.
 
@@ -15,6 +16,28 @@ EVS and caDSR publish.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md): what was decided, by whom and why, what is still to
   confirm, and which MCP tools the first version does not serve.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): the parts of the local installation.
+
+## Run it locally
+
+Python 3.14 with [uv](https://docs.astral.sh/uv/), and a container engine with Compose (podman
+or Docker) for the PostgreSQL server in `compose.yaml`.
+
+```sh
+uv sync
+# The server's credentials, in an uncommitted .env that only you can read:
+(umask 077 && printf 'PGHOST=127.0.0.1\nPGPORT=54329\nPGUSER=oncospec\nPGDATABASE=oncospec\nPGPASSWORD=%s\n' \
+  "$(openssl rand -hex 24)" > .env)
+docker compose up --detach --wait   # or: podman compose up -d --wait; both read .env
+uv run --env-file .env pytest --cov
+```
+
+Build, load and switch a release (`data/` is not committed):
+
+```sh
+uv run oncospec build ncit data/ncit/26.09d/Thesaurus.owl data/states/ncit-26.09d
+uv run --env-file .env oncospec load data/states/ncit-26.09d
+uv run --env-file .env oncospec activate ncit@26.09d
+```
 
 ## Sources of the specification
 

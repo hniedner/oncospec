@@ -494,6 +494,24 @@ below are the design that follows from it: the coordinator's, with the advisor a
 - **The check** in D5 runs early in milestone 0 and decides whether OpenSearch enters. Its
   result is recorded here when it has run.
 
+**The store as built (milestone 0.2, coordinator, advisor agreeing).** PostgreSQL first is the
+owner's decision; what follows is design.
+
+- PostgreSQL 18.7, the official Debian image pinned by digest in `compose.yaml`, from which CI
+  starts the server too. Not 19.0: a .0 release, nothing in 19 is needed here, and a later
+  switch is a reload from the files.
+- UTF8 with the builtin locale provider and `C.UTF-8`, set once at `initdb`, so text sorts the
+  same on every platform and every database inherits it.
+- A catalogue schema `oncospec` holds the loaded states (terminology, version, table layout,
+  manifest and its checksum) and, per terminology, the state `current` names. Each state is a
+  schema `state_<id>`, its name derived from the row's integer id, so no request or release
+  text becomes an identifier. A load is one transaction and never activates the state.
+- The loader checks the manifest's format and every file's checksum while the rows stream to
+  the server (client-side COPY), so the bytes checked are the bytes sent and the server never
+  reads the state directory.
+- A state already loaded is refused, and so, for now, is another build of the same version; a
+  correction under the same version needs a rule of its own when one is needed.
+
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
 Replaces D12's reading of "absorb all functionality" and its sentence "So this project builds no
@@ -523,8 +541,8 @@ date):
 - neighbour search under the request's filters, PostgreSQL with pgvector first;
 - fusion of a text ranking and a vector ranking by rank (PICK: Reciprocal Rank Fusion). The
   text ranking is an expression this project declares, and a table with no text half is the
-  base case, so the choice of text ranking (`ts_rank_cd`, or a BM25 extension) is this project's
-  and its DDL. PostgreSQL's built-in ranking uses no corpus statistics, so it is measured before
+  base case, so the choice of text ranking is this project's and its DDL; `ts_rank_cd` over a
+  `tsvector` is only the documented example, and a BM25 extension is another. PostgreSQL's built-in ranking uses no corpus statistics, so it is measured before
   it is relied on;
 - a total order with the table's key last; that two calls return the same order is not
   promised, since pgvector's results differ once an approximate index exists and the planner
@@ -563,8 +581,7 @@ lifted.
 Not planned until S1's `semantic` mode is built, and then decided by measurement: a reranker,
 boosts for codes, typo matching. Nothing is shared as a package; that is revisited if a second
 consumer of the build side appears. Open on both sides: what a count means for a scored result
-and how deep it can be paged (PICK there: the first N fused hits, stated through the library's
-bounded count).
+and how deep it can be paged (PICK there: the first N fused hits, N being the window below).
 
 **The seam.** This project defines the layout. The library is expected to need one vector
 column of one fixed length per table (`vector` or `halfvec`), an index built for the distance
@@ -575,11 +592,15 @@ in milestone 0.3. Nothing is built for vectors before S1's `semantic` mode.
 
 **Cautions for S1's `semantic` mode.** These come from an adversarial review of the library's
 plan by `dt-backend-advisor`, which read code, issues and documentation and ran nothing. They
-are proposed there and not yet agreed, and the spike (two parts, about 4 to 6 agent-days, after
-ranked keys) has to confirm them, so S1's design works with either outcome.
+are the agreed premises of that project's #553 spike, not released behaviour, and get no public
+name before both parts of the spike report. The spike (two parts, about 4 to 6 agent-days)
+starts after ranked keys (#548 to #552), which come after that project's release 1.5.3. S1's
+design works with either outcome (relayed by the advisor from `dt-backend-advisor`,
+2026-12-19).
 
 - Results end at a window: the best N fused hits, from which the count and every page come;
-  pages past N are empty. N is the library's bound and is not yet named or sized. S1's answer
+  pages past N are empty. N is a bound of its own, not the table-wide bounded count, and is
+  not yet named or sized. S1's answer
   says it is cut at N (X4); paging through all matches by relevance is not offered.
 - Cursors over a scored result: plan for one of two until the spike measures
   reproducibility, either an exact search where the filters are narrow, or the candidate keys

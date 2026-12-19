@@ -1,0 +1,195 @@
+"""Behaviour of `oncospec load <state-dir>` and `oncospec activate <terminology@version>`, against the per-test
+database (`database`, tests/conftest.py), which the CLI reaches through the `PG*` environment variables."""
+
+import os
+import secrets
+import tempfile
+from typing import TYPE_CHECKING
+
+import pytest
+
+from oncospec import store
+from oncospec.cli import main
+from tests.store_support import FIXTURE_VERSION
+from tests.store_support import SYNTHETIC_VERSION
+from tests.store_support import Database
+from tests.store_support import build_state
+from tests.store_support import build_synthetic_second_version
+from tests.store_support import snapshot
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+
+    import asyncpg
+
+    from oncospec.store import State
+
+
+def resolve(database: Database, version: str) -> State | None:
+    return database.run(lambda connection: store.resolve(connection, 'ncit', version))
+
+
+def test_load_loads_the_state_and_returns_zero(database: Database, tmp_path: Path) -> None:
+    """Given a built state, when `oncospec load` runs, then it returns 0 and `ncit@26.09d` resolves."""
+    state_dir = build_state(tmp_path / 'state')
+
+    assert main(['load', str(state_dir)]) == 0
+
+    state = resolve(database, FIXTURE_VERSION)
+    assert state is not None
+    assert state.version == FIXTURE_VERSION
+
+
+def test_activate_switches_current_and_returns_zero(database: Database, tmp_path: Path) -> None:
+    """Given two loaded states, when `oncospec activate ncit@<version>` runs for each, then it returns 0 and
+    `current` names that state."""
+    assert main(['load', str(build_state(tmp_path / 'first'))]) == 0
+    assert main(['load', str(build_synthetic_second_version(tmp_path / 'second'))]) == 0
+
+    for version in (FIXTURE_VERSION, SYNTHETIC_VERSION):
+        assert main(['activate', f'ncit@{version}']) == 0
+        current = resolve(database, 'current')
+        assert current is not None
+        assert current.version == version
+
+
+def test_a_refused_load_is_one_reason_line_on_stderr_and_returns_one(
+    database: Database, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given a state directory whose concepts.jsonl differs from its manifest's checksum (the store's tests cover each
+    refusal), then exit status 1, a single line on stderr naming the directory, no traceback, and nothing loaded."""
+    state_dir = build_state(tmp_path / 'bad')
+    data = (state_dir / 'concepts.jsonl').read_bytes()
+    _ = (state_dir / 'concepts.jsonl').write_bytes(data.replace(b'Cellosaurus', b'Cellosaurux', 1))
+
+    assert main(['load', str(state_dir)]) == 1
+
+    err = capsys.readouterr().err
+    assert len(err.strip().splitlines()) == 1
+    assert state_dir.name in err
+    assert 'Traceback' not in err
+    assert database.run(snapshot)['schemas'] == []
+
+
+def test_activating_a_state_that_is_not_loaded_is_one_reason_line_on_stderr_and_returns_one(
+    database: Database, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given nothing loaded, when `oncospec activate ncit@26.09d` runs, then exit status 1 and a single line naming
+    the state, and `current` names nothing."""
+    assert main(['activate', f'ncit@{FIXTURE_VERSION}']) == 1
+
+    err = capsys.readouterr().err
+    assert len(err.strip().splitlines()) == 1
+    assert f'ncit@{FIXTURE_VERSION}' in err
+    assert 'Traceback' not in err
+    assert resolve(database, 'current') is None
+
+
+@pytest.mark.parametrize('state', ['ncit', '@26.09d', 'ncit@', '@', ''])
+def test_activate_needs_a_terminology_and_a_version_joined_by_an_at_sign(state: str) -> None:
+    """Given an argument that is not `<terminology>@<version>`, then argparse refuses it with exit status 2."""
+    with pytest.raises(SystemExit) as refused:
+        _ = main(['activate', state])
+    assert refused.value.code == 2
+
+
+@pytest.fixture
+def no_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    """`PGHOST` set to a socket directory that holds no socket, so nothing can answer; yields the `host:port` the CLI
+    must name. The directory is made under the system temp directory, not pytest's `tmp_path`, whose path can exceed
+    the length a Unix socket path may have (macOS: 104), which would test another error."""
+    with tempfile.TemporaryDirectory(prefix='pg') as directory:
+        monkeypatch.setenv('PGHOST', directory)
+        yield f'{directory}:{os.environ.get("PGPORT", "5432")}'
+
+
+@pytest.mark.parametrize('command', ['load', 'activate'])
+def test_a_server_that_cannot_be_reached_is_one_line_naming_it_and_returns_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], no_server: str, command: str
+) -> None:
+    """Given PostgreSQL not listening where `PGHOST` and `PGPORT` say, when `load` or `activate` runs, then exit
+    status 1 and a single stderr line naming the host and port, not a traceback."""
+    argument = str(build_state(tmp_path / 'state')) if command == 'load' else f'ncit@{FIXTURE_VERSION}'
+
+    assert main([command, argument]) == 1
+
+    err = capsys.readouterr().err
+    assert len(err.strip().splitlines()) == 1
+    assert no_server in err
+    assert 'Traceback' not in err
+
+
+@pytest.mark.parametrize('command', ['load', 'activate'])
+@pytest.mark.usefixtures('database')
+def test_a_database_that_does_not_exist_is_one_line_naming_the_server_and_returns_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    """Given the server reachable but `PGDATABASE` naming a database that does not exist, when `load` or `activate`
+    runs, then exit status 1 and a single stderr line naming the host and port, not a traceback."""
+    missing = f'oncospec_test_missing_{secrets.token_hex(4)}'
+    monkeypatch.setenv('PGDATABASE', missing)
+    argument = str(build_state(tmp_path / 'state')) if command == 'load' else f'ncit@{FIXTURE_VERSION}'
+
+    assert main([command, argument]) == 1
+
+    err = capsys.readouterr().err
+    assert len(err.strip().splitlines()) == 1
+    assert f'{os.environ["PGHOST"]}:{os.environ["PGPORT"]}' in err
+    assert missing in err
+    assert 'Traceback' not in err
+
+
+@pytest.fixture
+def role_without_create(database: Database, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    """A login role of the test's own that may connect to the test database but not create in it, set as `PGUSER`
+    and `PGPASSWORD`; dropped afterwards. Roles are cluster-wide, so its name is unique per process and run."""
+    name, password = f'oncospec_test_role_{secrets.token_hex(4)}', secrets.token_hex(16)
+
+    async def create(connection: asyncpg.Connection) -> None:
+        _ = await connection.execute(f"create role {name} login password '{password}'")
+
+    async def drop(connection: asyncpg.Connection) -> None:
+        _ = await connection.execute(f'drop owned by {name}')
+        _ = await connection.execute(f'drop role {name}')
+
+    database.run(create)
+    owner = {key: os.environ[key] for key in ('PGUSER', 'PGPASSWORD')}
+    monkeypatch.setenv('PGUSER', name)
+    monkeypatch.setenv('PGPASSWORD', password)
+    try:
+        yield name
+    finally:
+        for key, value in owner.items():  # the owner again, for this drop and the test database's own
+            monkeypatch.setenv(key, value)
+        database.run(drop)
+
+
+@pytest.mark.usefixtures('role_without_create')
+def test_a_load_postgresql_refuses_is_one_line_and_returns_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given a role that may not create schemas in the database, when `oncospec load` runs, then exit status 1 and a
+    single stderr line with PostgreSQL's reason, not a traceback."""
+    state_dir = build_state(tmp_path / 'state')
+
+    assert main(['load', str(state_dir)]) == 1
+
+    err = capsys.readouterr().err
+    assert len(err.strip().splitlines()) == 1
+    assert 'permission denied' in err
+    assert str(state_dir) in err
+    assert 'Traceback' not in err
+
+
+def test_a_port_that_is_not_a_number_is_one_line_and_returns_one(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given `PGPORT` that is not a number, when `oncospec activate` runs, then exit status 1 and one stderr line."""
+    monkeypatch.setenv('PGPORT', 'not-a-port')
+
+    assert main(['activate', f'ncit@{FIXTURE_VERSION}']) == 1
+
+    err = capsys.readouterr().err
+    assert len(err.strip().splitlines()) == 1
+    assert 'not-a-port' in err
