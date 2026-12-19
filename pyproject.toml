@@ -1,3 +1,7 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
 [project]
 name = "oncospec"
 version = "0.0.0"
@@ -6,23 +10,33 @@ readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.14,<3.15"
-dependencies = []
+dependencies = [
+    "defusedxml>=0.7.1",
+]
+
+[project.scripts]
+oncospec = "oncospec.cli:main"
 
 [dependency-groups]
 dev = [
     "actionlint-py>=1.7.12",
     "basedpyright>=1.40",
+    "diff-cover>=12",
+    "mutmut>=3.10",
     "pre-commit>=4.7",
+    "pytest>=9",
+    "pytest-cov>=7",
     "ruff>=0.8",
+    "types-defusedxml>=0.7.0.20260504",
     "zizmor>=1.32",
 ]
 
-# No package yet: the first code (milestone 0.2) adds a build backend and src/oncospec.
-[tool.uv]
-package = false
+[tool.hatch.build.targets.wheel]
+packages = ["src/oncospec"]
 
 [tool.ruff]
 line-length = 120
+extend-exclude = ["data", "tmp", "mutants"]
 target-version = "py314"
 
 [tool.ruff.format]
@@ -30,6 +44,9 @@ quote-style = "single"
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "N", "UP", "RUF", "C4", "C90", "B", "A", "SIM", "ARG", "PL", "PERF", "S", "FURB", "T20", "FIX", "TD", "TC", "ANN401"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 5
@@ -40,5 +57,26 @@ force-sort-within-sections = true
 
 [tool.basedpyright]
 pythonVersion = "3.14"
+include = ["src", "tests", "scripts"]
 typeCheckingMode = "recommended"
 failOnWarnings = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers --strict-config"
+xfail_strict = true
+
+[tool.coverage.run]
+branch = true
+source = ["oncospec", "scripts"]
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+
+[tool.mutmut]
+# Stock mutmut on the modules a PR changes, before it merges; survivors are triaged in the PR.
+paths_to_mutate = ["src/oncospec/", "scripts/"]
+tests_dir = ["tests/"]
+also_copy = ["tests/fixtures/"]

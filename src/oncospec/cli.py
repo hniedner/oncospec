@@ -1,0 +1,35 @@
+"""The `oncospec` command: `oncospec build ncit <source.owl> <state-dir>`."""
+
+import argparse
+from pathlib import Path
+import sys
+from typing import TYPE_CHECKING
+
+from oncospec.ncit import BuildError
+from oncospec.ncit import build
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+
+class _Arguments(argparse.Namespace):
+    terminology: str = ''
+    source: Path = Path()
+    state_dir: Path = Path()
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the command; 0 on success, 1 with the reason on stderr when a build is refused."""
+    parser = argparse.ArgumentParser(prog='oncospec')
+    commands = parser.add_subparsers(required=True)
+    builder = commands.add_parser('build')
+    _ = builder.add_argument('terminology', choices=['ncit'])
+    _ = builder.add_argument('source', type=Path)
+    _ = builder.add_argument('state_dir', type=Path)
+    args = parser.parse_args(argv, namespace=_Arguments())
+    try:
+        build(args.source, args.state_dir)
+    except BuildError as error:
+        _ = sys.stderr.write(f'{error}\n')
+        return 1
+    return 0
