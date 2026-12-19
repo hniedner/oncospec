@@ -141,13 +141,19 @@ The item-store interface is fixed now, because its limits shape the data:
 
 Known limits:
 
-- `datatables-backend` on OpenSearch reads at most the first 10,000 matches of a search. The
-  browsing tables must filter or search to go deeper; this is settled with that milestone.
+- `datatables-backend` on OpenSearch reads the first and the last pages of any result, but
+  refuses a page in the middle of a result larger than the index's result window (10,000 by
+  default) with `page_out_of_range` (its `docs/rules.md`, "Paging past the window"). The
+  browsing tables must filter or search to reach such a page; this is settled with that
+  milestone.
 - A response time measured on this store says nothing about another store.
 
 Not verified: build time and index size for one NCIt release and one registry export on this
-workstation, and the OpenSearch client on Python 3.14. Milestone 0 measures them before more
-is built on them.
+workstation, and the OpenSearch client on Python 3.14 under this project's load. Milestone 0
+measures them before more is built on them. Partial evidence for the client: the live
+OpenSearch tests of `datatables-backend` run on Python 3.14 against OpenSearch 3.10.0 and
+2.19.7, and passed on its main branch on 2026-12-19 (run 50516842787). That covers that
+library's queries, not a build or a bulk load.
 
 ## D6 · How a change is accepted (2026-12-19)
 
@@ -174,35 +180,50 @@ is built on them.
 
 The owner's words: "The goal is to reuse datatables-backend (which will get semantic search
 ability), we also want the GUI from ontoprism (or better) but leveraging the sveltest package."
+"sveltest" means `@coding_doc/sveltedt` (owner, 2026-12-19, through the advisor).
 
-- **Browsing interface.** Its tables are answered by `datatables-backend` (PyPI) and drawn with
-  `@coding_doc/sveltedt` (npm); its look and its pages start from the ONTOPRISM frontend
-  (`ontoprism/frontend`: SvelteKit, Svelte 5, Tailwind 4), copied, never changed there.
-  "sveltest" means `@coding_doc/sveltedt` (owner, 2026-12-19, through the advisor).
-- **Where `datatables-backend` fits.** It serves the browsing tables and nothing in
-  `spec/operations.yaml`. Its answer is DataTables' wire contract, which differs from the
-  catalogue's rules in what they are about, not in detail (its `docs/rules.md` and
-  `docs/PRD.md`, read 2026-12-19):
-  - paging is by offset (`start`, `length`); X4 asks for cursors;
-  - a user's mistake is HTTP 200 with `error` and `errorCode`; X2 asks for the status code and
-    a problem detail;
-  - the request is DataTables' column, order and search model; the catalogue's operations take
-    their own parameters;
-  - an OpenSearch page in the middle of a result larger than the index's result window
-    (10,000 by default) is refused with `page_out_of_range`; the first and the last pages are
-    read.
+- **Browsing interface.** It reuses `datatables-backend` (PyPI) and `@coding_doc/sveltedt`
+  (npm). Its look and its pages start from the ONTOPRISM frontend (`ontoprism/frontend`:
+  SvelteKit, Svelte 5, Tailwind 4), which is copied from and never changed there.
+- **Roles.** A coordinator manages the implementation, executing tasks itself or delegating
+  them. An advisor advises, gives a second opinion and breaks ties; where the two disagree the
+  advisor decides, and the owner can overrule either. `AGENTS.md` states how.
+- **Quality bar.** Top quality for production code, tests and documentation; standard tooling,
+  best practice and industry standards; a clean architecture (KISS, DRY); test coverage above
+  95 % without padding; no flaky tests; every test shown to test what it claims; no overkill
+  custom solution. Simple but effective wins.
 
-  Serving a catalogue operation through it would mean translating both contracts in each
-  direction and inheriting its paging limit. The browsing routes are the interface's own,
-  outside the catalogue; they read the same indexes of a named content state and show which.
-- **Search by meaning.** `datatables-backend` has no semantic search today; no issue, branch
-  or document of that repository describes it (checked 2026-12-19). What it will offer bears
-  on D5 (the encoder line) and on S1's `semantic` mode, which stays `later`. **To confirm**
-  with the owner when its design exists. Changes to it are made in its own repository.
-- **Correction to D5.** D5's known limit reads "at most the first 10,000 matches". As above,
-  the first and last pages of any result are read; only middle pages beyond the window are
-  refused.
-- **Roles and quality bar**, as `AGENTS.md` states them: a coordinator that manages the
-  implementation, and an advisor that reviews plans and milestones, decides where the two
-  disagree, and holds the quality bar (standard tooling, KISS and DRY, coverage above 95 %
-  without padding, no flaky tests, every test shown to test what it claims).
+## D8 · Where datatables-backend fits (coordinator, advisor agrees for the first version; to confirm)
+
+An assessment of D7's goal, for the owner to confirm, since it narrows a goal the owner stated.
+
+`datatables-backend` serves the browsing tables and no operation of `spec/operations.yaml`.
+Its answer is DataTables' wire contract, which differs from the catalogue's rules in what they
+are about, not in detail (its `docs/rules.md` and `docs/PRD.md`, read 2026-12-19):
+
+- paging is by offset (`start`, `length`); X4 asks for cursors;
+- a user's mistake is HTTP 200 with `error` and `errorCode`; X2 asks for the status code and a
+  problem detail;
+- the request is DataTables' column, order and search model; the catalogue's operations take
+  their own parameters;
+- an OpenSearch page in the middle of a result larger than the index's result window is
+  refused (D5, known limits).
+
+The alternative, the library underneath catalogue operations with an opaque cursor wrapping an
+offset, inherits that refusal and so breaks X4 on any list longer than the window, such as
+the descendants of a broad concept (C3262, about 15,000 by the advisor's estimate; not yet
+measured here). The browsing routes are the
+interface's own, outside the catalogue; they read the same indexes of a named content state
+and show which.
+
+**Cost.** Two query paths over the same indexes: the service's and the tables'. Rule: the
+index mappings and field names are declared once, in this project, and both paths import
+them; the tables get no mapping of their own.
+
+**Search by meaning.** `datatables-backend` has no semantic search today; no issue, branch or
+document of that repository describes it (checked 2026-12-19). Changes to it are made in its
+own repository. **Question for the owner:** search by meaning will exist in
+`datatables-backend` for the tables. Should the API's search by meaning (S1, `semantic` and
+`hybrid` modes, now `later`) share that implementation, and where should the shared part live?
+Without an answer the project ends with two searches by meaning. The answer also bears on D5's
+encoder line.
