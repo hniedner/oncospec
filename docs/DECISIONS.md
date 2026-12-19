@@ -188,6 +188,50 @@ OpenSearch tests of `datatables-backend` run on Python 3.14 against OpenSearch 3
 2.19.7, and passed on its main branch on 2026-12-19 (run 50516842787). That covers that
 library's queries, not a build or a bulk load.
 
+**Owner's answer (2026-12-19).** "If OpenSearch is the best option locally (and in the cloud)
+then lets use it. Howver I think It might be more expensive that postgresql and pgvector."
+
+**Recommendation (advisor, coordinator agreeing; to confirm by the owner): PostgreSQL first.**
+Items, precomputed lists and the browsing tables go into PostgreSQL in any case. Search and
+completion go there too, unless the check below fails; then OpenSearch is added for search and
+completion only.
+
+- Most operations in scope are keyed reads, paged lists and joins, not search: A1 to A7, A9,
+  B2 to B4, B6, B7, S4, S5, S7 and P1. In PostgreSQL they are tables, joins and keyset cursors.
+  In OpenSearch they need the item-store layer above (maximum item size, chunked lists, a
+  separate status index) and joins in application code. That layer mirrors the brief's cloud
+  design, which puts items and precomputed lists in DynamoDB and search in OpenSearch (page
+  42); the tracker has not adopted that design (D2).
+- One system instead of two: curation needs PostgreSQL anyway (the table above). PostgreSQL
+  has no result window, so D8's paging limit and `page_out_of_range` do not arise.
+- The data is small: about 930,000 searchable names, synonyms and definitions of NCIt, and
+  about 80,000 data elements. Prefix queries of PostgreSQL's full-text search state A15's rule
+  almost word for word, and one row per name or synonym says what matched. The tracker asks for
+  stated ranking and tie rules (nci-sip-mcp #1211, #1212), which an explicit order states.
+- Cost. AWS's public price list for us-east-1, published 2026-12-10, shows a provisioned
+  OpenSearch node costing the same as or less than RDS PostgreSQL with the same memory: for
+  example 8 GiB, $0.135 an hour against $0.168. OpenSearch Serverless bills at least about
+  $175 a month (AWS documentation). The cost that counts is the second system, since
+  OpenSearch never replaces PostgreSQL here, and a JVM needs more memory for the same data.
+  The cloud target is undecided (D2).
+
+The coordinator first proposed OpenSearch, for its native BM25, completion and hybrid scoring.
+Two points weaken that argument. `datatables-backend` plans vectors on pgvector and OpenSearch
+alike (its #553). And nci-sip-mcp's hybrid weights were calibrated on SQLite's BM25, so they
+need a new evaluation on either engine.
+
+**The check that can fail**, early in milestone 0, on a full NCIt 26.09d in PostgreSQL:
+
+- A15's rule, with what matched, at a 95th percentile under 200 ms;
+- A8's match types, with stated order and ties, under 1 s, compared with nci-sip-mcp's
+  recorded search answers (D6);
+- the descendants of C3262 paged by cursor to the end, and S4's join for a broad concept, under
+  300 ms a page.
+
+If the search parts fail, OpenSearch comes in for search and completion. Items and lists stay
+in PostgreSQL, so nothing built is discarded. Until the owner answers, this entry stays a
+proposal, and `ARCHITECTURE.md` is unchanged.
+
 ## D6 · How a change is accepted (2026-12-19)
 
 - **Contract.** `spec/openapi.yaml` is written by hand from the catalogue. The suite fails if a
@@ -270,7 +314,7 @@ The repository's code is licensed under the Apache License 2.0, as ONTOPRISM and
 `CBIIT/nci-sip-mcp` are. This covers the code only: content built from NCIt releases stays
 CC BY 4.0 with its attribution, and licensed code systems follow D4.
 
-## D10 · The code that builds the NCIt semantic index comes from nci-sip-mcp (owner, 2026-12-19)
+## D10 · The code that builds the NCIt semantic index comes from nci-sip-mcp (owner, 2026-12-19; replaced by D12)
 
 The owner: the NCIt semantic index infrastructure, meaning the code that creates the index, is
 lifted wholesale from `CBIIT/nci-sip-mcp`. Its content is built here, from the release files.
@@ -351,3 +395,45 @@ Neither loads content incrementally.
   build that reuses unchanged work, never a change to served content.
 - Milestone 0 measures a full build. Incremental machinery beyond reuse is built only if the
   measured full build is too slow for the update cycle (EVS publishes monthly).
+
+## D12 · Search by meaning comes from datatables-backend, which absorbs nci-sip-mcp's (owner, 2026-12-19)
+
+Replaces D10's plan to lift the index code into this project, and answers D10's question.
+
+The owner: "oncospec and the nci-sip-mcp serve are 2 separate projects." And:
+"datatable-backend package should absorb all functionality provided in nci-sip-mcp - if the
+current issues or codebase miss functionality send a message to the datatables-advisor".
+
+- **Reading, to confirm:** "all functionality" is read as nci-sip-mcp's search by meaning (its
+  NCIt index: providers, model checks, field vectors, lexical, semantic and hybrid ranking,
+  builds, activation and evaluation), not the MCP server's 28 tools.
+- So this project builds no index of its own. S1's `semantic` and `hybrid` modes use what
+  `datatables-backend` provides, once it exists. The two projects share no store and no
+  service.
+- **State in `datatables-backend`** (read 2026-12-19). Its #547 is decided: an app hands a
+  table up to 256 ranked keys, and "the library never calls a model itself". Its #553 is
+  planned on demand: a vector search inside the table's query, on pgvector and OpenSearch k-NN,
+  with the app's embed function. Neither covers providers, model checks, field vectors, hybrid
+  ranking, builds or evaluation. The coordinator sent that gap list to `dt-backend-advisor`,
+  which takes the scope to the owner, since it changes that library's purpose and today's
+  decision on #547.
+- **What this project needs from it**, as sent: search with filters applied inside the
+  neighbour search and paging past the first 256 hits for the browsing tables; for S1, a call
+  outside the DataTables wire contract (D8) that returns ranked keys with scores, the matched
+  field and the model identity; and its engine on PostgreSQL if D5 is confirmed.
+
+**caDSR's model** (owner: "is it possble to find out via api call whether they are using
+sentence-transformers/all-mpnet-base-v2?"):
+
+- Yes, with one authorized call. caDSR's recorded contract declares, for each variant that
+  `GET getEmbeddingVariants` returns, `model_base` ("Underlying model name or checkpoint"),
+  `model_family` and `fine_tuned`. Unauthenticated calls and nci-sip-mcp's staging credential
+  get 401. The call needs a working credential and the owner's approval (`AGENTS.md`).
+- The evidence on file points away from all-mpnet-base-v2. The brief describes the CDE AI
+  Engine as "a retrieval and reranking pipeline on a customised SapBERT model" (page 35; team
+  information of 8 October 2026 on page 48), and the contract's request example names the
+  variant `CDEMeta-SapBERT`. Both models produce 768 dimensions, so dimensions cannot tell them
+  apart.
+- What the answer is worth: if `fine_tuned` is true and the weights are not published, knowing
+  the base model does not reproduce caDSR's vectors. D1 already says caDSR's matching models
+  cannot be mirrored.
