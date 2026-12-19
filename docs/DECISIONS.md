@@ -227,3 +227,9 @@ own repository. **Question for the owner:** search by meaning will exist in
 `hybrid` modes, now `later`) share that implementation, and where should the shared part live?
 Without an answer the project ends with two searches by meaning. The answer also bears on D5's
 encoder line.
+
+## D9 · Licence: Apache-2.0 (owner, 2026-12-19)
+
+The repository's code is licensed under the Apache License 2.0, as ONTOPRISM and
+`CBIIT/nci-sip-mcp` are. This covers the code only: content built from NCIt releases stays
+CC BY 4.0 with its attribution, and licensed code systems follow D4.
