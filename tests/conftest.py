@@ -29,7 +29,12 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[Database]:
     failed. Without a reachable server the test errors; it is never skipped. Leftover `oncospec_test_*` databases are
     not cleaned up automatically, since that would race with parallel workers."""
     name = f'oncospec_test_{os.getpid()}_{secrets.token_hex(4)}'
+    # The database to administer from, read before PGDATABASE is pointed at the test's own: the drop at the end must
+    # never connect to the database it drops.
     admin = os.environ.get('PGDATABASE')
+    if not admin:
+        message = 'PGDATABASE is not set: the tests need an existing database to create and drop their own from'
+        raise RuntimeError(message)
     try:
         asyncio.run(_administer(f'create database "{name}"', admin))
     except (OSError, asyncpg.PostgresError) as error:

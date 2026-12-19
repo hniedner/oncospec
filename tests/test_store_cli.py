@@ -3,7 +3,7 @@ database (`database`, tests/conftest.py), which the CLI reaches through the `PG*
 
 import os
 import secrets
-import socket
+import tempfile
 from typing import TYPE_CHECKING
 
 import pytest
@@ -95,19 +95,18 @@ def test_activate_needs_a_terminology_and_a_version_joined_by_an_at_sign(state: 
 
 
 @pytest.fixture
-def closed_port(monkeypatch: pytest.MonkeyPatch) -> str:
-    """A port nothing listens on, set as `PGPORT` on 127.0.0.1."""
-    with socket.socket() as probe:
-        probe.bind(('127.0.0.1', 0))
-        port = int(probe.getsockname()[1])  # pyright: ignore[reportAny]
-    monkeypatch.setenv('PGHOST', '127.0.0.1')
-    monkeypatch.setenv('PGPORT', str(port))
-    return str(port)
+def no_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    """`PGHOST` set to a socket directory that holds no socket, so nothing can answer; yields the `host:port` the CLI
+    must name. The directory is made under the system temp directory, not pytest's `tmp_path`, whose path can exceed
+    the length a Unix socket path may have (macOS: 104), which would test another error."""
+    with tempfile.TemporaryDirectory(prefix='pg') as directory:
+        monkeypatch.setenv('PGHOST', directory)
+        yield f'{directory}:{os.environ.get("PGPORT", "5432")}'
 
 
 @pytest.mark.parametrize('command', ['load', 'activate'])
 def test_a_server_that_cannot_be_reached_is_one_line_naming_it_and_returns_one(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], closed_port: str, command: str
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], no_server: str, command: str
 ) -> None:
     """Given PostgreSQL not listening where `PGHOST` and `PGPORT` say, when `load` or `activate` runs, then exit
     status 1 and a single stderr line naming the host and port, not a traceback."""
@@ -117,7 +116,27 @@ def test_a_server_that_cannot_be_reached_is_one_line_naming_it_and_returns_one(
 
     err = capsys.readouterr().err
     assert len(err.strip().splitlines()) == 1
-    assert f'127.0.0.1:{closed_port}' in err
+    assert no_server in err
+    assert 'Traceback' not in err
+
+
+@pytest.mark.parametrize('command', ['load', 'activate'])
+@pytest.mark.usefixtures('database')
+def test_a_database_that_does_not_exist_is_one_line_naming_the_server_and_returns_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    """Given the server reachable but `PGDATABASE` naming a database that does not exist, when `load` or `activate`
+    runs, then exit status 1 and a single stderr line naming the host and port, not a traceback."""
+    missing = f'oncospec_test_missing_{secrets.token_hex(4)}'
+    monkeypatch.setenv('PGDATABASE', missing)
+    argument = str(build_state(tmp_path / 'state')) if command == 'load' else f'ncit@{FIXTURE_VERSION}'
+
+    assert main([command, argument]) == 1
+
+    err = capsys.readouterr().err
+    assert len(err.strip().splitlines()) == 1
+    assert f'{os.environ["PGHOST"]}:{os.environ["PGPORT"]}' in err
+    assert missing in err
     assert 'Traceback' not in err
 
 
