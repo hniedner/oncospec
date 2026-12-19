@@ -22,7 +22,6 @@ from defusedxml import ElementTree
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from collections.abc import Sequence
-    from xml.etree.ElementTree import Element
 
 NS = 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#'
 _OWL = '{http://www.w3.org/2002/07/owl#}'
@@ -31,19 +30,28 @@ _THESAURUS = '{' + NS + '}'
 
 # The licensed-content rule. The licence characterisations are cautious and from memory: ICD-O-3, MedDRA and SNOMED CT
 # are licensed; ICD-10 (WHO) is copyrighted; LOINC has its own terms; WHO-sourced terms are treated as WHO's.
-_LICENSED_TARGETS = frozenset({'MedDRA', 'ICDO3', 'ICD10CM 2017', 'ICD9CM 2014', 'ICD10 2016'})
-_LICENSED_SOURCES = frozenset({'ICD-10', 'WHO', 'ICDO3'})
-# ICD followed by a digit, a hyphen or O (ICD-10, ICD9CM, ICD10CM, ICDO3), so that ICDC (the Integrated Canine Data
-# Commons, an open source) is not taken for ICD.
-_LICENSED_PREFIX = re.compile(r'ICD[-\dO]|MedDRA|SNOMED|LOINC')
+# A value is licensed when, stripped and case-folded, it starts with ICD followed by a digit, a hyphen or O (ICD-10,
+# ICD9CM, ICD10CM, ICDO3; not ICDC, the Integrated Canine Data Commons, an open source), with MedDRA, SNOMED or LOINC,
+# or is WHO.
+_LICENSED = re.compile(r'(?:icd[-\do]|meddra|snomed|loinc).*|who', re.DOTALL)
+# The properties and qualifiers that name a source or a code system, and what each one names. Every P334 value is a
+# licensed code. P396 occurs only on Maps_To (P375) axioms in the release (31,807 of each, counted on 26.09d).
+_RULES = {
+    'P334': 'ICD-O-3 code',
+    'P322': 'contributing source',
+    'P396': 'Maps_To target terminology',
+    'P384': 'term source',
+    'P386': 'subsource name',
+    'P378': 'definition source',
+}
 
 _START = re.compile(r'    <(?P<tag>[\w:]+)(?:\s+rdf:about="(?P<about>[^"]*)")?[^>]*?(?P<empty>/)?>$')
 _SOURCE = re.compile(r'\s*<owl:annotatedSource rdf:resource="(?P<about>[^"]*)"/>$')
 _CONCEPT = re.compile(r'C\d+')
 
 
-def _licensed(value: str, exact: frozenset[str]) -> bool:
-    return value in exact or _LICENSED_PREFIX.match(value) is not None
+def _licensed(tag: str, value: str) -> bool:
+    return tag == 'P334' or _LICENSED.fullmatch(value.strip().casefold()) is not None
 
 
 def licensed_findings(owl: str) -> list[str]:
@@ -51,31 +59,19 @@ def licensed_findings(owl: str) -> list[str]:
     findings: list[str] = []
     for element in ElementTree.fromstring(owl.encode('utf-8')):
         if element.tag == f'{_OWL}Class':
-            code = element.get(f'{_RDF}about', '').removeprefix(NS)
-            findings += [f'{code}: ICD-O-3 code (P334) {child.text}' for child in element.iter(f'{_THESAURUS}P334')]
+            subject = element.get(f'{_RDF}about', '')
         elif element.tag == f'{_OWL}Axiom':
-            findings += _axiom_findings(element)
+            source = element.find(f'{_OWL}annotatedSource')
+            subject = '' if source is None else source.get(f'{_RDF}resource', '')
+        else:
+            continue
+        findings += [
+            f'{subject.removeprefix(NS)}: {what} ({tag}) {value.text}'
+            for tag, what in _RULES.items()
+            for value in element.iter(f'{_THESAURUS}{tag}')
+            if _licensed(tag, value.text or '')
+        ]
     return findings
-
-
-# (qualifier, what it names, values that are licensed besides the prefixes). P396 occurs only on Maps_To (P375)
-# axioms in the release (31,807 of each, counted on 26.09d).
-_RULES = (
-    ('P396', 'Maps_To target terminology', _LICENSED_TARGETS),
-    ('P384', 'term source', _LICENSED_SOURCES),
-    ('P378', 'definition source', _LICENSED_SOURCES),
-)
-
-
-def _axiom_findings(axiom: Element) -> list[str]:
-    source = axiom.find(f'{_OWL}annotatedSource')
-    code = '' if source is None else source.get(f'{_RDF}resource', '').removeprefix(NS)
-    return [
-        f'{code}: {what} ({tag}) {value.text}'
-        for tag, what, exact in _RULES
-        for value in axiom.iter(f'{_THESAURUS}{tag}')
-        if _licensed(value.text or '', exact)
-    ]
 
 
 def _rest_of(tag: str, lines: Iterator[str]) -> list[str]:
@@ -98,9 +94,16 @@ def _blocks(lines: Iterator[str]) -> Iterator[tuple[str, str, list[str]]]:
         block = [line] if start['empty'] else [line, *_rest_of(start['tag'], lines)]
         subject = start['about'] or ''
         if start['tag'] == 'owl:Axiom':
-            matched = _SOURCE.match(block[1])
-            subject = matched['about'] if matched else ''
+            subject = _axiom_source(block)
         yield start['tag'], subject.removeprefix(NS), block
+
+
+def _axiom_source(block: list[str]) -> str:
+    """The source of an axiom block, which the OWL API writes on its second line; refused when it is not there."""
+    matched = _SOURCE.match(block[1].rstrip('\r\n')) if len(block) > 1 else None
+    if matched is None:
+        raise ValueError(f'an owl:Axiom block whose second line is not its annotatedSource: {block[0].strip()}')
+    return matched['about']
 
 
 def _wanted(tag: str, subject: str, listed: set[str], kept: set[str]) -> bool:
@@ -122,7 +125,7 @@ def cut(source: Path, codes: Sequence[str], out: Path) -> None:
     missing or a listed concept carries licensed content."""
     listed = set(codes)
     kept: set[str] = set()
-    with source.open(encoding='utf-8') as file:
+    with source.open(encoding='utf-8', newline='') as file:
         lines = iter(file)
         head: list[str] = []
         for line in lines:
@@ -137,7 +140,7 @@ def cut(source: Path, codes: Sequence[str], out: Path) -> None:
     findings = licensed_findings(text)
     if findings:
         raise ValueError('licensed content in listed concepts: ' + '; '.join(findings))
-    _ = out.write_text(text, encoding='utf-8')
+    _ = out.write_text(text, encoding='utf-8', newline='')
 
 
 def main(argv: Sequence[str]) -> int:
