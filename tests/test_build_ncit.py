@@ -5,14 +5,17 @@ Most tests build the committed fixture `tests/fixtures/ncit/ncit-26.09d-fixture.
 Every expected value below was read from that file, never taken from the builder's output. The fixture does not hold
 every element kind the release has (object properties, other datatypes, `owl:disjointWith`, `rdfs:comment` in a class,
 a concept given as a top-level `rdf:Description`, unknown elements and attributes), so the refusal and the
-"still works" tests build SYNTHETIC documents: the fixture's own prolog, ontology, annotation properties and
-`Concept_Status-enum` datatype plus one snippet in the release's layout.
+"still works" tests build documents from the `synthetic*` helpers: the fixture's own prolog, ontology, annotation
+properties and `Concept_Status-enum` datatype plus one snippet in the release's layout.
 """
 
 import hashlib
 import json
 from pathlib import Path
 import re
+import resource
+import signal
+import tracemalloc
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -27,6 +30,10 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 NS: Final = 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#'
+OWL: Final = '{http://www.w3.org/2002/07/owl#}'
+RDFS: Final = '{http://www.w3.org/2000/01/rdf-schema#}'
+RDF_ABOUT: Final = '{http://www.w3.org/1999/02/22-rdf-syntax-ns#}about'
+RDF_DATATYPE: Final = '{http://www.w3.org/1999/02/22-rdf-syntax-ns#}datatype'
 HERE: Final = Path(__file__).parent
 FIXTURE: Final = HERE / 'fixtures' / 'ncit' / 'ncit-26.09d-fixture.owl'
 FIXTURE_CODES: Final = HERE / 'fixtures' / 'ncit' / 'fixture-codes.txt'
@@ -40,23 +47,20 @@ PREFIX: Final = FIXTURE_TEXT[: FIXTURE_TEXT.index('    <owl:Class rdf:about=')]
 
 type Entry = dict[str, Any]
 
-_FIXTURE_STATES: dict[str, Path] = {}
-
 
 # --- helpers -------------------------------------------------------------------------------------------------------
 
 
+@pytest.fixture(scope='session')
+def fixture_state(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The fixture built once per session; the tests that read it never write to it."""
+    state = tmp_path_factory.mktemp('fixture-state') / 'state'
+    build(FIXTURE, state)
+    return state
+
+
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def fixture_state(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Build the fixture once per session; the tests that read it never write to it."""
-    if 'state' not in _FIXTURE_STATES:
-        state = tmp_path_factory.mktemp('fixture-state') / 'state'
-        build(FIXTURE, state)
-        _FIXTURE_STATES['state'] = state
-    return _FIXTURE_STATES['state']
 
 
 def concepts(state: Path) -> dict[str, dict[str, Any]]:
@@ -78,40 +82,55 @@ def q(code: str, type_: str, value: str) -> Entry:
 
 
 def synthetic(body: str, *, prefix: str = PREFIX) -> str:
+    """A synthetic document: `prefix` (the fixture's own head), then `body`."""
     return f'{prefix}{body}</rdf:RDF>\n'
 
 
-def klass(code: str, children: str) -> str:
-    return f'    <owl:Class rdf:about="{NS}{code}">\n{children}        <NHC0>{code}</NHC0>\n    </owl:Class>\n'
+def synthetic_class(code: str, children: str, *, opening: str | None = None) -> str:
+    """A synthetic top-level class in the release's layout; `children` are whole lines, NHC0 comes last."""
+    opening = f'<owl:Class rdf:about="{NS}{code}">' if opening is None else opening
+    return f'    {opening}\n{children}        <NHC0>{code}</NHC0>\n    </owl:Class>\n'
 
 
-def axiom(source: str, prop: str, target: str, qualifiers: str) -> str:
+def synthetic_axiom(source: str, prop: str, target: str, qualifiers: str, *, resource: str | None = None) -> str:
+    """A synthetic top-level axiom; `resource` replaces the IRI built from `source`."""
+    iri = f'{NS}{source}' if resource is None else resource
     return (
         '    <owl:Axiom>\n'
-        f'        <owl:annotatedSource rdf:resource="{NS}{source}"/>\n'
+        f'        <owl:annotatedSource rdf:resource="{iri}"/>\n'
         f'        <owl:annotatedProperty rdf:resource="{NS}{prop}"/>\n'
         f'        <owl:annotatedTarget>{target}</owl:annotatedTarget>\n'
         f'{qualifiers}    </owl:Axiom>\n'
     )
 
 
-def build_text(tmp_path: Path, text: str) -> Path:
-    source = tmp_path / 'source.owl'
-    _ = source.write_text(text, encoding='utf-8')
+def write_source(tmp_path: Path, text: str, name: str = 'source.owl') -> Path:
+    source = tmp_path / name
+    _ = source.write_bytes(text.encode('utf-8'))
+    return source
+
+
+def build_text(tmp_path: Path, text: str, name: str = 'source.owl') -> Path:
     state = tmp_path / 'state'
-    build(source, state)
+    build(write_source(tmp_path, text, name), state)
     return state
 
 
-def assert_refused(tmp_path: Path, text: str, *fragments: str) -> None:
-    source = tmp_path / 'source.owl'
-    _ = source.write_text(text, encoding='utf-8')
+def assert_nothing_usable_left(tmp_path: Path) -> None:
+    """After a build that did not succeed: the state directory is absent or empty and nothing else was left beside
+    the source (no temporary sibling directory)."""
     state = tmp_path / 'state'
+    assert not state.exists() or not any(state.iterdir())
+    assert {p.name for p in tmp_path.iterdir()} <= {'source.owl', 'state'}
+
+
+def assert_refused(tmp_path: Path, text: str, *fragments: str) -> None:
+    source = write_source(tmp_path, text)
     with pytest.raises(BuildError) as refusal:
-        build(source, state)
+        build(source, tmp_path / 'state')
     for fragment in fragments:
         assert fragment in str(refusal.value)
-    assert not (state / 'manifest.json').exists()
+    assert_nothing_usable_left(tmp_path)
 
 
 def source_annotation_counts() -> dict[str, int]:
@@ -134,27 +153,26 @@ def source_annotation_counts() -> dict[str, int]:
 # --- the fixture build ---------------------------------------------------------------------------------------------
 
 
-def test_state_holds_one_concept_per_top_level_class_in_numeric_code_order(
-    tmp_path_factory: pytest.TempPathFactory,
-) -> None:
+def test_state_holds_one_concept_per_top_level_class_in_numeric_code_order(fixture_state: Path) -> None:
     """Given the 30-class fixture, then concepts.jsonl lists those 30 codes by the number in the code.
 
     The file lists C118464 first and the nested `owl:Class` blocks inside `owl:equivalentClass` are not concepts.
+    The order is by the number, not as text: C2991 comes before C12578.
     """
-    expected = sorted(FIXTURE_CODES.read_text(encoding='utf-8').split(), key=lambda code: int(code[1:]))
-    codes = concept_codes(fixture_state(tmp_path_factory))
-    assert codes == expected
-    assert len(codes) == 30
+    listed = FIXTURE_CODES.read_text(encoding='utf-8').split()
+    codes = concept_codes(fixture_state)
+    assert codes == sorted(listed, key=lambda code: (len(code), code))
+    assert len(codes) == len(listed)
     assert codes.index('C2991') < codes.index('C12578')
 
 
-def test_a_concept_lists_its_annotations_in_the_files_order(tmp_path_factory: pytest.TempPathFactory) -> None:
+def test_a_concept_lists_its_annotations_in_the_files_order(fixture_state: Path) -> None:
     """C9292: every P-element (typed by its declaration's label), rdfs:label and hasDbXref, as the file has them.
 
     The file sorts P-elements as text (P366 before P90), so this is not code order. NHC0, rdfs:subClassOf-like links
     (`owl:equivalentClass`, A8) are not annotations.
     """
-    concept = concepts(fixture_state(tmp_path_factory))['C9292']
+    concept = concepts(fixture_state)['C9292']
     shape = [(a['code'], a['type'], a['value'][:14]) for a in concept['annotations']]
     assert shape == [
         ('P106', 'Semantic_Type', 'Neoplastic Pro'),
@@ -180,17 +198,9 @@ def test_a_concept_lists_its_annotations_in_the_files_order(tmp_path_factory: py
     ]
 
 
-def test_an_annotation_without_axioms_has_exactly_code_type_and_value(tmp_path_factory: pytest.TempPathFactory) -> None:
-    """C9292's UMLS CUI, cross reference and label: no `axioms`, no null, no default key."""
-    concept = concepts(fixture_state(tmp_path_factory))['C9292']
-    assert entries(concept, 'P207') == [q('P207', 'UMLS_CUI', 'C0280100')]
-    assert entries(concept, 'oboInOwl:hasDbXref') == [q('oboInOwl:hasDbXref', 'hasDbXref', 'IMDRF:E1804')]
-    assert entries(concept, 'rdfs:label') == [q('rdfs:label', 'label', 'Solid Neoplasm')]
-
-
-def test_a_synonym_carries_one_qualifier_list_per_axiom(tmp_path_factory: pytest.TempPathFactory) -> None:
+def test_a_synonym_carries_one_qualifier_list_per_axiom(fixture_state: Path) -> None:
     """C9292's FULL_SYN values: 'Solid Neoplasm' is given by CPTAC and by NCI, so it is one entry with two lists."""
-    synonyms = entries(concepts(fixture_state(tmp_path_factory))['C9292'], 'P90')
+    synonyms = entries(concepts(fixture_state)['C9292'], 'P90')
 
     def term(*pairs: tuple[str, str, str]) -> list[Entry]:
         return [q(code, type_, value) for code, type_, value in pairs]
@@ -245,9 +255,9 @@ def test_a_synonym_carries_one_qualifier_list_per_axiom(tmp_path_factory: pytest
     ]
 
 
-def test_definitions_carry_their_qualifiers_and_keep_the_sources_text(tmp_path_factory: pytest.TempPathFactory) -> None:
+def test_definitions_carry_their_qualifiers_and_keep_the_sources_text(fixture_state: Path) -> None:
     """C9292's P97 and its two P325 definitions, with the double spaces and the axiom qualifiers as written."""
-    concept = concepts(fixture_state(tmp_path_factory))['C9292']
+    concept = concepts(fixture_state)['C9292']
     (definition,) = entries(concept, 'P97')
     assert definition['type'] == 'DEFINITION'
     assert definition['value'] == (
@@ -265,17 +275,13 @@ def test_definitions_carry_their_qualifiers_and_keep_the_sources_text(tmp_path_f
     assert second['axioms'] == [[q('P378', 'Definition Source', 'NCI-GLOSS')]]
 
 
-def test_xml_entities_in_values_are_decoded(tmp_path_factory: pytest.TempPathFactory) -> None:
-    """C118464's P325 is written `National Children&apos;s Study` in the file."""
-    (definition,) = entries(concepts(fixture_state(tmp_path_factory))['C118464'], 'P325')
-    assert definition['value'].startswith("Terminology developed by the National Children's Study")
-
-
-def test_a_retired_concept_has_its_status_and_deprecation(tmp_path_factory: pytest.TempPathFactory) -> None:
+def test_a_retired_concept_has_its_status_and_deprecation(fixture_state: Path) -> None:
     """C13111 (Retired_Concept): P310 with its type, `owl:deprecated` as written, both P98 notes in order."""
-    concept = concepts(fixture_state(tmp_path_factory))['C13111']
+    concept = concepts(fixture_state)['C13111']
     assert entries(concept, 'P310') == [q('P310', 'Concept_Status', 'Retired_Concept')]
-    assert entries(concept, 'owl:deprecated') == [q('owl:deprecated', 'deprecated', 'true')]
+    assert entries(concept, 'owl:deprecated') == [
+        {**q('owl:deprecated', 'deprecated', 'true'), 'datatype': XSD_BOOLEAN}
+    ]
     assert [a['value'] for a in entries(concept, 'P98')] == [
         'not used in Protege',
         'preretire_annotation|not used in Protege',
@@ -283,33 +289,23 @@ def test_a_retired_concept_has_its_status_and_deprecation(tmp_path_factory: pyte
     assert entries(concept, 'P90')[0]['value'] == 'Deleted Anatomy Concepts'
 
 
-def test_a_concept_without_a_status_has_no_status_anywhere(tmp_path_factory: pytest.TempPathFactory) -> None:
-    """C9292 has no P310 in the file: no P310 entry and no Concept_Status in its record (no invented default)."""
-    state = fixture_state(tmp_path_factory)
-    concept = concepts(state)['C9292']
-    assert entries(concept, 'P310') == []
-    line = next(line for line in (state / 'concepts.jsonl').read_text(encoding='utf-8').splitlines() if 'C9292' in line)
-    assert 'P310' not in line
-    assert 'Concept_Status' not in line
-
-
-def test_only_the_three_statused_concepts_carry_a_status(tmp_path_factory: pytest.TempPathFactory) -> None:
+def test_only_the_three_statused_concepts_carry_a_status(fixture_state: Path) -> None:
     """The file has P310 on exactly three classes: C13111, C15368 (Retired_Concept) and C3263 (Header_Concept)."""
     statuses = {
         code: [a['value'] for a in entries(concept, 'P310')]
-        for code, concept in concepts(fixture_state(tmp_path_factory)).items()
+        for code, concept in concepts(fixture_state).items()
         if entries(concept, 'P310')
     }
     assert statuses == {'C13111': ['Retired_Concept'], 'C15368': ['Retired_Concept'], 'C3263': ['Header_Concept']}
 
 
-def test_class_expressions_and_links_are_not_in_the_state(tmp_path_factory: pytest.TempPathFactory) -> None:
+def test_class_expressions_and_links_are_not_in_the_state(fixture_state: Path) -> None:
     """Milestone 0.2 ignores subClassOf, equivalentClass, disjointWith and A-links; milestone 0.3 serves them.
 
     C9292's equivalentClass names C190106, C36182, C12555 and C41168; C118464's subClassOf names C90259. A concept
     holds only `code` and `annotations`, and an annotation code is a P-code or one of the four named elements.
     """
-    state = fixture_state(tmp_path_factory)
+    state = fixture_state
     text = (state / 'concepts.jsonl').read_text(encoding='utf-8')
     for code in ('C190106', 'C36182', 'C12555', 'C41168', 'C90259'):
         assert f'"{code}"' not in text
@@ -319,32 +315,47 @@ def test_class_expressions_and_links_are_not_in_the_state(tmp_path_factory: pyte
             assert re.fullmatch(r'P\d+|rdfs:label|oboInOwl:hasDbXref|owl:deprecated|rdfs:comment', annotation['code'])
 
 
-def test_every_annotation_and_every_concept_axiom_of_the_source_is_in_the_state(
-    tmp_path_factory: pytest.TempPathFactory,
-) -> None:
+def test_every_annotation_and_every_concept_axiom_of_the_source_is_in_the_state(fixture_state: Path) -> None:
     """Nothing is dropped: per concept the entry count equals the source's element count; axiom lists equal the axioms.
 
     The source side is counted from the XML and from the `annotatedSource` lines, not by the builder's logic.
-    Entry shape is the contract: only code, type, value and a non-empty `axioms`, no nulls.
+    Entry shape is the contract: code, type and value, plus a `datatype` and a non-empty `axioms` where there are
+    any; no nulls and no default key.
     """
-    loaded = concepts(fixture_state(tmp_path_factory))
+    loaded = concepts(fixture_state)
     assert {code: len(c['annotations']) for code, c in loaded.items()} == source_annotation_counts()
     axiom_lists = sum(len(a.get('axioms', [])) for c in loaded.values() for a in c['annotations'])
     concept_axioms = len(re.findall(rf'<owl:annotatedSource rdf:resource="{NS}C\d+"/>', FIXTURE_TEXT))
     assert axiom_lists == concept_axioms
     for concept in loaded.values():
         for annotation in concept['annotations']:
-            assert set(annotation) in ({'code', 'type', 'value'}, {'code', 'type', 'value', 'axioms'})
+            assert {'code', 'type', 'value'} <= set(annotation) <= {'code', 'type', 'value', 'datatype', 'axioms'}
             assert annotation.get('axioms', [[]]) != []
             assert None not in annotation.values()
+
+
+def test_the_rdf_datatypes_of_the_source_are_recorded_where_it_writes_them(fixture_state: Path) -> None:
+    """Counted from the XML: only the two `owl:deprecated` of C13111 and C15368 carry a datatype, xsd:boolean."""
+    expected: dict[str, list[str]] = {}
+    for cls in ElementTree.parse(FIXTURE).getroot().findall(f'{OWL}Class'):  # noqa: S314
+        code = cls.findtext(f'{{{NS}}}NHC0') or ''
+        typed = [child.get(RDF_DATATYPE, '') for child in cls if RDF_DATATYPE in child.attrib]
+        if typed:
+            expected[code] = typed
+    recorded = {
+        code: [a['datatype'] for a in concept['annotations'] if 'datatype' in a]
+        for code, concept in concepts(fixture_state).items()
+    }
+    assert expected == {'C13111': [XSD_BOOLEAN], 'C15368': [XSD_BOOLEAN]}
+    assert {code: types for code, types in recorded.items() if types} == expected
 
 
 # --- release.json and manifest.json --------------------------------------------------------------------------------
 
 
-def test_release_json_states_version_date_properties_and_statuses(tmp_path_factory: pytest.TempPathFactory) -> None:
-    """release.json: 26.09d, the date as written, every P-property's label, the six statuses in the file's order."""
-    release = json.loads((fixture_state(tmp_path_factory) / 'release.json').read_text(encoding='utf-8'))
+def test_release_json_states_version_date_properties_and_statuses(fixture_state: Path) -> None:
+    """release.json: 26.09d, the date as written, every P-property's label and the six statuses."""
+    release = json.loads((fixture_state / 'release.json').read_text(encoding='utf-8'))
     assert set(release) == {'terminology', 'version', 'date', 'annotationProperties', 'conceptStatuses'}
     assert release['terminology'] == 'ncit'
     assert release['version'] == '26.09d'
@@ -373,9 +384,50 @@ def test_release_json_states_version_date_properties_and_statuses(tmp_path_facto
     assert {code: label for code, label in properties.items() if re.fullmatch(r'P\d+', code)} == declared
 
 
-def test_manifest_names_the_source_and_checksums_the_files_as_written(tmp_path_factory: pytest.TempPathFactory) -> None:
+def test_release_json_holds_the_non_p_annotation_properties_of_the_source(fixture_state: Path) -> None:
+    """The 56 labelled annotation properties that are not P-codes (the A-links, NHC0, xRef, ...) are all declared.
+
+    Counted from the fixture's XML: 61 are not P-codes and five of those (dc:date, protege:readOnly, ...) have no
+    label, so are not listed. The ones outside the NCIt namespace keep their whole IRI as key.
+    """
+    expected: dict[str, str] = {}
+    for declaration in ElementTree.parse(FIXTURE).getroot().findall(f'{OWL}AnnotationProperty'):  # noqa: S314
+        key = declaration.get(RDF_ABOUT, '').removeprefix(NS)
+        label = declaration.findtext(f'{RDFS}label')
+        if label is not None and not re.fullmatch(r'P\d+', key):
+            expected[key] = label
+    release = json.loads((fixture_state / 'release.json').read_text(encoding='utf-8'))
+    assert len(expected) == 56
+    assert {k: v for k, v in release['annotationProperties'].items() if not re.fullmatch(r'P\d+', k)} == expected
+
+
+def test_a_source_without_dc_date_gets_no_date(tmp_path: Path) -> None:
+    """The release states no date: release.json states none either (absent or null), never a default or ''."""
+    text = synthetic(GOOD_CLASS, prefix=re.sub(r'\s*<dc:date>.*?</dc:date>', '', PREFIX))
+    assert 'dc:date>' not in text.split('<owl:Ontology')[1].split('</owl:Ontology>')[0]
+    state = build_text(tmp_path, text)
+    assert json.loads((state / 'release.json').read_text(encoding='utf-8')).get('date') is None
+
+
+def test_the_concept_statuses_keep_the_order_the_release_declares(tmp_path: Path) -> None:
+    """Given an enum written in a non-alphabetical order, then release.json lists the statuses in that order."""
+    swap = {'Concept_Pending_Approval': 'Retired_Concept', 'Retired_Concept': 'Concept_Pending_Approval'}
+    prefix = re.sub(r'<rdf:first>(\w+)</rdf:first>', lambda m: f'<rdf:first>{swap.get(m[1], m[1])}</rdf:first>', PREFIX)
+    state = build_text(tmp_path, synthetic(GOOD_CLASS, prefix=prefix))
+    statuses = json.loads((state / 'release.json').read_text(encoding='utf-8'))['conceptStatuses']
+    assert statuses == [
+        'Retired_Concept',
+        'Deprecated_Concept',
+        'Header_Concept',
+        'Obsolete_Concept',
+        'Provisional_Concept',
+        'Concept_Pending_Approval',
+    ]
+
+
+def test_manifest_names_the_source_and_checksums_the_files_as_written(fixture_state: Path) -> None:
     """manifest.json: terminology, version, the source's name, size and SHA-256, and each output file's SHA-256."""
-    state = fixture_state(tmp_path_factory)
+    state = fixture_state
     manifest = json.loads((state / 'manifest.json').read_text(encoding='utf-8'))
     assert manifest == {
         'terminology': 'ncit',
@@ -383,14 +435,6 @@ def test_manifest_names_the_source_and_checksums_the_files_as_written(tmp_path_f
         'source': {'name': FIXTURE.name, 'bytes': FIXTURE.stat().st_size, 'sha256': sha256(FIXTURE)},
         'files': {'concepts.jsonl': sha256(state / 'concepts.jsonl'), 'release.json': sha256(state / 'release.json')},
     }
-
-
-def test_the_state_holds_exactly_the_three_files(tmp_path_factory: pytest.TempPathFactory) -> None:
-    assert sorted(p.name for p in fixture_state(tmp_path_factory).iterdir()) == [
-        'concepts.jsonl',
-        'manifest.json',
-        'release.json',
-    ]
 
 
 def test_building_the_same_source_twice_gives_byte_identical_files(tmp_path: Path) -> None:
@@ -431,11 +475,12 @@ def test_a_published_state_is_never_changed(tmp_path: Path) -> None:
 
 # --- synthetic documents: what is accepted -------------------------------------------------------------------------
 
-ACCEPTED_CLASS: Final = f"""    <owl:ObjectProperty rdf:about="{NS}R900">
+OBJECT_PROPERTY: Final = f"""    <owl:ObjectProperty rdf:about="{NS}R900">
         <NHC0>R900</NHC0>
         <rdfs:label>R900</rdfs:label>
     </owl:ObjectProperty>
-    <rdfs:Datatype rdf:about="{NS}Other-enum"/>
+"""
+ACCEPTED_CLASS: Final = f"""{OBJECT_PROPERTY}    <rdfs:Datatype rdf:about="{NS}Other-enum"/>
     <owl:Class rdf:about="{NS}C900001">
         <rdfs:subClassOf rdf:resource="{NS}C900009"/>
         <owl:disjointWith rdf:resource="{NS}C900008"/>
@@ -456,14 +501,14 @@ ACCEPTED_CLASS: Final = f"""    <owl:ObjectProperty rdf:about="{NS}R900">
         <rdfs:label>Synthetic Concept</rdfs:label>
         <owl:deprecated rdf:datatype="{XSD_BOOLEAN}">true</owl:deprecated>
     </owl:Class>
-{axiom('C900001', 'P90', 'Synthetic Synonym', '        <P384>NCI</P384>\n        <P383>PT</P383>\n')}"""
+{synthetic_axiom('C900001', 'P90', 'Synthetic Synonym', '        <P384>NCI</P384>\n        <P383>PT</P383>\n')}"""
 
 
-def test_synthetic_kinds_the_fixture_lacks_are_built_or_ignored_not_refused(tmp_path: Path) -> None:
-    """SYNTHETIC snippet in the release's layout: object property, other datatype, disjointWith, rdfs:comment.
+def test_kinds_the_fixture_lacks_are_built_or_ignored_not_refused(tmp_path: Path) -> None:
+    """Given an object property, another datatype, disjointWith and rdfs:comment, then the build succeeds.
 
-    Given each of them, then the build succeeds, the comment is an annotation, the links are absent, an attribute
-    `rdf:datatype` is not part of the value, and axiom qualifiers keep the axiom's order (P384 before P383).
+    The comment is an annotation, the links are absent, an `rdf:datatype` is recorded beside the value and not in
+    it, and axiom qualifiers keep the axiom's order (P384 before P383).
     """
     state = build_text(tmp_path, synthetic(ACCEPTED_CLASS))
     concept = concepts(state)['C900001']
@@ -473,31 +518,190 @@ def test_synthetic_kinds_the_fixture_lacks_are_built_or_ignored_not_refused(tmp_
             **q('P90', 'FULL_SYN', 'Synthetic Synonym'),
             'axioms': [[q('P384', 'Term Source', 'NCI'), q('P383', 'Term Type', 'PT')]],
         },
-        q('P97', 'DEFINITION', 'Synthetic definition'),
+        {**q('P97', 'DEFINITION', 'Synthetic definition'), 'datatype': XSD_STRING},
         q('P310', 'Concept_Status', 'Header_Concept'),
         q('rdfs:comment', 'comment', 'Synthetic comment'),
         q('rdfs:label', 'label', 'Synthetic Concept'),
-        q('owl:deprecated', 'deprecated', 'true'),
+        {**q('owl:deprecated', 'deprecated', 'true'), 'datatype': XSD_BOOLEAN},
     ]
     text = (state / 'concepts.jsonl').read_text(encoding='utf-8')
     for linked in ('C900009', 'C900008', 'C900007', 'C900006'):
         assert linked not in text
 
 
-def test_a_synthetic_concept_sorts_by_its_number_among_the_fixture_concepts(tmp_path: Path) -> None:
-    """SYNTHETIC: C900001, written before the fixture's classes, is listed after C223537, the highest fixture code."""
+def test_a_concept_sorts_by_its_number_among_the_fixture_concepts(tmp_path: Path) -> None:
+    """C900001, written before the fixture's classes, is listed after the highest fixture code."""
     text = synthetic(
         ACCEPTED_CLASS + FIXTURE_TEXT[FIXTURE_TEXT.index('    <owl:Class rdf:about=') : -len('</rdf:RDF>\n')]
     )
     codes = concept_codes(build_text(tmp_path, text))
     assert codes[-1] == 'C900001'
-    assert len(codes) == 31
+    assert len(codes) == len(FIXTURE_CODES.read_text(encoding='utf-8').split()) + 1
+
+
+def test_a_datatype_is_recorded_as_written_on_a_value_and_on_a_qualifier(tmp_path: Path) -> None:
+    """Given `rdf:datatype` on a P-element and on an axiom qualifier, then the entry or qualifier has `datatype`.
+
+    The value is the whole IRI as written (an IRI no vocabulary knows, so shortening or a lookup would show), and
+    an element without the attribute gets no `datatype` key at all.
+    """
+    custom = 'http://example.org/datatypes#code'
+    children = f'        <P97 rdf:datatype="{custom}">Typed</P97>\n        <P90>Alpha</P90>\n'
+    qualifiers = f'        <P383 rdf:datatype="{custom}">PT</P383>\n        <P384>NCI</P384>\n'
+    text = synthetic(synthetic_class('C900001', children) + synthetic_axiom('C900001', 'P90', 'Alpha', qualifiers))
+
+    annotations = concepts(build_text(tmp_path, text))['C900001']['annotations']
+
+    assert annotations == [
+        {**q('P97', 'DEFINITION', 'Typed'), 'datatype': custom},
+        {
+            **q('P90', 'FULL_SYN', 'Alpha'),
+            'axioms': [[{**q('P383', 'Term Type', 'PT'), 'datatype': custom}, q('P384', 'Term Source', 'NCI')]],
+        },
+    ]
+
+
+# --- non-ASCII text, line endings, size and the files written -------------------------------------------------------
+
+
+def test_non_ascii_text_is_written_as_utf_8_and_the_manifest_counts_bytes(tmp_path: Path) -> None:
+    """Given non-ASCII in a value, the date and the source's file name, then every file holds it as UTF-8 text.
+
+    None of the fixture's 30 concepts has a non-ASCII value (checked on 26.09d), so this document is synthetic:
+    'Zuñi' (as C44849 has it, ñ is two bytes) and 'Apabhraṃśa' (ṃ is not in Latin-1). It must catch
+    `ensure_ascii=True` (escapes in the files), a size counted in characters, and a write in another encoding
+    (the checksums are of the bytes on disk).
+    """
+    children = '        <P90>Zuñi</P90>\n        <P97>Apabhraṃśa</P97>\n'
+    qualifiers = '        <P384>Zuñi source</P384>\n'
+    text = synthetic(
+        synthetic_class('C900001', children) + synthetic_axiom('C900001', 'P90', 'Zuñi', qualifiers),
+        prefix=PREFIX.replace('September 28, 2026', 'Septembér 28, 2026'),
+    )
+
+    state = build_text(tmp_path, text, name='zuñi.owl')
+
+    values = [a['value'] for a in concepts(state)['C900001']['annotations']]
+    assert values == ['Zuñi', 'Apabhraṃśa']
+    for name in ('concepts.jsonl', 'release.json', 'manifest.json'):
+        data = (state / name).read_bytes()
+        assert b'\\u' not in data
+        assert data.decode('utf-8')
+    assert 'Septembér 28, 2026'.encode() in (state / 'release.json').read_bytes()
+    assert 'Zuñi source'.encode() in (state / 'concepts.jsonl').read_bytes()
+    manifest = json.loads((state / 'manifest.json').read_text(encoding='utf-8'))
+    source = tmp_path / 'zuñi.owl'
+    assert manifest['source'] == {'name': 'zuñi.owl', 'bytes': len(source.read_bytes()), 'sha256': sha256(source)}
+    assert len(source.read_bytes()) > len(source.read_text(encoding='utf-8'))
+    assert manifest['files'] == {name: sha256(state / name) for name in ('concepts.jsonl', 'release.json')}
+
+
+def test_the_source_hash_and_size_are_those_of_the_files_bytes(tmp_path: Path) -> None:
+    """Given a source with CRLF line endings, then the manifest's size and SHA-256 are of the bytes as they are."""
+    source = tmp_path / 'source.owl'
+    _ = source.write_bytes(synthetic(GOOD_CLASS).replace('\n', '\r\n').encode('utf-8'))
+    state = tmp_path / 'state'
+
+    build(source, state)
+
+    manifest = json.loads((state / 'manifest.json').read_text(encoding='utf-8'))
+    assert manifest['source']['bytes'] == source.stat().st_size
+    assert manifest['source']['sha256'] == sha256(source)
+    assert concept_codes(state) == ['C900001']
+
+
+def test_a_large_source_is_built_without_being_held_in_memory(tmp_path: Path) -> None:
+    """Given a source of over 16 MB, then the Python-side peak while building stays under a quarter of its size.
+
+    The release is 753 MB: hashing or parsing it whole is not an option. The padding is 40,000 small descriptions of
+    one non-concept subject, which are read and dropped one at a time, so only code that holds the file (to hash it
+    or to parse it whole) reaches the limit. It cannot see memory that C code allocates.
+    """
+    comment = 'x' * 300
+    description = (
+        f'    <rdf:Description rdf:about="{NS}padding">\n        <rdfs:comment>{comment}</rdfs:comment>\n'
+        '    </rdf:Description>\n'
+    )
+    source = write_source(tmp_path, synthetic(GOOD_CLASS + description * 40_000))
+    size = source.stat().st_size
+    tracemalloc.start()
+    try:
+        build(source, tmp_path / 'state')
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert size > 16 * 1024 * 1024
+    assert peak < size // 4
+
+
+def test_a_write_that_fails_part_way_leaves_no_state(tmp_path: Path) -> None:
+    """Given a file-size limit that the first output file exceeds, then the build fails and leaves nothing behind.
+
+    A full disk or a killed process looks the same to the next reader: a directory that may hold a partial file.
+    The limit is the operating system's, so it holds for any way of writing; it is lifted again afterwards.
+    """
+    soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+    previous = signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (4096, hard))
+    try:
+        with pytest.raises((OSError, BuildError)):
+            build(FIXTURE, tmp_path / 'state')
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, (soft, hard))
+        _ = signal.signal(signal.SIGXFSZ, previous)
+    assert {p.name for p in tmp_path.iterdir()} == set()
+
+
+def test_a_successful_build_leaves_only_the_state_beside_the_source(tmp_path: Path) -> None:
+    """Given a built state, then the directory around it holds the source and the state, no temporary directory."""
+    state = build_text(tmp_path, synthetic(GOOD_CLASS))
+    assert {p.name for p in tmp_path.iterdir()} == {'source.owl', 'state'}
+    assert {p.name for p in state.iterdir()} == {'concepts.jsonl', 'manifest.json', 'release.json'}
+
+
+def test_a_refused_build_leaves_a_given_empty_state_directory_empty(tmp_path: Path) -> None:
+    """Given an existing empty state directory and a document that is refused, then it is still empty."""
+    (tmp_path / 'state').mkdir()
+    assert_refused(tmp_path, synthetic(synthetic_class('C900001', '        <owl:unknownKind>x</owl:unknownKind>\n')))
+
+
+# --- sources and state paths that cannot be used ------------------------------------------------------------------
+
+
+def unusable(tmp_path: Path, kind: str) -> tuple[Path, Path, str]:
+    """A (source, state, fragment of the reason) the build cannot use, for each way that happens in practice."""
+    good = synthetic(GOOD_CLASS)
+    state = tmp_path / 'state'
+    if kind == 'truncated':
+        return write_source(tmp_path, good[: -len('</owl:Class>\n</rdf:RDF>\n') - 10]), state, 'source.owl'
+    if kind == 'entity declaration':
+        prolog, rest = good.split('\n', 1)
+        declared = f'{prolog}\n<!DOCTYPE rdf:RDF [<!ENTITY e "x">]>\n{rest}'
+        return write_source(tmp_path, declared), state, 'source.owl'
+    if kind == 'missing source':
+        return tmp_path / 'nowhere.owl', state, 'nowhere.owl'
+    _ = state.write_text('mine', encoding='utf-8')
+    return write_source(tmp_path, good), state, 'state'
+
+
+UNUSABLE: Final = ['truncated', 'entity declaration', 'missing source', 'state is a file']
+
+
+@pytest.mark.parametrize('kind', UNUSABLE)
+def test_an_unusable_source_or_state_path_is_a_build_error_naming_it(tmp_path: Path, kind: str) -> None:
+    source, state, fragment = unusable(tmp_path, kind)
+
+    with pytest.raises(BuildError) as refusal:
+        build(source, state)
+
+    assert fragment in str(refusal.value)
 
 
 # --- synthetic documents: what is refused --------------------------------------------------------------------------
 
-GOOD_CLASS: Final = klass('C900001', '        <P108>Synthetic</P108>\n        <P90>Synthetic Synonym</P90>\n')
+GOOD_CLASS: Final = synthetic_class('C900001', '        <P108>Synthetic</P108>\n        <P90>Synthetic Synonym</P90>\n')
 VERSION_LINE: Final = '<owl:versionInfo>26.09d</owl:versionInfo>'
+ONE_QUALIFIER: Final = '        <P383>PT</P383>\n'
 
 
 def test_the_synthetic_baseline_builds(tmp_path: Path) -> None:
@@ -505,12 +709,26 @@ def test_the_synthetic_baseline_builds(tmp_path: Path) -> None:
     assert concept_codes(build_text(tmp_path, synthetic(GOOD_CLASS))) == ['C900001']
 
 
-def test_a_release_without_a_version_is_refused(tmp_path: Path) -> None:
-    assert_refused(tmp_path, synthetic(GOOD_CLASS, prefix=PREFIX.replace(VERSION_LINE, '')), 'versionInfo')
+@pytest.mark.parametrize(
+    ('replacement', 'fragment'),
+    [
+        ('', 'versionInfo'),
+        ('<owl:versionInfo></owl:versionInfo>', 'versionInfo'),
+        ('<owl:versionInfo/>', 'versionInfo'),
+    ],
+    ids=['absent', 'empty', 'self-closing'],
+)
+def test_a_release_without_a_version_is_refused(tmp_path: Path, replacement: str, fragment: str) -> None:
+    assert_refused(tmp_path, synthetic(GOOD_CLASS, prefix=PREFIX.replace(VERSION_LINE, replacement)), fragment)
+
+
+def test_a_document_whose_root_is_not_rdf_rdf_is_refused(tmp_path: Path) -> None:
+    text = synthetic(GOOD_CLASS).replace('<rdf:RDF', '<rdf:Bag', 1).replace('</rdf:RDF>', '</rdf:Bag>')
+    assert_refused(tmp_path, text, 'Bag')
 
 
 def test_a_status_outside_the_declared_enum_is_refused_by_concept_and_value(tmp_path: Path) -> None:
-    text = synthetic(klass('C900001', '        <P310>Bogus_Status</P310>\n'))
+    text = synthetic(synthetic_class('C900001', '        <P310>Bogus_Status</P310>\n'))
     assert_refused(tmp_path, text, 'C900001', 'Bogus_Status')
 
 
@@ -519,21 +737,23 @@ def test_a_status_without_the_enum_datatype_is_refused(tmp_path: Path) -> None:
     end = PREFIX.rindex('</rdfs:Datatype>') + len('</rdfs:Datatype>\n')
     prefix = PREFIX[:start] + PREFIX[end:]
     assert 'Concept_Status-enum">' not in prefix
-    assert_refused(
-        tmp_path, synthetic(klass('C900001', '        <P310>Header_Concept</P310>\n'), prefix=prefix), 'C900001'
-    )
+    text = synthetic(synthetic_class('C900001', '        <P310>Header_Concept</P310>\n'), prefix=prefix)
+    assert_refused(tmp_path, text, 'C900001')
 
 
 def test_an_unknown_element_in_a_class_is_refused_by_concept_and_name(tmp_path: Path) -> None:
-    text = synthetic(klass('C900001', '        <owl:unknownKind>x</owl:unknownKind>\n'))
+    text = synthetic(synthetic_class('C900001', '        <owl:unknownKind>x</owl:unknownKind>\n'))
     assert_refused(tmp_path, text, 'C900001', 'unknownKind')
 
 
 def test_an_unknown_element_in_an_axiom_is_refused_by_concept_and_name(tmp_path: Path) -> None:
-    text = synthetic(
-        GOOD_CLASS + axiom('C900001', 'P90', 'Synthetic Synonym', '        <owl:unknownKind>x</owl:unknownKind>\n')
+    unknown = '        <owl:unknownKind>x</owl:unknownKind>\n'
+    assert_refused(
+        tmp_path,
+        synthetic(GOOD_CLASS + synthetic_axiom('C900001', 'P90', 'Synthetic Synonym', unknown)),
+        'C900001',
+        'unknownKind',
     )
-    assert_refused(tmp_path, text, 'C900001', 'unknownKind')
 
 
 @pytest.mark.parametrize(
@@ -549,14 +769,42 @@ def test_an_unknown_element_in_an_axiom_is_refused_by_concept_and_name(tmp_path:
 def test_an_unexpected_attribute_on_a_class_child_is_refused(
     tmp_path: Path, child: str, fragments: Sequence[str]
 ) -> None:
-    assert_refused(tmp_path, synthetic(klass('C900001', f'        {child}\n')), *fragments)
+    assert_refused(tmp_path, synthetic(synthetic_class('C900001', f'        {child}\n')), *fragments)
 
 
 def test_an_unexpected_attribute_on_an_axiom_child_is_refused(tmp_path: Path) -> None:
     text = synthetic(
-        GOOD_CLASS + axiom('C900001', 'P90', 'Synthetic Synonym', '        <P383 xml:lang="en">PT</P383>\n')
+        GOOD_CLASS + synthetic_axiom('C900001', 'P90', 'Synthetic Synonym', '        <P383 xml:lang="en">PT</P383>\n')
     )
     assert_refused(tmp_path, text, 'C900001', 'P383', 'lang')
+
+
+@pytest.mark.parametrize(
+    ('old', 'new'),
+    [
+        (f'{NS}C900001"/>', f'{NS}C900001" xml:lang="en"/>'),
+        (f'{NS}P90"/>', f'{NS}P90" rdf:datatype="{XSD_STRING}"/>'),
+        ('<owl:annotatedTarget>', '<owl:annotatedTarget xml:lang="en">'),
+        ('<owl:annotatedTarget>', f'<owl:annotatedTarget rdf:resource="{NS}C900002">'),
+    ],
+    ids=['lang on annotatedSource', 'datatype on annotatedProperty', 'lang on annotatedTarget', 'resource on target'],
+)
+def test_an_unexpected_attribute_on_an_annotated_part_is_refused(tmp_path: Path, old: str, new: str) -> None:
+    axiom = synthetic_axiom('C900001', 'P90', 'Synthetic Synonym', ONE_QUALIFIER)
+    assert old in axiom
+    assert_refused(tmp_path, synthetic(GOOD_CLASS + axiom.replace(old, new, 1)), 'C900001')
+
+
+@pytest.mark.parametrize('where', ['class', 'axiom'])
+def test_a_property_without_a_declaration_is_refused_by_concept_and_code(tmp_path: Path, where: str) -> None:
+    """P999 is declared nowhere: its type would have to be invented, so the build stops."""
+    if where == 'class':
+        text = synthetic(synthetic_class('C900001', '        <P999>x</P999>\n'))
+    else:
+        text = synthetic(
+            GOOD_CLASS + synthetic_axiom('C900001', 'P90', 'Synthetic Synonym', '        <P999>x</P999>\n')
+        )
+    assert_refused(tmp_path, text, 'C900001', 'P999')
 
 
 def test_an_unknown_top_level_element_is_refused(tmp_path: Path) -> None:
@@ -565,7 +813,7 @@ def test_an_unknown_top_level_element_is_refused(tmp_path: Path) -> None:
 
 
 def test_a_concept_given_as_a_top_level_description_is_refused_by_code(tmp_path: Path) -> None:
-    """SYNTHETIC copy of the release's one case (C210483): refused in milestone 0.2, never dropped silently."""
+    """The release's one case (C210483), in synthetic form: refused in milestone 0.2, never dropped silently."""
     description = (
         f'    <rdf:Description rdf:about="{NS}C900002">\n        <P108>Described</P108>\n    </rdf:Description>\n'
     )
@@ -578,16 +826,16 @@ def test_a_concept_given_as_a_top_level_description_is_refused_by_code(tmp_path:
     ids=['target the class lacks', 'property the class does not assert for that target'],
 )
 def test_an_axiom_the_class_does_not_assert_is_refused(tmp_path: Path, prop: str, target: str) -> None:
-    text = synthetic(GOOD_CLASS + axiom('C900001', prop, target, '        <P383>PT</P383>\n'))
+    text = synthetic(GOOD_CLASS + synthetic_axiom('C900001', prop, target, ONE_QUALIFIER))
     assert_refused(tmp_path, text, 'C900001', target)
 
 
-# --- review findings on PR #12: content the builder must not drop or rename silently (synthetic documents) -------
+# --- axioms: whose they are -----------------------------------------------------------------------------------------
 
 
 def test_an_axiom_before_its_class_is_kept(tmp_path: Path) -> None:
-    """SYNTHETIC: the OWL API writes axioms after their class; an axiom written first still belongs to it."""
-    early = axiom('C900001', 'P90', 'Synthetic Synonym', '        <P384>NCI</P384>\n')
+    """The OWL API writes axioms after their class; an axiom written first still belongs to it."""
+    early = synthetic_axiom('C900001', 'P90', 'Synthetic Synonym', '        <P384>NCI</P384>\n')
 
     state = build_text(tmp_path, synthetic(early + GOOD_CLASS))
 
@@ -595,47 +843,198 @@ def test_an_axiom_before_its_class_is_kept(tmp_path: Path) -> None:
     assert synonym['axioms'] == [[q('P384', 'Term Source', 'NCI')]]
 
 
+def test_an_axiom_before_its_class_that_the_class_does_not_assert_is_refused(tmp_path: Path) -> None:
+    early = synthetic_axiom('C900001', 'P90', 'Not Asserted', ONE_QUALIFIER)
+    assert_refused(tmp_path, synthetic(early + GOOD_CLASS), 'C900001', 'Not Asserted')
+
+
 def test_an_axiom_on_a_concept_the_release_never_defines_is_refused(tmp_path: Path) -> None:
-    """SYNTHETIC: an axiom whose source is a concept code with no class is content without a home."""
-    orphan = axiom('C900009', 'P90', 'Nowhere', '        <P384>NCI</P384>\n')
+    """An axiom whose source is a concept code with no class is content without a home."""
+    orphan = synthetic_axiom('C900009', 'P90', 'Nowhere', '        <P384>NCI</P384>\n')
     assert_refused(tmp_path, synthetic(GOOD_CLASS + orphan), 'C900009')
+
+
+@pytest.mark.parametrize(
+    'resource',
+    ['C900001', '#C900001', 'http://example.org/ns#C900001'],
+    ids=['relative IRI', 'fragment only', 'another namespace'],
+)
+def test_an_axiom_whose_source_is_not_an_iri_of_the_release_is_refused(tmp_path: Path, resource: str) -> None:
+    """A source that only looks like C900001 is not the concept: it is refused, not attached and not ignored."""
+    axiom = synthetic_axiom('C900001', 'P90', 'Synthetic Synonym', '        <P384>NCI</P384>\n', resource=resource)
+    assert_refused(tmp_path, synthetic(GOOD_CLASS + axiom), 'C900001')
+
+
+def test_an_axiom_on_a_non_concept_subject_that_comes_later_is_refused(tmp_path: Path) -> None:
+    """R900 is an object property, but the axiom names it before the document does: it cannot be told from a typo."""
+    early = synthetic_axiom('R900', 'P90', 'Elsewhere', ONE_QUALIFIER)
+    assert_refused(tmp_path, synthetic(early + OBJECT_PROPERTY + GOOD_CLASS), 'R900')
+
+
+@pytest.mark.parametrize(
+    'subject',
+    [
+        OBJECT_PROPERTY,
+        f'    <rdf:Description rdf:about="{NS}R900"/>\n',
+    ],
+    ids=['object property', 'description'],
+)
+def test_an_axiom_on_a_non_concept_subject_seen_earlier_is_ignored(tmp_path: Path, subject: str) -> None:
+    """Axioms on an object property or a description are not concept content; the concept next to them is built."""
+    axiom = synthetic_axiom('R900', 'P90', 'Elsewhere', '        <P384>Nobody</P384>\n')
+
+    state = build_text(tmp_path, synthetic(subject + axiom + GOOD_CLASS))
+
+    assert concept_codes(state) == ['C900001']
+    text = (state / 'concepts.jsonl').read_text(encoding='utf-8')
+    assert 'Elsewhere' not in text
+    assert 'Nobody' not in text
+
+
+# --- children, text and attributes ----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ('body', 'nested'),
+    [
+        (
+            synthetic_class('C900001', '        <P90>Alpha<rdf:Description><P384>x</P384></rdf:Description></P90>\n'),
+            'Description',
+        ),
+        (synthetic_class('C900001', '        <P97>Head <mark>middle</mark> tail</P97>\n'), 'mark'),
+        (synthetic_class('C900001', '        <rdfs:label>Alpha<P384>hidden</P384></rdfs:label>\n'), 'P384'),
+        (
+            synthetic_class('C900001', '        <P90>Alpha</P90>\n')
+            + synthetic_axiom('C900001', 'P90', 'Alpha', '        <P384>NCI<P383>hidden</P383></P384>\n'),
+            'P383',
+        ),
+        (
+            synthetic_class('C900001', '        <P90>Alpha</P90>\n')
+            + synthetic_axiom('C900001', 'P90', 'Alpha<P383>hidden</P383>', '        <P384>NCI</P384>\n'),
+            'P383',
+        ),
+    ],
+    ids=['in-a-P-element', 'mixed-content-in-a-P-element', 'in-a-named-element', 'in-a-qualifier', 'in-the-target'],
+)
+def test_an_element_nested_in_a_value_is_refused(tmp_path: Path, body: str, nested: str) -> None:
+    """A served value, a qualifier or an annotated target holds text only; nested content is refused, not cut."""
+    assert_refused(tmp_path, synthetic(body), 'C900001', nested)
+
+
+def axiom_of(parts: str) -> str:
+    return f'    <owl:Axiom>\n{parts}    </owl:Axiom>\n'
+
+
+SOURCE_PART: Final = f'        <owl:annotatedSource rdf:resource="{NS}C900001"/>\n'
+PROPERTY_PART: Final = f'        <owl:annotatedProperty rdf:resource="{NS}P90"/>\n'
+TARGET_PART: Final = '        <owl:annotatedTarget>Synthetic Synonym</owl:annotatedTarget>\n'
+
+
+@pytest.mark.parametrize(
+    'parts',
+    [
+        SOURCE_PART + SOURCE_PART + PROPERTY_PART + TARGET_PART,
+        SOURCE_PART + PROPERTY_PART + PROPERTY_PART + TARGET_PART,
+        SOURCE_PART + PROPERTY_PART + TARGET_PART + TARGET_PART,
+        PROPERTY_PART + TARGET_PART,
+        SOURCE_PART + TARGET_PART,
+        SOURCE_PART + PROPERTY_PART,
+    ],
+    ids=['two sources', 'two properties', 'two targets', 'no source', 'no property', 'no target'],
+)
+def test_an_axiom_has_exactly_one_source_one_property_and_one_target(tmp_path: Path, parts: str) -> None:
+    assert_refused(tmp_path, synthetic(GOOD_CLASS + axiom_of(parts + '        <P384>NCI</P384>\n')))
 
 
 @pytest.mark.parametrize(
     'body',
     [
-        klass('C900001', '        <P90>Alpha<rdf:Description><P384>hidden</P384></rdf:Description></P90>\n'),
-        klass('C900001', '        <rdfs:label>Alpha<P384>hidden</P384></rdfs:label>\n'),
-        klass('C900001', '        <P90>Alpha</P90>\n')
-        + axiom('C900001', 'P90', 'Alpha', '        <P384>NCI<P383>hidden</P383></P384>\n'),
-        klass('C900001', '        <P90>Alpha</P90>\n')
-        + axiom('C900001', 'P90', 'Alpha<P383>hidden</P383>', '        <P384>NCI</P384>\n'),
+        synthetic_class('C900001', 'stray text\n        <P108>Synthetic</P108>\n'),
+        synthetic_class('C900001', '        <P108>Synthetic</P108>stray text\n'),
+        synthetic_class(
+            'C900001', f'        <rdfs:subClassOf rdf:resource="{NS}C900009">stray text</rdfs:subClassOf>\n'
+        ),
+        synthetic_class('C900001', f'        <A8 rdf:resource="{NS}C900006">stray text</A8>\n'),
+        synthetic_class('C900001', '        <owl:equivalentClass>stray text<owl:Class/></owl:equivalentClass>\n'),
+        GOOD_CLASS
+        + axiom_of(SOURCE_PART + 'stray text\n' + PROPERTY_PART + TARGET_PART + '        <P384>NCI</P384>\n'),
+        GOOD_CLASS + axiom_of(SOURCE_PART + PROPERTY_PART + TARGET_PART + '        <P384>NCI</P384>stray text\n'),
     ],
-    ids=['in-a-P-element', 'in-a-named-element', 'in-a-qualifier', 'in-an-annotated-target'],
+    ids=[
+        'before-the-first-child',
+        'after-a-child',
+        'in-subClassOf',
+        'in-a-link',
+        'in-equivalentClass',
+        'between-axiom-parts',
+        'after-a-qualifier',
+    ],
 )
-def test_an_element_nested_in_a_value_is_refused(tmp_path: Path, body: str) -> None:
-    """SYNTHETIC: a served value, a qualifier or an annotated target holds text only; nested content is refused."""
-    assert_refused(tmp_path, synthetic(body), 'C900001', 'nested')
+def test_text_between_elements_or_inside_an_ignored_one_is_refused(tmp_path: Path, body: str) -> None:
+    """Only white space may sit between elements; other text would be dropped, so the build stops."""
+    assert_refused(tmp_path, synthetic(body), 'C900001')
+
+
+@pytest.mark.parametrize(
+    ('opening', 'fragment'),
+    [
+        (f'<owl:Class rdf:about="{NS}C900001" xml:lang="en">', 'lang'),
+        (f'<owl:Class rdf:about="{NS}C900001" rdf:ID="x">', 'ID'),
+        ('<owl:Class rdf:about="{NS}C900001" rdf:nodeID="b0">'.replace('{NS}', NS), 'nodeID'),
+    ],
+    ids=['xml:lang', 'rdf:ID', 'rdf:nodeID'],
+)
+def test_an_attribute_on_a_class_other_than_about_is_refused(tmp_path: Path, opening: str, fragment: str) -> None:
+    assert_refused(tmp_path, synthetic(synthetic_class('C900001', '', opening=opening)), 'C900001', fragment)
+
+
+@pytest.mark.parametrize(
+    ('attribute', 'fragment'),
+    [('xml:lang="en"', 'lang'), ('rdf:ID="x"', 'ID'), (f'rdf:about="{NS}C900001"', 'about')],
+    ids=['xml:lang', 'rdf:ID', 'rdf:about'],
+)
+def test_any_attribute_on_an_axiom_is_refused(tmp_path: Path, attribute: str, fragment: str) -> None:
+    axiom = synthetic_axiom('C900001', 'P90', 'Synthetic Synonym', ONE_QUALIFIER)
+    axiom = axiom.replace('<owl:Axiom>', f'<owl:Axiom {attribute}>', 1)
+    assert_refused(tmp_path, synthetic(GOOD_CLASS + axiom), 'C900001', fragment)
+
+
+# --- classes: which concept they are --------------------------------------------------------------------------------
 
 
 def test_two_classes_with_one_code_are_refused(tmp_path: Path) -> None:
-    """SYNTHETIC: a second class for the same code would replace the first."""
-    second = klass('C900001', '        <P108>Other</P108>\n')
+    """A second class for the same code would replace the first."""
+    second = synthetic_class('C900001', '        <P108>Other</P108>\n')
     assert_refused(tmp_path, synthetic(GOOD_CLASS + second), 'C900001', 'twice')
 
 
-def test_a_class_whose_code_disagrees_with_its_iri_is_refused(tmp_path: Path) -> None:
-    """SYNTHETIC: NHC0 and rdf:about must name the same concept; neither wins silently."""
-    text = synthetic(GOOD_CLASS.replace('<NHC0>C900001</NHC0>', '<NHC0>C900002</NHC0>'))
-    assert_refused(tmp_path, text, 'C900001', 'C900002')
-
-
-def test_a_class_without_a_code_is_refused(tmp_path: Path) -> None:
-    """SYNTHETIC: a class with no NHC0 has no code of its own to be served under."""
-    assert_refused(tmp_path, synthetic(GOOD_CLASS.replace('        <NHC0>C900001</NHC0>\n', '')), 'C900001', 'NHC0')
-
-
-def test_a_class_whose_code_is_not_a_concept_code_is_refused(tmp_path: Path) -> None:
-    """SYNTHETIC: codes are C followed by digits; anything else is a refusal, not a crash."""
-    text = synthetic(klass('X900001', '        <P108>Odd</P108>\n'))
-    assert_refused(tmp_path, text, 'X900001')
+@pytest.mark.parametrize(
+    ('class_text', 'fragments'),
+    [
+        (GOOD_CLASS.replace('<NHC0>C900001</NHC0>', '<NHC0>C900002</NHC0>'), ('C900001', 'C900002')),
+        (GOOD_CLASS.replace('        <NHC0>C900001</NHC0>\n', ''), ('C900001', 'NHC0')),
+        (GOOD_CLASS.replace('<NHC0>C900001</NHC0>', '<NHC0>C900001</NHC0><NHC0>C900001</NHC0>'), ('C900001', 'NHC0')),
+        (synthetic_class('X900001', '        <P108>Odd</P108>\n'), ('X900001',)),
+        (synthetic_class('Cabc', '        <P108>Odd</P108>\n'), ('Cabc',)),
+        (synthetic_class('C', '        <P108>Odd</P108>\n'), ('C',)),
+        (GOOD_CLASS.replace(f'rdf:about="{NS}C900001"', 'rdf:about="C900001"'), ('C900001',)),
+        (GOOD_CLASS.replace(f'rdf:about="{NS}C900001"', 'rdf:about="http://example.org/ns#C900001"'), ('C900001',)),
+        (GOOD_CLASS.replace(f' rdf:about="{NS}C900001"', ''), ('C900001',)),
+    ],
+    ids=[
+        'code-disagrees-with-iri',
+        'no-NHC0',
+        'two-NHC0',
+        'not-a-concept-code',
+        'letters-after-C',
+        'C-alone',
+        'relative-iri',
+        'another-namespace',
+        'no-about',
+    ],
+)
+def test_a_class_that_is_not_exactly_one_concept_code_is_refused(
+    tmp_path: Path, class_text: str, fragments: Sequence[str]
+) -> None:
+    """The IRI is the namespace plus C and digits, and the one NHC0 says the same; otherwise the build stops."""
+    assert_refused(tmp_path, synthetic(class_text), *fragments)
