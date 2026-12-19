@@ -3,6 +3,8 @@ name = "oncospec"
 version = "0.0.0"
 description = "A local implementation of the target-state API for NCI Thesaurus and caDSR content."
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.14,<3.15"
 dependencies = []
 

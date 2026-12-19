@@ -34,3 +34,8 @@ EVS and caDSR publish.
 4. **Bridge.** Usage with descendants, value resolution, alignment, unified lexical search.
 5. **Browsing interface**, then the **curator interface**.
 6. **Remaining faces and operations**, then the **cloud version**.
+
+## Licence
+
+The code is licensed under the [Apache License 2.0](LICENSE). Content served from NCI
+Thesaurus releases is CC BY 4.0 and carries its attribution (`docs/DECISIONS.md`, D4).
