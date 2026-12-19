@@ -402,7 +402,7 @@ Neither loads content incrementally.
 - Milestone 0 measures a full build. Incremental machinery beyond reuse is built only if the
   measured full build is too slow for the update cycle (EVS publishes monthly).
 
-## D12 · Search by meaning comes from datatables-backend, which absorbs nci-sip-mcp's (owner, 2026-12-19; its "builds no index of its own" replaced by D14)
+## D12 · Search by meaning comes from datatables-backend (owner, 2026-12-19; its reading and its second bullet replaced by D14)
 
 Replaces D10's plan to lift the index code into this project, and answers D10's question.
 
@@ -496,14 +496,21 @@ below are the design that follows from it: the coordinator's, with the advisor a
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
-Replaces D12's sentence "So this project builds no index of its own." The rest of D12 stands.
+Replaces D12's reading of "absorb all functionality" and its sentence "So this project builds no
+index of its own." The library takes the query side only, so D12's question whether "all
+functionality" means the MCP server's 28 tools is closed: it means neither those tools nor the
+whole index, only the query side below. What stands in D12: the gap list sent, what this project
+needs from the library, and the part on caDSR's model.
 
 The owner, asked whether `datatables-backend` takes the query side and this project's builder
 the build side: "correct but check with the dt-backend-abdvisor to make sure". In
 `datatables-backend`'s session the owner chose "option A" (the library takes the table side
 only; the build side lives in the adopting project), and said "we want to make sure this
 package stays broadly adoptable" and "we should NOT overfit this for oncospec or the
-nci-sip-mcp". `dt-backend-advisor` confirmed the split on 2026-12-19.
+nci-sip-mcp". On nci-sip-mcp, in the same session (relayed by `dt-backend-advisor`): it keeps its
+own index for now, as a temporary solution until EVS has its own, and may adopt this project's
+solution later, if it is still pre-production and there is a benefit. `dt-backend-advisor`
+confirmed the split on 2026-12-19.
 
 The labels are `dt-backend-advisor`'s. OWNER: typed by the owner there. AGREED: settled between
 that project's coordinator and advisor, which the owner can overrule. PICK: its
@@ -539,6 +546,11 @@ date):
   problem details are this project's (AGREED as the thing to test; whether `fetch` is enough
   is a question of the spike). D8 stays right for the wire contract.
 
+Whether to lift nci-sip-mcp's provider module or its evaluation method is decided when S1's
+`semantic` mode is built. None of its SQLite storage, build ids or activation code is needed,
+because content states do that (D13). D10's line on Apache-2.0 notices applies to whatever is
+lifted.
+
 Not planned until S1's `semantic` mode is built, and then decided by measurement: a reranker,
 boosts for codes, typo matching. Nothing is shared as a package; that is revisited if a second
 consumer of the build side appears. Open on both sides: what a count means for a scored result
@@ -560,7 +572,8 @@ applies as for lexical search (a search engine beside PostgreSQL, the items stay
 
 The owner: "agreed", to the rest of D5's table: the state store as a directory of immutable,
 checksummed files; one FastAPI process on Python 3.14; a command-line build per content state;
-no gateway or edge. The read store is D13's.
+no gateway or edge; the triple store chosen with the SPARQL face, not before; and no encoder for
+search by meaning in the first version. The read store and curation are D13's.
 
 The three points the owner agreed with in view, as the advisor put them:
 
