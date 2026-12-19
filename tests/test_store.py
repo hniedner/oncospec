@@ -135,12 +135,16 @@ def _empty_version(manifest: dict[str, Any]) -> None:
     manifest['version'] = ''
 
 
-def _format(value: int) -> Callable[[dict[str, Any]], None]:
+def _format(value: object) -> Callable[[dict[str, Any]], None]:
     return lambda manifest: manifest.update(format=value)
 
 
 def _terminology(manifest: dict[str, Any]) -> None:
     manifest['terminology'] = 'snomed'
+
+
+def _version_current(manifest: dict[str, Any]) -> None:
+    manifest['version'] = 'current'  # the store's alias for the state `current` names, never a version of its own
 
 
 def _extra_listed(manifest: dict[str, Any]) -> None:
@@ -242,9 +246,12 @@ def _source_bytes_not_a_number(manifest: dict[str, Any]) -> None:
 # What is wrong with the state directory, and the words the one-line reason must hold besides the directory's name.
 REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
     'format 2': (_manifest_edit(_format(2)), ('2', '1')),
+    'format true': (_manifest_edit(_format(True)), ('format True',)),
+    'format as text': (_manifest_edit(_format('1')), ("format '1'",)),
     'no format': (_manifest_edit(_drop_format), ('format',)),
     'other terminology': (_manifest_edit(_terminology), ('snomed',)),
     'empty version': (_manifest_edit(_empty_version), ('version',)),
+    'version current': (_manifest_edit(_version_current), ('current',)),
     'extra file listed': (_manifest_edit(_extra_listed), ('manifest.json', 'lists other files')),
     'file unlisted': (_manifest_edit(_concepts_unlisted), ('manifest.json', 'lists other files')),
     'file missing': (_release_missing, ('holds concepts.jsonl, manifest.json;',)),
@@ -281,6 +288,11 @@ REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
     'line with a BOM': (_concepts_line(b'\xef\xbb\xbf{"code": "C9"}'), ('line 3 ',)),
     'release not json': (_release_text(b'not json\n'), ('release.json', 'line 1')),
     'release not an object': (_release_text(b'[]\n'), ('release.json', 'line 1')),
+    'release with no row': (_release_text(b''), ('release.json', 'one row')),
+    'release with two rows': (
+        _release_text(b'{"version": "26.09d"}\n{"version": "26.09d"}\n'),
+        ('release.json', 'one row'),
+    ),
     'a state file that is a directory': (_release_a_directory, ('release.json',)),
 }
 
