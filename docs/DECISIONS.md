@@ -73,18 +73,25 @@ date in the record, by relating that date to the monthly NCIt release of that ti
 
 **Research so far** (2026-12-19):
 
-- The export of 1 July 2026 holds only two kinds of date, both on permissible values:
-  `PVBEGINDATE` (727,573) and `PVENDDATE` (2,102), counted over all 14 members. Data elements,
-  data element concepts, value domains, object classes, properties and concept references carry
-  no date. So the idea can be tried for permissible values only; the other parts need another
-  source, and the live caDSR API is not one (D4).
+- The export of 1 July 2026 holds only two kinds of date, both on permissible values. Of
+  740,002 permissible values, 727,573 have a `PVBEGINDATE` and 2,102 a `PVENDDATE`, counted
+  over all 14 members. No other element of the export is a date. Data elements, data element
+  concepts, value domains, object classes, properties and concept references carry none. So the
+  idea can be tried for permissible values only.
 - A permissible value's begin date says when the value entered the value domain. That it is
-  also when its concepts were associated is not established; a value meaning's concepts can be
-  changed later (inferred, not checked).
-- The EVS file server keeps archived NCIt releases at least back to 08.01d (header-only
-  requests for 08.01d, 10.01d, 12.01d, 15.01d, 18.01e, 21.01d and 26.09d returned 200).
-  Release names end in different letters, so the date-to-release map needs the list of
-  releases. The archive's index page is built by a script, and its list was not read.
+  also when its concepts were associated is not established, and the dates suggest otherwise in
+  part. They run from 2002 to 2026: about 123,000 fall before 2008, and 146,870, a fifth of all,
+  fall in 2018 alone. A spike of that size looks like a load date.
+- fairdata's parser reads `BEGINDATE`, `ENDDATE`, `DATECREATED` and `DATEMODIFIED` on a data
+  element (`fairlib/src/fairlib/repositories/cadsr/parser.py:416-419`). The export of 1 July
+  2026 has none of them, so those fields are always empty there. Whether another published
+  caDSR file, or an older export, carries such dates is the open research question.
+- Which archived NCIt releases can be downloaded is not established. The EVS file server
+  answers a request for a missing file with HTTP 200 and an HTML page (`text/html`, 2,873
+  bytes), so a status of 200 proves nothing; a real file answers `application/zip` with its
+  size. For `archive/<v>_Release/Thesaurus_<v>.OWL.zip` that holds for 26.09d, and does not
+  for 08.01d, 10.01d, 12.01d, 15.01d, 18.01e and 21.01d. Older releases may use another file
+  name; the archive's index page is built by a script, and its list was not read.
 
 ## D4 · Sources: published files only (owner confirmed the sources, 2026-12-19)
 
@@ -128,8 +135,11 @@ nothing else of a licensed code system. The tracker's question on this is open (
 publish. The live APIs may later be queried for equivalence testing, not yet; each such use
 still needs the owner's approval first (`AGENTS.md`). The licence proposal above stays open.
 
-**Checked 2026-12-19:** NCIt 26.09d can still be downloaded (stated and inferred OWL files,
-header-only requests to the EVS file server). **Not verified:** which NCIt file (stated, inferred or flat) reproduces the hierarchy that EVS
+**Checked 2026-12-19:** NCIt 26.09d can still be downloaded. On the EVS file server,
+`archive/26.09d_Release/Thesaurus_26.09d.OWL.zip` answers `application/zip`, 45,866,376 bytes,
+and `ThesaurusInf_26.09d.OWL.zip` answers `application/zip`, 49,763,211 bytes.
+
+**Not verified:** which NCIt file (stated, inferred or flat) reproduces the hierarchy that EVS
 serves; whether older registry exports exist in an archive folder.
 
 ## D5 · Local infrastructure (to confirm)
@@ -267,22 +277,29 @@ lifted wholesale from `CBIIT/nci-sip-mcp`. Its content is built here, from the r
 
 What that code is (read 2026-12-19 at nci-sip-mcp `84b2dce`, `docs/ncit-semantic-index.md`):
 
-- `src/ncit_index`: six modules, about 1,825 lines, importing only the standard library and
-  `sqlite3`; the `sentence-transformers` provider is optional. Apache-2.0, as this project is.
+- `src/ncit_index`: six modules and a one-line `__init__`, about 1,825 lines, Apache-2.0 as
+  this project is. At import time it needs only the standard library and `sqlite3`. Every
+  vector operation needs NumPy (its `index` extra: `numpy>=2.5,<3`), and a real model needs
+  `sentence-transformers` and `huggingface_hub`.
 - It embeds each concept's preferred name, synonyms and definitions as separate field vectors,
   and stores them in SQLite as float32 with an FTS5 table beside them; search is an exact scan,
   and hybrid ranking is `0.55 * BM25 + 0.45 * vector`. Builds carry ids and are evaluated before
   an atomic activation; the model, its dimensions and its revision are checked at serving time.
 - Its recorded model is `cambridgeltl/SapBERT-from-PubMedBERT-fulltext`, 768 dimensions,
   revision `090663c3ae57bf35ffe4d0d468a2a88d03051a4d`.
-- Its build downloads release-pinned EVS search pages from the live API. That step is not
+- Its build downloads release-pinned EVS search pages from the live API, and the extraction of
+  the records from those pages lives outside the package (`src/nci_sip_mcp/evs.py`). Neither is
   lifted: this project feeds the same records from the NCIt release files (D4).
+- Lifted files keep their notices and say where they came from (repository and commit) and
+  that they were changed (Apache-2.0, section 4).
 
-**Open:**
+**Question for the owner.** Today's answers point at two implementations of search by
+meaning: the one `datatables-backend` will offer (D8), and this lifted index. Which of the two
+serves S1's `semantic` mode for NCIt? If both stay, what is each for? This is the "two
+searches by meaning" that D8 warns about.
 
-- The index keeps its own SQLite store and its own activation, beside the read store of D5.
-- How it relates to the search by meaning that `datatables-backend` will offer (D8).
-- When: with S1's `semantic` mode, which is `later`.
+**Open:** the index keeps its own SQLite store and its own activation, beside the read store
+of D5; it is built with S1's `semantic` mode, which is `later`.
 
 **caDSR's model, as far as it is known** (owner: "figure out what model they are using"):
 
@@ -302,17 +319,22 @@ in nci-sip-mcp #686, where this project does not write; or an authorized call to
 The owner: it must be easy to update the EVS and caDSR content, either incrementally or by
 refreshing all of it from the files.
 
-What the owner's other projects do (read 2026-12-19):
+What the owner's other projects do (read 2026-12-19 by two search agents; the claims with a
+file below were checked by hand):
 
 - **ONTOPRISM:** a full rebuild from the files every time. A new NCIt store is built as a
-  candidate beside the active one and checked against count bounds. An activation journal then
-  swaps it in, with automatic rollback. A caDSR candidate file replaces the active one by an
-  atomic rename. HTTP validators only avoid downloading an unchanged file again. A release-delta
-  report explains what changed between two releases; it does not load anything.
-- **fairdata:** a full rebuild, cleared first and in place, with no switch for readers. The one
-  per-record comparison is in the caDSR embeddings: a data element is re-embedded only if its
-  version, modification date or text hash changed, and embeddings of removed elements are
-  deleted.
+  candidate beside the active one and checked against count bounds
+  (`ontolib/.../ncit/sibling_store.py`, `CandidateValidationPolicy`). An activation journal
+  then swaps it in, with rollback states (`ontolib/.../ncit/activation.py`). A caDSR candidate
+  file replaces the active one by an atomic rename (`scripts/data_build.py:497`). A conditional
+  download (HTTP 304) only avoids fetching an unchanged file again (`ncit/owl_download.py`). A
+  release-delta report explains what changed between two releases and loads nothing
+  (`scripts/release_delta.py`, `ontolib/.../ncit/release_delta.py`).
+- **fairdata:** a full rebuild, cleared first and in place (`cadsr/database.py` deletes every
+  table's rows), with no switch for readers. The one per-record comparison is in the caDSR
+  embeddings: a data element is re-embedded only if its version, modification date or text hash
+  changed, and embeddings of removed elements are deleted (`cadsr/vector_sync.py`). Its
+  modification date is always empty on this export (D3).
 
 Neither loads content incrementally.
 
@@ -321,9 +343,10 @@ Neither loads content incrementally.
 - Every update is a new content state: a full build from the files of one source, loaded beside
   the current state and made current by one switch, with the switch back as rollback (D2,
   `ARCHITECTURE.md`).
-- Easy means one command per source. A source whose file has not changed, by checksum, is not
-  rebuilt. Expensive derived work is reused by content hash, record by record, as fairdata does
-  for embeddings.
+- The first version: one command per source, a full build, and no build when the source's
+  file has not changed, by checksum.
+- Once embeddings exist (D10), an unchanged record's embedding is reused by content hash, as
+  fairdata does.
 - A published state is never patched (`AGENTS.md`). An "incremental" update therefore means a
   build that reuses unchanged work, never a change to served content.
 - Milestone 0 measures a full build. Incremental machinery beyond reuse is built only if the
