@@ -521,9 +521,14 @@ query side is PICK, so it is expected here, not decided.
 date):
 
 - neighbour search under the request's filters, PostgreSQL with pgvector first;
-- fusion of a text ranking and a vector ranking by rank (PICK: Reciprocal Rank Fusion; the
-  text half is `ts_rank_cd` over a `tsvector` this project maintains; no BM25);
-- a total order with the table's key last, the same between two calls on unchanged data (PICK);
+- fusion of a text ranking and a vector ranking by rank (PICK: Reciprocal Rank Fusion). The
+  text ranking is an expression this project declares, and a table with no text half is the
+  base case, so the choice of text ranking (`ts_rank_cd`, or a BM25 extension) is this project's
+  and its DDL. PostgreSQL's built-in ranking uses no corpus statistics, so it is measured before
+  it is relied on;
+- a total order with the table's key last; that two calls return the same order is not
+  promised, since pgvector's results differ once an approximate index exists and the planner
+  may change plan as the offset grows;
 - vectors in a child table carrying the parent's key; the best child row places the parent,
   and the declared child columns come back with it, so "what matched" is a column of this
   project's table (AGREED);
@@ -534,8 +539,12 @@ date):
 
 **This project, everything else:**
 
-- embedding providers and the function that embeds the search text; the library is handed the
-  function or the vector and never calls a model;
+- embedding providers, and embedding the search text at request time, cached per text; the
+  library is handed the query vector only, per call, and never calls a model (an embed function
+  could not serve its sync and async paths alike, and a table would re-embed on every page and
+  sort). So when S1's `semantic` mode is built, the service needs an encoder at request time:
+  D5's "no encoder in the first version" ends there, and the one stateless process then loads
+  a model;
 - the build from the release files, activation and rollback, and the evaluation gate, all as
   derived tables of a content state (D13), not as a separate index store;
 - the model identity: name, dimensions and revision recorded per content state, compared with
@@ -564,9 +573,35 @@ what matched in lexical search (one row per name or synonym, with the concept's 
 position and a `tsvector`) has the shape of that child table, and is designed with that in mind
 in milestone 0.3. Nothing is built for vectors before S1's `semantic` mode.
 
+**Cautions for S1's `semantic` mode.** These come from an adversarial review of the library's
+plan by `dt-backend-advisor`, which read code, issues and documentation and ran nothing. They
+are proposed there and not yet agreed, and the spike (two parts, about 4 to 6 agent-days, after
+ranked keys) has to confirm them, so S1's design works with either outcome.
+
+- Results end at a window: the best N fused hits, from which the count and every page come;
+  pages past N are empty. N is the library's bound and is not yet named or sized. S1's answer
+  says it is cut at N (X4); paging through all matches by relevance is not offered.
+- Cursors over a scored result: plan for one of two until the spike measures
+  reproducibility, either an exact search where the filters are narrow, or the candidate keys
+  of a query kept on this side for the life of a cursor. Immutable content states remove one
+  source of drift; an exact scan avoids the other two and is measured first, before any
+  cursor machinery is designed.
+- Every searchable row needs a vector that is not NULL and not zero, or stays out of the
+  searched table. pgvector's index holds no NULL vector and, under cosine distance, no zero
+  vector, so such a row is found by an exact plan and missed by the index. The builder checks
+  it.
+- A reranker's input is open there (two calls, a hook, or a call returning candidate keys). No
+  reranker is planned here.
+- What `search[value]` means when a query vector is passed is undecided there and is that
+  project's owner's call; text and vector will probably be passed separately. Not fixed here.
+
 D5's check covers lexical search only. Ranking quality for search by meaning on PostgreSQL is
 unmeasured until S1's `semantic` mode is built; if it then proves too weak, the same fallback
-applies as for lexical search (a search engine beside PostgreSQL, the items staying).
+applies as for lexical search (a search engine beside PostgreSQL, the items staying). A
+consequence for the owner to see: if the lexical check fails and search moves to OpenSearch,
+search by meaning through the library is not to be expected there soon. OpenSearch's own rank
+fusion needs a search pipeline that the cluster's owner creates, and the library's second
+engine is only prototyped in the spike's second part. PostgreSQL is the path with a plan.
 
 ## D15 · The rest of D5 is confirmed (owner, 2026-12-19)
 
