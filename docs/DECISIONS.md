@@ -402,7 +402,7 @@ Neither loads content incrementally.
 - Milestone 0 measures a full build. Incremental machinery beyond reuse is built only if the
   measured full build is too slow for the update cycle (EVS publishes monthly).
 
-## D12 · Search by meaning comes from datatables-backend, which absorbs nci-sip-mcp's (owner, 2026-12-19)
+## D12 · Search by meaning comes from datatables-backend (owner, 2026-12-19; its reading and its second bullet replaced by D14)
 
 Replaces D10's plan to lift the index code into this project, and answers D10's question.
 
@@ -493,3 +493,129 @@ below are the design that follows from it: the coordinator's, with the advisor a
   tables are declared once in this project, and both query paths use that declaration.
 - **The check** in D5 runs early in milestone 0 and decides whether OpenSearch enters. Its
   result is recorded here when it has run.
+
+## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
+
+Replaces D12's reading of "absorb all functionality" and its sentence "So this project builds no
+index of its own." The library takes the query side only, so D12's question whether "all
+functionality" means the MCP server's 28 tools is closed: it means neither those tools nor the
+whole index, only the query side below. What stands in D12: the gap list sent, what this project
+needs from the library, and the part on caDSR's model.
+
+The owner, asked whether `datatables-backend` takes the query side and this project's builder
+the build side: "correct but check with the dt-backend-abdvisor to make sure". In
+`datatables-backend`'s session the owner chose "option A" (the library takes the table side
+only; the build side lives in the adopting project), and said "we want to make sure this
+package stays broadly adoptable" and "we should NOT overfit this for oncospec or the
+nci-sip-mcp". On nci-sip-mcp, in the same session (relayed by `dt-backend-advisor`): it keeps its
+own index for now, as a temporary solution until EVS has its own, and may adopt this project's
+solution later, if it is still pre-production and there is a benefit. `dt-backend-advisor`
+confirmed the split on 2026-12-19.
+
+The labels are `dt-backend-advisor`'s. OWNER: typed by the owner there. AGREED: settled between
+that project's coordinator and advisor, which the owner can overrule. PICK: its
+recommendation, to be confirmed by its #553 spike. INFERRED: reasoning, nothing run. Most of the
+query side is PICK, so it is expected here, not decided.
+
+**`datatables-backend`, the query side** (its #553, planned after ranked keys #548 to #552, no
+date):
+
+- neighbour search under the request's filters, PostgreSQL with pgvector first;
+- fusion of a text ranking and a vector ranking by rank (PICK: Reciprocal Rank Fusion). The
+  text ranking is an expression this project declares, and a table with no text half is the
+  base case, so the choice of text ranking (`ts_rank_cd`, or a BM25 extension) is this project's
+  and its DDL. PostgreSQL's built-in ranking uses no corpus statistics, so it is measured before
+  it is relied on;
+- a total order with the table's key last; that two calls return the same order is not
+  promised, since pgvector's results differ once an approximate index exists and the planner
+  may change plan as the offset grows;
+- vectors in a child table carrying the parent's key; the best child row places the parent,
+  and the declared child columns come back with it, so "what matched" is a column of this
+  project's table (AGREED);
+- the score as a row value (PICK);
+- a query vector of the wrong length refused before the query (AGREED), and nothing else about
+  the model;
+- a schema chosen per request.
+
+**This project, everything else:**
+
+- embedding providers, and embedding the search text at request time, cached per text; the
+  library is handed the query vector only, per call, and never calls a model (an embed function
+  could not serve its sync and async paths alike, and a table would re-embed on every page and
+  sort). So when S1's `semantic` mode is built, the service needs an encoder at request time:
+  D5's "no encoder in the first version" ends there, and the one stateless process then loads
+  a model;
+- the build from the release files, activation and rollback, and the evaluation gate, all as
+  derived tables of a content state (D13), not as a separate index store;
+- the model identity: name, dimensions and revision recorded per content state, compared with
+  the embed function, and stated in every answer (AGREED);
+- the DDL: the child table, its vector index, the `tsvector` column and its index;
+- the mapping of answers: S1 reaches the library through its Python `fetch`, not through HTTP,
+  reading key, score and the declared columns from the rows; cursors, truncation notices and
+  problem details are this project's (AGREED as the thing to test; whether `fetch` is enough
+  is a question of the spike). D8 stays right for the wire contract.
+
+Whether to lift nci-sip-mcp's provider module or its evaluation method is decided when S1's
+`semantic` mode is built. None of its SQLite storage, build ids or activation code is needed,
+because content states do that (D13). D10's line on Apache-2.0 notices applies to whatever is
+lifted.
+
+Not planned until S1's `semantic` mode is built, and then decided by measurement: a reranker,
+boosts for codes, typo matching. Nothing is shared as a package; that is revisited if a second
+consumer of the build side appears. Open on both sides: what a count means for a scored result
+and how deep it can be paged (PICK there: the first N fused hits, stated through the library's
+bounded count).
+
+**The seam.** This project defines the layout. The library is expected to need one vector
+column of one fixed length per table (`vector` or `halfvec`), an index built for the distance
+operator it queries with, and the parent's key in the child row (INFERRED). The table that says
+what matched in lexical search (one row per name or synonym, with the concept's code, a kind, a
+position and a `tsvector`) has the shape of that child table, and is designed with that in mind
+in milestone 0.3. Nothing is built for vectors before S1's `semantic` mode.
+
+**Cautions for S1's `semantic` mode.** These come from an adversarial review of the library's
+plan by `dt-backend-advisor`, which read code, issues and documentation and ran nothing. They
+are proposed there and not yet agreed, and the spike (two parts, about 4 to 6 agent-days, after
+ranked keys) has to confirm them, so S1's design works with either outcome.
+
+- Results end at a window: the best N fused hits, from which the count and every page come;
+  pages past N are empty. N is the library's bound and is not yet named or sized. S1's answer
+  says it is cut at N (X4); paging through all matches by relevance is not offered.
+- Cursors over a scored result: plan for one of two until the spike measures
+  reproducibility, either an exact search where the filters are narrow, or the candidate keys
+  of a query kept on this side for the life of a cursor. Immutable content states remove one
+  source of drift; an exact scan avoids the other two and is measured first, before any
+  cursor machinery is designed.
+- Every searchable row needs a vector that is not NULL and not zero, or stays out of the
+  searched table. pgvector's index holds no NULL vector and, under cosine distance, no zero
+  vector, so such a row is found by an exact plan and missed by the index. The builder checks
+  it.
+- A reranker's input is open there (two calls, a hook, or a call returning candidate keys). No
+  reranker is planned here.
+- What `search[value]` means when a query vector is passed is undecided there and is that
+  project's owner's call; text and vector will probably be passed separately. Not fixed here.
+
+D5's check covers lexical search only. Ranking quality for search by meaning on PostgreSQL is
+unmeasured until S1's `semantic` mode is built; if it then proves too weak, the same fallback
+applies as for lexical search (a search engine beside PostgreSQL, the items staying). A
+consequence for the owner to see: if the lexical check fails and search moves to OpenSearch,
+search by meaning through the library is not to be expected there soon. OpenSearch's own rank
+fusion needs a search pipeline that the cluster's owner creates, and the library's second
+engine is only prototyped in the spike's second part. PostgreSQL is the path with a plan.
+
+## D15 · The rest of D5 is confirmed (owner, 2026-12-19)
+
+The owner: "agreed", to the rest of D5's table: the state store as a directory of immutable,
+checksummed files; one FastAPI process on Python 3.14; a command-line build per content state;
+no gateway or edge; the triple store chosen with the SPARQL face, not before; and no encoder for
+search by meaning in the first version. The read store and curation are D13's.
+
+The three points the owner agreed with in view, as the advisor put them:
+
+- The file state store is now a choice, not a necessity, since the read store is PostgreSQL.
+  It is kept: every load and every recovery starts from it, and a published state can be
+  checked against its checksums.
+- Python 3.14 only. PyPI shows builds for 3.14 of the packages that need them (for example
+  asyncpg 0.32.0); that a package installs is not yet that it runs, which each milestone shows.
+- No gateway means no authentication and no rate limit. That is right for one workstation
+  only; the cloud phase decides it (D2).

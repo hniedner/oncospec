@@ -74,6 +74,11 @@ terminology:
     mcp_tools: [get_concept]
     scope: in
     source: ncit-release
+    open: >-
+      X7 asks that closed lists be published as data. A concept's status comes from a list the
+      release itself publishes (the datatype Concept_Status-enum), and so does its semantic type
+      (Semantic_Type-enum), but no route of this catalogue serves a terminology's lists.
+      Adding one is the owner's decision.
   - id: A3
     title: Batch read that accounts for every key
     form:
