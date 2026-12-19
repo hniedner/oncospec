@@ -1,0 +1,67 @@
+# Architecture
+
+The parts of the local installation.
+Decisions and their reasons are in `DECISIONS.md`; this file describes the parts.
+
+## Flow
+
+Content moves left to right, once per content state. A request moves right to left.
+
+```text
+source files ──▶ builder ──▶ state store ──▶ read store ──▶ service ──▶ client
+(NCIt release,   checks,     immutable       OpenSearch     FastAPI,
+ caDSR export)   precomputes files           indexes        stateless
+```
+
+## Content states
+
+| Kind | Identity | Example |
+|---|---|---|
+| Terminology release | terminology and version | `ncit@26.11e` |
+| Registry export | the export file's checksum, with the dates caDSR supplies | export of 1 July 2026 |
+| Check | one registry export with one terminology release | that export checked against `ncit@26.11e` |
+| Overlay, later | a base state with one named set of curator proposals | `ncit@26.11e` with proposal set 3 |
+
+A read that names its content state returns the same answer every time. The alias `current`
+resolves to a named terminology release, and the response reports which. A registry or bridge
+read that names no release is checked against the default release recorded for the loaded
+export, not against `current`. A read never includes curator proposals unless the state it
+names is an overlay.
+
+## Parts
+
+**Builder.** A command-line build per content state. It validates the source file, writes the
+parsed content to the state store with a checksum, and precomputes what readers ask for: the
+descendants of each concept with shortest-path depth, the members of each value set, the
+completion entries, the data elements that use each concept by role, and the status of every
+referenced code in each loaded terminology release. It runs acceptance checks before it
+publishes. Nothing is computed at request time that the builder can compute once.
+
+**State store.** A directory of immutable, checksummed files, one folder per content state.
+Every load and every recovery starts from it.
+
+**Read store.** OpenSearch, one set of indexes per content state, loaded beside its
+predecessor. Moving an alias makes a state current; moving it back is the rollback. Items and
+precomputed lists are read by key through an item-store interface with a stated maximum item
+size; long lists are stored in chunks. Search and completion use the index directly.
+
+**Service.** One stateless FastAPI process serving the terminology, registry, bridge and
+platform operations of `spec/operations.yaml`. Cursors are self-contained. The rules that are
+behaviour live here: content state in every response (X1), status codes and problem details
+(X2), paging (X4), batch accounting (X5), views (X6), cache validators (X11), the served
+OpenAPI contract (X12), request identifiers (X13) and cross-origin headers on terminology
+routes (X14). Registry and bridge routes carry a security scheme in the contract that is
+switched off locally. Tiers, quotas and compression belong to the cloud phase.
+
+**Interfaces for people, later.** A browsing interface built with `@coding_doc/sveltedt` and
+`datatables-backend`, reading the same read store; and a curator interface with its own
+PostgreSQL database. The curator interface writes proposals; it never writes served content.
+A proposal reaches readers only through a build, and only in an overlay state that names the
+proposal set.
+
+## What is deliberately absent
+
+- No call from the service to EVS or caDSR at request time.
+- No shared database between curation and serving.
+- No triple store until the SPARQL face is built.
+- No job queue until an operation needs one.

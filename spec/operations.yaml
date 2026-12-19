@@ -1,0 +1,471 @@
+# Catalogue of target operations. This file is the scope of the project.
+#
+# Sources, newest wins where they differ:
+#   tracker  CBIIT/nci-sip-mcp, milestone "API harmonization: questions and change requests"
+#            (CRh-* change requests, D-* decisions), read 2026-12-19
+#   brief    "EVS and caDSR APIs: target state, gaps and serving architecture", 7 December 2026
+#            (operation ids A/B/S/P, rules X1-X14)
+#   owner    owner decisions recorded in docs/DECISIONS.md
+#
+# scope:  in            built in the first version
+#         later         in the target state, not in the first version
+#         needs-source  wanted, but no public source file for its content has been found
+#         out           excluded by a recorded decision (see `why`)
+# source: ncit-release (EVS release files), cadsr-export (the public caDSR XML export),
+#         derived (computed by the builder from those two), own (computed by this project's
+#         own index or model, and labelled as such in every answer)
+# form:   one literal route per line. The conformance suite checks each line.
+# mcp_tools: the tools of nci-sip-mcp (spec/tools.yaml at ce4e1f0a, 28 tools) that the
+#         operation is meant to serve. Mapped by tool purpose; each tool's requirements are
+#         checked when its operation is built.
+# `terminology=` on a registry or bridge route names the NCIt release that concept references
+#         are checked against (docs/DECISIONS.md, D3).
+
+rules:
+  X1: Every response names its content state, and every read can request one.
+  X2: The HTTP status states the outcome; errors use RFC 9457 problem details, with no internal detail.
+  X3: JSON is the default representation.
+  X4: Lists are paged and bounded; truncation is never silent.
+  X5: Batch reads account for every requested key.
+  X6: Each resource offers a summary view and a full view.
+  X7: Closed lists of values are published as data; names are consistent.
+  X8: Licence and attribution travel with the content.
+  X9: Access tiers and limits are published and signalled.
+  X10: Operations have published time limits; long work runs as a job.
+  X11: Responses carry cache validators and are compressed.
+  X12: A current OpenAPI contract defines the behaviour, and the service matches it.
+  X13: A request identifier is accepted and returned.
+  X14: Public read operations allow cross-origin access from browsers.
+
+# Every rule applies to every operation in scope, except as stated here.
+rule_notes:
+  X1: >-
+    Terminology reads can request a release. Registry reads name the export they were loaded
+    from and cannot request another registry state (B1 is out); they can request the NCIt
+    release that references are checked against.
+  X5: Applies to batch operations only (A3, A7 replacements).
+  X9: >-
+    Registry and bridge routes carry a security scheme in the contract, switched off in the
+    local installation: caDSR will require authentication (tracker D-4, #1163). Tiers, quotas
+    and limit headers are deferred to the cloud phase.
+  X10: Time limits are published per operation; jobs are deferred until an operation needs one (P4).
+  X11: Cache validators are in the first version; compression is deferred to the cloud phase.
+  X12: The contract is written by hand in spec/openapi.yaml and the served contract is compared with it.
+  X14: Terminology routes only; cross-origin access for registry reads is not planned (CRh-caDSR-09, #1177).
+
+# The MCP face of the brief (tools generated from this catalogue) is `later`.
+
+terminology:
+  - id: A1
+    title: Terminologies, versions and channels
+    form:
+      - GET /terminology
+      - GET /terminology/{t}/versions
+      - GET /terminology/{t}/channels
+    requests: [CRh-EVS-01, CRh-EVS-02]
+    mcp_tools: [resolve_release, list_terminologies]
+    scope: in
+    source: ncit-release
+  - id: A2
+    title: Concept by code, with views
+    form:
+      - GET /terminology/{t}@{v}/concepts/{code}?view=
+    requests: [CRh-EVS-01]
+    mcp_tools: [get_concept]
+    scope: in
+    source: ncit-release
+  - id: A3
+    title: Batch read that accounts for every key
+    form:
+      - POST /terminology/{t}@{v}/concepts:batchGet
+    requests: [CRh-EVS-10]
+    mcp_tools: [get_concepts]
+    scope: in
+    source: ncit-release
+  - id: A4
+    title: Parents, children, ancestors, descendants, paths
+    form:
+      - GET /terminology/{t}@{v}/concepts/{code}/parents?cursor=
+      - GET /terminology/{t}@{v}/concepts/{code}/children?cursor=
+      - GET /terminology/{t}@{v}/concepts/{code}/ancestors?cursor=
+      - GET /terminology/{t}@{v}/concepts/{code}/descendants?maxDepth=&cursor=
+      - GET /terminology/{t}@{v}/concepts/{code}/paths?cursor=
+    requests: [CRh-EVS-12, CRh-EVS-13]
+    mcp_tools: [get_concept_hierarchy, expand_cohort]
+    scope: in
+    source: derived
+    note: Each descendant carries shortest-path depth, status and an active flag; the list states a total.
+  - id: A5
+    title: Relationships of a concept
+    form:
+      - GET /terminology/{t}@{v}/concepts/{code}/relationships?kind=&direction=&cursor=
+    requests: [CRh-EVS-12]
+    mcp_tools: [get_concept_neighborhood, expand_cohort]
+    scope: in
+    source: ncit-release
+  - id: A6
+    title: Relationship kinds, with hierarchy and exclusion marked
+    form:
+      - GET /terminology/{t}@{v}/relationship-kinds
+    requests: [CRh-EVS-14]
+    mcp_tools: [list_relationships, expand_cohort]
+    scope: in
+    source: ncit-release
+    open: >-
+      NCIt does not mark which roles exclude. The classification by stable code needs a
+      published source or an owner-approved list; it is not inferred from role names.
+  - id: A7
+    title: History and replacements
+    form:
+      - GET /terminology/{t}@{v}/concepts/{code}/history
+      - POST /terminology/{t}@{v}/concepts:replacements
+    requests: [CRh-EVS-04, CRh-EVS-11]
+    mcp_tools: [resolve_retired_code]
+    scope: in
+    source: ncit-release
+    open: Which EVS history file supplies replacement events, and whether it is published per release.
+  - id: A8
+    title: Search with defined match types and checked filters
+    form:
+      - GET /terminology/{t}@{v}/concepts:search?q=&match=&status=&property=&valueSet=&cursor=
+    requests: [CRh-EVS-15, CRh-EVS-17, CRh-EVS-18]
+    mcp_tools: [search_concepts]
+    scope: in
+    source: derived
+  - id: A9
+    title: Value sets (subsets) and their members
+    form:
+      - GET /terminology/{t}@{v}/value-sets/{id}
+      - GET /terminology/{t}@{v}/value-sets/{id}/members?cursor=
+    requests: [CRh-EVS-01]
+    mcp_tools: [expand_value_set, get_concept_subsets]
+    scope: in
+    source: ncit-release
+  - id: A10
+    title: Map sets and maps, by exact source or target code
+    form:
+      - GET /terminology/maps/{id}@{v}
+      - GET /terminology/maps/{id}@{v}/maps?source=&target=&cursor=
+      - GET /terminology/{t}@{v}/concepts/{code}/maps
+    requests: [CRh-EVS-05, CRh-EVS-06]
+    mcp_tools: [get_concept_mappings, resolve_stored_value]
+    scope: later
+    source: ncit-release
+    open: >-
+      Maps carried inside the NCIt release move to `in` once they are confirmed in the release
+      file. Map sets published separately, and maps to licensed code systems, need a source and
+      a licence decision each (tracker D-6, #1164, open).
+  - id: A11
+    title: Validate a code and display; test subsumption
+    form:
+      - POST /terminology/{t}@{v}/concepts:validate
+      - GET /terminology/{t}@{v}/concepts/{code}/subsumes/{other}
+    requests: [CRh-EVS-09]
+    mcp_tools: []
+    scope: later
+    source: derived
+  - id: A12
+    title: Differences between two versions
+    form:
+      - GET /terminology/{t}/diff?from=&to=&cursor=
+    requests: [CRh-EVS-03, CRh-EVS-04]
+    mcp_tools: []
+    scope: later
+    source: derived
+  - id: A13
+    title: FHIR R4 face
+    form:
+      - GET /fhir/r4/CodeSystem/$lookup
+      - GET /fhir/r4/CodeSystem/$validate-code
+      - GET /fhir/r4/CodeSystem/$subsumes
+      - GET /fhir/r4/ValueSet/$expand
+      - GET /fhir/r4/ConceptMap/$translate
+    requests: [CRh-EVS-07, CRh-EVS-08]
+    mcp_tools: []
+    scope: later
+    source: derived
+  - id: A14
+    title: SPARQL face
+    form:
+      - POST /terminology/{t}@{v}/sparql
+    requests: []
+    mcp_tools: []
+    scope: later
+    source: ncit-release
+  - id: A15
+    title: Completion of typed text
+    form:
+      - GET /terminology/{t}@{v}/concepts:complete?text=&limit=
+    requests: [CRh-EVS-16]
+    mcp_tools: [search_concepts]
+    scope: in
+    source: derived
+    note: Each typed word matches the beginning of a word in a name or synonym, in any order; each result says what matched.
+
+registry:
+  - id: B1
+    title: Registry content state (asOf on every read, a list of states)
+    form:
+      - GET /registry/states
+    requests: [CRh-caDSR-01]
+    mcp_tools: [resolve_registry_release]
+    scope: out
+    why: >-
+      Tracker D-1 (#1160) rules out registry releases, as-of reads and item revisions;
+      CRh-caDSR-01 is closed as not planned, and on 10 December 2026 the registry identity
+      request was withdrawn (nci-sip-mcp docs/upstream/cadsr.md). Owner 2026-12-19: no registry
+      release is required. A registry answer names the export it was loaded from.
+  - id: B2
+    title: Data element by id and version; all versions
+    form:
+      - GET /registry/data-elements/{id}@{v}?view=&terminology=
+      - GET /registry/data-elements/{id}/versions
+    requests: []
+    mcp_tools: [get_data_element]
+    scope: in
+    source: cadsr-export
+    note: >-
+      Only the versions the export contains are served, and the answer says so. In the export
+      of 1 July 2026 almost every public id has exactly one version, so "latest" is "latest in
+      this export", never "latest in caDSR".
+  - id: B3
+    title: Value domains, data element concepts, object classes, properties, value meanings
+    form:
+      - GET /registry/value-domains/{id}@{v}
+      - GET /registry/value-domains/{id}@{v}/used-by?cursor=
+      - GET /registry/data-element-concepts/{id}@{v}
+      - GET /registry/data-element-concepts/{id}@{v}/used-by?cursor=
+      - GET /registry/object-classes/{id}@{v}
+      - GET /registry/object-classes/{id}@{v}/used-by?cursor=
+      - GET /registry/properties/{id}@{v}
+      - GET /registry/properties/{id}@{v}/used-by?cursor=
+      - GET /registry/value-meanings/{id}@{v}
+      - GET /registry/value-meanings/{id}@{v}/used-by?cursor=
+    requests: [CRh-caDSR-20]
+    mcp_tools: []
+    scope: in
+    source: cadsr-export
+    note: >-
+      Each part is served with the fields the export embeds for it. Permissible values have no
+      identifier of their own in the export, so they are addressed through their value domain
+      (B4), not by id.
+  - id: B4
+    title: Permissible values with typed references to concepts
+    form:
+      - GET /registry/value-domains/{id}@{v}/permissible-values?terminology=&cursor=
+    requests: [CRh-caDSR-21]
+    mcp_tools: [get_permissible_value]
+    scope: in
+    source: derived
+    note: >-
+      Limits of the export, each reported in the answer and never filled in: the concepts of a
+      value meaning arrive as joined lists of codes, origins and display orders, with no primary
+      flag; where the lists differ in length or the origin is missing the system is `unknown`;
+      compound codes are passed through unresolved. `get_permissible_value` by permissible-value
+      id cannot be served from the export.
+  - id: B5
+    title: Keyword search with filters; exact long-name lookup
+    form:
+      - GET /registry/data-elements:search?q=&longName=&context=&workflowStatus=&registrationStatus=&classification=&valueDomainType=&cursor=
+    requests: [CRh-caDSR-17]
+    mcp_tools: []
+    scope: in
+    source: derived
+  - id: B6
+    title: Data elements that use a concept (exact code), with role and status filters
+    form:
+      - GET /registry/data-elements?concept=&role=&workflowStatus=&registrationStatus=&primary=&cursor=
+    requests: [CRh-caDSR-16]
+    mcp_tools: [find_data_elements_for_concept]
+    scope: in
+    source: derived
+  - id: B7
+    title: Contexts, workflow statuses, registration statuses, classification schemes
+    form:
+      - GET /registry/contexts
+      - GET /registry/workflow-statuses
+      - GET /registry/registration-statuses
+      - GET /registry/classification-schemes
+    requests: [CRh-caDSR-18]
+    mcp_tools: [list_contexts, list_classification_schemes]
+    scope: in
+    source: cadsr-export
+    note: Values are served as the export spells them, including both `Superceded` and `Superseded`.
+  - id: B8
+    title: Forms, form search and exports
+    form:
+      - GET /registry/forms/{id}@{v}?format=
+      - GET /registry/forms:search?q=&cursor=
+    requests: [CRh-caDSR-23]
+    mcp_tools: [get_form]
+    scope: needs-source
+    why: The public export holds data elements only; no bulk source for forms has been found.
+  - id: B9
+    title: Validate values against a data element
+    form:
+      - POST /registry/data-elements/{id}@{v}:validate
+    requests: []
+    mcp_tools: []
+    scope: later
+    source: derived
+  - id: B10
+    title: Collections and models
+    form:
+      - GET /registry/collections
+      - GET /registry/models
+    requests: []
+    mcp_tools: [get_code_map, resolve_stored_value]
+    scope: needs-source
+    why: No bulk source found; CRh-caDSR-22 (data commons behind an allowed value) is closed as not planned.
+  - id: B11
+    title: Changes since a point in time
+    form:
+      - GET /registry/changes?since=
+    requests: [CRh-caDSR-03]
+    mcp_tools: []
+    scope: out
+    why: CRh-caDSR-03 is closed as not planned, and it depends on B1.
+  - id: B12
+    title: FHIR face for the registry (value sets, questionnaires)
+    form:
+      - GET /fhir/r4/ValueSet
+      - GET /fhir/r4/Questionnaire
+    requests: []
+    mcp_tools: []
+    scope: later
+    source: derived
+  - id: B13
+    title: RDF and SPARQL face for the registry
+    form:
+      - POST /registry/sparql
+    requests: [CRh-SSIS-11, CRh-SSIS-12, CRh-SSIS-13]
+    mcp_tools: []
+    scope: later
+    source: derived
+
+bridge:
+  - id: S1
+    title: Unified search across concepts, data elements and value meanings
+    form:
+      - GET /semantic/search?q=&types=&mode=lexical&property=&valueSet=&cursor=
+    requests: [CRh-SSIS-03, CRh-EVS-19]
+    mcp_tools: [search_concepts, ground_value]
+    scope: in
+    source: own
+    note: >-
+      Lexical mode only in the first version. The modes `semantic` and `hybrid` are `later`:
+      they are built against the read contract and the full-corpus evaluation that nci-sip-mcp
+      defines for its own index (docs/index-migration.md, docs/retrieval-evaluation.md), and
+      every result then names the model and its revision. Forms are not searched until they
+      have a source (B8).
+  - id: S2
+    title: Match described entities to data elements
+    form:
+      - POST /semantic/data-elements:match
+    requests: [CRh-caDSR-24, CRh-caDSR-25, CRh-caDSR-26]
+    mcp_tools: [match_data_elements, harmonize_data_dictionary]
+    scope: later
+    source: own
+    why: >-
+      CDE Match and the CDE AI Engine are caDSR's own models and cannot be mirrored. An
+      implementation here is this project's own matcher; results are candidates for a curator
+      (CRh-MCP-15), never approved mappings.
+  - id: S3
+    title: Match values to value meanings and concepts
+    form:
+      - POST /semantic/values:match
+    requests: [CRh-caDSR-24]
+    mcp_tools: [match_value_meanings, harmonize_data_dictionary]
+    scope: later
+    source: own
+  - id: S4
+    title: Usage of a concept and its descendants in data elements, by role
+    form:
+      - GET /semantic/usage?concept=&terminology=&includeDescendants=&roles=&cursor=
+    requests: [CRh-SSIS-01, CRh-SSIS-02]
+    mcp_tools: [find_data_elements_for_concept, ground_value]
+    scope: in
+    source: derived
+    note: Paged, by data element version, naming the NCIt release and the registry export.
+  - id: S5
+    title: Resolve a stored value to its permissible value, value meaning and concept
+    form:
+      - POST /semantic/values:resolve
+    requests: [CRh-SSIS-04]
+    mcp_tools: [get_concept_for_permissible_value, ground_value]
+    scope: in
+    source: derived
+  - id: S6
+    title: Translate a value between two data elements' value domains
+    form:
+      - POST /semantic/values:translate
+    requests: [CRh-SSIS-05]
+    mcp_tools: []
+    scope: later
+    source: derived
+  - id: S7
+    title: Registry references that are retired or absent in a given NCIt release
+    form:
+      - GET /semantic/alignment?terminology=&cursor=
+    requests: [CRh-SSIS-06]
+    mcp_tools: [get_release_alignment]
+    scope: in
+    source: derived
+    note: >-
+      Detects absent and retired codes. It does not detect a code that is still active but whose
+      definition was rewritten or split (nci-sip-mcp #924), and the answer says so.
+  - id: S8
+    title: Harmonise a whole data dictionary as a job
+    form:
+      - POST /semantic/jobs/harmonize
+    requests: [CRh-SSIS-07]
+    mcp_tools: []
+    scope: out
+    why: Tracker D-7 (#1165) excludes a whole-dictionary harmonisation service; CRh-SSIS-07 is closed as not planned.
+
+platform:
+  - id: P1
+    title: Catalogue of content states
+    form:
+      - GET /platform/states
+    requests: [CRh-SSIS-08, CRh-EVS-02]
+    mcp_tools: [get_release_alignment]
+    scope: in
+    source: derived
+    note: Lists the NCIt releases and the registry export that are loaded, each with its checksum.
+  - id: P2
+    title: Bulk files for each content state
+    form:
+      - GET /platform/states/{id}/files
+    requests: []
+    mcp_tools: []
+    scope: later
+    source: derived
+    why: Terminology files only; dated registry exports are not planned (CRh-caDSR-02, closed).
+  - id: P3
+    title: Change events
+    form:
+      - GET /platform/events?since=
+    requests: [CRh-SSIS-09]
+    mcp_tools: []
+    scope: later
+    source: derived
+  - id: P4
+    title: Jobs for long-running work
+    form:
+      - GET /platform/jobs/{id}
+    requests: [CRh-SSIS-10]
+    mcp_tools: []
+    scope: later
+    source: derived
+    why: Built with the first operation that cannot answer within its published time limit.
+  - id: P5
+    title: Contract, limits, service status
+    form:
+      - GET /openapi.json
+      - GET /platform/limits
+    requests: [CRh-caDSR-06, CRh-EVS-25, CRh-EVS-26]
+    mcp_tools: []
+    scope: in
+    source: derived
+    note: The contract and the limits are served. A status page and a defect record belong to the cloud phase.

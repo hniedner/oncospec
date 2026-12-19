@@ -1,0 +1,36 @@
+# AGENTS.md · OncoSpec
+
+Rules for every agent and harness working in this repository. The owner's global standards
+apply as well; this file adds only what is specific to the project.
+
+## What this project is
+
+A local implementation of the target-state API for NCI Thesaurus and caDSR content. Scope:
+`spec/operations.yaml`. Decisions: `docs/DECISIONS.md`. Parts: `docs/ARCHITECTURE.md`.
+
+## Scope rules
+
+- An operation is built only when the catalogue lists it with `scope: in`. Changing a scope
+  value is the owner's decision and gets an entry in `docs/DECISIONS.md`.
+- The catalogue follows the harmonization milestone of `CBIIT/nci-sip-mcp`. Read that tracker
+  with `gh`; local checkouts of that repository may be stale. Never write to that repository
+  or its tracker from here.
+- Serve only what a source file contains. No field is invented, defaulted or backfilled. What
+  the source lacks is reported as absent.
+- Anything this project computes itself (matching, search by meaning) says so in every answer
+  and names its model version.
+
+## Hard rules
+
+- Content comes from published files only. No test and no build calls the live EVS or caDSR
+  APIs. A live call for any other purpose needs the owner's approval first.
+- Licensed content (ICD-O, MedDRA) and secrets are never committed.
+- A published content state is never changed. A correction is a new build.
+- Never signal a process you did not start.
+
+## Working
+
+- Write the failing test first, see it fail for the stated reason, then make it pass.
+- The check for an operation is the conformance suite and the content comparison described in
+  `docs/DECISIONS.md` (D6).
+- Commands are listed here when they exist. There are none yet.

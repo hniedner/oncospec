@@ -1,0 +1,171 @@
+# Decisions
+
+Newest last. A decision is changed by a new entry that names the one it replaces. An entry
+marked **to confirm** is a proposal until the owner has answered it.
+
+## D1 · Purpose and scope (owner, 2026-12-19)
+
+Build the target-state API for NCI Thesaurus and caDSR content that the NCI SIP MCP project
+specifies: terminology, registry, the bridge between them, and the platform functions they
+share. `spec/operations.yaml` is the scope. Its sources are the brief of 7 December 2026 and
+the harmonization milestone of `CBIIT/nci-sip-mcp`; where they differ, the tracker wins,
+because the brief is older.
+
+Later parts, each its own milestone: a browsing interface; a curator interface to propose new
+NCIt concepts and map them to other terminologies (Uberon, ICD-O-3 and ICD-O-4); and the MCP
+face of the brief, generated from the catalogue.
+
+Not a goal: deriving atomic concepts automatically. That work stays in the ONTOPRISM
+repository, which is left as it is.
+
+**What the first version does not give the MCP server.** Of its 28 tools, 9 depend on
+operations that are not `in`:
+
+| Tool | Depends on | Reason |
+|---|---|---|
+| `get_concept_mappings`, `resolve_stored_value` | A10, B10 | maps not yet confirmed in the release file; no source for code maps |
+| `match_data_elements`, `match_value_meanings`, `harmonize_data_dictionary` | S2, S3 | caDSR's matching models cannot be mirrored |
+| `get_form` | B8 | no source for forms |
+| `get_code_map` | B10 | no source for collections |
+| `get_permissible_value` | B4 | the export has no permissible-value identifier |
+| `resolve_registry_release` | B1 | excluded by tracker D-1 |
+
+## D2 · Local installation first, cloud second (owner, 2026-12-19)
+
+The first version runs on one workstation. A cloud version follows later. Part 3 of the brief
+proposes its design, but the tracker has not adopted it (D-9, #1167: "deferred"; ARCH-1 to
+ARCH-8 are open), so the cloud target is undecided. The local design keeps the three
+properties that any such design depends on:
+
+- content is built once per content state and never changed afterwards;
+- services keep no state and only read;
+- a new content state is loaded beside the old one, and one switch makes it current.
+
+## D3 · No registry state; references are checked against a named NCIt release (to confirm)
+
+The project does not build a caDSR registry release, as-of reads or item revisions (tracker
+D-1, #1160). A registry answer names the export it was loaded from.
+
+caDSR does not record which NCIt release a concept reference was made against; it confirmed
+this on 10 December 2026, and the request for a release on each reference was withdrawn
+(`docs/upstream/cadsr.md` in nci-sip-mcp; the remaining need is tracked there in #924). So:
+
+- A concept reference is served as `{system, code, role, order}` with the primary flag where
+  the source supplies it. `systemVersion` is absent, because caDSR does not supply it.
+- Beside it the answer carries `checkedAgainst {terminology, version, status, replacement}`:
+  whether the code is active, retired or absent in one named NCIt release, and its replacement
+  where NCIt names one.
+- The release is the one the request names with `terminology=ncit@<version>`. Without it, the
+  release is the default that the builder recorded for the loaded export. That default is a
+  fixed release, not a moving alias, so an unnamed read is still reproducible.
+- "Active" does not mean "unchanged". A code can stay active while its definition is rewritten
+  or the concept is split; this check does not see that, and every answer says so (#924
+  records 537 rewritten definitions and 563 splits between 21.01d and 26.11e).
+
+**Question for the owner.** This reads "pin the NCIt release in the associated concepts" as a
+release chosen per read, with a recorded default. The other reading is a pin stored with each
+data element's associations and changed only by a curator. That would need a place to store
+it and a rule for who sets it; it is not planned here.
+
+## D4 · Sources: published files only (to confirm)
+
+Content comes from files that EVS and caDSR publish: NCIt release files and the public caDSR
+XML export. The live EVS and caDSR APIs are not harvested.
+
+**The export of 1 July 2026**, checked on 2026-12-19 (14 XML members, 122 MB):
+
+- 81,209 data element rows, of which 79,835 are distinct pairs of public id and version, for
+  79,157 public ids. 589 pairs are repeated. The builder keeps one row per pair and fails the
+  build if two rows of one pair differ.
+- Each row embeds its data element concept (with object class, property and conceptual
+  domain), its value domain (with representation and permissible values), reference
+  documents, classifications and alternate names.
+- A permissible value has no identifier of its own. Its concepts arrive as three joined lists
+  (codes, origins, display orders), with no primary flag.
+- Reported by the plan review, not re-checked: 627 public ids have more than one version;
+  422 permissible values have lists of unequal length; 2,220 concept tokens have no origin;
+  14,433 are compound codes; 3,830 codes of the form `C<digits>` carry a non-NCIt source
+  label; 54 rows exceed 1 MB as XML.
+
+**Consequences:**
+
+- Forms, collections and models have no source (`needs-source` in the catalogue).
+- Only the item versions the export contains can be served.
+- Only a standalone code whose origin is NCI Thesaurus is checked against NCIt. Everything
+  else is passed through with its source label, or as `unknown`.
+- The live caDSR API supplies what the export lacks (permissible-value ids, a source and a
+  primary flag per concept). Using it as a second source is the owner's decision, and caDSR
+  will require authentication (tracker D-4).
+- Matching and search by meaning are this project's own, and every such answer says so.
+  caDSR's CDE Match and CDE AI Engine are not reproduced.
+
+**Licence.** NCIt is published under CC BY 4.0, and every terminology answer carries that
+attribution (rule X8). The public files themselves contain identifiers of licensed code
+systems (MedDRA, SNOMED CT and LOINC labels in the export; ICD-O-3 codes in NCIt). Proposal:
+serve such identifiers as the public file publishes them, with their source label, and serve
+nothing else of a licensed code system. The tracker's question on this is open (D-6, #1164).
+
+**Not verified:** that NCIt 26.09d, the release of the nci-sip-mcp fixtures, can still be
+downloaded; which NCIt file (stated, inferred or flat) reproduces the hierarchy that EVS
+serves; whether older registry exports exist in an archive folder.
+
+## D5 · Local infrastructure (to confirm)
+
+| Function | Local |
+|---|---|
+| State store | a directory of immutable, checksummed files |
+| Items and precomputed lists | OpenSearch, behind an item-store interface |
+| Search and completion | OpenSearch, one node, one index set per content state, an alias for `current` |
+| Encoder for search by meaning | none in the first version (S1 is lexical only) |
+| Triple store | chosen with the SPARQL face, not before |
+| Service | one FastAPI process (Python 3.14) |
+| Gateway and edge | none; the service sets status codes, problem details, validators, request identifiers and cross-origin headers |
+| Builder | a command-line build per content state |
+| Curation | PostgreSQL, added with the curator interface |
+
+Reasons:
+
+- OpenSearch serves lexical search and completion from one index, EVS's release notes name it,
+  and `datatables-backend` reads it directly for the browsing tables.
+- One store keeps the installation small. Items and lists sit behind an interface, so that
+  another store can serve them later without touching the operations.
+- PostgreSQL holds only what people write. Served content is never read from it.
+
+The item-store interface is fixed now, because its limits shape the data:
+
+- three calls: get by key, batch get, and one page of a list by key and cursor;
+- a stated maximum item size, with long lists (permissible values, descendants, usage) stored
+  in chunks and never nested inside their parent;
+- the status of each referenced code per NCIt release in its own small index, so that loading
+  another NCIt release does not re-index the registry.
+
+Known limits:
+
+- `datatables-backend` on OpenSearch reads at most the first 10,000 matches of a search. The
+  browsing tables must filter or search to go deeper; this is settled with that milestone.
+- A response time measured on this store says nothing about another store.
+
+Not verified: build time and index size for one NCIt release and one registry export on this
+workstation, and the OpenSearch client on Python 3.14. Milestone 0 measures them before more
+is built on them.
+
+## D6 · How a change is accepted (2026-12-19)
+
+- **Contract.** `spec/openapi.yaml` is written by hand from the catalogue. The suite fails if a
+  route line of an operation with `scope: in` is missing from it, or if the contract the
+  service serves differs from it.
+- **Rules.** Each rule is one test applied to every route in scope, with the exceptions in
+  `rule_notes` of the catalogue. A rule deferred there is not tested.
+- **Terminology content.** The first release loaded is the one the nci-sip-mcp fixtures were
+  recorded on (26.09d, if it can still be downloaded), at a pinned commit of that repository.
+  Recorded answers are compared field by field; a difference is explained or fixed. Known
+  difference: the recorded `level` of a descendant is not always the shortest path.
+- **Registry content.** The loaded registry is compared with the export itself: every pair of
+  public id and version is present, and a sample of rows is compared field by field. The
+  recorded caDSR answers of nci-sip-mcp come from the live API at a later date and are not an
+  oracle for the export.
+- **Two releases.** A test loads two NCIt releases side by side, switches the alias and
+  switches it back, and checks that a code retired between them is reported as such.
+- **Response times.** Item read 300 ms, completion 200 ms, search 1 s at the 95th percentile,
+  measured locally on one process. The brief defines them under a load model that is not
+  reproduced here.
