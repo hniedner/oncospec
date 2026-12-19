@@ -567,8 +567,9 @@ def test_a_datatype_is_recorded_as_written_on_a_value_and_on_a_qualifier(tmp_pat
 def test_non_ascii_text_is_written_as_utf_8_and_the_manifest_counts_bytes(tmp_path: Path) -> None:
     """Given non-ASCII in a value, the date and the source's file name, then every file holds it as UTF-8 text.
 
-    None of the fixture's 30 concepts has a non-ASCII value (checked on 26.09d), so this document is synthetic:
-    'Zuñi' (as C44849 has it, ñ is two bytes) and 'Apabhraṃśa' (ṃ is not in Latin-1). It must catch
+    The fixture's only non-ASCII character is a ” in one value of C165258, so this document is synthetic: 'Zuñi' (as
+    C44849 has it, ñ is two bytes) and 'Apabhraṃśa' (ṃ is not in Latin-1), in a value, a qualifier, the date and the
+    source's file name. It must catch
     `ensure_ascii=True` (escapes in the files), a size counted in characters, and a write in another encoding
     (the checksums are of the bytes on disk).
     """
@@ -594,6 +595,14 @@ def test_non_ascii_text_is_written_as_utf_8_and_the_manifest_counts_bytes(tmp_pa
     assert manifest['source'] == {'name': 'zuñi.owl', 'bytes': len(source.read_bytes()), 'sha256': sha256(source)}
     assert len(source.read_bytes()) > len(source.read_text(encoding='utf-8'))
     assert manifest['files'] == {name: sha256(state / name) for name in ('concepts.jsonl', 'release.json')}
+
+
+def test_the_fixtures_non_ascii_value_is_served_as_the_release_writes_it(fixture_state: Path) -> None:
+    """Given the fixture's one non-ASCII value (C165258's P376, a ” in its markup), then the state holds those bytes."""
+    p376 = [a for a in concepts(fixture_state)['C165258']['annotations'] if a['code'] == 'P376']
+    assert len(p376) == 1
+    assert '<a href=”https://www.sib.swiss”>' in p376[0]['value']
+    assert '<a href=”https://www.sib.swiss”>'.encode() in (fixture_state / 'concepts.jsonl').read_bytes()
 
 
 def test_the_source_hash_and_size_are_those_of_the_files_bytes(tmp_path: Path) -> None:

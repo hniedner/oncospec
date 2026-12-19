@@ -8,6 +8,7 @@ never copied from the release: tests that need it add a class from the `fake_*` 
 """
 
 from pathlib import Path
+import re
 from typing import TYPE_CHECKING
 from typing import Final
 
@@ -25,6 +26,7 @@ if TYPE_CHECKING:
 NS: Final = 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#'
 OWL: Final = '{http://www.w3.org/2002/07/owl#}'
 RDF_ABOUT: Final = '{http://www.w3.org/1999/02/22-rdf-syntax-ns#}about'
+RDF_RESOURCE: Final = '{http://www.w3.org/1999/02/22-rdf-syntax-ns#}resource'
 HERE: Final = Path(__file__).parent
 MINI: Final = HERE / 'fixtures' / 'cut' / 'mini-ncit.owl'
 FIXTURE: Final = HERE / 'fixtures' / 'ncit' / 'ncit-26.09d-fixture.owl'
@@ -485,6 +487,29 @@ def fixture_lines() -> list[str]:
 def test_committed_fixture_has_no_licensed_content() -> None:
     """Contract: the committed NCIt fixture carries no ICD-O, MedDRA, ICD, SNOMED or LOINC content."""
     assert licensed_findings('\n'.join(fixture_lines())) == []
+
+
+# Names of licensed code systems and sources, matched in any text or attribute of the file without the cut script's
+# own rule. WHO is matched in capitals only: "who" is an English word in definitions.
+LICENSED_NAME: Final = re.compile(r'(?i:meddra|snomed|loinc|icd[-_ ]?(?:10|9|o))|\bWHO\b')
+# Subjects that name a licensed code system but carry none of its content: the P334 declaration itself, and
+# C176985, "Histology ICD-O Morphology Code", a GDC data element about ICD-O morphology codes.
+NAMES_BUT_CARRIES_NONE: Final = frozenset({'P334', 'C176985'})
+
+
+def test_committed_fixture_names_no_licensed_code_system_outside_the_known_exceptions() -> None:
+    """Contract, checked independently of `licensed_findings`: no top-level element of the committed fixture mentions
+    MedDRA, SNOMED, LOINC, ICD-10, ICD-9, ICD-O or WHO anywhere, except the subjects that only name one."""
+    mentions: list[str] = []
+    for block in ElementTree.fromstring(FIXTURE.read_bytes()):
+        source = block.find(f'{OWL}annotatedSource')
+        subject = (block.get(RDF_ABOUT) or ('' if source is None else source.get(RDF_RESOURCE, ''))).removeprefix(NS)
+        texts = [text for node in block.iter() for text in (node.text, *node.attrib.values()) if text]
+        found = [text for text in texts if LICENSED_NAME.search(text)]
+        if found and subject not in NAMES_BUT_CARRIES_NONE:
+            mentions.append(f'{subject}: {found}')
+
+    assert mentions == []
 
 
 def test_committed_fixture_holds_exactly_the_listed_codes_as_classes() -> None:

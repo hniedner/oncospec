@@ -3743,6 +3743,34 @@
         <owl:annotatedTarget>Terminology used in support of the data collection efforts of the Clinical Proteomic Tumor Analysis Consortium (CPTAC).</owl:annotatedTarget>
         <P378>NCI</P378>
     </owl:Axiom>
+    <owl:Class rdf:about="http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C165258">
+        <rdfs:subClassOf rdf:resource="http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C192842"/>
+        <A8 rdf:resource="http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C192842"/>
+        <NHC0>C165258</NHC0>
+        <P106>Intellectual Product</P106>
+        <P107>Cellosaurus Disease Terminology</P107>
+        <P108>Cellosaurus Disease Terminology</P108>
+        <P208>CL978558</P208>
+        <P322>Cellosaurus</P322>
+        <P372>Yes</P372>
+        <P376>&lt;p&gt;The Cellosaurus Disease Terminology is a set of terms used to annotate cell lines originating from a diseased patient or animal. For inherited diseases, the relevant terms are only applied to cell lines originating from individuals suffering or at risk for a disease and not for individuals that are carriers for such disease. For cancers, the relevant terms are only applied to cell lines established from a cancerous tissue. &lt;/p&lt;p&gt;The&lt;a href=&quot;https://www.cellosaurus.org&quot;&gt; Cellosaurus&lt;/a&gt; is developed by &lt;a href=&quot;https://www.sib.swiss/amos-bairoch-lydie-lane-group&quot;&gt; Dr. Amos Bairoch&lt;/a&gt; of the CALIPHO group at the &lt;a href=”https://www.sib.swiss”&gt;Swiss Institute of Bioinformatics.&lt;/a&gt;&lt;/p&gt;</P376>
+        <P90>Cellosaurus Disease Terminology</P90>
+        <P97>The Cellosaurus Disease Terminology is a set of terms used to annotate cell lines originating from a diseased patient or animal. For inherited diseases, the relevant terms are only applied to cell lines originating from individuals suffering or at risk for a disease and not for individuals that are carriers for such disease. For cancers, the relevant terms are only applied to cell lines established from a cancerous tissue. The Cellosaurus is developed by Dr. Amos Bairoch of the CALIPHO group at the Swiss Institute of Bioinformatics.</P97>
+        <rdfs:label>Cellosaurus Disease Terminology</rdfs:label>
+    </owl:Class>
+    <owl:Axiom>
+        <owl:annotatedSource rdf:resource="http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C165258"/>
+        <owl:annotatedProperty rdf:resource="http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#P90"/>
+        <owl:annotatedTarget>Cellosaurus Disease Terminology</owl:annotatedTarget>
+        <P383>PT</P383>
+        <P384>NCI</P384>
+    </owl:Axiom>
+    <owl:Axiom>
+        <owl:annotatedSource rdf:resource="http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C165258"/>
+        <owl:annotatedProperty rdf:resource="http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#P97"/>
+        <owl:annotatedTarget>The Cellosaurus Disease Terminology is a set of terms used to annotate cell lines originating from a diseased patient or animal. For inherited diseases, the relevant terms are only applied to cell lines originating from individuals suffering or at risk for a disease and not for individuals that are carriers for such disease. For cancers, the relevant terms are only applied to cell lines established from a cancerous tissue. The Cellosaurus is developed by Dr. Amos Bairoch of the CALIPHO group at the Swiss Institute of Bioinformatics.</owl:annotatedTarget>
+        <P378>NCI</P378>
+    </owl:Axiom>
     <owl:Class rdf:about="http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C165667">
         <rdfs:subClassOf rdf:resource="http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C133155"/>
         <rdfs:subClassOf>
