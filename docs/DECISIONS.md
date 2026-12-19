@@ -421,6 +421,19 @@ current issues or codebase miss functionality send a message to the datatables-a
   neighbour search and paging past the first 256 hits for the browsing tables; for S1, a call
   outside the DataTables wire contract (D8) that returns ranked keys with scores, the matched
   field and the model identity; and its engine on PostgreSQL if D5 is confirmed.
+- **`dt-backend-advisor`'s answers** (2026-12-19). These are its picks, not plans; the owner
+  has not decided the scope:
+  - It sees PostgreSQL with pgvector as one of the first two engines, ranking text with
+    PostgreSQL's own full-text ranking (`ts_rank_cd`), not BM25. The library creates no
+    database extensions, and BM25 on PostgreSQL needs one. nci-sip-mcp's hybrid floors were
+    calibrated on SQLite's BM25, so they are measured again on whatever is chosen.
+  - Its picks also include a Python call of its own: a search that returns hits (key, score,
+    matched field) and the model identity, needs no DataTables request, and serves the tables'
+    `fetch` too. S1 would call it and keep its cursors and problem details here. No such call
+    exists today, and it would be new public surface for its owner to decide.
+  - Cursors over an approximate neighbour search are not as stable as X4 asks; deep paging by
+    relevance is exact only on a full scan. This binds S1 on either store and is the first
+    question of its #553 spike.
 
 **caDSR's model** (owner: "is it possble to find out via api call whether they are using
 sentence-transformers/all-mpnet-base-v2?"):
