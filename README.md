@@ -25,9 +25,8 @@ or Docker) for the PostgreSQL server in `compose.yaml`.
 ```sh
 uv sync
 # The server's credentials, in an uncommitted .env that only you can read:
-umask 077
-printf 'PGHOST=127.0.0.1\nPGPORT=54329\nPGUSER=oncospec\nPGDATABASE=oncospec\nPGPASSWORD=%s\n' \
-  "$(openssl rand -hex 24)" > .env
+(umask 077 && printf 'PGHOST=127.0.0.1\nPGPORT=54329\nPGUSER=oncospec\nPGDATABASE=oncospec\nPGPASSWORD=%s\n' \
+  "$(openssl rand -hex 24)" > .env)
 docker compose up --detach --wait   # or: podman compose up -d --wait; both read .env
 uv run --env-file .env pytest --cov
 ```

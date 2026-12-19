@@ -24,6 +24,7 @@ import asyncpg
 if TYPE_CHECKING:
     from collections.abc import Iterable
     from collections.abc import Iterator
+    from io import BufferedReader
     from pathlib import Path
 
 LAYOUT = 1
@@ -120,14 +121,9 @@ async def load(connection: asyncpg.Connection, state_dir: Path) -> None:
             ),
         )
         schema = _schema(state_id)
-        _ = await connection.execute(_TABLES.format(schema=_quoted(schema)))
+        _ = await connection.execute(_TABLES.format(schema=f'"{schema}"'))
         for name, table in _FILES.items():
-            stream = _Stream(state_dir, name, keyed=table == 'concepts')
-            with (state_dir / name).open('rb') as lines:
-                _ = await connection.copy_records_to_table(
-                    table, records=stream.records(lines), columns=['document'], schema_name=schema
-                )
-            stream.check(manifest.checksums[name])
+            await _copy(connection, _Stream(state_dir, name, keyed=table == 'concepts'), table, schema, manifest)
 
 
 async def activate(connection: asyncpg.Connection, terminology: str, version: str) -> None:
@@ -152,18 +148,15 @@ async def activate(connection: asyncpg.Connection, terminology: str, version: st
 
 async def resolve(connection: asyncpg.Connection, terminology: str, version: str) -> State | None:
     """The loaded state `terminology@version`, where `version` may be `current`; None if there is none."""
+    if await connection.fetchval("select to_regclass('oncospec.current')") is None:
+        return None  # nothing was ever loaded here; asked without an error, so a caller's transaction goes on
     columns = 'select s.terminology, s.version, s.layout, s.id from oncospec.states s'
-    try:
-        if version == _CURRENT:
-            row = await connection.fetchrow(
-                f'{columns} join oncospec.current c on c.state_id = s.id where c.terminology = $1', terminology
-            )
-        else:
-            row = await connection.fetchrow(
-                f'{columns} where s.terminology = $1 and s.version = $2', terminology, version
-            )
-    except asyncpg.UndefinedTableError:  # nothing was ever loaded into this database
-        return None
+    if version == _CURRENT:
+        row = await connection.fetchrow(
+            f'{columns} join oncospec.current c on c.state_id = s.id where c.terminology = $1', terminology
+        )
+    else:
+        row = await connection.fetchrow(f'{columns} where s.terminology = $1 and s.version = $2', terminology, version)
     if row is None:
         return None
     found: tuple[str, str, int, int] = tuple(row)
@@ -173,10 +166,6 @@ async def resolve(connection: asyncpg.Connection, terminology: str, version: str
 def _schema(state_id: int) -> str:
     """The schema of the state with catalogue id `state_id`: from the integer, never stored or read from text."""
     return f'state_{state_id:d}'
-
-
-def _quoted(identifier: str) -> str:
-    return '"' + identifier.replace('"', '""') + '"'
 
 
 async def _catalogue(connection: asyncpg.Connection) -> None:
@@ -195,7 +184,7 @@ def _check_manifest(state_dir: Path, data: bytes) -> _Manifest:
     """The manifest's terminology, version and checksums, once its format, terminology and file set are the ones this
     loader reads and the directory holds exactly those files."""
     try:
-        manifest = _object(cast('object', json.loads(data)))
+        manifest = _json(data)
     except ValueError as error:
         raise StoreError(f'{state_dir}: {_MANIFEST} is not a JSON object: {error}') from error
     reason = _manifest_fault(manifest)
@@ -223,11 +212,41 @@ def _manifest_fault(manifest: dict[str, object]) -> str | None:
     return None
 
 
-def _object(value: object) -> dict[str, object]:
-    """`value` if it is a JSON object, else ValueError."""
+def _json(data: bytes) -> dict[str, object]:
+    """`data` as a JSON object, read as strictly as PostgreSQL's jsonb reads it where Python's json is lenient: UTF-8
+    only, no byte order mark, no NaN or Infinity; else ValueError."""
+    value = cast('object', json.loads(data.decode('utf-8'), parse_constant=_no_constant))
     if not isinstance(value, dict):
         raise ValueError(f'a JSON {type(value).__name__}')
     return cast('dict[str, object]', value)
+
+
+def _no_constant(name: str) -> object:
+    raise ValueError(f'{name} is not JSON')
+
+
+async def _copy(connection: asyncpg.Connection, stream: _Stream, table: str, schema: str, manifest: _Manifest) -> None:
+    """Copy the stream's file into `schema.table`. What PostgreSQL refuses is one reason, after the checksum: the rest
+    of the file is hashed first, so a changed file is still reported as changed."""
+    expected = manifest.checksums[stream.name]
+    lines = stream.open()
+    with lines:
+        try:
+            _ = await connection.copy_records_to_table(
+                table, records=stream.records(lines), columns=['document'], schema_name=schema
+            )
+        except asyncpg.PostgresError as error:
+            _ = lines.seek(0)  # COPY may have stopped part way: the checksum is of the whole file
+            stream.check(expected, hashlib.file_digest(lines, 'sha256').hexdigest())
+            raise StoreError(
+                f'{stream.state_dir}: {stream.name}: PostgreSQL refused a row: {_one_line(error)}'
+            ) from error
+    stream.check(expected, stream.digest.hexdigest())
+
+
+def _one_line(error: asyncpg.PostgresError) -> str:
+    detail = error.detail
+    return ' '.join(f'{error} {detail or ""}'.split())
 
 
 class _Stream:
@@ -241,23 +260,32 @@ class _Stream:
         self.digest: Final = hashlib.sha256()
         self.bad_line: int | None = None
 
+    def open(self) -> BufferedReader:
+        try:
+            return (self.state_dir / self.name).open('rb')
+        except OSError as error:
+            raise StoreError(f'{self.state_dir}: cannot read {self.name}: {error.strerror}') from error
+
     def records(self, lines: Iterable[bytes]) -> Iterator[tuple[str]]:
         for number, line in enumerate(lines, start=1):
             self.digest.update(line)
-            if self.bad_line is None and self._row(line):
-                yield (line.decode('utf-8'),)
+            row = None if self.bad_line is not None else self._row(line)
+            if row is not None:
+                yield (row,)
             elif self.bad_line is None:
                 self.bad_line = number
 
-    def _row(self, line: bytes) -> bool:
+    def _row(self, line: bytes) -> str | None:
+        """The line as text, if it is a row this file may hold; else None."""
         try:
-            value = _object(cast('object', json.loads(line)))
+            value = _json(line)
         except ValueError:
-            return False
-        return not self.keyed or isinstance(value.get('code'), str)
+            return None
+        return line.decode('utf-8') if not self.keyed or isinstance(value.get('code'), str) else None
 
-    def check(self, expected: object) -> None:
-        if self.digest.hexdigest() != expected:
+    def check(self, expected: str, digest: str) -> None:
+        """Refuse the file if its `digest` is not the `expected` one, then if a line was not a row."""
+        if digest != expected:
             raise StoreError(f'{self.state_dir}: {self.name} does not match its checksum in {_MANIFEST}')
         if self.bad_line is not None:
             what = 'a JSON object with a code' if self.keyed else 'a JSON object'

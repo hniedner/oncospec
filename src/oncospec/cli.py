@@ -70,11 +70,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 async def _store(args: _Arguments) -> None:
     connection = await _connect()
+    target = str(args.state_dir) if args.command == 'load' else '@'.join(args.state)
     try:
         if args.command == 'load':
             await store.load(connection, args.state_dir)
         else:
             await store.activate(connection, *args.state)
+    except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) as error:
+        raise store.StoreError(f'{target}: PostgreSQL: {" ".join(str(error).split())}') from error
     finally:
         await connection.close()
 
@@ -82,6 +85,6 @@ async def _store(args: _Arguments) -> None:
 async def _connect() -> asyncpg.Connection:
     try:
         return await asyncpg.connect()
-    except (OSError, asyncpg.PostgresError) as error:
+    except (OSError, ValueError, asyncpg.PostgresError) as error:  # ValueError: a PG* variable it cannot use
         server = f'{os.environ.get("PGHOST", "localhost")}:{os.environ.get("PGPORT", "5432")}'
         raise store.StoreError(f'cannot connect to PostgreSQL at {server}: {error}') from error

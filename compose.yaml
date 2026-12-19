@@ -15,7 +15,9 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
-      test: [CMD-SHELL, pg_isready --username="$$POSTGRES_USER" --dbname="$$POSTGRES_DB"]
+      # Over TCP: the image's temporary server during initdb listens on the Unix socket only, so a socket probe
+      # could report healthy before the real server takes connections.
+      test: [CMD-SHELL, pg_isready --host=127.0.0.1 --username="$$POSTGRES_USER" --dbname="$$POSTGRES_DB"]
       interval: 2s
       timeout: 5s
       retries: 30
