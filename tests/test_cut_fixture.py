@@ -42,7 +42,16 @@ LICENSED_MAPS_TO_TARGETS: Final = [
     'LOINC-FAKE',
 ]
 LICENSED_SOURCES: Final = ['ICD-10', 'WHO', 'ICDO3', 'ICD-FAKE', 'MedDRA-FAKE', 'SNOMED-FAKE', 'LOINC-FAKE']
-OPEN_SOURCES: Final = ['NCI', 'MeSH', 'GDC', 'CTRP', 'UMLS', 'IMDRF', 'UBERON']
+OPEN_SOURCES: Final = [
+    'NCI',
+    'MeSH',
+    'GDC',
+    'CTRP',
+    'UMLS',
+    'IMDRF',
+    'UBERON',
+    'ICDC',
+]  # ICDC: Integrated Canine Data Commons
 
 
 # --- building sources ---------------------------------------------------------------------------------------------
