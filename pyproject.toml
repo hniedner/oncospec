@@ -1,0 +1,42 @@
+[project]
+name = "oncospec"
+version = "0.0.0"
+description = "A local implementation of the target-state API for NCI Thesaurus and caDSR content."
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "actionlint-py>=1.7.12",
+    "basedpyright>=1.40",
+    "pre-commit>=4.7",
+    "ruff>=0.8",
+    "zizmor>=1.32",
+]
+
+# No package yet: the first code (milestone 0.2) adds a build backend and src/oncospec.
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+
+[tool.ruff.format]
+quote-style = "single"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "UP", "RUF", "C4", "C90", "B", "A", "SIM", "ARG", "PL", "PERF", "S", "FURB", "T20", "FIX", "TD", "TC", "ANN401"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 5
+
+[tool.ruff.lint.isort]
+force-single-line = true
+force-sort-within-sections = true
+
+[tool.basedpyright]
+pythonVersion = "3.14"
+typeCheckingMode = "recommended"
+failOnWarnings = true

@@ -51,4 +51,10 @@ Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
 - Write the failing test first, see it fail for the stated reason, then make it pass.
 - The check for an operation is the conformance suite and the content comparison described in
   `docs/DECISIONS.md` (D6).
-- Commands are listed here when they exist. There are none yet.
+- Commands:
+  - `uv sync` installs the tools; `uv run pre-commit install` once per clone installs the
+    pre-commit and commit-msg hooks.
+  - `uv run pre-commit run --all-files` runs every check CI's `pre-commit` job runs: ruff
+    (format and lint), basedpyright, the lock check, actionlint, zizmor and the file checks.
+  - `uv audit --locked` checks the locked packages against the OSV advisory database, as the
+    daily `Audit` workflow does.
