@@ -1,0 +1,116 @@
+"""Behaviour of `oncospec load <state-dir>` and `oncospec activate <terminology@version>`, against the per-test
+database (`database`, tests/conftest.py), which the CLI reaches through the `PG*` environment variables."""
+
+import socket
+from typing import TYPE_CHECKING
+
+import pytest
+
+from oncospec import store
+from oncospec.cli import main
+from tests.store_support import FIXTURE_VERSION
+from tests.store_support import SYNTHETIC_VERSION
+from tests.store_support import Database
+from tests.store_support import build_state
+from tests.store_support import build_synthetic_second_version
+from tests.store_support import snapshot
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from oncospec.store import State
+
+
+def resolve(database: Database, version: str) -> State | None:
+    return database.run(lambda connection: store.resolve(connection, 'ncit', version))
+
+
+def test_load_loads_the_state_and_returns_zero(database: Database, tmp_path: Path) -> None:
+    """Given a built state, when `oncospec load` runs, then it returns 0 and `ncit@26.09d` resolves."""
+    state_dir = build_state(tmp_path / 'state')
+
+    assert main(['load', str(state_dir)]) == 0
+
+    state = resolve(database, FIXTURE_VERSION)
+    assert state is not None
+    assert state.version == FIXTURE_VERSION
+
+
+def test_activate_switches_current_and_returns_zero(database: Database, tmp_path: Path) -> None:
+    """Given two loaded states, when `oncospec activate ncit@<version>` runs for each, then it returns 0 and
+    `current` names that state."""
+    assert main(['load', str(build_state(tmp_path / 'first'))]) == 0
+    assert main(['load', str(build_synthetic_second_version(tmp_path / 'second'))]) == 0
+
+    for version in (FIXTURE_VERSION, SYNTHETIC_VERSION):
+        assert main(['activate', f'ncit@{version}']) == 0
+        current = resolve(database, 'current')
+        assert current is not None
+        assert current.version == version
+
+
+def test_a_refused_load_is_one_reason_line_on_stderr_and_returns_one(
+    database: Database, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given a state directory whose concepts.jsonl differs from its manifest's checksum (the store's tests cover each
+    refusal), then exit status 1, a single line on stderr naming the directory, no traceback, and nothing loaded."""
+    state_dir = build_state(tmp_path / 'bad')
+    data = (state_dir / 'concepts.jsonl').read_bytes()
+    _ = (state_dir / 'concepts.jsonl').write_bytes(data.replace(b'Cellosaurus', b'Cellosaurux', 1))
+
+    assert main(['load', str(state_dir)]) == 1
+
+    err = capsys.readouterr().err
+    assert len(err.strip().splitlines()) == 1
+    assert state_dir.name in err
+    assert 'Traceback' not in err
+    assert database.run(snapshot)['schemas'] == []
+
+
+def test_activating_a_state_that_is_not_loaded_is_one_reason_line_on_stderr_and_returns_one(
+    database: Database, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given nothing loaded, when `oncospec activate ncit@26.09d` runs, then exit status 1 and a single line naming
+    the state, and `current` names nothing."""
+    assert main(['activate', f'ncit@{FIXTURE_VERSION}']) == 1
+
+    err = capsys.readouterr().err
+    assert len(err.strip().splitlines()) == 1
+    assert f'ncit@{FIXTURE_VERSION}' in err
+    assert 'Traceback' not in err
+    assert resolve(database, 'current') is None
+
+
+@pytest.mark.parametrize('state', ['ncit', '@26.09d', 'ncit@', '@', ''])
+def test_activate_needs_a_terminology_and_a_version_joined_by_an_at_sign(state: str) -> None:
+    """Given an argument that is not `<terminology>@<version>`, then argparse refuses it with exit status 2."""
+    with pytest.raises(SystemExit) as refused:
+        _ = main(['activate', state])
+    assert refused.value.code == 2
+
+
+@pytest.fixture
+def closed_port(monkeypatch: pytest.MonkeyPatch) -> str:
+    """A port nothing listens on, set as `PGPORT` on 127.0.0.1."""
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        port = int(probe.getsockname()[1])  # pyright: ignore[reportAny]
+    monkeypatch.setenv('PGHOST', '127.0.0.1')
+    monkeypatch.setenv('PGPORT', str(port))
+    return str(port)
+
+
+@pytest.mark.parametrize('command', ['load', 'activate'])
+def test_a_server_that_cannot_be_reached_is_one_line_naming_it_and_returns_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], closed_port: str, command: str
+) -> None:
+    """Given PostgreSQL not listening where `PGHOST` and `PGPORT` say, when `load` or `activate` runs, then exit
+    status 1 and a single stderr line naming the host and port, not a traceback."""
+    argument = str(build_state(tmp_path / 'state')) if command == 'load' else f'ncit@{FIXTURE_VERSION}'
+
+    assert main([command, argument]) == 1
+
+    err = capsys.readouterr().err
+    assert len(err.strip().splitlines()) == 1
+    assert f'127.0.0.1:{closed_port}' in err
+    assert 'Traceback' not in err

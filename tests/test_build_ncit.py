@@ -430,15 +430,56 @@ def test_the_concept_statuses_keep_the_order_the_release_declares(tmp_path: Path
 
 
 def test_manifest_names_the_source_and_checksums_the_files_as_written(fixture_state: Path) -> None:
-    """manifest.json: terminology, version, the source's name, size and SHA-256, and each output file's SHA-256."""
+    """manifest.json: its format (1, which the loader checks), terminology, version, the source's name, size and
+    SHA-256, and each output file's SHA-256."""
     state = fixture_state
     manifest = json.loads((state / 'manifest.json').read_text(encoding='utf-8'))
     assert manifest == {
+        'format': 1,
         'terminology': 'ncit',
         'version': '26.09d',
         'source': {'name': FIXTURE.name, 'bytes': FIXTURE.stat().st_size, 'sha256': sha256(FIXTURE)},
         'files': {'concepts.jsonl': sha256(state / 'concepts.jsonl'), 'release.json': sha256(state / 'release.json')},
     }
+
+
+GOLDEN_C165258: Final = (
+    '{"code":"C165258","annotations":[{"code":"P106","type":"Semantic_Type","value":"Intellectual Product"},'
+    '{"code":"P107","type":"Display_Name","value":"Cellosaurus Disease Terminology"},'
+    '{"code":"P108","type":"Preferred_Name","value":"Cellosaurus Disease Terminology"},'
+    '{"code":"P208","type":"NCI_META_CUI","value":"CL978558"},'
+    '{"code":"P322","type":"Contributing_Source","value":"Cellosaurus"},'
+    '{"code":"P372","type":"Publish_Value_Set","value":"Yes"},'
+    '{"code":"P376","type":"Term_Browser_Value_Set_Description","value":"<p>The Cellosaurus Disease Termi'
+    'nology is a set of terms used to annotate cell lines originating from a diseased patient or animal. '
+    'For inherited diseases, the relevant terms are only applied to cell lines originating from individua'
+    'ls suffering or at risk for a disease and not for individuals that are carriers for such disease. Fo'
+    'r cancers, the relevant terms are only applied to cell lines established from a cancerous tissue. </'
+    'p<p>The<a href=\\"https://www.cellosaurus.org\\"> Cellosaurus</a> is developed by <a href=\\"https://ww'
+    'w.sib.swiss/amos-bairoch-lydie-lane-group\\"> Dr. Amos Bairoch</a> of the CALIPHO group at the <a hre'
+    'f=\u201dhttps://www.sib.swiss\u201d>Swiss Institute of Bioinformatics.</a></p>"},'
+    '{"code":"P90","type":"FULL_SYN","value":"Cellosaurus Disease Terminology","axioms":[[{"code":"P383",'
+    '"type":"Term Type","value":"PT"},{"code":"P384","type":"Term Source","value":"NCI"}]]},'
+    '{"code":"P97","type":"DEFINITION","value":"The Cellosaurus Disease Terminology is a set of terms use'
+    'd to annotate cell lines originating from a diseased patient or animal. For inherited diseases, the '
+    'relevant terms are only applied to cell lines originating from individuals suffering or at risk for '
+    'a disease and not for individuals that are carriers for such disease. For cancers, the relevant term'
+    's are only applied to cell lines established from a cancerous tissue. The Cellosaurus is developed b'
+    'y Dr. Amos Bairoch of the CALIPHO group at the Swiss Institute of Bioinformatics.","axioms":[[{"code'
+    '":"P378","type":"Definition Source","value":"NCI"}]]},'
+    '{"code":"rdfs:label","type":"label","value":"Cellosaurus Disease Terminology"}]}\n'
+)
+
+
+def test_a_concept_line_is_written_in_exactly_these_bytes(fixture_state: Path) -> None:
+    """Contract: concepts.jsonl is read by byte (its checksum, the loader's line numbers, content comparison), so one
+    line is pinned whole: C165258, which has a non-ASCII value (the typographic quotes in P376, as UTF-8 and not as an
+    escape), values with a JSON escape (the straight quotes) and two axioms. Compact separators, key order
+    (code, type, value, axioms) and the line ending are part of it. Checked by hand against the fixture's OWL:
+    its P376 (entities decoded), P90 and P97 with their P383/P384 and P378 qualifiers."""
+    lines = (fixture_state / 'concepts.jsonl').read_bytes().splitlines(keepends=True)
+
+    assert [line for line in lines if line.startswith(b'{"code":"C165258"')] == [GOLDEN_C165258.encode('utf-8')]
 
 
 def test_building_the_same_source_twice_gives_byte_identical_files(tmp_path: Path) -> None:

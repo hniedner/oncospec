@@ -514,7 +514,8 @@ NAMES_BUT_CARRIES_NONE: Final = frozenset(
 
 def test_committed_fixture_names_no_licensed_code_system_outside_the_known_texts() -> None:
     """Contract, checked independently of `licensed_findings`: no text or attribute anywhere in the committed fixture
-    mentions MedDRA, SNOMED, LOINC, ICD-10, ICD-9, ICD-O or WHO, except the six known texts that only name one."""
+    mentions MedDRA, SNOMED, LOINC, ICD-10, ICD-9, ICD-O or WHO, except the six known texts that only name one.
+    Each must still be there: a stale exemption fails."""
     mentions: list[tuple[str, str]] = []
     for block in ElementTree.fromstring(FIXTURE.read_bytes()):
         source = block.find(f'{OWL}annotatedSource')
@@ -522,7 +523,7 @@ def test_committed_fixture_names_no_licensed_code_system_outside_the_known_texts
         texts = [text for node in block.iter() for text in (node.text, *node.attrib.values()) if text]
         mentions += [(subject, text) for text in texts if LICENSED_NAME.search(text)]
 
-    assert set(mentions) <= NAMES_BUT_CARRIES_NONE
+    assert set(mentions) == NAMES_BUT_CARRIES_NONE
 
 
 def test_committed_fixture_holds_exactly_the_listed_codes_as_classes() -> None:
