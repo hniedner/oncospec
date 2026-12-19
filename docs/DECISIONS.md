@@ -178,7 +178,7 @@ ability), we also want the GUI from ontoprism (or better) but leveraging the sve
 - **Browsing interface.** Its tables are answered by `datatables-backend` (PyPI) and drawn with
   `@coding_doc/sveltedt` (npm); its look and its pages start from the ONTOPRISM frontend
   (`ontoprism/frontend`: SvelteKit, Svelte 5, Tailwind 4), copied, never changed there.
-  "sveltest" is read as `@coding_doc/sveltedt`; **to confirm**.
+  "sveltest" means `@coding_doc/sveltedt` (owner, 2026-12-19, through the advisor).
 - **Where `datatables-backend` fits.** It serves the browsing tables and nothing in
   `spec/operations.yaml`. Its answer is DataTables' wire contract, which differs from the
   catalogue's rules in what they are about, not in detail (its `docs/rules.md` and
