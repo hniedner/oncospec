@@ -4,8 +4,8 @@
 
 - `concepts.jsonl`: one JSON object per top-level `owl:Class`, in code order;
 - `release.json`: the release's version, date, annotation properties and its list of concept statuses;
-- `manifest.json`: the terminology and version, the source file's name, size and SHA-256, and the SHA-256 of each
-  file above.
+- `manifest.json`: its format (`FORMAT`), the terminology and version, the source file's name, size and SHA-256, and
+  the SHA-256 of each file above.
 
 Each served value is an entry with the property's `code`, its `type` and its `value`, plus the `rdf:datatype` where
 the source writes one. The type of a P-property is its declared label; the four other annotations (`rdfs:label`,
@@ -78,6 +78,8 @@ _A = re.compile(re.escape(_THESAURUS) + r'A\d+')
 _CONCEPT = re.compile(r'C\d+')
 _CODE = f'{_THESAURUS}NHC0'
 _STATUS = 'P310'
+FORMAT = 1
+"""The manifest format this builder writes; a loader names the formats it reads."""
 
 
 class BuildError(Exception):
@@ -402,7 +404,13 @@ def _write(state_dir: Path, release: _Release, source: dict[str, object]) -> Non
             'concepts.jsonl': _write_lines(temporary / 'concepts.jsonl', concepts),
             'release.json': _write_lines(temporary / 'release.json', [_json_line(description)]),
         }
-        manifest = {'terminology': 'ncit', 'version': release.version, 'source': source, 'files': files}
+        manifest = {
+            'format': FORMAT,
+            'terminology': 'ncit',
+            'version': release.version,
+            'source': source,
+            'files': files,
+        }
         _ = _write_lines(temporary / 'manifest.json', [_json_line(manifest)])
         _ = temporary.replace(state_dir)
     except BaseException:

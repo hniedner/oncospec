@@ -128,6 +128,10 @@ def _drop_format(manifest: dict[str, Any]) -> None:
     _ = manifest.pop('format', None)
 
 
+def _empty_version(manifest: dict[str, Any]) -> None:
+    manifest['version'] = ''
+
+
 def _format(value: int) -> Callable[[dict[str, Any]], None]:
     return lambda manifest: manifest.update(format=value)
 
@@ -160,6 +164,10 @@ def _manifest_not_json(state_dir: Path) -> None:
     _ = (state_dir / 'manifest.json').write_text('not json', encoding='utf-8')
 
 
+def _manifest_not_an_object(state_dir: Path) -> None:
+    _ = (state_dir / 'manifest.json').write_text('[]', encoding='utf-8')
+
+
 def _altered(name: str, old: bytes, new: bytes) -> Callable[[Path], None]:
     def alter(state_dir: Path) -> None:
         data = (state_dir / name).read_bytes()
@@ -189,12 +197,14 @@ REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
     'format 2': (_manifest_edit(_format(2)), ('2', '1')),
     'no format': (_manifest_edit(_drop_format), ('format',)),
     'other terminology': (_manifest_edit(_terminology), ('snomed',)),
+    'empty version': (_manifest_edit(_empty_version), ('version',)),
     'extra file listed': (_manifest_edit(_extra_listed), ()),
     'file unlisted': (_manifest_edit(_concepts_unlisted), ()),
     'file missing': (_release_missing, ()),
     'extra file': (_extra_file, ()),
     'no manifest': (_no_manifest, ('manifest.json',)),
     'manifest not json': (_manifest_not_json, ('manifest.json',)),
+    'manifest not an object': (_manifest_not_an_object, ('manifest.json', 'object')),
     'concepts bytes differ': (_altered('concepts.jsonl', b'Cellosaurus', b'Cellosaurux'), ('concepts.jsonl',)),
     'release bytes differ': (_altered('release.json', b'September', b'Septembex'), ('release.json',)),
     'line not json': (_concepts_line(b'not json'), ('concepts.jsonl',)),
