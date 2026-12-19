@@ -67,7 +67,26 @@ release chosen per read, with a recorded default. The other reading is a pin sto
 data element's associations and changed only by a curator. That would need a place to store
 it and a rule for who sets it; it is not planned here.
 
-## D4 · Sources: published files only (to confirm)
+**Owner's answer (2026-12-19).** The details of pinning are still to be determined. One idea to
+research: derive the NCIt release of a component's concept association from the start or end
+date in the record, by relating that date to the monthly NCIt release of that time.
+
+**Research so far** (2026-12-19):
+
+- The export of 1 July 2026 holds only two kinds of date, both on permissible values:
+  `PVBEGINDATE` (727,573) and `PVENDDATE` (2,102), counted over all 14 members. Data elements,
+  data element concepts, value domains, object classes, properties and concept references carry
+  no date. So the idea can be tried for permissible values only; the other parts need another
+  source, and the live caDSR API is not one (D4).
+- A permissible value's begin date says when the value entered the value domain. That it is
+  also when its concepts were associated is not established; a value meaning's concepts can be
+  changed later (inferred, not checked).
+- The EVS file server keeps archived NCIt releases at least back to 08.01d (header-only
+  requests for 08.01d, 10.01d, 12.01d, 15.01d, 18.01e, 21.01d and 26.09d returned 200).
+  Release names end in different letters, so the date-to-release map needs the list of
+  releases. The archive's index page is built by a script, and its list was not read.
+
+## D4 · Sources: published files only (owner confirmed the sources, 2026-12-19)
 
 Content comes from files that EVS and caDSR publish: NCIt release files and the public caDSR
 XML export. The live EVS and caDSR APIs are not harvested.
@@ -105,8 +124,12 @@ systems (MedDRA, SNOMED CT and LOINC labels in the export; ICD-O-3 codes in NCIt
 serve such identifiers as the public file publishes them, with their source label, and serve
 nothing else of a licensed code system. The tracker's question on this is open (D-6, #1164).
 
-**Not verified:** that NCIt 26.09d, the release of the nci-sip-mcp fixtures, can still be
-downloaded; which NCIt file (stated, inferred or flat) reproduces the hierarchy that EVS
+**Owner's answer (2026-12-19).** EVS and caDSR content is loaded only from the files they
+publish. The live APIs may later be queried for equivalence testing, not yet; each such use
+still needs the owner's approval first (`AGENTS.md`). The licence proposal above stays open.
+
+**Checked 2026-12-19:** NCIt 26.09d can still be downloaded (stated and inferred OWL files,
+header-only requests to the EVS file server). **Not verified:** which NCIt file (stated, inferred or flat) reproduces the hierarchy that EVS
 serves; whether older registry exports exist in an archive folder.
 
 ## D5 · Local infrastructure (to confirm)
@@ -228,8 +251,80 @@ own repository. **Question for the owner:** search by meaning will exist in
 Without an answer the project ends with two searches by meaning. The answer also bears on D5's
 encoder line.
 
+**Owner's answer (2026-12-19).** Wait for `datatables-backend` and `sveltedt` to implement
+search by meaning, then use it. S1's `semantic` and `hybrid` modes stay `later` until then.
+
 ## D9 · Licence: Apache-2.0 (owner, 2026-12-19)
 
 The repository's code is licensed under the Apache License 2.0, as ONTOPRISM and
 `CBIIT/nci-sip-mcp` are. This covers the code only: content built from NCIt releases stays
 CC BY 4.0 with its attribution, and licensed code systems follow D4.
+
+## D10 · The code that builds the NCIt semantic index comes from nci-sip-mcp (owner, 2026-12-19)
+
+The owner: the NCIt semantic index infrastructure, meaning the code that creates the index, is
+lifted wholesale from `CBIIT/nci-sip-mcp`. Its content is built here, from the release files.
+
+What that code is (read 2026-12-19 at nci-sip-mcp `84b2dce`, `docs/ncit-semantic-index.md`):
+
+- `src/ncit_index`: six modules, about 1,825 lines, importing only the standard library and
+  `sqlite3`; the `sentence-transformers` provider is optional. Apache-2.0, as this project is.
+- It embeds each concept's preferred name, synonyms and definitions as separate field vectors,
+  and stores them in SQLite as float32 with an FTS5 table beside them; search is an exact scan,
+  and hybrid ranking is `0.55 * BM25 + 0.45 * vector`. Builds carry ids and are evaluated before
+  an atomic activation; the model, its dimensions and its revision are checked at serving time.
+- Its recorded model is `cambridgeltl/SapBERT-from-PubMedBERT-fulltext`, 768 dimensions,
+  revision `090663c3ae57bf35ffe4d0d468a2a88d03051a4d`.
+- Its build downloads release-pinned EVS search pages from the live API. That step is not
+  lifted: this project feeds the same records from the NCIt release files (D4).
+
+**Open:**
+
+- The index keeps its own SQLite store and its own activation, beside the read store of D5.
+- How it relates to the search by meaning that `datatables-backend` will offer (D8).
+- When: with S1's `semantic` mode, which is `later`.
+
+**caDSR's model, as far as it is known** (owner: "figure out what model they are using"):
+
+- caDSR's CDE AI Engine is the likely successor of CDE Match. On 17 December 2026 caDSR
+  reported one embedding model, fixed until replaced (nci-sip-mcp #686).
+- Its contract names model variants, and its request example uses `"CDEMeta-SapBERT"`. The
+  variant record describes the model family with examples such as MiniLM, MPNet and SapBERT.
+- The operation that lists the variants, `GET getEmbeddingVariants`, needs authentication;
+  nci-sip-mcp recorded 401 on production and staging.
+
+Which model caDSR uses is therefore not established. Two ways to learn it: an answer from caDSR
+in nci-sip-mcp #686, where this project does not write; or an authorized call to
+`getEmbeddingVariants`, which is a live call and needs the owner's approval and a credential.
+
+## D11 · Content updates: easy, from the files (owner, 2026-12-19; the method to confirm)
+
+The owner: it must be easy to update the EVS and caDSR content, either incrementally or by
+refreshing all of it from the files.
+
+What the owner's other projects do (read 2026-12-19):
+
+- **ONTOPRISM:** a full rebuild from the files every time. A new NCIt store is built as a
+  candidate beside the active one and checked against count bounds. An activation journal then
+  swaps it in, with automatic rollback. A caDSR candidate file replaces the active one by an
+  atomic rename. HTTP validators only avoid downloading an unchanged file again. A release-delta
+  report explains what changed between two releases; it does not load anything.
+- **fairdata:** a full rebuild, cleared first and in place, with no switch for readers. The one
+  per-record comparison is in the caDSR embeddings: a data element is re-embedded only if its
+  version, modification date or text hash changed, and embeddings of removed elements are
+  deleted.
+
+Neither loads content incrementally.
+
+**Proposal:**
+
+- Every update is a new content state: a full build from the files of one source, loaded beside
+  the current state and made current by one switch, with the switch back as rollback (D2,
+  `ARCHITECTURE.md`).
+- Easy means one command per source. A source whose file has not changed, by checksum, is not
+  rebuilt. Expensive derived work is reused by content hash, record by record, as fairdata does
+  for embeddings.
+- A published state is never patched (`AGENTS.md`). An "incremental" update therefore means a
+  build that reuses unchanged work, never a change to served content.
+- Milestone 0 measures a full build. Incremental machinery beyond reuse is built only if the
+  measured full build is too slow for the update cycle (EVS publishes monthly).
