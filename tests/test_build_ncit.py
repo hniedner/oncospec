@@ -51,10 +51,14 @@ type Entry = dict[str, Any]
 # --- helpers -------------------------------------------------------------------------------------------------------
 
 
-@pytest.fixture(scope='session')
-def fixture_state(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The fixture built once per session; the tests that read it never write to it."""
-    state = tmp_path_factory.mktemp('fixture-state') / 'state'
+@pytest.fixture
+def fixture_state(tmp_path: Path) -> Path:
+    """The fixture, built for each test that reads it.
+
+    Not session-scoped: mutmut credits a function to the tests during which it runs, so a state built once would be
+    credited to its first reader only, and a mutant that only a later reader catches would be reported as surviving.
+    """
+    state = tmp_path / 'state'
     build(FIXTURE, state)
     return state
 
@@ -448,12 +452,13 @@ def test_building_the_same_source_twice_gives_byte_identical_files(tmp_path: Pat
 
 
 def test_build_creates_the_state_directory_and_accepts_an_empty_one(tmp_path: Path) -> None:
+    """Given an empty directory, or a path whose parents do not exist yet, then the state is built there."""
     empty = tmp_path / 'empty'
     empty.mkdir()
     build(FIXTURE, empty)
-    build(FIXTURE, tmp_path / 'absent')
+    build(FIXTURE, tmp_path / 'absent' / 'states' / 'ncit')
     assert (empty / 'manifest.json').is_file()
-    assert (tmp_path / 'absent' / 'manifest.json').is_file()
+    assert (tmp_path / 'absent' / 'states' / 'ncit' / 'manifest.json').is_file()
 
 
 def test_a_published_state_is_never_changed(tmp_path: Path) -> None:
@@ -461,7 +466,7 @@ def test_a_published_state_is_never_changed(tmp_path: Path) -> None:
     state = tmp_path / 'state'
     build(FIXTURE, state)
     before = {p.name: p.read_bytes() for p in state.iterdir()}
-    with pytest.raises(BuildError):
+    with pytest.raises(BuildError, match='not empty'):
         build(FIXTURE, state)
     assert {p.name: p.read_bytes() for p in state.iterdir()} == before
 
@@ -603,6 +608,36 @@ def test_the_fixtures_non_ascii_value_is_served_as_the_release_writes_it(fixture
     assert len(p376) == 1
     assert '<a href=”https://www.sib.swiss”>' in p376[0]['value']
     assert '<a href=”https://www.sib.swiss”>'.encode() in (fixture_state / 'concepts.jsonl').read_bytes()
+
+
+def test_an_empty_value_is_served_as_the_empty_text_it_is(tmp_path: Path) -> None:
+    """Given a value and a qualifier written as empty elements, then each is served as '', never as a default."""
+    text = synthetic(
+        synthetic_class('C900001', '        <P90/>\n        <P108>Synthetic</P108>\n')
+        + synthetic_axiom('C900001', 'P90', '', '        <P384></P384>\n')
+    )
+    annotations = concepts(build_text(tmp_path, text))['C900001']['annotations']
+    assert annotations[0] == {**q('P90', 'FULL_SYN', ''), 'axioms': [[q('P384', 'Term Source', '')]]}
+
+
+def test_a_class_and_an_axiom_without_whitespace_between_elements_build_alike(tmp_path: Path) -> None:
+    """The layout is not part of the content: a class and its axiom on one line each give the same state."""
+    laid_out = synthetic(GOOD_CLASS + synthetic_axiom('C900001', 'P90', 'Synthetic Synonym', ONE_QUALIFIER))
+    compact = synthetic(
+        ''.join(
+            [
+                f'<owl:Class rdf:about="{NS}C900001"><P108>Synthetic</P108><P90>Synthetic Synonym</P90>',
+                '<NHC0>C900001</NHC0></owl:Class>',
+                f'<owl:Axiom><owl:annotatedSource rdf:resource="{NS}C900001"/>',
+                f'<owl:annotatedProperty rdf:resource="{NS}P90"/>',
+                '<owl:annotatedTarget>Synthetic Synonym</owl:annotatedTarget><P383>PT</P383></owl:Axiom>\n',
+            ]
+        )
+    )
+    one, two = tmp_path / 'one', tmp_path / 'two'
+    one.mkdir()
+    two.mkdir()
+    assert concepts(build_text(one, laid_out)) == concepts(build_text(two, compact))
 
 
 def test_the_source_hash_and_size_are_those_of_the_files_bytes(tmp_path: Path) -> None:
@@ -952,7 +987,25 @@ TARGET_PART: Final = '        <owl:annotatedTarget>Synthetic Synonym</owl:annota
     ids=['two sources', 'two properties', 'two targets', 'no source', 'no property', 'no target'],
 )
 def test_an_axiom_has_exactly_one_source_one_property_and_one_target(tmp_path: Path, parts: str) -> None:
-    assert_refused(tmp_path, synthetic(GOOD_CLASS + axiom_of(parts + '        <P384>NCI</P384>\n')))
+    assert_refused(tmp_path, synthetic(GOOD_CLASS + axiom_of(parts + '        <P384>NCI</P384>\n')), 'exactly one')
+
+
+@pytest.mark.parametrize(
+    'part',
+    [
+        f'        <owl:annotatedSource rdf:resource="{NS}C900001"><P383>hidden</P383></owl:annotatedSource>\n',
+        f'        <owl:annotatedSource rdf:resource="{NS}C900001">hidden</owl:annotatedSource>\n',
+        f'        <owl:annotatedProperty rdf:resource="{NS}P90"><P383>hidden</P383></owl:annotatedProperty>\n',
+        f'        <owl:annotatedProperty rdf:resource="{NS}P90">hidden</owl:annotatedProperty>\n',
+    ],
+    ids=['element in the source', 'text in the source', 'element in the property', 'text in the property'],
+)
+def test_an_axiom_source_or_property_holds_nothing_but_its_resource(tmp_path: Path, part: str) -> None:
+    """The source and the property name a resource; an element or text inside them would be dropped, so is refused."""
+    parts = SOURCE_PART + PROPERTY_PART + TARGET_PART
+    replaced = SOURCE_PART if 'annotatedSource' in part else PROPERTY_PART
+    axiom = axiom_of(parts.replace(replaced, part) + '        <P384>NCI</P384>\n')
+    assert_refused(tmp_path, synthetic(GOOD_CLASS + axiom), 'C900001', 'hidden' if '<P383>' not in part else 'P383')
 
 
 @pytest.mark.parametrize(
