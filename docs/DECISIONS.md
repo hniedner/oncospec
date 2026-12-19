@@ -442,6 +442,8 @@ sentence-transformers/all-mpnet-base-v2?"):
   `GET getEmbeddingVariants` returns, `model_base` ("Underlying model name or checkpoint"),
   `model_family` and `fine_tuned`. Unauthenticated calls and nci-sip-mcp's staging credential
   get 401. The call needs a working credential and the owner's approval (`AGENTS.md`).
+- **Owner (2026-12-19):** wait. No call to caDSR is possible until the project has its
+  credentials.
 - The evidence on file points away from all-mpnet-base-v2. The brief describes the CDE AI
   Engine as "a retrieval and reranking pipeline on a customised SapBERT model" (page 35; team
   information of 8 October 2026 on page 48), and the contract's request example names the
