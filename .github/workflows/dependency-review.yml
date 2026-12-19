@@ -13,8 +13,9 @@ concurrency:
 jobs:
   # Licences only: fails a pull request that adds a dependency, in runtime or development scope, whose licence is not
   # on the list or is not detected. Known vulnerabilities are the `Audit` workflow's job (`uv audit` on every change to
-  # uv.lock, and daily), so this check does not repeat them. GitHub's dependency graph reads uv.lock (its SBOM listed 19
-  # packages on 2026-12-19, once the graph was turned on).
+  # uv.lock, and daily), so this check does not repeat them. GitHub's dependency graph reads uv.lock.
+  # An exception for one package goes into `allow-dependencies-licenses`, with a comment saying why; the steps are never
+  # relaxed.
   dependency-review:
     runs-on: ubuntu-latest
     steps:
@@ -29,11 +30,11 @@ jobs:
           allow-licenses: >-
             MIT, MIT-0, Apache-2.0, BSD-2-Clause, BSD-3-Clause, 0BSD, ISC, PSF-2.0, Python-2.0, Python-2.0.1, MPL-2.0,
             Unlicense
-      # The action only lists a dependency whose licence it cannot detect; this step fails on it.
+      # The action only lists a dependency whose licence it cannot detect; this step fails on it. The output is set on
+      # every run, also when no dependency changed (then its lists are empty).
       - name: Fail on a dependency with no detected licence
         env:
           CHANGES: ${{ steps.review.outputs.invalid-license-changes }}
         run: |
-          if [ -z "$CHANGES" ]; then echo 'No dependency changes.'; exit 0; fi
           jq -r '.unlicensed[] | "\(.name) \(.version): no licence detected"' <<< "$CHANGES"
           test "$(jq '.unlicensed | length' <<< "$CHANGES")" -eq 0
