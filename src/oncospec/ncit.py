@@ -67,7 +67,12 @@ _NAMED: dict[str, tuple[str, str, frozenset[str]]] = {
 _IGNORED = frozenset({f'{_RDFS}subClassOf', f'{_OWL}equivalentClass', f'{_OWL}disjointWith'})
 _AXIOM_PARTS = {_SOURCE: frozenset({_RESOURCE}), _PROPERTY: frozenset({_RESOURCE}), _TARGET: frozenset({_DATATYPE})}
 # Top-level elements that declare a subject other than a concept; an axiom on one of them is ignored.
-_DECLARING = frozenset({f'{_OWL}AnnotationProperty', f'{_OWL}ObjectProperty', f'{_RDFS}Datatype', f'{_RDF}Description'})
+_DECLARING = {
+    f'{_OWL}AnnotationProperty': 'owl:AnnotationProperty',
+    f'{_OWL}ObjectProperty': 'owl:ObjectProperty',
+    f'{_RDFS}Datatype': 'rdfs:Datatype',
+    f'{_RDF}Description': 'rdf:Description',
+}
 _P = re.compile(re.escape(_THESAURUS) + r'(P\d+)')
 _A = re.compile(re.escape(_THESAURUS) + r'A\d+')
 _CONCEPT = re.compile(r'C\d+')
@@ -166,9 +171,12 @@ def _read(handle: BinaryIO) -> _Release:
         reader = _READERS.get(element.tag)
         if reader is None:
             raise BuildError(f'unexpected top-level element {element.tag}')
-        reader(element, release)
         if element.tag in _DECLARING:
-            release.subjects.add(element.get(_ABOUT, ''))
+            about = element.get(_ABOUT)
+            if about is None:
+                raise BuildError(f'a top-level {_DECLARING[element.tag]} without rdf:about: its subject is unnamed')
+            release.subjects.add(about)
+        reader(element, release)
     return release
 
 
@@ -224,7 +232,7 @@ def _read_class(element: Element, release: _Release) -> None:
         named = element.findtext(_CODE)
         raise BuildError(f'{named}: an owl:Class about {about!r}, which is not {NS} followed by a concept code')
     _expect_attributes(code, element, frozenset({_ABOUT}))
-    codes = [nhc0.text for nhc0 in element.findall(_CODE)]
+    codes = [_text(code, nhc0) for nhc0 in element.findall(_CODE)]
     if codes != [code]:
         raise BuildError(f'{code}: NHC0 is {codes}, not exactly the code of rdf:about')
     if code in release.concepts:
@@ -344,6 +352,8 @@ def _check_parts(code: str, source: Element, prop: Element, target: Element) -> 
 
 def _qualifier(code: str, qualifier: Element, release: _Release) -> dict[str, str]:
     prop = _p_code(code, qualifier, 'an axiom')
+    if prop == 'NHC0':
+        raise BuildError(f'{code}: NHC0 in an axiom; it names the class and is not a qualifier')
     return _entry(prop, _label(code, prop, release), _text(code, qualifier), qualifier.get(_DATATYPE))
 
 
