@@ -11,9 +11,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Fails a pull request that adds a dependency with a known vulnerability (any severity) or a licence outside the
-  # list, in runtime and development scopes alike. GitHub's dependency graph reads uv.lock (its SBOM listed 19 packages
-  # on 2026-12-19, once the graph was turned on).
+  # Licences only: fails a pull request that adds a dependency, in runtime or development scope, whose licence is not
+  # on the list or is not detected. Known vulnerabilities are the `Audit` workflow's job (`uv audit` on every change to
+  # uv.lock, and daily), so this check does not repeat them. GitHub's dependency graph reads uv.lock (its SBOM listed 19
+  # packages on 2026-12-19, once the graph was turned on).
   dependency-review:
     runs-on: ubuntu-latest
     steps:
@@ -23,7 +24,7 @@ jobs:
       - id: review
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
-          fail-on-severity: low
+          vulnerability-check: false
           fail-on-scopes: runtime, development
           allow-licenses: >-
             MIT, MIT-0, Apache-2.0, BSD-2-Clause, BSD-3-Clause, 0BSD, ISC, PSF-2.0, Python-2.0, Python-2.0.1, MPL-2.0,
