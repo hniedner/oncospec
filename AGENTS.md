@@ -69,9 +69,10 @@ Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
   - `uv run oncospec build ncit <Thesaurus.owl> <state-dir>` builds an NCIt content state from
     a release file; `uv run --env-file .env oncospec load <state-dir>` loads it, and
     `uv run --env-file .env oncospec activate ncit@<version>` makes it current.
-  - Each test makes a database `oncospec_test_<pid>_<hex>` and drops it; one a killed run left
-    behind (mutmut kills mutants on timeout) is dropped, only while no test or mutmut run is in
-    progress, by `scripts/drop_test_databases.sh`.
+  - Each test makes a database `oncospec_test_<pid>_<hex>` (and one test a role
+    `oncospec_test_role_<hex>`) and drops it; what a killed run left behind (mutmut kills mutants
+    on timeout) is dropped, only while no test or mutmut run is in progress, by
+    `scripts/drop_test_databases.sh`.
   - `uv run python scripts/cut_fixture.py <Thesaurus.owl> tests/fixtures/ncit/fixture-codes.txt
     tests/fixtures/ncit/ncit-26.09d-fixture.owl` re-cuts the committed fixture from the 26.09d
     release (the result is byte-identical).

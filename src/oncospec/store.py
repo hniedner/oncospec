@@ -200,13 +200,14 @@ def _check_manifest(state_dir: Path, data: bytes) -> _Manifest:
 
 def _manifest_fault(manifest: dict[str, object]) -> str | None:
     """What makes `manifest` one this loader does not read, or None."""
-    found, files = manifest.get('format', 'none'), manifest.get('files')
+    found, files = manifest.get('format'), manifest.get('files')
     if not (type(found) is int and found == _FORMAT):
-        return f'has format {found}; this loader reads format {_FORMAT}'
+        written = f'format {found!r}' if 'format' in manifest else 'no format'
+        return f'has {written}; this loader reads format {_FORMAT}'
     if manifest.get('terminology') not in _TERMINOLOGIES:
         return f'names terminology {manifest.get("terminology")!r}; this loader loads {", ".join(_TERMINOLOGIES)}'
-    if not isinstance(manifest.get('version'), str) or not manifest['version']:
-        return 'names no version'
+    if reason := _version_fault(manifest.get('version')):
+        return reason
     if not (isinstance(files, dict) and sorted(cast('dict[str, object]', files)) == sorted(_FILES)):
         return f'lists other files than {", ".join(_FILES)}'
     return None
@@ -249,17 +250,27 @@ def _one_line(error: asyncpg.PostgresError) -> str:
     return ' '.join(f'{error} {detail or ""}'.split())
 
 
+def _version_fault(version: object) -> str | None:
+    if not isinstance(version, str) or not version:
+        return 'names no version'
+    if version == _CURRENT:
+        return f"names the version {_CURRENT!r}, the store's name for the state that is current"
+    return None
+
+
 class _Stream:
     """The lines of one state file as COPY records, hashed as they are read. The number of the first line that is not
     a row is kept and the whole file is read on, so a changed file is reported as changed, not as a bad line; the rows
-    sent meanwhile go with the refused load's rollback."""
+    sent meanwhile go with the refused load's rollback. A keyed file's rows carry a code; a single one holds one row."""
 
     def __init__(self, state_dir: Path, name: str, *, keyed: bool) -> None:
         self.state_dir: Final = state_dir
         self.name: Final = name
         self.keyed: Final = keyed
+        self.single: Final = not keyed
         self.digest: Final = hashlib.sha256()
         self.bad_line: int | None = None
+        self.rows: int = 0
 
     def open(self) -> BufferedReader:
         try:
@@ -272,6 +283,7 @@ class _Stream:
             self.digest.update(line)
             row = self._row(line)
             if row is not None:
+                self.rows += 1
                 yield (row,)
             elif self.bad_line is None:
                 self.bad_line = number
@@ -291,3 +303,5 @@ class _Stream:
         if self.bad_line is not None:
             what = 'a JSON object with a code' if self.keyed else 'a JSON object'
             raise StoreError(f'{self.state_dir}: {self.name} line {self.bad_line} is not {what}')
+        if self.single and self.rows != 1:
+            raise StoreError(f'{self.state_dir}: {self.name} holds {self.rows} rows; it holds one row')

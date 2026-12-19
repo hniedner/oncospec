@@ -76,8 +76,8 @@ async def _store(args: _Arguments) -> None:
             await store.load(connection, args.state_dir)
         else:
             await store.activate(connection, *args.state)
-    except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) as error:
-        raise store.StoreError(f'{target}: PostgreSQL: {" ".join(str(error).split())}') from error
+    except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) as error:  # the server's, or a read cut short
+        raise store.StoreError(f'{target}: {type(error).__name__}: {" ".join(str(error).split())}') from error
     finally:
         await connection.close()
 
