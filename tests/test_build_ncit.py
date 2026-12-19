@@ -580,3 +580,62 @@ def test_a_concept_given_as_a_top_level_description_is_refused_by_code(tmp_path:
 def test_an_axiom_the_class_does_not_assert_is_refused(tmp_path: Path, prop: str, target: str) -> None:
     text = synthetic(GOOD_CLASS + axiom('C900001', prop, target, '        <P383>PT</P383>\n'))
     assert_refused(tmp_path, text, 'C900001', target)
+
+
+# --- review findings on PR #12: content the builder must not drop or rename silently (synthetic documents) -------
+
+
+def test_an_axiom_before_its_class_is_kept(tmp_path: Path) -> None:
+    """SYNTHETIC: the OWL API writes axioms after their class; an axiom written first still belongs to it."""
+    early = axiom('C900001', 'P90', 'Synthetic Synonym', '        <P384>NCI</P384>\n')
+
+    state = build_text(tmp_path, synthetic(early + GOOD_CLASS))
+
+    synonym = next(e for e in entries(concepts(state)['C900001'], 'P90') if e['value'] == 'Synthetic Synonym')
+    assert synonym['axioms'] == [[q('P384', 'Term Source', 'NCI')]]
+
+
+def test_an_axiom_on_a_concept_the_release_never_defines_is_refused(tmp_path: Path) -> None:
+    """SYNTHETIC: an axiom whose source is a concept code with no class is content without a home."""
+    orphan = axiom('C900009', 'P90', 'Nowhere', '        <P384>NCI</P384>\n')
+    assert_refused(tmp_path, synthetic(GOOD_CLASS + orphan), 'C900009')
+
+
+@pytest.mark.parametrize(
+    'body',
+    [
+        klass('C900001', '        <P90>Alpha<rdf:Description><P384>hidden</P384></rdf:Description></P90>\n'),
+        klass('C900001', '        <rdfs:label>Alpha<P384>hidden</P384></rdfs:label>\n'),
+        klass('C900001', '        <P90>Alpha</P90>\n')
+        + axiom('C900001', 'P90', 'Alpha', '        <P384>NCI<P383>hidden</P383></P384>\n'),
+        klass('C900001', '        <P90>Alpha</P90>\n')
+        + axiom('C900001', 'P90', 'Alpha<P383>hidden</P383>', '        <P384>NCI</P384>\n'),
+    ],
+    ids=['in-a-P-element', 'in-a-named-element', 'in-a-qualifier', 'in-an-annotated-target'],
+)
+def test_an_element_nested_in_a_value_is_refused(tmp_path: Path, body: str) -> None:
+    """SYNTHETIC: a served value, a qualifier or an annotated target holds text only; nested content is refused."""
+    assert_refused(tmp_path, synthetic(body), 'C900001', 'nested')
+
+
+def test_two_classes_with_one_code_are_refused(tmp_path: Path) -> None:
+    """SYNTHETIC: a second class for the same code would replace the first."""
+    second = klass('C900001', '        <P108>Other</P108>\n')
+    assert_refused(tmp_path, synthetic(GOOD_CLASS + second), 'C900001', 'twice')
+
+
+def test_a_class_whose_code_disagrees_with_its_iri_is_refused(tmp_path: Path) -> None:
+    """SYNTHETIC: NHC0 and rdf:about must name the same concept; neither wins silently."""
+    text = synthetic(GOOD_CLASS.replace('<NHC0>C900001</NHC0>', '<NHC0>C900002</NHC0>'))
+    assert_refused(tmp_path, text, 'C900001', 'C900002')
+
+
+def test_a_class_without_a_code_is_refused(tmp_path: Path) -> None:
+    """SYNTHETIC: a class with no NHC0 has no code of its own to be served under."""
+    assert_refused(tmp_path, synthetic(GOOD_CLASS.replace('        <NHC0>C900001</NHC0>\n', '')), 'C900001', 'NHC0')
+
+
+def test_a_class_whose_code_is_not_a_concept_code_is_refused(tmp_path: Path) -> None:
+    """SYNTHETIC: codes are C followed by digits; anything else is a refusal, not a crash."""
+    text = synthetic(klass('X900001', '        <P108>Odd</P108>\n'))
+    assert_refused(tmp_path, text, 'X900001')
