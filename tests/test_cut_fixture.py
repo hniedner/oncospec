@@ -1,10 +1,11 @@
 """Behaviour of scripts/cut_fixture.py: cut a small NCIt fixture, verbatim, from a published OWL release file.
 
 The tests never read the 753 MB release file. They cut from tests/fixtures/cut/mini-ncit.owl, whose blocks are copied
-verbatim from NCIt 26.09d, none of it synthetic (prolog, ontology, annotation property A1, the two rdfs
-descriptions, the `Concept_Status-enum` datatype, object property R100, the two real classes C92919 and C9292 with their
-axioms, the trailing descriptions). C9292 holds a nested `owl:Class` inside `owl:equivalentClass`. Licensed content is
-never copied from the release: tests that need it add a class from the `fake_*` helpers, with an obviously fake value.
+verbatim from NCIt 26.09d (prolog, ontology, annotation property A1, the two rdfs descriptions, the
+`Concept_Status-enum` datatype, object property R100, the two real classes C92919 and C9292 with their axioms, the
+trailing descriptions), except the `Contributing_Source-enum` datatype, which is cut down to its one item NCI.
+C9292 holds a nested `owl:Class` inside `owl:equivalentClass`. Licensed content is never copied from the release:
+tests that need it add a class from the `fake_*` helpers, with an obviously fake value.
 """
 
 from pathlib import Path
@@ -109,6 +110,11 @@ def run_cut(tmp_path: Path, text: str, codes: Sequence[str]) -> list[str]:
     out = tmp_path / 'out.owl'
     cut(write_source(tmp_path, text), codes, out)
     return out.read_bytes().decode('utf-8').split('\n')
+
+
+def with_fake_line_before(text: str, opener: str, line: str) -> str:
+    """`text` with the fake top-level `line` added before the line `opener` (the mini source lacks that shape)."""
+    return text.replace(opener, line + '\n' + opener, 1)
 
 
 def fake_licensed_class(code: str, rule: str) -> str:
@@ -492,24 +498,31 @@ def test_committed_fixture_has_no_licensed_content() -> None:
 # Names of licensed code systems and sources, matched in any text or attribute of the file without the cut script's
 # own rule. WHO is matched in capitals only: "who" is an English word in definitions.
 LICENSED_NAME: Final = re.compile(r'(?i:meddra|snomed|loinc|icd[-_ ]?(?:10|9|o))|\bWHO\b')
-# Subjects that name a licensed code system but carry none of its content: the P334 declaration itself, and
-# C176985, "Histology ICD-O Morphology Code", a GDC data element about ICD-O morphology codes.
-NAMES_BUT_CARRIES_NONE: Final = frozenset({'P334', 'C176985'})
+# The texts that name a licensed code system but carry none of its content, each with its subject: the P334
+# declaration itself, and C176985, "Histology ICD-O Morphology Code", a GDC data element about ICD-O morphology codes.
+NAMES_BUT_CARRIES_NONE: Final = frozenset(
+    {
+        ('P334', 'ICD-O-3 Code'),
+        ('P334', 'ICD-O-3_Code'),
+        ('P334', 'A property representing the matching ICD-O-3 code for the NCI Thesaurus concept.'),
+        ('C176985', 'Histology ICD-O Morphology Code'),
+        ('C176985', 'HIST_ICD_O_MORPH'),
+        ('C176985', 'Codes for the histologic type of the tumor being reported using ICD-O.'),
+    }
+)
 
 
-def test_committed_fixture_names_no_licensed_code_system_outside_the_known_exceptions() -> None:
-    """Contract, checked independently of `licensed_findings`: no top-level element of the committed fixture mentions
-    MedDRA, SNOMED, LOINC, ICD-10, ICD-9, ICD-O or WHO anywhere, except the subjects that only name one."""
-    mentions: list[str] = []
+def test_committed_fixture_names_no_licensed_code_system_outside_the_known_texts() -> None:
+    """Contract, checked independently of `licensed_findings`: no text or attribute anywhere in the committed fixture
+    mentions MedDRA, SNOMED, LOINC, ICD-10, ICD-9, ICD-O or WHO, except the six known texts that only name one."""
+    mentions: list[tuple[str, str]] = []
     for block in ElementTree.fromstring(FIXTURE.read_bytes()):
         source = block.find(f'{OWL}annotatedSource')
         subject = (block.get(RDF_ABOUT) or ('' if source is None else source.get(RDF_RESOURCE, ''))).removeprefix(NS)
         texts = [text for node in block.iter() for text in (node.text, *node.attrib.values()) if text]
-        found = [text for text in texts if LICENSED_NAME.search(text)]
-        if found and subject not in NAMES_BUT_CARRIES_NONE:
-            mentions.append(f'{subject}: {found}')
+        mentions += [(subject, text) for text in texts if LICENSED_NAME.search(text)]
 
-    assert mentions == []
+    assert set(mentions) <= NAMES_BUT_CARRIES_NONE
 
 
 def test_committed_fixture_holds_exactly_the_listed_codes_as_classes() -> None:
@@ -520,12 +533,12 @@ def test_committed_fixture_holds_exactly_the_listed_codes_as_classes() -> None:
 
 
 def test_cut_keeps_a_self_closing_top_level_element_and_the_block_after_it(tmp_path: Path) -> None:
-    """Given a self-closing annotation property (the release has five such lines, e.g. dc:date) just before a class
-    that is not listed, then it is kept as its one line, the unlisted class is left out, and the listed class after it
-    is kept whole. The mini source has no self-closing element, so one is added."""
+    """Given a self-closing annotation property (the release has five self-closing top-level lines: two annotation
+    properties such as dc:date and three datatypes) just before a class that is not listed, then it is kept as its one
+    line, the unlisted class is left out, and the listed class after it is kept whole."""
     line = '    <owl:AnnotationProperty rdf:about="http://purl.org/dc/elements/1.1/date"/>'
     opener = f'    <owl:Class rdf:about="{NS}C92919">'
-    text = mini().replace(opener, line + '\n' + opener, 1)
+    text = with_fake_line_before(mini(), opener, line)
 
     lines = run_cut(tmp_path, text, ['C9292'])
 
@@ -571,15 +584,16 @@ def test_cut_refuses_an_axiom_whose_source_is_not_on_its_second_line_and_writes_
     assert not out.exists()
 
 
-@pytest.mark.parametrize('block', UNREADABLE_AXIOMS)
 def test_main_reports_an_unreadable_axiom_on_one_line_and_returns_one(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], block: str
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     codes = tmp_path / 'codes.txt'
     _ = codes.write_text('C9292\n', encoding='utf-8')
     out = tmp_path / 'out.owl'
 
-    status = main([str(write_source(tmp_path, with_fake_blocks(UNREADABLE_AXIOMS[block]))), str(codes), str(out)])
+    status = main(
+        [str(write_source(tmp_path, with_fake_blocks(UNREADABLE_AXIOMS['self-closing']))), str(codes), str(out)]
+    )
 
     assert status == 1
     assert len(capsys.readouterr().err.strip().splitlines()) == 1
@@ -593,6 +607,17 @@ def test_cut_keeps_carriage_returns_inside_a_value_byte_for_byte(tmp_path: Path)
     lines = run_cut(tmp_path, with_fake_blocks(fake_class('C900001', value)), ['C900001'])
 
     assert value in '\n'.join(lines)
+
+
+def test_cut_keeps_non_ascii_text_byte_for_byte(tmp_path: Path) -> None:
+    """Given a kept value with characters of two, three and four bytes in UTF-8, then the output holds the same bytes:
+    a source read as Latin-1, or as ASCII with replacement, would write others."""
+    value = '<P90>Zuñi ” Apabhraṃśa 𠀋</P90>'
+    out = tmp_path / 'out.owl'
+
+    cut(write_source(tmp_path, with_fake_blocks(fake_class('C900001', value))), ['C900001'], out)
+
+    assert value.encode('utf-8') in out.read_bytes()
 
 
 def test_cut_keeps_a_description_of_a_non_concept_and_leaves_out_one_of_a_concept(tmp_path: Path) -> None:

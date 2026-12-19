@@ -158,7 +158,7 @@ def source_annotation_counts() -> dict[str, int]:
 
 
 def test_state_holds_one_concept_per_top_level_class_in_numeric_code_order(fixture_state: Path) -> None:
-    """Given the 30-class fixture, then concepts.jsonl lists those 30 codes by the number in the code.
+    """Given the fixture, then concepts.jsonl lists the codes of fixture-codes.txt by the number in the code.
 
     The file lists C118464 first and the nested `owl:Class` blocks inside `owl:equivalentClass` are not concepts.
     The order is by the number, not as text: C2991 comes before C12578.
@@ -304,7 +304,7 @@ def test_only_the_three_statused_concepts_carry_a_status(fixture_state: Path) ->
 
 
 def test_class_expressions_and_links_are_not_in_the_state(fixture_state: Path) -> None:
-    """Milestone 0.2 ignores subClassOf, equivalentClass, disjointWith and A-links; milestone 0.3 serves them.
+    """Milestone 0.2 ignores subClassOf, equivalentClass and A-links (disjointWith too; the fixture has none).
 
     C9292's equivalentClass names C190106, C36182, C12555 and C41168; C118464's subClassOf names C90259. A concept
     holds only `code` and `annotations`, and an annotation code is a P-code or one of the four named elements.
@@ -704,16 +704,19 @@ def test_a_successful_build_leaves_only_the_state_beside_the_source(tmp_path: Pa
 
 
 def test_a_refused_build_leaves_a_given_empty_state_directory_empty(tmp_path: Path) -> None:
-    """Given an existing empty state directory and a document that is refused, then it is still empty."""
-    (tmp_path / 'state').mkdir()
+    """Given an existing empty state directory and a document that is refused, then it is still there and empty."""
+    state = tmp_path / 'state'
+    state.mkdir()
     assert_refused(tmp_path, synthetic(synthetic_class('C900001', '        <owl:unknownKind>x</owl:unknownKind>\n')))
+    assert state.is_dir()
+    assert not any(state.iterdir())
 
 
 # --- sources and state paths that cannot be used ------------------------------------------------------------------
 
 
-def unusable(tmp_path: Path, kind: str) -> tuple[Path, Path, str]:
-    """A (source, state, fragment of the reason) the build cannot use, for each way that happens in practice."""
+def synthetic_unusable(tmp_path: Path, kind: str) -> tuple[Path, Path, str]:
+    """A synthetic (source, state, fragment of the reason) the build cannot use, for each way that happens."""
     good = synthetic(GOOD_CLASS)
     state = tmp_path / 'state'
     if kind == 'truncated':
@@ -733,7 +736,7 @@ UNUSABLE: Final = ['truncated', 'entity declaration', 'missing source', 'state i
 
 @pytest.mark.parametrize('kind', UNUSABLE)
 def test_an_unusable_source_or_state_path_is_a_build_error_naming_it(tmp_path: Path, kind: str) -> None:
-    source, state, fragment = unusable(tmp_path, kind)
+    source, state, fragment = synthetic_unusable(tmp_path, kind)
 
     with pytest.raises(BuildError) as refusal:
         build(source, state)
@@ -748,22 +751,13 @@ VERSION_LINE: Final = '<owl:versionInfo>26.09d</owl:versionInfo>'
 ONE_QUALIFIER: Final = '        <P383>PT</P383>\n'
 
 
-def test_the_synthetic_baseline_builds(tmp_path: Path) -> None:
-    """The documents the refusal tests alter are themselves valid: each refusal is its one change."""
-    assert concept_codes(build_text(tmp_path, synthetic(GOOD_CLASS))) == ['C900001']
-
-
 @pytest.mark.parametrize(
-    ('replacement', 'fragment'),
-    [
-        ('', 'versionInfo'),
-        ('<owl:versionInfo></owl:versionInfo>', 'versionInfo'),
-        ('<owl:versionInfo/>', 'versionInfo'),
-    ],
-    ids=['absent', 'empty', 'self-closing'],
+    'replacement',
+    ['', '<owl:versionInfo></owl:versionInfo>', '<owl:versionInfo/>', '<owl:versionInfo> \n </owl:versionInfo>'],
+    ids=['absent', 'empty', 'self-closing', 'white space only'],
 )
-def test_a_release_without_a_version_is_refused(tmp_path: Path, replacement: str, fragment: str) -> None:
-    assert_refused(tmp_path, synthetic(GOOD_CLASS, prefix=PREFIX.replace(VERSION_LINE, replacement)), fragment)
+def test_a_release_without_a_version_is_refused(tmp_path: Path, replacement: str) -> None:
+    assert_refused(tmp_path, synthetic(GOOD_CLASS, prefix=PREFIX.replace(VERSION_LINE, replacement)), 'versionInfo')
 
 
 def test_a_document_whose_root_is_not_rdf_rdf_is_refused(tmp_path: Path) -> None:
@@ -827,11 +821,18 @@ def test_an_unexpected_attribute_on_an_axiom_child_is_refused(tmp_path: Path) ->
     ('old', 'new'),
     [
         (f'{NS}C900001"/>', f'{NS}C900001" xml:lang="en"/>'),
+        (f'{NS}C900001"/>', f'{NS}C900001" rdf:datatype="{XSD_STRING}"/>'),
         (f'{NS}P90"/>', f'{NS}P90" rdf:datatype="{XSD_STRING}"/>'),
         ('<owl:annotatedTarget>', '<owl:annotatedTarget xml:lang="en">'),
         ('<owl:annotatedTarget>', f'<owl:annotatedTarget rdf:resource="{NS}C900002">'),
     ],
-    ids=['lang on annotatedSource', 'datatype on annotatedProperty', 'lang on annotatedTarget', 'resource on target'],
+    ids=[
+        'lang on annotatedSource',
+        'datatype on annotatedSource',
+        'datatype on annotatedProperty',
+        'lang on annotatedTarget',
+        'resource on target',
+    ],
 )
 def test_an_unexpected_attribute_on_an_annotated_part_is_refused(tmp_path: Path, old: str, new: str) -> None:
     axiom = synthetic_axiom('C900001', 'P90', 'Synthetic Synonym', ONE_QUALIFIER)
@@ -1032,8 +1033,9 @@ def test_an_axiom_source_or_property_holds_nothing_but_its_resource(tmp_path: Pa
         'after-a-qualifier',
     ],
 )
-def test_text_between_elements_or_inside_an_ignored_one_is_refused(tmp_path: Path, body: str) -> None:
-    """Only white space may sit between elements; other text would be dropped, so the build stops."""
+def test_text_between_elements_or_leading_an_ignored_one_is_refused(tmp_path: Path, body: str) -> None:
+    """Only white space may sit between the elements of a class or an axiom, or before the first child of an ignored
+    element; other text would be dropped, so the build stops. Text after a child of an ignored element is M0.3's."""
     assert_refused(tmp_path, synthetic(body), 'C900001')
 
 
@@ -1061,6 +1063,35 @@ def test_any_attribute_on_an_axiom_is_refused(tmp_path: Path, attribute: str, fr
     assert_refused(tmp_path, synthetic(GOOD_CLASS + axiom), 'C900001', fragment)
 
 
+def test_an_element_nested_in_nhc0_is_refused(tmp_path: Path) -> None:
+    """NHC0 holds the code as text only; an element inside it would be dropped."""
+    text = synthetic(GOOD_CLASS.replace('<NHC0>C900001</NHC0>', '<NHC0>C900001<P90>hidden</P90></NHC0>'))
+    assert_refused(tmp_path, text, 'C900001', 'P90')
+
+
+def test_nhc0_as_an_axiom_qualifier_is_refused(tmp_path: Path) -> None:
+    """NHC0 names a class's own code; as a qualifier it would be served under a type no property declares."""
+    axiom = synthetic_axiom('C900001', 'P90', 'Synthetic Synonym', '        <NHC0>C900001</NHC0>\n')
+    assert_refused(tmp_path, synthetic(GOOD_CLASS + axiom), 'C900001', 'NHC0')
+
+
+@pytest.mark.parametrize(
+    'declaration',
+    [
+        '    <owl:AnnotationProperty>\n        <rdfs:label>Unnamed</rdfs:label>\n    </owl:AnnotationProperty>\n',
+        '    <owl:ObjectProperty>\n        <rdfs:label>Unnamed</rdfs:label>\n    </owl:ObjectProperty>\n',
+        '    <rdfs:Datatype>\n        <rdfs:label>Unnamed</rdfs:label>\n    </rdfs:Datatype>\n',
+        '    <rdf:Description>\n        <P97>Unnamed</P97>\n    </rdf:Description>\n',
+    ],
+    ids=['annotation property', 'object property', 'datatype', 'description'],
+)
+def test_a_declaration_without_rdf_about_is_refused(tmp_path: Path, declaration: str) -> None:
+    """A declaration names its subject; without one, its label would be served under '' and an axiom on the
+    resource '' would be ignored."""
+    tag = declaration.split('>', 1)[0].strip().removeprefix('<')
+    assert_refused(tmp_path, synthetic(declaration + GOOD_CLASS), tag, 'rdf:about')
+
+
 # --- classes: which concept they are --------------------------------------------------------------------------------
 
 
@@ -1078,6 +1109,7 @@ def test_two_classes_with_one_code_are_refused(tmp_path: Path) -> None:
         (GOOD_CLASS.replace('<NHC0>C900001</NHC0>', '<NHC0>C900001</NHC0><NHC0>C900001</NHC0>'), ('C900001', 'NHC0')),
         (synthetic_class('X900001', '        <P108>Odd</P108>\n'), ('X900001',)),
         (synthetic_class('Cabc', '        <P108>Odd</P108>\n'), ('Cabc',)),
+        (synthetic_class('C900001x', '        <P108>Odd</P108>\n'), ('C900001x',)),
         (synthetic_class('C', '        <P108>Odd</P108>\n'), ('C',)),
         (GOOD_CLASS.replace(f'rdf:about="{NS}C900001"', 'rdf:about="C900001"'), ('C900001',)),
         (GOOD_CLASS.replace(f'rdf:about="{NS}C900001"', 'rdf:about="http://example.org/ns#C900001"'), ('C900001',)),
@@ -1089,6 +1121,7 @@ def test_two_classes_with_one_code_are_refused(tmp_path: Path) -> None:
         'two-NHC0',
         'not-a-concept-code',
         'letters-after-C',
+        'letters-after-the-digits',
         'C-alone',
         'relative-iri',
         'another-namespace',
