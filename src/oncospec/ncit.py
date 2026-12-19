@@ -7,23 +7,38 @@
 - `manifest.json`: the terminology and version, the source file's name, size and SHA-256, and the SHA-256 of each
   file above.
 
-It fails with `BuildError` rather than drop or invent content: every element and attribute inside a class or an axiom
-is either served, deliberately ignored (the class expressions and links, served from milestone 0.3) or refused.
+Each served value is an entry with the property's `code`, its `type` and its `value`, plus the `rdf:datatype` where
+the source writes one. The type of a P-property is its declared label; the four other annotations (`rdfs:label`,
+`oboInOwl:hasDbXref`, `owl:deprecated`, `rdfs:comment`) take their local name as type.
+
+An `owl:Axiom` on a concept is attached to the value it annotates, wherever in the file the class stands. An axiom on
+a subject the file has already declared as something other than a concept (an annotation or object property, a
+datatype, a description) is not concept content and is ignored. Any other axiom is refused.
+
+It fails with `BuildError` rather than drop or invent content: every element, attribute and text inside a class or an
+axiom is either served, deliberately ignored (the class expressions and links, served from milestone 0.3) or refused.
+The state is written into a temporary sibling directory and renamed into place, so a failed build leaves nothing.
 """
 
 from dataclasses import dataclass
 from dataclasses import field
 import hashlib
 import json
+from pathlib import Path
 import re
+import shutil
+import tempfile
 from typing import TYPE_CHECKING
+from xml.etree.ElementTree import ParseError
 
+from defusedxml import DefusedXmlException
 from defusedxml import ElementTree
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from collections.abc import Iterable
     from collections.abc import Iterator
-    from pathlib import Path
+    from typing import BinaryIO
     from xml.etree.ElementTree import Element
 
 NS = 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#'
@@ -51,6 +66,8 @@ _NAMED: dict[str, tuple[str, str, frozenset[str]]] = {
 # Class expressions and links, served from milestone 0.3 (hierarchy, roles, associations): ignored here.
 _IGNORED = frozenset({f'{_RDFS}subClassOf', f'{_OWL}equivalentClass', f'{_OWL}disjointWith'})
 _AXIOM_PARTS = {_SOURCE: frozenset({_RESOURCE}), _PROPERTY: frozenset({_RESOURCE}), _TARGET: frozenset({_DATATYPE})}
+# Top-level elements that declare a subject other than a concept; an axiom on one of them is ignored.
+_DECLARING = frozenset({f'{_OWL}AnnotationProperty', f'{_OWL}ObjectProperty', f'{_RDFS}Datatype', f'{_RDF}Description'})
 _P = re.compile(re.escape(_THESAURUS) + r'(P\d+)')
 _A = re.compile(re.escape(_THESAURUS) + r'A\d+')
 _CONCEPT = re.compile(r'C\d+')
@@ -67,13 +84,22 @@ class _Annotation:
     code: str
     type: str
     value: str
+    datatype: str | None
     axioms: list[list[dict[str, str]]] = field(default_factory=list)
 
     def as_json(self) -> dict[str, object]:
-        entry: dict[str, object] = {'code': self.code, 'type': self.type, 'value': self.value}
+        entry: dict[str, object] = dict(_entry(self.code, self.type, self.value, self.datatype))
         if self.axioms:
             entry['axioms'] = self.axioms
         return entry
+
+
+@dataclass(frozen=True)
+class _Axiom:
+    code: str
+    prop: str
+    target: str
+    qualifiers: list[dict[str, str]]
 
 
 @dataclass
@@ -83,15 +109,72 @@ class _Release:
     properties: dict[str, str] = field(default_factory=dict)
     statuses: list[str] | None = None
     concepts: dict[str, list[_Annotation]] = field(default_factory=dict)
+    subjects: set[str] = field(default_factory=set)
+    pending: list[_Axiom] = field(default_factory=list)
+
+
+def _entry(code: str, kind: str, value: str, datatype: str | None) -> dict[str, str]:
+    entry = {'code': code, 'type': kind, 'value': value}
+    if datatype is not None:
+        entry['datatype'] = datatype
+    return entry
 
 
 def _local(uri: str | None) -> str:
     return (uri or '').removeprefix(NS)
 
 
-def _top_level(source: Path) -> Iterator[Element]:
+def _concept_code(iri: str | None) -> str | None:
+    """The code of a concept IRI (the namespace, C and digits), else None."""
+    if iri is None or not iri.startswith(NS):
+        return None
+    code = iri.removeprefix(NS)
+    return code if _CONCEPT.fullmatch(code) else None
+
+
+def build(source: Path, state_dir: Path) -> None:
+    """Build the content state of `source` into `state_dir`, which must not exist or be an empty directory."""
+    if state_dir.exists() and not state_dir.is_dir():
+        raise BuildError(f'{state_dir} is not a directory')
+    if state_dir.exists() and any(state_dir.iterdir()):
+        raise BuildError(f'{state_dir} is not empty: a built state is never changed')
+    release, read = _read_source(source)
+    if not (release.version or '').strip():
+        raise BuildError(f'{source.name}: the ontology has no owl:versionInfo')
+    for axiom in release.pending:
+        _attach(axiom, release)
+    _write(state_dir, release, read)
+
+
+def _read_source(source: Path) -> tuple[_Release, dict[str, object]]:
+    """The release, and the source's name, size and SHA-256 as read: one open file, parsed, then hashed."""
+    try:
+        with source.open('rb') as handle:
+            release = _read(handle)
+            _ = handle.seek(0)
+            digest = hashlib.file_digest(handle, 'sha256').hexdigest()
+            return release, {'name': source.name, 'bytes': handle.tell(), 'sha256': digest}
+    except OSError as error:
+        raise BuildError(f'{source}: {error.strerror}') from error
+    except (ParseError, DefusedXmlException) as error:
+        raise BuildError(f'{source.name}: not a well-formed release file: {error}') from error
+
+
+def _read(handle: BinaryIO) -> _Release:
+    release = _Release()
+    for element in _top_level(handle):
+        reader = _READERS.get(element.tag)
+        if reader is None:
+            raise BuildError(f'unexpected top-level element {element.tag}')
+        reader(element, release)
+        if element.tag in _DECLARING:
+            release.subjects.add(element.get(_ABOUT, ''))
+    return release
+
+
+def _top_level(handle: BinaryIO) -> Iterator[Element]:
     """Each top-level element of the document, whole; the parsed tree is cleared behind it."""
-    return _children_of_root(ElementTree.iterparse(source, events=('start', 'end')))
+    return _children_of_root(ElementTree.iterparse(handle, events=('start', 'end')))
 
 
 def _children_of_root(events: Iterator[tuple[str, Element]]) -> Iterator[Element]:
@@ -100,25 +183,12 @@ def _children_of_root(events: Iterator[tuple[str, Element]]) -> Iterator[Element
     for event, element in events:
         depth += 1 if event == 'start' else -1
         if root is None:
+            if element.tag != f'{_RDF}RDF':
+                raise BuildError(f'the document root is {element.tag}, not rdf:RDF')
             root = element
         elif event == 'end' and depth == 1:
             yield element
             root.clear()
-
-
-def build(source: Path, state_dir: Path) -> None:
-    """Build the content state of `source` into `state_dir`, which must not exist or be empty."""
-    if state_dir.exists() and any(state_dir.iterdir()):
-        raise BuildError(f'{state_dir} is not empty: a built state is never changed')
-    release = _Release()
-    for element in _top_level(source):
-        reader = _READERS.get(element.tag)
-        if reader is None:
-            raise BuildError(f'unexpected top-level element {element.tag}')
-        reader(element, release)
-    if release.version is None:
-        raise BuildError(f'{source.name}: the ontology has no owl:versionInfo')
-    _write(source, state_dir, release)
 
 
 def _read_ontology(element: Element, release: _Release) -> None:
@@ -148,25 +218,59 @@ def _ignore(_element: Element, _release: _Release) -> None:
 
 
 def _read_class(element: Element, release: _Release) -> None:
-    code = element.findtext(_CODE) or _local(element.get(_ABOUT))
+    about = element.get(_ABOUT)
+    code = _concept_code(about)
+    if code is None:
+        named = element.findtext(_CODE)
+        raise BuildError(f'{named}: an owl:Class about {about!r}, which is not {NS} followed by a concept code')
+    _expect_attributes(code, element, frozenset({_ABOUT}))
+    codes = [nhc0.text for nhc0 in element.findall(_CODE)]
+    if codes != [code]:
+        raise BuildError(f'{code}: NHC0 is {codes}, not exactly the code of rdf:about')
+    if code in release.concepts:
+        raise BuildError(f'{code}: an owl:Class with this code twice')
+    _no_text(code, element)
     annotations = [_annotation(code, child, release) for child in element]
     release.concepts[code] = [annotation for annotation in annotations if annotation is not None]
 
 
 def _annotation(code: str, child: Element, release: _Release) -> _Annotation | None:
-    if child.tag in _IGNORED or _A.fullmatch(child.tag):
-        _expect_attributes(code, child, frozenset({_RESOURCE}))
+    if _ignored(code, child):
         return None
     if child.tag in _NAMED:
         prop, kind, allowed = _NAMED[child.tag]
         _expect_attributes(code, child, allowed)
-        return _Annotation(prop, kind, child.text or '')
+        return _Annotation(prop, kind, _text(code, child), child.get(_DATATYPE))
     prop = _p_code(code, child, 'the class')
     if prop == 'NHC0':
         return None
+    value = _text(code, child)
     if prop == _STATUS:
-        _check_status(code, child.text or '', release)
-    return _Annotation(prop, _label(code, prop, release), child.text or '')
+        _check_status(code, value, release)
+    return _Annotation(prop, _label(code, prop, release), value, child.get(_DATATYPE))
+
+
+def _ignored(code: str, child: Element) -> bool:
+    """Whether `child` is a class expression or link, which holds a resource or elements but no text of its own."""
+    if child.tag not in _IGNORED and not _A.fullmatch(child.tag):
+        return False
+    _expect_attributes(code, child, frozenset({_RESOURCE}))
+    if (child.text or '').strip():
+        raise BuildError(f'{code}: text inside {child.tag}, which is not served yet')
+    return True
+
+
+def _text(code: str, element: Element) -> str:
+    """The text of a served element, which holds no element of its own."""
+    if len(element):
+        raise BuildError(f'{code}: {element.tag} holds the element {element[0].tag}; only text is served')
+    return element.text or ''
+
+
+def _no_text(code: str, element: Element) -> None:
+    """A class or an axiom holds elements only: text between them would be dropped."""
+    if any((text or '').strip() for text in [element.text, *(child.tail for child in element)]):
+        raise BuildError(f'{code}: text between the elements of {element.tag}')
 
 
 def _p_code(code: str, child: Element, where: str) -> str:
@@ -197,31 +301,52 @@ def _check_status(code: str, status: str, release: _Release) -> None:
         raise BuildError(f'{code}: status {status!r} is not in the release Concept_Status-enum')
 
 
-def _resource(element: Element, tag: str) -> str:
-    part = element.find(tag)
-    return '' if part is None else _local(part.get(_RESOURCE))
-
-
 def _read_axiom(element: Element, release: _Release) -> None:
-    code = _resource(element, _SOURCE)
-    if code not in release.concepts:
-        return  # an axiom on an annotation property, an object property or a description: not concept content
-    qualifiers: list[dict[str, str]] = []
-    for part in element:
-        if part.tag in _AXIOM_PARTS:
-            _expect_attributes(code, part, _AXIOM_PARTS[part.tag])
-        else:
-            prop = _p_code(code, part, 'an axiom')
-            qualifiers.append({'code': prop, 'type': _label(code, prop, release), 'value': part.text or ''})
-    target = element.findtext(_TARGET)
-    _asserted(code, release.concepts[code], _resource(element, _PROPERTY), target).axioms.append(qualifiers)
+    source, prop, target, qualifiers = _axiom_parts(element)
+    iri = source.get(_RESOURCE)
+    _expect_attributes(f'an axiom on {iri!r}', element, frozenset())
+    code = _concept_code(iri)
+    if code is None:
+        if iri in release.subjects:
+            return
+        raise BuildError(f'an axiom on {iri!r}, which is neither a concept nor a subject the file declared before')
+    _no_text(code, element)
+    for part in (source, prop, target):
+        _expect_attributes(code, part, _AXIOM_PARTS[part.tag])
+        _ = _text(code, part)
+    entries = [_qualifier(code, qualifier, release) for qualifier in qualifiers]
+    axiom = _Axiom(code, _local(prop.get(_RESOURCE)), _text(code, target), entries)
+    if code in release.concepts:
+        _attach(axiom, release)
+    else:
+        release.pending.append(axiom)  # its class comes later in the file
 
 
-def _asserted(code: str, annotations: list[_Annotation], prop: str, target: str | None) -> _Annotation:
-    for annotation in annotations:
-        if annotation.code == prop and annotation.value == target:
-            return annotation
-    raise BuildError(f'{code}: an axiom on {prop} {target!r}, which the class does not assert')
+def _axiom_parts(element: Element) -> tuple[Element, Element, Element, list[Element]]:
+    """The source, property and target of an axiom, one of each, and its qualifiers."""
+    parts: dict[str, list[Element]] = {tag: [] for tag in _AXIOM_PARTS}
+    qualifiers: list[Element] = []
+    for child in element:
+        parts.get(child.tag, qualifiers).append(child)
+    if any(len(found) != 1 for found in parts.values()):
+        raise BuildError('an owl:Axiom without exactly one annotatedSource, annotatedProperty and annotatedTarget')
+    (source,), (prop,), (target,) = parts.values()
+    return source, prop, target, qualifiers
+
+
+def _qualifier(code: str, qualifier: Element, release: _Release) -> dict[str, str]:
+    prop = _p_code(code, qualifier, 'an axiom')
+    return _entry(prop, _label(code, prop, release), _text(code, qualifier), qualifier.get(_DATATYPE))
+
+
+def _attach(axiom: _Axiom, release: _Release) -> None:
+    if axiom.code not in release.concepts:
+        raise BuildError(f'{axiom.code}: an axiom on a concept the release has no owl:Class for')
+    for annotation in release.concepts[axiom.code]:
+        if annotation.code == axiom.prop and annotation.value == axiom.target:
+            annotation.axioms.append(axiom.qualifiers)
+            return
+    raise BuildError(f'{axiom.code}: an axiom on {axiom.prop} {axiom.target!r}, which the class does not assert')
 
 
 _READERS: dict[str, Callable[[Element, _Release], None]] = {
@@ -235,14 +360,14 @@ _READERS: dict[str, Callable[[Element, _Release], None]] = {
 }
 
 
-def _dumps(value: object) -> str:
-    return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
+def _json_line(value: object) -> bytes:
+    return (json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8')
 
 
-def _write(source: Path, state_dir: Path, release: _Release) -> None:
+def _write(state_dir: Path, release: _Release, source: dict[str, object]) -> None:
     codes = sorted(release.concepts, key=lambda code: int(code[1:]))
     concepts = (
-        _dumps({'code': code, 'annotations': [annotation.as_json() for annotation in release.concepts[code]]})
+        _json_line({'code': code, 'annotations': [annotation.as_json() for annotation in release.concepts[code]]})
         for code in codes
     )
     description = {
@@ -252,18 +377,26 @@ def _write(source: Path, state_dir: Path, release: _Release) -> None:
         'annotationProperties': release.properties,
         'conceptStatuses': release.statuses,
     }
-    files = {'concepts.jsonl': ''.join(line + '\n' for line in concepts), 'release.json': _dumps(description) + '\n'}
-    state_dir.mkdir(parents=True, exist_ok=True)
-    for name, text in files.items():
-        _ = (state_dir / name).write_text(text, encoding='utf-8')
-    manifest = {
-        'terminology': 'ncit',
-        'version': release.version,
-        'source': {'name': source.name, 'bytes': source.stat().st_size, 'sha256': _sha256(source.read_bytes())},
-        'files': {name: _sha256(text.encode('utf-8')) for name, text in files.items()},
-    }
-    _ = (state_dir / 'manifest.json').write_text(_dumps(manifest) + '\n', encoding='utf-8')
+    state_dir.parent.mkdir(parents=True, exist_ok=True)
+    temporary = Path(tempfile.mkdtemp(prefix=f'.{state_dir.name}.', dir=state_dir.parent))
+    try:
+        files = {
+            'concepts.jsonl': _write_lines(temporary / 'concepts.jsonl', concepts),
+            'release.json': _write_lines(temporary / 'release.json', [_json_line(description)]),
+        }
+        manifest = {'terminology': 'ncit', 'version': release.version, 'source': source, 'files': files}
+        _ = _write_lines(temporary / 'manifest.json', [_json_line(manifest)])
+        _ = temporary.replace(state_dir)
+    except BaseException:
+        shutil.rmtree(temporary, ignore_errors=True)
+        raise
 
 
-def _sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
+def _write_lines(path: Path, lines: Iterable[bytes]) -> str:
+    """Write `lines` to a new file at `path`; the SHA-256 of the bytes written."""
+    digest = hashlib.sha256()
+    with path.open('xb') as file:
+        for line in lines:
+            _ = file.write(line)
+            digest.update(line)
+    return digest.hexdigest()
