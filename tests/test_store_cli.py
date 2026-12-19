@@ -1,6 +1,8 @@
 """Behaviour of `oncospec load <state-dir>` and `oncospec activate <terminology@version>`, against the per-test
 database (`database`, tests/conftest.py), which the CLI reaches through the `PG*` environment variables."""
 
+import os
+import secrets
 import socket
 from typing import TYPE_CHECKING
 
@@ -16,7 +18,10 @@ from tests.store_support import build_synthetic_second_version
 from tests.store_support import snapshot
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
+
+    import asyncpg
 
     from oncospec.store import State
 
@@ -114,3 +119,57 @@ def test_a_server_that_cannot_be_reached_is_one_line_naming_it_and_returns_one(
     assert len(err.strip().splitlines()) == 1
     assert f'127.0.0.1:{closed_port}' in err
     assert 'Traceback' not in err
+
+
+@pytest.fixture
+def role_without_create(database: Database, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    """A login role of the test's own that may connect to the test database but not create in it, set as `PGUSER`
+    and `PGPASSWORD`; dropped afterwards. Roles are cluster-wide, so its name is unique per process and run."""
+    name, password = f'oncospec_test_role_{secrets.token_hex(4)}', secrets.token_hex(16)
+
+    async def create(connection: asyncpg.Connection) -> None:
+        _ = await connection.execute(f"create role {name} login password '{password}'")
+
+    async def drop(connection: asyncpg.Connection) -> None:
+        _ = await connection.execute(f'drop owned by {name}')
+        _ = await connection.execute(f'drop role {name}')
+
+    database.run(create)
+    owner = {key: os.environ[key] for key in ('PGUSER', 'PGPASSWORD')}
+    monkeypatch.setenv('PGUSER', name)
+    monkeypatch.setenv('PGPASSWORD', password)
+    try:
+        yield name
+    finally:
+        for key, value in owner.items():  # the owner again, for this drop and the test database's own
+            monkeypatch.setenv(key, value)
+        database.run(drop)
+
+
+@pytest.mark.usefixtures('role_without_create')
+def test_a_load_postgresql_refuses_is_one_line_and_returns_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given a role that may not create schemas in the database, when `oncospec load` runs, then exit status 1 and a
+    single stderr line with PostgreSQL's reason, not a traceback."""
+    state_dir = build_state(tmp_path / 'state')
+
+    assert main(['load', str(state_dir)]) == 1
+
+    err = capsys.readouterr().err
+    assert len(err.strip().splitlines()) == 1
+    assert 'permission denied' in err
+    assert 'Traceback' not in err
+
+
+def test_a_port_that_is_not_a_number_is_one_line_and_returns_one(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given `PGPORT` that is not a number, when `oncospec activate` runs, then exit status 1 and one stderr line."""
+    monkeypatch.setenv('PGPORT', 'not-a-port')
+
+    assert main(['activate', f'ncit@{FIXTURE_VERSION}']) == 1
+
+    err = capsys.readouterr().err
+    assert len(err.strip().splitlines()) == 1
+    assert 'not-a-port' in err

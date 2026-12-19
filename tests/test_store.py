@@ -12,6 +12,7 @@ import re
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
+from typing import cast
 
 import pytest
 
@@ -192,6 +193,45 @@ def _concepts_line(line: bytes) -> Callable[[Path], None]:
     return replace
 
 
+def _concepts_line_unsealed(line: bytes) -> Callable[[Path], None]:
+    """Put `line` in as line 3 of concepts.jsonl and leave the manifest as it was: the file no longer matches."""
+
+    def replace(state_dir: Path) -> None:
+        lines = (state_dir / 'concepts.jsonl').read_bytes().splitlines(keepends=True)
+        lines[2] = line + b'\n'
+        _ = (state_dir / 'concepts.jsonl').write_bytes(b''.join(lines))
+
+    return replace
+
+
+def _line_two_twice(*, sealed: bool) -> Callable[[Path], None]:
+    """Line 3 of concepts.jsonl replaced by a copy of line 2: two rows with one code."""
+
+    def replace(state_dir: Path) -> None:
+        lines = (state_dir / 'concepts.jsonl').read_bytes().splitlines(keepends=True)
+        lines[2] = lines[1]
+        if sealed:
+            replace_file(state_dir, 'concepts.jsonl', b''.join(lines))
+        else:
+            _ = (state_dir / 'concepts.jsonl').write_bytes(b''.join(lines))
+
+    return replace
+
+
+def _release_a_directory(state_dir: Path) -> None:
+    (state_dir / 'release.json').unlink()
+    (state_dir / 'release.json').mkdir()
+
+
+def _manifest_with_a_bom(state_dir: Path) -> None:
+    data = (state_dir / 'manifest.json').read_bytes()
+    _ = (state_dir / 'manifest.json').write_bytes(b'\xef\xbb\xbf' + data)
+
+
+def _source_bytes_not_a_number(manifest: dict[str, Any]) -> None:
+    manifest['source']['bytes'] = float('nan')  # json.dumps writes NaN, which is not JSON
+
+
 # What is wrong with the state directory, and the words the one-line reason must hold besides the directory's name.
 REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
     'format 2': (_manifest_edit(_format(2)), ('2', '1')),
@@ -211,6 +251,19 @@ REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
     'line not an object': (_concepts_line(b'[]'), ('concepts.jsonl',)),
     'line without code': (_concepts_line(b'{"annotations": []}'), ('concepts.jsonl',)),
     'line code not a string': (_concepts_line(b'{"code": 5}'), ('concepts.jsonl',)),
+    # Lines Python's json reads but PostgreSQL's jsonb does not, or rows the table refuses: one reason, no traceback.
+    'line with NaN': (_concepts_line(b'{"code": "C9", "value": NaN}'), ('concepts.jsonl', 'line 3')),
+    'line with a NUL character': (_concepts_line(b'{"code": "C9", "value": "\\u0000"}'), ('concepts.jsonl',)),
+    'line with a lone surrogate': (_concepts_line(b'{"code": "C9", "value": "\\ud800"}'), ('concepts.jsonl',)),
+    'a code twice': (_line_two_twice(sealed=True), ('concepts.jsonl',)),
+    # A changed file is reported as changed, whatever its changed line would do to the load.
+    'changed line with NaN': (_concepts_line_unsealed(b'{"code": "C9", "value": NaN}'), ('checksum',)),
+    'changed to hold a code twice': (_line_two_twice(sealed=False), ('checksum',)),
+    'manifest with NaN': (_manifest_edit(_source_bytes_not_a_number), ('manifest.json',)),
+    'manifest with a BOM': (_manifest_with_a_bom, ('manifest.json',)),
+    'line with surrogate bytes': (_concepts_line(b'{"code": "C9", "value": "\xed\xa0\x80"}'), ('line 3',)),
+    'line with a BOM': (_concepts_line(b'\xef\xbb\xbf{"code": "C9"}'), ('line 3',)),
+    'a state file that is a directory': (_release_a_directory, ('release.json',)),
 }
 
 
@@ -344,3 +397,15 @@ def test_the_table_layout_is_version_one(database: Database, tmp_path: Path) -> 
 
     assert store.LAYOUT == 1
     assert resolved(database, FIXTURE_VERSION).layout == 1
+
+
+def test_resolving_in_an_empty_store_leaves_the_callers_transaction_usable(database: Database) -> None:
+    """Given a database that holds no catalogue yet, when `resolve` runs inside the caller's transaction, then it
+    gives None and the transaction can go on: a reader may resolve and read in one snapshot."""
+
+    async def resolve_then_read(connection: asyncpg.Connection) -> tuple[State | None, int]:
+        async with connection.transaction():
+            state = await store.resolve(connection, 'ncit', 'current')
+            return state, cast('int', await connection.fetchval('select 1'))
+
+    assert database.run(resolve_then_read) == (None, 1)
