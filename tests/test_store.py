@@ -263,9 +263,15 @@ REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
     'line code not a string': (_concepts_line(b'{"code": 5}'), ('concepts.jsonl', 'line 3 ')),
     # Lines Python's json reads but PostgreSQL's jsonb does not, or rows the table refuses: one reason, no traceback.
     'line with NaN': (_concepts_line(b'{"code": "C9", "value": NaN}'), ('concepts.jsonl', 'line 3 ')),
-    'line with a NUL character': (_concepts_line(b'{"code": "C9", "value": "\\u0000"}'), ('concepts.jsonl',)),
-    'line with a lone surrogate': (_concepts_line(b'{"code": "C9", "value": "\\ud800"}'), ('concepts.jsonl',)),
-    'a code twice': (_line_two_twice(sealed=True), ('concepts.jsonl',)),
+    'line with a NUL character': (
+        _concepts_line(b'{"code": "C9", "value": "\\u0000"}'),
+        ('concepts.jsonl', 'PostgreSQL refused a row'),
+    ),
+    'line with a lone surrogate': (
+        _concepts_line(b'{"code": "C9", "value": "\\ud800"}'),
+        ('concepts.jsonl', 'PostgreSQL refused a row'),
+    ),
+    'a code twice': (_line_two_twice(sealed=True), ('concepts.jsonl', 'PostgreSQL refused a row')),
     # A changed file is reported as changed, whatever its changed line would do to the load.
     'changed line with NaN': (_concepts_line_unsealed(b'{"code": "C9", "value": NaN}'), ('checksum',)),
     'changed to hold a code twice': (_line_two_twice(sealed=False), ('checksum',)),

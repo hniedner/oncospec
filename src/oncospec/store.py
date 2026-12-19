@@ -250,8 +250,9 @@ def _one_line(error: asyncpg.PostgresError) -> str:
 
 
 class _Stream:
-    """The lines of one state file as COPY records, hashed as they are read. The first line that is not a row to load
-    is kept, and the rest of the file is still hashed, so a changed file is reported as changed, not as a bad line."""
+    """The lines of one state file as COPY records, hashed as they are read. The number of the first line that is not
+    a row is kept and the whole file is read on, so a changed file is reported as changed, not as a bad line; the rows
+    sent meanwhile go with the refused load's rollback."""
 
     def __init__(self, state_dir: Path, name: str, *, keyed: bool) -> None:
         self.state_dir: Final = state_dir
@@ -269,7 +270,7 @@ class _Stream:
     def records(self, lines: Iterable[bytes]) -> Iterator[tuple[str]]:
         for number, line in enumerate(lines, start=1):
             self.digest.update(line)
-            row = None if self.bad_line is not None else self._row(line)
+            row = self._row(line)
             if row is not None:
                 yield (row,)
             elif self.bad_line is None:

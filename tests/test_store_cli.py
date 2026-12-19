@@ -178,6 +178,7 @@ def test_a_load_postgresql_refuses_is_one_line_and_returns_one(
     err = capsys.readouterr().err
     assert len(err.strip().splitlines()) == 1
     assert 'permission denied' in err
+    assert str(state_dir) in err
     assert 'Traceback' not in err
 
 
