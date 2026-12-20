@@ -1799,14 +1799,17 @@ def in_eq(expression: str) -> str:
 
 
 STRAY: Final = 'stray text'
+COLLECTION_EQ: Final = f'<owl:intersectionOf rdf:parseType="Collection">{DEFINED}{R1}</owl:intersectionOf>'
+COLLECTION_SUB: Final = f'<owl:intersectionOf rdf:parseType="Collection">{R1}{R2}</owl:intersectionOf>'
+LANG: Final = ' xml:lang="en"'
 
 
 @pytest.mark.parametrize(
     'child',
     [
         in_sub(f'{R1}{STRAY}'),
-        in_eq(f'<owl:Class>{STRAY}</owl:Class>'),
-        in_eq(f'<owl:Class><owl:unionOf/>{STRAY}</owl:Class>'),
+        in_eq(f'<owl:Class>{STRAY}{COLLECTION_EQ}</owl:Class>'),
+        in_sub(f'<owl:Class>{COLLECTION_SUB}{STRAY}</owl:Class>'),
         in_eq(f'<owl:Class/>{STRAY}'),
         in_eq(f'<owl:Class><owl:intersectionOf>{STRAY}{R1}</owl:intersectionOf></owl:Class>'),
         in_sub(f'<owl:Class><owl:intersectionOf>{R1}{STRAY}</owl:intersectionOf></owl:Class>'),
@@ -1834,7 +1837,7 @@ def test_text_anywhere_inside_a_class_expression_is_refused_naming_the_code(tmp_
     """Text inside subClassOf, equivalentClass, Class, Restriction, intersectionOf or unionOf, also after a child,
     would be dropped, so the build fails naming the concept."""
     assert STRAY in child
-    assert_refused(tmp_path, synthetic(synthetic_class('C900001', f'        {child}\n')), 'C900001')
+    assert_refused(tmp_path, synthetic(synthetic_class('C900001', f'        {child}\n')), 'C900001', 'text')
 
 
 FOREIGN: Final = 'http://example.org/ns#Other'
@@ -1856,6 +1859,22 @@ ALL_VALUES: Final = R1.replace('someValuesFrom', 'allValuesFrom')
         (in_eq(R1), 'Restriction'),
         (in_sub('<owl:Thing/>'), 'Thing'),
         (in_eq(operator('union', DEFINED, R1)), 'unionOf'),
+        (f'<rdfs:subClassOf rdf:resource="{NS}C900002"{LANG}/>', 'lang'),
+        (in_sub(operator('intersection', named('C900002'), R1)), 'Description'),
+        (in_eq(operator('intersection', DEFINED, operator('intersection', named('C900002'), R1))), 'Description'),
+        (f'<owl:equivalentClass rdf:resource="{NS}C900002"/>', 'resource'),
+        (f'<A8 rdf:resource="{FOREIGN}"/>', FOREIGN),
+        (f'<owl:disjointWith rdf:resource="{NS}C900002"{LANG}/>', 'lang'),
+        (in_eq(operator('intersection', DEFINED.replace('/>', f'{LANG}/>'), R1)), 'lang'),
+        (in_eq(operator('intersection', DEFINED.replace('/>', '><P90>x</P90></rdf:Description>'), R1)), 'content'),
+        (in_eq(f'<owl:Class{LANG}>{COLLECTION_EQ}</owl:Class>'), 'lang'),
+        (
+            in_eq(
+                f'<owl:Class>{COLLECTION_EQ.replace("<owl:intersectionOf ", f"<owl:intersectionOf{LANG} ")}</owl:Class>'
+            ),
+            'lang',
+        ),
+        (in_sub(R1.replace('<owl:onProperty ', f'<owl:onProperty{LANG} ')), 'lang'),
     ],
     ids=[
         'allValuesFrom',
@@ -1870,6 +1889,17 @@ ALL_VALUES: Final = R1.replace('someValuesFrom', 'allValuesFrom')
         'a definition that is not a class',
         'an element that is neither a class nor a restriction',
         'a definition that is a union',
+        'an attribute on a subClassOf parent',
+        'a named class outside a definition',
+        'a named class nested in a definition',
+        'an equivalentClass naming a resource',
+        'an association to a resource that is not a concept',
+        'an attribute on disjointWith',
+        'an attribute on a defining named class',
+        'content in a defining named class',
+        'an attribute on Class',
+        'an attribute on intersectionOf besides parseType',
+        'an attribute on onProperty',
     ],
 )
 def test_anything_else_inside_a_class_expression_is_refused_naming_it(

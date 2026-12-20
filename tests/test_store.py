@@ -440,6 +440,22 @@ def test_a_name_is_found_by_word_prefix_and_by_phrase_order(database: Database, 
     assert matching("'sarcoma' <-> 'ewing'") == set()
 
 
+def test_a_name_without_a_word_is_loaded_with_an_empty_tsvector(database: Database, tmp_path: Path) -> None:
+    """Given the fixture with a synonym '(+)' added (26.09d has 13 such names, C103202's among them), then its names
+    row is loaded, with no lexeme in its tsv, and is found by no query."""
+    p108 = '<P108>Ewing Sarcoma/Peripheral Primitive Neuroectodermal Tumor</P108>'
+    load(database, build_state(tmp_path / 'state', replace=(p108, f'{p108}\n        <P90>(+)</P90>')))
+    schema = resolved(database, FIXTURE_VERSION).schema
+
+    async def wordless(connection: asyncpg.Connection) -> list[tuple[str, str]]:
+        rows = await connection.fetch(
+            f"select document->>'text' as text, tsv::text as tsv from {schema}.names where document->>'text' = '(+)'"  # noqa: S608
+        )
+        return [(row['text'], row['tsv']) for row in rows]
+
+    assert database.run(wordless) == [('(+)', '')]
+
+
 def test_a_cut_short_concepts_file_is_reported_as_changed_not_as_a_bad_line(database: Database, tmp_path: Path) -> None:
     """Given a concepts.jsonl cut short in the middle of a line, its manifest left as built, then the reason says the
     checksum differs and names no line: a changed file is reported as changed."""

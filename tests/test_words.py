@@ -23,6 +23,7 @@ from oncospec.words import words
         ('Concept_Status', ['concept', 'status']),
         ('(+)', []),
         ('%', []),
+        ('\u1112\u1161\u11ab', ['\ud55c']),
         ('', []),
     ],
     ids=[
@@ -37,6 +38,7 @@ from oncospec.words import words
         'an underscore separates',
         'no letter or digit',
         'a percent sign',
+        'Hangul jamo are composed into one syllable',
         'empty',
     ],
 )

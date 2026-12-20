@@ -430,7 +430,7 @@ def _concept_ref(code: str, iri: str | None) -> str:
 def _no_content(code: str, element: Element) -> None:
     """An element that names its resource only: no element and no text inside."""
     if len(element) or (element.text or '').strip():
-        raise BuildError(f'{code}: {element.tag} holds content; it names its resource only')
+        raise BuildError(f'{code}: {element.tag} holds content (an element or text); it names its resource only')
 
 
 def _annotation(code: str, child: Element, release: _Release) -> _Annotation | None:
