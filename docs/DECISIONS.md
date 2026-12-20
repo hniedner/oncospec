@@ -512,8 +512,8 @@ owner's decision; what follows is design.
 - A state already loaded is refused, and so, for now, is another build of the same version; a
   correction under the same version needs a rule of its own when one is needed.
 
-**D5's check on the full release (milestone 0.3, run 2, 2026-12-20; coordinator, to be confirmed
-by the advisor).** `scripts/check_d5.py` on NCIt 26.09d (`docs/evidence/m0.3-d5-26.09d-run-2.json`,
+**D5's check on the full release (milestone 0.3, run 3, 2026-12-20; coordinator, confirmed by the
+advisor on 2026-12-20).** `scripts/check_d5.py` on NCIt 26.09d (`docs/evidence/m0.3-d5-26.09d-run-3.json`,
 raw), with the query set fixed in the M0.3 plan before the run: PostgreSQL 18.7 in the podman VM
 `oncospec-vm` (4 CPUs, 8 GiB) on an Apple-silicon workstation (the report's CPU count is the
 host's), one warm-up pass, 20 timed passes, one connection, sequential. The store functions are
@@ -521,15 +521,16 @@ timed (one round trip each, `search` two with a filter); A2 through HTTP on `onc
 
 | Part | Limit | Measured (ms) |
 |---|---|---|
-| A15, 54 texts × 20 | p95 under 200 | p50 0.58, p95 100.2, p99 213.2, max 219.0 |
-| A8, 47 runs × 20 | p95 under 1,000 | p50 0.67, p95 222.8, p99 297.5, max 303.8 |
-| A4, C3262 to its last page (159 pages of 100) and C4817 within depth 2 | each page under 300 | max 1.71 |
-| A2 full view, 165 recorded and the 10 largest concepts × 20 | p95 under 300; max against `A2_LIMIT` 2 s | p50 1.31, p95 1.52, p99 2.20, max 2.59 |
+| A15, 54 texts × 20 | p95 under 200 | p50 0.55, p95 107.5, p99 214.1, max 219.7 |
+| A8, 47 runs × 20 | p95 under 1,000 | p50 0.70, p95 223.4, p99 299.1, max 309.4 |
+| A4, C3262 to its last page (159 pages of 100) and C4817 within depth 2 | each page under 300 | max 1.19 |
+| A2 full view, 165 recorded and the 10 largest concepts × 20 | p95 under 300; max against `A2_LIMIT` 2 s | p50 1.28, p95 1.48, p99 2.17, max 2.49 |
 
-Run 2 is the check as revised after review (`docs/evidence/m0.3-d5-26.09d-run-1.json` is run 1,
-before it, with the same result). A8's 8 second-page runs whose recorded first page has no
-further page are listed in the report as "no second page" and not timed; run 1 timed them as
-copies of page 1.
+Run 3 is the check with the fifth reason; the query set and the limits are those of runs 1 and 2
+(`docs/evidence/m0.3-d5-26.09d-run-1.json`, `…-run-2.json`), whose p95s differ from these by at
+most 15 ms. Run 2 was the first after review: A8's 8 second-page runs whose recorded
+first page has no further page are listed in the report as "no second page" and not timed; run 1
+timed them as copies of page 1. Runs 1 and 2 failed only on the 13 absences below.
 
 - Every answer equals the reference evaluation over the state's files
   (`scripts/reference_queries.py`): hits, order, totals and next keys, for every completion text,
@@ -537,13 +538,24 @@ copies of page 1.
   once each. The closure equals a recursive query over `parents` for C3262's descendants (15,808
   rows) and for the recorded concepts' ancestors (1,512 rows).
 - The limits are met. Per query, completion of a single letter is the slow case: `a` p95
-  216.0 ms, `t` 175.9, `e` 106.2; every other text is under 31 ms. The limit is on the part's p95,
-  as fixed before the run, so it is met; the precomputed top-N table of the plan's risks is not
-  needed now. A15's route adds HTTP and JSON, measured when it is built.
-- The "explained" rule fails on 13 concepts: EVS's `contains` for "transgender identity"
-  returned concepts named "… Identifier" or "Identification …", which share a stem with
-  "identity" and are matched by none of the four reasons. Pending the advisor's ruling on a fifth
-  reason for EVS's stemming; until then the check exits 1 on these alone.
+  216.6 ms, `t` 174.8, `e` 109.4; every other text is under 30 ms. The limit is on the part's p95,
+  as fixed before the run, so it is met. A15's route adds HTTP and JSON, measured when it is built.
+- Measured by the advisor outside the fixed set, so not part of the check (`oncospec_full`, one
+  connection, p50): completion of `c` 241 ms, `s` 190, `a` 211, `t` 173; search by prefix `c`
+  with status Retired_Concept 819 ms, `c` with P319 825 ms, `a` with status Retired_Concept
+  745 ms; no text with P319 227 ms. So one-letter texts are the open point for both routes. A15's
+  milestone decides between a minimum of two characters and the precomputed top-N table of the
+  plan's risks; A8's milestone evaluates a filter once per concept, not once per matching names
+  row (the filter's correlated `exists` runs for each matching row). Neither is a reason for
+  another engine.
+- Every concept EVS returned that our results lack has a reason from the closed list
+  (27 in all: any-one-word 12, part-of-word 2, similar-word 13). `similar-word`, the fifth reason
+  (advisor, 2026-12-20): a name word and a term word, not equal, share their first five
+  characters; the report names both words. The 13 are EVS's `contains` for "transgender
+  identity", whose names have "Identifier" (12) or "Identification" (1). How EVS matched them is
+  not established: their Porter stems (ident, identifi, identif) are not equal, and a stem used
+  as a prefix would fit, but EVS's code was not read. The reason says what the words share, not
+  how EVS matched.
 - The build of 26.09d takes 35.6 s and 2.4 GB at its peak; the load, with its indexes and
   statistics, 13.4 s.
 - `scripts/compare_recordings.py` on the 165 recorded concepts
@@ -553,8 +565,8 @@ copies of page 1.
   inverse associations 4, inverse roles 1. So D4's stated file reproduces EVS's hierarchy, roles
   and associations on the recorded sample; the inferred file is not needed on this evidence.
 
-**Decision (pending the advisor):** PostgreSQL stays the engine for search and completion;
-OpenSearch does not enter.
+**Decision (coordinator, confirmed by the advisor on 2026-12-20):** PostgreSQL stays the engine for
+search and completion; OpenSearch does not enter.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
