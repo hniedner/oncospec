@@ -200,6 +200,7 @@ def _total_one_more(result: Found) -> Found:
 
 DIFFERENCES: Final[dict[str, tuple[str, Callable[[Found], Found]]]] = {
     'complete, one code dropped': ('complete', _first_hits_dropped),
+    'complete, order reversed': ('complete', _hits_reversed),
     'search, one code dropped': ('search', _first_hits_dropped),
     'search, one code added': ('search', _extra_hit),
     'search, order reversed': ('search', _hits_reversed),
