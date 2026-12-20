@@ -78,10 +78,10 @@ repos:
         language: system
         types: [python]
         pass_filenames: false
-      # pylint's two checks read the whole tree at once: a copy is found between files, and module length is held
-      # for src/ and scripts/ only. A test module is as long as its table of cases (tests/test_build_ncit.py, the
-      # builder's refusals, has 1,838 lines after the audit of #26); splitting it would only scatter its helpers, and
-      # duplicate-code already covers the tests.
+      # pylint's three calls read the whole tree at once: a copy is found between files, and module length is held
+      # to 800 lines (pyproject.toml) for src/ and scripts/ and to 2,000 for tests. A test module is as long as its
+      # table of cases (tests/test_build_ncit.py, the builder's refusals, has 1,838 lines after the audit of #26);
+      # splitting it would only scatter its helpers, and duplicate-code already covers the tests.
       - id: pylint-duplicate-code
         name: pylint (duplicate code)
         entry: uv run --frozen pylint --disable=too-many-lines src/oncospec scripts tests
@@ -91,6 +91,12 @@ repos:
       - id: pylint-module-length
         name: pylint (module length)
         entry: uv run --frozen pylint --disable=duplicate-code src/oncospec scripts
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: pylint-test-module-length
+        name: pylint (test module length)
+        entry: uv run --frozen pylint --disable=duplicate-code --max-module-lines=2000 tests
         language: system
         types: [python]
         pass_filenames: false

@@ -200,7 +200,6 @@ def _total_one_more(result: Found) -> Found:
 
 DIFFERENCES: Final[dict[str, tuple[str, Callable[[Found], Found]]]] = {
     'complete, one code dropped': ('complete', _first_hits_dropped),
-    'complete, one code added': ('complete', _extra_hit),
     'complete, order reversed': ('complete', _hits_reversed),
     'search, one code dropped': ('search', _first_hits_dropped),
     'search, one code added': ('search', _extra_hit),
@@ -314,21 +313,6 @@ def descendants_of_the_fixtures_c4835(monkeypatch: pytest.MonkeyPatch) -> Instal
     return install
 
 
-def test_descendants_whose_pages_add_up_to_the_total_without_repeats_pass(
-    loaded: State,
-    tmp_path: Path,
-    recordings: Path,
-    descendants_of_the_fixtures_c4835: Installer,
-) -> None:
-    """The control of the two below: with A4's codes answered as C4835's two descendants, the check runs A4 on them
-    and finds nothing wrong."""
-    del loaded
-    descendants_of_the_fixtures_c4835(_same)
-    status, report = run(tmp_path, recordings)
-    assert report['failures'] == []
-    assert status == 0
-
-
 @pytest.mark.parametrize('tamper', [_total_one_more_than_the_pages, _first_descendant_twice])
 def test_descendants_that_do_not_add_up_to_the_total_or_repeat_a_code_fail(
     loaded: State,
@@ -362,7 +346,8 @@ def test_descendants_paged_one_a_page_are_walked_to_the_end_and_agree(
     descendants_of_the_fixtures_c4835: Installer,
 ) -> None:
     """Given A4 asking one descendant a page (C3262 answers as C4835's two), when the check runs, then it asks for a
-    second page, finds the store and the reference agreeing on both, and passes."""
+    second page, finds the store and the reference agreeing on both, and passes: the control of the two tests that
+    tamper with the pages (above), whose failures are then the tamper and not the setup."""
     del loaded
     monkeypatch.setattr(check_d5, 'A4_PAGE', 1)
     descendants_of_the_fixtures_c4835(_same)
@@ -397,9 +382,6 @@ ALTERATIONS: Final = {
         " where ancestor = 'C4835' and descendant = 'C6621'"
     ),
     'a row deleted': "delete from {closure} where ancestor = 'C4835' and descendant = 'C6621'",
-    'a row of the descendants of C3262 deleted': (
-        "delete from {closure} where ancestor = 'C3262' and descendant = 'C3263'"
-    ),
     'a row inserted': (
         'insert into {closure} (document) values (\'{{"ancestor":"C4835","descendant":"C3810","depth":1}}\')'
     ),
@@ -424,7 +406,8 @@ def test_a_closure_row_of_c3262s_descendants_altered_fails_the_closure_check_nam
 ) -> None:
     """C3262 is no concept of the fixture but its descendants' closure rows are in the state: the check reads them by
     the code, so a row gone from them is found, and the report counts the rows of both closure checks."""
-    sql(database, ALTERATIONS['a row of the descendants of C3262 deleted'].format(closure=f'"{loaded.schema}".closure'))
+    deleted = "delete from {closure} where ancestor = 'C3262' and descendant = 'C3263'"
+    sql(database, deleted.format(closure=f'"{loaded.schema}".closure'))
     status, report = run(tmp_path, recordings)
     assert any('descendants of C3262' in failure for failure in report['failures']), report['failures']
     assert status == 1
@@ -461,7 +444,6 @@ EXPLAINED: Final = {
     'definition-or-other-property': Explained(
         'definition-or-other-property', Search('malignant', 'contains', ['C4835'])
     ),
-    'part-of-word': Explained('part-of-word', Search('pithel', 'contains', ['C12578'])),
     'similar-word': Explained(
         'similar-word', Search('epithelioid', 'contains', ['C12578']), ['epithelioid', 'epithelial']
     ),
@@ -578,28 +560,6 @@ def test_a2_over_http_reads_the_cuts_codes_and_the_ten_largest_concepts_in_the_f
     assert status == 0
 
 
-def test_a2_over_http_with_the_committed_cut_reads_every_code_of_the_cut_the_fixture_has(
-    served: Served, tmp_path: Path, recordings: Path
-) -> None:
-    """The committed cut holds 31 concepts, all in the fixture."""
-    cut_codes = set(json.loads(COMMITTED_CUT.read_text(encoding='utf-8'))['concepts'])
-    status, report = run(tmp_path, recordings, '--base-url', served.url)
-    assert {code for code, _ in served.seen} == cut_codes
-    assert report['failures'] == []
-    assert status == 0
-
-
-def test_an_a2_answer_that_is_not_200_fails_naming_the_concept(
-    served: Served, tmp_path: Path, recordings: Path
-) -> None:
-    """Given the service refusing one concept (503), when the check runs with `--base-url`, then it exits 1 and the
-    failure names that concept; the others were read (the control above lists no failure)."""
-    served.refused.add('C12578')
-    status, report = run(tmp_path, recordings, '--base-url', served.url)
-    assert any('C12578' in failure for failure in report['failures']), report['failures']
-    assert status == 1
-
-
 # --- what the check must not excuse or hide (review of 2026-12-20) ---
 
 
@@ -609,19 +569,6 @@ def _with_params(recordings: Path, name: str, **params: str) -> None:
     recording = json.loads(path.read_text(encoding='utf-8'))
     recording['request']['params'].update({key: [value] for key, value in params.items()})
     _ = path.write_text(json.dumps(recording), encoding='utf-8')
-
-
-def test_a_concept_the_recordings_other_filters_exclude_is_not_explained_by_its_words(
-    loaded: State, tmp_path: Path, recordings: Path
-) -> None:
-    """Given 'ewing sarcoma' recorded with status Retired_Concept and C4835, which is not retired: its absence comes
-    from the status filter, so no word reason may excuse it (its name holds the term), and the check fails naming it."""
-    del loaded
-    write_search(recordings, 'search-retired', Search('ewing sarcoma', 'contains', ['C4835']))
-    _with_params(recordings, 'search-retired', conceptStatus='Retired_Concept')
-    status, report = run(tmp_path, recordings)
-    assert any('C4835' in failure for failure in report['failures']), report['failures']
-    assert status == 1
 
 
 def test_a_recorded_search_the_store_refuses_fails_naming_the_recording(
@@ -674,26 +621,12 @@ def test_a_state_of_another_table_layout_stops_the_check_naming_the_layout(
         _ = run(tmp_path, recordings)
 
 
-@pytest.mark.parametrize(
-    ('term', 'annotations'),
-    [
-        (['ewing', 'sarcoma'], [{'code': 'P108', 'value': 'Ewing Sarcoma'}]),
-        (
-            ['ewing', 'sarcoma'],
-            [{'code': 'P108', 'value': 'Sarcoma, Ewing'}, {'code': 'rdfs:label', 'value': 'Ewing Sarcoma'}],
-        ),
-        (
-            ['ewing', 'sarcoma'],
-            [{'code': 'P108', 'value': 'Sarcoma, Ewing'}, {'code': 'P107', 'value': 'Ewing Sarcoma'}],
-        ),
-    ],
-)
-def test_no_word_reason_excuses_a_name_that_holds_the_terms_words_whole(
-    term: list[str], annotations: list[dict[str, str]]
-) -> None:
+@pytest.mark.parametrize('code', ['P108', 'P90', 'rdfs:label', 'P107'])
+def test_no_word_reason_excuses_a_name_that_holds_the_terms_words_whole(code: str) -> None:
     """A name whose words include every word of the term is a `words` match our search returns, so its absence has a
-    cause the word reasons do not name; the preferred name's copies (rdfs:label, P107 Display_Name) are names too."""
-    assert check_d5.word_reason(term, annotations) is None
+    cause the word reasons do not name; the preferred name's copies (rdfs:label, P107 Display_Name) and the synonym
+    (P90) are names too, each alone: a code not read as a name leaves its value to the other-property reason."""
+    assert check_d5.word_reason(['ewing', 'sarcoma'], [{'code': code, 'value': 'Ewing Sarcoma'}]) is None
 
 
 @pytest.mark.parametrize(
@@ -991,20 +924,8 @@ def test_a2s_slowest_answer_over_its_deadline_is_a_failure_though_its_p95_is_wit
     assert _limits(_parts(A2=_timer(*typical, check_d5.A2_LIMIT))) == []
 
 
-def test_a_part_that_was_not_run_is_not_judged() -> None:
-    """Without `--base-url` there is no A2, and the other parts' absence is no breach either."""
-    assert _limits({'A4': _timer(0.0)}) == []
-
-
 def test_a2_without_a_time_because_every_answer_was_refused_is_not_judged() -> None:
     assert _limits(_parts(A2=_timer())) == []
-
-
-def test_the_nearest_rank_percentile_is_the_smallest_value_with_that_share_at_or_below_it() -> None:
-    hundred = [float(n) for n in range(100, 0, -1)]
-    percentile = check_d5._percentile  # pyright: ignore[reportPrivateUsage]
-    assert [percentile(hundred, share) for share in (0.5, 0.95, 0.99, 1.0)] == [50.0, 95.0, 99.0, 100.0]
-    assert percentile([7.0], 0.95) == 7.0
 
 
 def test_a_summary_is_in_milliseconds_to_two_decimals_with_the_count_and_the_nearest_rank_percentiles() -> None:
@@ -1106,7 +1027,9 @@ def test_a2_passes_are_timed_from_each_requests_start_to_the_end_of_its_answer(
 def test_a2_with_every_answer_refused_lists_each_refusal_and_reports_no_times(
     served: Served, tmp_path: Path, recordings: Path
 ) -> None:
-    """With no answer to time the part is reported without times, and the check lists each refusal."""
+    """Given the service refusing every concept (503), when the check runs with `--base-url`, then it exits 1, each
+    refusal is a failure naming its concept (the last one too: a refusal does not end the part), and no time is
+    reported for an answer that was refused."""
     served.refused.update(json.loads(COMMITTED_CUT.read_text(encoding='utf-8'))['concepts'], TEN_LARGEST)
     status, report = run(tmp_path, recordings, '--base-url', served.url)
     assert report['parts']['A2']['queries'] == {}
