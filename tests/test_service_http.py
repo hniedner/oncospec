@@ -545,3 +545,13 @@ def test_a_path_outside_the_terminology_routes_has_no_cors_and_no_vary_on_origin
     _ = trace_of(response)
     assert 'access-control-allow-origin' not in response.headers
     assert 'origin' not in words(response, 'vary')
+
+
+def test_a_preflight_outside_the_terminology_routes_is_not_allowed_and_grants_nothing(client: TestClient) -> None:
+    """Given a browser's preflight for a GET of `/platform/states`, a route outside the cross-origin policy, when it is
+    answered, then 405 `method-not-allowed` with no `Access-Control-Allow-Origin` and no `Vary: Origin`."""
+    response = preflight(client, path='/platform/states')
+
+    _ = assert_problem(response, '/problems/method-not-allowed')
+    assert 'access-control-allow-origin' not in response.headers
+    assert 'origin' not in words(response, 'vary')

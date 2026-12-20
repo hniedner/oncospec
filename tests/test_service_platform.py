@@ -61,16 +61,19 @@ def test_the_states_are_ordered_by_terminology_in_byte_order_then_by_load_and_ma
 ) -> None:
     """Given `ncit` with the synthetic version loaded first and 26.09d loaded and current, and rows of three more
     terminologies, `zeta`, `abc` (version 1, then version 0) and `Zed`, none current, when the states are read, then
-    they are ordered by terminology in byte order (`Zed` before `abc`, as no locale puts it) and each terminology in
-    load order (`26.09d-synthetic` before `26.09d`, `abc` 1 before 0), `current` true only for 26.09d, and each
-    ncit state carries the checksum of its own manifest. The extra rows have no tables: the route reads the catalogue
-    only."""
+    they are ordered by terminology in byte order (`Zed` before `abc`; the store's C.UTF-8 locale sorts so too, and
+    `collate "C"` keeps it so in any database) and each terminology in load order (`26.09d-synthetic` before
+    `26.09d`, `abc` 1 before 0), `current` true only for 26.09d, and each ncit state carries the checksum of its own
+    manifest. The extra rows have no tables: the route reads the catalogue only."""
     sql(
         database,
         'insert into oncospec.states (terminology, version, layout, manifest, manifest_sha256) '
         + "values ('zeta', '1', 2, '{}', 'x'), ('abc', '1', 2, '{}', 'x'), ('Zed', '1', 2, '{}', 'x'), "
         + "('abc', '0', 2, '{}', 'x')",
     )
+    # Rewriting the earlier-loaded rows moves them behind the later ones in the table, so the order cannot come from
+    # where the rows happen to lie.
+    sql(database, "update oncospec.states set layout = layout where version in ('1', '26.09d-synthetic')")
 
     response = two_states.get(STATES)
 
