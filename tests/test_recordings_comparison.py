@@ -1,6 +1,6 @@
 # pyright: reportAny=false, reportExplicitAny=false
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
-# (starlette's TestClient is typed by httpx2, which is not installed: what it returns is unknown to the checker)
+# (the contract and the recordings are read from YAML and JSON: their values are untyped)
 """A2's full view against what EVS's live API answered for the same concepts (nci-sip-mcp's recordings, cut by
 scripts/cut_recordings.py into tests/fixtures/recorded/evs-26.09d-concepts.json): field by field, as multisets.
 

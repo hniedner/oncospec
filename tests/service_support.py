@@ -23,7 +23,7 @@ from tests.store_support import build_state
 if TYPE_CHECKING:
     from collections.abc import Generator
 
-    from httpx import Response
+    from httpx2 import Response
 
     from oncospec.store import State
 

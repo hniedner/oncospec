@@ -1,6 +1,6 @@
 # pyright: reportAny=false, reportExplicitAny=false
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
-# (starlette's TestClient is typed by httpx2, which is not installed: what it returns is unknown to the checker)
+# (the contract and the recordings are read from YAML and JSON: their values are untyped)
 """The contract `spec/openapi.yaml` and the service that must match it (X7, X12): what the service serves is the
 contract, its routes are the contract's, every operation it names is in scope, and the values the contract lists are
 the values the code uses.

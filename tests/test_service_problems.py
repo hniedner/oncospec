@@ -1,6 +1,4 @@
 # pyright: reportAny=false, reportExplicitAny=false
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
-# (starlette's TestClient is typed by httpx2, which is not installed: what it returns is unknown to the checker)
 """Behaviour of the service's problem answers (RFC 9457; X2): each problem type of the contract, with its status, its
 fixed title, its media type, `Cache-Control: no-store` and no key outside the contract's `Problem` (`assert_problem`),
 for each way to reach it.
@@ -169,3 +167,12 @@ def test_the_contract_lists_exactly_the_problem_types_the_service_answers_with()
     """Given the contract's `ProblemType` enum, then it is the closed list these tests exercise: a type added to one
     and not the other fails here."""
     assert sorted(contract()['components']['schemas']['ProblemType']['enum']) == sorted(PROBLEMS)
+
+
+def test_a_store_error_that_is_not_unavailability_is_an_internal_problem(database: Database, loaded: State) -> None:
+    """Given a loaded state whose concepts table is gone (the store answers, with an error that is not about
+    reaching it), when a concept is read, then 500 `internal`, not 503 `store-unavailable`, with no detail."""
+    sql(database, f'drop table "{loaded.schema}".concepts')
+    with TestClient(create_app(), raise_server_exceptions=False, follow_redirects=False) as running:
+        body = assert_problem(running.get(C), '/problems/internal')
+    assert 'detail' not in body

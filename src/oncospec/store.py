@@ -15,6 +15,7 @@ A state already loaded is refused, and so is another build of the same version: 
 from dataclasses import dataclass
 import hashlib
 import json
+import re
 from typing import TYPE_CHECKING
 from typing import Final
 from typing import cast
@@ -26,6 +27,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from io import BufferedReader
     from pathlib import Path
+
+    from asyncpg.pool import PoolConnectionProxy
 
 LAYOUT = 1
 """The table layout this loader writes; a reader states the layouts it can read and refuses the others."""
@@ -149,7 +152,7 @@ async def activate(connection: asyncpg.Connection, terminology: str, version: st
         )
 
 
-async def resolve(connection: asyncpg.Connection, terminology: str, version: str) -> State | None:
+async def resolve(connection: asyncpg.Connection | PoolConnectionProxy, terminology: str, version: str) -> State | None:
     """The loaded state `terminology@version`, where `version` may be `current`; None if there is none."""
     if await connection.fetchval("select to_regclass('oncospec.current')") is None:
         return None  # nothing was ever loaded here; asked without an error, so a caller's transaction goes on
@@ -256,8 +259,10 @@ def _one_line(error: asyncpg.PostgresError) -> str:
 def _version_fault(version: object) -> str | None:
     if not isinstance(version, str) or not version:
         return 'names no version'
-    if version == _CURRENT:
-        return f"names the version {_CURRENT!r}, the store's name for the state that is current"
+    if version.casefold() == _CURRENT:
+        return f"names the version {version!r}, which is the store's name {_CURRENT!r} for the state that is current"
+    if not re.fullmatch(VERSION_PATTERN, version):
+        return f'names the version {version!r}, which the contract cannot address (pattern {VERSION_PATTERN})'
     return None
 
 

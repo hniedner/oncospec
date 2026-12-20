@@ -71,7 +71,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             service.serve(args.host, args.port)
         else:
             asyncio.run(_store(args))
-    except (BuildError, store.StoreError) as error:
+    except (BuildError, store.StoreError, service.ServiceError) as error:
         _ = sys.stderr.write(f'{error}\n')
         return 1
     return 0

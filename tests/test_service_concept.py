@@ -1,6 +1,4 @@
 # pyright: reportAny=false, reportExplicitAny=false
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
-# (starlette's TestClient is typed by httpx2, which is not installed: what it returns is unknown to the checker)
 """Behaviour of `GET /terminology/{t}@{v}/concepts/{code}` (A2), through the service over the loaded fixture state:
 the envelope, both views, `current`, and the representation. Problems are in test_service_problems.py.
 
@@ -14,16 +12,23 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
 
+from fastapi.testclient import TestClient
 import pytest
 
+from oncospec import store
+from oncospec.service import create_app
 from tests.service_support import concept_path
 from tests.service_support import contract
 from tests.service_support import stored_documents
+from tests.store_support import build_state
 
 if TYPE_CHECKING:
-    from fastapi.testclient import TestClient
+    from pathlib import Path
+
+    import asyncpg
 
     from oncospec.store import State
+    from tests.service_support import Reader
     from tests.store_support import Database
 
 STATE: Final = {'terminology': 'ncit', 'version': '26.09d', 'date': 'September 28, 2026'}
@@ -188,3 +193,22 @@ def test_every_view_the_contract_lists_is_accepted_and_gives_its_own_shape(clien
         concept = get(client, concept_path('C12578'), params={'view': view})['concept']
 
         assert ('synonyms' in concept) == (view == 'full'), view
+
+
+def test_a_release_without_a_date_is_answered_without_one_and_attributed_without_one(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given a release whose file has no `dc:date`, when a concept of it is read, then `state` has no `date` key
+    (absent, not null or empty) and the attribution names the release without a date."""
+    del reader
+    state_dir = build_state(tmp_path / 'state', replace=('        <dc:date>September 28, 2026</dc:date>\n', ''))
+
+    async def load(connection: asyncpg.Connection) -> None:
+        await store.load(connection, state_dir)
+
+    database.run(load)
+    with TestClient(create_app(), follow_redirects=False) as running:
+        body = get(running, concept_path('C12578'))
+
+    assert body['state'] == {'terminology': 'ncit', 'version': '26.09d'}
+    assert body['license']['attribution'] == 'NCI Thesaurus 26.09d, National Cancer Institute'

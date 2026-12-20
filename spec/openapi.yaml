@@ -43,7 +43,7 @@ paths:
         '404':
           $ref: '#/components/responses/problem'
         '405':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/methodNotAllowed'
         '500':
           $ref: '#/components/responses/problem'
         '501':
@@ -89,6 +89,22 @@ components:
     problem:
       description: 'An RFC 9457 problem detail; its `type` is one of the closed list in `ProblemType`.'
       headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: 'string'
+            const: 'no-store'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    methodNotAllowed:
+      description: 'The problem `/problems/method-not-allowed`, naming the methods the route offers (RFC 9110, 15.5.6).'
+      headers:
+        Allow:
+          required: true
+          schema:
+            type: 'string'
         Cache-Control:
           required: true
           schema:

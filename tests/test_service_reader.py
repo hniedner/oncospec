@@ -1,6 +1,4 @@
 # pyright: reportAny=false, reportExplicitAny=false
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
-# (starlette's TestClient is typed by httpx2, which is not installed: what it returns is unknown to the checker)
 """Behaviour of the service's read-only connection (docs/DECISIONS.md, D16): the reader role cannot write, whatever
 its session says; the service refuses to start with a connection that could; `oncospec serve` refuses to start
 without the reader's credentials; and the compose-made role is the same kind of role.
@@ -169,3 +167,15 @@ def test_the_compose_made_reader_is_no_superuser_and_reads_only_by_default() -> 
     assert role is not None
     assert role['rolsuper'] is False
     assert 'default_transaction_read_only=on' in role['rolconfig']
+
+
+@pytest.mark.usefixtures('loaded')
+def test_the_service_refuses_to_start_when_the_reader_cannot_connect_and_names_the_role(
+    monkeypatch: pytest.MonkeyPatch, reader: Reader
+) -> None:
+    """Given the reader's variables with a wrong password, when the service starts, then `ServiceError` names the role
+    it could not connect as, and no pool is left open."""
+    monkeypatch.setenv(PASSWORD, reader.password + 'x')
+
+    with pytest.raises(ServiceError, match=reader.user), TestClient(create_app()):
+        pass
