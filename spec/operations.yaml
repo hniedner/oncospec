@@ -475,4 +475,6 @@ platform:
     mcp_tools: []
     scope: in
     source: derived
-    note: The contract and the limits are served. A status page and a defect record belong to the cloud phase.
+    note: >-
+      The contract and the limits are served. The limits route reads nothing from the store, so its own
+      limit is met by construction. A status page and a defect record belong to the cloud phase.

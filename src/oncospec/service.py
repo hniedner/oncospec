@@ -68,6 +68,9 @@ READABLE_LAYOUTS: Final = frozenset({2})
 """The table layouts this service reads (`store.LAYOUT`); a state of another layout is answered 501."""
 
 A2_LIMIT: Final = 2.0
+
+# Stub for the reds of #24: not read yet.
+TIME_LIMITS: Final[dict[str, float]] = {'A1': 2.0, 'A2': 2.0, 'P1': 2.0, 'P5': 2.0}
 """A2's time limit in seconds: one deadline over everything the read asks of the store (D17); past it, 503."""
 
 USER: Final = 'ONCOSPEC_READER_USER'

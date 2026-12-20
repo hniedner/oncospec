@@ -350,6 +350,77 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/problemHead'
+  '/platform/limits':
+    get:
+      operationId: 'listLimits'
+      x-operation: 'P5'
+      summary: 'The time limit published for each built operation (X10).'
+      parameters:
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The published time limit of each built operation, ordered by operation id.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LimitList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/problem'
+    head:
+      operationId: 'headLimits'
+      x-operation: 'P5'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the limits answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/problemHead'
   '/platform/states':
     get:
       operationId: 'listStates'
@@ -366,14 +437,20 @@ paths:
               $ref: '#/components/headers/ETag'
             Cache-Control:
               $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
             traceparent:
               $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StateList'
         '304':
-          $ref: '#/components/responses/notModifiedPlatform'
+          $ref: '#/components/responses/notModified'
         '400':
           $ref: '#/components/responses/problem'
         '405':
@@ -397,10 +474,16 @@ paths:
               $ref: '#/components/headers/ETag'
             Cache-Control:
               $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
             traceparent:
               $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
         '304':
-          $ref: '#/components/responses/notModifiedPlatform'
+          $ref: '#/components/responses/notModified'
         '400':
           $ref: '#/components/responses/problemHead'
         '405':
@@ -520,17 +603,6 @@ components:
           $ref: '#/components/headers/Vary'
         Content-Location:
           $ref: '#/components/headers/ContentLocation'
-        traceparent:
-          $ref: '#/components/headers/traceparent'
-    notModifiedPlatform:
-      description: >-
-        As `notModified` for a platform route, which has no cross-origin access and so no `Vary: Origin`, and no
-        `Content-Location`.
-      headers:
-        ETag:
-          $ref: '#/components/headers/ETag'
-        Cache-Control:
-          $ref: '#/components/headers/CacheControl'
         traceparent:
           $ref: '#/components/headers/traceparent'
     problem:
@@ -819,6 +891,30 @@ components:
               current:
                 description: 'Whether the `current` channel of its terminology names this state.'
                 type: 'boolean'
+    LimitList:
+      description: >-
+        The time limit, in seconds, of every built operation, ordered by operation id (X10). One entry per operation
+        of `spec/operations.yaml` with `scope: in` that this contract names in `x-operation`. A read of an operation
+        that the store does not answer within its limit is `/problems/store-unavailable` (D17). P5 reads nothing from
+        the store, so its own limit is met by construction. The route takes no query parameter; any is
+        `/problems/invalid-request`.
+      type: 'object'
+      additionalProperties: false
+      required: ['limits']
+      properties:
+        limits:
+          type: 'array'
+          items:
+            type: 'object'
+            additionalProperties: false
+            required: ['operation', 'timeLimitSeconds']
+            properties:
+              operation:
+                type: 'string'
+                pattern: '^[A-Z][0-9]+$'
+              timeLimitSeconds:
+                type: 'number'
+                exclusiveMinimum: 0
     Problem:
       description: >-
         RFC 9457 problem details, with `state` where the request's content state was resolved, except for
