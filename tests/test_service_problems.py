@@ -34,6 +34,8 @@ if TYPE_CHECKING:
     from collections.abc import Generator
     from pathlib import Path
 
+    from httpx2 import Response
+
     from oncospec.store import State
     from tests.service_support import Reader
     from tests.store_support import Database
@@ -325,6 +327,55 @@ def test_a_read_that_outlasts_the_time_limit_is_unavailable_with_its_state_and_t
         body = assert_problem(response, '/problems/store-unavailable')
         assert body['state']['version'] == loaded.version
     assert client.get(C).status_code == 200
+
+
+def test_a_read_past_the_limit_is_logged_as_late_naming_the_limit(
+    database: Database,
+    loaded: State,
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Given a locked `concepts` table and the limit lowered to half a second, when a concept is read, then the
+    warning says the store did not answer within the limit and names it, not that it cannot be reached."""
+    with locked_concepts(database, loaded), monkeypatch.context() as patch:
+        patch.setattr(service, 'A2_LIMIT', 0.5)
+        with caplog.at_level(logging.WARNING, logger='oncospec.service'):
+            _ = assert_problem(client.get(C), '/problems/store-unavailable')
+
+    assert 'did not answer within 0.5 s' in caplog.text
+    assert 'cannot be reached' not in caplog.text
+
+
+@pytest.mark.usefixtures('loaded', 'reader')
+def test_a_server_that_stops_answering_is_unavailable_within_the_limit_and_does_not_hang(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Given a service whose limit is half a second, reaching PostgreSQL through a forwarder, that has answered, when
+    the forwarder stalls (connections stay open, new ones are accepted, nothing is forwarded: a server that stops
+    answering), then the next read is answered 503 `store-unavailable` instead of waiting on the cancellation of its
+    query; `BACKSTOP` seconds bound the wait for the answer."""
+    monkeypatch.setattr(service, 'A2_LIMIT', 0.5)
+    proxy = Proxy(os.environ.get('PGHOST', 'localhost'), int(os.environ.get('PGPORT', '5432')))
+    answers: list[Response] = []
+    try:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setenv('PGHOST', '127.0.0.1')
+            patch.setenv('PGPORT', str(proxy.port))
+            with TestClient(create_app(), follow_redirects=False) as running:
+                assert running.get(C).status_code == 200
+                proxy.stall()
+                reading = threading.Thread(target=lambda: answers.append(running.get(C)))
+                reading.start()
+                reading.join(BACKSTOP)
+                answered = not reading.is_alive()
+                proxy.close()  # ends a read that hung, so the test can finish either way
+                reading.join()
+    finally:
+        proxy.close()
+
+    assert answered, f'the read was not answered within {BACKSTOP} s'
+    _ = assert_problem(answers[0], '/problems/store-unavailable')
 
 
 def test_more_reads_than_the_pool_has_connections_all_end_at_the_limit_while_the_table_is_locked(

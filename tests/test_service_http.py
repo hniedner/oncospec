@@ -155,6 +155,23 @@ def test_a_condition_that_matches_nothing_is_answered_in_full(client: TestClient
     assert response.headers['etag'] == answer.headers['etag']
 
 
+@pytest.mark.parametrize(
+    'condition',
+    ['xyz{tag}', '"zzz" {tag}', '"a b", {tag}junk'],
+    ids=['text before the tag', 'two tags without a comma', 'an element that is no tag'],
+)
+def test_a_value_that_does_not_parse_matches_nothing_even_when_it_holds_the_tag(
+    client: TestClient, condition: str
+) -> None:
+    """Given an answer's tag, when `If-None-Match` is a value that is no list of entity tags (RFC 9110, 5.6.1 and
+    8.8.3) but holds the tag's text, then 200: a value that does not parse matches nothing, as the contract says."""
+    tag = read(client).headers['etag']
+
+    response = client.get(C, headers={'If-None-Match': condition.format(tag=tag)})
+
+    assert response.status_code == 200
+
+
 def test_a_condition_on_a_read_that_is_a_problem_is_that_problem(client: TestClient) -> None:
     """Given a concept the state does not hold, when it is read with `If-None-Match: *`, then it is the
     `unknown-concept` problem, not 304."""
@@ -230,6 +247,14 @@ def test_a_request_without_a_trace_starts_a_new_one_each_time(client: TestClient
 
     assert first['trace'] != second['trace']
     assert set(first['trace']) != {'0'}
+
+
+@pytest.mark.parametrize(('sent', 'kept'), [('01', '01'), ('ff', '01'), ('02', '00')])
+def test_only_the_sampled_flag_is_kept(client: TestClient, sent: str, kept: str) -> None:
+    """Given a valid `traceparent` with these flags, when a concept is read, then the response's flags are the
+    sampled bit alone: Trace Context (3.2.2.5.2) has vendors set the other flags, undefined in version `00`, to
+    zero."""
+    assert trace_of(client.get(C, headers={'traceparent': traced(flags=sent)}))['flags'] == kept
 
 
 INVALID_TRACES: Final = {
@@ -428,8 +453,11 @@ def test_a_valid_preflight_publishes_the_methods_headers_and_lifetime(client: Te
 )
 def test_a_refused_preflight_is_an_invalid_request(client: TestClient, method: str, headers: str) -> None:
     """Given a preflight for a method or a header the service does not allow, when it is answered, then it is the
-    `invalid-request` problem."""
-    _ = assert_problem(preflight(client, method, headers), '/problems/invalid-request')
+    `invalid-request` problem, and like every answer on these routes it varies on `Origin`."""
+    response = preflight(client, method, headers)
+
+    _ = assert_problem(response, '/problems/invalid-request')
+    assert 'origin' in words(response, 'vary')
 
 
 def test_an_options_without_preflight_headers_is_not_allowed(client: TestClient) -> None:
