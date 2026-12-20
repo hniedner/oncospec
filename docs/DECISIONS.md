@@ -781,8 +781,9 @@ priority, blocked (managed actively, i.e. removed once unblocked) there might be
 
 - **Milestones** are scoped by what a client or user gains. Each description says who gains what, then "Done means:"
   and the checks. The issues of a milestone sum to under 7 agent days, 10 at most. An agent day is read as 8 agent
-  hours (the coordinator's reading; the owner can correct it). Milestones further ahead carry a description only, and
-  their issues are written when the milestone before them closes.
+  hours (the coordinator's reading; the owner can correct it). Issues are written ahead where the work is already clear
+  (M0.4 to M1.3 at the start); the milestones from M2.1 on carry a description only, and their issues are written
+  when the milestone before them closes.
 - **Issues** are done in hours. None is estimated over 24 agent hours; a larger one is split. Each says what changes,
   "Done when", and its estimate, with `Depends on #n` or `Blocked by #n` where that applies. A pull request closes its
   issues with `Closes #n`.
