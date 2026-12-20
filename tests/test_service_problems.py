@@ -10,6 +10,7 @@ from contextlib import contextmanager
 import logging
 import os
 import threading
+import time
 from typing import TYPE_CHECKING
 from typing import Final
 
@@ -282,6 +283,20 @@ BACKSTOP: Final = 10.0
 status and not in a hung run."""
 
 
+def lock_waiters(database: Database, reader: Reader) -> int:
+    """How many of the reader's sessions wait on a lock now."""
+    statement = "select count(*) from pg_stat_activity where usename = $1 and wait_event_type = 'Lock'"
+    return database.run(lambda connection: connection.fetchval(statement, reader.user))
+
+
+def wait_for_lock_waiters(database: Database, reader: Reader, count: int) -> bool:
+    """Whether `count` of the reader's sessions wait on a lock within 15 seconds."""
+    deadline = time.monotonic() + 15
+    while lock_waiters(database, reader) < count and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return lock_waiters(database, reader) == count
+
+
 @contextmanager
 def locked_concepts(database: Database, state: State) -> Generator[Callable[[], None]]:
     """A second connection (admin) holds `access exclusive` on the state's `concepts` table in an open transaction.
@@ -313,16 +328,20 @@ def locked_concepts(database: Database, state: State) -> Generator[Callable[[], 
 
 
 def test_a_read_that_outlasts_the_time_limit_is_unavailable_with_its_state_and_the_next_is_answered(
-    database: Database, loaded: State, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    database: Database, loaded: State, reader: Reader, client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Given a state whose `concepts` table another session holds locked, when a concept is read with the limit
-    lowered to half a second, then 503 `store-unavailable` naming the loaded state (the read was cancelled, not
-    waited for), and once the lock is let go and the limit restored, the next read on the same client is 200."""
+    lowered to half a second, then 503 `store-unavailable` naming the loaded state, and while the lock is still held
+    no session of the reader waits on it (the query was cancelled on the server, not left behind); once the lock is
+    let go, the next read on the same client, under the limit it had, is 200."""
     with locked_concepts(database, loaded) as release:
         with monkeypatch.context() as patch:
             patch.setattr(service, 'A2_LIMIT', 0.5)
             response = client.get(C)
+        left_waiting = lock_waiters(database, reader)
         release()
+
+        assert left_waiting == 0
 
         body = assert_problem(response, '/problems/store-unavailable')
         assert body['state']['version'] == loaded.version
@@ -378,17 +397,27 @@ def test_a_server_that_stops_answering_is_unavailable_within_the_limit_and_does_
     _ = assert_problem(answers[0], '/problems/store-unavailable')
 
 
-def test_more_reads_than_the_pool_has_connections_all_end_at_the_limit_while_the_table_is_locked(
-    database: Database, loaded: State, client: TestClient, monkeypatch: pytest.MonkeyPatch
+def test_waiting_for_a_pooled_connection_counts_against_the_limit(
+    database: Database, loaded: State, reader: Reader, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Given a locked `concepts` table and the limit lowered, when eleven reads (the pool holds ten connections) are
-    made at once through the one client, then every one is 503 `store-unavailable`: none waits for the lock, the one
-    that first had to wait for a connection included."""
-    with locked_concepts(database, loaded) as release:
-        with monkeypatch.context() as patch:
-            patch.setattr(service, 'A2_LIMIT', 0.5)
-            with ThreadPoolExecutor(11) as pool:
-                statuses = [future.result().status_code for future in [pool.submit(client.get, C) for _ in range(11)]]
+    """Given a locked `concepts` table and ten reads under a five-second limit that hold every connection of the pool
+    (asyncpg's ten, counted as ten of the reader's sessions waiting on the lock), when an eleventh read is made under
+    half a second, then it is 503 `store-unavailable` while the ten still wait: the one deadline covers waiting for a
+    connection, not only the query. Once the lock is let go, the ten are 200."""
+    monkeypatch.setattr(service, 'A2_LIMIT', 5.0)
+    with (
+        TestClient(create_app(), follow_redirects=False) as running,
+        locked_concepts(database, loaded) as release,
+        ThreadPoolExecutor(10) as pool,
+    ):
+        waiting = [pool.submit(running.get, C) for _ in range(10)]
+        assert wait_for_lock_waiters(database, reader, 10)
+        monkeypatch.setattr(service, 'A2_LIMIT', 0.5)
+        eleventh = running.get(C)
+        still_waiting = sum(not future.done() for future in waiting)
         release()
+        statuses = [future.result().status_code for future in waiting]
 
-    assert statuses == [503] * 11
+    _ = assert_problem(eleventh, '/problems/store-unavailable')
+    assert still_waiting == 10
+    assert statuses == [200] * 10

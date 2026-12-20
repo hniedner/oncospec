@@ -172,6 +172,16 @@ def test_a_value_that_does_not_parse_matches_nothing_even_when_it_holds_the_tag(
     assert response.status_code == 200
 
 
+def test_a_condition_over_several_field_lines_is_one_list(client: TestClient) -> None:
+    """Given an answer's tag, when `If-None-Match` comes as two field lines, another tag and then the tag, then 304:
+    the lines are one list (RFC 9110, 5.3)."""
+    tag = read(client).headers['etag']
+
+    response = client.get(C, headers=[('If-None-Match', '"a"'), ('If-None-Match', tag)])
+
+    assert response.status_code == 304
+
+
 def test_a_condition_on_a_read_that_is_a_problem_is_that_problem(client: TestClient) -> None:
     """Given a concept the state does not hold, when it is read with `If-None-Match: *`, then it is the
     `unknown-concept` problem, not 304."""
@@ -247,6 +257,16 @@ def test_a_request_without_a_trace_starts_a_new_one_each_time(client: TestClient
 
     assert first['trace'] != second['trace']
     assert set(first['trace']) != {'0'}
+    assert (first['flags'], second['flags']) == ('00', '00')
+
+
+def test_every_request_has_a_span_of_its_own(client: TestClient) -> None:
+    """Given two requests with the same `traceparent`, when both are answered, then they keep the trace-id and their
+    span-ids differ."""
+    first, second = (trace_of(client.get(C, headers={'traceparent': traced()})) for _ in range(2))
+
+    assert first['trace'] == second['trace'] == TRACE_ID
+    assert first['span'] != second['span']
 
 
 @pytest.mark.parametrize(('sent', 'kept'), [('01', '01'), ('ff', '01'), ('02', '00')])
@@ -259,6 +279,8 @@ def test_only_the_sampled_flag_is_kept(client: TestClient, sent: str, kept: str)
 
 INVALID_TRACES: Final = {
     'upper-case hex in the trace-id': [traced(trace=TRACE_ID.upper())],
+    'upper-case hex in the parent-id': [traced(parent=PARENT_ID.upper().replace('00', 'AB'))],
+    'a higher version with more after the flags than a field': [traced(version='01') + 'x'],
     'an all-zero trace-id': [traced(trace='0' * 32)],
     'an all-zero parent-id': [traced(parent='0' * 16)],
     'version ff': [traced(version='ff')],
@@ -282,6 +304,7 @@ def test_an_invalid_or_repeated_trace_starts_a_new_one_and_the_request_is_answer
     trace = trace_of(response)
     assert trace['trace'] not in sent
     assert set(trace['trace']) != {'0'}
+    assert trace['flags'] == '00'
 
 
 def test_a_higher_version_with_further_fields_keeps_its_trace_id_and_is_answered_as_version_00(
@@ -422,13 +445,19 @@ def test_a_read_without_an_origin_has_no_cors_grant_but_still_varies_on_it(clien
     assert 'origin' in words(response, 'vary')
 
 
-@pytest.mark.parametrize('path', [concept_path('C999999999'), concept_path('X1')], ids=['unknown concept', 'invalid'])
-def test_a_problem_under_the_terminology_routes_is_open_to_any_origin(client: TestClient, path: str) -> None:
+@pytest.mark.parametrize(
+    ('path', 'status'),
+    [(concept_path('C999999999'), 404), (concept_path('X1'), 400)],
+    ids=['unknown concept', 'invalid'],
+)
+def test_a_problem_under_the_terminology_routes_is_open_to_any_origin(
+    client: TestClient, path: str, status: int
+) -> None:
     """Given a read with an `Origin` that is a problem, when it is answered, then it carries
     `Access-Control-Allow-Origin: *`."""
     response = client.get(path, headers={'Origin': ORIGIN})
 
-    assert response.status_code in {400, 404}
+    assert response.status_code == status
     assert response.headers.get('access-control-allow-origin') == '*'
 
 
@@ -466,14 +495,18 @@ def test_an_options_without_preflight_headers_is_not_allowed(client: TestClient)
     _ = assert_problem(client.options(C), '/problems/method-not-allowed')
 
 
-@pytest.mark.parametrize('path', ['/openapi.json', '/'], ids=['the contract document', 'a route outside'])
-def test_a_path_outside_the_terminology_routes_has_no_cors_and_no_vary_on_origin(client: TestClient, path: str) -> None:
+@pytest.mark.parametrize(
+    ('path', 'status'), [('/openapi.json', 200), ('/', 404)], ids=['the contract document', 'a route outside']
+)
+def test_a_path_outside_the_terminology_routes_has_no_cors_and_no_vary_on_origin(
+    client: TestClient, path: str, status: int
+) -> None:
     """Given a request with an `Origin` to the contract document or to an unknown route outside `/terminology/`, when
     it is answered, then no `Access-Control-Allow-Origin` and no `Vary: Origin`: the policy is for the terminology
     routes only. (It still answers, with a `traceparent`.)"""
     response = client.get(path, headers={'Origin': ORIGIN})
 
-    assert response.status_code in {200, 404}
+    assert response.status_code == status
     _ = trace_of(response)
     assert 'access-control-allow-origin' not in response.headers
     assert 'origin' not in words(response, 'vary')
