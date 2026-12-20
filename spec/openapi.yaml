@@ -66,13 +66,9 @@ paths:
           $ref: '#/components/responses/notModified'
         '400':
           $ref: '#/components/responses/problem'
-        '404':
-          $ref: '#/components/responses/problem'
         '405':
           $ref: '#/components/responses/methodNotAllowed'
         '500':
-          $ref: '#/components/responses/problem'
-        '501':
           $ref: '#/components/responses/problem'
         '503':
           $ref: '#/components/responses/problem'
@@ -103,13 +99,9 @@ paths:
           $ref: '#/components/responses/notModified'
         '400':
           $ref: '#/components/responses/problemHead'
-        '404':
-          $ref: '#/components/responses/problemHead'
         '405':
           $ref: '#/components/responses/methodNotAllowedHead'
         '500':
-          $ref: '#/components/responses/problemHead'
-        '501':
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/problemHead'
@@ -152,8 +144,6 @@ paths:
           $ref: '#/components/responses/methodNotAllowed'
         '500':
           $ref: '#/components/responses/problem'
-        '501':
-          $ref: '#/components/responses/problem'
         '503':
           $ref: '#/components/responses/problem'
     head:
@@ -189,8 +179,6 @@ paths:
         '405':
           $ref: '#/components/responses/methodNotAllowedHead'
         '500':
-          $ref: '#/components/responses/problemHead'
-        '501':
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/problemHead'
@@ -233,8 +221,6 @@ paths:
           $ref: '#/components/responses/methodNotAllowed'
         '500':
           $ref: '#/components/responses/problem'
-        '501':
-          $ref: '#/components/responses/problem'
         '503':
           $ref: '#/components/responses/problem'
     head:
@@ -270,8 +256,6 @@ paths:
         '405':
           $ref: '#/components/responses/methodNotAllowedHead'
         '500':
-          $ref: '#/components/responses/problemHead'
-        '501':
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/problemHead'

@@ -36,7 +36,16 @@ PARENT_ID: Final = '00f067aa0ba902b7'
 PREFLIGHT_HEADERS: Final = 'if-none-match, traceparent, tracestate'
 PINNED_CACHE: Final = 'public, max-age=86400'
 CURRENT_CACHE: Final = 'public, max-age=60'
-READS: Final = {'pinned': (C, PINNED_CACHE), 'current': (CURRENT, CURRENT_CACHE)}
+LISTS: Final = {
+    'terminologies': '/terminology',
+    'versions': '/terminology/ncit/versions',
+    'channels': '/terminology/ncit/channels',
+}
+"""A1's routes: each rule test below runs on A2's two reads and on them (D6: one test of a rule, every route)."""
+ROUTES: Final = {'pinned': C, 'current': CURRENT, **LISTS}
+READS: Final = {'pinned': (C, PINNED_CACHE), 'current': (CURRENT, CURRENT_CACHE)} | {
+    name: (path, CURRENT_CACHE) for name, path in LISTS.items()
+}
 
 
 def words(response: Response, name: str) -> set[str]:
@@ -101,7 +110,7 @@ def test_the_two_views_have_different_tags(client: TestClient) -> None:
 # R2: conditional reads
 
 
-@pytest.mark.parametrize('path', [C, CURRENT], ids=['pinned', 'current'])
+@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
 def test_a_read_with_the_answers_tag_is_not_modified_with_the_headers_of_the_answer(
     client: TestClient, path: str
 ) -> None:
@@ -239,19 +248,23 @@ def test_every_answer_carries_a_traceparent(
     _ = trace_of(response)
 
 
-def test_a_valid_incoming_trace_keeps_its_trace_id_and_flags_with_a_span_of_its_own(client: TestClient) -> None:
+@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
+def test_a_valid_incoming_trace_keeps_its_trace_id_and_flags_with_a_span_of_its_own(
+    client: TestClient, path: str
+) -> None:
     """Given a valid `traceparent` with flags `01`, when a concept is read, then the response has the same trace-id
     and flags and a span-id that is not the caller's parent-id."""
-    trace = trace_of(client.get(C, headers={'traceparent': traced()}))
+    trace = trace_of(client.get(path, headers={'traceparent': traced()}))
 
     assert trace['trace'] == TRACE_ID
     assert trace['flags'] == '01'
     assert trace['span'] != PARENT_ID
 
 
-def test_a_request_without_a_trace_starts_a_new_one_each_time(client: TestClient) -> None:
+@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
+def test_a_request_without_a_trace_starts_a_new_one_each_time(client: TestClient, path: str) -> None:
     """Given no `traceparent`, when two requests are made, then their trace-ids differ."""
-    first, second = trace_of(client.get(C)), trace_of(client.get(C))
+    first, second = trace_of(client.get(path)), trace_of(client.get(path))
 
     assert first['trace'] != second['trace']
     assert set(first['trace']) != {'0'}
@@ -328,7 +341,7 @@ def test_a_tracestate_is_never_returned(client: TestClient) -> None:
 # R5: HEAD
 
 
-@pytest.mark.parametrize('path', [C, CURRENT], ids=['pinned', 'current'])
+@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
 def test_a_head_has_the_status_and_headers_of_the_get(client: TestClient, path: str) -> None:
     """Given a concept, when it is requested by HEAD, then it has the GET's status, `ETag`, `Cache-Control`,
     `Content-Type` and, for `current`, `Content-Location`."""
@@ -411,11 +424,14 @@ def test_a_not_modified_over_the_wire_has_no_body(port: int) -> None:
 # R6: cross-origin access on the terminology routes
 
 
-def test_a_cross_origin_read_is_open_to_any_origin_and_exposes_the_headers_a_client_needs(client: TestClient) -> None:
+@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
+def test_a_cross_origin_read_is_open_to_any_origin_and_exposes_the_headers_a_client_needs(
+    client: TestClient, path: str
+) -> None:
     """Given a read with an `Origin`, when it is answered 200, then `Access-Control-Allow-Origin: *`, the exposed
     headers are exactly `ETag`, `Content-Location` and `traceparent`, `Vary` names `Origin`, and credentials are not
     allowed."""
-    response = client.get(CURRENT, headers={'Origin': ORIGIN})
+    response = client.get(path, headers={'Origin': ORIGIN})
 
     assert response.status_code == 200
     assert response.headers.get('access-control-allow-origin') == '*'
@@ -435,8 +451,8 @@ def test_a_read_without_an_origin_has_no_cors_grant_but_still_varies_on_it(clien
 
 @pytest.mark.parametrize(
     ('path', 'status'),
-    [(concept_path('C999999999'), 404), (concept_path('X1'), 400)],
-    ids=['unknown concept', 'invalid'],
+    [(concept_path('C999999999'), 404), (concept_path('X1'), 400), ('/terminology/nope/versions', 404)],
+    ids=['unknown concept', 'invalid', 'unknown terminology'],
 )
 def test_a_problem_under_the_terminology_routes_is_open_to_any_origin(
     client: TestClient, path: str, status: int
@@ -449,11 +465,12 @@ def test_a_problem_under_the_terminology_routes_is_open_to_any_origin(
     assert response.headers.get('access-control-allow-origin') == '*'
 
 
-def test_a_valid_preflight_publishes_the_methods_headers_and_lifetime(client: TestClient) -> None:
+@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
+def test_a_valid_preflight_publishes_the_methods_headers_and_lifetime(client: TestClient, path: str) -> None:
     """Given a preflight for GET asking for `If-None-Match`, `traceparent` and `tracestate`, when it is answered, then
     200, any origin, methods GET and HEAD only, those headers allowed, `Access-Control-Max-Age: 600`, and a
     `traceparent`."""
-    response = preflight(client)
+    response = preflight(client, path=path)
 
     assert response.status_code == 200
     assert response.headers.get('access-control-allow-origin') == '*'
@@ -481,10 +498,11 @@ def test_a_preflight_for_head_is_granted_and_its_read_is_open_to_any_origin(clie
     [('POST', PREFLIGHT_HEADERS), ('GET', 'x-other')],
     ids=['a method not offered', 'a header not allowed'],
 )
-def test_a_refused_preflight_is_an_invalid_request(client: TestClient, method: str, headers: str) -> None:
+@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
+def test_a_refused_preflight_is_an_invalid_request(client: TestClient, method: str, headers: str, path: str) -> None:
     """Given a preflight for a method or a header the service does not allow, when it is answered, then it is the
     `invalid-request` problem, and like every answer on these routes it varies on `Origin`."""
-    response = preflight(client, method, headers)
+    response = preflight(client, method, headers, path)
 
     _ = assert_problem(response, '/problems/invalid-request')
     assert 'origin' in words(response, 'vary')
@@ -497,14 +515,17 @@ def test_an_options_without_preflight_headers_is_not_allowed(client: TestClient)
 
 
 @pytest.mark.parametrize(
-    ('path', 'status'), [('/openapi.json', 200), ('/', 404)], ids=['the contract document', 'a route outside']
+    ('path', 'status'),
+    [('/openapi.json', 200), ('/', 404), ('/terminologyX', 404)],
+    ids=['the contract document', 'a route outside', 'a route that only begins like the terminology routes'],
 )
 def test_a_path_outside_the_terminology_routes_has_no_cors_and_no_vary_on_origin(
     client: TestClient, path: str, status: int
 ) -> None:
-    """Given a request with an `Origin` to the contract document or to an unknown route outside `/terminology/`, when
-    it is answered, then no `Access-Control-Allow-Origin` and no `Vary: Origin`: the policy is for the terminology
-    routes only. (It still answers, with a `traceparent`.)"""
+    """Given a request with an `Origin` to the contract document or to an unknown route outside `/terminology` and
+    the paths below it (`/terminologyX` only begins like them), when it is answered, then no
+    `Access-Control-Allow-Origin` and no `Vary: Origin`: the policy is for the terminology routes only. (It still
+    answers, with a `traceparent`.)"""
     response = client.get(path, headers={'Origin': ORIGIN})
 
     assert response.status_code == status

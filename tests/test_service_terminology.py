@@ -20,7 +20,6 @@ from oncospec.service import create_app
 from tests.service_support import assert_problem
 from tests.service_support import load_fixture_state
 from tests.service_support import sql
-from tests.service_support import trace_of
 from tests.store_support import build_synthetic_second_version
 
 if TYPE_CHECKING:
@@ -245,27 +244,6 @@ def test_a_list_is_cached_a_minute_with_the_strong_tag_of_its_body(client: TestC
     assert 'last-modified' not in response.headers
 
 
-@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
-def test_a_read_with_the_lists_tag_is_not_modified_and_a_read_with_another_is_answered(
-    client: TestClient, path: str
-) -> None:
-    """Given a list and its tag, when it is read with the tag in `If-None-Match`, then 304 with an empty body and the
-    answer's `ETag`, `Cache-Control` and `traceparent`; with another tag, 200 with the same body."""
-    answer = read(client, path)
-
-    not_modified = client.get(path, headers={'If-None-Match': answer.headers['etag']})
-    other = client.get(path, headers={'If-None-Match': f'"{"0" * 64}"'})
-
-    assert not_modified.status_code == 304
-    assert not_modified.content == b''
-    assert not_modified.headers['etag'] == answer.headers['etag']
-    assert not_modified.headers['cache-control'] == 'public, max-age=60'
-    assert 'origin' in words(not_modified, 'vary')
-    _ = trace_of(not_modified)
-    assert other.status_code == 200
-    assert other.content == answer.content
-
-
 def test_the_tag_of_the_terminologies_changes_when_current_moves(two_states: TestClient, database: Database) -> None:
     """Given the tag of `/terminology` with 26.09d current, when the synthetic version is activated, then the answer
     names it and its tag is a new one, so a client holding the old tag is answered in full."""
@@ -277,86 +255,3 @@ def test_the_tag_of_the_terminologies_changes_when_current_moves(two_states: Tes
     assert after.status_code == 200
     assert after.json() == {'terminologies': [{'terminology': 'ncit', 'current': '26.09d-synthetic'}]}
     assert after.headers['etag'] != before.headers['etag']
-
-
-# Trace context (X13)
-
-
-@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
-def test_a_list_keeps_the_callers_trace_and_starts_one_without(client: TestClient, path: str) -> None:
-    """Given a valid `traceparent` with the sampled flag, when a list is read, then the response keeps its trace-id and
-    flag with a span-id of its own; without one, a new trace of flags `00`."""
-    kept = trace_of(client.get(path, headers={'traceparent': f'00-{TRACE_ID}-{PARENT_ID}-01'}))
-    started = trace_of(client.get(path))
-
-    assert (kept['trace'], kept['flags']) == (TRACE_ID, '01')
-    assert kept['span'] != PARENT_ID
-    assert started['trace'] != TRACE_ID
-    assert started['flags'] == '00'
-
-
-# Cross-origin access (X14)
-
-
-@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
-def test_a_cross_origin_read_of_a_list_is_open_to_any_origin(client: TestClient, path: str) -> None:
-    """Given a read with an `Origin`, when a list is answered 200, then `Access-Control-Allow-Origin: *`, the exposed
-    headers are exactly `ETag`, `Content-Location` and `traceparent`, `Vary` names `Origin`, and credentials are not
-    allowed; `/terminology` has no trailing slash and is covered as well."""
-    response = client.get(path, headers={'Origin': ORIGIN})
-
-    assert response.status_code == 200
-    assert response.headers.get('access-control-allow-origin') == '*'
-    assert words(response, 'access-control-expose-headers') == {'etag', 'content-location', 'traceparent'}
-    assert 'origin' in words(response, 'vary')
-    assert 'access-control-allow-credentials' not in response.headers
-
-
-@pytest.mark.parametrize('suffix', ['versions', 'channels'])
-def test_an_unknown_state_problem_of_a_list_is_open_to_any_origin(client: TestClient, suffix: str) -> None:
-    """Given a read with an `Origin` of a terminology that is not loaded, when it is answered 404, then it carries
-    `Access-Control-Allow-Origin: *`."""
-    response = client.get(f'/terminology/nope/{suffix}', headers={'Origin': ORIGIN})
-
-    assert response.status_code == 404
-    assert response.headers.get('access-control-allow-origin') == '*'
-
-
-@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
-def test_a_preflight_of_a_list_publishes_the_methods_headers_and_lifetime(client: TestClient, path: str) -> None:
-    """Given a preflight for GET asking for `If-None-Match`, `traceparent` and `tracestate`, when it is answered, then
-    200, any origin, methods GET and HEAD only, those headers allowed, `Access-Control-Max-Age: 600`, and a
-    `traceparent`."""
-    response = client.options(
-        path,
-        headers={
-            'Origin': ORIGIN,
-            'Access-Control-Request-Method': 'GET',
-            'Access-Control-Request-Headers': 'if-none-match, traceparent, tracestate',
-        },
-    )
-
-    assert response.status_code == 200
-    assert response.headers.get('access-control-allow-origin') == '*'
-    assert words(response, 'access-control-allow-methods') == {'get', 'head'}
-    assert {'if-none-match', 'traceparent', 'tracestate'} <= words(response, 'access-control-allow-headers')
-    assert response.headers.get('access-control-max-age') == '600'
-    _ = trace_of(response)
-
-
-@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
-def test_a_refused_preflight_of_a_list_is_an_invalid_request(client: TestClient, path: str) -> None:
-    """Given a preflight for a method the service does not allow, when it is answered, then it is the
-    `invalid-request` problem, and it varies on `Origin`."""
-    response = client.options(path, headers={'Origin': ORIGIN, 'Access-Control-Request-Method': 'POST'})
-
-    _ = assert_problem(response, '/problems/invalid-request')
-    assert 'origin' in words(response, 'vary')
-
-
-@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
-def test_head_of_a_list_answers_the_gets_status_and_headers_without_a_body(client: TestClient, path: str) -> None:
-    got, head = client.get(path), client.head(path)
-    assert (head.status_code, head.content) == (200, b'')
-    assert head.headers['etag'] == got.headers['etag']
-    assert head.headers['cache-control'] == got.headers['cache-control']
