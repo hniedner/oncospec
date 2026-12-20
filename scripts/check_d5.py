@@ -133,7 +133,9 @@ REASONS: Final = ('computed-subset', 'part-of-word', 'any-one-word', 'definition
 """Why a concept EVS recorded may be absent from our result set, the first that applies: EVS's subset membership is
 computed (the concept matches without the subset); EVS matched inside a word (the term's words, joined, are part of a
 name's words, joined); EVS matched any one of the words (some, not all, of the term's words are words of one name);
-EVS matched another property (every word of the term is a word of an annotation value that is not a name)."""
+EVS matched another property (every word of the term is a word of an annotation value that is not a name); a name
+word is similar to a term word (the two, not equal, share their first five characters; the advisor's fifth reason,
+D13). Five reasons, in this order: `reason` decides the first, `word_reason` the other four from this tuple."""
 _NAMES: Final = frozenset({'P108', 'P90'})
 _NAME_COPIES: Final = frozenset({'rdfs:label', 'P107'})
 """The preferred name again: `rdfs:label`, and P107 Display_Name."""
@@ -427,24 +429,17 @@ def _a2(base_url: str, state: store.State, codes: list[str], passes: int) -> tup
 
 
 def word_reason(term: list[str], annotations: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """The first of the word reasons of `REASONS` that `annotations` show for a search of `term`, as `{'reason': ...}`,
-    or None. A name that holds every word of the term whole is a match our search returns, so it explains nothing; the
-    copies of the preferred name (`_NAME_COPIES`) count as names. `similar-word`, the last, also names its two words
-    (term word, name word): two words, not equal, with the same first five characters (so each has at least five). It
+    """The first of the word reasons in `REASONS` order that `annotations` show for a search of `term`, as
+    `{'reason': ...}`, or None; `REASONS` is the one closed list and order of the reasons. A name that holds every
+    word of the term whole is a match our search returns, so it explains nothing; the copies of the preferred name
+    (`_NAME_COPIES`) count as names. `similar-word` also names its two words (term word, name word): two words, not
+    equal, with the same first five characters (so each has at least five). It
     says what EVS's answer shares with the name, not how EVS matched it."""
     names = [words(entry['value']) for entry in annotations if entry['code'] in _NAMES | _NAME_COPIES]
     others = [words(entry['value']) for entry in annotations if entry['code'] not in _NAMES | _NAME_COPIES]
     if any(term and set(term) <= set(name) for name in names):
         return None
     joined = ' '.join(term)
-    found = {
-        'part-of-word': bool(term) and any(joined in ' '.join(name) for name in names),
-        'any-one-word': any(0 < len(set(term) & set(name)) < len(set(term)) for name in names),
-        'definition-or-other-property': bool(term) and any(set(term) <= set(other) for other in others),
-    }
-    reason = next((reason for reason, shown in found.items() if shown), None)
-    if reason is not None:
-        return {'reason': reason}
     similar = [
         [mine, theirs]
         for mine in term
@@ -452,7 +447,16 @@ def word_reason(term: list[str], annotations: list[dict[str, Any]]) -> dict[str,
         for theirs in name
         if mine != theirs and mine[:5] == theirs[:5]
     ]
-    return {'reason': 'similar-word', 'words': similar[0]} if similar else None
+    shown = {
+        'part-of-word': bool(term) and any(joined in ' '.join(name) for name in names),
+        'any-one-word': any(0 < len(set(term) & set(name)) < len(set(term)) for name in names),
+        'definition-or-other-property': bool(term) and any(set(term) <= set(other) for other in others),
+        'similar-word': bool(similar),
+    }
+    reason = next((reason for reason in REASONS if shown.get(reason)), None)
+    if reason is None:
+        return None
+    return {'reason': reason, 'words': similar[0]} if reason == 'similar-word' else {'reason': reason}
 
 
 def _concepts(state_dir: Path, wanted: set[str]) -> tuple[dict[str, list[dict[str, Any]]], list[str]]:
