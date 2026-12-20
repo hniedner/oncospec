@@ -80,9 +80,20 @@ the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then
 from the state directories).
 
 The store's table layout is 2 (milestone 0.3), and the service reads layout 2 only: a state loaded before it
-answers 501 `unreadable-layout`. Recreate the volume as above (`down --volumes`, `up`) and load the states again;
-the loader refuses a second build of a version it holds, so an old state cannot be replaced in place. `activate`
-waits while a load is running (both take one advisory lock), and a load is one transaction.
+answers 501 `unreadable-layout`. A change of table layout (`store.LAYOUT`) means a new database, loaded from states
+built in the current format, for any deployment: a loaded state is never changed, and `oncospec load` refuses a
+version the database holds. `activate` waits while a load is running (both take one advisory lock), and a load is one
+transaction. Locally, the database `oncospec` is replaced so, with the server up, and other databases on the server
+(such as `oncospec_full` below) are kept:
+
+```bash
+docker compose exec -T postgres bash -c 'dropdb -U "$POSTGRES_USER" oncospec && createdb -U "$POSTGRES_USER" oncospec &&
+  psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d oncospec --set=loader="$POSTGRES_USER" \
+  --set=reader="$ONCOSPEC_READER_USER" -f /oncospec/reader.sql'
+uv run oncospec build ncit tests/fixtures/ncit/ncit-26.09d-fixture.owl data/states/ncit-26.09d-fixture-layout-2
+uv run --env-file .env oncospec load data/states/ncit-26.09d-fixture-layout-2
+uv run --env-file .env oncospec activate ncit@26.09d
+```
 
 The full NCIt 26.09d release (`data/ncit/26.09d/Thesaurus.owl`, unzipped from the EVS file server's
 `Thesaurus_26.09d.OWL.zip`) builds in about 36 s (2.4 GB at its peak) and loads in about 14 s (on the workstation of 2026-12-20). It is also
