@@ -465,6 +465,7 @@ def test_release_json_states_version_date_properties_and_statuses(fixture_state:
         'annotationProperties',
         'conceptStatuses',
         'undeclaredSubjects',
+        'semanticTypesOutsideEnum',
     }
     assert release['undeclaredSubjects'] == []
     assert release['terminology'] == 'ncit'
@@ -1674,22 +1675,34 @@ def test_a_semantic_type_the_release_lists_builds(tmp_path: Path) -> None:
     assert 'Semantic_Type-enum">' in SEMANTIC_PREFIX
     text = synthetic(synthetic_class('C900001', '        <P106>Header_Concept</P106>\n'), prefix=SEMANTIC_PREFIX)
 
-    assert concept_codes(build_text(tmp_path, text)) == ['C900001']
+    state = build_text(tmp_path, text)
+
+    assert concept_codes(state) == ['C900001']
+    assert json.loads((state / 'release.json').read_text(encoding='utf-8'))['semanticTypesOutsideEnum'] == []
 
 
-def test_a_semantic_type_the_release_does_not_list_is_refused_by_concept_and_value(tmp_path: Path) -> None:
+def test_a_semantic_type_the_release_does_not_list_is_built_and_named_in_the_record(tmp_path: Path) -> None:
+    """Given a P106 that the release's own `Semantic_Type-enum` does not list (26.09d has 12, among them C17891's
+    'Neuroreactive Substance or Biogenic Amine'), then the concept is built with its P106 as the file writes it, and
+    release.json names the concept and the value."""
     text = synthetic(synthetic_class('C900001', '        <P106>Not Listed</P106>\n'), prefix=SEMANTIC_PREFIX)
 
-    assert_refused(tmp_path, text, 'C900001', 'Not Listed')
+    state = build_text(tmp_path, text)
+
+    assert [entry['value'] for entry in entries(concepts(state)['C900001'], 'P106')] == ['Not Listed']
+    release = json.loads((state / 'release.json').read_text(encoding='utf-8'))
+    assert release['semanticTypesOutsideEnum'] == [{'code': 'C900001', 'value': 'Not Listed'}]
 
 
 def test_a_release_without_a_semantic_type_datatype_gets_no_check_of_p106(tmp_path: Path) -> None:
-    """Given no `Semantic_Type-enum` (the fixture has none), then any P106 builds."""
+    """Given no `Semantic_Type-enum` (the fixture has none), then any P106 builds and release.json records that
+    nothing was checked (null, not an empty list)."""
     assert 'Semantic_Type-enum">' not in PREFIX
 
     state = build_text(tmp_path, synthetic(synthetic_class('C900001', '        <P106>Anything</P106>\n')))
 
     assert concept_codes(state) == ['C900001']
+    assert json.loads((state / 'release.json').read_text(encoding='utf-8'))['semanticTypesOutsideEnum'] is None
 
 
 def test_an_annotation_property_about_the_empty_iri_is_refused(tmp_path: Path) -> None:

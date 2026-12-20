@@ -139,6 +139,7 @@ class _Release:
     roles: dict[str, list[dict[str, object]]] = field(default_factory=dict)
     associations: dict[str, list[dict[str, str]]] = field(default_factory=dict)
     undeclared: dict[str, dict[str, object]] = field(default_factory=dict)
+    outside_enum: list[dict[str, str]] = field(default_factory=list)  # P106 values the release's enum lacks
     subjects: set[str] = field(default_factory=set)
     pending: list[_Axiom] = field(default_factory=list)
 
@@ -501,11 +502,12 @@ def _check_deprecated(code: str, annotation: _Annotation) -> _Annotation:
 
 
 def _check_value(code: str, prop: str, value: str, release: _Release) -> None:
-    """A status or a semantic type must be one the release's enum lists."""
+    """A status must be one the release's enum lists. A semantic type its enum lacks is served as written and named
+    in the build's record: 26.09d itself writes 12 such values, so refusing them would refuse the release."""
     if prop == _STATUS:
         _check_status(code, value, release)
     if prop == _SEMANTIC_TYPE and release.semantic_types is not None and value not in release.semantic_types:
-        raise BuildError(f'{code}: semantic type {value!r} is not in the release Semantic_Type-enum')
+        release.outside_enum.append({'code': code, 'value': value})
 
 
 def _check_status(code: str, status: str, release: _Release) -> None:
@@ -632,6 +634,11 @@ def _write(state_dir: Path, release: _Release, source: dict[str, object], closur
         'annotationProperties': release.properties,
         'conceptStatuses': release.statuses,
         'undeclaredSubjects': [release.undeclared[code] for code in sorted(release.undeclared, key=_number)],
+        'semanticTypesOutsideEnum': (
+            None
+            if release.semantic_types is None
+            else sorted(release.outside_enum, key=lambda row: _number(row['code']))
+        ),
     }
     lines = {
         'parents.jsonl': (

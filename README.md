@@ -78,10 +78,24 @@ the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then
 `docker compose down --volumes` and `up` again, and reload the states (the volume holds nothing that is not rebuilt
 from the state directories).
 
-The full NCIt 26.09d release does not build yet: the builder stops at C210483, which the release describes by an
-`rdf:Description` rather than an `owl:Class`, and writes nothing. Building, loading and measuring the full release is
-the next milestone (M0.3). It is also version 26.09d, and the loader refuses another build of a version it holds, so
-it goes into a server without the fixture state (a new volume).
+The store's table layout is 2 (milestone 0.3), and the service reads layout 2 only: a state loaded before it
+answers 501 `unreadable-layout`. Recreate the volume as above (`down --volumes`, `up`) and load the states again;
+the loader refuses a second build of a version it holds, so an old state cannot be replaced in place. `activate`
+waits while a load is running (both take one advisory lock), and a load is one transaction.
+
+The full NCIt 26.09d release (`data/ncit/26.09d/Thesaurus.owl`, unzipped from the EVS file server's
+`Thesaurus_26.09d.OWL.zip`) builds in about 33 s and loads in about 14 s (on the workstation of 2026-12-20). It is also
+version 26.09d, so it goes into a database of its own on the same server, beside the fixture's:
+
+```bash
+uv run oncospec build ncit data/ncit/26.09d/Thesaurus.owl data/states/ncit-26.09d
+# The database, with the reader's grants set before anything is loaded into it (db/reader.sql):
+docker compose exec -T postgres bash -c 'createdb -U "$POSTGRES_USER" oncospec_full && psql -v ON_ERROR_STOP=1 \
+  -U "$POSTGRES_USER" -d oncospec_full --set=loader="$POSTGRES_USER" --set=reader="$ONCOSPEC_READER_USER" \
+  -f /oncospec/reader.sql'
+PGDATABASE=oncospec_full uv run --env-file .env oncospec load data/states/ncit-26.09d
+PGDATABASE=oncospec_full uv run --env-file .env oncospec activate ncit@26.09d
+```
 
 ## Sources of the specification
 
