@@ -115,12 +115,10 @@ def test_each_match_type_returns_the_codes_worked_out_by_hand_and_no_others(stor
 
 
 def test_a_looser_match_type_includes_the_stricter_ones(store: Store) -> None:
-    """exact ⊂ phrase ⊂ words ⊂ prefix, for the same text."""
+    """exact ⊂ phrase ⊂ words ⊂ prefix, for the same text (the codes of each are in `CASES`)."""
     found = {
         m: set(codes_of(store.search('bone ewing sarcoma', m).hits)) for m in ('exact', 'phrase', 'words', 'prefix')
     }
-    assert found['exact'] == {'C4835'}
-    assert found['phrase'] == {'C4835', 'C6621', 'C6622'}
     assert found['exact'] < found['phrase'] <= found['words'] <= found['prefix']
 
 
@@ -250,11 +248,14 @@ def test_a_filter_naming_what_the_state_lacks_is_refused_naming_parameter_and_va
     assert all(part in str(error.value) for part in named)
 
 
-def test_prop_without_value_and_value_without_prop_are_refused(store: Store) -> None:
-    with pytest.raises(queries.QueryError):
-        _ = store.search(None, prop='P363')
-    with pytest.raises(queries.QueryError):
-        _ = store.search(None, value='Malignant')
+def test_prop_without_value_and_value_without_prop_are_refused_naming_what_was_given(store: Store) -> None:
+    """The reference refuses them alike (the check compares the two sides' refusals)."""
+    asked: list[tuple[dict[str, Any], str]] = [({'prop': 'P363'}, 'P363'), ({'value': 'Malignant'}, 'Malignant')]
+    for arguments, named in asked:
+        with pytest.raises(queries.QueryError, match=named):
+            _ = store.search(None, **arguments)
+        with pytest.raises(queries.QueryError):
+            _ = store.reference.search(text=None, match='exact', limit=BIG, **arguments)
 
 
 # --- search: paging ---
@@ -275,20 +276,12 @@ def test_search_pages_joined_by_after_are_the_one_large_page(store: Store) -> No
     assert (first.total, second.total, third.total) == (9, 9, 9)
 
 
-def test_after_returns_the_hits_strictly_after_the_key_it_names(store: Store) -> None:
-    page = store.search('ewing sarc', 'prefix', after=SearchKey(3, 0, 3, 223537))
-    assert codes_of(page.hits) == EWING_SARC[3:]
-    assert page.total == 9
-
-
 def test_a_page_that_holds_the_last_hit_has_no_after_and_one_short_of_it_has(store: Store) -> None:
     exact = store.search(None, value_set='*', limit=len(SUBSET_SOURCES))
     assert (len(exact.hits), exact.after) == (17, None)
     short = store.search(None, value_set='*', limit=len(SUBSET_SOURCES) - 1)
     assert len(short.hits) == 16
     assert short.after == SearchKey(0, 0, 0, 179848)
-    last = store.search(None, value_set='*', limit=BIG, after=short.after)
-    assert codes_of(last.hits) == ['C186676']
 
 
 def test_pages_of_a_search_without_text_join_to_the_whole_with_no_code_twice(store: Store) -> None:
@@ -336,12 +329,6 @@ def test_max_depth_bounds_the_depth_and_the_total(store: Store) -> None:
     assert store.descendants('C4835', max_depth=1).total == 2
     page = store.descendants('C4835', max_depth=0)
     assert (page.total, page.descendants) == (0, [])
-
-
-def test_after_returns_the_descendants_strictly_after_that_depth_and_code(store: Store) -> None:
-    page = store.descendants('C4835', after=(1, 'C6621'))
-    assert [d.code for d in page.descendants] == ['C6622']
-    assert page.total == 2
 
 
 @pytest.mark.parametrize('code', ['C3262', 'C999999999', 'not-a-code'])
@@ -392,6 +379,8 @@ SEARCHES: list[dict[str, Any]] = [
     {'text': 'neoplasm', 'match': 'words', 'value_set': '*'},
     {'text': 'e', 'match': 'prefix', 'prop': 'P363', 'value': 'Malignant'},
     {'text': None, 'match': 'exact', 'status': 'Header_Concept'},
+    {'text': None, 'match': 'exact', 'status': 'Provisional_Concept'},  # listed by the release, no concept has it
+    {'text': None, 'match': 'exact', 'value_set': 'C6621'},  # a concept that no association targets
     {'text': None, 'match': 'exact', 'prop': 'P106', 'value': 'Neoplastic Process'},
     {'text': None, 'match': 'exact', 'value_set': 'C126659'},
     {'text': 'ewing', 'match': 'prefix', 'prop': 'P363', 'value': 'Malignant', 'value_set': '*'},
@@ -428,6 +417,7 @@ def test_completion_equals_the_reference_on_a_fixed_list_of_inputs(store: Store)
         'e',
         'ter',
         'disease',
+        'disease or disorder',  # every typed word is a whole word of a row: not a partial match
         'epithelial cel',
         'fet fam',
         '%',

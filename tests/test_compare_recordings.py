@@ -128,6 +128,9 @@ def test_the_stated_only_parents_are_reported_beside_the_parents_and_do_not_deci
     counts for the exit status."""
     status, report = compared(state_dir, written_cut(tmp_path, agreeing_bodies()), tmp_path)
     assert report['parentsStated']['compared'] == report['parents']['compared'] == 4
+    # The stated-only edges are not what EVS recorded as parents, except for C3263, whose one parent is stated.
+    assert [entry['code'] for entry in report['parentsStated']['differences']] == ['C3810', 'C4835', 'C27291']
+    assert report['parentsStated']['agreed'] == 1
     assert status == 0
 
 
@@ -138,6 +141,18 @@ def test_a_cut_that_agrees_in_every_field_gives_exit_zero(state_dir: Path, tmp_p
         COUNTED, True
     )
     assert [report[field]['differences'] for field in COUNTED] == [[]] * len(COUNTED)
+    # Nothing was left out of what EVS recorded, so no field counts a concept as read only so far (roles do: the
+    # fixture lacks C27291's ancestor C3262).
+    unrestricted = (
+        'parents',
+        'parentsStated',
+        'children',
+        'leaf',
+        'associations',
+        'inverseAssociations',
+        'inverseRoles',
+    )
+    assert {field: report[field]['restricted'] for field in unrestricted} == dict.fromkeys(unrestricted, 0)
     assert status == 0
 
 
@@ -206,27 +221,193 @@ def test_a_missing_child_is_ours_only_and_a_wrong_leaf_is_ours_against_theirs(st
     assert (leaf['ours'], leaf['theirs']) == (False, True)
 
 
-def _whole_state(directory: Path) -> Path:
-    """A state of two concepts, C1 and its child C2, whose parents are all its own: not a cut of a release."""
+def _state(
+    directory: Path,
+    *,
+    parents: list[tuple[str, str]],
+    closure: list[tuple[str, str]],
+    roles: list[tuple[str, str, str]],
+    concepts: tuple[str, ...] = ('C1', 'C2', 'C4'),
+) -> Path:
+    """A state written by hand, as compact as the build writes it (the script finds a concept by its line's start): its
+    `concepts` are C1, C2 and C4 unless given; `parents` are (child, parent), `closure` (ancestor, descendant) at
+    depth 1, `roles` (code, role, target). A parent that is not a concept makes it a cut."""
     directory.mkdir()
-    files = {
-        'concepts.jsonl': '{"code":"C1","annotations":[]}\n{"code":"C2","annotations":[]}\n',
-        'parents.jsonl': '{"code":"C2","parent":"C1","defining":false}\n',
-        'roles.jsonl': '',
-        'associations.jsonl': '',
-        'closure.jsonl': '{"ancestor":"C1","descendant":"C2","depth":1}\n',
+    rows: dict[str, list[dict[str, Any]]] = {
+        'concepts.jsonl': [{'code': code, 'annotations': []} for code in concepts],
+        'parents.jsonl': [{'code': code, 'parent': parent, 'defining': False} for code, parent in parents],
+        'roles.jsonl': [{'code': code, 'role': role, 'target': target} for code, role, target in roles],
+        'associations.jsonl': [],
+        'closure.jsonl': [{'ancestor': a, 'descendant': d, 'depth': 1} for a, d in closure],
     }
-    for name, text in files.items():
-        _ = (directory / name).write_text(text, encoding='utf-8')
+    for name, lines in rows.items():
+        _ = (directory / name).write_text(
+            ''.join(json.dumps(line, separators=(',', ':')) + '\n' for line in lines), encoding='utf-8'
+        )
     return directory
+
+
+def _whole_state(directory: Path) -> Path:
+    """C1 and its child C2, whose parents are all its own: not a cut of a release."""
+    return _state(directory, parents=[('C2', 'C1')], closure=[('C1', 'C2')], roles=[])
+
+
+def _compared_cut(tmp_path: Path, state: Path, concepts: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    path = tmp_path / 'cut.json'
+    _ = path.write_text(json.dumps({'concepts': {code: {'body': body} for code, body in concepts.items()}}), 'utf-8')
+    report = tmp_path / 'report.json'
+    status = compare_recordings.main([str(state), str(path), str(report)])
+    return status, json.loads(report.read_text(encoding='utf-8'))
 
 
 def test_on_a_state_that_is_not_a_cut_a_recorded_child_it_lacks_is_a_difference(tmp_path: Path) -> None:
     """Reading EVS only as far as the state reaches is for a cut; on a whole release a recorded child the state lacks
     (C3) is a difference, so the run exits 1."""
     state = _whole_state(tmp_path / 'state')
-    cut = {'concepts': {'C1': {'body': {'children': [{'code': 'C2'}, {'code': 'C3'}], 'leaf': False}}}}
-    path = tmp_path / 'cut.json'
-    _ = path.write_text(json.dumps(cut), encoding='utf-8')
-    status = compare_recordings.main([str(state), str(path), str(tmp_path / 'report.json')])
+    status, _ = _compared_cut(tmp_path, state, {'C1': {'children': [{'code': 'C2'}, {'code': 'C3'}], 'leaf': False}})
+    assert status == 1
+
+
+def _exactly_compared_states(tmp_path: Path) -> dict[str, Path]:
+    """Two states where C2's ancestors, C1 alone, are all concepts: one whole, one a cut (C4's parent C0 is no concept).
+    In both C1 has the role R1 to C2, which C2 holds by inheritance."""
+    roles = [('C1', 'R1', 'C2')]
+    return {
+        'a state that is no cut': _state(
+            tmp_path / 'whole', parents=[('C2', 'C1')], closure=[('C1', 'C2')], roles=roles
+        ),
+        'a cut whose ancestors of the concept are all concepts': _state(
+            tmp_path / 'cut', parents=[('C2', 'C1'), ('C4', 'C0')], closure=[('C1', 'C2'), ('C0', 'C4')], roles=roles
+        ),
+    }
+
+
+@pytest.mark.parametrize('kind', ['a state that is no cut', 'a cut whose ancestors of the concept are all concepts'])
+def test_a_recorded_role_the_state_lacks_is_a_difference_where_the_ancestors_are_all_concepts(
+    tmp_path: Path, kind: str
+) -> None:
+    """Given C2's inherited role R1 and one recorded role more (R9 to C1), when every ancestor of C2 is a concept of
+    the state, then the roles are compared exactly: the extra recorded role is a difference and the run exits 1. The
+    same recording without the extra role agrees."""
+    state = _exactly_compared_states(tmp_path)[kind]
+    agreeing = [{'code': 'R1', 'relatedCode': 'C2'}]
+    status, report = _compared_cut(tmp_path, state, {'C2': {'roles': agreeing}})
+    assert (status, report['roles']['differences'], report['roles']['restricted']) == (0, [], 0)
+
+    extra = [*agreeing, {'code': 'R9', 'relatedCode': 'C1'}]
+    status, report = _compared_cut(tmp_path, state, {'C2': {'roles': extra}})
+    (difference,) = report['roles']['differences']
+    assert difference['code'] == 'C2'
+    assert ['R9', 'C1'] in difference['theirs']
+    assert status == 1
+
+
+def test_a_recorded_role_the_state_lacks_is_not_a_difference_where_an_ancestor_is_no_concept(tmp_path: Path) -> None:
+    """The control: C4's ancestor C0 is no concept of the cut state, so EVS's roles are read only as far as the state
+    reaches (ours must be among them): the extra recorded role is left out, counted as restricted, and the run
+    exits 0."""
+    state = _exactly_compared_states(tmp_path)['a cut whose ancestors of the concept are all concepts']
+    recorded = [{'code': 'R9', 'relatedCode': 'C1'}]
+    status, report = _compared_cut(tmp_path, state, {'C4': {'roles': recorded}})
+    assert (status, report['roles']['differences'], report['roles']['restricted']) == (0, [], 1)
+
+
+def test_a_recorded_association_evs_computed_is_left_out_and_counted(state_dir: Path, tmp_path: Path) -> None:
+    """Given the agreeing cut and one recorded association of C3264 that carries a `computed` qualifier (EVS's own
+    membership, in no source file), when compared, then it is no difference and `computed` counts it; the same
+    association without the qualifier is a difference."""
+    bodies = agreeing_bodies()
+    computed = {'code': 'A8', 'relatedCode': 'C3810', 'qualifiers': [{'type': 'computed'}]}
+    bodies['C3264']['associations'].append(computed)
+    status, report = compared(state_dir, written_cut(tmp_path, bodies), tmp_path)
+    assert (report['associations']['computed'], report['associations']['differences'], status) == (1, [], 0)
+
+    del computed['qualifiers']
+    status, report = compared(state_dir, written_cut(tmp_path, bodies), tmp_path)
+    assert (report['associations']['computed'], status) == (0, 1)
+    assert [entry['code'] for entry in report['associations']['differences']] == ['C3264']
+
+
+@pytest.mark.parametrize('arguments', [[], ['state', 'cut.json'], ['state', 'cut.json', 'report.json', 'more']])
+def test_a_wrong_number_of_arguments_exits_two_with_the_usage_and_writes_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], arguments: list[str]
+) -> None:
+    """The usage is the three paths of the docstring; nothing is read or written."""
+    status = compare_recordings.main([str(tmp_path / argument) for argument in arguments])
+    assert status == 2
+    assert 'usage: compare_recordings.py <state-dir> <cut.json> <report.json>' in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []
+
+
+def _cut_state(directory: Path, roles: list[tuple[str, str, str]] | None = None) -> Path:
+    """C1 with its child C2, and C4 whose parent C0 is no concept of the state: a cut, where C1 and C2 have all their
+    ancestors and C4 lacks one."""
+    parents, closure = [('C2', 'C1'), ('C4', 'C0')], [('C1', 'C2'), ('C0', 'C4')]
+    return _state(directory, parents=parents, closure=closure, roles=roles or [])
+
+
+def test_a_non_leaf_whose_recorded_children_are_all_outside_the_state_but_has_one_in_it_is_a_difference(
+    tmp_path: Path,
+) -> None:
+    """In a cut, a non-leaf whose recorded children are all outside the state is read as a leaf; C1 has C2 under it,
+    so its leaf is false where the recording's is true: a difference."""
+    state = _cut_state(tmp_path / 'state')
+    status, report = _compared_cut(tmp_path, state, {'C1': {'leaf': False, 'children': [{'code': 'C9'}]}})
+    assert [(entry['code'], entry['ours'], entry['theirs']) for entry in report['leaf']['differences']] == [
+        ('C1', False, True)
+    ]
+    assert status == 1
+
+
+def test_a_non_leaf_recorded_without_children_agrees_with_a_concept_that_has_some_and_is_not_restricted(
+    tmp_path: Path,
+) -> None:
+    state = _cut_state(tmp_path / 'state')
+    status, report = _compared_cut(tmp_path, state, {'C1': {'leaf': False}})
+    assert (report['leaf']['agreed'], report['leaf']['restricted'], status) == (1, 0, 0)
+
+
+def test_the_concepts_read_only_so_far_and_the_computed_entries_are_counted_over_all_of_them(tmp_path: Path) -> None:
+    """Two concepts whose recorded inverse source is outside the state, and two whose recorded association EVS
+    computed: the report counts both of each."""
+    state = _cut_state(tmp_path / 'state')
+    outside = {'code': 'A8', 'relatedCode': 'C0'}
+    computed = {'code': 'A8', 'relatedCode': 'C9', 'qualifiers': [{'type': 'computed'}]}
+    bodies = {code: {'inverseAssociations': [outside], 'associations': [computed]} for code in ('C1', 'C2')}
+    status, report = _compared_cut(tmp_path, state, bodies)
+    assert (report['inverseAssociations']['agreed'], report['inverseAssociations']['restricted']) == (2, 2)
+    assert (report['associations']['agreed'], report['associations']['computed']) == (2, 2)
+    assert status == 0
+
+
+def test_a_role_the_state_has_and_a_cut_concept_lacks_is_a_difference_that_lists_what_was_recorded_whole(
+    tmp_path: Path,
+) -> None:
+    """C4's ancestor C0 is no concept, so EVS's roles are read only as far as the state reaches: ours (R5 to C1) must
+    be among them. It is not, so the difference lists the roles as recorded, the one that was not ours included."""
+    state = _cut_state(tmp_path / 'state', roles=[('C4', 'R5', 'C1')])
+    recorded = [{'code': 'R9', 'relatedCode': 'C1'}]
+    status, report = _compared_cut(tmp_path, state, {'C4': {'roles': recorded}})
+    assert [(entry['ours'], entry['theirs']) for entry in report['roles']['differences']] == [
+        ([['R5', 'C1']], [['R9', 'C1']])
+    ]
+    assert status == 1
+
+
+def test_differences_are_listed_in_the_order_of_the_concepts_numbers_not_of_their_texts(tmp_path: Path) -> None:
+    """C2 comes before C10 although the text 'C10' sorts first."""
+    state = _state(tmp_path / 'state', parents=[], closure=[], roles=[], concepts=('C1', 'C2', 'C10'))
+    wrong = {'leaf': False, 'children': [{'code': 'C1'}]}  # the state has them as leaves
+    _, report = _compared_cut(tmp_path, state, {'C10': wrong, 'C2': wrong})
+    assert [entry['code'] for entry in report['leaf']['differences']] == ['C2', 'C10']
+
+
+def test_each_judged_field_with_differences_is_named_on_stderr_with_its_count(
+    state_dir: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bodies = agreeing_bodies()
+    _children_missing(bodies)
+    _leaf_wrong(bodies)
+    status, _ = compared(state_dir, written_cut(tmp_path, bodies), tmp_path)
+    assert sorted(capsys.readouterr().err.splitlines()) == ['children: 1 differences', 'leaf: 1 differences']
     assert status == 1

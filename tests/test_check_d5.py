@@ -12,6 +12,7 @@ reason, an A2 answer over HTTP is not 200. No test asserts a time: limits are ju
 Not seen by these tests: the full release (the run on it is recorded by hand), the limits themselves.
 """
 
+from collections import Counter
 from dataclasses import replace
 import json
 import threading
@@ -20,6 +21,7 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
 from typing import NamedTuple
+from typing import Protocol
 from typing import final
 
 import pytest
@@ -27,8 +29,10 @@ import uvicorn
 
 from oncospec import queries
 from oncospec.queries import Hit
+from oncospec.queries import QueryError
 from oncospec.service import create_app
 from scripts import check_d5
+from scripts.check_d5 import A8Request
 from scripts.reference_queries import Reference
 from tests.service_support import ROOT
 from tests.service_support import sql
@@ -46,6 +50,7 @@ if TYPE_CHECKING:
 
     from oncospec.queries import Connection
     from oncospec.queries import DescendantsPage
+    from oncospec.queries import SearchKey
     from oncospec.queries import SearchPage
     from oncospec.store import State
     from tests.store_support import Database
@@ -61,7 +66,7 @@ TEN_LARGEST: Final = {'C2991', 'C27291', 'C9292', 'C3810', 'C4835', 'C99211', 'C
 class Search(NamedTuple):
     """One recorded EVS search: its term, EVS `type`, the concepts it returned and the subset it was limited to."""
 
-    term: str
+    term: str | None
     kind: str
     codes: list[str]
     subset: str | None = None
@@ -69,12 +74,9 @@ class Search(NamedTuple):
 
 def write_search(directory: Path, name: str, search: Search) -> None:
     """A recording of one EVS search in nci-sip-mcp's shape (`request.params`, `response.body.concepts`)."""
-    params: dict[str, list[str]] = {
-        'term': [search.term],
-        'type': [search.kind],
-        'fromRecord': ['0'],
-        'pageSize': ['10'],
-    }
+    params: dict[str, list[str]] = {'type': [search.kind], 'fromRecord': ['0'], 'pageSize': ['10']}
+    if search.term is not None:
+        params['term'] = [search.term]
     if search.subset is not None:
         params['subset'] = [search.subset]
     body: dict[str, Any] = {'total': len(search.codes), 'parameters': {}}
@@ -134,9 +136,44 @@ def test_an_untimed_run_on_the_loaded_fixture_exits_zero_and_reports_every_part(
     assert report['failures'] == []
     assert set(report['parts']) == PARTS
     for part in ('A15', 'A8', 'A4'):
-        assert {'p50', 'p95', 'max'} <= set(report['parts'][part]), part
-    assert report['machine']
+        assert {'n', 'p50', 'p95', 'p99', 'max'} <= set(report['parts'][part]), part
     assert status == 0
+
+
+def test_the_report_names_the_server_the_state_and_the_passes_and_says_a2_was_skipped(
+    loaded: State, tmp_path: Path, recordings: Path
+) -> None:
+    """What a reader of the recorded run needs to know it by: the machine and PostgreSQL it ran on, the state checked
+    (with its table layout), the passes, whether limits were judged, and that A2 was not run without `--base-url`."""
+    _, report = run(tmp_path, recordings)
+    assert set(report['machine']) == {'platform', 'cpus', 'postgresql'}
+    assert report['machine']['postgresql'].startswith('PostgreSQL')
+    assert report['state'] == {'terminology': 'ncit', 'version': '26.09d', 'layout': loaded.layout}
+    assert (report['passes'], report['timed']) == (1, False)
+    assert report['parts']['A2'] == {'skipped': 'no --base-url'}
+
+
+def test_the_timed_queries_are_every_prefix_of_the_recorded_terms_every_match_type_and_both_depths(
+    loaded: State, tmp_path: Path, recordings: Path
+) -> None:
+    """A15 is timed on each prefix, from one character, of each recorded term (and not on the empty text); a search
+    with a text on each match type, one without a text once; A4 on C3262 whole and C4817 to depth 2; and A8's
+    property searches run on the P-code the release gives FDA_UNII_Code, so neither side refuses them (the one with a
+    subset the state lacks is refused alike)."""
+    del loaded
+    _, report = run(tmp_path, recordings)
+    terms = ('ewing sarcoma', 'transgender identity', 'acetylation', 'aspirin')
+    typed = set(report['parts']['A15']['queries'])
+    assert {term[:end] for term in terms for end in range(1, len(term) + 1)} <= typed
+    assert '' not in typed
+    a8 = set(report['parts']['A8']['queries'])
+    assert {f'A8 search-contains {match}' for match in ('exact', 'phrase', 'words', 'prefix')} <= a8
+    assert {query for query in a8 if query.startswith('A8 search-property-value ')} == {
+        'A8 search-property-value words'
+    }
+    refused = ' '.join(report['parts']['A8']['refused'])
+    assert not {'search-property-value', 'search-property-no-match', 'search-property-typeahead'} & set(refused.split())
+    assert {'A4 C3262 depth None page 1', 'A4 C4817 depth 2 page 1'} <= set(report['parts']['A4']['queries'])
 
 
 # --- a store function differs from the reference evaluation ---
@@ -196,7 +233,9 @@ def test_a_store_answer_that_differs_from_the_reference_in_set_order_or_total_fa
 
     monkeypatch.setattr(Reference, method, patched)
     status, report = run(tmp_path, recordings)
-    assert any('ewing' in failure.lower() for failure in report['failures']), report['failures']
+    part = 'A15' if method == 'complete' else 'A8'
+    named = [failure for failure in report['failures'] if failure.startswith(part) and 'ewing' in failure.lower()]
+    assert named, report['failures']
     assert status == 1
 
 
@@ -219,19 +258,30 @@ def _first_descendant_twice(page: DescendantsPage) -> DescendantsPage:
 type Tamper = Callable[[DescendantsPage], DescendantsPage]
 
 
+STORE_CALLS_AT_MOST: Final = 100
+"""A walk of two codes of two pages, each asked twice (warm-up and one pass), is eight calls: a walk that does not end
+fails here instead of hanging."""
+
+
+class Installer(Protocol):
+    def __call__(self, tamper: Tamper, reference_tamper: Tamper | None = None) -> None: ...
+
+
 @pytest.fixture
-def descendants_of_the_fixtures_c4835(monkeypatch: pytest.MonkeyPatch) -> Callable[[Tamper], None]:
+def descendants_of_the_fixtures_c4835(monkeypatch: pytest.MonkeyPatch) -> Installer:  # noqa: C901 - the two patched functions
     """Make A4's two codes (C3262 and C4817, which the fixture lacks) answer as C4835 (two descendants), in the store
     and in the reference alike, each page passed through `tamper`: so store and reference agree and only the pages'
-    own consistency is left to fail. It patches the attributes `oncospec.queries.descendants` and
-    `Reference.descendants`: the script must call both through them."""
+    own consistency is left to fail (or, given `reference_tamper`, only the reference is passed through that one
+    instead). It patches the attributes `oncospec.queries.descendants` and `Reference.descendants`: the script must
+    call both through them."""
 
-    def install(tamper: Tamper) -> None:
+    def install(tamper: Tamper, reference_tamper: Tamper | None = None) -> None:
         def mapped(code: str) -> str:
             return 'C4835' if code in {'C3262', 'C4817'} else code
 
         stored = queries.descendants
         referenced = Reference.descendants
+        asked = 0
 
         async def store(  # noqa: PLR0913 - the parameters of `queries.descendants`
             connection: Connection,
@@ -242,6 +292,10 @@ def descendants_of_the_fixtures_c4835(monkeypatch: pytest.MonkeyPatch) -> Callab
             after: tuple[int, str] | None = None,
             limit: int,
         ) -> DescendantsPage:
+            nonlocal asked
+            asked += 1
+            if asked > STORE_CALLS_AT_MOST:
+                pytest.fail('the check keeps asking the store for pages: its walk does not end')
             page = await stored(connection, state, mapped(code), max_depth=max_depth, after=after, limit=limit)
             return tamper(page)
 
@@ -253,7 +307,8 @@ def descendants_of_the_fixtures_c4835(monkeypatch: pytest.MonkeyPatch) -> Callab
             after: tuple[int, str] | None = None,
             limit: int,
         ) -> DescendantsPage:
-            return tamper(referenced(self, mapped(code), max_depth=max_depth, after=after, limit=limit))
+            page = referenced(self, mapped(code), max_depth=max_depth, after=after, limit=limit)
+            return (reference_tamper or tamper)(page)
 
         monkeypatch.setattr(queries, 'descendants', store)
         monkeypatch.setattr(Reference, 'descendants', reference)
@@ -265,7 +320,7 @@ def test_descendants_whose_pages_add_up_to_the_total_without_repeats_pass(
     loaded: State,
     tmp_path: Path,
     recordings: Path,
-    descendants_of_the_fixtures_c4835: Callable[[Tamper], None],
+    descendants_of_the_fixtures_c4835: Installer,
 ) -> None:
     """The control of the two below: with A4's codes answered as C4835's two descendants, the check runs A4 on them
     and finds nothing wrong."""
@@ -281,7 +336,7 @@ def test_descendants_that_do_not_add_up_to_the_total_or_repeat_a_code_fail(
     loaded: State,
     tmp_path: Path,
     recordings: Path,
-    descendants_of_the_fixtures_c4835: Callable[[Tamper], None],
+    descendants_of_the_fixtures_c4835: Installer,
     tamper: Tamper,
 ) -> None:
     """Given pages of descendants whose codes number one less than their total, or whose first code comes twice (the
@@ -294,6 +349,48 @@ def test_descendants_that_do_not_add_up_to_the_total_or_repeat_a_code_fail(
     assert status == 1
 
 
+def _second_page_lost(page: DescendantsPage) -> DescendantsPage:
+    """The page holding C6622, the second of one a page, comes back empty and last."""
+    if [row.code for row in page.descendants] != ['C6622']:
+        return page
+    return replace(page, descendants=[], after=None)
+
+
+def test_descendants_paged_one_a_page_are_walked_to_the_end_and_agree(
+    loaded: State,
+    tmp_path: Path,
+    recordings: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    descendants_of_the_fixtures_c4835: Installer,
+) -> None:
+    """Given A4 asking one descendant a page (C3262 answers as C4835's two), when the check runs, then it asks for a
+    second page, finds the store and the reference agreeing on both, and passes."""
+    del loaded
+    monkeypatch.setattr(check_d5, 'A4_PAGE', 1)
+    descendants_of_the_fixtures_c4835(_same)
+    status, report = run(tmp_path, recordings)
+    assert {'A4 C3262 depth None page 1', 'A4 C3262 depth None page 2'} <= set(report['parts']['A4']['queries'])
+    assert report['failures'] == []
+    assert status == 0
+
+
+def test_a_store_that_skips_a_page_of_descendants_fails_naming_the_page(
+    loaded: State,
+    tmp_path: Path,
+    recordings: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    descendants_of_the_fixtures_c4835: Installer,
+) -> None:
+    """Given the store losing the second page of C3262's descendants (the reference answering it), when the check runs
+    one a page, then it exits 1 and a failure names page 2 of C3262."""
+    del loaded
+    monkeypatch.setattr(check_d5, 'A4_PAGE', 1)
+    descendants_of_the_fixtures_c4835(_second_page_lost, _same)
+    status, report = run(tmp_path, recordings)
+    assert any('A4 C3262 page 2' in failure for failure in report['failures']), report['failures']
+    assert status == 1
+
+
 # --- the closure, checked independently in PostgreSQL ---
 
 ALTERATIONS: Final = {
@@ -302,6 +399,9 @@ ALTERATIONS: Final = {
         " where ancestor = 'C4835' and descendant = 'C6621'"
     ),
     'a row deleted': "delete from {closure} where ancestor = 'C4835' and descendant = 'C6621'",
+    'a row of the descendants of C3262 deleted': (
+        "delete from {closure} where ancestor = 'C3262' and descendant = 'C3263'"
+    ),
     'a row inserted': (
         'insert into {closure} (document) values (\'{{"ancestor":"C4835","descendant":"C3810","depth":1}}\')'
     ),
@@ -321,39 +421,75 @@ def test_a_closure_row_altered_in_the_loaded_state_fails_the_closure_check(
     assert status == 1
 
 
+def test_a_closure_row_of_c3262s_descendants_altered_fails_the_closure_check_naming_them(
+    database: Database, loaded: State, tmp_path: Path, recordings: Path
+) -> None:
+    """C3262 is no concept of the fixture but its descendants' closure rows are in the state: the check reads them by
+    the code, so a row gone from them is found, and the report counts the rows of both closure checks."""
+    sql(database, ALTERATIONS['a row of the descendants of C3262 deleted'].format(closure=f'"{loaded.schema}".closure'))
+    status, report = run(tmp_path, recordings)
+    assert any('descendants of C3262' in failure for failure in report['failures']), report['failures']
+    assert status == 1
+
+
+def test_the_closure_part_counts_the_rows_it_checked_in_each_of_its_two_checks(
+    loaded: State, tmp_path: Path, recordings: Path
+) -> None:
+    del loaded
+    _, report = run(tmp_path, recordings)
+    checked = report['parts']['closure']
+    assert set(checked) == {'descendants of C3262', 'ancestors of the recorded concepts'}
+    assert all(count > 0 for count in checked.values()), checked
+
+
 # --- "explained": every recorded concept is in our results or its absence has a reason ---
 
 # The reason, the recorded request (term, EVS type, subset) and the one recorded concept our results lack, each read
 # off the built fixture: C4835 'Bone Ewing Sarcoma' has P363 'Malignant' and no such name; C12578 'Epithelial Cell'
 # holds 'pithel' inside a word; 'ewing' is a word of C4835's names, 'carcinoma' none; C6621 matches 'bone ewing
 # sarcoma' but is not a member of C126659, which C4835 is.
-REASONS: Final = {
-    'definition-or-other-property': ('malignant', 'contains', None, 'C4835'),
-    'part-of-word': ('pithel', 'contains', None, 'C12578'),
-    'any-one-word': ('ewing carcinoma', 'contains', None, 'C4835'),
-    'computed-subset': ('bone ewing sarcoma', 'contains', 'C126659', 'C6621'),
+
+
+class Explained(NamedTuple):
+    """One case of an absence: the reason the report must give and the recorded search whose concept we lack."""
+
+    reason: str
+    search: Search
+
+
+EXPLAINED: Final = {
+    'definition-or-other-property': Explained(
+        'definition-or-other-property', Search('malignant', 'contains', ['C4835'])
+    ),
+    'part-of-word': Explained('part-of-word', Search('pithel', 'contains', ['C12578'])),
+    'any-one-word': Explained('any-one-word', Search('ewing carcinoma', 'contains', ['C4835'])),
+    'computed-subset': Explained('computed-subset', Search('bone ewing sarcoma', 'contains', ['C6621'], 'C126659')),
+    # C12578 is no member of C126659 and does not match without it either: the word reasons decide.
+    'a subset the concept is not matched without': Explained(
+        'part-of-word', Search('pithel', 'contains', ['C12578'], 'C126659')
+    ),
 }
 
 
-@pytest.mark.parametrize('reason', list(REASONS))
+@pytest.mark.parametrize('case', list(EXPLAINED))
 def test_a_recorded_concept_we_lack_is_explained_by_its_reason_and_the_report_lists_it(
-    loaded: State, tmp_path: Path, recordings: Path, reason: str
+    loaded: State, tmp_path: Path, recordings: Path, case: str
 ) -> None:
     """Given a recording whose concept our whole result set lacks, for a reason the state's files show, when the check
-    runs, then it exits 0 and the report lists the concept with that reason."""
+    runs, then it exits 0 and the report lists exactly that absence: the recording, the code, the reason."""
     del loaded
-    term, kind, subset, code = REASONS[reason]
-    write_search(recordings, 'search-explained', Search(term, kind, [code], subset))
+    reason, search = EXPLAINED[case]
+    write_search(recordings, 'search-explained', search)
     status, report = run(tmp_path, recordings)
     assert report['failures'] == []
-    listed = json.dumps(report['parts']['A8'])
-    assert code in listed
-    assert reason in listed
+    assert report['parts']['A8']['explained'] == [
+        {'recording': 'search-explained', 'code': search.codes[0], 'reason': reason}
+    ]
     assert status == 0
 
 
 def test_a_recorded_concept_we_lack_with_no_reason_fails_naming_it(
-    loaded: State, tmp_path: Path, recordings: Path
+    loaded: State, tmp_path: Path, recordings: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Given a recording of 'ewing sarcoma' whose concepts are C4835 (we have it) and C13111 ('Retired Anatomy
     Concepts': no word of it is in any of its names or values), when the check runs, then it exits 1 and the failure
@@ -363,6 +499,7 @@ def test_a_recorded_concept_we_lack_with_no_reason_fails_naming_it(
     status, report = run(tmp_path, recordings)
     assert report['failures']
     assert all('C13111' in failure for failure in report['failures']), report['failures']
+    assert capsys.readouterr().err.splitlines() == report['failures']  # an operator sees them on the terminal
     assert status == 1
 
 
@@ -514,8 +651,10 @@ def test_a_release_without_the_recorded_property_label_fails_naming_the_label(
     del loaded
     release = tmp_path / 'state' / 'release.json'
     _ = release.write_text(release.read_text(encoding='utf-8').replace('FDA_UNII_Code', 'Other_Code'), encoding='utf-8')
+    write_search(recordings, 'search-unexplained', Search('ewing sarcoma', 'contains', ['C13111']))
     status, report = run(tmp_path, recordings)
-    assert any('FDA_UNII_Code' in failure for failure in report['failures']), report['failures']
+    assert 'FDA_UNII_Code' in report['failures'][0], report['failures']  # first, before the failures it explains
+    assert len(report['failures']) > 1
     assert status == 1
 
 
@@ -560,3 +699,403 @@ def test_no_word_reason_excuses_a_name_that_holds_the_terms_words_whole(
     """A name whose words include every word of the term is a `words` match our search returns, so its absence has a
     cause the word reasons do not name; the preferred name's copies (rdfs:label, P107 Display_Name) are names too."""
     assert check_d5.word_reason(term, annotations) is None
+
+
+# --- a refusal on one side only ---
+
+REFUSALS: Final = {
+    'the store refuses a completion': (queries, 'complete'),
+    'the store refuses a search': (queries, 'search'),
+    'the reference refuses a completion': (Reference, 'complete'),
+    'the reference refuses a search': (Reference, 'search'),
+}
+
+
+def _refusing_ewing(original: Callable[..., Any], *, asynchronous: bool) -> Callable[..., Any]:
+    """`original`, refusing (`QueryError`) every call whose text is about 'ewing'; async if `original` is."""
+
+    def check(args: tuple[object, ...], kwargs: dict[str, object]) -> None:
+        text = kwargs.get('text', next((arg for arg in args if isinstance(arg, str)), ''))
+        if 'ewing' in str(text).lower():
+            raise QueryError('refused')
+
+    def refusing(*args: object, **kwargs: object) -> object:
+        check(args, kwargs)
+        return original(*args, **kwargs)
+
+    async def refusing_async(*args: object, **kwargs: object) -> object:
+        check(args, kwargs)
+        return await original(*args, **kwargs)
+
+    return refusing_async if asynchronous else refusing
+
+
+@pytest.mark.parametrize('refusal', list(REFUSALS))
+def test_a_query_one_side_refuses_and_the_other_answers_fails_naming_the_query(
+    loaded: State, tmp_path: Path, recordings: Path, monkeypatch: pytest.MonkeyPatch, refusal: str
+) -> None:
+    """Given the store, or the reference, refusing every query about 'ewing' while the other answers it, when the
+    check runs, then it exits 1 and a failure names the query: both refusing alike is agreement (the control in
+    `test_refused_queries_and_second_pages_without_a_key_are_listed_not_timed_as_answers`), one refusing is not."""
+    del loaded
+    owner, name = REFUSALS[refusal]
+    monkeypatch.setattr(owner, name, _refusing_ewing(getattr(owner, name), asynchronous=owner is queries))
+    status, report = run(tmp_path, recordings)
+    assert any('ewing' in failure.lower() for failure in report['failures']), report['failures']
+    assert status == 1
+
+
+# --- A8's second page, by the first page's key ---
+
+
+def _a8_page_two_of_ewing_sarcoma(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A8 asks 'ewing sarcoma' two a page and then for the second page: 'words' holds more than two."""
+    request = A8Request('search-contains-page-2', 'ewing sarcoma', size=2, page=2)
+    monkeypatch.setattr(check_d5, 'A8_REQUESTS', (request,))
+
+
+def test_a_second_page_asked_by_the_first_pages_key_is_timed_and_agrees(
+    loaded: State, tmp_path: Path, recordings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The control of the next: the second page of 'ewing sarcoma' by words is asked for and the reference agrees."""
+    del loaded
+    _a8_page_two_of_ewing_sarcoma(monkeypatch)
+    status, report = run(tmp_path, recordings)
+    assert 'A8 search-contains-page-2 words' in report['parts']['A8']['queries']
+    assert report['failures'] == []
+    assert status == 0
+
+
+def test_a_second_page_the_reference_answers_otherwise_fails_naming_the_request(
+    loaded: State, tmp_path: Path, recordings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given the reference dropping the first hit of a page after a key (and answering the first pages as the store
+    does), when the check asks for the second page, then it exits 1 and a failure names the request."""
+    del loaded
+    _a8_page_two_of_ewing_sarcoma(monkeypatch)
+    original = Reference.search
+
+    def patched(self: Reference, *, after: SearchKey | None = None, **rest: Any) -> SearchPage:  # noqa: ANN401
+        page = original(self, after=after, **rest)
+        return replace(page, hits=page.hits[1:]) if after is not None else page
+
+    monkeypatch.setattr(Reference, 'search', patched)
+    status, report = run(tmp_path, recordings)
+    assert any('A8 search-contains-page-2 words' in failure for failure in report['failures']), report['failures']
+    assert status == 1
+
+
+# --- the recordings read ---
+
+
+def _moved_off_ncit(recordings: Path, name: str) -> None:
+    path = recordings / f'{name}.json'
+    recording = json.loads(path.read_text(encoding='utf-8'))
+    recording['request']['path'] = '/api/v1/concept/other_1.0/search'
+    _ = path.write_text(json.dumps(recording), encoding='utf-8')
+
+
+def test_a_recording_of_another_terminology_is_skipped_and_the_ones_after_it_are_read(
+    loaded: State, tmp_path: Path, recordings: Path
+) -> None:
+    """Given a recording on a path that is not NCIt's, whose concept we lack with no reason, and an NCIt one after it
+    (by name) in the same case, when the check runs, then only the NCIt one fails; the first fails too once it is on
+    NCIt's path (the control)."""
+    del loaded
+    for name in ('search-a-elsewhere', 'search-z-ncit'):
+        write_search(recordings, name, Search('ewing sarcoma', 'contains', ['C13111']))
+    status, report = run(tmp_path, recordings)
+    assert status == 1
+    assert [failure for failure in report['failures'] if 'search-a-elsewhere' in failure]
+
+    _moved_off_ncit(recordings, 'search-a-elsewhere')
+    status, report = run(tmp_path, recordings)
+    assert [('search-z-ncit' in failure, 'search-a-elsewhere' in failure) for failure in report['failures']] == [
+        (True, False)
+    ]
+    assert status == 1
+
+
+@pytest.mark.parametrize('property_name', ['Neoplastic_Status', 'P363'])
+def test_a_recorded_property_is_run_on_its_p_code_whether_recorded_by_label_or_by_code(
+    loaded: State, tmp_path: Path, recordings: Path, property_name: str
+) -> None:
+    """Given a recording of the property Neoplastic_Status (P363's label in the release) or P363 itself, with value
+    Malignant, which returned C4835, when the check runs, then the request is run on P363 and returns C4835: nothing
+    is refused or absent. An untranslated label would be refused as a property the state lacks, and fail."""
+    del loaded
+    write_search(recordings, 'search-property', Search(None, 'contains', ['C4835']))
+    _with_params(recordings, 'search-property', property=property_name, value='Malignant')
+    status, report = run(tmp_path, recordings)
+    assert report['failures'] == []
+    assert report['parts']['A8']['explained'] == []
+    assert status == 0
+
+
+def test_a_recorded_search_without_a_type_is_read_as_contains(loaded: State, tmp_path: Path, recordings: Path) -> None:
+    """EVS's default is `contains`: 'ewing sarc' without a type is run as `words`, which lacks C4835, and the absence
+    is listed as part of a word (as `startsWith` it would be found and nothing listed)."""
+    del loaded
+    write_search(recordings, 'search-untyped', Search('ewing sarc', 'contains', ['C4835']))
+    path = recordings / 'search-untyped.json'
+    recording = json.loads(path.read_text(encoding='utf-8'))
+    del recording['request']['params']['type']
+    _ = path.write_text(json.dumps(recording), encoding='utf-8')
+    status, report = run(tmp_path, recordings)
+    assert report['parts']['A8']['explained'] == [
+        {'recording': 'search-untyped', 'code': 'C4835', 'reason': 'part-of-word'}
+    ]
+    assert status == 0
+
+
+FILTERED: Final = {
+    'in the status given but not retired: no word reason applies': (
+        {'conceptStatus': 'Retired_Concept'},
+        'malignant',
+        None,
+    ),
+    'out of the status and property filters together': (
+        {'conceptStatus': 'Retired_Concept', 'property': 'Neoplastic_Status', 'value': 'Malignant'},
+        'malignant',
+        None,
+    ),
+    'in the property filter: the words explain it': (
+        {'property': 'Neoplastic_Status', 'value': 'Malignant'},
+        'malignant',
+        'definition-or-other-property',
+    ),
+}
+
+
+@pytest.mark.parametrize('case', list(FILTERED))
+def test_a_word_reason_applies_only_to_a_concept_the_recordings_filters_keep(
+    loaded: State, tmp_path: Path, recordings: Path, case: str
+) -> None:
+    """C4835 has P363 'Malignant' and is not retired. Recorded for the term 'malignant' (which no name of it holds)
+    with filters, its absence is explained by the words only if the filters keep it: a status it lacks, alone or with
+    the property, leave it a failure; the property it has leaves the words to explain it."""
+    del loaded
+    params, term, reason = FILTERED[case]
+    write_search(recordings, 'search-filtered', Search(term, 'contains', ['C4835']))
+    _with_params(recordings, 'search-filtered', **params)
+    status, report = run(tmp_path, recordings)
+    if reason is None:
+        assert any('C4835' in failure for failure in report['failures']), report['failures']
+        assert status == 1
+    else:
+        assert report['failures'] == []
+        assert [entry['reason'] for entry in report['parts']['A8']['explained']] == [reason]
+        assert status == 0
+
+
+def test_a_recorded_concept_that_is_no_concept_of_the_state_is_a_failure_not_a_crash(
+    loaded: State, tmp_path: Path, recordings: Path
+) -> None:
+    """A recorded code the state lacks has no annotations to explain its absence: the check fails naming it."""
+    del loaded
+    write_search(recordings, 'search-unknown', Search('ewing sarcoma', 'contains', [NOT_A_CONCEPT_OF_THE_FIXTURE]))
+    status, report = run(tmp_path, recordings)
+    assert [NOT_A_CONCEPT_OF_THE_FIXTURE in failure for failure in report['failures']] == [True]
+    assert status == 1
+
+
+# --- the state to check ---
+
+
+def test_a_state_that_is_not_loaded_stops_the_check_naming_it(loaded: State, tmp_path: Path, recordings: Path) -> None:
+    """Given the manifest of a version the database does not hold, the check stops, saying which is not loaded."""
+    del loaded
+    manifest = tmp_path / 'state' / 'manifest.json'
+    changed = {**json.loads(manifest.read_text(encoding='utf-8')), 'version': '0.0'}
+    _ = manifest.write_text(json.dumps(changed), encoding='utf-8')
+    with pytest.raises(SystemExit, match=r'ncit@0\.0 is not loaded'):
+        _ = run(tmp_path, recordings)
+
+
+# --- the timing: counted and judged by the rule, on a clock the test makes (no real time is asserted) ---
+
+EPSILON: Final = 0.001
+
+
+def _timer(*seconds: float, query: str = 'q') -> check_d5._Timer:  # pyright: ignore[reportPrivateUsage]
+    timer = check_d5._Timer()  # pyright: ignore[reportPrivateUsage]
+    for value in seconds:
+        timer.add(query, value)
+    return timer
+
+
+def _parts(**timers: check_d5._Timer) -> dict[str, check_d5._Timer]:  # pyright: ignore[reportPrivateUsage]
+    return {'A4': _timer(0.0), **timers}
+
+
+def _limits(parts: dict[str, check_d5._Timer]) -> list[str]:  # pyright: ignore[reportPrivateUsage]
+    return check_d5._limits(parts)  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.mark.parametrize(
+    ('part', 'message'),
+    [
+        ('A15', 'A15: p95 201.0 ms over 200 ms'),
+        ('A8', 'A8: p95 1001.0 ms over 1000 ms'),
+        ('A2', 'A2: p95 301.0 ms over 300 ms'),
+    ],
+)
+def test_a_p95_over_the_limit_is_a_failure_naming_the_part_and_one_at_or_under_it_is_not(
+    part: str, message: str
+) -> None:
+    """Given the passes of a part whose p95 (nearest rank) is just over, at, or just under its limit, then only the
+    first is a failure; it names the part, the p95 and the limit in milliseconds."""
+    limit = check_d5.LIMITS[part]
+    assert _limits(_parts(**{part: _timer(limit - EPSILON)})) == []
+    assert _limits(_parts(**{part: _timer(limit)})) == []
+    assert _limits(_parts(**{part: _timer(limit + EPSILON)})) == [message]
+
+
+def test_the_p95_is_the_nearest_rank_so_the_slowest_of_twenty_passes_is_not_judged() -> None:
+    """Of twenty passes the p95 is the nineteenth; the twentieth, however slow, is the max, judged by A2 and A4 only."""
+    slowest = [*([0.01] * 19), 100.0]
+    assert _limits(_parts(A15=_timer(*slowest))) == []
+    nineteenth = [*([0.01] * 18), 5.0, 100.0]
+    assert _limits(_parts(A15=_timer(*nineteenth)))
+
+
+def test_an_a4_page_over_its_limit_is_a_failure_naming_the_query_even_among_fast_pages() -> None:
+    """A4 is judged per page: the slowest pass of each query, not a percentile of them all."""
+    limit = check_d5.LIMITS['A4']
+    fast = [0.001] * 30
+    parts = {'A4': _timer(*fast, limit + EPSILON, query='A4 C3262 page 2')}
+    parts['A4'].add('A4 C3262 page 1', limit)
+    assert _limits(parts) == ['A4 C3262 page 2: 301.0 ms over 300 ms']
+    assert _limits({'A4': _timer(*fast, limit)}) == []
+
+
+def test_a2s_slowest_answer_over_its_deadline_is_a_failure_though_its_p95_is_within_its_limit() -> None:
+    """Twenty answers at 0.1 s and one at just over A2_LIMIT: the p95 is 0.1 s; the max misses the deadline. At the
+    deadline exactly there is no failure."""
+    typical = [0.1] * 20
+    over = check_d5.A2_LIMIT + 0.01
+    assert _limits(_parts(A2=_timer(*typical, over))) == ['A2: max 2.01 s over A2_LIMIT 2.0 s']
+    assert _limits(_parts(A2=_timer(*typical, check_d5.A2_LIMIT))) == []
+
+
+def test_a_part_that_was_not_run_is_not_judged() -> None:
+    """Without `--base-url` there is no A2, and the other parts' absence is no breach either."""
+    assert _limits({'A4': _timer(0.0)}) == []
+
+
+def test_a2_without_a_time_because_every_answer_was_refused_is_not_judged() -> None:
+    assert _limits(_parts(A2=_timer())) == []
+
+
+def test_the_nearest_rank_percentile_is_the_smallest_value_with_that_share_at_or_below_it() -> None:
+    hundred = [float(n) for n in range(100, 0, -1)]
+    percentile = check_d5._percentile  # pyright: ignore[reportPrivateUsage]
+    assert [percentile(hundred, share) for share in (0.5, 0.95, 0.99, 1.0)] == [50.0, 95.0, 99.0, 100.0]
+    assert percentile([7.0], 0.95) == 7.0
+
+
+def test_a_summary_is_in_milliseconds_to_two_decimals_with_the_count_and_the_nearest_rank_percentiles() -> None:
+    summary = check_d5._summary([0.0456789, 0.001, 0.0123456])  # pyright: ignore[reportPrivateUsage]
+    assert summary == {'n': 3, 'p50': 12.35, 'p95': 45.68, 'p99': 45.68, 'max': 45.68}
+
+
+def test_a_timed_run_fails_on_a_missed_limit_and_an_untimed_run_does_not_judge_it(
+    loaded: State, tmp_path: Path, recordings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given limits no pass can meet (below zero seconds), when the check runs timed, then it exits 1 with a failure
+    for each part; the same run with `--untimed` exits 0 (the control: the run is otherwise clean). No time is
+    asserted: only that a run which is not `--untimed` applies the limits."""
+    del loaded
+    monkeypatch.setattr(check_d5, 'LIMITS', dict.fromkeys(check_d5.LIMITS, -1.0))
+    status, report = run(tmp_path, recordings)
+    assert (status, report['failures']) == (0, [])
+
+    args = ['--passes', '1', str(tmp_path / 'state'), str(recordings), str(COMMITTED_CUT), str(tmp_path / 'timed.json')]
+    assert check_d5.main(args) == 1
+    timed = json.loads((tmp_path / 'timed.json').read_text(encoding='utf-8'))
+    assert timed['timed'] is True
+    assert {failure.split(':')[0].split()[0] for failure in timed['failures']} == {'A15', 'A8', 'A4'}
+
+
+@final
+class Ticking:
+    """A clock that advances a quarter second at each reading, so each timed pass lasts exactly 0.25 s."""
+
+    def __init__(self) -> None:
+        self.now: float = 0.0
+
+    def perf_counter(self) -> float:
+        self.now += 0.25
+        return self.now
+
+
+def test_each_query_runs_once_to_warm_up_and_then_once_a_pass_each_pass_timed_by_its_own_start_and_end(
+    loaded: State, tmp_path: Path, recordings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given three passes and one text to complete, then the store is asked four times (a warm-up and three passes),
+    and on a clock that moves 0.25 s a reading every pass of every query of A15, A8 and A4 took 250 ms."""
+    del loaded
+    monkeypatch.setattr(check_d5, 'A15_TEXTS', ('ewing',))
+    monkeypatch.setattr(check_d5, 'time', Ticking())
+    asked: list[str] = []
+    complete = queries.complete
+
+    async def counting(connection: Connection, state: State, text: str, limit: int) -> list[Hit]:
+        asked.append(text)
+        return await complete(connection, state, text, limit)
+
+    monkeypatch.setattr(queries, 'complete', counting)
+    _, report = run(tmp_path, recordings, '--passes', '3')
+    assert asked == ['ewing'] * 4
+    for part in ('A15', 'A8', 'A4'):
+        summaries = report['parts'][part]['queries'].values()
+        assert {(summary['n'], summary['p50'], summary['max']) for summary in summaries} == {(3, 250.0, 250.0)}, part
+
+
+# --- A2 over HTTP, what it reads and reports ---
+
+A2_CUT: Final = ['C12578', 'C6621', 'C3810']
+
+
+def test_a2_reads_each_code_once_to_warm_up_and_once_a_pass_in_the_order_of_their_numbers(
+    served: Served, tmp_path: Path, recordings: Path
+) -> None:
+    """Given a cut of C12578, C6621 and C3810 (in the text order C12578, C3810, C6621; by number C3810, C6621, C12578)
+    and two passes, then each code is asked three times, the cut's codes first and in the order of their numbers, and
+    the report counts the twelve codes and names A2's deadline."""
+    cut = synthetic_cut(tmp_path, A2_CUT)
+    _, report = run(tmp_path, recordings, '--passes', '2', '--base-url', served.url, cut=cut)
+    assert set(Counter(code for code, _ in served.seen).values()) == {3}
+    assert list(dict.fromkeys(code for code, _ in served.seen))[:3] == ['C3810', 'C6621', 'C12578']
+    a2 = report['parts']['A2']
+    assert set(a2['queries']) == {'C12578', 'C6621', 'C3810', *TEN_LARGEST}
+    assert (a2['codes'], a2['limit']) == (12, check_d5.A2_LIMIT)
+
+
+def test_a2_over_a_base_url_with_a_trailing_slash_asks_the_same_paths(
+    served: Served, tmp_path: Path, recordings: Path
+) -> None:
+    status, report = run(tmp_path, recordings, '--base-url', f'{served.url}/')
+    assert report['failures'] == []
+    assert status == 0
+
+
+def test_a2_passes_are_timed_from_each_requests_start_to_the_end_of_its_answer(
+    served: Served, tmp_path: Path, recordings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On a clock that moves 0.25 s a reading, each timed answer took 250 ms (the warm-up is not timed)."""
+    monkeypatch.setattr(check_d5, 'time', Ticking())
+    _, report = run(tmp_path, recordings, '--base-url', served.url)
+    summaries = report['parts']['A2']['queries'].values()
+    assert {(summary['n'], summary['p50']) for summary in summaries} == {(1, 250.0)}
+
+
+def test_a2_with_every_answer_refused_lists_each_refusal_and_reports_no_times(
+    served: Served, tmp_path: Path, recordings: Path
+) -> None:
+    """With no answer to time the part is reported without times, and the check lists each refusal."""
+    served.refused.update(json.loads(COMMITTED_CUT.read_text(encoding='utf-8'))['concepts'], TEN_LARGEST)
+    status, report = run(tmp_path, recordings, '--base-url', served.url)
+    assert report['parts']['A2']['queries'] == {}
+    assert {failure for failure in report['failures'] if failure.startswith('A2 C')} >= {'A2 C12578: HTTP 503'}
+    assert status == 1

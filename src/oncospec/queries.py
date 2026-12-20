@@ -158,7 +158,7 @@ async def search(  # noqa: PLR0913 - the filters A8's recorded requests use, eac
         found = {'exact': phrase, 'phrase': phrase, 'words': _tsquery(terms, '&'), 'prefix': _tsquery(terms, '&', ':*')}
         searched = (json.dumps(terms), phrase, found['words'], found[match], match == 'exact')
         sql, arguments = _SEARCHED, (*filters, *key, limit + 1, *searched)
-    rows = await connection.fetch(sql.format(schema=_quoted(state), kept=_KEPT, page=_PAGE), *arguments)
+    rows = await connection.fetch(sql.format(schema=_quoted(state), page=_PAGE), *arguments)
     # Each row: the total, then a hit's code, kind, position, text and key; one row of nulls but the total if none.
     found = [cast('_SearchRow', tuple(row)) for row in rows]
     hits = [

@@ -458,7 +458,8 @@ def _concepts(state_dir: Path, wanted: set[str]) -> tuple[dict[str, list[dict[st
 
 def _limits(parts: dict[str, _Timer]) -> list[str]:
     """The limits the timed passes missed: a p95, an A4 page, A2's deadline."""
-    p95s = {part: _percentile(parts[part].all(), 0.95) for part in ('A15', 'A8', 'A2') if part in parts}
+    timed = {part: parts[part].all() for part in ('A15', 'A8', 'A2') if part in parts}
+    p95s = {part: _percentile(times, 0.95) for part, times in timed.items() if times}
     missed = [
         f'{part}: p95 {p95 * 1000:.1f} ms over {LIMITS[part] * 1000:.0f} ms'
         for part, p95 in p95s.items()
