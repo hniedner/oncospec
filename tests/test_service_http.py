@@ -42,11 +42,12 @@ LISTS: Final = {
     'channels': '/terminology/ncit/channels',
 }
 """A1's routes: each rule test below runs on A2's two reads and on them (D6: one test of a rule, every route)."""
-PLATFORM: Final = {'states': '/platform/states', 'limits': '/platform/limits'}
-"""P1's and P5's routes: platform routes, with the same rules as the others, cross-origin access included."""
+PLATFORM: Final = {'states': '/platform/states', 'limits': '/platform/limits', 'contract': '/openapi.json'}
+"""P1's and P5's routes (`/openapi.json` is P5's too, issue #23): platform routes, with the same rules as the others,
+cross-origin access included."""
 TERMINOLOGY_ROUTES: Final = {'pinned': C, 'current': CURRENT, **LISTS}
 """The routes under `/terminology`."""
-CROSS_ORIGIN_ROUTES: Final = TERMINOLOGY_ROUTES | PLATFORM | {'contract': '/openapi.json'}
+CROSS_ORIGIN_ROUTES: Final = TERMINOLOGY_ROUTES | PLATFORM
 """The routes with cross-origin access (X14, owner 2026-12-20) and `Vary: Origin`: the terminology routes and three
 exact paths, not `/platform/` as a prefix."""
 ROUTES: Final = TERMINOLOGY_ROUTES | PLATFORM
