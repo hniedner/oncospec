@@ -47,6 +47,7 @@ type Difference = tuple[str, str, str | None, str | None]  # field, side, the en
 # A synonym's axiom qualifiers as EVS names them; a definition's source; every other definition qualifier is listed.
 SYNONYM_QUALIFIERS: Final = {'P383': 'termType', 'P384': 'source', 'P385': 'code', 'P386': 'subSource'}
 DEFINITION_SOURCE: Final = 'P378'
+COMPARED: Final = ('code', 'name', 'conceptStatus', 'active', 'synonyms', 'definitions', 'properties')
 # Each difference found over the 31 recorded concepts, with how many, and why. Anything not here fails the test.
 EXPLAINED: Final[dict[Difference, int]] = {
     # EVS lists the display name (P107) and the preferred name (P108) among the synonyms, which `to_evs` does, and
@@ -130,6 +131,8 @@ def found_differences(concept: dict[str, Any], evs: dict[str, Any]) -> Counter[D
     mapped = to_evs(concept)
     found: Counter[Difference] = Counter()
     for field, value in evs.items():
+        if field not in COMPARED:
+            continue  # the hierarchy, roles and associations are compared below, from the state's own files
         if field in ('synonyms', 'definitions', 'properties'):
             found += _row_differences(field, mapped[field], value)
         elif mapped[field] != value:
@@ -190,6 +193,46 @@ def test_each_difference_is_what_its_reason_says(client: TestClient, database: D
         logical = [p for p in evs_properties if p['type'] == 'Logical_Definition']
         assert all(p['value'] == 'true' and 'code' not in p for p in logical), code
         assert not logical or code in equivalent, code
+
+
+def by_code(lines: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for line in lines:
+        grouped.setdefault(line['code'], []).append(line)
+    return grouped
+
+
+def test_the_states_parents_roles_and_associations_agree_with_evs_where_it_recorded_them(tmp_path: Path) -> None:
+    """Given the fixture built and EVS's recordings of its 31 concepts, then for each concept whose recording holds
+    the field: the parents are the recorded codes, each with EVS's `defining` flag (EVS leaves it out for false); the
+    state's own roles (role, target) are among the recorded ones, which EVS completes with the ancestors'; and the
+    associations are the recorded (code, target) pairs.
+
+    Not compared here, because they need the full release: `children`, `leaf`, the inherited roles, `inverseRoles`
+    and `inverseAssociations` (PR F's run over the full release compares them)."""
+    state = build_state(tmp_path / 'state')
+    ours = {
+        field: by_code([json.loads(line) for line in (state / f'{field}.jsonl').read_text('utf-8').splitlines()])
+        for field in ('parents', 'roles', 'associations')
+    }
+    compared = Counter()
+
+    for code, concept in recorded()['concepts'].items():
+        body = concept['body']
+        if 'parents' in body:
+            compared['parents'] += 1
+            theirs = sorted((e['code'], e.get('defining', False)) for e in body['parents'])
+            assert sorted((p['parent'], p['defining']) for p in ours['parents'].get(code, [])) == theirs, code
+        if 'roles' in body:
+            compared['roles'] += 1
+            own = {(r['role'], r['target']) for r in ours['roles'].get(code, [])}
+            assert own <= {(e['code'], e['relatedCode']) for e in body['roles']}, code
+        if 'associations' in body:
+            compared['associations'] += 1
+            theirs = sorted((e['code'], e['relatedCode']) for e in body['associations'])
+            assert sorted((a['association'], a['target']) for a in ours['associations'].get(code, [])) == theirs, code
+
+    assert compared == {'parents': 21, 'roles': 10, 'associations': 14}
 
 
 def test_the_recorded_statuses_differ_from_the_releases_in_exactly_deprecated_concept(

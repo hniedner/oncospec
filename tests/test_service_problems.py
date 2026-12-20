@@ -179,16 +179,16 @@ def test_an_unexpected_failure_keeps_the_trace_and_the_origin_grant_and_is_logge
 
 
 def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(database: Database, loaded: State) -> None:
-    """Given a catalogue row whose layout is 2, when a concept of it is read, then 501 `unreadable-layout`, and the
-    body names the state."""
-    sql(database, 'update oncospec.states set layout = 2')
+    """Given a catalogue row whose layout is 1 (the service reads layout 2), when a concept of it is read, then 501
+    `unreadable-layout`, and the body names the state and both layouts."""
+    sql(database, 'update oncospec.states set layout = 1')
 
     with TestClient(create_app(), follow_redirects=False) as running:
         body = assert_problem(running.get(C), '/problems/unreadable-layout')
 
     assert body['state']['terminology'] == loaded.terminology
     assert body['state']['version'] == loaded.version
-    assert body['detail'] == 'ncit@26.09d has table layout 2; this service reads 1'
+    assert body['detail'] == 'ncit@26.09d has table layout 1; this service reads 2'
 
 
 def test_a_store_that_goes_away_is_an_unavailable_problem_that_names_nothing_of_it(

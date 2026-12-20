@@ -14,7 +14,16 @@ FIXTURE_CODES: Final = Path(__file__).parent / 'fixtures' / 'ncit' / 'fixture-co
 def test_build_ncit_builds_the_state_and_returns_zero(tmp_path: Path) -> None:
     state = tmp_path / 'state'
     assert main(['build', 'ncit', str(FIXTURE), str(state)]) == 0
-    assert sorted(p.name for p in state.iterdir()) == ['concepts.jsonl', 'manifest.json', 'release.json']
+    assert sorted(p.name for p in state.iterdir()) == [
+        'associations.jsonl',
+        'closure.jsonl',
+        'concepts.jsonl',
+        'manifest.json',
+        'names.jsonl',
+        'parents.jsonl',
+        'release.json',
+        'roles.jsonl',
+    ]
     lines = (state / 'concepts.jsonl').read_text(encoding='utf-8').splitlines()
     assert len(lines) == len(FIXTURE_CODES.read_text(encoding='utf-8').split())
 
