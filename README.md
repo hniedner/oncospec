@@ -5,9 +5,9 @@ terminology, registry, the bridge between them, and the platform functions they 
 target is the one the NCI SIP MCP project specifies.
 
 **Status:** milestone 0, the walking skeleton: an NCIt release builds into a content state and
-loads into PostgreSQL; no operation is served yet. This is an independent project; it is not an
-NCI service and holds no content of its own. Everything it serves is built from files that
-EVS and caDSR publish.
+loads into PostgreSQL, and `oncospec serve` serves A2, a concept by code. This is an independent
+project; it is not an NCI service and holds no content of its own. Everything it serves is built
+from files that EVS and caDSR publish.
 
 ## Where things are
 
@@ -24,12 +24,18 @@ or Docker) for the PostgreSQL server in `compose.yaml`.
 
 ```sh
 uv sync
-# The server's credentials, in an uncommitted .env that only you can read:
+# The server's credentials and the service's read-only role, in an uncommitted .env that only you can read:
 (umask 077 && printf 'PGHOST=127.0.0.1\nPGPORT=54329\nPGUSER=oncospec\nPGDATABASE=oncospec\nPGPASSWORD=%s\n' \
-  "$(openssl rand -hex 24)" > .env)
+  "$(openssl rand -hex 24)" > .env &&
+  printf 'ONCOSPEC_READER_USER=oncospec_reader\nONCOSPEC_READER_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> .env)
 docker compose up --detach --wait   # or: podman compose up -d --wait; both read .env
 uv run --env-file .env pytest --cov
 ```
+
+The read-only role is made when the server's volume is first created (`db/init/10-reader.sh`). A volume made before
+the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then recreate the volume with
+`docker compose down --volumes` and `up` again, and reload the states (the volume holds nothing that is not rebuilt
+from the state directories).
 
 Build, load and switch a release (`data/` is not committed):
 

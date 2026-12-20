@@ -13,6 +13,9 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
     "asyncpg>=0.32",
     "defusedxml>=0.7.1",
+    "fastapi>=0.168.3",
+    "pyyaml>=6",
+    "uvicorn>=0.58",
 ]
 
 [project.scripts]
@@ -24,12 +27,16 @@ dev = [
     "asyncpg-stubs>=0.32",
     "basedpyright>=1.40",
     "diff-cover>=12",
+    "hatchling>=1.27",
+    "httpx2>=2.18.1",
     "mutmut>=3.10",
     "pre-commit>=4.7",
     "pytest>=9",
     "pytest-cov>=7",
     "ruff>=0.8",
+    "schemathesis>=4.36.4",
     "types-defusedxml>=0.7.0.20260504",
+    "types-pyyaml>=6.0.12.20261217",
     "zizmor>=1.32",
 ]
 
@@ -81,4 +88,4 @@ show_missing = true
 # Stock mutmut on the modules a PR changes, before it merges; survivors are triaged in the PR.
 paths_to_mutate = ["src/oncospec/", "scripts/"]
 tests_dir = ["tests/"]
-also_copy = ["tests/fixtures/"]
+also_copy = ["tests/fixtures/", "spec/", "db/", "README.md", "LICENSE"]

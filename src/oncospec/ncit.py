@@ -34,6 +34,8 @@ from xml.etree.ElementTree import ParseError
 from defusedxml import DefusedXmlException
 from defusedxml import ElementTree
 
+from oncospec import contract
+
 if TYPE_CHECKING:
     from collections.abc import Callable
     from collections.abc import Iterable
@@ -78,6 +80,7 @@ _A = re.compile(re.escape(_THESAURUS) + r'A\d+')
 _CONCEPT = re.compile(r'C\d+')
 _CODE = f'{_THESAURUS}NHC0'
 _STATUS = 'P310'
+_BOOLEAN = 'http://www.w3.org/2001/XMLSchema#boolean'
 FORMAT = 1
 """The manifest format this builder writes; a loader names the formats it reads."""
 
@@ -215,6 +218,12 @@ def _read_property(element: Element, release: _Release) -> None:
 def _read_datatype(element: Element, release: _Release) -> None:
     if _local(element.get(_ABOUT)) == 'Concept_Status-enum':
         release.statuses = [first.text or '' for first in element.iter(f'{_RDF}first')]
+        unlisted = sorted(set(release.statuses) - set(contract.enum('ConceptStatus')))
+        if unlisted:
+            raise BuildError(
+                f'the release Concept_Status-enum lists {", ".join(map(repr, unlisted))}, which the contract'
+                + "'s ConceptStatus does not: add it to spec/openapi.yaml first"
+            )
 
 
 def _read_description(element: Element, _release: _Release) -> None:
@@ -250,7 +259,7 @@ def _annotation(code: str, child: Element, release: _Release) -> _Annotation | N
     if child.tag in _NAMED:
         prop, kind, allowed = _NAMED[child.tag]
         _expect_attributes(code, child, allowed)
-        return _Annotation(prop, kind, _text(code, child), child.get(_DATATYPE))
+        return _check_deprecated(code, _Annotation(prop, kind, _text(code, child), child.get(_DATATYPE)))
     prop = _p_code(code, child, 'the class')
     if prop == 'NHC0':
         return None
@@ -302,6 +311,18 @@ def _expect_attributes(code: str, child: Element, allowed: frozenset[str]) -> No
     unexpected = sorted(set(child.attrib) - allowed)
     if unexpected:
         raise BuildError(f'{code}: unexpected attribute {", ".join(unexpected)} on {child.tag}')
+
+
+def _check_deprecated(code: str, annotation: _Annotation) -> _Annotation:
+    """`annotation`, unless it is an `owl:deprecated` other than `true` of the boolean datatype: 26.09d never writes
+    another value, and what `false` would mean for a served concept is not established."""
+    if annotation.code == 'owl:deprecated' and (annotation.value, annotation.datatype) != ('true', _BOOLEAN):
+        raise BuildError(
+            f'{code}: owl:deprecated {annotation.value!r} (datatype {annotation.datatype!r}) is refused: only true of '
+            + f'{_BOOLEAN} is served, since 26.09d never writes another value and what it would mean for a served '
+            + 'concept is not established'
+        )
+    return annotation
 
 
 def _check_status(code: str, status: str, release: _Release) -> None:

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Drop what the tests made and a killed run left behind: the databases `oncospec_test_*` (tests/conftest.py) and the
-# roles `oncospec_test_role_*` (tests/test_store_cli.py).
+# roles `oncospec_test_role_*` (tests/test_store_cli.py, tests/service_support.py).
 # Run it only while no test or mutmut run is in progress: a database in use at that moment is refused (and the script
 # fails), but a running test's database between two connections is not in use and would be dropped.
 # Usage: CONTAINER_CONNECTION=oncospec-vm scripts/drop_test_databases.sh   (with the server from compose.yaml up)

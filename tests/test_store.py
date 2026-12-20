@@ -147,6 +147,13 @@ def _version_current(manifest: dict[str, Any]) -> None:
     manifest['version'] = 'current'  # the store's alias for the state `current` names, never a version of its own
 
 
+def _version_text(version: str) -> Callable[[dict[str, Any]], None]:
+    def change(manifest: dict[str, Any]) -> None:
+        manifest['version'] = version
+
+    return change
+
+
 def _extra_listed(manifest: dict[str, Any]) -> None:
     manifest['files']['extra.json'] = '0' * 64
 
@@ -252,6 +259,12 @@ REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
     'other terminology': (_manifest_edit(_terminology), ('snomed',)),
     'empty version': (_manifest_edit(_empty_version), ('version',)),
     'version current': (_manifest_edit(_version_current), ('current',)),
+    # `current` is the alias in any case; a version the contract's `v` pattern does not allow cannot be addressed.
+    'version Current': (_manifest_edit(_version_text('Current')), ('Current',)),
+    'version CURRENT': (_manifest_edit(_version_text('CURRENT')), ('CURRENT',)),
+    'version with a space': (_manifest_edit(_version_text('26 09d')), ('26 09d',)),
+    'version with a leading hyphen': (_manifest_edit(_version_text('-x')), ('-x',)),
+    'version with a slash': (_manifest_edit(_version_text('a/b')), ('a/b',)),
     'extra file listed': (_manifest_edit(_extra_listed), ('manifest.json', 'lists other files')),
     'file unlisted': (_manifest_edit(_concepts_unlisted), ('manifest.json', 'lists other files')),
     'file missing': (_release_missing, ('holds concepts.jsonl, manifest.json;',)),
@@ -472,20 +485,21 @@ def test_a_request_naming_sql_resolves_to_none_and_changes_nothing(
     assert resolved(database, FIXTURE_VERSION)
 
 
-def test_release_text_never_becomes_an_identifier_on_load(database: Database, tmp_path: Path) -> None:
-    """Given a build whose `owl:versionInfo` is SQL, when it is loaded, then its schema is still `state_<digits>`, it
-    resolves by that exact version text, it can be activated, and the catalogue is intact."""
+def test_a_release_version_that_is_sql_is_refused_on_load_and_nothing_is_loaded(
+    database: Database, tmp_path: Path
+) -> None:
+    """Given a build whose `owl:versionInfo` is SQL (a quote, a semicolon, spaces: outside the contract's pattern for a
+    version), when it is loaded, then `StoreError` names the version and the store is as it was: release text is never
+    loaded as a version, let alone read as an identifier."""
     hostile = "26.09d'; drop schema oncospec cascade; --"
     escaped = hostile.replace("'", '&apos;')
     state_dir = build_state(tmp_path / 'state', replace=(VERSION_INFO, f'<owl:versionInfo>{escaped}</owl:versionInfo>'))
+    before = database.run(snapshot)
 
-    load(database, state_dir)
-    activate(database, hostile)
+    with pytest.raises(StoreError, match='drop schema'):
+        load(database, state_dir)
 
-    state = resolved(database, hostile)
-    assert re.fullmatch(r'state_\d+', state.schema)
-    assert resolve(database, 'current') == state
-    assert database.run(snapshot)['states'][0][2] == hostile
+    assert database.run(snapshot) == before
 
 
 def test_current_of_another_terminology_does_not_resolve_to_a_state_that_is_current_for_ncit(

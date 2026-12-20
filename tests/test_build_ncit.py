@@ -1174,3 +1174,45 @@ def test_a_class_that_is_not_exactly_one_concept_code_is_refused(
 ) -> None:
     """The IRI is the namespace plus C and digits, and the one NHC0 says the same; otherwise the build stops."""
     assert_refused(tmp_path, synthetic(class_text), *fragments)
+
+
+DEPRECATED_TRUE: Final = f'<owl:deprecated rdf:datatype="{XSD_BOOLEAN}">true</owl:deprecated>'
+
+
+@pytest.mark.parametrize('written', ['false', 'False', 'yes'])
+def test_an_owl_deprecated_that_is_not_true_is_refused_naming_the_value(tmp_path: Path, written: str) -> None:
+    """Given the fixture with one `owl:deprecated` of the boolean datatype written as something other than `true`
+    (26.09d never writes `false`, and what it would mean for a served concept is not established), when it is built,
+    then the build is refused with a reason that names the value and says it is refused, and nothing usable is left."""
+    text = FIXTURE_TEXT.replace(DEPRECATED_TRUE, DEPRECATED_TRUE.replace('true', written), 1)
+    assert text != FIXTURE_TEXT
+
+    assert_refused(tmp_path, text, written, 'refused')
+
+
+def test_a_release_whose_status_list_holds_a_value_the_contract_does_not_list_is_refused(tmp_path: Path) -> None:
+    """Given the fixture whose `Concept_Status-enum` lists `Fake_Concept` in place of an unused value, when it is
+    built, then the build is refused naming `Fake_Concept`: the contract's `ConceptStatus` is the list the service
+    publishes, and a release with a value outside it must be added to the contract first. No class uses the value, so
+    the per-class status check is not what refuses."""
+    text = FIXTURE_TEXT.replace('<rdf:first>Deprecated_Concept</rdf:first>', '<rdf:first>Fake_Concept</rdf:first>', 1)
+    assert text != FIXTURE_TEXT
+
+    assert_refused(tmp_path, text, 'Fake_Concept')
+
+
+@pytest.mark.parametrize(
+    'written',
+    [
+        '<owl:deprecated>true</owl:deprecated>',
+        '<owl:deprecated rdf:datatype="http://www.w3.org/2001/XMLSchema#string">true</owl:deprecated>',
+    ],
+    ids=['no datatype', 'the string datatype'],
+)
+def test_an_owl_deprecated_true_that_is_not_of_the_boolean_datatype_is_refused(tmp_path: Path, written: str) -> None:
+    """Given the fixture with one `owl:deprecated` written `true` without the boolean datatype, when it is built, then
+    the build is refused: only the boolean `true` that 26.09d writes is served."""
+    text = FIXTURE_TEXT.replace(DEPRECATED_TRUE, written, 1)
+    assert text != FIXTURE_TEXT
+
+    assert_refused(tmp_path, text, 'owl:deprecated', 'refused')

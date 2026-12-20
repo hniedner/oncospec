@@ -1,0 +1,280 @@
+openapi: '3.2.1'
+info:
+  title: 'OncoSpec'
+  version: '0.0.0'
+  summary: 'The target-state API for NCI Thesaurus and caDSR content, served from published release files.'
+  description: >-
+    Written by hand from spec/operations.yaml (docs/DECISIONS.md, D6); the service serves this file at
+    /openapi.json and the tests compare the two. A concept answer names its content state (`state`), and so does
+    every problem raised once the request's state is resolved, except `internal`, which says nothing beyond its type.
+    Every answer that carries terminology content carries its licence (`license`); that NCIt is released under CC BY 4.0 is not in
+    the release file, it is this project's statement of what EVS's terms of use page says (`license.statedBy`).
+    A concept's full view drops nothing: every annotation of the release's class appears exactly once among
+    `synonyms`, `definitions` and `properties`; `name`, `status` and `deprecated` are projections of entries that
+    stay in `properties`. Nothing is defaulted: what the release does not hold is absent, never null.
+  license:
+    name: 'Apache-2.0'
+    identifier: 'Apache-2.0'
+paths:
+  '/terminology/{t}@{v}/concepts/{code}':
+    get:
+      operationId: 'getConcept'
+      x-operation: 'A2'
+      summary: 'A concept by code, in a summary or a full view.'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/view'
+      responses:
+        '200':
+          description: 'The concept, in the content state it was read from.'
+          headers:
+            Content-Location:
+              description: 'Where the request said `current`: the same read with the release named.'
+              required: false
+              schema:
+                type: 'string'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConceptAnswer'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/problem'
+components:
+  parameters:
+    terminology:
+      name: 't'
+      in: 'path'
+      required: true
+      description: 'The terminology, as the content states name it (`ncit`).'
+      schema:
+        type: 'string'
+        pattern: '^[a-z][a-z0-9_]*$'
+    version:
+      name: 'v'
+      in: 'path'
+      required: true
+      description: >-
+        A release version, matched exactly as the release spells it, or `current` (exactly, case-sensitive): the
+        alias for the state made current for that terminology. The answer's `state` names the release either way.
+      schema:
+        type: 'string'
+        pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$'
+    code:
+      name: 'code'
+      in: 'path'
+      required: true
+      description: 'The concept code (NCIt: `C` and digits, no leading zero).'
+      schema:
+        type: 'string'
+        pattern: '^C[1-9][0-9]*$'
+    view:
+      name: 'view'
+      in: 'query'
+      required: false
+      description: '`summary` (the default): code, name, status, deprecated. `full`: also every annotation.'
+      schema:
+        $ref: '#/components/schemas/View'
+  responses:
+    problem:
+      description: 'An RFC 9457 problem detail; its `type` is one of the closed list in `ProblemType`.'
+      headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: 'string'
+            const: 'no-store'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    methodNotAllowed:
+      description: 'The problem `/problems/method-not-allowed`, naming the methods the route offers (RFC 9110, 15.5.6).'
+      headers:
+        Allow:
+          required: true
+          schema:
+            type: 'string'
+        Cache-Control:
+          required: true
+          schema:
+            type: 'string'
+            const: 'no-store'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    View:
+      type: 'string'
+      enum: ['summary', 'full']
+      default: 'summary'
+    ConceptStatus:
+      description: >-
+        The values of the release's own list (NCIt: the datatype Concept_Status-enum), as the release spells them. A
+        release whose list holds a value not here is refused by the builder.
+      type: 'string'
+      enum:
+        - 'Concept_Pending_Approval'
+        - 'Deprecated_Concept'
+        - 'Header_Concept'
+        - 'Obsolete_Concept'
+        - 'Provisional_Concept'
+        - 'Retired_Concept'
+    ProblemType:
+      description: >-
+        The closed list of problem types; each has one fixed title and one status. A type is a relative URI
+        reference (RFC 9457, section 3.1.1), compared as the string given. It is not a route: a GET on one is
+        `/problems/unknown-route` until the catalogue lists such a route.
+      type: 'string'
+      enum:
+        - '/problems/invalid-request'
+        - '/problems/unknown-route'
+        - '/problems/unknown-state'
+        - '/problems/unknown-concept'
+        - '/problems/method-not-allowed'
+        - '/problems/internal'
+        - '/problems/unreadable-layout'
+        - '/problems/store-unavailable'
+    State:
+      description: 'The content state an answer was read from; for a request that said `current`, the release it named.'
+      type: 'object'
+      additionalProperties: false
+      required: ['terminology', 'version']
+      properties:
+        terminology:
+          type: 'string'
+        version:
+          type: 'string'
+        date:
+          description: >-
+            The release date as the release file writes it (NCIt: `dc:date`); absent where it has none, and in a
+            problem raised before the release was read (`unreadable-layout`, `store-unavailable`).
+          type: 'string'
+    License:
+      type: 'object'
+      additionalProperties: false
+      required: ['spdx', 'url', 'attribution', 'statedBy']
+      properties:
+        spdx:
+          type: 'string'
+        url:
+          type: 'string'
+          format: 'uri'
+        attribution:
+          type: 'string'
+        statedBy:
+          description: 'The page this licence statement is taken from.'
+          type: 'string'
+          format: 'uri'
+    Qualifier:
+      description: 'One annotation of an axiom on an entry, as the release writes it.'
+      type: 'object'
+      additionalProperties: false
+      required: ['code', 'type', 'value']
+      properties:
+        code:
+          type: 'string'
+        type:
+          type: 'string'
+        value:
+          type: 'string'
+        datatype:
+          type: 'string'
+    Entry:
+      description: >-
+        One annotation of the concept as the release writes it: the property's code, its label (`type`), its value,
+        the `rdf:datatype` where the release writes one, and the axioms on it, each a list of qualifiers.
+      type: 'object'
+      additionalProperties: false
+      required: ['code', 'type', 'value']
+      properties:
+        code:
+          type: 'string'
+        type:
+          type: 'string'
+        value:
+          type: 'string'
+        datatype:
+          type: 'string'
+        axioms:
+          type: 'array'
+          items:
+            type: 'array'
+            items:
+              $ref: '#/components/schemas/Qualifier'
+    Concept:
+      type: 'object'
+      additionalProperties: false
+      required: ['code']
+      properties:
+        code:
+          type: 'string'
+        name:
+          description: 'The preferred name (NCIt: P108); absent where the release has none.'
+          type: 'string'
+        status:
+          description: 'The status values (NCIt: P310) in the release''s order; absent where it has none.'
+          type: 'array'
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ConceptStatus'
+        deprecated:
+          description: 'Present, and true, where the release marks the concept `owl:deprecated` true.'
+          type: 'boolean'
+          const: true
+        synonyms:
+          description: 'Full view: the synonym entries (NCIt: P90).'
+          type: 'array'
+          items:
+            $ref: '#/components/schemas/Entry'
+        definitions:
+          description: 'Full view: the definition entries (NCIt: P97, P325).'
+          type: 'array'
+          items:
+            $ref: '#/components/schemas/Entry'
+        properties:
+          description: 'Full view: every other entry, those projected into `name`, `status` and `deprecated` included.'
+          type: 'array'
+          items:
+            $ref: '#/components/schemas/Entry'
+    ConceptAnswer:
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'concept']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        concept:
+          $ref: '#/components/schemas/Concept'
+    Problem:
+      description: >-
+        RFC 9457 problem details, with `state` where the request's content state was resolved, except for
+        `/problems/internal`, which carries only `type`, `title` and `status`.
+      type: 'object'
+      additionalProperties: false
+      required: ['type', 'title', 'status']
+      properties:
+        type:
+          $ref: '#/components/schemas/ProblemType'
+        title:
+          type: 'string'
+        status:
+          type: 'integer'
+        detail:
+          type: 'string'
+        state:
+          $ref: '#/components/schemas/State'
