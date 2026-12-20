@@ -54,6 +54,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
     from collections.abc import Mapping
 
+    from asyncpg.pool import PoolConnectionProxy
     from starlette.datastructures import Headers
     from starlette.types import ASGIApp
     from starlette.types import Message
@@ -103,8 +104,8 @@ _TAG: Final = r'(?:W/)?("[\x21\x23-\x7e\x80-\xff]*")'  # an entity-tag, its opaq
 _ENTITY_TAG: Final = re.compile(_TAG)
 _TAG_LIST: Final = re.compile(rf'[ \t]*(?:,[ \t]*)*{_TAG}(?:[ \t]*,(?:[ \t]*{_TAG})?)*[ \t]*')  # 5.6.1's list
 
-# X14 (D17): cross-origin reads on the terminology routes only.
-_CORS_PREFIX: Final = '/terminology/'
+# X14 (D17): cross-origin reads on the terminology routes only: `/terminology` and every path below it.
+_CORS_ROOT: Final = '/terminology'
 _BODY_HEADERS: Final = frozenset({'content-length', 'content-type'})
 
 # X13 (D17): W3C Trace Context, Level 1, section 3.2.
@@ -114,6 +115,7 @@ _ROLE: Final = (
     "select rolsuper, current_setting('transaction_read_only') = 'on' from pg_roles where rolname = current_user"
 )
 
+_DATE: Final = 'select document->>\'date\' from "{schema}".release'
 _CONCEPT: Final = (
     'select (select document->>\'date\' from "{schema}".release),'
     ' (select document from "{schema}".concepts where code = $1)'
@@ -272,6 +274,42 @@ def _invalid(error: RequestValidationError) -> str:
     )
 
 
+def _check_query(request: Request, allowed: frozenset[str]) -> None:
+    """A problem unless the query names only `allowed` parameters, each at most once."""
+    names = [name for name, _value in request.query_params.multi_items()]
+    if set(names) - allowed or len(names) != len(set(names)):
+        takes = f'only {", ".join(sorted(allowed))}, each at most once' if allowed else 'no parameters'
+        raise _ProblemError('invalid-request', f'the query takes {takes}')
+
+
+def _tagged(request: Request, body: Mapping[str, object], headers: dict[str, str]) -> Response:
+    """`body` with `headers` and its strong tag (X11): 304 without a body when `If-None-Match` names the tag."""
+    answer = JSONResponse(body)
+    headers['ETag'] = f'"{hashlib.sha256(answer.body).hexdigest()}"'
+    if _matches(request.headers.getlist('if-none-match'), headers['ETag']):
+        return Response(status_code=304, headers=headers)
+    answer.headers.update(headers)
+    return answer
+
+
+def _store_away(error: OSError | asyncpg.PostgresError, state: dict[str, str] | None) -> _ProblemError:
+    """The `store-unavailable` problem of a store that did not answer in time or cannot be reached, logged."""
+    if isinstance(error, TimeoutError):
+        _LOG.warning('the store did not answer within %s s (%s)', A2_LIMIT, _TRACE.get())
+        detail = 'the content store did not answer in time; try again later'
+    else:
+        _LOG.warning('the store cannot be reached (%s): %s: %s', _TRACE.get(), type(error).__name__, error)
+        detail = 'the content store cannot be reached; try again later'
+    return _ProblemError('store-unavailable', detail, state)
+
+
+async def _date(connection: PoolConnectionProxy, state: store.State) -> str | None:
+    """The release's own date, for a state of a layout this service reads; else None (it is not read)."""
+    if state.layout not in READABLE_LAYOUTS:
+        return None
+    return cast('str | None', await connection.fetchval(_DATE.format(schema=state.schema)))
+
+
 class _Service:
     """The routes of the service over one reader's connection pool, opened and closed by the app's lifespan."""
 
@@ -295,23 +333,73 @@ class _Service:
         view: Annotated[Literal['summary', 'full'], Query()] = 'summary',
     ) -> Response:
         """A2: the concept `code` of the state `t@v` in the view asked for."""
-        names = [name for name, _value in request.query_params.multi_items()]
-        if set(names) - _QUERY or len(names) != len(set(names)):
-            raise _ProblemError(
-                'invalid-request', f'the query takes only {", ".join(sorted(_QUERY))}, each at most once'
-            )
+        _check_query(request, _QUERY)
         document, state = await self._read(t, v, code)
         headers: dict[str, str] = {}
         if v == 'current':
             query = f'?{request.url.query}' if request.url.query else ''
             headers['Content-Location'] = f'/terminology/{t}@{state["version"]}/concepts/{code}{query}'
-        answer = JSONResponse({'state': state, 'license': _license(state), 'concept': _concept(document, view)})
-        headers['ETag'] = f'"{hashlib.sha256(answer.body).hexdigest()}"'
         headers['Cache-Control'] = _CURRENT_CACHE if v == 'current' else _PINNED_CACHE
-        if _matches(request.headers.getlist('if-none-match'), headers['ETag']):
-            return Response(status_code=304, headers=headers)
-        answer.headers.update(headers)
-        return answer
+        body = {'state': state, 'license': _license(state), 'concept': _concept(document, view)}
+        return _tagged(request, body, headers)
+
+    async def list_terminologies(self, request: Request) -> Response:
+        """A1: each terminology with a loaded state, by name, with the version its `current` names, if any."""
+        _check_query(request, frozenset())
+        terminologies: dict[str, dict[str, str]] = {}
+        for state, current, _date in await self._listed():
+            entry = terminologies.setdefault(state.terminology, {'terminology': state.terminology})
+            if current:
+                entry['current'] = state.version
+        return _tagged(request, {'terminologies': list(terminologies.values())}, {'Cache-Control': _CURRENT_CACHE})
+
+    async def list_versions(
+        self, request: Request, t: Annotated[str, Path(pattern=_pattern('terminology'))]
+    ) -> Response:
+        """A1: every loaded state of `t`, in load order, with its release's date where it is read and whether
+        `current` names it."""
+        _check_query(request, frozenset())
+        versions = [
+            {'version': state.version, **({} if date is None else {'date': date}), 'current': current}
+            for state, current, date in await self._states_of(t)
+        ]
+        return _tagged(request, {'terminology': t, 'versions': versions}, {'Cache-Control': _CURRENT_CACHE})
+
+    async def list_channels(
+        self, request: Request, t: Annotated[str, Path(pattern=_pattern('terminology'))]
+    ) -> Response:
+        """A1: the channels of `t` that name a state: `current`, the only one, when it names one."""
+        _check_query(request, frozenset())
+        channels = [
+            {'channel': 'current', 'version': state.version}
+            for state, current, _date in await self._states_of(t)
+            if current
+        ]
+        return _tagged(request, {'terminology': t, 'channels': channels}, {'Cache-Control': _CURRENT_CACHE})
+
+    async def _states_of(self, terminology: str) -> list[tuple[store.State, bool, str | None]]:
+        states = await self._listed(terminology)
+        if not states:
+            raise _ProblemError('unknown-state', f'no content state of terminology {terminology} is loaded')
+        return states
+
+    async def _listed(self, terminology: str | None = None) -> list[tuple[store.State, bool, str | None]]:
+        """Every loaded state, or those of `terminology`, with whether `current` names it; for one terminology also
+        its release's date (`_date`), which the list of terminologies does not need. Within A2's limit."""
+        pool = cast('asyncpg.Pool', self.reads.pool)
+        try:
+            async with asyncio.timeout(A2_LIMIT), pool.acquire() as connection:
+                listed = [
+                    entry for entry in await store.loaded(connection) if terminology in {None, entry[0].terminology}
+                ]
+                return [
+                    (state, current, None if terminology is None else await _date(connection, state))
+                    for state, current in listed
+                ]
+        except (OSError, asyncpg.PostgresError) as error:  # a TimeoutError of the limit is an OSError
+            if not _unavailable(error):
+                raise
+            raise _store_away(error, None) from error
 
     async def _read(self, terminology: str, version: str, code: str) -> tuple[dict[str, object], dict[str, str]]:
         """The stored document of `code` and the answer's state; a problem when there is none or the store is away."""
@@ -324,13 +412,7 @@ class _Service:
         except (OSError, asyncpg.PostgresError) as error:  # a TimeoutError of the limit is an OSError
             if not _unavailable(error):
                 raise
-            if isinstance(error, TimeoutError):
-                _LOG.warning('the store did not answer within %s s (%s)', A2_LIMIT, _TRACE.get())
-                detail = 'the content store did not answer in time; try again later'
-            else:
-                _LOG.warning('the store cannot be reached (%s): %s: %s', _TRACE.get(), type(error).__name__, error)
-                detail = 'the content store cannot be reached; try again later'
-            raise _ProblemError('store-unavailable', detail, None if state is None else _state(state)) from error
+            raise _store_away(error, None if state is None else _state(state)) from error
         date, stored = cast('tuple[str | None, str | None]', tuple(row))
         document = _document(stored)
         answer = _state(state, date)
@@ -386,6 +468,10 @@ async def _served_contract() -> JSONResponse:
     return JSONResponse(contract.document())
 
 
+def _cross_origin(path: str) -> bool:
+    return path == _CORS_ROOT or path.startswith(f'{_CORS_ROOT}/')
+
+
 class _TraceContext:
     """Outermost: the request's trace context (X13), and its `traceparent` on every response."""
 
@@ -414,7 +500,7 @@ class _TerminologyCORS(CORSMiddleware):
 
     @override
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope['type'] == 'http' and cast('str', scope['path']).startswith(_CORS_PREFIX):
+        if scope['type'] == 'http' and _cross_origin(cast('str', scope['path'])):
             await super().__call__(scope, receive, send)
         else:
             await self.app(scope, receive, send)
@@ -468,6 +554,9 @@ def create_app() -> FastAPI:
     )
     app.add_middleware(_TraceContext)
     app.add_api_route('/openapi.json', _served_contract, methods=['GET', 'HEAD'])
+    app.add_api_route('/terminology', service.list_terminologies, methods=['GET', 'HEAD'])
+    app.add_api_route('/terminology/{t}/versions', service.list_versions, methods=['GET', 'HEAD'])
+    app.add_api_route('/terminology/{t}/channels', service.list_channels, methods=['GET', 'HEAD'])
     app.add_api_route('/terminology/{t}@{v}/concepts/{code}', service.get_concept, methods=['GET', 'HEAD'])
     return app
 

@@ -352,3 +352,11 @@ def test_a_refused_preflight_of_a_list_is_an_invalid_request(client: TestClient,
 
     _ = assert_problem(response, '/problems/invalid-request')
     assert 'origin' in words(response, 'vary')
+
+
+@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
+def test_head_of_a_list_answers_the_gets_status_and_headers_without_a_body(client: TestClient, path: str) -> None:
+    got, head = client.get(path), client.head(path)
+    assert (head.status_code, head.content) == (200, b'')
+    assert head.headers['etag'] == got.headers['etag']
+    assert head.headers['cache-control'] == got.headers['cache-control']

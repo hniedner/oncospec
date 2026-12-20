@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     from tests.store_support import Database
 
 C: Final = concept_path('C12578')
+VERSIONS: Final = '/terminology/ncit/versions'
 INVALID: Final = {
     'a code that is not a code (X1)': concept_path('X1'),
     'a code with a leading zero': concept_path('C0123'),
@@ -191,19 +192,20 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(database
     assert body['detail'] == 'ncit@26.09d has table layout 1; this service reads 2'
 
 
+@pytest.mark.parametrize('path', [C, VERSIONS], ids=['A2', 'A1'])
 def test_a_store_that_goes_away_is_an_unavailable_problem_that_names_nothing_of_it(
-    database: Database, reader: Reader, client: TestClient
+    database: Database, reader: Reader, client: TestClient, path: str
 ) -> None:
     """Given a running service that has answered, when the database refuses connections and its sessions are ended,
     then 503 `store-unavailable`, and the detail names no host, port, user, SQL or exception class."""
-    assert client.get(C).status_code == 200
+    assert client.get(path).status_code == 200
     administer(f'alter database "{database.name}" allow_connections false')
     try:
         administer(
             f"select pg_terminate_backend(pid, 5000) from pg_stat_activity where datname = '{database.name}'"  # noqa: S608
             + f" and usename = '{reader.user}'"
         )
-        response = client.get(C)
+        response = client.get(path)
     finally:
         administer(f'alter database "{database.name}" allow_connections true')
 
@@ -220,12 +222,15 @@ def test_the_contract_lists_exactly_the_problem_types_the_service_answers_with()
     assert sorted(contract()['components']['schemas']['ProblemType']['enum']) == sorted(PROBLEMS)
 
 
-def test_a_store_error_that_is_not_unavailability_is_an_internal_problem(database: Database, loaded: State) -> None:
-    """Given a loaded state whose concepts table is gone (the store answers, with an error that is not about
-    reaching it), when a concept is read, then 500 `internal`, not 503 `store-unavailable`, with no detail."""
-    sql(database, f'drop table "{loaded.schema}".concepts')
+@pytest.mark.parametrize(('path', 'table'), [(C, 'concepts'), (VERSIONS, 'release')], ids=['A2', 'A1'])
+def test_a_store_error_that_is_not_unavailability_is_an_internal_problem(
+    database: Database, loaded: State, path: str, table: str
+) -> None:
+    """Given a loaded state with a table the read needs gone (the store answers, with an error that is not about
+    reaching it), when it is read, then 500 `internal`, not 503 `store-unavailable`, with no detail."""
+    sql(database, f'drop table "{loaded.schema}".{table}')
     with TestClient(create_app(), raise_server_exceptions=False, follow_redirects=False) as running:
-        body = assert_problem(running.get(C), '/problems/internal')
+        body = assert_problem(running.get(path), '/problems/internal')
     assert 'detail' not in body
 
 

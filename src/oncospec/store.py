@@ -237,6 +237,19 @@ async def resolve(connection: asyncpg.Connection | PoolConnectionProxy, terminol
     return State(*found[:3], schema=_schema(found[3]))
 
 
+async def loaded(connection: asyncpg.Connection | PoolConnectionProxy) -> list[tuple[State, bool]]:
+    """Every loaded state, with whether its terminology's `current` names it: by terminology (byte order), then in
+    load order. Empty where nothing was ever loaded."""
+    if await connection.fetchval("select to_regclass('oncospec.current')") is None:
+        return []
+    rows = await connection.fetch(
+        """select s.terminology, s.version, s.layout, s.id, c.state_id is not null from oncospec.states s
+        left join oncospec.current c on c.state_id = s.id order by s.terminology collate "C", s.id"""
+    )
+    found = [cast('tuple[str, str, int, int, bool]', tuple(row)) for row in rows]
+    return [(State(t, v, layout, schema=_schema(state_id)), current) for t, v, layout, state_id, current in found]
+
+
 def _schema(state_id: int) -> str:
     """The schema of the state with catalogue id `state_id`: from the integer, never stored or read from text."""
     return f'state_{state_id:d}'
