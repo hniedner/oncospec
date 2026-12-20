@@ -512,8 +512,8 @@ owner's decision; what follows is design.
 - A state already loaded is refused, and so, for now, is another build of the same version; a
   correction under the same version needs a rule of its own when one is needed.
 
-**D5's check on the full release (milestone 0.3, run 1, 2026-12-20; coordinator, to be confirmed
-by the advisor).** `scripts/check_d5.py` on NCIt 26.09d (`docs/evidence/m0.3-d5-26.09d-run-1.json`,
+**D5's check on the full release (milestone 0.3, run 2, 2026-12-20; coordinator, to be confirmed
+by the advisor).** `scripts/check_d5.py` on NCIt 26.09d (`docs/evidence/m0.3-d5-26.09d-run-2.json`,
 raw), with the query set fixed in the M0.3 plan before the run: PostgreSQL 18.7 in the podman VM
 `oncospec-vm` (4 CPUs, 8 GiB) on an Apple-silicon workstation (the report's CPU count is the
 host's), one warm-up pass, 20 timed passes, one connection, sequential. The store functions are
@@ -521,10 +521,15 @@ timed (one round trip each, `search` two with a filter); A2 through HTTP on `onc
 
 | Part | Limit | Measured (ms) |
 |---|---|---|
-| A15, 54 texts × 20 | p95 under 200 | p50 0.57, p95 93.1, p99 214.6, max 222.6 |
-| A8, 55 runs × 20 | p95 under 1,000 | p50 0.75, p95 223.0, p99 301.7, max 312.5 |
-| A4, C3262 to its last page (159 pages of 100) and C4817 within depth 2 | each page under 300 | max 1.85 |
-| A2 full view, 165 recorded and the 10 largest concepts × 20 | p95 under 300; max against `A2_LIMIT` 2 s | p50 1.50, p95 1.93, p99 2.59, max 32.9 |
+| A15, 54 texts × 20 | p95 under 200 | p50 0.58, p95 100.2, p99 213.2, max 219.0 |
+| A8, 47 runs × 20 | p95 under 1,000 | p50 0.67, p95 222.8, p99 297.5, max 303.8 |
+| A4, C3262 to its last page (159 pages of 100) and C4817 within depth 2 | each page under 300 | max 1.71 |
+| A2 full view, 165 recorded and the 10 largest concepts × 20 | p95 under 300; max against `A2_LIMIT` 2 s | p50 1.31, p95 1.52, p99 2.20, max 2.59 |
+
+Run 2 is the check as revised after review (`docs/evidence/m0.3-d5-26.09d-run-1.json` is run 1,
+before it, with the same result). A8's 8 second-page runs whose recorded first page has no
+further page are listed in the report as "no second page" and not timed; run 1 timed them as
+copies of page 1.
 
 - Every answer equals the reference evaluation over the state's files
   (`scripts/reference_queries.py`): hits, order, totals and next keys, for every completion text,
@@ -532,7 +537,7 @@ timed (one round trip each, `search` two with a filter); A2 through HTTP on `onc
   once each. The closure equals a recursive query over `parents` for C3262's descendants (15,808
   rows) and for the recorded concepts' ancestors (1,512 rows).
 - The limits are met. Per query, completion of a single letter is the slow case: `a` p95
-  217.9 ms, `t` 178.5, `e` 98.8; every other text is under 31 ms. The limit is on the part's p95,
+  216.0 ms, `t` 175.9, `e` 106.2; every other text is under 31 ms. The limit is on the part's p95,
   as fixed before the run, so it is met; the precomputed top-N table of the plan's risks is not
   needed now. A15's route adds HTTP and JSON, measured when it is built.
 - The "explained" rule fails on 13 concepts: EVS's `contains` for "transgender identity"
