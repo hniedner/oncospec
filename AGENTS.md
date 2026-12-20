@@ -66,8 +66,8 @@ Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
   - `uv run --env-file .env mutmut run`, then `uv run mutmut results`: stock mutation testing of `src/` and
     `scripts/`, run before a pull request that changes them merges; its survivors are triaged
     in the pull request. It forks each mutant from a fork server (`process_isolation` in
-    `pyproject.toml`): forked from mutmut's own process, which has run the suite, a mutant that
-    passes every test hangs and is reported as a timeout. A timeout is never read as a kill: it
+    `pyproject.toml`). Forked instead from mutmut's own process (the default), which has run the
+    suite, a mutant that passes every test hangs and is reported as a timeout. A timeout is never read as a kill: it
     is classified by plain pytest in mutmut's copy (`cd mutants && MUTANT_UNDER_TEST=<name> uv run
     --env-file ../.env pytest -x -q`).
   - `uv run oncospec build ncit <Thesaurus.owl> <state-dir>` builds an NCIt content state from

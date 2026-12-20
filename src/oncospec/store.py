@@ -246,14 +246,9 @@ async def _copy(connection: asyncpg.Connection, stream: _Stream, table: str, sch
             _ = lines.seek(0)  # COPY may have stopped part way: the checksum is of the whole file
             stream.check(expected, hashlib.file_digest(lines, 'sha256').hexdigest())
             raise StoreError(
-                f'{stream.state_dir}: {stream.name}: PostgreSQL refused a row: {_one_line(error)}'
+                f'{stream.state_dir}: {stream.name}: PostgreSQL refused a row: {" ".join(str(error).split())}'
             ) from error
     stream.check(expected, stream.digest.hexdigest())
-
-
-def _one_line(error: asyncpg.PostgresError) -> str:
-    detail = error.detail
-    return ' '.join(f'{error} {detail or ""}'.split())
 
 
 def _version_fault(version: object) -> str | None:
