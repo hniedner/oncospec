@@ -14,9 +14,10 @@ info:
     stay in `properties`. Nothing is defaulted: what the release does not hold is absent, never null.
 
 
-    Caching (X11). A concept answer carries a strong `ETag`, the SHA-256 of its body; a read whose `If-None-Match`
-    matches it (weak comparison, RFC 9110, 13.1.2) is 304 without a body. A read that names its release may be
-    cached for a day, a `current` read for a minute; a problem is never stored. There is no `Last-Modified`, so
+    Caching (X11). Every answer that is not a problem carries a strong `ETag`, the SHA-256 of its body; a read whose
+    `If-None-Match` matches it (weak comparison, RFC 9110, 13.1.2) is 304 without a body. A concept read that names its
+    release may be cached for a day; a `current` concept read, the lists and the platform routes for a minute; a
+    problem is never stored. There is no `Last-Modified`, so
     `If-Modified-Since` is ignored. The tag is strong while the service sends one encoding.
 
 

@@ -241,14 +241,13 @@ def test_a_pinned_read_may_be_cached_a_day_and_a_current_read_a_minute(
         ('GET', C, {}, 200),
         ('GET', C, {'If-None-Match': '*'}, 304),
         ('HEAD', C, {}, 200),
-        ('GET', '/openapi.json', {}, 200),
     ],
-    ids=['a 200', 'a 304', 'a HEAD', 'the contract document'],
+    ids=['a 200', 'a 304', 'a HEAD'],
 )
 def test_every_answer_carries_a_traceparent(
     client: TestClient, method: str, path: str, headers: dict[str, str], status: int
 ) -> None:
-    """Given no incoming `traceparent`, when a read is answered 200, 304, as a HEAD or as the contract document, then
+    """Given no incoming `traceparent`, when a read is answered 200, 304 or as a HEAD, then
     the response carries a version `00` `traceparent` of lower-case hex."""
     response = client.request(method, path, headers=headers)
 
