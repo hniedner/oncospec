@@ -7,7 +7,8 @@ for example from `gh api repos/CBIIT/nci-sip-mcp/tarball/84b2dce`, unpacked; the
 the recorded status list and, for each listed code, the date and request path of the recording and the fields of its
 body that the comparison with A2 uses (`FIELDS`); a field the recording lacks stays absent. The maps, history and
 hierarchy of the recordings are not copied. The output names its source and is written with sorted keys, so a
-re-run is byte-identical. A listed code with no recording is refused, and then nothing is written.
+re-run is byte-identical. It refuses, and then writes nothing, a listed code with no recording, a recording that is
+not JSON or does not hold a 200 answer, and a concept recording whose body is not that concept.
 """
 
 import json
@@ -20,6 +21,7 @@ from typing import cast
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+_OK: Final = 200
 COMMIT: Final = '84b2dcecd2fe95daef8e442e39bd5789c45501ce'
 FIELDS: Final = ('code', 'name', 'conceptStatus', 'active', 'synonyms', 'definitions', 'properties')
 SOURCE: Final = {
@@ -31,7 +33,15 @@ SOURCE: Final = {
 
 
 def _recording(path: Path) -> dict[str, object]:
-    return cast('dict[str, object]', json.loads(path.read_text(encoding='utf-8')))
+    """The recording in `path`, which must hold a 200 answer; ValueError naming the file otherwise."""
+    try:
+        recording = cast('dict[str, object]', json.loads(path.read_text(encoding='utf-8')))
+    except (OSError, ValueError) as error:
+        raise ValueError(f'{path}: not a readable JSON recording: {error}') from error
+    response = cast('dict[str, object]', recording.get('response') or {})
+    if response.get('status') != _OK:
+        raise ValueError(f'{path}: records status {response.get("status")!r}, not a 200 answer')
+    return recording
 
 
 def _body(recording: dict[str, object]) -> dict[str, object]:
@@ -47,6 +57,8 @@ def cut(evs: Path, codes: Sequence[str], out: Path) -> None:
     for code in codes:
         recording = _recording(evs / 'concepts' / f'{code}.json')
         body = _body(recording)
+        if body.get('code') != code:
+            raise ValueError(f'{evs / "concepts" / f"{code}.json"}: its body is not the concept {code}')
         concepts[code] = {
             'recorded_on': recording['recorded_on'],
             'path': cast('dict[str, object]', recording['request'])['path'],

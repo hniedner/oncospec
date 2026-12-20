@@ -5,8 +5,9 @@ info:
   summary: 'The target-state API for NCI Thesaurus and caDSR content, served from published release files.'
   description: >-
     Written by hand from spec/operations.yaml (docs/DECISIONS.md, D6); the service serves this file at
-    /openapi.json and the tests compare the two. Every answer names its content state (`state`). Every answer that
-    carries terminology content carries its licence (`license`); that NCIt is released under CC BY 4.0 is not in
+    /openapi.json and the tests compare the two. A concept answer names its content state (`state`), and so does
+    every problem raised once the request's state is resolved, except `internal`, which says nothing beyond its type.
+    Every answer that carries terminology content carries its licence (`license`); that NCIt is released under CC BY 4.0 is not in
     the release file, it is this project's statement of what EVS's terms of use page says (`license.statedBy`).
     A concept's full view drops nothing: every annotation of the release's class appears exactly once among
     `synonyms`, `definitions` and `properties`; `name`, `status` and `deprecated` are projections of entries that
@@ -157,7 +158,9 @@ components:
         version:
           type: 'string'
         date:
-          description: 'The release date as the release file writes it (NCIt: `dc:date`); absent where it has none.'
+          description: >-
+            The release date as the release file writes it (NCIt: `dc:date`); absent where it has none, and in a
+            problem raised before the release was read (`unreadable-layout`, `store-unavailable`).
           type: 'string'
     License:
       type: 'object'
@@ -258,7 +261,9 @@ components:
         concept:
           $ref: '#/components/schemas/Concept'
     Problem:
-      description: 'RFC 9457 problem details, with `state` where the request''s content state was resolved.'
+      description: >-
+        RFC 9457 problem details, with `state` where the request's content state was resolved, except for
+        `/problems/internal`, which carries only `type`, `title` and `status`.
       type: 'object'
       additionalProperties: false
       required: ['type', 'title', 'status']

@@ -1,17 +1,20 @@
 """The HTTP service: A2, a concept by code, from a loaded content state, as `spec/openapi.yaml` states it.
 
-Every answer names its content state (X1); a concept answer carries the licence statement (X8); every failure is an
-RFC 9457 problem of one of the contract's types, with `Cache-Control: no-store` (X2, `docs/DECISIONS.md`, D16). The
-contract itself is served at `/openapi.json` (X12) and is not one of its own paths until P5 enters whole.
+A concept answer names its content state (X1) and carries the licence statement (X8); every failure is an RFC 9457
+problem of one of the contract's types, with `Cache-Control: no-store` (X2, `docs/DECISIONS.md`, D16), and a problem
+raised once the request's state is resolved names that state, except `internal`, which says nothing beyond its type.
+The contract itself is served at `/openapi.json` (X12) and is not one of its own paths until P5 enters whole.
 
 The service reads as the reader role only: user and password come from `ONCOSPEC_READER_USER` and
 `ONCOSPEC_READER_PASSWORD`, never from `PGUSER`, and it refuses to start as a superuser or in a session that is not
 read-only (D16). Host, port and database come from the libpq variables, which asyncpg reads itself.
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 import json
+import logging
 import os
 from typing import TYPE_CHECKING
 from typing import Annotated
@@ -35,6 +38,8 @@ from oncospec import store
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
     from collections.abc import Mapping
+
+_LOG: Final = logging.getLogger(__name__)
 
 READABLE_LAYOUTS: Final = frozenset({1})
 """The table layouts this service reads (`store.LAYOUT`); a state of another layout is answered 501."""
@@ -109,16 +114,15 @@ class _Store:
     pool: asyncpg.Pool | None = None
 
     async def open(self) -> None:
+        """Open the reader's pool and check its role; ServiceError if it cannot. The caller closes it, also then."""
         user, password = reader_credentials()
         try:
             self.pool = await asyncpg.create_pool(user=user, password=password, min_size=1)
             row = await self.pool.fetchrow(_ROLE)
-        except (OSError, asyncpg.PostgresError, asyncpg.InterfaceError) as error:
-            await self.close()
+        except (OSError, ValueError, asyncpg.PostgresError, asyncpg.InterfaceError) as error:  # ValueError: a PG* value
             raise ServiceError(f'cannot connect to PostgreSQL as {user}: {error}') from error
         superuser, read_only = cast('tuple[bool, bool]', tuple(cast('asyncpg.Record', row)))
         if superuser or not read_only:
-            await self.close()
             reason = 'is a superuser' if superuser else 'has a session that is not read-only'
             raise ServiceError(f'the role {user} {reason}; the service reads only as the reader role')
 
@@ -128,13 +132,14 @@ class _Store:
             self.pool = None
 
 
-def _unavailable(error: Exception) -> bool:
-    """Whether `error` says the store cannot be reached: the network, a closed connection, a connection refused or
-    ended by the server (SQLSTATE classes 08 and 57, and 55000, a database that does not accept connections)."""
-    if isinstance(error, (OSError, asyncpg.InterfaceError)):
+def _unavailable(error: OSError | asyncpg.PostgresError) -> bool:
+    """Whether `error` says the store cannot be reached now: the network, or the server's SQLSTATE class 08 (the
+    connection), 53 (out of connections or other resources), 57 (shut down or starting) or 55000 (a database that does
+    not accept connections). Anything else, an asyncpg client error included, is a fault: 500."""
+    if isinstance(error, OSError):
         return True
-    sqlstate = cast('str', getattr(error, 'sqlstate', '') or '')
-    return sqlstate[:2] in {'08', '57'} or sqlstate == '55000'
+    sqlstate = error.sqlstate or ''
+    return sqlstate[:2] in {'08', '53', '57'} or sqlstate == '55000'
 
 
 def _state(state: store.State, release: dict[str, object] | None = None) -> dict[str, str]:
@@ -203,8 +208,8 @@ class _Service:
 
     @asynccontextmanager
     async def lifespan(self, _app: FastAPI) -> AsyncGenerator[None]:
-        await self.reads.open()
         try:
+            await self.reads.open()
             yield
         finally:
             await self.reads.close()
@@ -234,14 +239,20 @@ class _Service:
     async def _read(self, terminology: str, version: str, code: str) -> tuple[dict[str, object], dict[str, str]]:
         """The stored document of `code` and the answer's state; a problem when there is none or the store is away."""
         pool = cast('asyncpg.Pool', self.reads.pool)
+        state: store.State | None = None
         try:
             async with pool.acquire() as connection:
                 state = _readable(await store.resolve(connection, terminology, version), terminology, version)
                 row = cast('asyncpg.Record', await connection.fetchrow(_CONCEPT.format(schema=state.schema), code))
-        except (OSError, asyncpg.PostgresError, asyncpg.InterfaceError) as error:
+        except (OSError, asyncpg.PostgresError) as error:
             if not _unavailable(error):
                 raise
-            raise _ProblemError('store-unavailable', 'the content store cannot be reached; try again later') from error
+            _LOG.warning('the store cannot be reached: %s: %s', type(error).__name__, error)
+            raise _ProblemError(
+                'store-unavailable',
+                'the content store cannot be reached; try again later',
+                None if state is None else _state(state),
+            ) from error
         release, document = (_document(value) for value in cast('tuple[str | None, str | None]', tuple(row)))
         answer = _state(state, release)
         if document is None:
@@ -304,8 +315,16 @@ def create_app() -> FastAPI:
     return app
 
 
+async def _check() -> None:
+    reads = _Store()
+    try:
+        await reads.open()
+    finally:
+        await reads.close()
+
+
 def serve(host: str, port: int) -> None:
-    """Run the service with uvicorn until it is stopped; ServiceError, before anything starts, without the reader's
-    variables."""
-    _ = reader_credentials()
+    """Run the service with uvicorn until it is stopped. Before anything starts, the reader's connection is opened and
+    checked once, so a refusal is a ServiceError to the caller and not a failed startup inside uvicorn."""
+    asyncio.run(_check())
     uvicorn.run(create_app(), host=host, port=port)

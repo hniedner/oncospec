@@ -71,7 +71,7 @@ Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
     `uv run --env-file .env oncospec activate ncit@<version>` makes it current.
   - `uv run --env-file .env oncospec serve` serves the loaded states at http://127.0.0.1:8000 as the reader role
     (`ONCOSPEC_READER_USER`, `ONCOSPEC_READER_PASSWORD` in `.env`; never the loader's `PGUSER`).
-  - Each test makes a database `oncospec_test_<pid>_<hex>` (and one test a role
+  - Each test makes a database `oncospec_test_<pid>_<hex>` (and the service and role tests a role
     `oncospec_test_role_<hex>`) and drops it; what a killed run left behind (mutmut kills mutants
     on timeout) is dropped, only while no test or mutmut run is in progress, by
     `scripts/drop_test_databases.sh`.
