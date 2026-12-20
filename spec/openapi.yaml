@@ -22,7 +22,8 @@ info:
 
     Trace context (X13). A valid W3C Trace Context `traceparent` keeps its trace-id; a missing, invalid or repeated
     one starts a new trace and is never refused. Every response carries `traceparent` (version `00`): the trace-id,
-    a span-id of this request, the caller's flags or `00`. `tracestate` is neither read nor returned.
+    a span-id of this request, the caller's sampled flag (other flags zero) or `00`. `tracestate` is neither read
+    nor returned.
 
 
     Cross-origin access (X14), on the terminology routes only: any origin, without credentials; methods GET and HEAD;

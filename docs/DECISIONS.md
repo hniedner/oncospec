@@ -692,7 +692,8 @@ Design, for every terminology route that follows A2 (tracker #1218, #1219, #1220
   its presence, and a shared cache must know that.
 - **Trace context.** W3C Trace Context (Level 1, a Recommendation). A valid incoming `traceparent` keeps its
   trace-id; a missing, invalid or repeated one starts a new trace and is never refused. Every response, the internal
-  error included, carries `traceparent` version `00` with the trace-id, a span-id of its own and the caller's flags.
+  error included, carries `traceparent` version `00` with the trace-id, a span-id of its own and the caller's
+  sampled flag (every other flag zero, as section 3.2.2.5.2 has vendors set them), `00` for a trace it started.
   The response header is `traceparent`, since Trace Context Level 2 (a Candidate Recommendation Draft of 28 March
   2024) defines no response header of its own and speaks of vendors that include `traceparent` in responses.
   `tracestate` is neither read nor returned: the service calls nothing downstream. The service's own log lines name
@@ -707,5 +708,7 @@ Design, for every terminology route that follows A2 (tracker #1218, #1219, #1220
 - **The time limit.** One deadline per request around everything A2 asks of the store (a pooled connection, the
   state, the concept): 2 seconds, `A2_LIMIT` in the service. One deadline is the one limit per operation that X10
   publishes; asyncpg's statement and acquire timeouts would bound A2 only by their sum. A read past it is 503
-  `store-unavailable`, and its query is cancelled on the server. The value is measured on the full release at M0.3
-  and published with P5 at M0.4.
+  `store-unavailable`, logged as late with the limit named, and its query is cancelled on the server. The pool's
+  statement timeout is the same value: it bounds that cancellation, which a server that has stopped answering never
+  acknowledges, so such a read is answered within about twice the limit instead of never. The value is measured on
+  the full release at M0.3 and published with P5 at M0.4.

@@ -17,6 +17,7 @@ the store has one time limit, past which it is 503.
 import asyncio
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
+import copy
 from dataclasses import dataclass
 import hashlib
 from http import HTTPStatus
@@ -44,6 +45,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
 import uvicorn
+from uvicorn.config import LOGGING_CONFIG
 
 from oncospec import contract
 from oncospec import store
@@ -97,10 +99,13 @@ _QUERY: Final = frozenset({'view'})
 # X11 (D17): the cache lifetimes of a read that names its release and of a `current` read.
 _PINNED_CACHE: Final = 'public, max-age=86400'
 _CURRENT_CACHE: Final = 'public, max-age=60'
-_ENTITY_TAG: Final = re.compile(r'(?:W/)?("[^"]*")')
+_TAG: Final = r'(?:W/)?("[\x21\x23-\x7e\x80-\xff]*")'  # an entity-tag, its opaque-tag a group (RFC 9110, 8.8.3)
+_ENTITY_TAG: Final = re.compile(_TAG)
+_TAG_LIST: Final = re.compile(rf'[ \t]*(?:,[ \t]*)*{_TAG}(?:[ \t]*,(?:[ \t]*{_TAG})?)*[ \t]*')  # 5.6.1's list
 
 # X14 (D17): cross-origin reads on the terminology routes only.
 _CORS_PREFIX: Final = '/terminology/'
+_BODY_HEADERS: Final = frozenset({'content-length', 'content-type'})
 
 # X13 (D17): W3C Trace Context, Level 1, section 3.2.
 _TRACEPARENT: Final = re.compile(r'([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(-.*)?')
@@ -135,7 +140,7 @@ class _Trace:
         if len(values) == 1 and (match := _TRACEPARENT.fullmatch(values[0])):
             version, trace_id, parent_id, flags, rest = match.groups()
             if version != 'ff' and not (version == '00' and rest) and int(trace_id, 16) and int(parent_id, 16):
-                return cls(trace_id, span, flags)
+                return cls(trace_id, span, f'{int(flags, 16) & 1:02x}')  # 3.2.2.5.2: other flags to zero
         return cls(secrets.token_hex(16), span, '00')
 
     def header(self) -> str:
@@ -182,7 +187,9 @@ class _Store:
         """Open the reader's pool and check its role; ServiceError if it cannot. The caller closes it, also then."""
         user, password = reader_credentials()
         try:
-            self.pool = await asyncpg.create_pool(user=user, password=password, min_size=1)
+            # A statement's timeout bounds the cancellation that A2's limit starts, so a server that stops answering
+            # cannot hold a read past about twice the limit (D17).
+            self.pool = await asyncpg.create_pool(user=user, password=password, min_size=1, command_timeout=A2_LIMIT)
             row = await self.pool.fetchrow(_ROLE)
         except (OSError, ValueError, asyncpg.PostgresError, asyncpg.InterfaceError) as error:  # ValueError: a PG* value
             raise ServiceError(f'cannot connect to PostgreSQL as {user}: {error}') from error
@@ -317,12 +324,13 @@ class _Service:
         except (OSError, asyncpg.PostgresError) as error:  # a TimeoutError of the limit is an OSError
             if not _unavailable(error):
                 raise
-            _LOG.warning('the store cannot be reached (%s): %s: %s', _TRACE.get(), type(error).__name__, error)
-            raise _ProblemError(
-                'store-unavailable',
-                'the content store cannot be reached; try again later',
-                None if state is None else _state(state),
-            ) from error
+            if isinstance(error, TimeoutError):
+                _LOG.warning('the store did not answer within %s s (%s)', A2_LIMIT, _TRACE.get())
+                detail = 'the content store did not answer in time; try again later'
+            else:
+                _LOG.warning('the store cannot be reached (%s): %s: %s', _TRACE.get(), type(error).__name__, error)
+                detail = 'the content store cannot be reached; try again later'
+            raise _ProblemError('store-unavailable', detail, None if state is None else _state(state)) from error
         date, stored = cast('tuple[str | None, str | None]', tuple(row))
         document = _document(stored)
         answer = _state(state, date)
@@ -355,7 +363,9 @@ def _matches(conditions: list[str], tag: str) -> bool:
     """Whether `If-None-Match` (its field lines) names `tag`: `*`, or the tag among its entity tags, weak or strong
     (RFC 9110, 13.1.2). A value that does not parse names nothing."""
     condition = ', '.join(conditions)
-    return condition.strip() == '*' or tag in _ENTITY_TAG.findall(condition)
+    if condition.strip() == '*':
+        return True
+    return _TAG_LIST.fullmatch(condition) is not None and tag in _ENTITY_TAG.findall(condition)
 
 
 async def _on_problem(_request: Request, error: Exception) -> JSONResponse:
@@ -413,10 +423,11 @@ class _TerminologyCORS(CORSMiddleware):
     def preflight_response(self, request_headers: Headers) -> Response:
         response = super().preflight_response(request_headers)
         # Starlette refuses in plain text, "Disallowed CORS <what was refused>": the same, as a problem.
+        # Its headers (`Vary` among them) stay.
         if response.status_code == HTTPStatus.BAD_REQUEST:
-            return _problem(
-                _ProblemError('invalid-request', f'the preflight is refused: {bytes(response.body).decode()}')
-            )
+            kept = {name: value for name, value in response.headers.items() if name not in _BODY_HEADERS}
+            detail = f'the preflight is refused: {bytes(response.body).decode()}'
+            return _problem(_ProblemError('invalid-request', detail), headers=kept)
         return response
 
 
@@ -473,4 +484,13 @@ def serve(host: str, port: int) -> None:
     """Run the service with uvicorn until it is stopped. Before anything starts, the reader's connection is opened and
     checked once, so a refusal is a ServiceError to the caller and not a failed startup inside uvicorn."""
     asyncio.run(_check())
-    uvicorn.run(create_app(), host=host, port=port)
+    uvicorn.run(create_app(), host=host, port=port, log_config=_log_config())
+
+
+def _log_config() -> dict[str, object]:
+    """uvicorn's logging, with the service's logger on uvicorn's handler, so its lines carry their level as uvicorn's
+    own do."""
+    config = copy.deepcopy(LOGGING_CONFIG)
+    loggers = cast('dict[str, object]', config['loggers'])
+    loggers['oncospec'] = {'handlers': ['default'], 'level': 'INFO'}
+    return config
