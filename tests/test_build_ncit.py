@@ -1726,6 +1726,7 @@ STRAY: Final = 'stray text'
         in_sub(R1.replace('<owl:Restriction>', f'<owl:Restriction>{STRAY}')),
         in_sub(R1.replace('</owl:Restriction>', f'{STRAY}</owl:Restriction>')),
         in_sub(R1.replace('R1"/>', f'R1">{STRAY}</owl:onProperty>')),
+        f'<owl:disjointWith><owl:Class>{STRAY}</owl:Class></owl:disjointWith>',
     ],
     ids=[
         'tail after a child of subClassOf',
@@ -1738,6 +1739,7 @@ STRAY: Final = 'stray text'
         'before the first child of Restriction',
         'tail after a child of Restriction',
         'in onProperty',
+        'deep inside an ignored disjointWith',
     ],
 )
 def test_text_anywhere_inside_a_class_expression_is_refused_naming_the_code(tmp_path: Path, child: str) -> None:
@@ -1762,6 +1764,10 @@ ALL_VALUES: Final = R1.replace('someValuesFrom', 'allValuesFrom')
         (in_sub(restriction('R1', '', iri=FOREIGN)), FOREIGN),
         (in_sub(R1.replace('<owl:Restriction>', '<owl:Restriction xml:lang="en">')), 'lang'),
         (in_eq('<owl:Class><owl:unknownKind/></owl:Class>'), 'unknownKind'),
+        (in_sub(f'{R1}{R2}'), 'holds 2 elements'),
+        (in_eq(R1), 'Restriction'),
+        (in_sub('<owl:Thing/>'), 'Thing'),
+        (in_eq(operator('union', DEFINED, R1)), 'unionOf'),
     ],
     ids=[
         'allValuesFrom',
@@ -1772,6 +1778,10 @@ ALL_VALUES: Final = R1.replace('someValuesFrom', 'allValuesFrom')
         'a restriction target that is not a concept IRI',
         'an attribute on a Restriction',
         'an unknown element in Class',
+        'two expressions in one top element',
+        'a definition that is not a class',
+        'an element that is neither a class nor a restriction',
+        'a definition that is a union',
     ],
 )
 def test_anything_else_inside_a_class_expression_is_refused_naming_it(
