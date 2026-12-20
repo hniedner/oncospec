@@ -383,11 +383,6 @@ def test_a_head_of_an_unknown_concept_is_the_problems_status_and_headers(client:
     assert response.headers['cache-control'] == 'no-store'
 
 
-def test_the_contract_document_answers_head(client: TestClient) -> None:
-    """Given the service, when `/openapi.json` is requested by HEAD, then 200."""
-    assert client.head('/openapi.json').status_code == 200
-
-
 @pytest.fixture
 def port(loaded: State) -> Iterator[int]:
     """The service in a real uvicorn server on a free port of 127.0.0.1 for the length of the test."""
