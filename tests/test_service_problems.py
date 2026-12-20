@@ -473,22 +473,28 @@ def test_waiting_for_a_pooled_connection_counts_against_the_limit(
     assert statuses == [200] * 10
 
 
-READS: Final = {'A1': '/terminology', 'A2': C, 'P1': STATES}
-"""One read of each operation that asks the store, by operation id."""
+READS: Final = {
+    'A1 terminologies': ('A1', '/terminology'),
+    'A1 versions': ('A1', '/terminology/ncit/versions'),
+    'A2': ('A2', C),
+    'P1': ('P1', STATES),
+}
+"""The reads that ask the store, each with its operation id."""
 
 
-@pytest.mark.parametrize('operation', READS)
+@pytest.mark.parametrize('read', READS.values(), ids=READS.keys())
 def test_a_read_is_held_to_its_own_operations_limit(
     database: Database,
     loaded: State,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
-    operation: str,
+    read: tuple[str, str],
 ) -> None:
     """Given the catalogue's table (and, for A2, the state's `concepts` table) held locked, every limit but this
     operation's set far past the lock's end and this operation's to half a second, when the operation is read, then
     503 `store-unavailable` and the warning names half a second: the read runs under its own limit, not another's
     (under another's it would wait for the lock to end and be 200)."""
+    operation, path = read
     tables = {'A1': 'oncospec.states', 'A2': f'"{loaded.schema}".concepts', 'P1': 'oncospec.states'}
     for other in service.TIME_LIMITS:
         monkeypatch.setitem(service.TIME_LIMITS, other, BACKSTOP * 6)
@@ -498,14 +504,14 @@ def test_a_read_is_held_to_its_own_operations_limit(
         locked_table(database, tables[operation]),
         caplog.at_level(logging.WARNING, logger='oncospec.service'),
     ):
-        response = running.get(READS[operation])
+        response = running.get(path)
 
     _ = assert_problem(response, '/problems/store-unavailable')
     assert 'did not answer within 0.5 s' in caplog.text
 
 
 @pytest.mark.usefixtures('loaded')
-def test_the_limits_are_answered_while_the_store_holds_every_table_locked(
+def test_the_limits_are_answered_while_the_catalogue_is_locked(
     database: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Given every limit but P5's far past the lock's end, P5's half a second, and the catalogue held locked, when the
