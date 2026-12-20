@@ -1199,3 +1199,20 @@ def test_a_release_whose_status_list_holds_a_value_the_contract_does_not_list_is
     assert text != FIXTURE_TEXT
 
     assert_refused(tmp_path, text, 'Fake_Concept')
+
+
+@pytest.mark.parametrize(
+    'written',
+    [
+        '<owl:deprecated>true</owl:deprecated>',
+        '<owl:deprecated rdf:datatype="http://www.w3.org/2001/XMLSchema#string">true</owl:deprecated>',
+    ],
+    ids=['no datatype', 'the string datatype'],
+)
+def test_an_owl_deprecated_true_that_is_not_of_the_boolean_datatype_is_refused(tmp_path: Path, written: str) -> None:
+    """Given the fixture with one `owl:deprecated` written `true` without the boolean datatype, when it is built, then
+    the build is refused: only the boolean `true` that 26.09d writes is served."""
+    text = FIXTURE_TEXT.replace(DEPRECATED_TRUE, written, 1)
+    assert text != FIXTURE_TEXT
+
+    assert_refused(tmp_path, text, 'owl:deprecated', 'refused')

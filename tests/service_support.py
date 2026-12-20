@@ -2,12 +2,15 @@
 """Helpers for the tests of `oncospec.service`: the contract, the reader role of a test database, a loaded state."""
 
 import asyncio
+import contextlib
 from contextlib import contextmanager
 from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
 import secrets
+import socket
+import threading
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -68,10 +71,11 @@ def assert_problem(response: Response, problem_type: str) -> dict[str, Any]:
 
 
 def administer(statement: str) -> None:
-    """Run `statement` as the admin user from `template1`, for what cannot run in the database it changes."""
+    """Run `statement` as the admin user from the `postgres` database, for what cannot run in the database it changes;
+    not from `template1`, which a concurrent test copies and which must then have no other session."""
 
     async def run() -> None:
-        connection = await asyncpg.connect(database='template1')
+        connection = await asyncpg.connect(database='postgres')
         try:
             _ = await connection.execute(statement)
         finally:
@@ -141,3 +145,56 @@ def load_fixture_state(database: Database, directory: Path, *, activate: bool = 
         return state
 
     return database.run(load)
+
+
+class Proxy:
+    """A TCP forwarder from a port of its own on 127.0.0.1 to the PostgreSQL server, which a test closes to take the
+    server away: the forwarded connections are cut and new ones are refused, as when the server stops."""
+
+    def __init__(self, host: str, port: int) -> None:
+        self._target: Final = (host, port)
+        self._listener: Final = socket.create_server(('127.0.0.1', 0))
+        self._listener.settimeout(0.05)
+        self.port: Final[int] = self._listener.getsockname()[1]
+        self._open: Final = threading.Event()
+        self._open.set()
+        self._sockets: Final[list[socket.socket]] = []
+        self._lock: Final = threading.Lock()
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self) -> None:
+        while self._open.is_set():
+            try:
+                client, _ = self._listener.accept()
+            except TimeoutError:
+                continue
+            except OSError:  # closed by `close`
+                return
+            self._forward(client)
+
+    def _forward(self, client: socket.socket) -> None:
+        with self._lock:  # `close` holds it too, so no connection is forwarded after it ran
+            if not self._open.is_set():
+                client.close()
+                return
+            server = socket.create_connection(self._target)
+            self._sockets.extend((client, server))
+        for source, sink in ((client, server), (server, client)):
+            threading.Thread(target=self._pipe, args=(source, sink), daemon=True).start()
+
+    @staticmethod
+    def _pipe(source: socket.socket, sink: socket.socket) -> None:
+        with contextlib.suppress(OSError):  # the other side was cut: the copy ends
+            while data := source.recv(65536):
+                sink.sendall(data)
+
+    def close(self) -> None:
+        """Cut every forwarded connection and stop accepting; idempotent."""
+        self._open.clear()
+        self._listener.close()
+        with self._lock:
+            for connection in self._sockets:
+                with contextlib.suppress(OSError):
+                    connection.shutdown(socket.SHUT_RDWR)
+                connection.close()
+            self._sockets.clear()

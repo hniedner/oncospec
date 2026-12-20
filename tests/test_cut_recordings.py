@@ -161,6 +161,41 @@ def test_a_code_with_no_recording_is_refused_with_the_reason_and_nothing_is_writ
     assert not out.exists()
 
 
+def test_a_recording_that_is_not_a_200_answer_of_that_concept_or_not_json_is_refused_naming_the_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given one listed code whose recording is an error answer (404), one whose body is another concept, and one that
+    is not JSON, when each is cut, then it returns 1, names the recording's file on stderr, and writes nothing: an
+    empty or wrong body would compare nothing and pass."""
+    error = recording('C1', '2026-10-02', {'status': 404, 'error': 'Not Found'})
+    error['response'] = {'status': 404, 'body': {'status': 404, 'error': 'Not Found'}}
+    other = recording('C2', '2026-10-02', {'code': 'C3', 'name': 'Three'})
+    evs = tree(tmp_path / 'evs', {'C1': error, 'C2': other})
+    _ = (evs / 'concepts' / 'C4.json').write_text('{not json', encoding='utf-8')
+
+    for code in ('C1', 'C2', 'C4'):
+        out = tmp_path / f'{code}.json'
+
+        assert main([str(evs), str(codes_file(tmp_path, [code])), str(out)]) == 1
+
+        assert f'{code}.json' in capsys.readouterr().err
+        assert not out.exists()
+
+
+def test_a_tree_without_the_status_recording_is_refused_naming_it(
+    tmp_path: Path, evs: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given recordings without `concept-statuses.json`, when they are cut, then it returns 1 naming that file, not a
+    traceback, and writes nothing."""
+    (evs / 'concept-statuses.json').unlink()
+    out = tmp_path / 'out.json'
+
+    assert main([str(evs), str(codes_file(tmp_path, ['C1'])), str(out)]) == 1
+
+    assert 'concept-statuses.json' in capsys.readouterr().err
+    assert not out.exists()
+
+
 @pytest.mark.skipif(RECORDINGS is None, reason='ONCOSPEC_EVS_RECORDINGS names no recordings directory')
 def test_the_committed_file_is_what_the_script_makes_from_the_recordings(tmp_path: Path) -> None:
     """Given nci-sip-mcp's recordings at 84b2dce and the fixture's codes, when they are cut, then the result is

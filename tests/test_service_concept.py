@@ -6,8 +6,6 @@ Expected values are read from the fixture file (26.09d): C12578 has no status; C
 C13111 has the status Retired_Concept and `owl:deprecated` true.
 """
 
-from collections import Counter
-import json
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -151,10 +149,6 @@ def test_the_full_view_drops_nothing_for_any_fixture_concept(
         assert concept['properties'] == [a for a in annotations if a['code'] not in SYNONYM_CODES + DEFINITION_CODES], (
             code
         )
-        served = concept['synonyms'] + concept['definitions'] + concept['properties']
-        assert Counter(map(json.dumps, sorted(served, key=str))) == Counter(
-            map(json.dumps, sorted(annotations, key=str))
-        ), code
 
 
 def test_current_answers_as_the_pinned_read_and_names_the_pinned_url(client: TestClient) -> None:
@@ -212,3 +206,28 @@ def test_a_release_without_a_date_is_answered_without_one_and_attributed_without
 
     assert body['state'] == {'terminology': 'ncit', 'version': '26.09d'}
     assert body['license']['attribution'] == 'NCI Thesaurus 26.09d, National Cancer Institute'
+
+
+def test_a_concept_with_several_statuses_has_them_all_in_the_releases_order(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given a release in which C13111 has the statuses Retired_Concept and then Obsolete_Concept (as 70 classes of
+    26.09d have two or three), when its summary is read, then `status` lists both, in the release's order, which is
+    not alphabetical."""
+    del reader
+    state_dir = build_state(
+        tmp_path / 'state',
+        replace=(
+            '<P310>Retired_Concept</P310>',
+            '<P310>Retired_Concept</P310>\n        <P310>Obsolete_Concept</P310>',
+        ),
+    )
+
+    async def load(connection: asyncpg.Connection) -> None:
+        await store.load(connection, state_dir)
+
+    database.run(load)
+    with TestClient(create_app(), follow_redirects=False) as running:
+        concept = get(running, concept_path('C13111'))['concept']
+
+    assert concept['status'] == ['Retired_Concept', 'Obsolete_Concept']

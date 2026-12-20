@@ -27,6 +27,7 @@ dev = [
     "asyncpg-stubs>=0.32",
     "basedpyright>=1.40",
     "diff-cover>=12",
+    "hatchling>=1.27",
     "httpx2>=2.18.1",
     "mutmut>=3.10",
     "pre-commit>=4.7",
@@ -87,4 +88,4 @@ show_missing = true
 # Stock mutmut on the modules a PR changes, before it merges; survivors are triaged in the PR.
 paths_to_mutate = ["src/oncospec/", "scripts/"]
 tests_dir = ["tests/"]
-also_copy = ["tests/fixtures/"]
+also_copy = ["tests/fixtures/", "spec/", "db/"]

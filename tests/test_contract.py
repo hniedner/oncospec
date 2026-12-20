@@ -6,13 +6,14 @@ contract, its routes are the contract's, every operation it names is in scope, a
 the values the code uses.
 """
 
-from importlib import resources
 import re
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
 from typing import cast
+import zipfile
 
+from hatchling.builders.wheel import WheelBuilder
 import pytest
 import yaml
 
@@ -24,6 +25,7 @@ from tests.service_support import contract
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
 
     from fastapi.testclient import TestClient
 
@@ -52,11 +54,13 @@ def test_the_service_serves_the_contract_it_was_written_from(client: TestClient)
     assert response.json() == contract()
 
 
-def test_the_contract_the_package_ships_is_the_contract_file() -> None:
-    """Given the package resource `oncospec/openapi.yaml`, then its bytes are those of `spec/openapi.yaml`."""
-    shipped = resources.files('oncospec').joinpath('openapi.yaml').read_bytes()
+def test_the_wheel_ships_the_contract_file_as_the_package_resource_the_service_reads(tmp_path: Path) -> None:
+    """Given the project built as a wheel by its build backend, then the wheel holds `oncospec/openapi.yaml` with the
+    bytes of `spec/openapi.yaml`: an installed service reads the contract it was written from."""
+    [wheel] = WheelBuilder(str(ROOT)).build(directory=str(tmp_path), versions=['standard'])
 
-    assert shipped == CONTRACT.read_bytes()
+    with zipfile.ZipFile(wheel) as archive:
+        assert archive.read('oncospec/openapi.yaml') == CONTRACT.read_bytes()
 
 
 def app_routes() -> set[tuple[str, str]]:

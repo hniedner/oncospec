@@ -4,6 +4,7 @@ fixed title, its media type, `Cache-Control: no-store` and no key outside the co
 for each way to reach it.
 """
 
+import logging
 import os
 from typing import TYPE_CHECKING
 from typing import Final
@@ -13,6 +14,7 @@ import pytest
 
 from oncospec.service import create_app
 from tests.service_support import PROBLEMS
+from tests.service_support import Proxy
 from tests.service_support import administer
 from tests.service_support import assert_problem
 from tests.service_support import concept_path
@@ -98,11 +100,13 @@ def test_a_database_where_nothing_was_ever_loaded_is_an_unknown_state() -> None:
 
 
 def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(client: TestClient) -> None:
-    """Given a well-formed code that is not in the loaded state, when it is read, then 404 `unknown-concept`, and the
-    body names the state that was resolved."""
+    """Given a well-formed code that is not in the loaded state, when it is read, then 404 `unknown-concept`, the
+    body names the state that was resolved, and its detail names the code and the state."""
     body = assert_problem(client.get(concept_path('C999999999')), '/problems/unknown-concept')
 
     assert body['state'] == {'terminology': 'ncit', 'version': '26.09d', 'date': 'September 28, 2026'}
+    assert 'C999999999' in body['detail']
+    assert 'ncit@26.09d' in body['detail']
 
 
 @pytest.mark.parametrize('method', ['POST', 'PUT', 'DELETE'])
@@ -119,14 +123,15 @@ def test_a_method_the_route_does_not_offer_is_not_allowed(client: TestClient, me
 
 def test_an_unexpected_failure_is_an_internal_problem_with_no_detail(database: Database, loaded: State) -> None:
     """Given a stored row that is no concept document (no `annotations`), when it is read, then 500 `internal`, the
-    body has no `detail` key at all, and the next request is still answered."""
+    body has no `detail` and no `state` (an internal problem says nothing beyond its type), and the next request is
+    still answered."""
     sql(database, f'''insert into "{loaded.schema}".concepts (document) values ('{{"code": "C1"}}')''')  # noqa: S608
 
     with TestClient(create_app(), raise_server_exceptions=False, follow_redirects=False) as running:
         body = assert_problem(running.get(concept_path('C1')), '/problems/internal')
         assert running.get(C).status_code == 200
 
-    assert 'detail' not in body
+    assert set(body) == {'type', 'title', 'status'}
 
 
 def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(database: Database, loaded: State) -> None:
@@ -150,7 +155,7 @@ def test_a_store_that_goes_away_is_an_unavailable_problem_that_names_nothing_of_
     administer(f'alter database "{database.name}" allow_connections false')
     try:
         administer(
-            f"select pg_terminate_backend(pid) from pg_stat_activity where datname = '{database.name}'"  # noqa: S608
+            f"select pg_terminate_backend(pid, 5000) from pg_stat_activity where datname = '{database.name}'"  # noqa: S608
             + f" and usename = '{reader.user}'"
         )
         response = client.get(C)
@@ -176,3 +181,57 @@ def test_a_store_error_that_is_not_unavailability_is_an_internal_problem(databas
     with TestClient(create_app(), raise_server_exceptions=False, follow_redirects=False) as running:
         body = assert_problem(running.get(C), '/problems/internal')
     assert 'detail' not in body
+
+
+@pytest.mark.parametrize(('path', 'parameter'), [(concept_path('X1'), 'code'), (C + '?view=brief', 'view')])
+def test_an_invalid_request_names_the_parameter_it_breaks(client: TestClient, path: str, parameter: str) -> None:
+    """Given a malformed code or a view the contract does not list, when it is requested, then the `invalid-request`
+    problem's detail names that parameter."""
+    body = assert_problem(client.get(path), '/problems/invalid-request')
+
+    assert parameter in body['detail']
+
+
+def test_a_store_out_of_connections_is_unavailable(
+    database: Database, reader: Reader, client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Given a running service that has answered, when its role may open no more connections and its sessions are
+    ended (the pool must reconnect and is refused, SQLSTATE 53300), then 503 `store-unavailable`, and the service logs
+    a warning naming the cause."""
+    assert client.get(C).status_code == 200
+    administer(f'alter role "{reader.user}" connection limit 0')
+    administer(
+        f"select pg_terminate_backend(pid, 5000) from pg_stat_activity where datname = '{database.name}'"  # noqa: S608
+        + f" and usename = '{reader.user}'"
+    )
+
+    with caplog.at_level(logging.WARNING, logger='oncospec.service'):
+        response = client.get(C)
+
+    _ = assert_problem(response, '/problems/store-unavailable')
+    assert 'TooManyConnectionsError' in caplog.text
+
+
+@pytest.mark.usefixtures('loaded', 'reader')
+def test_a_server_that_goes_away_is_unavailable_for_the_open_connection_and_the_next(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Given a service that reaches PostgreSQL through a forwarder and has answered, when the forwarder cuts every
+    connection and refuses new ones (the server is gone), then the next two requests, one on the cut connection and
+    one that must connect anew, are each 503 `store-unavailable`, and each is logged as a warning."""
+    proxy = Proxy(os.environ.get('PGHOST', 'localhost'), int(os.environ.get('PGPORT', '5432')))
+    try:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setenv('PGHOST', '127.0.0.1')
+            patch.setenv('PGPORT', str(proxy.port))
+            with TestClient(create_app(), follow_redirects=False) as running:
+                assert running.get(C).status_code == 200
+                proxy.close()
+                with caplog.at_level(logging.WARNING, logger='oncospec.service'):
+                    answers = [running.get(C), running.get(C)]
+    finally:
+        proxy.close()
+
+    for response in answers:
+        _ = assert_problem(response, '/problems/store-unavailable')
+    assert caplog.text.count('the store cannot be reached') == 2

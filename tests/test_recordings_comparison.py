@@ -26,7 +26,6 @@ from scripts.cut_fixture import NS
 from scripts.cut_fixture import licensed_findings
 from tests.service_support import ROOT
 from tests.service_support import concept_path
-from tests.service_support import contract
 from tests.service_support import stored_documents
 from tests.store_support import build_state
 
@@ -204,15 +203,6 @@ def test_the_recorded_statuses_differ_from_the_releases_in_exactly_deprecated_co
 
     assert release - evs == {'Deprecated_Concept'}
     assert evs - release == set()
-
-
-def test_the_contract_lists_every_status_of_the_fixture_release(tmp_path: Path) -> None:
-    """Given the fixture release, then every value of its `Concept_Status-enum` is in the contract's `ConceptStatus`
-    (the builder refuses a release that has another)."""
-    state = build_state(tmp_path / 'state')
-    release = set(json.loads((state / 'release.json').read_text(encoding='utf-8'))['conceptStatuses'])
-
-    assert release <= set(contract()['components']['schemas']['ConceptStatus']['enum'])
 
 
 def as_owl(cut: dict[str, Any]) -> str:
