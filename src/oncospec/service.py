@@ -492,5 +492,5 @@ def _log_config() -> dict[str, object]:
     own do."""
     config = copy.deepcopy(LOGGING_CONFIG)
     loggers = cast('dict[str, object]', config['loggers'])
-    loggers['oncospec'] = {'handlers': ['default'], 'level': 'INFO'}
+    loggers['oncospec'] = {'handlers': ['default']}  # its lines are warnings and errors
     return config

@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
 import uvicorn
+from uvicorn.config import LOGGING_CONFIG
 
 from oncospec.cli import main
 from oncospec.service import ServiceError
@@ -256,7 +257,7 @@ def test_serve_logs_the_services_lines_with_their_level_as_uvicorn_logs_its_own(
 ) -> None:
     """Given `oncospec serve`, when uvicorn takes the logging configuration serve starts it with, then a warning of the
     service's logger reaches stderr with its level, as uvicorn's own lines do (the 503 and 500 lines are the
-    service's, and must be told apart by level)."""
+    service's, and must be told apart by level). uvicorn's own default configuration is left as it was."""
     configs: list[object] = []
 
     def run(_app: object, **options: object) -> None:
@@ -276,6 +277,7 @@ def test_serve_logs_the_services_lines_with_their_level_as_uvicorn_logs_its_own(
 
     assert 'WARNING:' in stderr
     assert 'a probe line' in stderr
+    assert 'oncospec' not in LOGGING_CONFIG['loggers']
 
 
 @pytest.mark.usefixtures('database')
