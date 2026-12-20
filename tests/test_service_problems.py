@@ -44,6 +44,7 @@ if TYPE_CHECKING:
 C: Final = concept_path('C12578')
 VERSIONS: Final = '/terminology/ncit/versions'
 STATES: Final = '/platform/states'
+LIMITS: Final = '/platform/limits'
 INVALID: Final = {
     'a code that is not a code (X1)': concept_path('X1'),
     'a code with a leading zero': concept_path('C0123'),
@@ -334,10 +335,10 @@ def wait_for_lock_waiters(database: Database, reader: Reader, count: int) -> boo
 
 
 @contextmanager
-def locked_concepts(database: Database, state: State) -> Generator[Callable[[], None]]:
-    """A second connection (admin) holds `access exclusive` on the state's `concepts` table in an open transaction.
-    Yields the function that ends that transaction; it is also ended after `BACKSTOP` seconds and when the block
-    leaves."""
+def locked_table(database: Database, table: str) -> Generator[Callable[[], None]]:
+    """A second connection (admin) holds `access exclusive` on `table` (schema-qualified, quoted) in an open
+    transaction. Yields the function that ends that transaction; it is also ended after `BACKSTOP` seconds and when
+    the block leaves."""
     locked = threading.Event()
     released = threading.Event()
 
@@ -346,7 +347,7 @@ def locked_concepts(database: Database, state: State) -> Generator[Callable[[], 
         try:
             transaction = connection.transaction()
             await transaction.start()
-            _ = await connection.execute(f'lock table "{state.schema}".concepts in access exclusive mode')
+            _ = await connection.execute(f'lock table {table} in access exclusive mode')
             locked.set()
             _ = await asyncio.to_thread(released.wait, BACKSTOP)
             await transaction.rollback()
@@ -363,6 +364,13 @@ def locked_concepts(database: Database, state: State) -> Generator[Callable[[], 
         thread.join()
 
 
+@contextmanager
+def locked_concepts(database: Database, state: State) -> Generator[Callable[[], None]]:
+    """`locked_table` on the state's `concepts` table."""
+    with locked_table(database, f'"{state.schema}".concepts') as release:
+        yield release
+
+
 def test_a_read_that_outlasts_the_time_limit_is_unavailable_with_its_state_and_the_next_is_answered(
     database: Database, loaded: State, reader: Reader, client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -372,7 +380,7 @@ def test_a_read_that_outlasts_the_time_limit_is_unavailable_with_its_state_and_t
     let go, the next read on the same client, under the limit it had, is 200."""
     with locked_concepts(database, loaded) as release:
         with monkeypatch.context() as patch:
-            patch.setattr(service, 'A2_LIMIT', 0.5)
+            patch.setitem(service.TIME_LIMITS, 'A2', 0.5)
             response = client.get(C)
         left_waiting = lock_waiters(database, reader)
         release()
@@ -396,7 +404,7 @@ def test_a_read_past_the_limit_is_logged_as_late_naming_the_limit(
     says it did not answer within the limit, names the limit and the trace, and not that it cannot be reached."""
     trace_id = '4bf92f3577b34da6a3ce929d0e0e4736'
     with locked_concepts(database, loaded), monkeypatch.context() as patch:
-        patch.setattr(service, 'A2_LIMIT', 0.5)
+        patch.setitem(service.TIME_LIMITS, 'A2', 0.5)
         with caplog.at_level(logging.WARNING, logger='oncospec.service'):
             response = client.get(C, headers={'traceparent': f'00-{trace_id}-00f067aa0ba902b7-01'})
 
@@ -416,7 +424,7 @@ def test_a_server_that_stops_answering_is_unavailable_within_the_limit_and_does_
     the forwarder stalls (connections stay open, new ones are accepted, nothing is forwarded: a server that stops
     answering), then the next read is answered 503 `store-unavailable` instead of waiting on the cancellation of its
     query; `BACKSTOP` seconds bound the wait for the answer."""
-    monkeypatch.setattr(service, 'A2_LIMIT', 0.5)
+    monkeypatch.setitem(service.TIME_LIMITS, 'A2', 0.5)
     proxy = Proxy(os.environ.get('PGHOST', 'localhost'), int(os.environ.get('PGPORT', '5432')))
     answers: list[Response] = []
     try:
@@ -446,7 +454,7 @@ def test_waiting_for_a_pooled_connection_counts_against_the_limit(
     (asyncpg's ten, counted as ten of the reader's sessions waiting on the lock), when an eleventh read is made under
     half a second, then it is 503 `store-unavailable` while the ten still wait: the one deadline covers waiting for a
     connection, not only the query. Once the lock is let go, the ten are 200."""
-    monkeypatch.setattr(service, 'A2_LIMIT', 5.0)
+    monkeypatch.setitem(service.TIME_LIMITS, 'A2', 5.0)
     with (
         TestClient(create_app(), follow_redirects=False) as running,
         locked_concepts(database, loaded) as release,
@@ -454,7 +462,7 @@ def test_waiting_for_a_pooled_connection_counts_against_the_limit(
     ):
         waiting = [pool.submit(running.get, C) for _ in range(10)]
         assert wait_for_lock_waiters(database, reader, 10)
-        monkeypatch.setattr(service, 'A2_LIMIT', 0.5)
+        monkeypatch.setitem(service.TIME_LIMITS, 'A2', 0.5)
         eleventh = running.get(C)
         still_waiting = sum(not future.done() for future in waiting)
         release()
@@ -463,3 +471,57 @@ def test_waiting_for_a_pooled_connection_counts_against_the_limit(
     _ = assert_problem(eleventh, '/problems/store-unavailable')
     assert still_waiting == 10
     assert statuses == [200] * 10
+
+
+READS: Final = {
+    'A1 terminologies': ('A1', '/terminology'),
+    'A1 versions': ('A1', '/terminology/ncit/versions'),
+    'A2': ('A2', C),
+    'P1': ('P1', STATES),
+}
+"""The reads that ask the store, each with its operation id."""
+
+
+@pytest.mark.parametrize('read', READS.values(), ids=READS.keys())
+def test_a_read_is_held_to_its_own_operations_limit(
+    database: Database,
+    loaded: State,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    read: tuple[str, str],
+) -> None:
+    """Given the catalogue's table (and, for A2, the state's `concepts` table) held locked, every limit but this
+    operation's set far past the lock's end and this operation's to half a second, when the operation is read, then
+    503 `store-unavailable` and the warning names half a second: the read runs under its own limit, not another's
+    (under another's it would wait for the lock to end and be 200)."""
+    operation, path = read
+    tables = {'A1': 'oncospec.states', 'A2': f'"{loaded.schema}".concepts', 'P1': 'oncospec.states'}
+    for other in service.TIME_LIMITS:
+        monkeypatch.setitem(service.TIME_LIMITS, other, BACKSTOP * 6)
+    monkeypatch.setitem(service.TIME_LIMITS, operation, 0.5)
+    with (
+        TestClient(create_app(), follow_redirects=False) as running,
+        locked_table(database, tables[operation]),
+        caplog.at_level(logging.WARNING, logger='oncospec.service'),
+    ):
+        response = running.get(path)
+
+    _ = assert_problem(response, '/problems/store-unavailable')
+    assert 'did not answer within 0.5 s' in caplog.text
+
+
+@pytest.mark.usefixtures('loaded')
+def test_the_limits_are_answered_while_the_catalogue_is_locked(
+    database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given every limit but P5's far past the lock's end, P5's half a second, and the catalogue held locked, when the
+    limits are read, then 200 with the list: P5 asks nothing of the store, so its own limit is met by construction
+    (a read of the catalogue would be past it)."""
+    for operation in service.TIME_LIMITS:
+        monkeypatch.setitem(service.TIME_LIMITS, operation, BACKSTOP * 6)
+    monkeypatch.setitem(service.TIME_LIMITS, 'P5', 0.5)
+    with TestClient(create_app(), follow_redirects=False) as running, locked_table(database, 'oncospec.states'):
+        response = running.get(LIMITS)
+
+    assert response.status_code == 200
+    assert response.json()['limits']

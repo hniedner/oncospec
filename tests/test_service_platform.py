@@ -1,6 +1,6 @@
 # pyright: reportAny=false, reportExplicitAny=false
 """Behaviour of P1, the catalogue of content states a service lists (issue #22, the design comment there):
-`GET /platform/states`.
+`GET /platform/states`, and of P5's limits (issue #24): `GET /platform/limits`.
 
 The checksums are worked out from the manifest files the tests build the states from (the independent source: the
 loader records the digest of the same bytes); the rest from the committed fixture (NCIt 26.09d) and from the synthetic
@@ -15,9 +15,11 @@ from typing import Final
 from fastapi.testclient import TestClient
 import pytest
 
+from oncospec import service
 from oncospec import store
 from oncospec.service import create_app
 from tests.service_support import assert_problem
+from tests.service_support import built_operations
 from tests.service_support import load_fixture_state
 from tests.service_support import sql
 
@@ -27,6 +29,7 @@ if TYPE_CHECKING:
     from tests.store_support import Database
 
 STATES: Final = '/platform/states'
+LIMITS: Final = '/platform/limits'
 
 
 def digest(directory: Path) -> str:
@@ -173,3 +176,46 @@ def test_the_tag_is_the_sha_256_of_the_body_and_moves_when_a_state_is_made_curre
         ('26.09d-synthetic', True),
         ('26.09d', False),
     ]
+
+
+def test_the_limits_list_exactly_the_built_operations_in_order_each_with_a_time_limit(client: TestClient) -> None:
+    """Given the catalogue and the contract (the built operations are worked out from `spec/operations.yaml` and the
+    `x-operation` values of `spec/openapi.yaml`), when the limits are read, then 200 JSON with one entry per built
+    operation, ordered by operation id, each exactly an `operation` and a positive `timeLimitSeconds`."""
+    response = client.get(LIMITS)
+
+    assert response.status_code == 200
+    assert response.headers['content-type'].split(';')[0] == 'application/json'
+    limits = response.json()['limits']
+    assert [entry['operation'] for entry in limits] == built_operations()
+    assert len(limits) > 1
+    for entry in limits:
+        assert set(entry) == {'operation', 'timeLimitSeconds'}
+        assert isinstance(entry['timeLimitSeconds'], int | float)
+        assert entry['timeLimitSeconds'] > 0
+
+
+def test_a2_is_published_with_the_limit_d17_sets(client: TestClient) -> None:
+    """Given D17's two seconds for A2, when the limits are read, then A2's `timeLimitSeconds` is 2.0."""
+    published = {entry['operation']: entry['timeLimitSeconds'] for entry in client.get(LIMITS).json()['limits']}
+
+    assert published['A2'] == 2.0
+
+
+@pytest.mark.usefixtures('loaded')
+def test_the_limits_published_are_the_limits_the_service_holds_reads_to(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given the service's one mapping of operation to seconds with A1 set to 1.5, when the limits are read, then A1
+    is published as 1.5 and A2 as it was: what is published is what is enforced, not a second copy."""
+    before = service.TIME_LIMITS['A2']
+    monkeypatch.setitem(service.TIME_LIMITS, 'A1', 1.5)
+
+    with TestClient(create_app(), follow_redirects=False) as running:
+        published = {entry['operation']: entry['timeLimitSeconds'] for entry in running.get(LIMITS).json()['limits']}
+
+    assert published['A1'] == 1.5
+    assert published['A2'] == before
+
+
+def test_a_query_parameter_on_the_limits_is_an_invalid_request(client: TestClient) -> None:
+    """Given that the route takes no parameter, when any is sent, then 400 `invalid-request`."""
+    _ = assert_problem(client.get(LIMITS + '?operation=A1'), '/problems/invalid-request')

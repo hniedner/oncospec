@@ -16,6 +16,7 @@ import time
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
+from typing import cast
 
 import asyncpg
 import uvicorn
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
 
 ROOT: Final = Path(__file__).parent.parent
 CONTRACT: Final = ROOT / 'spec' / 'openapi.yaml'
+OPERATIONS: Final = ROOT / 'spec' / 'operations.yaml'
 READER_SQL: Final = ROOT / 'db' / 'reader.sql'
 
 TRACEPARENT: Final = re.compile(r'00-(?P<trace>[0-9a-f]{32})-(?P<span>[0-9a-f]{16})-(?P<flags>[0-9a-f]{2})')
@@ -57,6 +59,28 @@ PROBLEMS: Final = {
 def contract() -> dict[str, Any]:
     """The contract as YAML 1.1 reads it, as the served `/openapi.json` must equal it."""
     return yaml.safe_load(CONTRACT.read_text(encoding='utf-8'))
+
+
+def built_operations() -> list[str]:
+    """The operations the service is built for, by id: those the catalogue lists with `scope: in` whose routes the
+    contract has (it names them in `x-operation`). Read from both files, so no test keeps a list of its own."""
+    catalogue = cast('dict[str, object]', yaml.safe_load(OPERATIONS.read_text(encoding='utf-8')))
+    entries = [
+        cast('dict[str, object]', item)
+        for value in catalogue.values()
+        if isinstance(value, list)
+        for item in cast('list[object]', value)
+        if isinstance(item, dict)
+    ]
+    in_scope = {str(entry['id']) for entry in entries if entry.get('scope') == 'in'}
+    paths = cast('dict[str, dict[str, object]]', contract()['paths'])
+    named = {
+        str(cast('dict[str, object]', item)['x-operation'])
+        for path in paths.values()
+        for item in path.values()
+        if isinstance(item, dict) and 'x-operation' in item
+    }
+    return sorted(in_scope & named)
 
 
 def concept_path(code: str, version: str = FIXTURE_VERSION, terminology: str = 'ncit') -> str:

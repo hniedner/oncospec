@@ -54,7 +54,9 @@ rule_notes:
   X10: Time limits are published per operation; jobs are deferred until an operation needs one (P4).
   X11: Cache validators are in the first version; compression is deferred to the cloud phase.
   X12: The contract is written by hand in spec/openapi.yaml and the served contract is compared with it.
-  X14: Terminology routes only; cross-origin access for registry reads is not planned (CRh-caDSR-09, #1177).
+  X14: >-
+    Terminology routes, the contract (`/openapi.json`) and the platform routes `/platform/states` and
+    `/platform/limits` (D19); cross-origin access for registry reads is not planned (CRh-caDSR-09, #1177).
 
 # The MCP face of the brief (tools generated from this catalogue) is `later`.
 
@@ -475,4 +477,6 @@ platform:
     mcp_tools: []
     scope: in
     source: derived
-    note: The contract and the limits are served. A status page and a defect record belong to the cloud phase.
+    note: >-
+      The contract and the limits are served. The limits route reads nothing from the store, so its own
+      limit is met by construction. A status page and a defect record belong to the cloud phase.
