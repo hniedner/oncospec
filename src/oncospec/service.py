@@ -8,19 +8,29 @@ The contract itself is served at `/openapi.json` (X12) and is not one of its own
 The service reads as the reader role only: user and password come from `ONCOSPEC_READER_USER` and
 `ONCOSPEC_READER_PASSWORD`, never from `PGUSER`, and it refuses to start as a superuser or in a session that is not
 read-only (D16). Host, port and database come from the libpq variables, which asyncpg reads itself.
+
+Around the routes (D17): a concept answer carries a strong `ETag` and is 304 to a matching `If-None-Match` (X11);
+every response carries a W3C `traceparent` (X13); the terminology routes allow cross-origin reads (X14); A2's read of
+the store has one time limit, past which it is 503.
 """
 
 import asyncio
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
+import hashlib
+from http import HTTPStatus
 import json
 import logging
 import os
+import re
+import secrets
 from typing import TYPE_CHECKING
 from typing import Annotated
 from typing import Final
 from typing import Literal
 from typing import cast
+from typing import override
 
 import asyncpg
 from fastapi import FastAPI
@@ -29,7 +39,10 @@ from fastapi import Query
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.responses import Response
+from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException
+from starlette.middleware.cors import CORSMiddleware
 import uvicorn
 
 from oncospec import contract
@@ -39,10 +52,20 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
     from collections.abc import Mapping
 
+    from starlette.datastructures import Headers
+    from starlette.types import ASGIApp
+    from starlette.types import Message
+    from starlette.types import Receive
+    from starlette.types import Scope
+    from starlette.types import Send
+
 _LOG: Final = logging.getLogger(__name__)
 
 READABLE_LAYOUTS: Final = frozenset({1})
 """The table layouts this service reads (`store.LAYOUT`); a state of another layout is answered 501."""
+
+A2_LIMIT: Final = 2.0
+"""A2's time limit in seconds: one deadline over everything the read asks of the store (D17); past it, 503."""
 
 USER: Final = 'ONCOSPEC_READER_USER'
 PASSWORD: Final = 'ONCOSPEC_READER_PASSWORD'  # noqa: S105 (the variable's name, not a password)
@@ -71,17 +94,59 @@ _LICENSE_URL: Final = 'https://creativecommons.org/licenses/by/4.0/'
 _STATED_BY: Final = 'https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/ThesaurusTermsofUse.htm'
 _QUERY: Final = frozenset({'view'})
 
+# X11 (D17): the cache lifetimes of a read that names its release and of a `current` read.
+_PINNED_CACHE: Final = 'public, max-age=86400'
+_CURRENT_CACHE: Final = 'public, max-age=60'
+_ENTITY_TAG: Final = re.compile(r'(?:W/)?("[^"]*")')
+
+# X14 (D17): cross-origin reads on the terminology routes only.
+_CORS_PREFIX: Final = '/terminology/'
+
+# X13 (D17): W3C Trace Context, Level 1, section 3.2.
+_TRACEPARENT: Final = re.compile(r'([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(-.*)?')
+
 _ROLE: Final = (
     "select rolsuper, current_setting('transaction_read_only') = 'on' from pg_roles where rolname = current_user"
 )
 
 _CONCEPT: Final = (
-    'select (select document from "{schema}".release), (select document from "{schema}".concepts where code = $1)'
+    'select (select document->>\'date\' from "{schema}".release),'
+    ' (select document from "{schema}".concepts where code = $1)'
 )
 
 
 class ServiceError(Exception):
     """The service refuses to start; the message says why."""
+
+
+@dataclass(frozen=True)
+class _Trace:
+    """The trace context of one request: the trace-id kept or started, this request's span-id, the flags."""
+
+    trace_id: str
+    span_id: str
+    flags: str
+
+    @classmethod
+    def of(cls, values: list[str]) -> _Trace:
+        """The trace of a request whose `traceparent` headers are `values`: a single valid one keeps its trace-id and
+        flags; anything else starts a new trace, never refused (Trace Context, 3.2 and 4.3)."""
+        span = secrets.token_hex(8)
+        if len(values) == 1 and (match := _TRACEPARENT.fullmatch(values[0])):
+            version, trace_id, parent_id, flags, rest = match.groups()
+            if version != 'ff' and not (version == '00' and rest) and int(trace_id, 16) and int(parent_id, 16):
+                return cls(trace_id, span, flags)
+        return cls(secrets.token_hex(16), span, '00')
+
+    def header(self) -> str:
+        return f'00-{self.trace_id}-{self.span_id}-{self.flags}'
+
+    @override
+    def __str__(self) -> str:
+        return f'trace {self.trace_id}, span {self.span_id}'
+
+
+_TRACE: Final[ContextVar[_Trace]] = ContextVar('trace')
 
 
 class _ProblemError(Exception):
@@ -142,9 +207,9 @@ def _unavailable(error: OSError | asyncpg.PostgresError) -> bool:
     return sqlstate[:2] in {'08', '53', '57'} or sqlstate == '55000'
 
 
-def _state(state: store.State, release: dict[str, object] | None = None) -> dict[str, str]:
+def _state(state: store.State, date: str | None = None) -> dict[str, str]:
     answer = {'terminology': state.terminology, 'version': state.version}
-    if release is not None and isinstance(date := release.get('date'), str):
+    if date is not None:
         answer['date'] = date
     return answer
 
@@ -221,7 +286,7 @@ class _Service:
         v: Annotated[str, Path(pattern=_pattern('version'))],
         code: Annotated[str, Path(pattern=_pattern('code'))],
         view: Annotated[Literal['summary', 'full'], Query()] = 'summary',
-    ) -> JSONResponse:
+    ) -> Response:
         """A2: the concept `code` of the state `t@v` in the view asked for."""
         names = [name for name, _value in request.query_params.multi_items()]
         if set(names) - _QUERY or len(names) != len(set(names)):
@@ -233,28 +298,34 @@ class _Service:
         if v == 'current':
             query = f'?{request.url.query}' if request.url.query else ''
             headers['Content-Location'] = f'/terminology/{t}@{state["version"]}/concepts/{code}{query}'
-        answer = {'state': state, 'license': _license(state), 'concept': _concept(document, view)}
-        return JSONResponse(answer, headers=headers)
+        answer = JSONResponse({'state': state, 'license': _license(state), 'concept': _concept(document, view)})
+        headers['ETag'] = f'"{hashlib.sha256(answer.body).hexdigest()}"'
+        headers['Cache-Control'] = _CURRENT_CACHE if v == 'current' else _PINNED_CACHE
+        if _matches(request.headers.getlist('if-none-match'), headers['ETag']):
+            return Response(status_code=304, headers=headers)
+        answer.headers.update(headers)
+        return answer
 
     async def _read(self, terminology: str, version: str, code: str) -> tuple[dict[str, object], dict[str, str]]:
         """The stored document of `code` and the answer's state; a problem when there is none or the store is away."""
         pool = cast('asyncpg.Pool', self.reads.pool)
         state: store.State | None = None
         try:
-            async with pool.acquire() as connection:
+            async with asyncio.timeout(A2_LIMIT), pool.acquire() as connection:
                 state = _readable(await store.resolve(connection, terminology, version), terminology, version)
                 row = cast('asyncpg.Record', await connection.fetchrow(_CONCEPT.format(schema=state.schema), code))
-        except (OSError, asyncpg.PostgresError) as error:
+        except (OSError, asyncpg.PostgresError) as error:  # a TimeoutError of the limit is an OSError
             if not _unavailable(error):
                 raise
-            _LOG.warning('the store cannot be reached: %s: %s', type(error).__name__, error)
+            _LOG.warning('the store cannot be reached (%s): %s: %s', _TRACE.get(), type(error).__name__, error)
             raise _ProblemError(
                 'store-unavailable',
                 'the content store cannot be reached; try again later',
                 None if state is None else _state(state),
             ) from error
-        release, document = (_document(value) for value in cast('tuple[str | None, str | None]', tuple(row)))
-        answer = _state(state, release)
+        date, stored = cast('tuple[str | None, str | None]', tuple(row))
+        document = _document(stored)
+        answer = _state(state, date)
         if document is None:
             raise _ProblemError(
                 'unknown-concept', f'{state.terminology}@{state.version} holds no concept {code}', answer
@@ -280,6 +351,13 @@ def _document(value: str | None) -> dict[str, object] | None:
     return None if value is None else cast('dict[str, object]', json.loads(value))
 
 
+def _matches(conditions: list[str], tag: str) -> bool:
+    """Whether `If-None-Match` (its field lines) names `tag`: `*`, or the tag among its entity tags, weak or strong
+    (RFC 9110, 13.1.2). A value that does not parse names nothing."""
+    condition = ', '.join(conditions)
+    return condition.strip() == '*' or tag in _ENTITY_TAG.findall(condition)
+
+
 async def _on_problem(_request: Request, error: Exception) -> JSONResponse:
     return _problem(cast('_ProblemError', error))
 
@@ -294,12 +372,70 @@ async def _on_routing(_request: Request, error: Exception) -> JSONResponse:
     return _problem(_ProblemError(name), headers=routing.headers)
 
 
-async def _on_internal(_request: Request, _error: Exception) -> JSONResponse:
-    return _problem(_ProblemError('internal'))
-
-
 async def _served_contract() -> JSONResponse:
     return JSONResponse(contract.document())
+
+
+class _TraceContext:
+    """Outermost: the request's trace context (X13), and its `traceparent` on every response."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app: Final = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope['type'] != 'http':
+            await self.app(scope, receive, send)
+            return
+        headers = cast('list[tuple[bytes, bytes]]', scope['headers'])
+        values = [value.decode('latin-1') for name, value in headers if name == b'traceparent']
+        trace = _Trace.of(values)
+        _ = _TRACE.set(trace)
+
+        async def traced(message: Message) -> None:
+            if message['type'] == 'http.response.start':
+                MutableHeaders(scope=message).append('traceparent', trace.header())
+            await send(message)
+
+        await self.app(scope, receive, traced)
+
+
+class _TerminologyCORS(CORSMiddleware):
+    """Starlette's CORS on the terminology routes only (X14's rule note), with a refused preflight as a problem."""
+
+    @override
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope['type'] == 'http' and cast('str', scope['path']).startswith(_CORS_PREFIX):
+            await super().__call__(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
+
+    @override
+    def preflight_response(self, request_headers: Headers) -> Response:
+        response = super().preflight_response(request_headers)
+        # Starlette refuses in plain text, "Disallowed CORS <what was refused>": the same, as a problem.
+        if response.status_code == HTTPStatus.BAD_REQUEST:
+            return _problem(
+                _ProblemError('invalid-request', f'the preflight is refused: {bytes(response.body).decode()}')
+            )
+        return response
+
+
+class _InternalErrors:
+    """Innermost: what the routes raise unhandled is logged here, with its traceback and trace, and answered as the
+    `internal` problem, inside the other middleware so that it carries `traceparent` and CORS (D17)."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app: Final = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope['type'] != 'http':
+            await self.app(scope, receive, send)
+            return
+        try:
+            await self.app(scope, receive, send)
+        except Exception as error:  # every route answers with a complete response, so none has started here
+            _LOG.error('internal error (%s)', _TRACE.get(), exc_info=error)
+            await _problem(_ProblemError('internal'))(scope, receive, send)
 
 
 def create_app() -> FastAPI:
@@ -309,9 +445,19 @@ def create_app() -> FastAPI:
     app.add_exception_handler(_ProblemError, _on_problem)
     app.add_exception_handler(RequestValidationError, _on_invalid)
     app.add_exception_handler(HTTPException, _on_routing)
-    app.add_exception_handler(Exception, _on_internal)
-    app.add_api_route('/openapi.json', _served_contract, methods=['GET'])
-    app.add_api_route('/terminology/{t}@{v}/concepts/{code}', service.get_concept, methods=['GET'])
+    # Added innermost first: a request passes _TraceContext, then _TerminologyCORS, then _InternalErrors.
+    app.add_middleware(_InternalErrors)
+    app.add_middleware(
+        _TerminologyCORS,
+        allow_origins=['*'],
+        allow_methods=['GET', 'HEAD'],
+        allow_headers=['If-None-Match', 'traceparent', 'tracestate'],
+        expose_headers=['ETag', 'Content-Location', 'traceparent'],
+        max_age=600,
+    )
+    app.add_middleware(_TraceContext)
+    app.add_api_route('/openapi.json', _served_contract, methods=['GET', 'HEAD'])
+    app.add_api_route('/terminology/{t}@{v}/concepts/{code}', service.get_concept, methods=['GET', 'HEAD'])
     return app
 
 

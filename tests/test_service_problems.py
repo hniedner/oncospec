@@ -318,7 +318,7 @@ def test_a_read_that_outlasts_the_time_limit_is_unavailable_with_its_state_and_t
     waited for), and once the lock is let go and the limit restored, the next read on the same client is 200."""
     with locked_concepts(database, loaded) as release:
         with monkeypatch.context() as patch:
-            patch.setattr(service, 'A2_LIMIT', 0.5, raising=False)
+            patch.setattr(service, 'A2_LIMIT', 0.5)
             response = client.get(C)
         release()
 
@@ -335,7 +335,7 @@ def test_more_reads_than_the_pool_has_connections_all_end_at_the_limit_while_the
     that first had to wait for a connection included."""
     with locked_concepts(database, loaded) as release:
         with monkeypatch.context() as patch:
-            patch.setattr(service, 'A2_LIMIT', 0.5, raising=False)
+            patch.setattr(service, 'A2_LIMIT', 0.5)
             with ThreadPoolExecutor(11) as pool:
                 statuses = [future.result().status_code for future in [pool.submit(client.get, C) for _ in range(11)]]
         release()
