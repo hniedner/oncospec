@@ -466,3 +466,97 @@ def test_an_a2_answer_that_is_not_200_fails_naming_the_concept(
     status, report = run(tmp_path, recordings, '--base-url', served.url)
     assert any('C12578' in failure for failure in report['failures']), report['failures']
     assert status == 1
+
+
+# --- what the check must not excuse or hide (review of 2026-12-20) ---
+
+
+def _with_params(recordings: Path, name: str, **params: str) -> None:
+    """Add request parameters to a recording `write_search` wrote."""
+    path = recordings / f'{name}.json'
+    recording = json.loads(path.read_text(encoding='utf-8'))
+    recording['request']['params'].update({key: [value] for key, value in params.items()})
+    _ = path.write_text(json.dumps(recording), encoding='utf-8')
+
+
+def test_a_concept_the_recordings_other_filters_exclude_is_not_explained_by_its_words(
+    loaded: State, tmp_path: Path, recordings: Path
+) -> None:
+    """Given 'ewing sarcoma' recorded with status Retired_Concept and C4835, which is not retired: its absence comes
+    from the status filter, so no word reason may excuse it (its name holds the term), and the check fails naming it."""
+    del loaded
+    write_search(recordings, 'search-retired', Search('ewing sarcoma', 'contains', ['C4835']))
+    _with_params(recordings, 'search-retired', conceptStatus='Retired_Concept')
+    status, report = run(tmp_path, recordings)
+    assert any('C4835' in failure for failure in report['failures']), report['failures']
+    assert status == 1
+
+
+def test_a_recorded_search_the_store_refuses_fails_naming_the_recording(
+    loaded: State, tmp_path: Path, recordings: Path
+) -> None:
+    """A recording whose translated request is refused (a subset that is no concept of the state) cannot be compared:
+    its concepts are not explained away by an empty result, the check fails naming the recording."""
+    del loaded
+    write_search(
+        recordings, 'search-unknown-subset', Search('ewing', 'contains', ['C4835'], NOT_A_CONCEPT_OF_THE_FIXTURE)
+    )
+    status, report = run(tmp_path, recordings)
+    assert any('search-unknown-subset' in failure for failure in report['failures']), report['failures']
+    assert status == 1
+
+
+def test_a_release_without_the_recorded_property_label_fails_naming_the_label(
+    loaded: State, tmp_path: Path, recordings: Path
+) -> None:
+    """The recorded searches name FDA_UNII_Code; a release that labels no property so leaves them untested, which is a
+    failure, not four requests refused alike."""
+    del loaded
+    release = tmp_path / 'state' / 'release.json'
+    _ = release.write_text(release.read_text(encoding='utf-8').replace('FDA_UNII_Code', 'Other_Code'), encoding='utf-8')
+    status, report = run(tmp_path, recordings)
+    assert any('FDA_UNII_Code' in failure for failure in report['failures']), report['failures']
+    assert status == 1
+
+
+def test_refused_queries_and_second_pages_without_a_key_are_listed_not_timed_as_answers(
+    loaded: State, tmp_path: Path, recordings: Path
+) -> None:
+    """On the fixture C3262 is no concept, so A4's request for it is refused alike by both sides, and 'ewing sarcoma'
+    has no second page of 10: the report lists both, and no time is recorded as a second page."""
+    del loaded
+    _, report = run(tmp_path, recordings)
+    assert any('C3262' in entry for entry in report['parts']['A4']['refused'])
+    assert any('search-contains-page-2' in entry for entry in report['parts']['A8']['refused'])
+    assert not [query for query in report['parts']['A8']['queries'] if 'search-contains-page-2' in query]
+
+
+def test_a_state_of_another_table_layout_stops_the_check_naming_the_layout(
+    database: Database, loaded: State, tmp_path: Path, recordings: Path
+) -> None:
+    sql(database, 'update oncospec.states set layout = 1')
+    del loaded
+    with pytest.raises(SystemExit, match='layout 1'):
+        _ = run(tmp_path, recordings)
+
+
+@pytest.mark.parametrize(
+    ('term', 'annotations'),
+    [
+        (['ewing', 'sarcoma'], [{'code': 'P108', 'value': 'Ewing Sarcoma'}]),
+        (
+            ['ewing', 'sarcoma'],
+            [{'code': 'P108', 'value': 'Sarcoma, Ewing'}, {'code': 'rdfs:label', 'value': 'Ewing Sarcoma'}],
+        ),
+        (
+            ['ewing', 'sarcoma'],
+            [{'code': 'P108', 'value': 'Sarcoma, Ewing'}, {'code': 'P107', 'value': 'Ewing Sarcoma'}],
+        ),
+    ],
+)
+def test_no_word_reason_excuses_a_name_that_holds_the_terms_words_whole(
+    term: list[str], annotations: list[dict[str, str]]
+) -> None:
+    """A name whose words include every word of the term is a `words` match our search returns, so its absence has a
+    cause the word reasons do not name; the preferred name's copies (rdfs:label, P107 Display_Name) are names too."""
+    assert check_d5.word_reason(term, annotations) is None

@@ -7,6 +7,7 @@ which tell the match types apart; the reference evaluation (`scripts/reference_q
 and paging. No test asserts a time.
 """
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import final
@@ -25,7 +26,11 @@ from tests.queries_support import codes_of
 from tests.queries_support import loaded_fixture
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable
+    from collections.abc import Callable
     from pathlib import Path
+
+    import asyncpg
 
     from oncospec.queries import DescendantsPage
     from oncospec.queries import Hit
@@ -441,3 +446,32 @@ def test_descendants_equal_the_reference_for_every_concept_of_the_state(store: S
             found = store.descendants(code, max_depth=max_depth)
             expected = store.reference.descendants(code, max_depth=max_depth, limit=BIG)
             assert found == expected, f'{code} to depth {max_depth}'
+
+
+# --- what no query answers ---
+
+
+@pytest.mark.parametrize('limit', [0, -1])
+def test_a_limit_below_one_is_refused_by_every_query(store: Store, limit: int) -> None:
+    """A page holds at least one result: a smaller limit would have no last hit to key the next page by."""
+    for ask in (
+        lambda: store.complete('ewing', limit),
+        lambda: store.search('ewing', match='words', limit=limit),
+        lambda: store.descendants('C4835', limit=limit),
+    ):
+        with pytest.raises(queries.QueryError, match=f'limit {limit}'):
+            _ = ask()
+
+
+def test_a_state_of_another_table_layout_is_refused_by_every_query(database: Database, tmp_path: Path) -> None:
+    """The queries read layout 2 (`store.LAYOUT`); a state of layout 1 has none of its tables."""
+    state, _ = loaded_fixture(database, tmp_path)
+    old = replace(state, layout=1)
+    asks: list[Callable[[asyncpg.Connection], Awaitable[object]]] = [
+        lambda connection: queries.complete(connection, old, 'ewing', 10),
+        lambda connection: queries.search(connection, old, text='ewing', match='words', limit=10),
+        lambda connection: queries.descendants(connection, old, 'C4835', limit=10),
+    ]
+    for ask in asks:
+        with pytest.raises(queries.QueryError, match='layout 1'):
+            _ = database.run(ask)

@@ -1,8 +1,9 @@
 """The read store's queries over a loaded layout-2 state: completion (A15), search (A8) and descendants (A4).
 
-Each function is one round trip to PostgreSQL, and `search` one more to check its filters when it has any. A text
-is split into words by `oncospec.words.words`, the rule the builder used for the state's names, and its tsquery is
-built by cast from those words, never by PostgreSQL's text parser. A text without a word matches nothing.
+Each function refuses a state of another table layout than `store.LAYOUT` and a limit below one, and is one round
+trip to PostgreSQL (`search` one more to check its filters when it has any). A text is split into words by
+`oncospec.words.words`, the rule the builder used for the state's names, and its tsquery is built by cast from those
+words, never by PostgreSQL's text parser. A text without a word matches nothing.
 
 Search and completion read the names rows: one per preferred name (P108) and synonym (P90). A result is a concept
 with its best row; a concept is never returned twice.
@@ -23,6 +24,7 @@ from typing import TYPE_CHECKING
 from typing import Literal
 from typing import cast
 
+from oncospec.store import LAYOUT
 from oncospec.words import words
 
 if TYPE_CHECKING:
@@ -107,6 +109,7 @@ async def complete(connection: Connection, state: State, text: str, limit: int) 
     A concept's best row, and the order of the concepts, is by: (1) the row's words begin with the typed words, in
     order; (2) every typed word is a whole word of the row; (3) P108 before P90; (4) fewer words; (5) the code's
     number; within a concept, then its position."""
+    _readable(state, limit)
     typed = words(text)
     if not typed:
         return []
@@ -141,6 +144,7 @@ async def search(  # noqa: PLR0913 - the filters A8's recorded requests use, eac
     one of the concept's annotations of that property has exactly; `value_set`, a concept that is the target of the
     concept's A8 (Concept_In_Subset) association, or `ANY_VALUE_SET`. The population is every concept, active and
     retired. A status, property or value set the release does not have is refused (`QueryError`)."""
+    _readable(state, limit)
     await _check_filters(connection, state, status=status, prop=prop, value=value, value_set=value_set)
     filters = (status, prop, value, value_set)
     key = astuple(after or SearchKey(-1, -1, -1, -1))
@@ -178,6 +182,7 @@ async def descendants(  # noqa: PLR0913 - the code, its depth and the page: each
     """A4: the descendants of `code` over both kinds of parent edge, each at its shortest depth, within `max_depth`
     if given, ordered by depth and then code (as text, the closure's key order). A code the state has no concept for
     is refused (`QueryError`)."""
+    _readable(state, limit)
     depth, code_after = after or (0, '')
     rows = await connection.fetch(
         _DESCENDANTS.format(schema=_quoted(state)), code, max_depth, depth, code_after, limit + 1
@@ -303,6 +308,16 @@ async def _check_filters(  # noqa: PLR0913 - the four filters of `search`
 
 
 _WHAT = {'status': 'concept status', 'prop': 'annotation property (P-code)', 'value_set': 'concept'}
+
+
+def _readable(state: State, limit: int) -> None:
+    """Refuse a state these queries cannot read and a page that could hold nothing."""
+    if state.layout != LAYOUT:
+        raise QueryError(
+            f'state {state.terminology}@{state.version}: table layout {state.layout}; these queries read {LAYOUT}'
+        )
+    if limit < 1:
+        raise QueryError(f'limit {limit}: a page holds at least one result')
 
 
 def _quoted(state: State) -> str:

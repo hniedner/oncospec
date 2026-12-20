@@ -135,6 +135,8 @@ computed (the concept matches without the subset); EVS matched inside a word (th
 name's words, joined); EVS matched any one of the words (some, not all, of the term's words are words of one name);
 EVS matched another property (every word of the term is a word of an annotation value that is not a name)."""
 _NAMES: Final = frozenset({'P108', 'P90'})
+_NAME_COPIES: Final = frozenset({'rdfs:label', 'P107'})
+"""The preferred name again: `rdfs:label`, and P107 Display_Name."""
 _REFUSED: Final = 'refused'
 _EVS_MATCH: Final[dict[str, Match]] = {'contains': 'words', 'startsWith': 'prefix'}
 
@@ -144,6 +146,8 @@ class _Timer:
     """The seconds of each timed pass, per query, in one part."""
 
     queries: dict[str, list[float]] = field(default_factory=dict)
+    refused: list[str] = field(default_factory=list)
+    """The queries refused alike by both sides (so not compared) or not run, each with why."""
 
     def add(self, query: str, seconds: float) -> None:
         self.queries.setdefault(query, []).append(seconds)
@@ -153,7 +157,8 @@ class _Timer:
 
     def report(self) -> dict[str, Any]:
         times = self.all()
-        return {**(_summary(times) if times else {}), 'queries': {q: _summary(t) for q, t in self.queries.items()}}
+        summaries = {query: _summary(seconds) for query, seconds in self.queries.items()}
+        return {**(_summary(times) if times else {}), 'queries': summaries, 'refused': self.refused}
 
 
 def _percentile(times: list[float], share: float) -> float:
@@ -241,6 +246,8 @@ class _Check:
     async def timed[T](self, timer: _Timer, query: str, call: Callable[[], Awaitable[T]]) -> T | str:
         """`call` once to warm up, then `passes` times timed; its first answer, or `_REFUSED`."""
         answer = await _store(call)
+        if answer == _REFUSED:
+            timer.refused.append(f'{query}: refused')
         for _ in range(self.passes):
             started = time.perf_counter()
             _ = await _store(call)
@@ -273,6 +280,9 @@ class _Check:
             }
             for match in queries.MATCHES if request.text is not None else ('words',):
                 after = await self.after_first_page(asked, match) if request.page > 1 else None
+                if request.page > 1 and after is None:
+                    timer.refused.append(f'A8 {request.recording} {match}: no second page')
+                    continue
                 store_call = partial(queries.search, self.connection, self.state, **asked, match=match, after=after)
                 page = await self.timed(timer, f'A8 {request.recording} {match}', store_call)
                 reference_call = partial(self.reference.search, **asked, match=match, after=after)
@@ -283,31 +293,45 @@ class _Check:
         first = await _store(partial(queries.search, self.connection, self.state, **asked, match=match))
         return None if isinstance(first, str) else first.after
 
-    async def everything(self, filters: dict[str, Any], match: Match) -> set[str]:
-        """The codes of a search's whole result set from the store; none if it is refused."""
+    async def everything(self, filters: dict[str, Any], match: Match) -> set[str] | None:
+        """The codes of a search's whole result set from the store; None if it is refused."""
         page = await _store(partial(queries.search, self.connection, self.state, **filters, match=match, limit=10**7))
-        return set() if isinstance(page, str) else {hit.code for hit in page.hits}
+        return None if isinstance(page, str) else {hit.code for hit in page.hits}
 
     async def explained(self, recordings: list[_Recorded]) -> list[dict[str, Any]]:
         """Each recorded concept our whole result set lacks, with its reason; one without a reason is a failure."""
-        absent: list[dict[str, Any]] = []
-        for recorded in recordings:
-            ours = await self.everything(recorded.filters, recorded.match)
-            for code in recorded.codes:
-                if code not in ours:
-                    reason = await self.reason(code, recorded)
-                    absent.append({'recording': recorded.name, 'code': code, 'reason': reason})
-                    if reason is None:
-                        self.failures.append(f'A8 {recorded.name}: EVS returned {code}, absent here with no reason')
+        return [absence for recorded in recordings for absence in await self.absences(recorded)]
+
+    async def absences(self, recorded: _Recorded) -> list[dict[str, Any]]:
+        ours = await self.everything(recorded.filters, recorded.match)
+        if ours is None:
+            self.failures.append(f'A8 {recorded.name}: the store refused its translated request; not compared')
+            return []
+        absent = [
+            {'recording': recorded.name, 'code': code, 'reason': await self.reason(code, recorded)}
+            for code in recorded.codes
+            if code not in ours
+        ]
+        self.failures.extend(
+            f'A8 {recorded.name}: EVS returned {entry["code"]}, absent here with no reason'
+            for entry in absent
+            if entry['reason'] is None
+        )
         return absent
 
     async def reason(self, code: str, recorded: _Recorded) -> str | None:
-        """The first reason of `REASONS` that applies to `code`'s absence, or None."""
-        if recorded.filters['value_set'] is not None:
-            unfiltered = {**recorded.filters, 'value_set': None}
-            if code in await self.everything(unfiltered, recorded.match):
+        """The first reason of `REASONS` that applies to `code`'s absence, or None. A word reason applies only to a
+        concept the recording's status and property filters keep: an absence they cause is not a matter of words."""
+        filters = recorded.filters
+        if filters['value_set'] is not None:
+            unfiltered = {**filters, 'value_set': None}
+            if code in (await self.everything(unfiltered, recorded.match) or ()):
                 return 'computed-subset'
-        return _word_reason(words(recorded.filters['text'] or ''), self.annotations.get(code, []))
+        if any(filters[name] is not None for name in ('status', 'prop', 'value')):
+            population = {**filters, 'text': None, 'value_set': None}
+            if code not in (await self.everything(population, recorded.match) or ()):
+                return None
+        return word_reason(words(filters['text'] or ''), self.annotations.get(code, []))
 
     async def a4(self) -> _Timer:
         timer = _Timer()
@@ -401,10 +425,14 @@ def _a2(base_url: str, state: store.State, codes: list[str], passes: int) -> tup
     return timer, refused
 
 
-def _word_reason(term: list[str], annotations: list[dict[str, Any]]) -> str | None:
-    """The first of the word reasons of `REASONS` that `annotations` show for a search of `term`, or None."""
-    names = [words(entry['value']) for entry in annotations if entry['code'] in _NAMES]
-    others = [words(entry['value']) for entry in annotations if entry['code'] not in _NAMES]
+def word_reason(term: list[str], annotations: list[dict[str, Any]]) -> str | None:
+    """The first of the word reasons of `REASONS` that `annotations` show for a search of `term`, or None. A name
+    that holds every word of the term whole is a match our search returns, so it explains nothing; the copies of the
+    preferred name (`_NAME_COPIES`) count as names."""
+    names = [words(entry['value']) for entry in annotations if entry['code'] in _NAMES | _NAME_COPIES]
+    others = [words(entry['value']) for entry in annotations if entry['code'] not in _NAMES | _NAME_COPIES]
+    if any(term and set(term) <= set(name) for name in names):
+        return None
     joined = ' '.join(term)
     found = {
         'part-of-word': bool(term) and any(joined in ' '.join(name) for name in names),
@@ -445,6 +473,26 @@ def _limits(parts: dict[str, _Timer]) -> list[str]:
     return [*missed, *([f'A2: max {slowest:.2f} s over A2_LIMIT {A2_LIMIT} s'] if slowest > A2_LIMIT else [])]
 
 
+def _readable(state: store.State | None, manifest: dict[str, Any]) -> store.State:
+    """The state the manifest names, if it is loaded in a layout the check reads; else the run stops, saying why."""
+    if state is None:
+        raise SystemExit(f'{manifest["terminology"]}@{manifest["version"]} is not loaded in this database')
+    if state.layout != store.LAYOUT:
+        message = f'{state.terminology}@{state.version} has table layout {state.layout}; the check reads {store.LAYOUT}'
+        raise SystemExit(message)
+    return state
+
+
+def _a2_part(
+    options: argparse.Namespace, state: store.State, codes: list[str], timers: dict[str, _Timer], failures: list[str]
+) -> dict[str, Any]:
+    """A2 through HTTP on each of `codes` once: its timer goes to `timers`, its failures to `failures`."""
+    unique = list(dict.fromkeys(codes))
+    timers['A2'], refused = _a2(options.base_url, state, unique, options.passes)
+    failures.extend(refused)
+    return {**timers['A2'].report(), 'codes': len(unique), 'limit': A2_LIMIT}
+
+
 async def run(options: argparse.Namespace) -> dict[str, Any]:
     state_dir = cast('Path', options.state_dir)
     manifest = json.loads((state_dir / 'manifest.json').read_text(encoding='utf-8'))
@@ -458,8 +506,7 @@ async def run(options: argparse.Namespace) -> dict[str, Any]:
     connection = await asyncpg.connect()
     try:
         state = await store.resolve(connection, manifest['terminology'], manifest['version'])
-        if state is None:
-            raise SystemExit(f'{manifest["terminology"]}@{manifest["version"]} is not loaded in this database')
+        state = _readable(state, manifest)
         check = _Check(connection, state, reference, annotations, options.passes)
         timers = {'A15': await check.a15(), 'A8': await check.a8(labels.get(UNII)), 'A4': await check.a4()}
         absent = await check.explained(recordings)
@@ -467,12 +514,11 @@ async def run(options: argparse.Namespace) -> dict[str, Any]:
         server = await connection.fetchval('select version()')
     finally:
         await connection.close()
+    if UNII not in labels:
+        check.failures.insert(0, f'the release labels no property {UNII}; the recorded property searches are untested')
     a2: dict[str, Any] = {'skipped': 'no --base-url'}
     if options.base_url:
-        codes = list(dict.fromkeys([*known, *largest]))
-        timers['A2'], refused = _a2(options.base_url, state, codes, options.passes)
-        check.failures.extend(refused)
-        a2 = {**timers['A2'].report(), 'codes': len(codes), 'limit': A2_LIMIT}
+        a2 = _a2_part(options, state, [*known, *largest], timers, check.failures)
     if not options.untimed:
         check.failures.extend(_limits(timers))
     parts = {name: timers[name].report() for name in ('A15', 'A8', 'A4')}

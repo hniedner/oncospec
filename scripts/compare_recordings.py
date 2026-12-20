@@ -16,12 +16,12 @@ state's answer, read from its files alone, is compared with EVS's as a set:
   concept; `inverseRoles`: (role, source) of the stated role rows that target it. The memberships EVS computes (a
   `computed` qualifier; no source file states them) are left out and counted as `computed`.
 
-EVS's side is read as far as the state reaches, so a cut state (the fixture) can be compared: recorded children and
-inverse sources that are not concepts of the state are left out; a non-leaf counts as a leaf when none of its recorded
-children is in the state, or, if EVS recorded no children, when the state is a cut (a parent it names is not one of
-its concepts); and the inherited roles are compared exactly when every ancestor of the concept is a concept of the
-state, else ours must be among EVS's. On the full release every code is a concept of the state, so every field is
-compared exactly; `restricted` counts the concepts where a field was read so.
+EVS's side is read as far as the state reaches only in a cut state (the fixture: a parent it names is not one of its
+concepts), so that it can be compared: recorded children and inverse sources that are not concepts of the state are
+left out; a non-leaf counts as a leaf when none of its recorded children is in the state, or when EVS recorded no
+children; and the inherited roles are compared exactly when every ancestor of the concept is a concept of the state,
+else ours must be among EVS's. A state that is no cut (the full release) is compared exactly in every field;
+`restricted` counts the concepts where a field was read only so far.
 
 The report gives, per field, how many concepts were compared and agreed, and each difference. Exit 1 if a judged field
 has a difference.
@@ -116,7 +116,7 @@ def _parents_stated(state: State, code: str, body: Body) -> Answer:
 
 def _children(state: State, code: str, body: Body) -> Answer:
     theirs = [entry['code'] for entry in body['children']]
-    kept = state.known(theirs)
+    kept = state.known(theirs) if state.cut else sorted(theirs)
     return sorted(state.children[code]), kept, len(kept) < len(theirs)
 
 
@@ -124,7 +124,7 @@ def _leaf(state: State, code: str, body: Body) -> Answer:
     ours = not state.children[code]
     if body['leaf']:
         return ours, True, False
-    if 'children' in body:
+    if 'children' in body and state.cut:
         outside = not state.known(entry['code'] for entry in body['children'])
         return ours, outside, outside
     return ours, ours and state.cut, ours and state.cut
@@ -133,7 +133,7 @@ def _leaf(state: State, code: str, body: Body) -> Answer:
 def _roles(state: State, code: str, body: Body) -> Answer:
     ours = set(state.roles[code]).union(*(state.roles[ancestor] for ancestor in state.ancestors[code]))
     theirs = _pairs(body['roles'])
-    if state.ancestors[code] <= state.concepts:
+    if not state.cut or state.ancestors[code] <= state.concepts:
         return sorted(ours), sorted(theirs), False
     return sorted(ours), sorted(theirs & ours if ours <= theirs else theirs), True
 
@@ -147,7 +147,7 @@ def _inverse(
 ) -> Callable[[State, str, Body], Answer]:
     def answer(state: State, code: str, body: Body) -> Answer:
         theirs = _pairs(body[field])
-        kept = {pair for pair in theirs if pair[1] in state.concepts}
+        kept = {pair for pair in theirs if pair[1] in state.concepts or not state.cut}
         return sorted(index(state)[code]), sorted(kept), kept != theirs
 
     return answer

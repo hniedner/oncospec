@@ -204,3 +204,29 @@ def test_a_missing_child_is_ours_only_and_a_wrong_leaf_is_ours_against_theirs(st
     _, report = compared(state_dir, written_cut(tmp_path, wrong), tmp_path)
     (leaf,) = report['leaf']['differences']
     assert (leaf['ours'], leaf['theirs']) == (False, True)
+
+
+def _whole_state(directory: Path) -> Path:
+    """A state of two concepts, C1 and its child C2, whose parents are all its own: not a cut of a release."""
+    directory.mkdir()
+    files = {
+        'concepts.jsonl': '{"code":"C1","annotations":[]}\n{"code":"C2","annotations":[]}\n',
+        'parents.jsonl': '{"code":"C2","parent":"C1","defining":false}\n',
+        'roles.jsonl': '',
+        'associations.jsonl': '',
+        'closure.jsonl': '{"ancestor":"C1","descendant":"C2","depth":1}\n',
+    }
+    for name, text in files.items():
+        _ = (directory / name).write_text(text, encoding='utf-8')
+    return directory
+
+
+def test_on_a_state_that_is_not_a_cut_a_recorded_child_it_lacks_is_a_difference(tmp_path: Path) -> None:
+    """Reading EVS only as far as the state reaches is for a cut; on a whole release a recorded child the state lacks
+    (C3) is a difference, so the run exits 1."""
+    state = _whole_state(tmp_path / 'state')
+    cut = {'concepts': {'C1': {'body': {'children': [{'code': 'C2'}, {'code': 'C3'}], 'leaf': False}}}}
+    path = tmp_path / 'cut.json'
+    _ = path.write_text(json.dumps(cut), encoding='utf-8')
+    status = compare_recordings.main([str(state), str(path), str(tmp_path / 'report.json')])
+    assert status == 1
