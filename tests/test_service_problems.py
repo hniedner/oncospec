@@ -4,14 +4,21 @@ fixed title, its media type, `Cache-Control: no-store` and no key outside the co
 for each way to reach it.
 """
 
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import logging
 import os
+import threading
+import time
 from typing import TYPE_CHECKING
 from typing import Final
 
+import asyncpg
 from fastapi.testclient import TestClient
 import pytest
 
+from oncospec import service
 from oncospec.service import create_app
 from tests.service_support import PROBLEMS
 from tests.service_support import Proxy
@@ -21,9 +28,14 @@ from tests.service_support import concept_path
 from tests.service_support import contract
 from tests.service_support import load_fixture_state
 from tests.service_support import sql
+from tests.service_support import trace_of
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from collections.abc import Generator
     from pathlib import Path
+
+    from httpx2 import Response
 
     from oncospec.store import State
     from tests.service_support import Reader
@@ -63,18 +75,23 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
 
 
 @pytest.mark.parametrize(
-    'path',
-    [concept_path('C12578', '99.99z'), concept_path('C12578', '26.09d', 'nope'), concept_path('C12578', 'Current')],
+    ('path', 'asked'),
+    [
+        (concept_path('C12578', '99.99z'), 'ncit@99.99z'),
+        (concept_path('C12578', '26.09d', 'nope'), 'nope@26.09d'),
+        (concept_path('C12578', 'Current'), 'ncit@Current'),
+    ],
     ids=['a version never loaded', 'a terminology never loaded', 'Current: the alias is case-sensitive'],
 )
 def test_a_state_that_is_not_loaded_is_an_unknown_state_with_no_state_in_the_body(
-    client: TestClient, path: str
+    client: TestClient, path: str, asked: str
 ) -> None:
     """Given the fixture state loaded, when another version, another terminology or `Current` is asked for, then
-    404 `unknown-state`, and the body names no state: none was resolved."""
+    404 `unknown-state`, the body names no state (none was resolved), and the detail names the state asked for."""
     body = assert_problem(client.get(path), '/problems/unknown-state')
 
     assert 'state' not in body
+    assert body['detail'] == f'no content state {asked} is loaded'
 
 
 @pytest.mark.usefixtures('reader')
@@ -112,12 +129,12 @@ def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(clie
 @pytest.mark.parametrize('method', ['POST', 'PUT', 'DELETE'])
 def test_a_method_the_route_does_not_offer_is_not_allowed(client: TestClient, method: str) -> None:
     """Given the concept route, when it is requested by POST, PUT or DELETE, then 405 `method-not-allowed`, naming the
-    method the route offers in `Allow` (RFC 9110, section 15.5.6)."""
+    methods the route offers, GET and HEAD, in `Allow` (RFC 9110, section 15.5.6)."""
     response = client.request(method, C)
 
     _ = assert_problem(response, '/problems/method-not-allowed')
     allowed = {name.strip() for name in response.headers['allow'].split(',')}
-    assert 'GET' in allowed
+    assert {'GET', 'HEAD'} <= allowed
     assert allowed.isdisjoint({'POST', 'PUT', 'DELETE'})
 
 
@@ -134,6 +151,33 @@ def test_an_unexpected_failure_is_an_internal_problem_with_no_detail(database: D
     assert set(body) == {'type', 'title', 'status'}
 
 
+def test_an_unexpected_failure_keeps_the_trace_and_the_origin_grant_and_is_logged_once_with_its_trace(
+    database: Database, loaded: State, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Given a stored row that is no concept document, when it is read under `/terminology/` with an `Origin` and a
+    valid `traceparent`, then the 500 `internal` is answered inside the app (the exception does not escape it, as the
+    default test client would re-raise it), carries the trace-id and `Access-Control-Allow-Origin: *`, and the service
+    logs one ERROR record on `oncospec.service` with the KeyError as `exc_info` and the trace-id in its message."""
+    sql(database, f'''insert into "{loaded.schema}".concepts (document) values ('{{"code": "C1"}}')''')  # noqa: S608
+    trace_id = '4bf92f3577b34da6a3ce929d0e0e4736'
+    headers = {'Origin': 'https://example.org', 'traceparent': f'00-{trace_id}-00f067aa0ba902b7-01'}
+
+    with (
+        TestClient(create_app(), follow_redirects=False) as running,
+        caplog.at_level(logging.ERROR, 'oncospec.service'),
+    ):
+        response = running.get(concept_path('C1'), headers=headers)
+
+    _ = assert_problem(response, '/problems/internal')
+    assert trace_of(response)['trace'] == trace_id
+    assert response.headers.get('access-control-allow-origin') == '*'
+    [record] = [item for item in caplog.records if item.name == 'oncospec.service' and item.levelno == logging.ERROR]
+    assert record.exc_info is not None
+    assert record.exc_info[0] is KeyError
+    assert trace_id in record.getMessage()
+    assert record.getMessage().startswith('internal error (')
+
+
 def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(database: Database, loaded: State) -> None:
     """Given a catalogue row whose layout is 2, when a concept of it is read, then 501 `unreadable-layout`, and the
     body names the state."""
@@ -144,6 +188,7 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(database
 
     assert body['state']['terminology'] == loaded.terminology
     assert body['state']['version'] == loaded.version
+    assert body['detail'] == 'ncit@26.09d has table layout 2; this service reads 1'
 
 
 def test_a_store_that_goes_away_is_an_unavailable_problem_that_names_nothing_of_it(
@@ -164,6 +209,7 @@ def test_a_store_that_goes_away_is_an_unavailable_problem_that_names_nothing_of_
 
     body = assert_problem(response, '/problems/store-unavailable')
     detail = body.get('detail', '')
+    assert detail == 'the content store cannot be reached; try again later'
     for leak in (reader.user, os.environ['PGHOST'], os.environ['PGPORT'], 'select', 'asyncpg', 'Error', 'Exception'):
         assert leak not in detail
 
@@ -192,12 +238,31 @@ def test_an_invalid_request_names_the_parameter_it_breaks(client: TestClient, pa
     assert parameter in body['detail']
 
 
+def test_an_invalid_request_that_breaks_two_parameters_names_each_in_turn(client: TestClient) -> None:
+    """Given a malformed code and a view the contract does not list in one request, when it is requested, then the
+    `invalid-request` detail has one part per broken parameter, separated by `; `, each starting with where the
+    parameter is and its name (the validator's own wording follows and is not asserted)."""
+    body = assert_problem(client.get(concept_path('X1') + '?view=brief'), '/problems/invalid-request')
+
+    parts = body['detail'].split('; ')
+    assert [part.split(': ', 1)[0] for part in parts] == ['path code', 'query view']
+
+
+@pytest.mark.parametrize('query', ['?color=blue', '?view=full&view=summary'], ids=['unknown', 'repeated'])
+def test_a_query_outside_the_contract_is_refused_naming_what_the_query_takes(client: TestClient, query: str) -> None:
+    """Given a query parameter the contract does not have, or `view` twice, when the concept is read, then the
+    `invalid-request` problem's detail says what the query takes."""
+    body = assert_problem(client.get(C + query), '/problems/invalid-request')
+
+    assert body['detail'] == 'the query takes only view, each at most once'
+
+
 def test_a_store_out_of_connections_is_unavailable(
     database: Database, reader: Reader, client: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Given a running service that has answered, when its role may open no more connections and its sessions are
     ended (the pool must reconnect and is refused, SQLSTATE 53300), then 503 `store-unavailable`, and the service logs
-    a warning naming the cause."""
+    a warning naming the cause and the request's trace-id (the request carried a valid `traceparent`)."""
     assert client.get(C).status_code == 200
     administer(f'alter role "{reader.user}" connection limit 0')
     administer(
@@ -205,11 +270,16 @@ def test_a_store_out_of_connections_is_unavailable(
         + f" and usename = '{reader.user}'"
     )
 
+    trace_id = '4bf92f3577b34da6a3ce929d0e0e4736'
+
     with caplog.at_level(logging.WARNING, logger='oncospec.service'):
-        response = client.get(C)
+        response = client.get(C, headers={'traceparent': f'00-{trace_id}-00f067aa0ba902b7-01'})
 
     _ = assert_problem(response, '/problems/store-unavailable')
-    assert 'TooManyConnectionsError' in caplog.text
+    [line] = [record.getMessage() for record in caplog.records if record.name == 'oncospec.service']
+    assert 'TooManyConnectionsError: ' in line
+    assert 'too many connections' in line
+    assert trace_id in line
 
 
 @pytest.mark.usefixtures('loaded', 'reader')
@@ -235,3 +305,154 @@ def test_a_server_that_goes_away_is_unavailable_for_the_open_connection_and_the_
     for response in answers:
         _ = assert_problem(response, '/problems/store-unavailable')
     assert caplog.text.count('the store cannot be reached') == 2
+
+
+BACKSTOP: Final = 10.0
+"""Seconds after which a held lock is let go whatever the test did: only so a broken time limit ends in a wrong
+status and not in a hung run."""
+
+
+def lock_waiters(database: Database, reader: Reader) -> int:
+    """How many of the reader's sessions wait on a lock now."""
+    statement = "select count(*) from pg_stat_activity where usename = $1 and wait_event_type = 'Lock'"
+    return database.run(lambda connection: connection.fetchval(statement, reader.user))
+
+
+def wait_for_lock_waiters(database: Database, reader: Reader, count: int) -> bool:
+    """Whether `count` of the reader's sessions wait on a lock within 15 seconds."""
+    deadline = time.monotonic() + 15
+    while lock_waiters(database, reader) < count and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return lock_waiters(database, reader) == count
+
+
+@contextmanager
+def locked_concepts(database: Database, state: State) -> Generator[Callable[[], None]]:
+    """A second connection (admin) holds `access exclusive` on the state's `concepts` table in an open transaction.
+    Yields the function that ends that transaction; it is also ended after `BACKSTOP` seconds and when the block
+    leaves."""
+    locked = threading.Event()
+    released = threading.Event()
+
+    async def hold() -> None:
+        connection = await asyncpg.connect(database=database.name)
+        try:
+            transaction = connection.transaction()
+            await transaction.start()
+            _ = await connection.execute(f'lock table "{state.schema}".concepts in access exclusive mode')
+            locked.set()
+            _ = await asyncio.to_thread(released.wait, BACKSTOP)
+            await transaction.rollback()
+        finally:
+            await connection.close()
+
+    thread = threading.Thread(target=lambda: asyncio.run(hold()))
+    thread.start()
+    try:
+        assert locked.wait(15), 'the lock was not taken'
+        yield released.set
+    finally:
+        released.set()
+        thread.join()
+
+
+def test_a_read_that_outlasts_the_time_limit_is_unavailable_with_its_state_and_the_next_is_answered(
+    database: Database, loaded: State, reader: Reader, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a state whose `concepts` table another session holds locked, when a concept is read with the limit
+    lowered to half a second, then 503 `store-unavailable` naming the loaded state, and while the lock is still held
+    no session of the reader waits on it (the query was cancelled on the server, not left behind); once the lock is
+    let go, the next read on the same client, under the limit it had, is 200."""
+    with locked_concepts(database, loaded) as release:
+        with monkeypatch.context() as patch:
+            patch.setattr(service, 'A2_LIMIT', 0.5)
+            response = client.get(C)
+        left_waiting = lock_waiters(database, reader)
+        release()
+
+        assert left_waiting == 0
+
+        body = assert_problem(response, '/problems/store-unavailable')
+        assert body['state']['version'] == loaded.version
+    assert client.get(C).status_code == 200
+
+
+def test_a_read_past_the_limit_is_logged_as_late_naming_the_limit(
+    database: Database,
+    loaded: State,
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Given a locked `concepts` table and the limit lowered to half a second, when a concept is read with a
+    `traceparent`, then the problem's detail says the store did not answer in time, and the service's one warning
+    says it did not answer within the limit, names the limit and the trace, and not that it cannot be reached."""
+    trace_id = '4bf92f3577b34da6a3ce929d0e0e4736'
+    with locked_concepts(database, loaded), monkeypatch.context() as patch:
+        patch.setattr(service, 'A2_LIMIT', 0.5)
+        with caplog.at_level(logging.WARNING, logger='oncospec.service'):
+            response = client.get(C, headers={'traceparent': f'00-{trace_id}-00f067aa0ba902b7-01'})
+
+    body = assert_problem(response, '/problems/store-unavailable')
+    assert body['detail'] == 'the content store did not answer in time; try again later'
+    [line] = [record.getMessage() for record in caplog.records if record.name == 'oncospec.service']
+    assert 'did not answer within 0.5 s' in line
+    assert trace_id in line
+    assert 'cannot be reached' not in line
+
+
+@pytest.mark.usefixtures('loaded', 'reader')
+def test_a_server_that_stops_answering_is_unavailable_within_the_limit_and_does_not_hang(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Given a service whose limit is half a second, reaching PostgreSQL through a forwarder, that has answered, when
+    the forwarder stalls (connections stay open, new ones are accepted, nothing is forwarded: a server that stops
+    answering), then the next read is answered 503 `store-unavailable` instead of waiting on the cancellation of its
+    query; `BACKSTOP` seconds bound the wait for the answer."""
+    monkeypatch.setattr(service, 'A2_LIMIT', 0.5)
+    proxy = Proxy(os.environ.get('PGHOST', 'localhost'), int(os.environ.get('PGPORT', '5432')))
+    answers: list[Response] = []
+    try:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setenv('PGHOST', '127.0.0.1')
+            patch.setenv('PGPORT', str(proxy.port))
+            with TestClient(create_app(), follow_redirects=False) as running:
+                assert running.get(C).status_code == 200
+                proxy.stall()
+                reading = threading.Thread(target=lambda: answers.append(running.get(C)))
+                reading.start()
+                reading.join(BACKSTOP)
+                answered = not reading.is_alive()
+                proxy.close()  # ends a read that hung, so the test can finish either way
+                reading.join()
+    finally:
+        proxy.close()
+
+    assert answered, f'the read was not answered within {BACKSTOP} s'
+    _ = assert_problem(answers[0], '/problems/store-unavailable')
+
+
+def test_waiting_for_a_pooled_connection_counts_against_the_limit(
+    database: Database, loaded: State, reader: Reader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a locked `concepts` table and ten reads under a five-second limit that hold every connection of the pool
+    (asyncpg's ten, counted as ten of the reader's sessions waiting on the lock), when an eleventh read is made under
+    half a second, then it is 503 `store-unavailable` while the ten still wait: the one deadline covers waiting for a
+    connection, not only the query. Once the lock is let go, the ten are 200."""
+    monkeypatch.setattr(service, 'A2_LIMIT', 5.0)
+    with (
+        TestClient(create_app(), follow_redirects=False) as running,
+        locked_concepts(database, loaded) as release,
+        ThreadPoolExecutor(10) as pool,
+    ):
+        waiting = [pool.submit(running.get, C) for _ in range(10)]
+        assert wait_for_lock_waiters(database, reader, 10)
+        monkeypatch.setattr(service, 'A2_LIMIT', 0.5)
+        eleventh = running.get(C)
+        still_waiting = sum(not future.done() for future in waiting)
+        release()
+        statuses = [future.result().status_code for future in waiting]
+
+    _ = assert_problem(eleventh, '/problems/store-unavailable')
+    assert still_waiting == 10
+    assert statuses == [200] * 10

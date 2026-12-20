@@ -5,15 +5,19 @@ without the reader's credentials; and the compose-made role is the same kind of 
 """
 
 import asyncio
+import logging
 import os
 from typing import TYPE_CHECKING
+from typing import Any
 from typing import Final
+from typing import cast
 
 import asyncpg
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
 import uvicorn
+from uvicorn.config import LOGGING_CONFIG
 
 from oncospec.cli import main
 from oncospec.service import ServiceError
@@ -148,12 +152,12 @@ def test_the_service_refuses_to_start_in_a_session_that_is_not_read_only(
         assert sessions(role.user) == 0
 
 
-@pytest.mark.parametrize('variable', [USER, PASSWORD])
+@pytest.mark.parametrize('missing', [[USER], [PASSWORD], [USER, PASSWORD]], ids=['user', 'password', 'both'])
 def test_serve_without_a_reader_variable_names_it_on_one_line_and_starts_no_server(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], variable: str
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], missing: list[str]
 ) -> None:
-    """Given one of the two reader variables missing, when `oncospec serve` runs, then it returns 1 with one line on
-    stderr naming the variable, and no server is started."""
+    """Given one or both of the two reader variables missing, when `oncospec serve` runs, then it returns 1 with one
+    line on stderr naming the missing ones, joined by a comma, and no server is started."""
 
     def started(*_args: object, **_kwargs: object) -> None:
         raise AssertionError('a server was started')
@@ -163,13 +167,14 @@ def test_serve_without_a_reader_variable_names_it_on_one_line_and_starts_no_serv
     monkeypatch.setattr(uvicorn.Server, 'serve', started)
     monkeypatch.setenv(USER, 'someone')
     monkeypatch.setenv(PASSWORD, 'secret')
-    monkeypatch.delenv(variable)
+    for variable in missing:
+        monkeypatch.delenv(variable)
 
     assert main(['serve', '--port', '0']) == 1
 
     err = capsys.readouterr().err
     assert len(err.strip().splitlines()) == 1
-    assert variable in err
+    assert f'{", ".join(missing)} not set' in err
     assert 'Traceback' not in err
 
 
@@ -233,7 +238,7 @@ def test_serve_runs_the_service_on_the_loopback_port_8000_by_default(monkeypatch
     when they are, and returns 0 when it stops."""
     started: list[tuple[object, str, int]] = []
 
-    def run(app: object, *, host: str, port: int) -> None:
+    def run(app: object, *, host: str, port: int, **_options: object) -> None:
         started.append((app, host, port))
 
     monkeypatch.setattr(uvicorn, 'run', run)
@@ -245,6 +250,35 @@ def test_serve_runs_the_service_on_the_loopback_port_8000_by_default(monkeypatch
     assert isinstance(app, FastAPI)
     assert (host, port) == ('127.0.0.1', 8000)
     assert (other_host, other_port) == ('127.0.0.2', 8123)  # the port as a number, as uvicorn takes it
+
+
+@pytest.mark.usefixtures('loaded', 'reader')
+def test_serve_logs_the_services_lines_with_their_level_as_uvicorn_logs_its_own(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given `oncospec serve`, when uvicorn takes the logging configuration serve starts it with, then a warning of the
+    service's logger reaches stderr with its level, as uvicorn's own lines do (the 503 and 500 lines are the
+    service's, and must be told apart by level). uvicorn's own default configuration is left as it was."""
+    configs: list[object] = []
+
+    def run(_app: object, **options: object) -> None:
+        configs.append(options.get('log_config'))
+
+    monkeypatch.setattr(uvicorn, 'run', run)
+    assert main(['serve']) == 0
+    logger = logging.getLogger('oncospec')
+    handlers, level = logger.handlers[:], logger.level
+    try:
+        _ = uvicorn.Config(create_app(), log_config=cast('dict[str, Any] | None', configs[0]))
+        logging.getLogger('oncospec.service').warning('a probe line')
+        stderr = capsys.readouterr().err
+    finally:
+        logger.handlers[:] = handlers
+        logger.setLevel(level)
+
+    assert 'WARNING:' in stderr
+    assert 'a probe line' in stderr
+    assert 'oncospec' not in LOGGING_CONFIG['loggers']
 
 
 @pytest.mark.usefixtures('database')

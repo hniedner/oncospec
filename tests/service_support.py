@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import socket
 import threading
@@ -34,6 +35,9 @@ ROOT: Final = Path(__file__).parent.parent
 CONTRACT: Final = ROOT / 'spec' / 'openapi.yaml'
 READER_SQL: Final = ROOT / 'db' / 'reader.sql'
 
+TRACEPARENT: Final = re.compile(r'00-(?P<trace>[0-9a-f]{32})-(?P<span>[0-9a-f]{16})-(?P<flags>[0-9a-f]{2})')
+"""A response's `traceparent`: version `00` as the service writes it (W3C Trace Context, X13)."""
+
 # The closed list of problem types: status and fixed title of each (docs/DECISIONS.md, D16; plan, section 4).
 PROBLEMS: Final = {
     '/problems/invalid-request': (400, 'Invalid request'),
@@ -56,10 +60,21 @@ def concept_path(code: str, version: str = FIXTURE_VERSION, terminology: str = '
     return f'/terminology/{terminology}@{version}/concepts/{code}'
 
 
+def trace_of(response: Response) -> re.Match[str]:
+    """The response's `traceparent` as a match with the groups `trace`, `span` and `flags`; fails if it is absent or
+    not a version `00` value of lower-case hex."""
+    value = response.headers.get('traceparent', '')
+    match = TRACEPARENT.fullmatch(value)
+    assert match is not None, f'traceparent is {value!r}'
+    return match
+
+
 def assert_problem(response: Response, problem_type: str) -> dict[str, Any]:
-    """The response is the problem of this type, as the contract's `Problem` and X2 state it; returns its body."""
+    """The response is the problem of this type, as the contract's `Problem`, X2 and X13 state it (it carries a
+    `traceparent`); returns its body."""
     status, title = PROBLEMS[problem_type]
     assert response.status_code == status
+    _ = trace_of(response)
     assert response.headers['content-type'].split(';')[0] == 'application/problem+json'
     assert response.headers['cache-control'] == 'no-store'
     body = response.json()
@@ -149,7 +164,8 @@ def load_fixture_state(database: Database, directory: Path, *, activate: bool = 
 
 class Proxy:
     """A TCP forwarder from a port of its own on 127.0.0.1 to the PostgreSQL server, which a test closes to take the
-    server away: the forwarded connections are cut and new ones are refused, as when the server stops."""
+    server away: the forwarded connections are cut and new ones are refused, as when the server stops; or stalls, to
+    make a server that stops answering: connections stay open and new ones are accepted, but nothing is forwarded."""
 
     def __init__(self, host: str, port: int) -> None:
         self._target: Final = (host, port)
@@ -158,6 +174,7 @@ class Proxy:
         self.port: Final[int] = self._listener.getsockname()[1]
         self._open: Final = threading.Event()
         self._open.set()
+        self._stalled: Final = threading.Event()
         self._sockets: Final[list[socket.socket]] = []
         self._lock: Final = threading.Lock()
         threading.Thread(target=self._accept, daemon=True).start()
@@ -177,16 +194,23 @@ class Proxy:
             if not self._open.is_set():
                 client.close()
                 return
+            if self._stalled.is_set():  # accepted, never forwarded
+                self._sockets.append(client)
+                return
             server = socket.create_connection(self._target)
             self._sockets.extend((client, server))
         for source, sink in ((client, server), (server, client)):
             threading.Thread(target=self._pipe, args=(source, sink), daemon=True).start()
 
-    @staticmethod
-    def _pipe(source: socket.socket, sink: socket.socket) -> None:
+    def _pipe(self, source: socket.socket, sink: socket.socket) -> None:
         with contextlib.suppress(OSError):  # the other side was cut: the copy ends
             while data := source.recv(65536):
-                sink.sendall(data)
+                if not self._stalled.is_set():  # stalled: read and dropped, so neither side hears anything
+                    sink.sendall(data)
+
+    def stall(self) -> None:
+        """From now on forward nothing, on the open connections and on new ones, which are still accepted."""
+        self._stalled.set()
 
     def close(self) -> None:
         """Cut every forwarded connection and stop accepting; idempotent."""

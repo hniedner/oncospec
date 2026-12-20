@@ -43,6 +43,9 @@ rule_notes:
     Terminology reads can request a release. Registry reads name the export they were loaded
     from and cannot request another registry state (B1 is out); they can request the NCIt
     release that references are checked against.
+  X2: >-
+    A request that is not HTTP at all (a malformed request line or header) is answered by the
+    HTTP server before it reaches the service: 400 in plain text, outside the contract (D17).
   X5: Applies to batch operations only (A3, A7 replacements).
   X9: >-
     Registry and bridge routes carry a security scheme in the contract, switched off in the
