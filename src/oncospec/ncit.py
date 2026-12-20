@@ -29,12 +29,14 @@ import re
 import shutil
 import tempfile
 from typing import TYPE_CHECKING
+from typing import cast
 from xml.etree.ElementTree import ParseError
 
 from defusedxml import DefusedXmlException
 from defusedxml import ElementTree
 
 from oncospec import contract
+from oncospec.words import words
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -65,8 +67,18 @@ _NAMED: dict[str, tuple[str, str, frozenset[str]]] = {
     f'{_OWL}deprecated': ('owl:deprecated', 'deprecated', frozenset({_DATATYPE})),
     f'{_RDFS}comment': ('rdfs:comment', 'comment', frozenset()),
 }
-# Class expressions and links, served from milestone 0.3 (hierarchy, roles, associations): ignored here.
-_IGNORED = frozenset({f'{_RDFS}subClassOf', f'{_OWL}equivalentClass', f'{_OWL}disjointWith'})
+_SUBCLASS = f'{_RDFS}subClassOf'
+_EQUIVALENT = f'{_OWL}equivalentClass'
+_TOPS = {_SUBCLASS: 'subClassOf', _EQUIVALENT: 'equivalentClass'}
+_OPERATORS = {f'{_OWL}intersectionOf': 'intersectionOf', f'{_OWL}unionOf': 'unionOf'}
+_RESTRICTION = f'{_OWL}Restriction'
+_ON_PROPERTY = f'{_OWL}onProperty'
+_SOME_VALUES = f'{_OWL}someValuesFrom'
+_PARSE_TYPE = f'{_RDF}parseType'
+_NAMED_MEMBER = f'{_RDF}Description'
+_MAX_NESTING = 3  # the deepest class operators between a top element and a restriction in 26.09d
+# The one class link no operation reads: ignored, holding a resource and no text.
+_IGNORED = frozenset({f'{_OWL}disjointWith'})
 _AXIOM_PARTS = {_SOURCE: frozenset({_RESOURCE}), _PROPERTY: frozenset({_RESOURCE}), _TARGET: frozenset({_DATATYPE})}
 # Top-level elements that declare a subject other than a concept; an axiom on one of them is ignored.
 _DECLARING = {
@@ -75,13 +87,16 @@ _DECLARING = {
     f'{_RDFS}Datatype': 'rdfs:Datatype',
     f'{_RDF}Description': 'rdf:Description',
 }
+_R = re.compile(re.escape(NS) + r'(R\d+)')
 _P = re.compile(re.escape(_THESAURUS) + r'(P\d+)')
 _A = re.compile(re.escape(_THESAURUS) + r'A\d+')
 _CONCEPT = re.compile(r'C\d+')
 _CODE = f'{_THESAURUS}NHC0'
 _STATUS = 'P310'
+_SEMANTIC_TYPE = 'P106'
+_NAMES = frozenset({'P108', 'P90'})  # the preferred name and the synonyms: one names row each
 _BOOLEAN = 'http://www.w3.org/2001/XMLSchema#boolean'
-FORMAT = 1
+FORMAT = 2
 """The manifest format this builder writes; a loader names the formats it reads."""
 
 
@@ -118,7 +133,12 @@ class _Release:
     date: str | None = None
     properties: dict[str, str] = field(default_factory=dict)
     statuses: list[str] | None = None
+    semantic_types: list[str] | None = None
     concepts: dict[str, list[_Annotation]] = field(default_factory=dict)
+    parents: dict[str, list[tuple[str, bool]]] = field(default_factory=dict)
+    roles: dict[str, list[dict[str, object]]] = field(default_factory=dict)
+    associations: dict[str, list[dict[str, str]]] = field(default_factory=dict)
+    undeclared: dict[str, dict[str, object]] = field(default_factory=dict)
     subjects: set[str] = field(default_factory=set)
     pending: list[_Axiom] = field(default_factory=list)
 
@@ -153,7 +173,7 @@ def build(source: Path, state_dir: Path) -> None:
         raise BuildError(f'{source.name}: the ontology has no owl:versionInfo')
     for axiom in release.pending:
         _attach(axiom, release)
-    _write(state_dir, release, read)
+    _write(state_dir, release, read, _closure(release.parents))
 
 
 def _read_source(source: Path) -> tuple[_Release, dict[str, object]]:
@@ -212,10 +232,15 @@ def _read_ontology(element: Element, release: _Release) -> None:
 def _read_property(element: Element, release: _Release) -> None:
     label = element.findtext(f'{_RDFS}label')
     if label is not None:
-        release.properties[_local(element.get(_ABOUT))] = label
+        about = _local(element.get(_ABOUT))
+        if not about:
+            raise BuildError(f'an owl:AnnotationProperty about the empty IRI (rdf:about="") labelled {label!r}')
+        release.properties[about] = label
 
 
 def _read_datatype(element: Element, release: _Release) -> None:
+    if _local(element.get(_ABOUT)) == 'Semantic_Type-enum':
+        release.semantic_types = [first.text or '' for first in element.iter(f'{_RDF}first')]
     if _local(element.get(_ABOUT)) == 'Concept_Status-enum':
         release.statuses = [first.text or '' for first in element.iter(f'{_RDF}first')]
         unlisted = sorted(set(release.statuses) - set(contract.enum('ConceptStatus')))
@@ -226,10 +251,15 @@ def _read_datatype(element: Element, release: _Release) -> None:
             )
 
 
-def _read_description(element: Element, _release: _Release) -> None:
-    subject = _local(element.get(_ABOUT))
-    if _CONCEPT.fullmatch(subject):
-        raise BuildError(f'{subject} is described by an rdf:Description, not an owl:Class; it is not served yet')
+def _read_description(element: Element, release: _Release) -> None:
+    """A described subject with a concept's IRI but no owl:Class (C210483 in 26.09d) is no concept: it is named in the
+    build's record with the number of its annotations and of the axioms on it."""
+    code = _concept_code(element.get(_ABOUT))
+    if code is None:
+        return
+    if code in release.concepts or code in release.undeclared:
+        raise BuildError(f'{code}: described by an rdf:Description and by another element; its content would be split')
+    release.undeclared[code] = {'subject': code, 'annotations': len(element), 'axioms': 0}
 
 
 def _ignore(_element: Element, _release: _Release) -> None:
@@ -237,6 +267,29 @@ def _ignore(_element: Element, _release: _Release) -> None:
 
 
 def _read_class(element: Element, release: _Release) -> None:
+    code = _class_code(element, release)
+    _no_text(code, element)
+    annotations: list[_Annotation] = []
+    parents: list[tuple[str, bool]] = []
+    roles: list[dict[str, object]] = []
+    associations: list[dict[str, str]] = []
+    expressions = 0
+    for child in element:
+        if child.tag in _TOPS:
+            _read_expression(code, child, _Expression(_TOPS[child.tag], expressions, parents, roles))
+            expressions += 1
+        elif _A.fullmatch(child.tag):
+            associations.append(_association(code, child))
+        elif (annotation := _annotation(code, child, release)) is not None:
+            annotations.append(annotation)
+    release.concepts[code] = annotations
+    release.parents[code] = list(dict.fromkeys(parents))
+    release.roles[code] = roles
+    release.associations[code] = associations
+
+
+def _class_code(element: Element, release: _Release) -> str:
+    """The code of a class not seen before, named alike by its rdf:about and its one NHC0."""
     about = element.get(_ABOUT)
     code = _concept_code(about)
     if code is None:
@@ -248,9 +301,136 @@ def _read_class(element: Element, release: _Release) -> None:
         raise BuildError(f'{code}: NHC0 is {codes}, not exactly the code of rdf:about')
     if code in release.concepts:
         raise BuildError(f'{code}: an owl:Class with this code twice')
-    _no_text(code, element)
-    annotations = [_annotation(code, child, release) for child in element]
-    release.concepts[code] = [annotation for annotation in annotations if annotation is not None]
+    if code in release.undeclared:
+        raise BuildError(f'{code}: described by an rdf:Description and by an owl:Class; its content would be split')
+    return code
+
+
+@dataclass(frozen=True)
+class _Expression:
+    """One top element's place in its class and the lists its parents and roles go to."""
+
+    kind: str
+    number: int
+    parents: list[tuple[str, bool]]
+    roles: list[dict[str, object]]
+
+
+def _read_expression(code: str, top: Element, expression: _Expression) -> None:
+    """A parent (`subClassOf` a named class), a restriction, or a class operator; an `equivalentClass` is one
+    intersection whose named members are the class's defining parents."""
+    if top.tag == _SUBCLASS and _RESOURCE in top.attrib:
+        _expect_attributes(code, top, frozenset({_RESOURCE}))
+        _no_content(code, top)
+        expression.parents.append((_concept_ref(code, top.get(_RESOURCE)), False))
+        return
+    _expect_attributes(code, top, frozenset())
+    _no_text(code, top)
+    if len(top) != 1:
+        raise BuildError(f'{code}: {top.tag} holds {len(top)} elements, not one class expression')
+    (item,) = top
+    defining = top.tag == _EQUIVALENT
+    if defining and item.tag != f'{_OWL}Class':
+        raise BuildError(f'{code}: an owl:equivalentClass holding {item.tag}, not an owl:Class intersection')
+    _member(code, item, [], expression, defining=defining)
+
+
+def _member(
+    code: str, item: Element, nesting: list[dict[str, object]], expression: _Expression, *, defining: bool = False
+) -> None:
+    """A restriction becomes a role row with its place; a class operator is read member by member. A named class
+    is allowed only directly in a definition's intersection, where it is a defining parent."""
+    if item.tag == _RESTRICTION:
+        role, target = _restriction(code, item)
+        expression.roles.append(
+            {
+                'code': code,
+                'role': role,
+                'target': target,
+                'in': expression.kind,
+                'expression': expression.number,
+                'nesting': nesting,
+            }
+        )
+        return
+    if item.tag != f'{_OWL}Class':
+        raise BuildError(f'{code}: unexpected element {item.tag} in a class expression')
+    _operator(code, item, nesting, expression, defining=defining)
+
+
+def _operator(
+    code: str, item: Element, nesting: list[dict[str, object]], expression: _Expression, *, defining: bool
+) -> None:
+    """An `owl:Class` holding one intersectionOf or unionOf, read member by member, at most `_MAX_NESTING` deep."""
+    operator, collection = _collection(code, item, defining=defining)
+    for position, member in enumerate(collection):
+        if defining and member.tag == _NAMED_MEMBER:
+            _expect_attributes(code, member, frozenset({_ABOUT}))
+            _no_content(code, member)
+            expression.parents.append((_concept_ref(code, member.get(_ABOUT)), True))
+            continue
+        if len(nesting) == _MAX_NESTING:
+            raise BuildError(f'{code}: a class expression nested deeper than {_MAX_NESTING} operators')
+        _member(code, member, [*nesting, {'operator': operator, 'member': position}], expression)
+
+
+def _collection(code: str, item: Element, *, defining: bool) -> tuple[str, Element]:
+    """The operator and the collection of an `owl:Class` that holds exactly one; a definition's is an intersection."""
+    _expect_attributes(code, item, frozenset())
+    _no_text(code, item)
+    kinds = [child.tag for child in item]
+    if len(kinds) != 1 or kinds[0] not in _OPERATORS:
+        raise BuildError(
+            f'{code}: an owl:Class holding {", ".join(kinds) or "nothing"}, not one intersectionOf or unionOf'
+        )
+    (collection,) = item
+    operator = _OPERATORS[collection.tag]
+    if defining and operator != 'intersectionOf':
+        raise BuildError(f'{code}: an owl:equivalentClass holding a {operator}, not an intersection')
+    _expect_attributes(code, collection, frozenset({_PARSE_TYPE}))
+    _no_text(code, collection)
+    return operator, collection
+
+
+def _restriction(code: str, item: Element) -> tuple[str, str]:
+    """The role (an R-code) and target (a concept) of an `owl:Restriction` with `owl:someValuesFrom`."""
+    _expect_attributes(code, item, frozenset())
+    _no_text(code, item)
+    kinds = sorted(child.tag for child in item)
+    if kinds != sorted([_ON_PROPERTY, _SOME_VALUES]):
+        raise BuildError(f'{code}: an owl:Restriction holding {", ".join(kinds)}; only onProperty and someValuesFrom')
+    parts = {child.tag: child for child in item}
+    for part in parts.values():
+        _expect_attributes(code, part, frozenset({_RESOURCE}))
+        _no_content(code, part)
+    iri = parts[_ON_PROPERTY].get(_RESOURCE) or ''
+    role = _R.fullmatch(iri)
+    if role is None:
+        raise BuildError(f'{code}: a restriction on {iri!r}, which is not a role (an R-code of the release)')
+    return role[1], _concept_ref(code, parts[_SOME_VALUES].get(_RESOURCE))
+
+
+def _association(code: str, child: Element) -> dict[str, str]:
+    _expect_attributes(code, child, frozenset({_RESOURCE}))
+    _no_content(code, child)
+    return {
+        'code': code,
+        'association': child.tag.removeprefix(_THESAURUS),
+        'target': _concept_ref(code, child.get(_RESOURCE)),
+    }
+
+
+def _concept_ref(code: str, iri: str | None) -> str:
+    referred = _concept_code(iri)
+    if referred is None:
+        raise BuildError(f'{code}: a class expression or link to {iri!r}, which is not a concept IRI')
+    return referred
+
+
+def _no_content(code: str, element: Element) -> None:
+    """An element that names its resource only: no element and no text inside."""
+    if len(element) or (element.text or '').strip():
+        raise BuildError(f'{code}: {element.tag} holds content (an element or text); it names its resource only')
 
 
 def _annotation(code: str, child: Element, release: _Release) -> _Annotation | None:
@@ -264,18 +444,18 @@ def _annotation(code: str, child: Element, release: _Release) -> _Annotation | N
     if prop == 'NHC0':
         return None
     value = _text(code, child)
-    if prop == _STATUS:
-        _check_status(code, value, release)
+    _check_value(code, prop, value, release)
     return _Annotation(prop, _label(code, prop, release), value, child.get(_DATATYPE))
 
 
 def _ignored(code: str, child: Element) -> bool:
-    """Whether `child` is a class expression or link, which holds a resource or elements but no text of its own."""
-    if child.tag not in _IGNORED and not _A.fullmatch(child.tag):
+    """Whether `child` is a link no operation reads (`owl:disjointWith`), which holds a resource or elements and no
+    text anywhere inside."""
+    if child.tag not in _IGNORED:
         return False
     _expect_attributes(code, child, frozenset({_RESOURCE}))
-    if (child.text or '').strip():
-        raise BuildError(f'{code}: text inside {child.tag}, which is not served yet')
+    if ''.join(child.itertext()).strip():
+        raise BuildError(f'{code}: text inside {child.tag}, which is ignored and would drop it')
     return True
 
 
@@ -325,6 +505,12 @@ def _check_deprecated(code: str, annotation: _Annotation) -> _Annotation:
     return annotation
 
 
+def _check_value(code: str, prop: str, value: str, release: _Release) -> None:
+    """A status must be one the release's enum lists."""
+    if prop == _STATUS:
+        _check_status(code, value, release)
+
+
 def _check_status(code: str, status: str, release: _Release) -> None:
     if release.statuses is None:
         raise BuildError(f'{code}: has status {status!r}, but the release declares no Concept_Status-enum')
@@ -344,8 +530,11 @@ def _read_axiom(element: Element, release: _Release) -> None:
     _no_text(code, element)
     _check_parts(code, source, prop, target)
     entries = [_qualifier(code, qualifier, release) for qualifier in qualifiers]
-    axiom = _Axiom(code, _local(prop.get(_RESOURCE)), _text(code, target), entries)
-    if code in release.concepts:
+    value = _text(code, target)
+    if (datatype := target.get(_DATATYPE)) is not None:  # 26.09d writes none; kept, not dropped
+        entries.append(_entry('owl:annotatedTarget', 'annotatedTarget', value, datatype))
+    axiom = _Axiom(code, _local(prop.get(_RESOURCE)), value, entries)
+    if code in release.concepts or code in release.undeclared:
         _attach(axiom, release)
     else:
         release.pending.append(axiom)  # its class comes later in the file
@@ -381,6 +570,10 @@ def _qualifier(code: str, qualifier: Element, release: _Release) -> dict[str, st
 
 
 def _attach(axiom: _Axiom, release: _Release) -> None:
+    if axiom.code in release.undeclared:
+        undeclared = release.undeclared[axiom.code]
+        undeclared['axioms'] = cast('int', undeclared['axioms']) + 1
+        return
     if axiom.code not in release.concepts:
         raise BuildError(f'{axiom.code}: an axiom on a concept the release has no owl:Class for')
     for annotation in release.concepts[axiom.code]:
@@ -401,12 +594,50 @@ _READERS: dict[str, Callable[[Element, _Release], None]] = {
 }
 
 
+def _number(code: str) -> int:
+    return int(code[1:])
+
+
+def _closure(parents: dict[str, list[tuple[str, bool]]]) -> list[tuple[str, str, int]]:
+    """Every (ancestor, descendant, depth) over the parent edges of both kinds, without the self pair, `depth` the
+    fewest edges; ordered by ancestor number, depth and descendant number. A cycle fails the build."""
+    up = {code: [parent for parent, _ in edges] for code, edges in parents.items()}
+    rows: list[tuple[str, str, int]] = []
+    for descendant, nearest in up.items():
+        depths: dict[str, int] = {}
+        frontier, depth = nearest, 1
+        while frontier:
+            found = [code for code in dict.fromkeys(frontier) if code not in depths]
+            if descendant in found:
+                raise BuildError(f'{descendant}: a cycle of parents leads back to it')
+            for code in found:
+                depths[code] = depth
+            frontier, depth = [parent for code in found for parent in up.get(code, [])], depth + 1
+        rows.extend((ancestor, descendant, at) for ancestor, at in depths.items())
+    rows.sort(key=lambda row: (_number(row[0]), row[2], _number(row[1])))
+    return rows
+
+
+def _outside_enum(release: _Release, codes: list[str]) -> list[dict[str, str]] | None:
+    """The P106 values the release's `Semantic_Type-enum` lacks, by concept; None if it declares no such enum. They are
+    served as written: 26.09d itself writes 12, so refusing them would refuse the release."""
+    if release.semantic_types is None:
+        return None
+    listed = set(release.semantic_types)
+    return [
+        {'code': code, 'value': annotation.value}
+        for code in codes
+        for annotation in release.concepts[code]
+        if annotation.code == _SEMANTIC_TYPE and annotation.value not in listed
+    ]
+
+
 def _json_line(value: object) -> bytes:
     return (json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8')
 
 
-def _write(state_dir: Path, release: _Release, source: dict[str, object]) -> None:
-    codes = sorted(release.concepts, key=lambda code: int(code[1:]))
+def _write(state_dir: Path, release: _Release, source: dict[str, object], closure: list[tuple[str, str, int]]) -> None:
+    codes = sorted(release.concepts, key=_number)
     concepts = (
         _json_line({'code': code, 'annotations': [annotation.as_json() for annotation in release.concepts[code]]})
         for code in codes
@@ -417,6 +648,35 @@ def _write(state_dir: Path, release: _Release, source: dict[str, object]) -> Non
         'date': release.date,
         'annotationProperties': release.properties,
         'conceptStatuses': release.statuses,
+        'undeclaredSubjects': [release.undeclared[code] for code in sorted(release.undeclared, key=_number)],
+        'semanticTypesOutsideEnum': _outside_enum(release, codes),
+    }
+    lines = {
+        'parents.jsonl': (
+            _json_line({'code': code, 'parent': parent, 'defining': defining})
+            for code in codes
+            for parent, defining in release.parents[code]
+        ),
+        'roles.jsonl': (_json_line(role) for code in codes for role in release.roles[code]),
+        'associations.jsonl': (_json_line(link) for code in codes for link in release.associations[code]),
+        'closure.jsonl': (
+            _json_line({'ancestor': ancestor, 'descendant': descendant, 'depth': depth})
+            for ancestor, descendant, depth in closure
+        ),
+        'names.jsonl': (
+            _json_line(
+                {
+                    'code': code,
+                    'kind': annotation.code,
+                    'position': position,
+                    'text': annotation.value,
+                    'words': words(annotation.value),
+                }
+            )
+            for code in codes
+            for position, annotation in enumerate(release.concepts[code])
+            if annotation.code in _NAMES
+        ),
     }
     state_dir.parent.mkdir(parents=True, exist_ok=True)
     temporary = Path(tempfile.mkdtemp(prefix=f'.{state_dir.name}.', dir=state_dir.parent))
@@ -424,6 +684,7 @@ def _write(state_dir: Path, release: _Release, source: dict[str, object]) -> Non
         files = {
             'concepts.jsonl': _write_lines(temporary / 'concepts.jsonl', concepts),
             'release.json': _write_lines(temporary / 'release.json', [_json_line(description)]),
+            **{name: _write_lines(temporary / name, written) for name, written in lines.items()},
         }
         manifest = {
             'format': FORMAT,

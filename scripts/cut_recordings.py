@@ -5,8 +5,8 @@ Usage: python scripts/cut_recordings.py <evs-recordings-dir> <codes.txt> <out.js
 `<evs-recordings-dir>` is `acceptance/fixtures/recorded/evs/` of CBIIT/nci-sip-mcp at commit `COMMIT` (Apache-2.0),
 for example from `gh api repos/CBIIT/nci-sip-mcp/tarball/84b2dce`, unpacked; the script reads files only. It keeps
 the recorded status list and, for each listed code, the date and request path of the recording and the fields of its
-body that the comparison with A2 uses (`FIELDS`); a field the recording lacks stays absent. The maps, history and
-hierarchy of the recordings are not copied. The output names its source and is written with sorted keys, so a
+body that the comparison with A2 uses (`FIELDS`); a field the recording lacks stays absent. The maps and history of
+the recordings are not copied. The output names its source and is written with sorted keys, so a
 re-run is byte-identical. It refuses, and then writes nothing, a listed code with no recording, a recording that is
 not JSON or does not hold a 200 answer, and a concept recording whose body is not that concept.
 """
@@ -23,7 +23,22 @@ if TYPE_CHECKING:
 
 _OK: Final = 200
 COMMIT: Final = '84b2dcecd2fe95daef8e442e39bd5789c45501ce'
-FIELDS: Final = ('code', 'name', 'conceptStatus', 'active', 'synonyms', 'definitions', 'properties')
+FIELDS: Final = (
+    'code',
+    'name',
+    'conceptStatus',
+    'active',
+    'synonyms',
+    'definitions',
+    'properties',
+    'parents',
+    'children',
+    'leaf',
+    'roles',
+    'inverseRoles',
+    'associations',
+    'inverseAssociations',
+)
 SOURCE: Final = {
     'repository': 'CBIIT/nci-sip-mcp',
     'commit': COMMIT,

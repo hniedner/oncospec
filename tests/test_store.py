@@ -73,15 +73,15 @@ def test_a_test_database_is_utf8_with_the_builtin_c_utf8_locale(database: Databa
 def test_the_loaded_fixture_is_a_state_of_its_own_schema_holding_the_built_files(
     database: Database, tmp_path: Path
 ) -> None:
-    """Given the fixture built into a state directory, when it is loaded, then `ncit@26.09d` resolves to a layout 1
+    """Given the fixture built into a state directory, when it is loaded, then `ncit@26.09d` resolves to a layout 2
     state whose schema `state_<n>` holds exactly the 31 concepts, each document as in concepts.jsonl, and one release
-    row equal to release.json."""
+    row equal to release.json. (The loader reads format 2 and writes layout 2.)"""
     state_dir = build_state(tmp_path / 'state')
 
     load(database, state_dir)
 
     state = resolved(database, '26.09d')
-    assert (state.terminology, state.version, state.layout) == ('ncit', '26.09d', 1)
+    assert (state.terminology, state.version, state.layout) == ('ncit', '26.09d', 2)
     assert re.fullmatch(r'state_\d+', state.schema)
     lines = (state_dir / 'concepts.jsonl').read_text(encoding='utf-8').splitlines()
     assert len(lines) == len(FIXTURE_CODES) == 31
@@ -160,6 +160,26 @@ def _extra_listed(manifest: dict[str, Any]) -> None:
 
 def _concepts_unlisted(manifest: dict[str, Any]) -> None:
     del manifest['files']['concepts.jsonl']
+
+
+DERIVED: Final = ('associations.jsonl', 'closure.jsonl', 'names.jsonl', 'parents.jsonl', 'roles.jsonl')
+
+
+def _as_format_one(state_dir: Path) -> None:
+    """The state as format 1 wrote it: three files, the manifest saying format 1 and listing two."""
+    for name in DERIVED:
+        (state_dir / name).unlink()
+
+    def older(manifest: dict[str, Any]) -> None:
+        manifest['format'] = 1
+        for name in DERIVED:
+            del manifest['files'][name]
+
+    edit_manifest(state_dir, older)
+
+
+def _parents_line_without_a_parent(state_dir: Path) -> None:
+    replace_file(state_dir, 'parents.jsonl', b'{"code": "C9", "defining": false}\n')
 
 
 def _release_missing(state_dir: Path) -> None:
@@ -250,9 +270,25 @@ def _source_bytes_not_a_number(manifest: dict[str, Any]) -> None:
     manifest['source']['bytes'] = float('nan')  # json.dumps writes NaN, which is not JSON
 
 
+HOLDING_NO_RELEASE: Final = (
+    'holds '
+    + ', '.join(
+        (
+            'associations.jsonl',
+            'closure.jsonl',
+            'concepts.jsonl',
+            'manifest.json',
+            'names.jsonl',
+            'parents.jsonl',
+            'roles.jsonl',
+        )
+    )
+    + ';'
+)
+
 # What is wrong with the state directory, and the words the one-line reason must hold besides the directory's name.
 REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
-    'format 2': (_manifest_edit(_format(2)), ('2', '1')),
+    'format 1': (_as_format_one, ('format 1', 'reads format 2')),
     'format true': (_manifest_edit(_format(True)), ('format True',)),
     'format as text': (_manifest_edit(_format('1')), ("format '1'",)),
     'no format': (_manifest_edit(_drop_format), ('no format',)),
@@ -268,7 +304,7 @@ REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
     'version with a slash': (_manifest_edit(_version_text('a/b')), ('a/b',)),
     'extra file listed': (_manifest_edit(_extra_listed), ('manifest.json', 'lists other files')),
     'file unlisted': (_manifest_edit(_concepts_unlisted), ('manifest.json', 'lists other files')),
-    'file missing': (_release_missing, ('holds concepts.jsonl, manifest.json;',)),
+    'file missing': (_release_missing, (HOLDING_NO_RELEASE,)),
     'extra file': (_extra_file, ('notes.txt',)),
     'no manifest': (_no_manifest, ('manifest.json',)),
     'manifest not json': (_manifest_not_json, ('manifest.json',)),
@@ -292,6 +328,8 @@ REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
         _concepts_line(b'{"code": "C9", "value": "\\ud800"}'),
         ('concepts.jsonl', 'PostgreSQL refused a row'),
     ),
+    # A row of a new table is checked as a row of concepts is: PostgreSQL refuses it, the reason names the file.
+    'parents line without a parent': (_parents_line_without_a_parent, ('parents.jsonl', 'PostgreSQL refused a row')),
     # PostgreSQL's detail is the part that names the code held twice.
     'a code twice': (_line_two_twice(sealed=True), ('concepts.jsonl', 'PostgreSQL refused a row', 'already exists')),
     # A changed file is reported as changed, whatever its changed line would do to the load.
@@ -337,6 +375,85 @@ def test_a_state_directory_that_is_not_a_sound_build_is_refused_and_the_store_is
     assert database.run(snapshot) == before
     assert resolve(database, SYNTHETIC_VERSION) is None
     assert resolved(database, FIXTURE_VERSION)
+
+
+def test_a_refused_row_gives_postgresqls_detail_once(database: Database, tmp_path: Path) -> None:
+    """Given a concepts.jsonl that holds a code twice (checksum rewritten), then the reason says `already exists` once:
+    the driver's message and its detail are not both printed."""
+    bad = build_state(tmp_path / 'bad')
+    _line_two_twice(sealed=True)(bad)
+
+    with pytest.raises(StoreError) as refused:
+        load(database, bad)
+
+    assert str(refused.value).count('already exists') == 1
+
+
+def test_a_loaded_state_holds_one_row_per_line_of_each_file(database: Database, tmp_path: Path) -> None:
+    """Given the fixture built (every derived file holds lines), when it is loaded, then each table holds as many rows
+    as its file holds lines."""
+    state_dir = build_state(tmp_path / 'state')
+    files = {
+        'concepts': 'concepts.jsonl',
+        'release': 'release.json',
+        'parents': 'parents.jsonl',
+        'roles': 'roles.jsonl',
+        'associations': 'associations.jsonl',
+        'closure': 'closure.jsonl',
+        'names': 'names.jsonl',
+    }
+    lines = {table: len((state_dir / name).read_bytes().splitlines()) for table, name in files.items()}
+    assert all(lines.values()), f'a file of the built fixture is empty: {lines}'
+
+    load(database, state_dir)
+    schema = resolved(database, FIXTURE_VERSION).schema
+
+    async def counts(connection: asyncpg.Connection) -> dict[str, int]:
+        return {
+            table: await connection.fetchval(f'select count(*) from {schema}.{table}')  # noqa: S608
+            for table in files
+        }
+
+    assert database.run(counts) == lines
+
+
+def test_a_name_is_found_by_word_prefix_and_by_phrase_order(database: Database, tmp_path: Path) -> None:
+    """Given the fixture loaded, then a tsquery made by cast matches the name 'Ewing Sarcoma/Peripheral Primitive
+    Neuroectodermal Tumor' by the prefixes `ew` and `sar` and by the phrase 'ewing' then 'sarcoma', and no name by
+    'sarcoma' then 'ewing'."""
+    load(database, build_state(tmp_path / 'state'))
+    schema = resolved(database, FIXTURE_VERSION).schema
+    name = 'Ewing Sarcoma/Peripheral Primitive Neuroectodermal Tumor'
+
+    def matching(query: str) -> set[str]:
+        async def texts(connection: asyncpg.Connection) -> set[str]:
+            rows = await connection.fetch(
+                f"select document->>'text' as text from {schema}.names where tsv @@ $1::tsquery",  # noqa: S608
+                query,
+            )
+            return {row['text'] for row in rows}
+
+        return database.run(texts)
+
+    assert name in matching("'ew':* & 'sar':*")
+    assert name in matching("'ewing' <-> 'sarcoma'")
+    assert matching("'sarcoma' <-> 'ewing'") == set()
+
+
+def test_a_name_without_a_word_is_loaded_with_an_empty_tsvector(database: Database, tmp_path: Path) -> None:
+    """Given the fixture with a synonym '(+)' added (26.09d has 13 such names, C103202's among them), then its names
+    row is loaded, with no lexeme in its tsv, and is found by no query."""
+    p108 = '<P108>Ewing Sarcoma/Peripheral Primitive Neuroectodermal Tumor</P108>'
+    load(database, build_state(tmp_path / 'state', replace=(p108, f'{p108}\n        <P90>(+)</P90>')))
+    schema = resolved(database, FIXTURE_VERSION).schema
+
+    async def wordless(connection: asyncpg.Connection) -> list[tuple[str, str]]:
+        rows = await connection.fetch(
+            f"select document->>'text' as text, tsv::text as tsv from {schema}.names where document->>'text' = '(+)'"  # noqa: S608
+        )
+        return [(row['text'], row['tsv']) for row in rows]
+
+    assert database.run(wordless) == [('(+)', '')]
 
 
 def test_a_cut_short_concepts_file_is_reported_as_changed_not_as_a_bad_line(database: Database, tmp_path: Path) -> None:
@@ -574,28 +691,48 @@ where n.nspname = $1 and i.indisprimary group by 1 order by 1
 """
 
 
-def test_a_loaded_state_has_the_tables_of_layout_one(database: Database, tmp_path: Path) -> None:
-    """Contract (D8): layout 1 is `concepts(document jsonb not null, code text generated stored, primary key (code))`
-    and `release(document jsonb not null)` in the state's schema, nothing else, and the state says layout 1; readers
-    choose their queries by it."""
+def test_a_loaded_state_has_the_tables_of_layout_two(database: Database, tmp_path: Path) -> None:
+    """Contract (D8): layout 2 is one table per file in the state's schema, each with the line as `document jsonb` and
+    the columns a reader queries generated from it (so PostgreSQL types them), `names` with its `tsv`, `concepts`
+    keyed by `code` and `closure` by (ancestor, depth, descendant); the state says layout 2 and readers choose their
+    queries by it."""
     load(database, build_state(tmp_path / 'state'))
     state = resolved(database, FIXTURE_VERSION)
 
     async def shape(connection: asyncpg.Connection) -> list[list[tuple[Any, ...]]]:
         return [
-            [tuple(row) for row in await connection.fetch(query, state.schema)]
-            for query in (_COLUMNS, _STORED, _PRIMARY_KEYS)
+            [tuple(row) for row in await connection.fetch(query, state.schema)] for query in (_COLUMNS, _PRIMARY_KEYS)
         ]
 
-    columns, stored, primary_keys = database.run(shape)
-    assert state.layout == 1
+    columns, primary_keys = database.run(shape)
+    assert state.layout == 2
     assert columns == [
+        ('associations', 'document', 'jsonb', 'NO', 'NEVER'),
+        ('associations', 'code', 'text', 'NO', 'ALWAYS'),
+        ('associations', 'association', 'text', 'NO', 'ALWAYS'),
+        ('associations', 'target', 'text', 'NO', 'ALWAYS'),
+        ('closure', 'document', 'jsonb', 'NO', 'NEVER'),
+        ('closure', 'ancestor', 'text', 'NO', 'ALWAYS'),
+        ('closure', 'descendant', 'text', 'NO', 'ALWAYS'),
+        ('closure', 'depth', 'integer', 'NO', 'ALWAYS'),
         ('concepts', 'document', 'jsonb', 'NO', 'NEVER'),
-        ('concepts', 'code', 'text', 'NO', 'ALWAYS'),  # not null through its primary key
+        ('concepts', 'code', 'text', 'NO', 'ALWAYS'),
+        ('names', 'document', 'jsonb', 'NO', 'NEVER'),
+        ('names', 'code', 'text', 'NO', 'ALWAYS'),
+        ('names', 'kind', 'text', 'NO', 'ALWAYS'),
+        ('names', 'position', 'integer', 'NO', 'ALWAYS'),
+        ('names', 'tsv', 'tsvector', 'NO', 'ALWAYS'),
+        ('parents', 'document', 'jsonb', 'NO', 'NEVER'),
+        ('parents', 'code', 'text', 'NO', 'ALWAYS'),
+        ('parents', 'parent', 'text', 'NO', 'ALWAYS'),
+        ('parents', 'defining', 'boolean', 'NO', 'ALWAYS'),
         ('release', 'document', 'jsonb', 'NO', 'NEVER'),
+        ('roles', 'document', 'jsonb', 'NO', 'NEVER'),
+        ('roles', 'code', 'text', 'NO', 'ALWAYS'),
+        ('roles', 'role', 'text', 'NO', 'ALWAYS'),
+        ('roles', 'target', 'text', 'NO', 'ALWAYS'),
     ]
-    assert stored == [('concepts', 'code', 's'), ('concepts', 'document', ''), ('release', 'document', '')]
-    assert primary_keys == [('concepts', ['code'])]
+    assert primary_keys == [('closure', ['ancestor', 'depth', 'descendant']), ('concepts', ['code'])]
 
 
 def test_resolving_in_an_empty_store_leaves_the_callers_transaction_usable(database: Database) -> None:

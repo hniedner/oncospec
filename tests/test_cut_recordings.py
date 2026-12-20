@@ -81,7 +81,11 @@ def evs(tmp_path: Path) -> Path:
         'parents': [{'code': 'C9'}],
         'children': [{'code': 'C8'}],
         'history': [],
-        'associations': [],
+        'roles': [{'code': 'R1', 'relatedCode': 'C7', 'relatedName': 'Seven', 'type': 'Has_Seven'}],
+        'inverseRoles': [],
+        'associations': [{'code': 'A8', 'relatedCode': 'C6', 'relatedName': 'Six', 'type': 'Concept_In_Subset'}],
+        'inverseAssociations': [{'code': 'A8', 'relatedCode': 'C5', 'relatedName': 'Five', 'type': 'Subset_Of'}],
+        'maps': [{'name': 'not compared'}],
     }
     sparse = {'code': 'C2', 'name': 'Zwei Größe', 'conceptStatus': 'Retired_Concept', 'active': False, 'leaf': True}
     return tree(
@@ -91,8 +95,9 @@ def evs(tmp_path: Path) -> Path:
 
 def test_the_cut_keeps_the_compared_fields_of_the_listed_codes_in_the_recorded_shape(tmp_path: Path, evs: Path) -> None:
     """Given two recordings, when they are cut, then the file holds the source, the recorded statuses and, per code,
-    the date and request path of the recording and only the compared fields of its body; a field the recording lacks
-    is left out, not defaulted."""
+    the date and request path of the recording and only the compared fields of its body (the hierarchy, roles,
+    associations and their inverses among them, not the history or the maps); a field the recording lacks is left
+    out, not defaulted, and one it holds empty is kept."""
     out = tmp_path / 'out.json'
 
     assert main([str(evs), str(codes_file(tmp_path, ['C1', 'C2'])), str(out)]) == 0
@@ -113,12 +118,29 @@ def test_the_cut_keeps_the_compared_fields_of_the_listed_codes_in_the_recorded_s
                     'synonyms': [{'name': 'One', 'type': 'FULL_SYN', 'typeCode': 'P90'}],
                     'definitions': [{'definition': 'The first.', 'code': 'P97', 'type': 'DEFINITION'}],
                     'properties': [{'code': 'P106', 'type': 'Semantic_Type', 'value': 'Cell'}],
+                    'parents': [{'code': 'C9'}],
+                    'children': [{'code': 'C8'}],
+                    'leaf': False,
+                    'roles': [{'code': 'R1', 'relatedCode': 'C7', 'relatedName': 'Seven', 'type': 'Has_Seven'}],
+                    'inverseRoles': [],
+                    'associations': [
+                        {'code': 'A8', 'relatedCode': 'C6', 'relatedName': 'Six', 'type': 'Concept_In_Subset'}
+                    ],
+                    'inverseAssociations': [
+                        {'code': 'A8', 'relatedCode': 'C5', 'relatedName': 'Five', 'type': 'Subset_Of'}
+                    ],
                 },
             },
             'C2': {
                 'recorded_on': '2026-10-03',
                 'path': '/api/v1/concept/ncit_26.09d/C2',
-                'body': {'code': 'C2', 'name': 'Zwei Größe', 'conceptStatus': 'Retired_Concept', 'active': False},
+                'body': {
+                    'code': 'C2',
+                    'name': 'Zwei Größe',
+                    'conceptStatus': 'Retired_Concept',
+                    'active': False,
+                    'leaf': True,
+                },
             },
         },
     }

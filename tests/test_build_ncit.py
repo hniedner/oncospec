@@ -33,14 +33,26 @@ if TYPE_CHECKING:
 NS: Final = 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#'
 OWL: Final = '{http://www.w3.org/2002/07/owl#}'
 RDFS: Final = '{http://www.w3.org/2000/01/rdf-schema#}'
-RDF_ABOUT: Final = '{http://www.w3.org/1999/02/22-rdf-syntax-ns#}about'
-RDF_DATATYPE: Final = '{http://www.w3.org/1999/02/22-rdf-syntax-ns#}datatype'
+RDF: Final = '{http://www.w3.org/1999/02/22-rdf-syntax-ns#}'
+RDF_ABOUT: Final = f'{RDF}about'
+RDF_RESOURCE: Final = f'{RDF}resource'
+RDF_DATATYPE: Final = f'{RDF}datatype'
 HERE: Final = Path(__file__).parent
 FIXTURE: Final = HERE / 'fixtures' / 'ncit' / 'ncit-26.09d-fixture.owl'
 FIXTURE_CODES: Final = HERE / 'fixtures' / 'ncit' / 'fixture-codes.txt'
 FIXTURE_TEXT: Final = FIXTURE.read_text(encoding='utf-8')
 XSD_STRING: Final = 'http://www.w3.org/2001/XMLSchema#string'
 XSD_BOOLEAN: Final = 'http://www.w3.org/2001/XMLSchema#boolean'
+STATE_FILES: Final = [
+    'associations.jsonl',
+    'closure.jsonl',
+    'concepts.jsonl',
+    'manifest.json',
+    'names.jsonl',
+    'parents.jsonl',
+    'release.json',
+    'roles.jsonl',
+]
 
 # Everything in the fixture before its first concept: prolog, ontology, annotation properties and their axioms, the
 # non-concept descriptions and the `Concept_Status-enum` datatype. Synthetic documents start from it.
@@ -76,6 +88,19 @@ def concepts(state: Path) -> dict[str, dict[str, Any]]:
 def concept_codes(state: Path) -> list[str]:
     lines = (state / 'concepts.jsonl').read_text(encoding='utf-8').splitlines()
     return [json.loads(line)['code'] for line in lines]
+
+
+def jsonl(state: Path, name: str) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in (state / name).read_text(encoding='utf-8').splitlines()]
+
+
+def intersection(member: int) -> dict[str, Any]:
+    """One step of a role's `nesting`: the item at position `member` of an `owl:intersectionOf` holds the role."""
+    return {'operator': 'intersectionOf', 'member': member}
+
+
+def union(member: int) -> dict[str, Any]:
+    return {'operator': 'unionOf', 'member': member}
 
 
 def entries(concept: dict[str, Any], code: str) -> list[Entry]:
@@ -304,20 +329,92 @@ def test_only_the_three_statused_concepts_carry_a_status(fixture_state: Path) ->
     assert statuses == {'C13111': ['Retired_Concept'], 'C15368': ['Retired_Concept'], 'C3263': ['Header_Concept']}
 
 
-def test_class_expressions_and_links_are_not_in_the_state(fixture_state: Path) -> None:
-    """Milestone 0.2 ignores subClassOf, equivalentClass and A-links (disjointWith too; the fixture has none).
+def source_parents(cls: ElementTree.Element) -> list[tuple[str, bool]]:
+    """The parents of one class in the XML: `subClassOf` resources (not defining) and the named classes directly in
+    the intersection of an `equivalentClass` (defining)."""
+    found: list[tuple[str, bool]] = []
+    for child in cls:
+        if child.tag == f'{RDFS}subClassOf' and RDF_RESOURCE in child.attrib:
+            found.append((child.get(RDF_RESOURCE, '').removeprefix(NS), False))
+        for intersection in child.iter(f'{OWL}intersectionOf') if child.tag == f'{OWL}equivalentClass' else ():
+            found += [(m.get(RDF_ABOUT, '').removeprefix(NS), True) for m in intersection.findall(f'{RDF}Description')]
+    return found
 
-    C9292's equivalentClass names C190106, C36182, C12555 and C41168; C118464's subClassOf names C90259. A concept
-    holds only `code` and `annotations`, and an annotation code is a P-code or one of the four named elements.
-    """
-    state = fixture_state
-    text = (state / 'concepts.jsonl').read_text(encoding='utf-8')
-    for code in ('C190106', 'C36182', 'C12555', 'C41168', 'C90259'):
-        assert f'"{code}"' not in text
-    for concept in concepts(state).values():
-        assert set(concept) == {'code', 'annotations'}
-        for annotation in concept['annotations']:
-            assert re.fullmatch(r'P\d+|rdfs:label|oboInOwl:hasDbXref|owl:deprecated|rdfs:comment', annotation['code'])
+
+def source_associations(cls: ElementTree.Element) -> list[tuple[str, str]]:
+    """The (A-code, target) of each A-element of one class in the XML that names a resource."""
+    a_code = re.compile(rf'{{{re.escape(NS)}}}(A\d+)')
+    return [
+        (a_code.fullmatch(child.tag)[1], child.get(RDF_RESOURCE, '').removeprefix(NS))  # pyright: ignore[reportOptionalSubscript]
+        for child in cls
+        if a_code.fullmatch(child.tag) and RDF_RESOURCE in child.attrib
+    ]
+
+
+def source_classes() -> list[tuple[str, ElementTree.Element]]:
+    """The fixture's top-level classes by code number, read from the XML."""
+    classes = ElementTree.parse(FIXTURE).getroot().findall(f'{OWL}Class')  # noqa: S314
+    pairs = [(cls.get(RDF_ABOUT, '').removeprefix(NS), cls) for cls in classes]
+    return sorted(pairs, key=lambda pair: int(pair[0][1:]))
+
+
+def test_the_fixtures_parents_are_its_subclass_links_and_the_named_classes_of_its_definitions(
+    fixture_state: Path,
+) -> None:
+    """C118464's `subClassOf` names C90259 (not defining); C9292's definition names C7062 (defining). Over the whole
+    fixture the lines are the distinct edges of an independent reading of the XML, by code number, then file order."""
+    lines = jsonl(fixture_state, 'parents.jsonl')
+
+    assert {'code': 'C118464', 'parent': 'C90259', 'defining': False} in lines
+    assert {'code': 'C9292', 'parent': 'C7062', 'defining': True} in lines
+    expected = [
+        (code, parent, defining)
+        for code, cls in source_classes()
+        for parent, defining in dict.fromkeys(source_parents(cls))
+    ]
+    assert [(line['code'], line['parent'], line['defining']) for line in lines] == expected
+    assert all(set(line) == {'code', 'parent', 'defining'} for line in lines)
+
+
+def test_the_fixtures_roles_are_its_restrictions_with_their_place_in_the_class(fixture_state: Path) -> None:
+    """C9292's definition is an intersection of C7062 and six restrictions, so the six are members 1 to 6 of the
+    first intersection of its first expression (`expression` 0); the file has no other restriction in the fixture
+    than those that the independent count finds."""
+    roles = jsonl(fixture_state, 'roles.jsonl')
+
+    assert [role for role in roles if role['code'] == 'C9292'] == [
+        {
+            'code': 'C9292',
+            'role': role,
+            'target': target,
+            'in': 'equivalentClass',
+            'expression': 0,
+            'nesting': [intersection(k)],
+        }
+        for k, (role, target) in enumerate(
+            [
+                ('R108', 'C190106'),
+                ('R108', 'C36182'),
+                ('R112', 'C12555'),
+                ('R112', 'C12578'),
+                ('R137', 'C41168'),
+                ('R138', 'C32725'),
+            ],
+            start=1,
+        )
+    ]
+    assert len(roles) == sum(len(list(cls.iter(f'{OWL}Restriction'))) for _, cls in source_classes())
+
+
+def test_the_fixtures_associations_are_its_a_links_in_the_files_order(fixture_state: Path) -> None:
+    """C9292 has A8 links to C102905, C103095 and C116977 first; over the whole fixture the lines are the independent
+    reading of the XML (one per A-element that names a concept)."""
+    lines = jsonl(fixture_state, 'associations.jsonl')
+
+    assert [line['target'] for line in lines if line['code'] == 'C9292'][:3] == ['C102905', 'C103095', 'C116977']
+    expected = [(code, a, target) for code, cls in source_classes() for a, target in source_associations(cls)]
+    assert [(line['code'], line['association'], line['target']) for line in lines] == expected
+    assert all(set(line) == {'code', 'association', 'target'} for line in lines)
 
 
 def test_every_annotation_and_every_concept_axiom_of_the_source_is_in_the_state(fixture_state: Path) -> None:
@@ -361,7 +458,16 @@ def test_the_rdf_datatypes_of_the_source_are_recorded_where_it_writes_them(fixtu
 def test_release_json_states_version_date_properties_and_statuses(fixture_state: Path) -> None:
     """release.json: 26.09d, the date as written, every P-property's label and the six statuses."""
     release = json.loads((fixture_state / 'release.json').read_text(encoding='utf-8'))
-    assert set(release) == {'terminology', 'version', 'date', 'annotationProperties', 'conceptStatuses'}
+    assert set(release) == {
+        'terminology',
+        'version',
+        'date',
+        'annotationProperties',
+        'conceptStatuses',
+        'undeclaredSubjects',
+        'semanticTypesOutsideEnum',
+    }
+    assert release['undeclaredSubjects'] == []
     assert release['terminology'] == 'ncit'
     assert release['version'] == '26.09d'
     assert release['date'] == 'September 28, 2026'
@@ -431,16 +537,16 @@ def test_the_concept_statuses_keep_the_order_the_release_declares(tmp_path: Path
 
 
 def test_manifest_names_the_source_and_checksums_the_files_as_written(fixture_state: Path) -> None:
-    """manifest.json: its format (1, which the loader checks), terminology, version, the source's name, size and
-    SHA-256, and each output file's SHA-256."""
+    """manifest.json: its format (2, which the loader checks), terminology, version, the source's name, size and
+    SHA-256, and each output file's SHA-256: the two files of format 1 and the five derived ones."""
     state = fixture_state
     manifest = json.loads((state / 'manifest.json').read_text(encoding='utf-8'))
     assert manifest == {
-        'format': 1,
+        'format': 2,
         'terminology': 'ncit',
         'version': '26.09d',
         'source': {'name': FIXTURE.name, 'bytes': FIXTURE.stat().st_size, 'sha256': sha256(FIXTURE)},
-        'files': {'concepts.jsonl': sha256(state / 'concepts.jsonl'), 'release.json': sha256(state / 'release.json')},
+        'files': {name: sha256(state / name) for name in STATE_FILES if name != 'manifest.json'},
     }
 
 
@@ -486,7 +592,8 @@ def test_a_concept_line_is_written_in_exactly_these_bytes(fixture_state: Path) -
 def test_building_the_same_source_twice_gives_byte_identical_files(tmp_path: Path) -> None:
     build(FIXTURE, tmp_path / 'one')
     build(FIXTURE, tmp_path / 'two')
-    for name in ('concepts.jsonl', 'release.json', 'manifest.json'):
+    assert sorted(p.name for p in (tmp_path / 'one').iterdir()) == STATE_FILES
+    for name in STATE_FILES:
         assert (tmp_path / 'one' / name).read_bytes() == (tmp_path / 'two' / name).read_bytes()
 
 
@@ -513,7 +620,7 @@ def test_the_state_is_written_beside_its_target_not_in_the_system_temporary_dire
 
     build(FIXTURE, tmp_path / 'state')
 
-    assert sorted(p.name for p in (tmp_path / 'state').iterdir()) == ['concepts.jsonl', 'manifest.json', 'release.json']
+    assert sorted(p.name for p in (tmp_path / 'state').iterdir()) == STATE_FILES
 
 
 def test_a_published_state_is_never_changed(tmp_path: Path) -> None:
@@ -644,17 +751,18 @@ def test_non_ascii_text_is_written_as_utf_8_and_the_manifest_counts_bytes(tmp_pa
 
     values = [a['value'] for a in concepts(state)['C900001']['annotations']]
     assert values == ['Zuñi', 'Apabhraṃśa']
-    for name in ('concepts.jsonl', 'release.json', 'manifest.json'):
+    for name in ('concepts.jsonl', 'release.json', 'manifest.json', 'names.jsonl'):
         data = (state / name).read_bytes()
         assert b'\\u' not in data
         assert data.decode('utf-8')
     assert 'Septembér 28, 2026'.encode() in (state / 'release.json').read_bytes()
     assert 'Zuñi source'.encode() in (state / 'concepts.jsonl').read_bytes()
+    assert 'Zuñi'.encode() in (state / 'names.jsonl').read_bytes()
     manifest = json.loads((state / 'manifest.json').read_text(encoding='utf-8'))
     source = tmp_path / 'zuñi.owl'
     assert manifest['source'] == {'name': 'zuñi.owl', 'bytes': len(source.read_bytes()), 'sha256': sha256(source)}
     assert len(source.read_bytes()) > len(source.read_text(encoding='utf-8'))
-    assert manifest['files'] == {name: sha256(state / name) for name in ('concepts.jsonl', 'release.json')}
+    assert manifest['files'] == {name: sha256(state / name) for name in STATE_FILES if name != 'manifest.json'}
 
 
 def test_the_fixtures_non_ascii_value_is_served_as_the_release_writes_it(fixture_state: Path) -> None:
@@ -755,7 +863,7 @@ def test_a_successful_build_leaves_only_the_state_beside_the_source(tmp_path: Pa
     """Given a built state, then the directory around it holds the source and the state, no temporary directory."""
     state = build_text(tmp_path, synthetic(GOOD_CLASS))
     assert {p.name for p in tmp_path.iterdir()} == {'source.owl', 'state'}
-    assert {p.name for p in state.iterdir()} == {'concepts.jsonl', 'manifest.json', 'release.json'}
+    assert sorted(p.name for p in state.iterdir()) == STATE_FILES
 
 
 def test_a_refused_build_leaves_a_given_empty_state_directory_empty(tmp_path: Path) -> None:
@@ -912,12 +1020,24 @@ def test_an_unknown_top_level_element_is_refused(tmp_path: Path) -> None:
     assert_refused(tmp_path, text, 'NamedIndividual')
 
 
-def test_a_concept_given_as_a_top_level_description_is_refused_by_code(tmp_path: Path) -> None:
-    """The release's one case (C210483), in synthetic form: refused in milestone 0.2, never dropped silently."""
+def test_a_described_subject_the_file_does_not_declare_is_named_in_the_record_and_is_no_concept(
+    tmp_path: Path,
+) -> None:
+    """Given a top-level `rdf:Description` of a concept-shaped subject with P90, rdfs:label and P108 and no type
+    (C210483 in 26.09d), and an axiom on it, when the release is built, then it builds; the subject is in no concept
+    and no names row, and release.json names it with its three annotations and one axiom."""
     description = (
-        f'    <rdf:Description rdf:about="{NS}C900002">\n        <P108>Described</P108>\n    </rdf:Description>\n'
+        f'    <rdf:Description rdf:about="{NS}C900002">\n        <P90>Described</P90>\n'
+        '        <rdfs:label>Described</rdfs:label>\n        <P108>Described</P108>\n    </rdf:Description>\n'
     )
-    assert_refused(tmp_path, synthetic(GOOD_CLASS + description), 'C900002')
+    axiom = synthetic_axiom('C900002', 'P90', 'Described', '        <P384>NCI</P384>\n')
+
+    state = build_text(tmp_path, synthetic(GOOD_CLASS + description + axiom))
+
+    assert concept_codes(state) == ['C900001']
+    assert {row['code'] for row in jsonl(state, 'names.jsonl')} == {'C900001'}
+    release = json.loads((state / 'release.json').read_text(encoding='utf-8'))
+    assert release['undeclaredSubjects'] == [{'subject': 'C900002', 'annotations': 3, 'axioms': 1}]
 
 
 @pytest.mark.parametrize(
@@ -972,16 +1092,18 @@ def test_an_axiom_on_a_non_concept_subject_that_comes_later_is_refused(tmp_path:
 
 
 @pytest.mark.parametrize(
-    'subject',
+    ('subject', 'name'),
     [
-        OBJECT_PROPERTY,
-        f'    <rdf:Description rdf:about="{NS}R900"/>\n',
+        (OBJECT_PROPERTY, 'R900'),
+        (f'    <rdf:Description rdf:about="{NS}R900"/>\n', 'R900'),
+        (f'    <rdfs:Datatype rdf:about="{NS}Other-enum"/>\n', 'Other-enum'),
     ],
-    ids=['object property', 'description'],
+    ids=['object property', 'description', 'datatype'],
 )
-def test_an_axiom_on_a_non_concept_subject_seen_earlier_is_ignored(tmp_path: Path, subject: str) -> None:
-    """Axioms on an object property or a description are not concept content; the concept next to them is built."""
-    axiom = synthetic_axiom('R900', 'P90', 'Elsewhere', '        <P384>Nobody</P384>\n')
+def test_an_axiom_on_a_non_concept_subject_seen_earlier_is_ignored(tmp_path: Path, subject: str, name: str) -> None:
+    """Axioms on an object property, a description or a datatype are not concept content; the concept next to them is
+    built."""
+    axiom = synthetic_axiom(name, 'P90', 'Elsewhere', '        <P384>Nobody</P384>\n')
 
     state = build_text(tmp_path, synthetic(subject + axiom + GOOD_CLASS))
 
@@ -1090,7 +1212,7 @@ def test_an_axiom_source_or_property_holds_nothing_but_its_resource(tmp_path: Pa
 )
 def test_text_between_elements_or_leading_an_ignored_one_is_refused(tmp_path: Path, body: str) -> None:
     """Only white space may sit between the elements of a class or an axiom, or before the first child of an ignored
-    element; other text would be dropped, so the build stops. Text after a child of an ignored element is M0.3's."""
+    element; other text would be dropped, so the build stops. Text deeper in a class expression has its own test."""
     assert_refused(tmp_path, synthetic(body), 'C900001')
 
 
@@ -1230,3 +1352,557 @@ def test_an_owl_deprecated_true_that_is_not_of_the_boolean_datatype_is_refused(t
     assert text != FIXTURE_TEXT
 
     assert_refused(tmp_path, text, 'owl:deprecated', 'refused')
+
+
+# --- class expressions: parents, roles, associations ----------------------------------------------------------------
+
+
+def named(code: str) -> str:
+    """A named class as the release writes it inside a collection."""
+    return f'<rdf:Description rdf:about="{NS}{code}"/>'
+
+
+def restriction(role: str, target: str, *, iri: str | None = None) -> str:
+    return (
+        f'<owl:Restriction><owl:onProperty rdf:resource="{NS}{role}"/>'
+        f'<owl:someValuesFrom rdf:resource="{iri or NS + target}"/></owl:Restriction>'
+    )
+
+
+def operator(kind: str, *items: str) -> str:
+    """An `owl:Class` holding an `owl:intersectionOf` or `owl:unionOf` of `items`."""
+    return f'<owl:Class><owl:{kind}Of rdf:parseType="Collection">{"".join(items)}</owl:{kind}Of></owl:Class>'
+
+
+def top(kind: str, expression: str) -> str:
+    """A top element of a class (`rdfs:subClassOf` or `owl:equivalentClass`) holding `expression`, as a line."""
+    return f'        <{kind}>{expression}</{kind}>\n'
+
+
+def role_row(role: str, target: str, kind: str, nesting: list[dict[str, Any]], expression: int = 0) -> Entry:
+    return {
+        'code': 'C900001',
+        'role': role,
+        'target': target,
+        'in': kind,
+        'expression': expression,
+        'nesting': nesting,
+    }
+
+
+R1: Final = restriction('R1', 'C900002')
+R2: Final = restriction('R2', 'C900003')
+R3: Final = restriction('R3', 'C900004')
+DEFINED: Final = named('C900009')
+SUB: Final = 'subClassOf'
+EQ: Final = 'equivalentClass'
+
+# The ten shapes of 26.09d's restrictions (the advisor's count): the top element, its markup and the rows it gives.
+SHAPES: Final[dict[str, tuple[str, str, list[Entry]]]] = {
+    'sub': ('rdfs:subClassOf', R1, [role_row('R1', 'C900002', SUB, [])]),
+    'sub>U': (
+        'rdfs:subClassOf',
+        operator('union', R1, R2),
+        [role_row('R1', 'C900002', SUB, [union(0)]), role_row('R2', 'C900003', SUB, [union(1)])],
+    ),
+    'sub>I': (
+        'rdfs:subClassOf',
+        operator('intersection', R1, R2),
+        [role_row('R1', 'C900002', SUB, [intersection(0)]), role_row('R2', 'C900003', SUB, [intersection(1)])],
+    ),
+    'sub>U>I': (
+        'rdfs:subClassOf',
+        operator('union', R3, operator('intersection', R1, R2)),
+        [
+            role_row('R3', 'C900004', SUB, [union(0)]),
+            role_row('R1', 'C900002', SUB, [union(1), intersection(0)]),
+            role_row('R2', 'C900003', SUB, [union(1), intersection(1)]),
+        ],
+    ),
+    'sub>I>U': (
+        'rdfs:subClassOf',
+        operator('intersection', R3, operator('union', R1, R2)),
+        [
+            role_row('R3', 'C900004', SUB, [intersection(0)]),
+            role_row('R1', 'C900002', SUB, [intersection(1), union(0)]),
+            role_row('R2', 'C900003', SUB, [intersection(1), union(1)]),
+        ],
+    ),
+    'eq>I': (
+        'owl:equivalentClass',
+        operator('intersection', DEFINED, R1),
+        [role_row('R1', 'C900002', EQ, [intersection(1)])],
+    ),
+    'eq>I>I': (
+        'owl:equivalentClass',
+        operator('intersection', DEFINED, operator('intersection', R1, R2)),
+        [
+            role_row('R1', 'C900002', EQ, [intersection(1), intersection(0)]),
+            role_row('R2', 'C900003', EQ, [intersection(1), intersection(1)]),
+        ],
+    ),
+    'eq>I>U>I': (
+        'owl:equivalentClass',
+        operator('intersection', DEFINED, operator('union', R3, operator('intersection', R1, R2))),
+        [
+            role_row('R3', 'C900004', EQ, [intersection(1), union(0)]),
+            role_row('R1', 'C900002', EQ, [intersection(1), union(1), intersection(0)]),
+            role_row('R2', 'C900003', EQ, [intersection(1), union(1), intersection(1)]),
+        ],
+    ),
+    'eq>I>I>I': (
+        'owl:equivalentClass',
+        operator('intersection', DEFINED, operator('intersection', R3, operator('intersection', R1))),
+        [
+            role_row('R3', 'C900004', EQ, [intersection(1), intersection(0)]),
+            role_row('R1', 'C900002', EQ, [intersection(1), intersection(1), intersection(0)]),
+        ],
+    ),
+    'eq>I>U': (
+        'owl:equivalentClass',
+        operator('intersection', DEFINED, operator('union', R1, R2)),
+        [
+            role_row('R1', 'C900002', EQ, [intersection(1), union(0)]),
+            role_row('R2', 'C900003', EQ, [intersection(1), union(1)]),
+        ],
+    ),
+}
+
+
+@pytest.mark.parametrize('shape', SHAPES)
+def test_a_restriction_is_a_role_row_with_its_place_in_the_class_expression(tmp_path: Path, shape: str) -> None:
+    """Given a class whose one expression has this shape (sub: subClassOf, eq: equivalentClass, I: intersectionOf,
+    U: unionOf), then roles.jsonl holds one row per restriction: where it stands, the expression's position and, from
+    the top element down, each operator with the position of the member that holds the restriction."""
+    kind, expression, expected = SHAPES[shape]
+
+    state = build_text(tmp_path, synthetic(synthetic_class('C900001', top(kind, expression))))
+
+    assert jsonl(state, 'roles.jsonl') == expected
+
+
+def test_a_fourth_class_operator_between_the_top_element_and_a_restriction_is_refused(tmp_path: Path) -> None:
+    """Given I>U>I>U under an equivalentClass (four operators), then the build fails naming the class."""
+    deep = operator('intersection', operator('union', operator('intersection', operator('union', R1))))
+
+    assert_refused(tmp_path, synthetic(synthetic_class('C900001', top('owl:equivalentClass', deep))), 'C900001')
+
+
+def test_the_expression_number_counts_subclass_and_equivalent_class_elements_together(tmp_path: Path) -> None:
+    """Given a class with a parent, a restriction under subClassOf, a disjointWith and a definition, then the
+    restriction in the second `subClassOf` is expression 1 and the one in the definition is expression 2: one count
+    for both kinds, in the file's order, and nothing else counts."""
+    children = (
+        f'        <rdfs:subClassOf rdf:resource="{NS}C900009"/>\n'
+        + top('rdfs:subClassOf', R1)
+        + f'        <owl:disjointWith rdf:resource="{NS}C900008"/>\n'
+        + top('owl:equivalentClass', operator('intersection', DEFINED, R2))
+    )
+
+    state = build_text(tmp_path, synthetic(synthetic_class('C900001', children)))
+
+    assert jsonl(state, 'roles.jsonl') == [
+        role_row('R1', 'C900002', SUB, [], expression=1),
+        role_row('R2', 'C900003', EQ, [intersection(1)], expression=2),
+    ]
+
+
+def test_parents_are_the_distinct_edges_by_code_number_then_the_files_order(tmp_path: Path) -> None:
+    """Given C900010 written before C900002, with a `subClassOf`, a defining class, another `subClassOf` and the first
+    `subClassOf` again, then parents.jsonl lists C900002 first and each edge once: subClassOf as not defining, a named
+    class of the definition as defining, in the order the file has them."""
+    ten = (
+        f'        <rdfs:subClassOf rdf:resource="{NS}C900009"/>\n'
+        + top('owl:equivalentClass', operator('intersection', named('C900005'), R1))
+        + f'        <rdfs:subClassOf rdf:resource="{NS}C900003"/>\n'
+        + f'        <rdfs:subClassOf rdf:resource="{NS}C900009"/>\n'
+    )
+    two = f'        <rdfs:subClassOf rdf:resource="{NS}C900001"/>\n'
+    text = synthetic(synthetic_class('C900010', ten) + synthetic_class('C900002', two))
+
+    parents = jsonl(build_text(tmp_path, text), 'parents.jsonl')
+
+    assert parents == [
+        {'code': 'C900002', 'parent': 'C900001', 'defining': False},
+        {'code': 'C900010', 'parent': 'C900009', 'defining': False},
+        {'code': 'C900010', 'parent': 'C900005', 'defining': True},
+        {'code': 'C900010', 'parent': 'C900003', 'defining': False},
+    ]
+
+
+def test_associations_are_the_a_elements_of_a_concept_in_the_files_order(tmp_path: Path) -> None:
+    """Given a class with A8 to C900006, A10 to C900003 and A8 to C900005, then associations.jsonl holds those three
+    lines in that order."""
+    links = (
+        f'        <A8 rdf:resource="{NS}C900006"/>\n'
+        f'        <A10 rdf:resource="{NS}C900003"/>\n'
+        f'        <A8 rdf:resource="{NS}C900005"/>\n'
+    )
+
+    state = build_text(tmp_path, synthetic(synthetic_class('C900001', links)))
+
+    assert jsonl(state, 'associations.jsonl') == [
+        {'code': 'C900001', 'association': 'A8', 'target': 'C900006'},
+        {'code': 'C900001', 'association': 'A10', 'target': 'C900003'},
+        {'code': 'C900001', 'association': 'A8', 'target': 'C900005'},
+    ]
+
+
+def test_disjoint_with_is_ignored_while_the_other_links_of_the_class_are_read(tmp_path: Path) -> None:
+    """Given the accepted class (subClassOf C900009, disjointWith C900008, a definition naming C900007, A8 C900006),
+    then the three links are read and the code that only disjointWith names is in no file."""
+    state = build_text(tmp_path, synthetic(ACCEPTED_CLASS))
+
+    assert [(p['parent'], p['defining']) for p in jsonl(state, 'parents.jsonl')] == [
+        ('C900009', False),
+        ('C900007', True),
+    ]
+    assert [a['target'] for a in jsonl(state, 'associations.jsonl')] == ['C900006']
+    for name in STATE_FILES:
+        assert 'C900008' not in (state / name).read_text(encoding='utf-8')
+
+
+def test_a_disjoint_with_holding_a_formatted_class_expression_is_ignored(tmp_path: Path) -> None:
+    """Given an `owl:disjointWith` holding a class expression laid out over lines (whitespace between its elements,
+    no text), then the class builds and the link is in no file."""
+    disjoint = (
+        '        <owl:disjointWith>\n            <owl:Class>\n'
+        f'                <owl:unionOf rdf:parseType="Collection">{named("C900008")}{named("C900007")}'
+        '</owl:unionOf>\n            </owl:Class>\n        </owl:disjointWith>\n'
+    )
+
+    state = build_text(tmp_path, synthetic(synthetic_class('C900001', disjoint)))
+
+    assert concept_codes(state) == ['C900001']
+    for name in STATE_FILES:
+        assert 'C900008' not in (state / name).read_text(encoding='utf-8')
+
+
+def test_the_closure_holds_every_ancestor_descendant_pair_once_at_its_shortest_depth(tmp_path: Path) -> None:
+    """Given C1 with children C2, C10 and C4, C2's child C3 (by its definition) and C3's child C4, then closure.jsonl
+    lists, ordered by ancestor number, depth and descendant number, each pair once, without a self pair: C4 is a
+    child of C1 at depth 1, not 3, and C10 follows C4 although it sorts before it as text."""
+
+    def sub(parent: str) -> str:
+        return f'        <rdfs:subClassOf rdf:resource="{NS}{parent}"/>\n'
+
+    classes = (
+        synthetic_class('C1', '')
+        + synthetic_class('C2', sub('C1'))
+        + synthetic_class('C10', sub('C1'))
+        + synthetic_class('C3', top('owl:equivalentClass', operator('intersection', named('C2'))))
+        + synthetic_class('C4', sub('C3') + sub('C1'))
+    )
+
+    closure = jsonl(build_text(tmp_path, synthetic(classes)), 'closure.jsonl')
+
+    assert [(row['ancestor'], row['depth'], row['descendant']) for row in closure] == [
+        ('C1', 1, 'C2'),
+        ('C1', 1, 'C4'),
+        ('C1', 1, 'C10'),
+        ('C1', 2, 'C3'),
+        ('C2', 1, 'C3'),
+        ('C2', 2, 'C4'),
+        ('C3', 1, 'C4'),
+    ]
+    assert all(set(row) == {'ancestor', 'descendant', 'depth'} for row in closure)
+
+
+@pytest.mark.parametrize(
+    'edges',
+    [[('C900001', 'C900002'), ('C900002', 'C900001')], [('C900001', 'C900001')]],
+    ids=['two classes', 'a class that is its own parent'],
+)
+def test_a_cycle_of_parents_fails_the_build(tmp_path: Path, edges: list[tuple[str, str]]) -> None:
+    classes = ''.join(
+        synthetic_class(code, f'        <rdfs:subClassOf rdf:resource="{NS}{parent}"/>\n') for code, parent in edges
+    )
+    assert_refused(tmp_path, synthetic(classes), 'cycle')
+
+
+# --- names ----------------------------------------------------------------------------------------------------------
+
+
+def test_a_names_row_is_made_for_each_p108_and_p90_entry_with_its_words_and_position(tmp_path: Path) -> None:
+    """Given P97, P108 'Müller-Bonn', P90 'Syn One', P107 and P90 '(+)', then names.jsonl has a row for the three
+    names only, each with the index of its entry among the concept's annotations, its text as stored and its words,
+    the last with no word (kept)."""
+    children = (
+        '        <P97>Definition</P97>\n        <P108>Müller-Bonn</P108>\n        <P90>Syn One</P90>\n'
+        '        <P107>Display</P107>\n        <P90>(+)</P90>\n'
+    )
+
+    names = jsonl(build_text(tmp_path, synthetic(synthetic_class('C900001', children))), 'names.jsonl')
+
+    assert names == [
+        {'code': 'C900001', 'kind': 'P108', 'position': 1, 'text': 'Müller-Bonn', 'words': ['muller', 'bonn']},
+        {'code': 'C900001', 'kind': 'P90', 'position': 2, 'text': 'Syn One', 'words': ['syn', 'one']},
+        {'code': 'C900001', 'kind': 'P90', 'position': 4, 'text': '(+)', 'words': []},
+    ]
+
+
+def test_the_fixtures_names_are_its_p108_and_p90_entries(fixture_state: Path) -> None:
+    """C9292's preferred name is at position 2 of its annotations and its five synonyms at 12 to 16; over the fixture,
+    the rows are the P108 and P90 entries of concepts.jsonl, by code number then position."""
+    names = jsonl(fixture_state, 'names.jsonl')
+
+    assert [(n['kind'], n['position'], n['text']) for n in names if n['code'] == 'C9292'] == [
+        ('P108', 2, 'Solid Neoplasm'),
+        ('P90', 12, 'Solid Neoplasm'),
+        ('P90', 13, 'Solid Tumor'),
+        ('P90', 14, 'Solid Tumour'),
+        ('P90', 15, 'Solid tumor, NOS'),
+        ('P90', 16, 'solid tumor'),
+    ]
+    assert [n['words'] for n in names if n['code'] == 'C9292'][-1] == ['solid', 'tumor']
+    stored = [
+        (code, entry['code'], position, entry['value'])
+        for code, concept in concepts(fixture_state).items()
+        for position, entry in enumerate(concept['annotations'])
+        if entry['code'] in ('P108', 'P90')
+    ]
+    assert [(n['code'], n['kind'], n['position'], n['text']) for n in names] == stored
+
+
+# --- what the builder now reads or refuses --------------------------------------------------------------------------
+
+
+def test_the_datatype_of_an_axiom_target_is_recorded_in_the_axiom(tmp_path: Path) -> None:
+    """Given `rdf:datatype` on `owl:annotatedTarget`, then the datatype's IRI is in the axioms of that value."""
+    axiom = synthetic_axiom('C900001', 'P90', 'Synthetic Synonym', '        <P384>NCI</P384>\n')
+    typed = axiom.replace('<owl:annotatedTarget>', f'<owl:annotatedTarget rdf:datatype="{XSD_STRING}">')
+    assert typed != axiom
+
+    state = build_text(tmp_path, synthetic(GOOD_CLASS + typed))
+
+    (synonym,) = entries(concepts(state)['C900001'], 'P90')
+    assert XSD_STRING in json.dumps(synonym['axioms'])
+    (qualifiers,) = synonym['axioms']
+    assert qualifiers[-1] == {
+        'code': 'owl:annotatedTarget',
+        'type': 'annotatedTarget',
+        'value': 'Synthetic Synonym',
+        'datatype': XSD_STRING,
+    }
+
+
+# A `Semantic_Type-enum` datatype: the status list's markup under the other name, so its six values are the list.
+SEMANTIC_PREFIX: Final = PREFIX + PREFIX[PREFIX.index('    <rdfs:Datatype rdf:about=') :].replace(
+    'Concept_Status-enum', 'Semantic_Type-enum'
+)
+
+
+def test_a_semantic_type_the_release_lists_builds(tmp_path: Path) -> None:
+    """Given a `Semantic_Type-enum` datatype (here the six values of the status list), when a concept's P106 is one of
+    them, then it builds."""
+    assert 'Semantic_Type-enum">' in SEMANTIC_PREFIX
+    text = synthetic(synthetic_class('C900001', '        <P106>Header_Concept</P106>\n'), prefix=SEMANTIC_PREFIX)
+
+    state = build_text(tmp_path, text)
+
+    assert concept_codes(state) == ['C900001']
+    assert json.loads((state / 'release.json').read_text(encoding='utf-8'))['semanticTypesOutsideEnum'] == []
+
+
+def test_a_semantic_type_the_release_does_not_list_is_built_and_named_in_the_record(tmp_path: Path) -> None:
+    """Given a P106 that the release's own `Semantic_Type-enum` does not list (26.09d has 12, among them C17891's
+    'Neuroreactive Substance or Biogenic Amine'), then the concept is built with its P106 as the file writes it, and
+    release.json names the concept and the value."""
+    text = synthetic(synthetic_class('C900001', '        <P106>Not Listed</P106>\n'), prefix=SEMANTIC_PREFIX)
+
+    state = build_text(tmp_path, text)
+
+    assert [entry['value'] for entry in entries(concepts(state)['C900001'], 'P106')] == ['Not Listed']
+    release = json.loads((state / 'release.json').read_text(encoding='utf-8'))
+    assert release['semanticTypesOutsideEnum'] == [{'code': 'C900001', 'value': 'Not Listed'}]
+
+
+def test_a_semantic_type_before_the_enum_in_the_file_is_still_checked(tmp_path: Path) -> None:
+    """Given a class with a P106 the enum lacks, written before the `Semantic_Type-enum` datatype, then release.json
+    names it as it does when the enum comes first: the record does not depend on the file's order."""
+    enum = SEMANTIC_PREFIX[SEMANTIC_PREFIX.index('    <rdfs:Datatype rdf:about="' + NS + 'Semantic_Type-enum">') :]
+    enum = enum[: enum.index('\n    </rdfs:Datatype>\n') + len('\n    </rdfs:Datatype>\n')]
+    late = synthetic(synthetic_class('C900003', '        <P106>Not Listed</P106>\n') + enum)
+
+    state = build_text(tmp_path, late)
+
+    release = json.loads((state / 'release.json').read_text(encoding='utf-8'))
+    assert release['semanticTypesOutsideEnum'] == [{'code': 'C900003', 'value': 'Not Listed'}]
+
+
+@pytest.mark.parametrize(
+    'body',
+    [
+        GOOD_CLASS
+        + f'    <rdf:Description rdf:about="{NS}C900001">\n        <P90>Extra</P90>\n    </rdf:Description>\n',
+        f'    <rdf:Description rdf:about="{NS}C900001">\n        <P90>Extra</P90>\n    </rdf:Description>\n'
+        + GOOD_CLASS,
+        GOOD_CLASS
+        + f'    <rdf:Description rdf:about="{NS}C900002">\n        <P108>One</P108>\n    </rdf:Description>\n'
+        + f'    <rdf:Description rdf:about="{NS}C900002">\n        <P90>Two</P90>\n    </rdf:Description>\n',
+    ],
+    ids=['a description after the class', 'a description before the class', 'two descriptions of one subject'],
+)
+def test_a_concept_described_twice_is_refused_naming_it(tmp_path: Path, body: str) -> None:
+    """A subject with both an owl:Class and an rdf:Description, or with two descriptions, would lose content or
+    miscount it in the record, so the build fails naming the code."""
+    code = 'C900002' if 'C900002' in body else 'C900001'
+    assert_refused(tmp_path, synthetic(body), code)
+
+
+def test_the_records_of_the_build_list_their_subjects_by_code_number(tmp_path: Path) -> None:
+    """Given two semantic types outside the enum (on C900010 and C900002) and two undeclared described subjects
+    (C900020 and C90003), then release.json lists each pair by code number, not by text or the file's order."""
+
+    def described(code: str) -> str:
+        return f'    <rdf:Description rdf:about="{NS}{code}">\n        <P108>Described</P108>\n    </rdf:Description>\n'
+
+    classes = synthetic_class('C900010', '        <P106>Not Listed</P106>\n') + synthetic_class(
+        'C900002', '        <P106>Also Not Listed</P106>\n'
+    )
+    state = build_text(
+        tmp_path, synthetic(classes + described('C900020') + described('C90003'), prefix=SEMANTIC_PREFIX)
+    )
+
+    release = json.loads((state / 'release.json').read_text(encoding='utf-8'))
+    assert [row['code'] for row in release['semanticTypesOutsideEnum']] == ['C900002', 'C900010']
+    assert [row['subject'] for row in release['undeclaredSubjects']] == ['C90003', 'C900020']
+
+
+def test_a_release_without_a_semantic_type_datatype_gets_no_check_of_p106(tmp_path: Path) -> None:
+    """Given no `Semantic_Type-enum` (the fixture has none), then any P106 builds and release.json records that
+    nothing was checked (null, not an empty list)."""
+    assert 'Semantic_Type-enum">' not in PREFIX
+
+    state = build_text(tmp_path, synthetic(synthetic_class('C900001', '        <P106>Anything</P106>\n')))
+
+    assert concept_codes(state) == ['C900001']
+    assert json.loads((state / 'release.json').read_text(encoding='utf-8'))['semanticTypesOutsideEnum'] is None
+
+
+def test_an_annotation_property_about_the_empty_iri_is_refused(tmp_path: Path) -> None:
+    """Given `<owl:AnnotationProperty rdf:about="">`, its label would be served for the property ''."""
+    declaration = (
+        '    <owl:AnnotationProperty rdf:about="">\n        <rdfs:label>Unnamed</rdfs:label>\n'
+        '    </owl:AnnotationProperty>\n'
+    )
+
+    assert_refused(tmp_path, synthetic(declaration + GOOD_CLASS), 'AnnotationProperty', 'rdf:about')
+
+
+def in_sub(expression: str) -> str:
+    return f'<rdfs:subClassOf>{expression}</rdfs:subClassOf>'
+
+
+def in_eq(expression: str) -> str:
+    return f'<owl:equivalentClass>{expression}</owl:equivalentClass>'
+
+
+STRAY: Final = 'stray text'
+COLLECTION_EQ: Final = f'<owl:intersectionOf rdf:parseType="Collection">{DEFINED}{R1}</owl:intersectionOf>'
+COLLECTION_SUB: Final = f'<owl:intersectionOf rdf:parseType="Collection">{R1}{R2}</owl:intersectionOf>'
+LANG: Final = ' xml:lang="en"'
+
+
+@pytest.mark.parametrize(
+    'child',
+    [
+        in_sub(f'{R1}{STRAY}'),
+        in_eq(f'<owl:Class>{STRAY}{COLLECTION_EQ}</owl:Class>'),
+        in_sub(f'<owl:Class>{COLLECTION_SUB}{STRAY}</owl:Class>'),
+        in_eq(f'<owl:Class/>{STRAY}'),
+        in_eq(f'<owl:Class><owl:intersectionOf>{STRAY}{R1}</owl:intersectionOf></owl:Class>'),
+        in_sub(f'<owl:Class><owl:intersectionOf>{R1}{STRAY}</owl:intersectionOf></owl:Class>'),
+        in_sub(f'<owl:Class><owl:unionOf>{R1}{STRAY}</owl:unionOf></owl:Class>'),
+        in_sub(R1.replace('<owl:Restriction>', f'<owl:Restriction>{STRAY}')),
+        in_sub(R1.replace('</owl:Restriction>', f'{STRAY}</owl:Restriction>')),
+        in_sub(R1.replace('R1"/>', f'R1">{STRAY}</owl:onProperty>')),
+        f'<owl:disjointWith><owl:Class>{STRAY}</owl:Class></owl:disjointWith>',
+    ],
+    ids=[
+        'tail after a child of subClassOf',
+        'in Class',
+        'tail after a child of Class',
+        'tail after Class in equivalentClass',
+        'before a member of intersectionOf',
+        'tail after a member of intersectionOf',
+        'tail after a member of unionOf',
+        'before the first child of Restriction',
+        'tail after a child of Restriction',
+        'in onProperty',
+        'deep inside an ignored disjointWith',
+    ],
+)
+def test_text_anywhere_inside_a_class_expression_is_refused_naming_the_code(tmp_path: Path, child: str) -> None:
+    """Text inside subClassOf, equivalentClass, Class, Restriction, intersectionOf or unionOf, also after a child,
+    would be dropped, so the build fails naming the concept."""
+    assert STRAY in child
+    assert_refused(tmp_path, synthetic(synthetic_class('C900001', f'        {child}\n')), 'C900001', 'text')
+
+
+FOREIGN: Final = 'http://example.org/ns#Other'
+ALL_VALUES: Final = R1.replace('someValuesFrom', 'allValuesFrom')
+
+
+@pytest.mark.parametrize(
+    ('child', 'fragment'),
+    [
+        (in_sub(ALL_VALUES), 'allValuesFrom'),
+        (in_eq(f'<owl:Class><owl:complementOf rdf:resource="{NS}C900002"/></owl:Class>'), 'complementOf'),
+        (in_sub(restriction('P108', 'C900002')), 'P108'),
+        (f'<rdfs:subClassOf rdf:resource="{FOREIGN}"/>', FOREIGN),
+        (in_eq(operator('intersection', f'<rdf:Description rdf:about="{FOREIGN}"/>')), FOREIGN),
+        (in_sub(restriction('R1', '', iri=FOREIGN)), FOREIGN),
+        (in_sub(R1.replace('<owl:Restriction>', '<owl:Restriction xml:lang="en">')), 'lang'),
+        (in_eq('<owl:Class><owl:unknownKind/></owl:Class>'), 'unknownKind'),
+        (in_sub(f'{R1}{R2}'), 'holds 2 elements'),
+        (in_eq(R1), 'Restriction'),
+        (in_sub('<owl:Thing/>'), 'Thing'),
+        (in_eq(operator('union', DEFINED, R1)), 'unionOf'),
+        (f'<rdfs:subClassOf rdf:resource="{NS}C900002"{LANG}/>', 'lang'),
+        (in_sub(operator('intersection', named('C900002'), R1)), 'Description'),
+        (in_eq(operator('intersection', DEFINED, operator('intersection', named('C900002'), R1))), 'Description'),
+        (f'<owl:equivalentClass rdf:resource="{NS}C900002"/>', 'resource'),
+        (f'<A8 rdf:resource="{FOREIGN}"/>', FOREIGN),
+        (f'<owl:disjointWith rdf:resource="{NS}C900002"{LANG}/>', 'lang'),
+        (in_eq(operator('intersection', DEFINED.replace('/>', f'{LANG}/>'), R1)), 'lang'),
+        (in_eq(operator('intersection', DEFINED.replace('/>', '><P90>x</P90></rdf:Description>'), R1)), 'content'),
+        (in_eq(f'<owl:Class{LANG}>{COLLECTION_EQ}</owl:Class>'), 'lang'),
+        (
+            in_eq(
+                f'<owl:Class>{COLLECTION_EQ.replace("<owl:intersectionOf ", f"<owl:intersectionOf{LANG} ")}</owl:Class>'
+            ),
+            'lang',
+        ),
+        (in_sub(R1.replace('<owl:onProperty ', f'<owl:onProperty{LANG} ')), 'lang'),
+    ],
+    ids=[
+        'allValuesFrom',
+        'complementOf',
+        'a restriction on a P-code',
+        'a parent that is not a concept IRI',
+        'a named class that is not a concept IRI',
+        'a restriction target that is not a concept IRI',
+        'an attribute on a Restriction',
+        'an unknown element in Class',
+        'two expressions in one top element',
+        'a definition that is not a class',
+        'an element that is neither a class nor a restriction',
+        'a definition that is a union',
+        'an attribute on a subClassOf parent',
+        'a named class outside a definition',
+        'a named class nested in a definition',
+        'an equivalentClass naming a resource',
+        'an association to a resource that is not a concept',
+        'an attribute on disjointWith',
+        'an attribute on a defining named class',
+        'content in a defining named class',
+        'an attribute on Class',
+        'an attribute on intersectionOf besides parseType',
+        'an attribute on onProperty',
+    ],
+)
+def test_anything_else_inside_a_class_expression_is_refused_naming_it(
+    tmp_path: Path, child: str, fragment: str
+) -> None:
+    assert_refused(tmp_path, synthetic(synthetic_class('C900001', f'        {child}\n')), 'C900001', fragment)
