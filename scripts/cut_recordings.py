@@ -49,10 +49,8 @@ def _body(recording: dict[str, object]) -> dict[str, object]:
 
 
 def cut(evs: Path, codes: Sequence[str], out: Path) -> None:
-    """Write the cut of `codes` from the recordings in `evs` to `out`; ValueError for a code with no recording."""
-    missing = sorted(code for code in codes if not (evs / 'concepts' / f'{code}.json').is_file())
-    if missing:
-        raise ValueError(f'no recording in {evs / "concepts"}: {", ".join(missing)}')
+    """Write the cut of `codes` from the recordings in `evs` to `out`; ValueError naming the file of the first code
+    whose recording is missing or refused, and then nothing is written."""
     concepts: dict[str, object] = {}
     for code in codes:
         recording = _recording(evs / 'concepts' / f'{code}.json')

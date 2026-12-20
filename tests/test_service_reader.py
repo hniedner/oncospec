@@ -229,7 +229,8 @@ def test_the_service_refuses_to_start_when_the_reader_cannot_connect_and_names_t
 @pytest.mark.usefixtures('loaded', 'reader')
 def test_serve_runs_the_service_on_the_loopback_port_8000_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     """Given the reader's variables and a loaded state, when `oncospec serve` runs with no options, then it starts
-    uvicorn with the service on 127.0.0.1, port 8000 (never all interfaces unless told), and returns 0 when it stops."""
+    uvicorn with the service on 127.0.0.1, port 8000 (never all interfaces unless told), with the host and port given
+    when they are, and returns 0 when it stops."""
     started: list[tuple[object, str, int]] = []
 
     def run(app: object, *, host: str, port: int) -> None:
@@ -238,10 +239,12 @@ def test_serve_runs_the_service_on_the_loopback_port_8000_by_default(monkeypatch
     monkeypatch.setattr(uvicorn, 'run', run)
 
     assert main(['serve']) == 0
+    assert main(['serve', '--host', '127.0.0.2', '--port', '8123']) == 0
 
-    [(app, host, port)] = started
+    [(app, host, port), (_, other_host, other_port)] = started
     assert isinstance(app, FastAPI)
     assert (host, port) == ('127.0.0.1', 8000)
+    assert (other_host, other_port) == ('127.0.0.2', 8123)  # the port as a number, as uvicorn takes it
 
 
 @pytest.mark.usefixtures('database')

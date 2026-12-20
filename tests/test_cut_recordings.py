@@ -178,7 +178,9 @@ def test_a_recording_that_is_not_a_200_answer_of_that_concept_or_not_json_is_ref
 
         assert main([str(evs), str(codes_file(tmp_path, [code])), str(out)]) == 1
 
-        assert f'{code}.json' in capsys.readouterr().err
+        err = capsys.readouterr().err
+        assert f'{code}.json' in err
+        assert code != 'C1' or '404' in err
         assert not out.exists()
 
 

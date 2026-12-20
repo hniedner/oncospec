@@ -88,4 +88,4 @@ show_missing = true
 # Stock mutmut on the modules a PR changes, before it merges; survivors are triaged in the PR.
 paths_to_mutate = ["src/oncospec/", "scripts/"]
 tests_dir = ["tests/"]
-also_copy = ["tests/fixtures/", "spec/", "db/"]
+also_copy = ["tests/fixtures/", "spec/", "db/", "README.md", "LICENSE"]
