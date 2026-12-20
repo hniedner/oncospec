@@ -48,6 +48,9 @@ Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
 
 ## Working
 
+- Work is tracked in the GitHub milestones and issues of `hniedner/oncospec` (`docs/DECISIONS.md`, D18): the plan
+  of a milestone is its issues, the advisor reviews them before building starts, and a pull request closes its
+  issues with `Closes #n`. Keep the `blocked` label current, and put minor findings on a theme-list issue.
 - Write the failing test first, see it fail for the stated reason, then make it pass.
 - The check for an operation is the conformance suite and the content comparison described in
   `docs/DECISIONS.md` (D6).

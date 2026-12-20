@@ -122,6 +122,8 @@ PGDATABASE=oncospec_full uv run --env-file .env python -m scripts.check_d5 data/
 
 ## Order of work
 
+The milestones and issues on GitHub hold the plan and its progress (D18). In outline:
+
 1. **Foundations.** The local stack, one NCIt release and one registry export built and
    loaded, build time and size measured, and the rules proven on the first two operations.
 2. **Terminology.** Concepts, hierarchy, relationships, history, search, completion, value sets.

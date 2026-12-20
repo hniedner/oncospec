@@ -768,3 +768,31 @@ Design, for every terminology route that follows A2 (tracker #1218, #1219, #1220
   statement timeout is the same value: it bounds that cancellation, which a server that has stopped answering never
   acknowledges, so such a read is answered within about twice the limit instead of never. The value is measured on
   the full release at M0.3 and published with P5 at M0.4.
+
+## D18 · Work is tracked in GitHub milestones and issues (owner, 2026-12-20)
+
+Asked whether not using GitHub issues was deliberate (it was not: plans lived in the git-ignored `tmp/` and open work
+in the agents' handover notes), the owner chose: "yes, adopt it and then create milestones and issues (including
+technical debt), issue should be resolvable in the course of hours (agent wall clock time) and not exceed a 24h LOE.
+milestones should be scoped around user benefit with an approximate maximum LOE of less than 7 days and 10 days max
+(aggregate of the contained github issues). None of this is an exact science, flesh out as much as is
+deterministically clear and fill in the details as we progress and understand the details better. Use tags for
+priority, blocked (managed actively, i.e. removed once unblocked) there might be other use full categories."
+
+- **Milestones** are scoped by what a client or user gains. Each description says who gains what, then "Done means:"
+  and the checks. The issues of a milestone sum to under 7 agent days, 10 at most. An agent day is read as 8 agent
+  hours (the coordinator's reading; the owner can correct it). Milestones further ahead carry a description only, and
+  their issues are written when the milestone before them closes.
+- **Issues** are done in hours. None is estimated over 24 agent hours; a larger one is split. Each says what changes,
+  "Done when", and its estimate, with `Depends on #n` or `Blocked by #n` where that applies. A pull request closes its
+  issues with `Closes #n`.
+- **Labels.** `priority: high` (next, or other work waits for it), `priority: medium` (planned in its milestone),
+  `priority: low` (theme lists). `blocked` (the body names the blocker; it is removed as soon as the blocker is gone).
+  `needs-decision` (the owner or the advisor decides first). `type:` feature, fix, tech-debt, research, docs or
+  tooling. `area:` terminology, registry, bridge, platform or content. `size:` S (up to 4 agent hours), M (up to 8),
+  L (up to 24). The type, area and size labels follow `sveltedt`'s and `ontoprism`'s use of such labels.
+- **Minor findings** go to a theme-list issue, one line each (`priority: low`, no milestone), never to an issue of
+  their own (the owner's global rule).
+- **What stays where.** Decisions stay in this file. A pull request's description holds its evidence. The plan of a
+  milestone is its issues: the advisor reviews them there before building starts. Plans in `tmp/` are no longer
+  written.
