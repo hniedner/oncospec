@@ -1,0 +1,271 @@
+# pyright: reportAny=false, reportExplicitAny=false
+"""A reference evaluation of the read store's three queries, in plain Python over a built state directory's files.
+
+It is written from the definitions in `oncospec.queries` (the docstrings), not from the SQL, so that the store's answer
+and this one are two independent readings: `tests/test_queries.py` compares them on the fixture, and
+`scripts/check_d5.py` on the full release. It returns the dataclasses of `oncospec.queries` and raises its `QueryError`.
+
+`Reference(state_dir)` reads `names.jsonl`, `closure.jsonl`, `associations.jsonl` and `release.json` once, and the
+concepts' codes and statuses from `concepts.jsonl` in the same pass; the annotations of one property are read from
+`concepts.jsonl` the first time a filter names that property (one streaming pass, then kept), so the full release's
+concepts file is never held whole. A search or a completion is one pass over the name rows.
+"""
+
+from collections import defaultdict
+from dataclasses import astuple
+import json
+from typing import TYPE_CHECKING
+from typing import Any
+from typing import Final
+from typing import NamedTuple
+from typing import final
+
+from oncospec.queries import ANY_VALUE_SET
+from oncospec.queries import MATCHES
+from oncospec.queries import Descendant
+from oncospec.queries import DescendantsPage
+from oncospec.queries import Hit
+from oncospec.queries import Match
+from oncospec.queries import Name
+from oncospec.queries import QueryError
+from oncospec.queries import SearchKey
+from oncospec.queries import SearchPage
+from oncospec.words import words
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+
+_STATUS: Final = 'P310'
+_PREFERRED: Final = 'P108'
+
+
+class _Row(NamedTuple):
+    code: str
+    kind: str
+    position: int
+    text: str
+    words: tuple[str, ...]
+
+
+def number(code: str) -> int:
+    """The number of a code: `C123` is 123."""
+    return int(code[1:])
+
+
+def _lines(path: Path) -> Iterator[dict[str, Any]]:
+    with path.open(encoding='utf-8') as lines:
+        for line in lines:
+            yield json.loads(line)
+
+
+def _contains(row: tuple[str, ...], query: tuple[str, ...]) -> bool:
+    """`query` stands in `row` consecutively and in order."""
+    size = len(query)
+    return any(row[start : start + size] == query for start in range(len(row) - size + 1))
+
+
+def _prefixes(row: tuple[str, ...], query: tuple[str, ...]) -> bool:
+    return all(any(word.startswith(part) for word in row) for part in query)
+
+
+def strength(row: tuple[str, ...], query: tuple[str, ...]) -> int | None:
+    """The index in `MATCHES` of the first match type `row` satisfies for `query`, or None."""
+    checks = (
+        row == query,
+        _contains(row, query),
+        set(query) <= set(row),
+        _prefixes(row, query),
+    )
+    return next((index for index, holds in enumerate(checks) if holds), None)
+
+
+def _ordered(row: tuple[str, ...], query: tuple[str, ...]) -> bool:
+    return len(row) >= len(query) and all(word.startswith(part) for word, part in zip(row, query, strict=False))
+
+
+def _kind(row: _Row) -> int:
+    return 0 if row.kind == _PREFERRED else 1
+
+
+@final
+class Reference:
+    """The files of one built state, read once."""
+
+    def __init__(self, state_dir: Path) -> None:
+        self._dir: Path = state_dir
+        release = json.loads((state_dir / 'release.json').read_text(encoding='utf-8'))
+        self._statuses: frozenset[str] = frozenset(release['conceptStatuses'])
+        self._properties: frozenset[str] = frozenset(
+            code for code in release['annotationProperties'] if code.startswith('P')
+        )
+        self._rows: list[_Row] = [
+            _Row(r['code'], r['kind'], r['position'], r['text'], tuple(r['words']))
+            for r in _lines(state_dir / 'names.jsonl')
+        ]
+        self._concepts: set[str]
+        self._status_of: dict[str, set[str]]
+        self._concepts, self._status_of = self._read_concepts()
+        self._subsets: dict[str, set[str]] = self._read_subsets()
+        self._closure: dict[str, list[tuple[int, str]]] = self._read_closure()
+        self._by_property: dict[str, dict[str, set[str]]] = {}
+
+    @property
+    def concepts(self) -> frozenset[str]:
+        """The codes of the state's concepts."""
+        return frozenset(self._concepts)
+
+    def _read_concepts(self) -> tuple[set[str], dict[str, set[str]]]:
+        concepts: set[str] = set()
+        status: dict[str, set[str]] = defaultdict(set)
+        for concept in _lines(self._dir / 'concepts.jsonl'):
+            concepts.add(concept['code'])
+            for annotation in concept['annotations']:
+                if annotation['code'] == _STATUS:
+                    status[annotation['value']].add(concept['code'])
+        return concepts, status
+
+    def _read_subsets(self) -> dict[str, set[str]]:
+        subsets: dict[str, set[str]] = defaultdict(set)
+        for row in _lines(self._dir / 'associations.jsonl'):
+            if row['association'] == 'A8':
+                subsets[row['target']].add(row['code'])
+        return subsets
+
+    def _read_closure(self) -> dict[str, list[tuple[int, str]]]:
+        closure: dict[str, list[tuple[int, str]]] = defaultdict(list)
+        for row in _lines(self._dir / 'closure.jsonl'):
+            closure[row['ancestor']].append((row['depth'], row['descendant']))
+        for rows in closure.values():
+            rows.sort()
+        return closure
+
+    def _values_of(self, prop: str) -> dict[str, set[str]]:
+        """Value to the concepts that have an annotation of property `prop` with it; one pass the first time."""
+        if prop not in self._by_property:
+            found: dict[str, set[str]] = defaultdict(set)
+            for concept in _lines(self._dir / 'concepts.jsonl'):
+                for annotation in concept['annotations']:
+                    if annotation['code'] == prop:
+                        found[annotation['value']].add(concept['code'])
+            self._by_property[prop] = found
+        return self._by_property[prop]
+
+    def _population(
+        self, status: str | None, prop: str | None, value: str | None, value_set: str | None
+    ) -> set[str] | None:
+        """The concepts the filters keep, or None when no filter is given (every concept)."""
+        if (prop is None) != (value is None):
+            given, missing = ('prop', 'value') if value is None else ('value', 'prop')
+            message = f'{given} {(prop if value is None else value)!r} needs {missing} as well'
+            raise QueryError(message)
+        kept: set[str] | None = None
+        for part in (self._by_status(status), self._by_value(prop, value), self._by_subset(value_set)):
+            if part is not None:
+                kept = part if kept is None else kept & part
+        return kept
+
+    def _by_status(self, status: str | None) -> set[str] | None:
+        if status is None:
+            return None
+        if status not in self._statuses:
+            message = f'status {status!r} is not a concept status of the release'
+            raise QueryError(message)
+        return self._status_of.get(status, set())
+
+    def _by_value(self, prop: str | None, value: str | None) -> set[str] | None:
+        if prop is None or value is None:
+            return None
+        if prop not in self._properties:
+            message = f'prop {prop!r} is not a property (P-code) of the release'
+            raise QueryError(message)
+        return self._values_of(prop).get(value, set())
+
+    def _by_subset(self, value_set: str | None) -> set[str] | None:
+        if value_set is None:
+            return None
+        if value_set == ANY_VALUE_SET:
+            sources: set[str] = set()
+            for subset in self._subsets.values():
+                sources |= subset
+            return sources
+        if value_set not in self._concepts:
+            message = f'value_set {value_set!r} is not a concept of the state'
+            raise QueryError(message)
+        return self._subsets.get(value_set, set())
+
+    def search(  # noqa: PLR0913 - the filters of `search`
+        self,
+        *,
+        text: str | None,
+        match: Match,
+        status: str | None = None,
+        prop: str | None = None,
+        value: str | None = None,
+        value_set: str | None = None,
+        after: SearchKey | None = None,
+        limit: int,
+    ) -> SearchPage:
+        """`oncospec.queries.search`, evaluated over the files."""
+        population = self._population(status, prop, value, value_set)
+        keyed = self._unsearched(population) if text is None else self._searched(words(text), match, population)
+        ordered = sorted(keyed, key=lambda item: astuple(item[0]))
+        later = [item for item in ordered if after is None or astuple(item[0]) > astuple(after)]
+        page = later[:limit]
+        more = len(later) > limit
+        return SearchPage(len(ordered), [hit for _, hit in page], page[-1][0] if more and page else None)
+
+    def _unsearched(self, population: set[str] | None) -> list[tuple[SearchKey, Hit]]:
+        codes = self._concepts if population is None else population
+        return [(SearchKey(0, 0, 0, number(code)), Hit(code, None)) for code in codes]
+
+    def _searched(self, query: list[str], match: Match, population: set[str] | None) -> list[tuple[SearchKey, Hit]]:
+        if not query:
+            return []
+        limit = MATCHES.index(match)
+        best: dict[str, tuple[tuple[int, int, int, int], _Row]] = {}
+        for row in self._rows:
+            found = strength(row.words, tuple(query)) if population is None or row.code in population else None
+            if found is None or found > limit:
+                continue
+            rank = (found, _kind(row), len(row.words), row.position)
+            if row.code not in best or rank < best[row.code][0]:
+                best[row.code] = (rank, row)
+        return [
+            (SearchKey(rank[0], rank[1], rank[2], number(code)), Hit(code, Name(row.kind, row.position, row.text)))
+            for code, (rank, row) in best.items()
+        ]
+
+    def complete(self, text: str, limit: int) -> list[Hit]:
+        """`oncospec.queries.complete`, evaluated over the files."""
+        query = tuple(words(text))
+        if not query:
+            return []
+        best: dict[str, tuple[tuple[bool, bool, int, int, int], _Row]] = {}
+        for row in self._rows:
+            if strength(row.words, query) is None:
+                continue
+            rank = (
+                not _ordered(row.words, query),
+                not set(query) <= set(row.words),
+                _kind(row),
+                len(row.words),
+                row.position,
+            )
+            if row.code not in best or rank < best[row.code][0]:
+                best[row.code] = (rank, row)
+        order = sorted(best.items(), key=lambda item: (*item[1][0][:4], number(item[0])))
+        return [Hit(code, Name(row.kind, row.position, row.text)) for code, (_, row) in order[:limit]]
+
+    def descendants(
+        self, code: str, *, max_depth: int | None = None, after: tuple[int, str] | None = None, limit: int
+    ) -> DescendantsPage:
+        """`oncospec.queries.descendants`, evaluated over the files."""
+        if code not in self._concepts:
+            message = f'code {code!r} is not a concept of the state'
+            raise QueryError(message)
+        within = [row for row in self._closure.get(code, []) if max_depth is None or row[0] <= max_depth]
+        later = [row for row in within if after is None or row > after]
+        page = later[:limit]
+        more = len(later) > limit
+        return DescendantsPage(len(within), [Descendant(d, depth) for depth, d in page], page[-1] if more else None)
