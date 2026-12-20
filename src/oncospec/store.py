@@ -5,7 +5,7 @@ the state `current` names; each state is a schema of its own, `state_<id>`, name
 so no request or release text ever becomes an identifier. The catalogue and the tables below are the declaration of
 the store (D8): a reader reflects them and declares nothing twice.
 
-`load` takes a directory written by `oncospec.ncit.build`. It reads manifest format 1 only, opens the two files that
+`load` takes a directory written by `oncospec.ncit.build`. It reads manifest format 2 only, opens the files that
 format names, and streams their rows to the server by client-side COPY while it hashes them, so the bytes checked are
 the bytes sent and the server never reads the directory (which the builder makes readable by its owner only). The
 whole load is one transaction: the catalogue row, the schema, the tables and the rows commit together or not at all.
@@ -30,11 +30,20 @@ if TYPE_CHECKING:
 
     from asyncpg.pool import PoolConnectionProxy
 
-LAYOUT = 1
+LAYOUT = 2
 """The table layout this loader writes; a reader states the layouts it can read and refuses the others."""
 
-_FORMAT = 1
-_FILES = {'concepts.jsonl': 'concepts', 'release.json': 'release'}  # format 1's files, each with its table
+_FORMAT = 2
+# Format 2's files, each with its table; a table holds one row per line.
+_FILES = {
+    'concepts.jsonl': 'concepts',
+    'release.json': 'release',
+    'parents.jsonl': 'parents',
+    'roles.jsonl': 'roles',
+    'associations.jsonl': 'associations',
+    'closure.jsonl': 'closure',
+    'names.jsonl': 'names',
+}
 _MANIFEST = 'manifest.json'
 _TERMINOLOGIES = ('ncit',)
 _CURRENT = 'current'
@@ -63,8 +72,22 @@ create table if not exists oncospec.current (
 );
 """
 
+# Layout 2. Each table keeps the line as `document` and the columns a reader queries, generated from it, so PostgreSQL
+# checks every value's type. `names.tsv` holds the line's words (oncospec.words) with their positions, built without
+# PostgreSQL's text parser: a query builds its tsquery by cast from the same words. The word rule is part of the layout.
 _TABLES = """
 create schema {schema};
+create function {schema}.positional_tsvector(words jsonb) returns tsvector
+    language sql immutable strict parallel safe
+    return (
+        select coalesce(
+            string_agg(
+                format('''%s'':%s', replace(replace(word, '\\', '\\\\'), '''', ''''''), position), ' '
+            ),
+            ''
+        )::tsvector
+        from jsonb_array_elements_text(words) with ordinality as w (word, position)
+    );
 create table {schema}.concepts (
     document jsonb not null,
     code text generated always as (document->>'code') stored primary key
@@ -72,6 +95,50 @@ create table {schema}.concepts (
 create table {schema}.release (
     document jsonb not null
 );
+create table {schema}.parents (
+    document jsonb not null,
+    code text generated always as (document->>'code') stored not null,
+    parent text generated always as (document->>'parent') stored not null,
+    defining boolean generated always as ((document->'defining')::boolean) stored not null
+);
+create table {schema}.roles (
+    document jsonb not null,
+    code text generated always as (document->>'code') stored not null,
+    role text generated always as (document->>'role') stored not null,
+    target text generated always as (document->>'target') stored not null
+);
+create table {schema}.associations (
+    document jsonb not null,
+    code text generated always as (document->>'code') stored not null,
+    association text generated always as (document->>'association') stored not null,
+    target text generated always as (document->>'target') stored not null
+);
+create table {schema}.closure (
+    document jsonb not null,
+    ancestor text generated always as (document->>'ancestor') stored not null,
+    descendant text generated always as (document->>'descendant') stored not null,
+    depth integer generated always as ((document->'depth')::integer) stored not null
+);
+create table {schema}.names (
+    document jsonb not null,
+    code text generated always as (document->>'code') stored not null,
+    kind text generated always as (document->>'kind') stored not null,
+    position integer generated always as ((document->'position')::integer) stored not null,
+    tsv tsvector generated always as ({schema}.positional_tsvector(document->'words')) stored not null
+);
+"""
+# Built after the rows are in, then the planner's statistics, so a query's plan does not wait for autovacuum.
+_INDEXES = """
+create index on {schema}.parents (code);
+create index on {schema}.parents (parent);
+create index on {schema}.roles (code);
+create index on {schema}.associations (code);
+create index on {schema}.associations (target);
+alter table {schema}.closure add primary key (ancestor, depth, descendant);
+create index on {schema}.closure (descendant);
+create index on {schema}.names (code);
+create index on {schema}.names using gin (tsv);
+analyze {schema}.concepts, {schema}.parents, {schema}.roles, {schema}.associations, {schema}.closure, {schema}.names;
 """
 
 
@@ -130,6 +197,7 @@ async def load(connection: asyncpg.Connection, state_dir: Path) -> None:
         _ = await connection.execute(_TABLES.format(schema=f'"{schema}"'))
         for name, table in _FILES.items():
             await _copy(connection, _Stream(state_dir, name, keyed=table == 'concepts'), table, schema, manifest)
+        _ = await connection.execute(_INDEXES.format(schema=f'"{schema}"'))
 
 
 async def activate(connection: asyncpg.Connection, terminology: str, version: str) -> None:
@@ -270,7 +338,7 @@ class _Stream:
         self.state_dir: Final = state_dir
         self.name: Final = name
         self.keyed: Final = keyed
-        self.single: Final = not keyed
+        self.single: Final = name == 'release.json'
         self.digest: Final = hashlib.sha256()
         self.bad_line: int | None = None
         self.rows: int = 0

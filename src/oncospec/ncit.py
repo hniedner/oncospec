@@ -75,13 +75,15 @@ _DECLARING = {
     f'{_RDFS}Datatype': 'rdfs:Datatype',
     f'{_RDF}Description': 'rdf:Description',
 }
+# Format 2's files beside concepts and release (stub: written empty until the class expressions are read).
+_DERIVED = ('parents.jsonl', 'roles.jsonl', 'associations.jsonl', 'closure.jsonl', 'names.jsonl')
 _P = re.compile(re.escape(_THESAURUS) + r'(P\d+)')
 _A = re.compile(re.escape(_THESAURUS) + r'A\d+')
 _CONCEPT = re.compile(r'C\d+')
 _CODE = f'{_THESAURUS}NHC0'
 _STATUS = 'P310'
 _BOOLEAN = 'http://www.w3.org/2001/XMLSchema#boolean'
-FORMAT = 1
+FORMAT = 2
 """The manifest format this builder writes; a loader names the formats it reads."""
 
 
@@ -424,6 +426,7 @@ def _write(state_dir: Path, release: _Release, source: dict[str, object]) -> Non
         files = {
             'concepts.jsonl': _write_lines(temporary / 'concepts.jsonl', concepts),
             'release.json': _write_lines(temporary / 'release.json', [_json_line(description)]),
+            **{name: _write_lines(temporary / name, []) for name in _DERIVED},
         }
         manifest = {
             'format': FORMAT,

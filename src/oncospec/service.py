@@ -63,7 +63,7 @@ if TYPE_CHECKING:
 
 _LOG: Final = logging.getLogger(__name__)
 
-READABLE_LAYOUTS: Final = frozenset({1})
+READABLE_LAYOUTS: Final = frozenset({2})
 """The table layouts this service reads (`store.LAYOUT`); a state of another layout is answered 501."""
 
 A2_LIMIT: Final = 2.0
