@@ -647,6 +647,104 @@ def test_a_name_word_that_shares_its_first_five_characters_with_a_term_word_is_t
     assert check_d5.word_reason(term, [{'code': 'P108', 'value': name}]) == found
 
 
+EWING_SARCOMA: Final = {'code': 'P108', 'value': 'Ewing Sarcoma'}
+
+
+@pytest.mark.parametrize(
+    ('earlier', 'later', 'term', 'annotations'),
+    [
+        # 'ewing sarc' is inside the name 'ewing sarcoma' and only 'ewing' of its two words is a word of it
+        ('part-of-word', 'any-one-word', ['ewing', 'sarc'], [EWING_SARCOMA]),
+        # 'ewing' alone is a word of the name; both words are in the definition
+        (
+            'any-one-word',
+            'definition-or-other-property',
+            ['ewing', 'carcinoma'],
+            [EWING_SARCOMA, {'code': 'P97', 'value': 'A carcinoma named for Ewing'}],
+        ),
+        # 'malignant' is in the definition; 'malignancy' (a name word) shares its first five characters
+        (
+            'definition-or-other-property',
+            'similar-word',
+            ['malignant'],
+            [{'code': 'P108', 'value': 'Malignancy'}, {'code': 'P97', 'value': 'A malignant tumor'}],
+        ),
+    ],
+)
+def test_where_two_word_reasons_apply_the_one_earlier_in_reasons_is_given(
+    earlier: str, later: str, term: list[str], annotations: list[dict[str, Any]]
+) -> None:
+    """Given annotations on which two adjacent reasons of `REASONS` both apply, when the word reason is chosen, then it
+    is the earlier one. (`computed-subset`, the first, is decided before the words, in `reason`.)"""
+    assert check_d5.REASONS.index(earlier) + 1 == check_d5.REASONS.index(later)
+    assert check_d5.word_reason(term, annotations) == {'reason': earlier}
+
+
+def test_the_order_of_the_word_reasons_is_the_order_of_reasons(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given `REASONS` with the last two word reasons swapped, when a term on which both apply is explained, then
+    the one now earlier is given: the check takes its closed list and its order from `REASONS`, and from nowhere
+    else."""
+    swapped = ('computed-subset', 'part-of-word', 'any-one-word', 'similar-word', 'definition-or-other-property')
+    monkeypatch.setattr(check_d5, 'REASONS', swapped)
+    annotations = [{'code': 'P108', 'value': 'Malignancy'}, {'code': 'P97', 'value': 'A malignant tumor'}]
+    assert check_d5.word_reason(['malignant'], annotations) == {
+        'reason': 'similar-word',
+        'words': ['malignant', 'malignancy'],
+    }
+
+
+@pytest.mark.parametrize(
+    ('term', 'others'),
+    [
+        (['ewing', 'carcinoma'], [{'code': 'P97', 'value': 'Named for Ewing'}]),  # one of two words
+        (['ewing', 'carcinoma'], [{'code': 'P97', 'value': 'Ewing'}, {'code': 'P98', 'value': 'A carcinoma'}]),  # split
+    ],
+)
+def test_definition_or_other_property_needs_every_term_word_in_one_other_annotation(
+    term: list[str], others: list[dict[str, Any]]
+) -> None:
+    """Given a term of two words of which no other annotation holds both, when the word reason is chosen, then none is
+    given: one word in common, or the words spread over two annotations, is not a match."""
+    assert check_d5.word_reason(term, others) is None
+
+
+def test_definition_or_other_property_is_given_when_one_other_annotation_holds_every_term_word() -> None:
+    """The positive side of the two cases above: both words in one annotation, in any order."""
+    found = check_d5.word_reason(['ewing', 'carcinoma'], [{'code': 'P97', 'value': 'A carcinoma named for Ewing'}])
+    assert found == {'reason': 'definition-or-other-property'}
+
+
+def test_a_name_that_holds_every_term_word_leaves_no_any_one_word_reason_beside_a_partial_name() -> None:
+    """Given a name with every word of the term (a match) and another name with only one, when the word reason is
+    chosen, then none is given: the match is ours, so the partial name explains nothing."""
+    names = [{'code': 'P108', 'value': 'Ewing Sarcoma'}, {'code': 'P90', 'value': 'Ewing Tumor'}]
+    assert check_d5.word_reason(['ewing', 'sarcoma'], names) is None
+
+
+def test_similar_word_names_the_first_pair_in_term_order_then_annotation_order() -> None:
+    """Given two term words and two names each with a similar word, when the word reason is chosen, then the pair is the
+    first term word's with the first name's first similar word, not the last pair and not the first name's pair."""
+    names = [
+        {'code': 'P108', 'value': 'Ewing Sarcoma'},
+        {'code': 'P90', 'value': 'Patient Identifier Identified'},
+        {'code': 'P90', 'value': 'Identification'},
+    ]
+    found = check_d5.word_reason(['identity', 'ewings'], names)
+    assert found == {'reason': 'similar-word', 'words': ['identity', 'identifier']}
+
+
+@pytest.mark.parametrize('code', ['P108', 'P90', 'rdfs:label', 'P107'])
+def test_similar_word_reads_a_name_and_the_preferred_names_copies(code: str) -> None:
+    """Each name code, alone, gives the reason with its word."""
+    found = check_d5.word_reason(['identity'], [{'code': code, 'value': 'Identifier'}])
+    assert found == {'reason': 'similar-word', 'words': ['identity', 'identifier']}
+
+
+def test_similar_word_does_not_read_an_annotation_that_is_not_a_name() -> None:
+    """A definition with a similar word is not a name: nothing is given."""
+    assert check_d5.word_reason(['identity'], [{'code': 'P97', 'value': 'The identifier of a patient'}]) is None
+
+
 # --- a refusal on one side only ---
 
 REFUSALS: Final = {
@@ -832,6 +930,21 @@ def test_a_word_reason_applies_only_to_a_concept_the_recordings_filters_keep(
         assert report['failures'] == []
         assert [entry['reason'] for entry in report['parts']['A8']['explained']] == [reason]
         assert status == 0
+
+
+def test_the_population_a_property_filter_is_checked_against_does_not_keep_the_subset_filter(
+    loaded: State, tmp_path: Path, recordings: Path
+) -> None:
+    """C12578 (cell, source CDISC) is no member of C126659 and does not match 'pithel' without it either. Recorded for
+    'pithel' in that subset with the property filter it satisfies, its absence is part-of-word: the filters keep it, the
+    subset being what the search was limited to, not what the concept must be in."""
+    del loaded
+    write_search(recordings, 'search-subset-property', Search('pithel', 'contains', ['C12578'], 'C126659'))
+    _with_params(recordings, 'search-subset-property', property='Contributing_Source', value='CDISC')
+    status, report = run(tmp_path, recordings)
+    assert report['failures'] == []
+    assert [entry['reason'] for entry in report['parts']['A8']['explained']] == ['part-of-word']
+    assert status == 0
 
 
 def test_a_recorded_concept_that_is_no_concept_of_the_state_is_a_failure_not_a_crash(
