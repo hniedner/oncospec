@@ -512,6 +512,45 @@ owner's decision; what follows is design.
 - A state already loaded is refused, and so, for now, is another build of the same version; a
   correction under the same version needs a rule of its own when one is needed.
 
+**D5's check on the full release (milestone 0.3, run 1, 2026-12-20; coordinator, to be confirmed
+by the advisor).** `scripts/check_d5.py` on NCIt 26.09d (`docs/evidence/m0.3-d5-26.09d-run-1.json`,
+raw), with the query set fixed in the M0.3 plan before the run: PostgreSQL 18.7 in the podman VM
+`oncospec-vm` (4 CPUs, 8 GiB) on an Apple-silicon workstation (the report's CPU count is the
+host's), one warm-up pass, 20 timed passes, one connection, sequential. The store functions are
+timed (one round trip each, `search` two with a filter); A2 through HTTP on `oncospec serve`.
+
+| Part | Limit | Measured (ms) |
+|---|---|---|
+| A15, 54 texts × 20 | p95 under 200 | p50 0.57, p95 93.1, p99 214.6, max 222.6 |
+| A8, 55 runs × 20 | p95 under 1,000 | p50 0.75, p95 223.0, p99 301.7, max 312.5 |
+| A4, C3262 to its last page (159 pages of 100) and C4817 within depth 2 | each page under 300 | max 1.85 |
+| A2 full view, 165 recorded and the 10 largest concepts × 20 | p95 under 300; max against `A2_LIMIT` 2 s | p50 1.50, p95 1.93, p99 2.59, max 32.9 |
+
+- Every answer equals the reference evaluation over the state's files
+  (`scripts/reference_queries.py`): hits, order, totals and next keys, for every completion text,
+  every search run and every descendants page. C3262's 159 pages hold its 15,808 descendants
+  once each. The closure equals a recursive query over `parents` for C3262's descendants (15,808
+  rows) and for the recorded concepts' ancestors (1,512 rows).
+- The limits are met. Per query, completion of a single letter is the slow case: `a` p95
+  217.9 ms, `t` 178.5, `e` 98.8; every other text is under 31 ms. The limit is on the part's p95,
+  as fixed before the run, so it is met; the precomputed top-N table of the plan's risks is not
+  needed now. A15's route adds HTTP and JSON, measured when it is built.
+- The "explained" rule fails on 13 concepts: EVS's `contains` for "transgender identity"
+  returned concepts named "… Identifier" or "Identification …", which share a stem with
+  "identity" and are matched by none of the four reasons. Pending the advisor's ruling on a fifth
+  reason for EVS's stemming; until then the check exits 1 on these alone.
+- The build of 26.09d takes 35.6 s and 2.4 GB at its peak; the load, with its indexes and
+  statistics, 13.4 s.
+- `scripts/compare_recordings.py` on the 165 recorded concepts
+  (`docs/evidence/m0.3-recordings-26.09d.json`) agrees in every compared field: parents with the
+  defining parents 135 of 135 (the stated `subClassOf` edges alone 118), children 75, leaf 165,
+  roles as own and ancestors' 84, associations 79 (with 2 memberships EVS computes left out),
+  inverse associations 4, inverse roles 1. So D4's stated file reproduces EVS's hierarchy, roles
+  and associations on the recorded sample; the inferred file is not needed on this evidence.
+
+**Decision (pending the advisor):** PostgreSQL stays the engine for search and completion;
+OpenSearch does not enter.
+
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
 Replaces D12's reading of "absorb all functionality" and its sentence "So this project builds no

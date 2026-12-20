@@ -84,7 +84,7 @@ the loader refuses a second build of a version it holds, so an old state cannot 
 waits while a load is running (both take one advisory lock), and a load is one transaction.
 
 The full NCIt 26.09d release (`data/ncit/26.09d/Thesaurus.owl`, unzipped from the EVS file server's
-`Thesaurus_26.09d.OWL.zip`) builds in about 33 s and loads in about 14 s (on the workstation of 2026-12-20). It is also
+`Thesaurus_26.09d.OWL.zip`) builds in about 36 s (2.4 GB at its peak) and loads in about 14 s (on the workstation of 2026-12-20). It is also
 version 26.09d, so it goes into a database of its own on the same server, beside the fixture's:
 
 ```bash
@@ -95,6 +95,20 @@ docker compose exec -T postgres bash -c 'createdb -U "$POSTGRES_USER" oncospec_f
   -f /oncospec/reader.sql'
 PGDATABASE=oncospec_full uv run --env-file .env oncospec load data/states/ncit-26.09d
 PGDATABASE=oncospec_full uv run --env-file .env oncospec activate ncit@26.09d
+```
+
+D5's check and the comparison with EVS's recordings run on that state (D13 records the result). They read
+nci-sip-mcp's recordings at 84b2dce as files, unpacked under `data/` (for example from
+`gh api repos/CBIIT/nci-sip-mcp/tarball/84b2dce`), and the cut of its 165 recorded concepts:
+
+```bash
+EVS=data/recordings/84b2dce/acceptance/fixtures/recorded/evs
+ls "$EVS/concepts" | sed -E 's/^(C[0-9]+).*/\1/' | sort -u > data/recordings/codes-165.txt
+uv run python scripts/cut_recordings.py "$EVS" data/recordings/codes-165.txt data/recordings/evs-26.09d-165.json
+uv run python scripts/compare_recordings.py data/states/ncit-26.09d data/recordings/evs-26.09d-165.json compare.json
+PGDATABASE=oncospec_full uv run --env-file .env oncospec serve   # in a second terminal, for A2 over HTTP
+PGDATABASE=oncospec_full uv run --env-file .env python -m scripts.check_d5 data/states/ncit-26.09d "$EVS" \
+  data/recordings/evs-26.09d-165.json d5.json --base-url http://127.0.0.1:8000
 ```
 
 ## Sources of the specification
