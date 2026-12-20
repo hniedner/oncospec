@@ -55,6 +55,7 @@ INVALID: Final = {
     'an empty view': C + '?view=',
     'the view twice': C + '?view=full&view=summary',
     'a query parameter the contract does not have': C + '?color=blue',
+    'a query parameter on the contract document': '/openapi.json?color=blue',
 }
 UNKNOWN_ROUTES: Final = {
     'the root': '/',

@@ -1,9 +1,10 @@
-"""The HTTP service: A2, a concept by code, from a loaded content state, as `spec/openapi.yaml` states it.
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1, A2, P1, P5), as `spec/openapi.yaml` states
+them.
 
 A concept answer names its content state (X1) and carries the licence statement (X8); every failure is an RFC 9457
 problem of one of the contract's types, with `Cache-Control: no-store` (X2, `docs/DECISIONS.md`, D16), and a problem
 raised once the request's state is resolved names that state, except `internal`, which says nothing beyond its type.
-The contract itself is served at `/openapi.json` (X12) and is not one of its own paths until P5 enters whole.
+The contract itself is served at `/openapi.json` (X12, P5) and is one of its own paths, with the rules of the others.
 
 The service reads as the reader role only: user and password come from `ONCOSPEC_READER_USER` and
 `ONCOSPEC_READER_PASSWORD`, never from `PGUSER`, and it refuses to start as a superuser or in a session that is not
@@ -490,8 +491,10 @@ async def _on_routing(_request: Request, error: Exception) -> JSONResponse:
     return _problem(_ProblemError(name), headers=routing.headers)
 
 
-async def _served_contract() -> JSONResponse:
-    return JSONResponse(contract.document())
+async def _served_contract(request: Request) -> Response:
+    """P5: the contract the service answers by, tagged and cached as the other routes; a query is refused."""
+    _check_query(request, frozenset())
+    return _tagged(request, contract.document(), {'Cache-Control': _CURRENT_CACHE})
 
 
 def _cross_origin(path: str) -> bool:
