@@ -67,11 +67,9 @@ _LOG: Final = logging.getLogger(__name__)
 READABLE_LAYOUTS: Final = frozenset({2})
 """The table layouts this service reads (`store.LAYOUT`); a state of another layout is answered 501."""
 
-A2_LIMIT: Final = 2.0
-
-# Stub for the reds of #24: not read yet.
 TIME_LIMITS: Final[dict[str, float]] = {'A1': 2.0, 'A2': 2.0, 'P1': 2.0, 'P5': 2.0}
-"""A2's time limit in seconds: one deadline over everything the read asks of the store (D17); past it, 503."""
+"""Each built operation's time limit in seconds (X10), published at `/platform/limits` and held to: one deadline over
+everything a read asks of the store; past it, 503 (D17). P5 reads nothing from the store, so it meets its own."""
 
 USER: Final = 'ONCOSPEC_READER_USER'
 PASSWORD: Final = 'ONCOSPEC_READER_PASSWORD'  # noqa: S105 (the variable's name, not a password)
@@ -107,8 +105,10 @@ _TAG: Final = r'(?:W/)?("[\x21\x23-\x7e\x80-\xff]*")'  # an entity-tag, its opaq
 _ENTITY_TAG: Final = re.compile(_TAG)
 _TAG_LIST: Final = re.compile(rf'[ \t]*(?:,[ \t]*)*{_TAG}(?:[ \t]*,(?:[ \t]*{_TAG})?)*[ \t]*')  # 5.6.1's list
 
-# X14 (D17): cross-origin reads on the terminology routes only: `/terminology` and every path below it.
+# X14 (D17, D19): cross-origin reads on the terminology routes (`/terminology` and every path below it) and on the
+# contract and the two platform routes, by their exact paths.
 _CORS_ROOT: Final = '/terminology'
+_CORS_PATHS: Final = frozenset({'/openapi.json', '/platform/states', '/platform/limits'})
 _BODY_HEADERS: Final = frozenset({'content-length', 'content-type'})
 
 # X13 (D17): W3C Trace Context, Level 1, section 3.2.
@@ -192,9 +192,10 @@ class _Store:
         """Open the reader's pool and check its role; ServiceError if it cannot. The caller closes it, also then."""
         user, password = reader_credentials()
         try:
-            # A statement's timeout bounds the cancellation that A2's limit starts, so a server that stops answering
-            # cannot hold a read past about twice the limit (D17).
-            self.pool = await asyncpg.create_pool(user=user, password=password, min_size=1, command_timeout=A2_LIMIT)
+            # A statement's timeout bounds the cancellation that a read's limit starts, so a server that stops
+            # answering cannot hold a read past about twice its limit (D17); the longest limit bounds them all.
+            timeout = max(TIME_LIMITS.values())
+            self.pool = await asyncpg.create_pool(user=user, password=password, min_size=1, command_timeout=timeout)
             row = await self.pool.fetchrow(_ROLE)
         except (OSError, ValueError, asyncpg.PostgresError, asyncpg.InterfaceError) as error:  # ValueError: a PG* value
             raise ServiceError(f'cannot connect to PostgreSQL as {user}: {error}') from error
@@ -295,10 +296,10 @@ def _tagged(request: Request, body: Mapping[str, object], headers: dict[str, str
     return answer
 
 
-def _store_away(error: OSError | asyncpg.PostgresError, state: dict[str, str] | None) -> _ProblemError:
+def _store_away(error: OSError | asyncpg.PostgresError, limit: float, state: dict[str, str] | None) -> _ProblemError:
     """The `store-unavailable` problem of a store that did not answer in time or cannot be reached, logged."""
     if isinstance(error, TimeoutError):
-        _LOG.warning('the store did not answer within %s s (%s)', A2_LIMIT, _TRACE.get())
+        _LOG.warning('the store did not answer within %s s (%s)', limit, _TRACE.get())
         detail = 'the content store did not answer in time; try again later'
     else:
         _LOG.warning('the store cannot be reached (%s): %s: %s', _TRACE.get(), type(error).__name__, error)
@@ -350,7 +351,7 @@ class _Service:
         """A1: each terminology with a loaded state, by name, with the version its `current` names, if any."""
         _check_query(request, frozenset())
         terminologies: dict[str, dict[str, str]] = {}
-        for listed, _date in await self._listed():
+        for listed, _date in await self._listed('A1'):
             entry = terminologies.setdefault(listed.state.terminology, {'terminology': listed.state.terminology})
             if listed.current:
                 entry['current'] = listed.state.version
@@ -392,22 +393,29 @@ class _Service:
                 'manifestSha256': listed.manifest_sha256,
                 'current': listed.current,
             }
-            for listed, _date in await self._listed()
+            for listed, _date in await self._listed('P1')
         ]
         return _tagged(request, {'states': states}, {'Cache-Control': _CURRENT_CACHE})
 
+    async def list_limits(self, request: Request) -> Response:
+        """P5: each built operation's time limit, by operation id, as the service holds its reads to it (X10)."""
+        _check_query(request, frozenset())
+        limits = [{'operation': name, 'timeLimitSeconds': seconds} for name, seconds in sorted(TIME_LIMITS.items())]
+        return _tagged(request, {'limits': limits}, {'Cache-Control': _CURRENT_CACHE})
+
     async def _states_of(self, terminology: str) -> list[tuple[store.Loaded, str | None]]:
-        states = await self._listed(terminology)
+        states = await self._listed('A1', terminology)
         if not states:
             raise _ProblemError('unknown-state', f'no content state of terminology {terminology} is loaded')
         return states
 
-    async def _listed(self, terminology: str | None = None) -> list[tuple[store.Loaded, str | None]]:
+    async def _listed(self, operation: str, terminology: str | None = None) -> list[tuple[store.Loaded, str | None]]:
         """Every loaded state, or those of `terminology`, with whether `current` names it; for one terminology also
-        its release's date (`_date`), which the list of terminologies does not need. Within A2's limit."""
+        its release's date (`_date`), which the list of terminologies does not need. Within `operation`'s limit."""
+        limit = TIME_LIMITS[operation]
         pool = cast('asyncpg.Pool', self.reads.pool)
         try:
-            async with asyncio.timeout(A2_LIMIT), pool.acquire() as connection:
+            async with asyncio.timeout(limit), pool.acquire() as connection:
                 listed = [
                     entry for entry in await store.loaded(connection) if terminology in {None, entry.state.terminology}
                 ]
@@ -417,20 +425,20 @@ class _Service:
         except (OSError, asyncpg.PostgresError) as error:  # a TimeoutError of the limit is an OSError
             if not _unavailable(error):
                 raise
-            raise _store_away(error, None) from error
+            raise _store_away(error, limit, None) from error
 
     async def _read(self, terminology: str, version: str, code: str) -> tuple[dict[str, object], dict[str, str]]:
         """The stored document of `code` and the answer's state; a problem when there is none or the store is away."""
         pool = cast('asyncpg.Pool', self.reads.pool)
         state: store.State | None = None
         try:
-            async with asyncio.timeout(A2_LIMIT), pool.acquire() as connection:
+            async with asyncio.timeout(TIME_LIMITS['A2']), pool.acquire() as connection:
                 state = _readable(await store.resolve(connection, terminology, version), terminology, version)
                 row = cast('asyncpg.Record', await connection.fetchrow(_CONCEPT.format(schema=state.schema), code))
         except (OSError, asyncpg.PostgresError) as error:  # a TimeoutError of the limit is an OSError
             if not _unavailable(error):
                 raise
-            raise _store_away(error, None if state is None else _state(state)) from error
+            raise _store_away(error, TIME_LIMITS['A2'], None if state is None else _state(state)) from error
         date, stored = cast('tuple[str | None, str | None]', tuple(row))
         document = _document(stored)
         answer = _state(state, date)
@@ -487,7 +495,7 @@ async def _served_contract() -> JSONResponse:
 
 
 def _cross_origin(path: str) -> bool:
-    return path == _CORS_ROOT or path.startswith(f'{_CORS_ROOT}/')
+    return path == _CORS_ROOT or path.startswith(f'{_CORS_ROOT}/') or path in _CORS_PATHS
 
 
 class _TraceContext:
@@ -513,8 +521,8 @@ class _TraceContext:
         await self.app(scope, receive, traced)
 
 
-class _TerminologyCORS(CORSMiddleware):
-    """Starlette's CORS on the terminology routes only (X14's rule note), with a refused preflight as a problem."""
+class _PublicCORS(CORSMiddleware):
+    """Starlette's CORS on the routes X14's rule note names (`_cross_origin`), with a refused preflight as a problem."""
 
     @override
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -560,10 +568,10 @@ def create_app() -> FastAPI:
     app.add_exception_handler(_ProblemError, _on_problem)
     app.add_exception_handler(RequestValidationError, _on_invalid)
     app.add_exception_handler(HTTPException, _on_routing)
-    # Added innermost first: a request passes _TraceContext, then _TerminologyCORS, then _InternalErrors.
+    # Added innermost first: a request passes _TraceContext, then _PublicCORS, then _InternalErrors.
     app.add_middleware(_InternalErrors)
     app.add_middleware(
-        _TerminologyCORS,
+        _PublicCORS,
         allow_origins=['*'],
         allow_methods=['GET', 'HEAD'],
         allow_headers=['If-None-Match', 'traceparent', 'tracestate'],
@@ -572,6 +580,7 @@ def create_app() -> FastAPI:
     )
     app.add_middleware(_TraceContext)
     app.add_api_route('/openapi.json', _served_contract, methods=['GET', 'HEAD'])
+    app.add_api_route('/platform/limits', service.list_limits, methods=['GET', 'HEAD'])
     app.add_api_route('/platform/states', service.list_states, methods=['GET', 'HEAD'])
     app.add_api_route('/terminology', service.list_terminologies, methods=['GET', 'HEAD'])
     app.add_api_route('/terminology/{t}/versions', service.list_versions, methods=['GET', 'HEAD'])

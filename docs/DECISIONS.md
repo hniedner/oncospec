@@ -757,8 +757,8 @@ Design, for every terminology route that follows A2 (tracker #1218, #1219, #1220
 - **Cross-origin access.** On terminology routes only (the rule note of X14): any origin, without credentials;
   methods GET and HEAD; request headers `If-None-Match`, `traceparent` and `tracestate`; exposed headers `ETag`,
   `Content-Location` and `traceparent`; a preflight valid for 600 seconds. A refused preflight is the problem
-  `invalid-request`. The contract at `/openapi.json`, a platform route, stays without cross-origin access for now;
-  whether it gets it is decided with P5 at M0.4 (owner, 2026-12-20).
+  `invalid-request`. The contract at `/openapi.json` and the platform routes get it too: D19 replaces the sentence
+  that stood here ("The contract at `/openapi.json`, a platform route, stays without cross-origin access for now").
 - **Not HTTP.** A malformed request line or header is answered by the HTTP server (uvicorn) before the service sees
   it: a 400 in plain text, the one answer outside the contract (the rule note of X2).
 - **The time limit.** One deadline per request around everything A2 asks of the store (a pooled connection, the
@@ -797,3 +797,18 @@ priority, blocked (managed actively, i.e. removed once unblocked) there might be
 - **What stays where.** Decisions stay in this file. A pull request's description holds its evidence. The plan of a
   milestone is its issues: the advisor reviews them there before building starts. Plans in `tmp/` are no longer
   written.
+
+## D19 · Cross-origin access for the contract and the platform routes (owner, 2026-12-20)
+
+The advisor asked the owner: "Do you approve cross-origin access to `/openapi.json` and `/platform/limits` on those
+terms?" The owner answered "approved". Asked next, "Do you want `/platform/states` to allow cross-origin access on
+the same terms as the other two?", he answered "yes".
+
+- `/openapi.json`, `/platform/states` and `/platform/limits` allow cross-origin reads on D17's terms: any origin,
+  without credentials, methods GET and HEAD, the same request and exposed headers, a preflight valid for 600 seconds.
+  The policy applies to those exact paths; nothing else under `/platform/` gets it.
+- There is no configurable allow-list. Registry routes stay without cross-origin access (CRh-caDSR-09, #1177).
+- The cross-origin policy for all routes is revisited at the cloud milestone (M6). There it is likely set at a gateway
+  or by the deployment's configuration.
+- This replaces D17's sentence that the contract "stays without cross-origin access for now". X14's rule note in
+  `spec/operations.yaml` says the same.

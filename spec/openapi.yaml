@@ -26,9 +26,10 @@ info:
     nor returned.
 
 
-    Cross-origin access (X14), on the terminology routes only: any origin, without credentials; methods GET and HEAD;
-    request headers `If-None-Match`, `traceparent` and `tracestate` besides the safelisted ones; exposed headers
-    `ETag`, `Content-Location` and `traceparent`; a preflight is valid for 600 seconds. Every response on these routes
+    Cross-origin access (X14), on the terminology routes and on /openapi.json, /platform/states and /platform/limits
+    (D19): any origin, without credentials; methods GET and HEAD; request headers `If-None-Match`, `traceparent` and
+    `tracestate` besides the safelisted ones; exposed headers `ETag`, `Content-Location` and `traceparent`; a
+    preflight is valid for 600 seconds. Every response on these routes
     carries `Vary: Origin`. A refused preflight is the problem `/problems/invalid-request`.
   license:
     name: 'Apache-2.0'
