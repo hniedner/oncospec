@@ -1,0 +1,147 @@
+# pyright: reportAny=false, reportExplicitAny=false
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
+# (starlette's TestClient is typed by httpx2, which is not installed: what it returns is unknown to the checker)
+"""The contract `spec/openapi.yaml` and the service that must match it (X7, X12): what the service serves is the
+contract, its routes are the contract's, every operation it names is in scope, and the values the contract lists are
+the values the code uses.
+"""
+
+from importlib import resources
+import re
+from typing import TYPE_CHECKING
+from typing import Any
+from typing import Final
+from typing import cast
+
+import pytest
+import yaml
+
+from oncospec.service import create_app
+from oncospec.store import VERSION_PATTERN
+from tests.service_support import CONTRACT
+from tests.service_support import ROOT
+from tests.service_support import contract
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from fastapi.testclient import TestClient
+
+OPERATIONS: Final = ROOT / 'spec' / 'operations.yaml'
+METHODS: Final = ('get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace')
+
+
+def contract_routes() -> set[tuple[str, str]]:
+    return {
+        (method.upper(), path) for path, item in contract()['paths'].items() for method in item if method in METHODS
+    }
+
+
+def operations() -> list[dict[str, Any]]:
+    catalogue = yaml.safe_load(OPERATIONS.read_text(encoding='utf-8'))
+    return [item for value in catalogue.values() if isinstance(value, list) for item in value if 'form' in item]
+
+
+def test_the_service_serves_the_contract_it_was_written_from(client: TestClient) -> None:
+    """Given the running service, when `/openapi.json` is read, then it is a 200 of JSON equal to the contract file as
+    YAML reads it."""
+    response = client.get('/openapi.json')
+
+    assert response.status_code == 200
+    assert response.headers['content-type'].split(';')[0] == 'application/json'
+    assert response.json() == contract()
+
+
+def test_the_contract_the_package_ships_is_the_contract_file() -> None:
+    """Given the package resource `oncospec/openapi.yaml`, then its bytes are those of `spec/openapi.yaml`."""
+    shipped = resources.files('oncospec').joinpath('openapi.yaml').read_bytes()
+
+    assert shipped == CONTRACT.read_bytes()
+
+
+def app_routes() -> set[tuple[str, str]]:
+    routes: set[tuple[str, str]] = set()
+    for route in create_app().routes:
+        path = getattr(route, 'path', None)
+        if path != '/openapi.json':
+            routes |= {(str(method), str(path)) for method in getattr(route, 'methods', None) or {'*'}}
+    return routes
+
+
+def test_the_apps_routes_are_the_contracts_routes_apart_from_the_contract_document() -> None:
+    """Given the app, when its routes are listed by method and path, then they equal the contract's, `/openapi.json`
+    (not in the contract until the registry operations enter it) excepted."""
+    assert app_routes() == contract_routes()
+
+
+def test_every_operation_the_contract_names_is_in_scope_and_named_once() -> None:
+    """Given the contract's `x-operation` and `operationId`, then each `x-operation` is an operation of
+    `spec/operations.yaml` with `scope: in`, and no operationId occurs twice."""
+    in_scope = {item['id'] for item in operations() if item['scope'] == 'in'}
+    named = [
+        (item.get('x-operation'), item.get('operationId'))
+        for path in contract()['paths'].values()
+        for method, item in path.items()
+        if method in METHODS
+    ]
+
+    assert named
+    assert {operation for operation, _ in named} <= in_scope
+    identifiers = [identifier for _, identifier in named]
+    assert len(identifiers) == len(set(identifiers))
+
+
+@pytest.mark.xfail(strict=True, reason='fails until every operation in scope is built and in the contract')
+def test_every_route_of_every_operation_in_scope_is_in_the_contract() -> None:
+    """Given the catalogue's route lines of the operations with `scope: in` (query strings left off), then each is a
+    method and path of the contract."""
+    lines = {
+        tuple(line.split('?')[0].split(' ', 1))
+        for item in operations()
+        if item['scope'] == 'in'
+        for line in item['form']
+    }
+
+    assert lines <= contract_routes()
+
+
+def _string_schema_values(schema: dict[str, Any], where: str) -> Iterator[tuple[str, object]]:
+    for key in ('enum', 'const', 'default', 'pattern'):
+        if key in schema:
+            for value in schema[key] if key == 'enum' else [schema[key]]:
+                yield f'{where}/{key}', value
+
+
+def _children(node: object) -> Iterator[tuple[str, object]]:
+    if isinstance(node, dict):
+        yield from ((str(key), child) for key, child in cast('dict[str, Any]', node).items())
+    elif isinstance(node, list):
+        yield from ((str(index), child) for index, child in enumerate(cast('list[Any]', node)))
+
+
+def _strings(node: object, where: str = '') -> Iterator[tuple[str, object]]:
+    """The values the contract's own schemas type as strings: `enum`, `const`, `default` and `pattern` of every
+    schema whose `type` is `string`, wherever it is."""
+    if isinstance(node, dict) and cast('dict[str, Any]', node).get('type') == 'string':
+        yield from _string_schema_values(cast('dict[str, Any]', node), where)
+    for key, child in _children(node):
+        yield from _strings(child, f'{where}/{key}')
+
+
+def test_the_contracts_string_values_stay_strings_when_yaml_reads_them() -> None:
+    """Given the contract read by a YAML 1.1 reader (`26.10` is a number there unless quoted), then `openapi`,
+    `info.version` and every enum value, constant, default and pattern of a string schema are strings."""
+    document = contract()
+    values = list(_strings(document))
+
+    assert isinstance(document['openapi'], str)
+    assert isinstance(document['info']['version'], str)
+    assert len(values) > 20
+    assert [where for where, value in values if not isinstance(value, str)] == []
+
+
+def test_the_contracts_version_pattern_is_the_one_the_loader_checks() -> None:
+    """Given the contract's `v` pattern, then it is the loader's `VERSION_PATTERN`, so that every loaded state can be
+    addressed."""
+    assert contract()['components']['parameters']['version']['schema']['pattern'] == VERSION_PATTERN
+    assert re.compile(VERSION_PATTERN).fullmatch('26.09d')

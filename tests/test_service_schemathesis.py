@@ -1,0 +1,102 @@
+# pyright: reportAny=false, reportExplicitAny=false
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUntypedFunctionDecorator=false
+# (schemathesis's checks and its pytest decorator are generic in a type the contract does not give)
+"""The service against its contract, by property-based testing (schemathesis, X2, X3, X12): generated requests,
+valid and invalid, sent to the app over the loaded fixture state, and every answer checked against the contract.
+
+The schema is loaded from `spec/openapi.yaml` and bound to the app, not read from `/openapi.json`: the served
+document is compared with the file in test_contract.py, and a schema that cannot load from a service without that
+route would fail with a loader error instead of the defect.
+"""
+
+import re
+from typing import TYPE_CHECKING
+from typing import Any
+from typing import Final
+
+from hypothesis import settings
+import pytest
+import schemathesis
+from schemathesis import checks
+from schemathesis.python import asgi
+
+from oncospec.service import create_app
+from tests.service_support import CONTRACT
+from tests.service_support import contract
+from tests.service_support import stored_documents
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
+
+    from schemathesis.specs.openapi.schemas import OpenApiSchema
+
+    from oncospec.store import State
+    from tests.store_support import Database
+
+CHECKS: Final[tuple[Any, ...]] = (
+    checks.not_a_server_error,
+    checks.status_code_conformance,
+    checks.content_type_conformance,
+    checks.response_schema_conformance,
+    checks.response_headers_conformance,
+    checks.negative_data_rejection,
+    checks.unsupported_method,
+)
+
+
+PARAMETERS: Final = contract()['components']['parameters']
+
+
+def _valid(value: object, name: str) -> bool:
+    return isinstance(value, str) and re.fullmatch(PARAMETERS[name]['schema']['pattern'], value) is not None
+
+
+def steer(values: dict[str, object], codes: list[str], version: str) -> dict[str, object]:
+    """Generated path values that satisfy the contract's patterns, steered to the loaded state: `ncit`, its version or
+    `current`, and for two codes in three a code it holds. Random ones would only ever reach 404 `unknown-state` and
+    leave the 200 answers unchecked. Values that break a pattern are left as generated, so the negative cases stay;
+    the unknown state, the unknown concept and the other problems are asserted in test_service_problems.py."""
+    steered = dict(values)
+    if _valid(steered.get('t'), 'terminology'):
+        steered['t'] = 'ncit'
+    if _valid(steered.get('v'), 'version'):
+        steered['v'] = 'current' if len(str(steered['v'])) % 2 else version
+    if _valid(steered.get('code'), 'code') and (number := int(str(steered['code'])[1:])) % 3:
+        steered['code'] = codes[number % len(codes)]
+    return steered
+
+
+@pytest.fixture
+def api(database: Database, loaded: State) -> Generator[OpenApiSchema]:
+    """The contract, bound to the app over the loaded state, with generated path values steered to it; the lifespan
+    schemathesis started is stopped at the end."""
+    codes = sorted(stored_documents(database, loaded))
+    schema = schemathesis.openapi.from_path(CONTRACT)
+    schema.app = create_app()
+
+    @schema.hook
+    def map_path_parameters(_context: object, path_parameters: dict[str, object] | None) -> dict[str, object] | None:
+        return None if path_parameters is None else steer(path_parameters, codes, loaded.version)
+
+    try:
+        yield schema
+    finally:
+        asgi.shutdown_lifespans()
+
+
+schema = schemathesis.pytest.from_fixture('api')
+
+
+@schema.parametrize()
+@settings(
+    derandomize=True,
+    database=None,
+    max_examples=50,
+    deadline=None,
+)
+def test_every_answer_to_a_generated_request_conforms_to_the_contract(case: schemathesis.Case[Any]) -> None:
+    """Given requests generated from the contract, valid ones and ones that break it (a bad code, a bad view, an
+    unknown parameter, another method), when each is sent, then the service answers none with a server error, every
+    status, media type, body and header is one the contract lists, an invalid request is rejected, and an unlisted
+    method is refused."""
+    _ = case.call_and_validate(checks=list(CHECKS))

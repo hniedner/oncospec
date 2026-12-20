@@ -1,0 +1,143 @@
+# pyright: reportAny=false, reportExplicitAny=false
+"""Helpers for the tests of `oncospec.service`: the contract, the reader role of a test database, a loaded state."""
+
+import asyncio
+from contextlib import contextmanager
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import secrets
+from typing import TYPE_CHECKING
+from typing import Any
+from typing import Final
+
+import asyncpg
+import yaml
+
+from oncospec import store
+from tests.store_support import FIXTURE_VERSION
+from tests.store_support import Database
+from tests.store_support import build_state
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
+
+    from httpx import Response
+
+    from oncospec.store import State
+
+ROOT: Final = Path(__file__).parent.parent
+CONTRACT: Final = ROOT / 'spec' / 'openapi.yaml'
+READER_SQL: Final = ROOT / 'db' / 'reader.sql'
+
+# The closed list of problem types: status and fixed title of each (docs/DECISIONS.md, D16; plan, section 4).
+PROBLEMS: Final = {
+    '/problems/invalid-request': (400, 'Invalid request'),
+    '/problems/unknown-route': (404, 'Unknown route'),
+    '/problems/unknown-state': (404, 'Unknown content state'),
+    '/problems/unknown-concept': (404, 'Unknown concept'),
+    '/problems/method-not-allowed': (405, 'Method not allowed'),
+    '/problems/internal': (500, 'Internal error'),
+    '/problems/unreadable-layout': (501, 'Unreadable content state'),
+    '/problems/store-unavailable': (503, 'Store unavailable'),
+}
+
+
+def contract() -> dict[str, Any]:
+    """The contract as YAML 1.1 reads it, as the served `/openapi.json` must equal it."""
+    return yaml.safe_load(CONTRACT.read_text(encoding='utf-8'))
+
+
+def concept_path(code: str, version: str = FIXTURE_VERSION, terminology: str = 'ncit') -> str:
+    return f'/terminology/{terminology}@{version}/concepts/{code}'
+
+
+def assert_problem(response: Response, problem_type: str) -> dict[str, Any]:
+    """The response is the problem of this type, as the contract's `Problem` and X2 state it; returns its body."""
+    status, title = PROBLEMS[problem_type]
+    assert response.status_code == status
+    assert response.headers['content-type'].split(';')[0] == 'application/problem+json'
+    assert response.headers['cache-control'] == 'no-store'
+    body = response.json()
+    assert body['type'] == problem_type
+    assert body['title'] == title
+    assert body['status'] == status
+    assert set(body) <= set(contract()['components']['schemas']['Problem']['properties'])
+    return body
+
+
+def administer(statement: str) -> None:
+    """Run `statement` as the admin user from `template1`, for what cannot run in the database it changes."""
+
+    async def run() -> None:
+        connection = await asyncpg.connect(database='template1')
+        try:
+            _ = await connection.execute(statement)
+        finally:
+            await connection.close()
+
+    asyncio.run(run())
+
+
+def sql(database: Database, statement: str) -> None:
+    """Run `statement` in the test database as the admin user."""
+    _ = database.run(lambda connection: connection.execute(statement))
+
+
+def stored_documents(database: Database, state: State) -> dict[str, dict[str, Any]]:
+    """Every stored concept document of the state, by code, as the loader wrote it."""
+
+    async def fetch(connection: asyncpg.Connection) -> dict[str, dict[str, Any]]:
+        rows = await connection.fetch(f'select document from "{state.schema}".concepts')  # noqa: S608
+        return {json.loads(row['document'])['code']: json.loads(row['document']) for row in rows}
+
+    return database.run(fetch)
+
+
+@dataclass(frozen=True)
+class Reader:
+    """A login role of the test's own and its password."""
+
+    user: str
+    password: str
+
+
+def _quoted(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+@contextmanager
+def made_role(database: Database, *, read_only: bool = True, superuser: bool = False) -> Generator[Reader]:
+    """A login role `oncospec_test_role_<hex>` with a password, `default_transaction_read_only = on` unless
+    `read_only` is False, and `db/reader.sql` run in the test database for it (as the compose init script does for
+    the main database), before anything is loaded. Dropped at the end, with what it owns."""
+    reader = Reader(f'oncospec_test_role_{secrets.token_hex(4)}', secrets.token_hex(16))
+    name = _quoted(reader.user)
+    privileges = READER_SQL.read_text(encoding='utf-8').replace(':"reader"', name)
+    privileges = privileges.replace(':"loader"', _quoted(os.environ['PGUSER']))
+    sql(database, f"create role {name} login {'superuser' if superuser else ''} password '{reader.password}'")
+    try:
+        if read_only:
+            sql(database, f'alter role {name} set default_transaction_read_only = on')
+        sql(database, privileges)
+        yield reader
+    finally:
+        sql(database, f'drop owned by {name}')
+        sql(database, f'drop role {name}')
+
+
+def load_fixture_state(database: Database, directory: Path, *, activate: bool = True) -> State:
+    """Build the committed fixture into `directory`, load it as the admin user and, unless told not to, make it
+    current; the loaded state."""
+    state_dir = build_state(directory / 'state')
+
+    async def load(connection: asyncpg.Connection) -> State:
+        await store.load(connection, state_dir)
+        if activate:
+            await store.activate(connection, 'ncit', FIXTURE_VERSION)
+        state = await store.resolve(connection, 'ncit', FIXTURE_VERSION)
+        assert state is not None
+        return state
+
+    return database.run(load)

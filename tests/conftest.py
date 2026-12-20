@@ -6,12 +6,20 @@ import secrets
 from typing import TYPE_CHECKING
 
 import asyncpg
+from fastapi.testclient import TestClient
 import pytest
 
+from oncospec.service import create_app
+from tests.service_support import Reader
+from tests.service_support import load_fixture_state
+from tests.service_support import made_role
 from tests.store_support import Database
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
+
+    from oncospec.store import State
 
 
 async def _administer(statement: str, database: str | None) -> None:
@@ -46,3 +54,30 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[Database]:
         yield Database(name)
     finally:
         asyncio.run(_administer(f'drop database if exists "{name}" with (force)', admin))
+
+
+@pytest.fixture
+def reader(database: Database, monkeypatch: pytest.MonkeyPatch) -> Iterator[Reader]:
+    """The service's login role in the test database: read-only by default, with `db/reader.sql` run before anything
+    is loaded; named to the service through `ONCOSPEC_READER_USER` and `ONCOSPEC_READER_PASSWORD`; dropped at the
+    end."""
+    with made_role(database) as role:
+        monkeypatch.setenv('ONCOSPEC_READER_USER', role.user)
+        monkeypatch.setenv('ONCOSPEC_READER_PASSWORD', role.password)
+        yield role
+
+
+@pytest.fixture
+def loaded(database: Database, reader: Reader, tmp_path: Path) -> State:
+    """The committed fixture, built, loaded and activated, after the reader's privileges (so it can read it). Per
+    test, never session-scoped: mutmut credits a function to the tests during which it runs."""
+    del reader
+    return load_fixture_state(database, tmp_path)
+
+
+@pytest.fixture
+def client(loaded: State) -> Iterator[TestClient]:
+    """The service over the loaded state, lifespan run, redirects not followed."""
+    del loaded
+    with TestClient(create_app(), follow_redirects=False) as running:
+        yield running

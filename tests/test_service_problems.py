@@ -1,0 +1,171 @@
+# pyright: reportAny=false, reportExplicitAny=false
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
+# (starlette's TestClient is typed by httpx2, which is not installed: what it returns is unknown to the checker)
+"""Behaviour of the service's problem answers (RFC 9457; X2): each problem type of the contract, with its status, its
+fixed title, its media type, `Cache-Control: no-store` and no key outside the contract's `Problem` (`assert_problem`),
+for each way to reach it.
+"""
+
+import os
+from typing import TYPE_CHECKING
+from typing import Final
+
+from fastapi.testclient import TestClient
+import pytest
+
+from oncospec.service import create_app
+from tests.service_support import PROBLEMS
+from tests.service_support import administer
+from tests.service_support import assert_problem
+from tests.service_support import concept_path
+from tests.service_support import contract
+from tests.service_support import load_fixture_state
+from tests.service_support import sql
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from oncospec.store import State
+    from tests.service_support import Reader
+    from tests.store_support import Database
+
+C: Final = concept_path('C12578')
+INVALID: Final = {
+    'a code that is not a code (X1)': concept_path('X1'),
+    'a code with a leading zero': concept_path('C0123'),
+    'a terminology with an at sign': '/terminology/n@x@26.09d/concepts/C12578',
+    'a terminology in upper case': '/terminology/NCIT@26.09d/concepts/C12578',
+    'a version that starts with a hyphen': concept_path('C12578', '-x'),
+    'a view that is not listed': C + '?view=brief',
+    'an empty view': C + '?view=',
+    'the view twice': C + '?view=full&view=summary',
+    'a query parameter the contract does not have': C + '?color=blue',
+}
+UNKNOWN_ROUTES: Final = {
+    'the root': '/',
+    'a trailing slash on a concept path': C + '/',
+    'a path below the contract document': '/openapi.json/x',
+    'a problem type, which is not a route': '/problems/unknown-concept',
+}
+
+
+@pytest.mark.parametrize('path', INVALID.values(), ids=INVALID.keys())
+def test_a_request_outside_the_contract_is_an_invalid_request(client: TestClient, path: str) -> None:
+    """Given a path or query the contract does not allow, when it is requested, then 400 `invalid-request`."""
+    _ = assert_problem(client.get(path), '/problems/invalid-request')
+
+
+@pytest.mark.parametrize('path', UNKNOWN_ROUTES.values(), ids=UNKNOWN_ROUTES.keys())
+def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(client: TestClient, path: str) -> None:
+    """Given a path that is no route of the contract, a trailing slash included, when it is requested, then 404
+    `unknown-route`, not a redirect."""
+    _ = assert_problem(client.get(path), '/problems/unknown-route')
+
+
+@pytest.mark.parametrize(
+    'path',
+    [concept_path('C12578', '99.99z'), concept_path('C12578', '26.09d', 'nope'), concept_path('C12578', 'Current')],
+    ids=['a version never loaded', 'a terminology never loaded', 'Current: the alias is case-sensitive'],
+)
+def test_a_state_that_is_not_loaded_is_an_unknown_state_with_no_state_in_the_body(
+    client: TestClient, path: str
+) -> None:
+    """Given the fixture state loaded, when another version, another terminology or `Current` is asked for, then
+    404 `unknown-state`, and the body names no state: none was resolved."""
+    body = assert_problem(client.get(path), '/problems/unknown-state')
+
+    assert 'state' not in body
+
+
+@pytest.mark.usefixtures('reader')
+def test_current_before_any_activation_is_an_unknown_state(database: Database, tmp_path: Path) -> None:
+    """Given a state loaded and never activated, when `ncit@current` is read, then 404 `unknown-state`, while the
+    pinned version is answered."""
+    _ = load_fixture_state(database, tmp_path, activate=False)
+
+    with TestClient(create_app(), follow_redirects=False) as running:
+        body = assert_problem(running.get(concept_path('C12578', 'current')), '/problems/unknown-state')
+        assert running.get(C).status_code == 200
+
+    assert 'state' not in body
+
+
+@pytest.mark.usefixtures('reader')
+def test_a_database_where_nothing_was_ever_loaded_is_an_unknown_state() -> None:
+    """Given a database with no catalogue at all, when a concept is read, then 404 `unknown-state`, not an error."""
+    with TestClient(create_app(), follow_redirects=False) as running:
+        body = assert_problem(running.get(C), '/problems/unknown-state')
+
+    assert 'state' not in body
+
+
+def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(client: TestClient) -> None:
+    """Given a well-formed code that is not in the loaded state, when it is read, then 404 `unknown-concept`, and the
+    body names the state that was resolved."""
+    body = assert_problem(client.get(concept_path('C999999999')), '/problems/unknown-concept')
+
+    assert body['state'] == {'terminology': 'ncit', 'version': '26.09d', 'date': 'September 28, 2026'}
+
+
+@pytest.mark.parametrize('method', ['POST', 'PUT', 'DELETE'])
+def test_a_method_the_route_does_not_offer_is_not_allowed(client: TestClient, method: str) -> None:
+    """Given the concept route, when it is requested by POST, PUT or DELETE, then 405 `method-not-allowed`, naming the
+    method the route offers in `Allow` (RFC 9110, section 15.5.6)."""
+    response = client.request(method, C)
+
+    _ = assert_problem(response, '/problems/method-not-allowed')
+    allowed = {name.strip() for name in response.headers['allow'].split(',')}
+    assert 'GET' in allowed
+    assert allowed.isdisjoint({'POST', 'PUT', 'DELETE'})
+
+
+def test_an_unexpected_failure_is_an_internal_problem_with_no_detail(database: Database, loaded: State) -> None:
+    """Given a stored row that is no concept document (no `annotations`), when it is read, then 500 `internal`, the
+    body has no `detail` key at all, and the next request is still answered."""
+    sql(database, f'''insert into "{loaded.schema}".concepts (document) values ('{{"code": "C1"}}')''')  # noqa: S608
+
+    with TestClient(create_app(), raise_server_exceptions=False, follow_redirects=False) as running:
+        body = assert_problem(running.get(concept_path('C1')), '/problems/internal')
+        assert running.get(C).status_code == 200
+
+    assert 'detail' not in body
+
+
+def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(database: Database, loaded: State) -> None:
+    """Given a catalogue row whose layout is 2, when a concept of it is read, then 501 `unreadable-layout`, and the
+    body names the state."""
+    sql(database, 'update oncospec.states set layout = 2')
+
+    with TestClient(create_app(), follow_redirects=False) as running:
+        body = assert_problem(running.get(C), '/problems/unreadable-layout')
+
+    assert body['state']['terminology'] == loaded.terminology
+    assert body['state']['version'] == loaded.version
+
+
+def test_a_store_that_goes_away_is_an_unavailable_problem_that_names_nothing_of_it(
+    database: Database, reader: Reader, client: TestClient
+) -> None:
+    """Given a running service that has answered, when the database refuses connections and its sessions are ended,
+    then 503 `store-unavailable`, and the detail names no host, port, user, SQL or exception class."""
+    assert client.get(C).status_code == 200
+    administer(f'alter database "{database.name}" allow_connections false')
+    try:
+        administer(
+            f"select pg_terminate_backend(pid) from pg_stat_activity where datname = '{database.name}'"  # noqa: S608
+            + f" and usename = '{reader.user}'"
+        )
+        response = client.get(C)
+    finally:
+        administer(f'alter database "{database.name}" allow_connections true')
+
+    body = assert_problem(response, '/problems/store-unavailable')
+    detail = body.get('detail', '')
+    for leak in (reader.user, os.environ['PGHOST'], os.environ['PGPORT'], 'select', 'asyncpg', 'Error', 'Exception'):
+        assert leak not in detail
+
+
+def test_the_contract_lists_exactly_the_problem_types_the_service_answers_with() -> None:
+    """Given the contract's `ProblemType` enum, then it is the closed list these tests exercise: a type added to one
+    and not the other fails here."""
+    assert sorted(contract()['components']['schemas']['ProblemType']['enum']) == sorted(PROBLEMS)

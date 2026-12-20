@@ -1,0 +1,2102 @@
+{
+  "conceptStatuses": [
+    "Header_Concept",
+    "Retired_Concept",
+    "Obsolete_Concept",
+    "Provisional_Concept",
+    "Concept_Pending_Approval"
+  ],
+  "concepts": {
+    "C118464": {
+      "body": {
+        "active": true,
+        "code": "C118464",
+        "conceptStatus": "DEFAULT",
+        "definitions": [
+          {
+            "code": "P97",
+            "definition": "Terminology developed by a collaborative effort of the National Cancer Institute's Enterprise Vocabulary Services, the National Institute of Child Health and Human Development, and an international group of clinicians and informaticists to support the reporting of adverse events in the pediatric population.",
+            "source": "NCI",
+            "type": "DEFINITION"
+          },
+          {
+            "code": "P325",
+            "definition": "Terminology developed by the National Children's Study and an international group of clinicians and informaticists to support the reporting of adverse events in the pediatric population.",
+            "source": "NICHD",
+            "type": "ALT_DEFINITION"
+          }
+        ],
+        "name": "Pediatric Adverse Events Terminology",
+        "properties": [
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "NICHD"
+          },
+          {
+            "code": "P372",
+            "type": "Publish_Value_Set",
+            "value": "Yes"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Intellectual Product"
+          },
+          {
+            "code": "P376",
+            "type": "Term_Browser_Value_Set_Description",
+            "value": "<p>The National Institute of Child Health and Human Development (<a href=\"https://www.nichd.nih.gov\">NICHD</a>) was established by President John F. Kennedy, with the support of congress, in 1962 to study the \"complex process of human development from conception to old age.\"  By harmonizing terms, the NICHD can more easily combine results from its pediatric research efforts with those of other studies and networks, to broaden scientific understanding and extend the impact of the Institute's research investment. NICHD Pediatric Terminology is developed and revised on an ongoing basis and the most current version is published in NCI Thesaurus (NCIt) every month. </p><p>The NICHD Terminology is available as a value set or for download from the <a href=\"https://evs.nci.nih.gov/ftp1/Pediatric_Terminologies/NICHD/\">Pediatric Terminology</a> site.</p>"
+          },
+          {
+            "code": "P207",
+            "type": "UMLS_CUI",
+            "value": "C3897974"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "Pediatric Adverse Events Terminology",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Pediatric Adverse Events Terminology",
+            "source": "NICHD",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Pediatric Adverse Events Terminology",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C118464",
+      "recorded_on": "2026-10-02"
+    },
+    "C12578": {
+      "body": {
+        "active": true,
+        "code": "C12578",
+        "conceptStatus": "DEFAULT",
+        "definitions": [
+          {
+            "code": "P325",
+            "definition": "Any of the cells of the epithelium, which covers the body and lines its cavities and glands.",
+            "source": "CDISC",
+            "type": "ALT_DEFINITION"
+          },
+          {
+            "code": "P97",
+            "definition": "Any of the cells of the epithelium, which covers the body and lines its cavities and glands.",
+            "source": "NCI",
+            "type": "DEFINITION"
+          }
+        ],
+        "name": "Epithelial Cell",
+        "properties": [
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "CDISC"
+          },
+          {
+            "code": "P366",
+            "type": "Legacy Concept Name",
+            "value": "Epithelial_Cell"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Cell"
+          },
+          {
+            "code": "P207",
+            "type": "UMLS_CUI",
+            "value": "C0014597"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "EPITHELIAL CELL",
+            "source": "CDISC",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Epithelial Cell",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Epithelial Cells",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Epithelial Cell",
+            "type": "Display_Name",
+            "typeCode": "P107"
+          },
+          {
+            "name": "Epithelial Cell",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C12578",
+      "recorded_on": "2026-10-02"
+    },
+    "C126659": {
+      "body": {
+        "active": true,
+        "code": "C126659",
+        "conceptStatus": "DEFAULT",
+        "definitions": [
+          {
+            "code": "P97",
+            "definition": "A core reference set of NCIt neoplasm classification concepts to facilitate consistent coding, analysis, and data sharing across a broad range of NCI and related resources.",
+            "source": "NCI",
+            "type": "DEFINITION"
+          }
+        ],
+        "name": "NCIt Neoplasm Core Terminology",
+        "properties": [
+          {
+            "code": "P208",
+            "type": "NCI_META_CUI",
+            "value": "CL503771"
+          },
+          {
+            "code": "P372",
+            "type": "Publish_Value_Set",
+            "value": "Yes"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Intellectual Product"
+          },
+          {
+            "code": "P376",
+            "type": "Term_Browser_Value_Set_Description",
+            "value": "This core reference set of NCIt neoplasm classification concepts is designed to facilitate consistent coding, analysis, and data sharing across a broad range of NCI and related resources.  It is intended to include all neoplasms frequently encountered in research and clinical settings, and roughly 80% of infrequent and rare neoplasms encountered in such settings.  Set membership and structure will be extended in response to user feedback.  The initial draft is also available as an Excel file: <a href=\"https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/Neoplasm/Neoplasm_Core.xls\">Neoplasm_Core.xls</a>.  For more details, see the <a href=\"https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/Neoplasm/About_Core.html\">About_Core.html</a> file."
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "NCIt Neoplasm Core Terminology",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "NCIt Neoplasm Core Terminology",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C126659",
+      "recorded_on": "2026-10-02"
+    },
+    "C13111": {
+      "body": {
+        "active": false,
+        "code": "C13111",
+        "conceptStatus": "Retired_Concept",
+        "name": "Retired Anatomy Concepts",
+        "properties": [
+          {
+            "code": "P310",
+            "type": "Concept_Status",
+            "value": "Retired_Concept"
+          },
+          {
+            "code": "owl:deprecated",
+            "type": "deprecated",
+            "value": "true"
+          },
+          {
+            "code": "P98",
+            "type": "DesignNote",
+            "value": "not used in Protege"
+          },
+          {
+            "code": "P98",
+            "type": "DesignNote",
+            "value": "preretire_annotation|not used in Protege"
+          },
+          {
+            "code": "P200",
+            "type": "OLD_PARENT",
+            "value": "Other_Anatomic_Concept"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Conceptual Entity"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "Deleted Anatomy Concepts",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Retired Anatomy Concepts",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Retired Anatomy Concepts",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C13111",
+      "recorded_on": "2026-10-02"
+    },
+    "C138188": {
+      "body": {
+        "active": true,
+        "code": "C138188",
+        "conceptStatus": "DEFAULT",
+        "definitions": [
+          {
+            "code": "P97",
+            "definition": "Terminology subsets used for the purpose of supporting the CTS-API.",
+            "source": "NCI",
+            "type": "DEFINITION"
+          }
+        ],
+        "name": "Clinical Trials Search-Application Programming Interface Disease Category Terminology",
+        "properties": [
+          {
+            "code": "P208",
+            "type": "NCI_META_CUI",
+            "value": "CL525725"
+          },
+          {
+            "code": "P372",
+            "type": "Publish_Value_Set",
+            "value": "Yes"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Intellectual Product"
+          },
+          {
+            "code": "P376",
+            "type": "Term_Browser_Value_Set_Description",
+            "value": "The Clinical Trials Search-Application Programming Interface Disease Category Terminology is a subset of concepts of the NCI Thesaurus designed to support  the Clinical Trials Search-Application Programming Interface (CTS-API) cancer type/condition search functionality. The value sets are available in three file formats: .xlsx; .xls; and .txt. They are accessible on the <a href=\"https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/CTS_API_Disease_Category_Terminology\">NCI EVS ftp</a>."
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "Clinical Trials Search-Application Programming Interface Disease Category Terminology",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "CTS-API Disease Category Terminology",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Clinical Trials Search-Application Programming Interface Disease Category Terminology",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C138188",
+      "recorded_on": "2026-10-02"
+    },
+    "C15368": {
+      "body": {
+        "active": false,
+        "code": "C15368",
+        "conceptStatus": "Retired_Concept",
+        "name": "Treatment"
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C15368",
+      "recorded_on": "2026-10-26"
+    },
+    "C156952": {
+      "body": {
+        "active": true,
+        "code": "C156952",
+        "conceptStatus": "DEFAULT",
+        "definitions": [
+          {
+            "code": "P97",
+            "definition": "Terminology used in support of the data collection efforts of the Clinical Proteomic Tumor Analysis Consortium (CPTAC).",
+            "source": "NCI",
+            "type": "DEFINITION"
+          }
+        ],
+        "name": "CPTAC Terminology",
+        "properties": [
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "CPTAC"
+          },
+          {
+            "code": "P208",
+            "type": "NCI_META_CUI",
+            "value": "CL935936"
+          },
+          {
+            "code": "P372",
+            "type": "Publish_Value_Set",
+            "value": "Yes"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Intellectual Product"
+          },
+          {
+            "code": "P376",
+            "type": "Term_Browser_Value_Set_Description",
+            "value": "<p><a href=\"https://proteomics.cancer.gov/programs/cptac\"> Clinical Proteomic Tumor Analysis Consortium</a> (CPTAC) is working with EVS to develop and support controlled terminology in several areas related to understanding the molecular basis of cancer through the application of large-scale proteome and genome analysis, or proteogenomics. </p><p> CPTAC Terminology can be downloaded from this location: <a href=\"https://evs.nci.nih.gov/ftp1/CPTAC\">CPTAC</a>.</p>"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "Clinical Proteomic Tumor Analysis Consortium Terminology",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "CPTAC Terminology",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "CPTAC Terminology",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C156952",
+      "recorded_on": "2026-10-02"
+    },
+    "C165258": {
+      "body": {
+        "active": true,
+        "code": "C165258",
+        "conceptStatus": "DEFAULT",
+        "definitions": [
+          {
+            "code": "P97",
+            "definition": "The Cellosaurus Disease Terminology is a set of terms used to annotate cell lines originating from a diseased patient or animal. For inherited diseases, the relevant terms are only applied to cell lines originating from individuals suffering or at risk for a disease and not for individuals that are carriers for such disease. For cancers, the relevant terms are only applied to cell lines established from a cancerous tissue. The Cellosaurus is developed by Dr. Amos Bairoch of the CALIPHO group at the Swiss Institute of Bioinformatics.",
+            "source": "NCI",
+            "type": "DEFINITION"
+          }
+        ],
+        "name": "Cellosaurus Disease Terminology",
+        "properties": [
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "Cellosaurus"
+          },
+          {
+            "code": "P208",
+            "type": "NCI_META_CUI",
+            "value": "CL978558"
+          },
+          {
+            "code": "P372",
+            "type": "Publish_Value_Set",
+            "value": "Yes"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Intellectual Product"
+          },
+          {
+            "code": "P376",
+            "type": "Term_Browser_Value_Set_Description",
+            "value": "<p>The Cellosaurus Disease Terminology is a set of terms used to annotate cell lines originating from a diseased patient or animal. For inherited diseases, the relevant terms are only applied to cell lines originating from individuals suffering or at risk for a disease and not for individuals that are carriers for such disease. For cancers, the relevant terms are only applied to cell lines established from a cancerous tissue. </p<p>The<a href=\"https://www.cellosaurus.org\"> Cellosaurus</a> is developed by <a href=\"https://www.sib.swiss/amos-bairoch-lydie-lane-group\"> Dr. Amos Bairoch</a> of the CALIPHO group at the <a href=\"https://www.sib.swiss\">Swiss Institute of Bioinformatics.</a></p>"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "Cellosaurus Disease Terminology",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Cellosaurus Disease Terminology",
+            "type": "Display_Name",
+            "typeCode": "P107"
+          },
+          {
+            "name": "Cellosaurus Disease Terminology",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C165258",
+      "recorded_on": "2026-10-02"
+    },
+    "C165667": {
+      "body": {
+        "active": true,
+        "code": "C165667",
+        "conceptStatus": "DEFAULT",
+        "definitions": [
+          {
+            "code": "P97",
+            "definition": "A molecular abnormality indicating rearrangement of the EWSR1 gene.",
+            "source": "NCI",
+            "type": "DEFINITION"
+          }
+        ],
+        "name": "EWSR1 Gene Rearrangement",
+        "properties": [
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "PCDC"
+          },
+          {
+            "code": "P208",
+            "type": "NCI_META_CUI",
+            "value": "CL978934"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Cell or Molecular Dysfunction"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "Ewing Sarcoma Breakpoint Region 1 Gene Rearrangement",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Ewing's Sarcoma Gene Rearrangement",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "EWS Gene Rearrangement",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "EWS Rearrangement",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "EWSR1 Gene Rearrangement",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "EWSR1 Rearrangement",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "EWSR1 Gene Rearrangement",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          },
+          {
+            "name": "EWSR1 Rearranged",
+            "source": "PCDC",
+            "subSource": "EWS",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C165667",
+      "recorded_on": "2026-10-02"
+    },
+    "C172634": {
+      "body": {
+        "active": true,
+        "code": "C172634",
+        "conceptStatus": "DEFAULT",
+        "name": "Skin Ewing Sarcoma"
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C172634",
+      "recorded_on": "2026-10-06"
+    },
+    "C176985": {
+      "body": {
+        "active": true,
+        "code": "C176985",
+        "conceptStatus": "DEFAULT",
+        "definitions": [
+          {
+            "code": "P97",
+            "definition": "Codes for the histologic type of the tumor being reported using ICD-O.",
+            "source": "NCI",
+            "type": "DEFINITION"
+          }
+        ],
+        "name": "Histology ICD-O Morphology Code",
+        "properties": [
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "GDC"
+          },
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "PCDC"
+          },
+          {
+            "code": "P208",
+            "type": "NCI_META_CUI",
+            "value": "CL1642784"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Intellectual Product"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "Morphology",
+            "source": "caDSR",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "code": "VAR",
+            "name": "morphology",
+            "source": "GDC",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Histology ICD-O Morphology Code",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Histology ICD-O Morphology Code",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          },
+          {
+            "name": "HIST_ICD_O_MORPH",
+            "source": "PCDC",
+            "subSource": "ALL",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "HIST_ICD_O_MORPH",
+            "source": "PCDC",
+            "subSource": "GCT",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C176985",
+      "recorded_on": "2026-10-02"
+    },
+    "C179848": {
+      "body": {
+        "active": true,
+        "code": "C179848",
+        "conceptStatus": "DEFAULT",
+        "definitions": [
+          {
+            "code": "P97",
+            "definition": "A cytogenetic abnormality that refers to the translocation of involving a member of the FET (FUS, EWSR1 or TAF15) gene family.",
+            "source": "NCI",
+            "type": "DEFINITION"
+          }
+        ],
+        "name": "FET Family Gene Translocation",
+        "properties": [
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "CTRP"
+          },
+          {
+            "code": "P208",
+            "type": "NCI_META_CUI",
+            "value": "CL1662380"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Cell or Molecular Dysfunction"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "FET-Family Translocation",
+            "source": "CTRP",
+            "termType": "DN",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "FET Family Gene Translocation",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "FET Family Translocation",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "FET Translocation",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "FUS-EWSR1-TAF15 Family Gene Translocation",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "FUS-EWSR1-TAF15 Gene Translocation",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "FET-Family Translocation",
+            "type": "Display_Name",
+            "typeCode": "P107"
+          },
+          {
+            "name": "FET Family Gene Translocation",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C179848",
+      "recorded_on": "2026-10-02"
+    },
+    "C186676": {
+      "body": {
+        "active": true,
+        "code": "C186676",
+        "conceptStatus": "DEFAULT",
+        "definitions": [
+          {
+            "code": "P97",
+            "definition": "A family of genes that encode a subfamily of RNA binding proteins that have a shared structure, which contains a transcriptional-activation domain (TEAD), three regions that are rich in arginine and glycine (RGG), an RNA recognition motif (RRM), and a RanBP2 (C2C2)-type zinc finger domain. They are involved in transcription regulation, RNA splicing, RNA transport, DNA damage response and DNA repair.",
+            "source": "NCI",
+            "type": "DEFINITION"
+          }
+        ],
+        "name": "FET Family Gene",
+        "properties": [
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "CTRP"
+          },
+          {
+            "code": "P208",
+            "type": "NCI_META_CUI",
+            "value": "CL1779152"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Gene or Genome"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "FET Family Gene",
+            "source": "CTRP",
+            "termType": "DN",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "FET Family Gene",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "FUS, EWSR1, TAF15 Family Gene",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "TET Family Gene",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "TLS, EWS, TAF2N Family Gene",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "FET Family Gene",
+            "type": "Display_Name",
+            "typeCode": "P107"
+          },
+          {
+            "name": "FET Family Gene",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C186676",
+      "recorded_on": "2026-10-02"
+    },
+    "C200419": {
+      "body": {
+        "active": true,
+        "code": "C200419",
+        "conceptStatus": "DEFAULT",
+        "definitions": [
+          {
+            "code": "P97",
+            "definition": "Acute myeloid leukemia associated with FUS-ERG gene fusion. The prognosis is poor.",
+            "source": "NCI",
+            "type": "DEFINITION"
+          }
+        ],
+        "name": "Acute Myeloid Leukemia with FUS-ERG",
+        "properties": [
+          {
+            "type": "Logical_Definition",
+            "value": "true"
+          },
+          {
+            "code": "P208",
+            "type": "NCI_META_CUI",
+            "value": "CL1907428"
+          },
+          {
+            "code": "P363",
+            "type": "Neoplastic_Status",
+            "value": "Malignant"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Neoplastic Process"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "Acute Myeloid Leukemia with FUS-ERG",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Acute Myeloid Leukemia with FUS-ERG Fusion",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Acute Myeloid Leukemia with FUS::ERG",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Acute Myeloid Leukemia with FUS::ERG Fusion",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "AML with FUS-ERG",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "AML with FUS-ERG Fusion",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "AML with FUS::ERG",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "AML with FUS::ERG Fusion",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Acute Myeloid Leukemia with FUS-ERG",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C200419",
+      "recorded_on": "2026-10-02"
+    },
+    "C213627": {
+      "body": {
+        "active": true,
+        "code": "C213627",
+        "conceptStatus": "DEFAULT",
+        "name": "Adamantinoma-Like Ewing Sarcoma"
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C213627",
+      "recorded_on": "2026-10-06"
+    },
+    "C223537": {
+      "body": {
+        "active": true,
+        "code": "C223537",
+        "conceptStatus": "DEFAULT",
+        "name": "Pancreatic Ewing Sarcoma"
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C223537",
+      "recorded_on": "2026-10-06"
+    },
+    "C27291": {
+      "body": {
+        "active": true,
+        "code": "C27291",
+        "conceptStatus": "DEFAULT",
+        "definitions": [
+          {
+            "code": "P325",
+            "definition": "A group of cancers that includes Ewing tumor of bone (ETB or Ewing sarcoma of bone), extraosseous Ewing (EOE) tumors, primitive neuroectodermal tumors (PNET or peripheral neuroepithelioma), and Askin tumors (PNET of the chest wall). These tumors all come from the same type of stem cell.",
+            "source": "NCI-GLOSS",
+            "type": "ALT_DEFINITION"
+          },
+          {
+            "code": "P97",
+            "definition": "A spectrum of malignant tumors, affecting mostly males under age 20, characterized morphologically by the presence of small round cells.  Ewing sarcoma and peripheral primitive neuroectodermal tumor represent the ends of a spectrum, with Ewing sarcoma lacking evidence of neural differentiation and the markers that characterize the peripheral primitive neuroectodermal tumor.  Ewing sarcoma and peripheral primitive neuroectodermal tumor may share cytogenetic abnormalities, proto-oncogene expression, cell culture and immunohistochemical abnormalities.  These tumors may occur in the soft tissues or the bones.  Pain and the presence of a mass are the most common clinical symptoms.",
+            "source": "NCI",
+            "type": "DEFINITION"
+          }
+        ],
+        "name": "Ewing Sarcoma/Peripheral Primitive Neuroectodermal Tumor",
+        "properties": [
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "Cellosaurus"
+          },
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "CTEP"
+          },
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "CTRP"
+          },
+          {
+            "code": "P366",
+            "type": "Legacy Concept Name",
+            "value": "Ewing_s_Sarcoma_Peripheral_Primitive_Neuroectodermal_Tumor"
+          },
+          {
+            "type": "Logical_Definition",
+            "value": "true"
+          },
+          {
+            "code": "P363",
+            "type": "Neoplastic_Status",
+            "value": "Malignant"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Neoplastic Process"
+          },
+          {
+            "code": "P207",
+            "type": "UMLS_CUI",
+            "value": "C0684337"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "Ewing Sarcoma/Peripheral Primitive Neuroectodermal Tumor",
+            "source": "Cellosaurus",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "code": "10015563",
+            "name": "Ewing sarcoma/Peripheral PNET",
+            "source": "CTEP",
+            "subSource": "SDC",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "code": "10015563",
+            "name": "Ewing sarcoma/Peripheral primitive neuroectodermal tumor",
+            "source": "CTEP",
+            "subSource": "SDC",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Ewing Sarcoma/Peripheral Primitive Neuroectodermal Tumor",
+            "source": "CTRP",
+            "termType": "DN",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "code": "CDR0000570758",
+            "name": "EFTs",
+            "source": "NCI-GLOSS",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "code": "CDR0000322134",
+            "name": "Ewing sarcoma family of tumors",
+            "source": "NCI-GLOSS",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Ewing Family of Tumors",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Ewing Sarcoma/Peripheral Primitive Neuroectodermal Tumor",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Ewing's Family of Tumors",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Ewing's Family of Tumours",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Ewing's Sarcoma/Peripheral Primitive Neuroectodermal Tumor",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Tumors of Ewing's Family",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Tumors of the Ewing's Family",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Ewing Sarcoma/Peripheral Primitive Neuroectodermal Tumor",
+            "type": "Display_Name",
+            "typeCode": "P107"
+          },
+          {
+            "name": "Ewing Sarcoma/Peripheral Primitive Neuroectodermal Tumor",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C27291",
+      "recorded_on": "2026-10-02"
+    },
+    "C2991": {
+      "body": {
+        "active": true,
+        "code": "C2991",
+        "conceptStatus": "DEFAULT",
+        "definitions": [
+          {
+            "code": "P325",
+            "definition": "Any abnormal condition of the body or mind that causes discomfort, dysfunction, or distress to the affected person. NOTE: The term is often used broadly to include injuries, disabilities, syndromes, symptoms, deviant behaviors, and atypical variations of structure and function. [After NCI Thesaurus] See also diagnosis.",
+            "source": "CDISC-GLOSS",
+            "type": "ALT_DEFINITION"
+          },
+          {
+            "code": "P97",
+            "definition": "Any abnormal condition of the body or mind that causes discomfort, dysfunction, or distress to the person affected or those in contact with the person. The term is often used broadly to include injuries, disabilities, syndromes, symptoms, deviant behaviors, and atypical variations of structure and function.",
+            "source": "NCI",
+            "type": "DEFINITION"
+          },
+          {
+            "code": "P325",
+            "definition": "In medicine, a health problem with certain characteristics or symptoms.",
+            "source": "NCI-GLOSS",
+            "type": "ALT_DEFINITION"
+          }
+        ],
+        "name": "Disease or Disorder",
+        "properties": [
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "CDISC-GLOSS"
+          },
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "CTDC"
+          },
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "CTRP"
+          },
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "GDC"
+          },
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "ICDC"
+          },
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "NICHD"
+          },
+          {
+            "code": "P366",
+            "type": "Legacy Concept Name",
+            "value": "Diseases_and_Disorders"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Disease or Syndrome"
+          },
+          {
+            "code": "P207",
+            "type": "UMLS_CUI",
+            "value": "C0012634"
+          },
+          {
+            "code": "oboInOwl:hasDbXref",
+            "type": "xRef",
+            "value": "IMDRF:E23"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "Disease or Disorder",
+            "source": "caDSR",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "disease",
+            "source": "CDISC-GLOSS",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Diagnosis",
+            "source": "CTDC",
+            "termType": "DN",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "disease",
+            "source": "CTDC",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Disease or Disorder, Non-Neoplastic",
+            "source": "CTRP",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Other Disease",
+            "source": "CTRP",
+            "termType": "DN",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "code": "VAR",
+            "name": "disease type",
+            "source": "GDC",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "code": "VAR",
+            "name": "disease_type",
+            "source": "GDC",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "disease term",
+            "source": "ICDC",
+            "subSource": "ICDC",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "disease_term",
+            "source": "ICDC",
+            "subSource": "ICDC",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "code": "CDR0000651193",
+            "name": "condition",
+            "source": "NCI-GLOSS",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "code": "CDR0000407758",
+            "name": "disorder",
+            "source": "NCI-GLOSS",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Condition",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Disease",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Disease or Disorder",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Diseases",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Diseases and Disorders",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Disorder",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Disorders",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Disease",
+            "source": "NICHD",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Disease or Disorder",
+            "source": "NICHD",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Disease or Disorder",
+            "type": "Display_Name",
+            "typeCode": "P107"
+          },
+          {
+            "name": "Disease or Disorder",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C2991",
+      "recorded_on": "2026-10-03"
+    },
+    "C3263": {
+      "body": {
+        "active": true,
+        "code": "C3263",
+        "conceptStatus": "Header_Concept",
+        "name": "Neoplasm by Site"
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C3263",
+      "recorded_on": "2026-10-02"
+    },
+    "C3264": {
+      "body": {
+        "active": true,
+        "code": "C3264",
+        "conceptStatus": "DEFAULT",
+        "name": "Embryonal Neoplasm"
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C3264",
+      "recorded_on": "2026-10-02"
+    },
+    "C35380": {
+      "body": {
+        "active": true,
+        "code": "C35380",
+        "conceptStatus": "DEFAULT",
+        "definitions": [
+          {
+            "code": "P97",
+            "definition": "A morphologic finding indicating a change in a tissue due to vascular injury or leakage.",
+            "source": "NCI",
+            "type": "DEFINITION"
+          }
+        ],
+        "name": "Hemorrhagic Change",
+        "properties": [
+          {
+            "code": "P366",
+            "type": "Legacy Concept Name",
+            "value": "Hemorrhagic_Change"
+          },
+          {
+            "code": "P208",
+            "type": "NCI_META_CUI",
+            "value": "CL448798"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Finding"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "Hemorrhagic Change",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Hemorrhagic Change",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C35380",
+      "recorded_on": "2026-10-02"
+    },
+    "C36779": {
+      "body": {
+        "active": true,
+        "code": "C36779",
+        "conceptStatus": "DEFAULT",
+        "name": "Malignant Epithelial Cell",
+        "properties": [
+          {
+            "code": "P366",
+            "type": "Legacy Concept Name",
+            "value": "Malignant_Epithelial_Cell"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Cell"
+          },
+          {
+            "code": "P207",
+            "type": "UMLS_CUI",
+            "value": "C1518174"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "Carcinoma Cell",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Malignant Epithelial Cell",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Malignant Epithelial Cell",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C36779",
+      "recorded_on": "2026-10-02"
+    },
+    "C3810": {
+      "body": {
+        "active": true,
+        "code": "C3810",
+        "conceptStatus": "DEFAULT",
+        "name": "Connective and Soft Tissue Neoplasm"
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C3810",
+      "recorded_on": "2026-10-02"
+    },
+    "C45714": {
+      "body": {
+        "active": true,
+        "code": "C45714",
+        "conceptStatus": "DEFAULT",
+        "name": "Epithelial Tissue",
+        "properties": [
+          {
+            "code": "P366",
+            "type": "Legacy Concept Name",
+            "value": "Epithelial_Tissue"
+          },
+          {
+            "code": "P208",
+            "type": "NCI_META_CUI",
+            "value": "CL448688"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Tissue"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "Epithelial Tissue",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Epithelial Tissue",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C45714",
+      "recorded_on": "2026-10-02"
+    },
+    "C4835": {
+      "body": {
+        "active": true,
+        "code": "C4835",
+        "conceptStatus": "DEFAULT",
+        "definitions": [
+          {
+            "code": "P97",
+            "definition": "A small round cell bone tumor that lacks morphologic, immunohistochemical, and electron microscopic evidence of neuroectodermal differentiation.  It represents one of the two ends of the spectrum called Ewing sarcoma/peripheral neuroectodermal tumor.  It often affects the diaphysis or metaphyseal-diaphyseal portion of long bones.  Clinical findings include pain and a mass in the involved area.  Fever, anemia, leukocytosis, and an increased sedimentation rate are often seen.  X-ray examination reveals osteolytic lesions.  The prognosis depends on the stage, anatomic location, and size of the tumor.",
+            "source": "NCI",
+            "type": "DEFINITION"
+          }
+        ],
+        "name": "Bone Ewing Sarcoma",
+        "properties": [
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "CTRP"
+          },
+          {
+            "code": "P366",
+            "type": "Legacy Concept Name",
+            "value": "Ewing_s_Sarcoma_of_Bone"
+          },
+          {
+            "type": "Logical_Definition",
+            "value": "true"
+          },
+          {
+            "code": "P363",
+            "type": "Neoplastic_Status",
+            "value": "Malignant"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Neoplastic Process"
+          },
+          {
+            "code": "P207",
+            "type": "UMLS_CUI",
+            "value": "C0585474"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "Ewing Sarcoma of Bone",
+            "source": "CTRP",
+            "termType": "DN",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Bone Ewing Sarcoma",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Bone Ewing's Sarcoma",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Ewing Sarcoma of Bone",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Ewing's Sarcoma of Bone",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Ewing's Sarcoma, Osseous",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Osseous Ewing's Sarcoma",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Osseous Ewing's Tumor",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Skeletal Ewing's Sarcoma",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Skeletal Ewing's Tumor",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Ewing Sarcoma of Bone",
+            "type": "Display_Name",
+            "typeCode": "P107"
+          },
+          {
+            "name": "Bone Ewing Sarcoma",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C4835",
+      "recorded_on": "2026-10-02"
+    },
+    "C6621": {
+      "body": {
+        "active": true,
+        "code": "C6621",
+        "conceptStatus": "DEFAULT",
+        "name": "Metastatic Bone Ewing Sarcoma"
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C6621",
+      "recorded_on": "2026-10-06"
+    },
+    "C6622": {
+      "body": {
+        "active": true,
+        "code": "C6622",
+        "conceptStatus": "DEFAULT",
+        "name": "Recurrent Bone Ewing Sarcoma"
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C6622",
+      "recorded_on": "2026-10-06"
+    },
+    "C8495": {
+      "body": {
+        "active": true,
+        "code": "C8495",
+        "conceptStatus": "DEFAULT",
+        "definitions": [
+          {
+            "code": "P97",
+            "definition": "An inherited malignant tumor that originates in the nuclear layer of the retina. A predisposition to retinoblastoma has been associated with 13q14 cytogenetic abnormalities affecting the RB1 gene. Patients with the inherited form appear to be at increased risk for secondary non-ocular malignancies such as osteosarcoma, malignant fibrous histiocytoma, and fibrosarcoma.",
+            "source": "NCI",
+            "type": "DEFINITION"
+          }
+        ],
+        "name": "Hereditary Retinoblastoma",
+        "properties": [
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "CCPS"
+          },
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "PCDC"
+          },
+          {
+            "code": "P366",
+            "type": "Legacy Concept Name",
+            "value": "Hereditary_Retinoblastoma_RB1"
+          },
+          {
+            "type": "Logical_Definition",
+            "value": "true"
+          },
+          {
+            "code": "P363",
+            "type": "Neoplastic_Status",
+            "value": "Malignant"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Neoplastic Process"
+          },
+          {
+            "code": "P207",
+            "type": "UMLS_CUI",
+            "value": "C0751483"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "Hereditary Retinoblastoma",
+            "source": "CCPS",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Familial Retinoblastoma",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Hereditary Retinoblastoma",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Retinoblastoma Syndrome",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Hereditary Retinoblastoma",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          },
+          {
+            "name": "Hereditary Retinoblastoma",
+            "source": "PCDC",
+            "subSource": "HL",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C8495",
+      "recorded_on": "2026-10-02"
+    },
+    "C8801": {
+      "body": {
+        "active": true,
+        "code": "C8801",
+        "conceptStatus": "DEFAULT",
+        "name": "Metastatic Extraskeletal Ewing Sarcoma"
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C8801",
+      "recorded_on": "2026-10-06"
+    },
+    "C9292": {
+      "body": {
+        "active": true,
+        "code": "C9292",
+        "conceptStatus": "DEFAULT",
+        "definitions": [
+          {
+            "code": "P97",
+            "definition": "A benign or malignant neoplasm arising from tissues that do not include fluid areas.  Representative examples include epithelial neoplasms (e.g. lung carcinoma, prostate carcinoma, breast carcinoma, colon carcinoma), and neoplasms arising from the soft tissues and bones (e.g. leiomyosarcoma, liposarcoma, chondrosarcoma, osteosarcoma).  Neoplasms originating from the blood or bone marrow (leukemias and myeloproliferative disorders) are not considered solid tumors.",
+            "source": "NCI",
+            "type": "DEFINITION"
+          },
+          {
+            "code": "P325",
+            "definition": "Abnormal mass of tissue that usually does not contain cysts or liquid areas. Solid tumors may be benign (not cancerous), or malignant (cancerous). Different types of solid tumors are named for the type of cells that form them. If tumors are associated with those under the term cancer, these terms should be used.",
+            "qualifiers": [
+              {
+                "code": "P381",
+                "type": "attribution",
+                "value": "CDRH"
+              }
+            ],
+            "source": "FDA",
+            "type": "ALT_DEFINITION"
+          },
+          {
+            "code": "P325",
+            "definition": "An abnormal mass of tissue that usually does not contain cysts or liquid areas. Solid tumors may be benign (not cancer), or malignant (cancer). Different types of solid tumors are named for the type of cells that form them. Examples of solid tumors are sarcomas, carcinomas, and lymphomas. Leukemias (cancers of the blood) generally do not form solid tumors.",
+            "source": "NCI-GLOSS",
+            "type": "ALT_DEFINITION"
+          }
+        ],
+        "name": "Solid Neoplasm",
+        "properties": [
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "CPTAC"
+          },
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "CTEP"
+          },
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "CTRP"
+          },
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "FDA"
+          },
+          {
+            "code": "P366",
+            "type": "Legacy Concept Name",
+            "value": "Solid_Neoplasm"
+          },
+          {
+            "type": "Logical_Definition",
+            "value": "true"
+          },
+          {
+            "code": "P363",
+            "type": "Neoplastic_Status",
+            "value": "Undetermined"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Neoplastic Process"
+          },
+          {
+            "code": "P207",
+            "type": "UMLS_CUI",
+            "value": "C0280100"
+          },
+          {
+            "code": "oboInOwl:hasDbXref",
+            "type": "xRef",
+            "value": "IMDRF:E1804"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "Solid Neoplasm",
+            "source": "CPTAC",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "code": "10029000",
+            "name": "Solid tumor, NOS",
+            "source": "CTEP",
+            "subSource": "SDC",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Solid Tumor",
+            "source": "CTRP",
+            "termType": "DN",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "code": "4552",
+            "name": "Solid Tumour",
+            "source": "FDA",
+            "subSource": "CDRH",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "code": "CDR0000045301",
+            "name": "solid tumor",
+            "source": "NCI-GLOSS",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Solid Neoplasm",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Solid Tumor",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "Solid Tumor",
+            "type": "Display_Name",
+            "typeCode": "P107"
+          },
+          {
+            "name": "Solid Neoplasm",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C9292",
+      "recorded_on": "2026-10-02"
+    },
+    "C99211": {
+      "body": {
+        "active": true,
+        "code": "C99211",
+        "conceptStatus": "DEFAULT",
+        "definitions": [
+          {
+            "code": "P97",
+            "definition": "A fusion gene that results from a chromosomal translocation t(21;22)(q21;q12) which fuses the EWSR1 gene with the ERG gene. This rearrangement is associated with both Ewing tumor/peripheral primitive neuroectodermal tumor and desmoplastic small round cell sarcoma.",
+            "source": "NCI",
+            "type": "DEFINITION"
+          }
+        ],
+        "name": "EWSR1/ERG Fusion Gene",
+        "properties": [
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "CTRP"
+          },
+          {
+            "code": "P322",
+            "type": "Contributing_Source",
+            "value": "PCDC"
+          },
+          {
+            "code": "P98",
+            "type": "DesignNote",
+            "value": "Four different EWSR1/ERG junctions have been found. (OMIM)"
+          },
+          {
+            "code": "P106",
+            "type": "Semantic_Type",
+            "value": "Gene or Genome"
+          },
+          {
+            "code": "P207",
+            "type": "UMLS_CUI",
+            "value": "C1851465"
+          }
+        ],
+        "synonyms": [
+          {
+            "name": "EWSR1/ERG Fusion Gene",
+            "source": "CTRP",
+            "termType": "DN",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "ERG-EWSR1 Fusion Gene",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "ERG/EWS Fusion Gene",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "EWS RNA-Binding Protein 1-ETS Transcription Factor ERG Fusion Gene",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "EWS RNA-Binding Protein 1/ETS Transcription Factor ERG Fusion Gene",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "EWS-ERG Fusion Gene",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "EWS/ERG Fusion Gene",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "EWSR1-ERG Fusion Gene",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "EWSR1/ERG Fusion Gene",
+            "source": "NCI",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "EWSR1::ERG Fusion Gene",
+            "source": "NCI",
+            "termType": "SY",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          },
+          {
+            "name": "EWSR1/ERG Fusion Gene",
+            "type": "Display_Name",
+            "typeCode": "P107"
+          },
+          {
+            "name": "EWSR1/ERG Fusion Gene",
+            "type": "Preferred_Name",
+            "typeCode": "P108"
+          },
+          {
+            "name": "EWSR1-ERG",
+            "source": "PCDC",
+            "subSource": "EWS",
+            "termType": "PT",
+            "type": "FULL_SYN",
+            "typeCode": "P90"
+          }
+        ]
+      },
+      "path": "/api/v1/concept/ncit_26.09d/C99211",
+      "recorded_on": "2026-10-02"
+    }
+  },
+  "source": {
+    "commit": "84b2dcecd2fe95daef8e442e39bd5789c45501ce",
+    "licence": "Apache-2.0",
+    "note": "cut down to the compared fields by scripts/cut_recordings.py",
+    "repository": "CBIIT/nci-sip-mcp"
+  }
+}
