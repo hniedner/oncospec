@@ -34,6 +34,134 @@ info:
     name: 'Apache-2.0'
     identifier: 'Apache-2.0'
 paths:
+  '/terminology':
+    get:
+      operationId: 'listTerminologies'
+      x-operation: 'A1'
+      summary: 'The terminologies with a loaded content state, each with the version its `current` channel names.'
+      parameters:
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The terminologies, ordered by name.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TerminologyList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/problem'
+  '/terminology/{t}/versions':
+    get:
+      operationId: 'listVersions'
+      x-operation: 'A1'
+      summary: 'Every loaded content state of a terminology, in load order.'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The loaded versions of the terminology.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/problem'
+  '/terminology/{t}/channels':
+    get:
+      operationId: 'listChannels'
+      x-operation: 'A1'
+      summary: 'The channels of a terminology that name a state.'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The channels of the terminology that name a state.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/problem'
   '/terminology/{t}@{v}/concepts/{code}':
     get:
       operationId: 'getConcept'
@@ -423,6 +551,76 @@ components:
           $ref: '#/components/schemas/License'
         concept:
           $ref: '#/components/schemas/Concept'
+    TerminologyList:
+      description: >-
+        One entry per terminology with at least one loaded content state, ordered by name. Not paged (X4): the list is
+        bounded by what is loaded. The route takes no query parameter; any is `/problems/invalid-request`.
+      type: 'object'
+      additionalProperties: false
+      required: ['terminologies']
+      properties:
+        terminologies:
+          type: 'array'
+          items:
+            type: 'object'
+            additionalProperties: false
+            required: ['terminology']
+            properties:
+              terminology:
+                type: 'string'
+              current:
+                description: 'The version the `current` channel names; absent where no state of the terminology is current.'
+                type: 'string'
+    VersionList:
+      description: >-
+        Every loaded content state of the terminology, in load order (X1: the answer names the states it lists), the
+        current one or not. Not paged (X4). A terminology with no loaded state is `/problems/unknown-state`.
+      type: 'object'
+      additionalProperties: false
+      required: ['terminology', 'versions']
+      properties:
+        terminology:
+          type: 'string'
+        versions:
+          type: 'array'
+          items:
+            type: 'object'
+            additionalProperties: false
+            required: ['version', 'current']
+            properties:
+              version:
+                type: 'string'
+              date:
+                description: >-
+                  The release's own date, from the state's `release` table; absent for a state whose table layout the
+                  service does not read.
+                type: 'string'
+              current:
+                description: 'Whether the `current` channel names this state.'
+                type: 'boolean'
+    ChannelList:
+      description: >-
+        The channels of the terminology that name a state. `current` is the only channel, and it is listed only when it
+        names a state, so the list is empty when no state is current. Not paged (X4). A terminology with no loaded
+        state is `/problems/unknown-state`.
+      type: 'object'
+      additionalProperties: false
+      required: ['terminology', 'channels']
+      properties:
+        terminology:
+          type: 'string'
+        channels:
+          type: 'array'
+          items:
+            type: 'object'
+            additionalProperties: false
+            required: ['channel', 'version']
+            properties:
+              channel:
+                type: 'string'
+                const: 'current'
+              version:
+                type: 'string'
     Problem:
       description: >-
         RFC 9457 problem details, with `state` where the request's content state was resolved, except for
