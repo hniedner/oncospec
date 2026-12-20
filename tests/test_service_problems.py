@@ -75,18 +75,23 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
 
 
 @pytest.mark.parametrize(
-    'path',
-    [concept_path('C12578', '99.99z'), concept_path('C12578', '26.09d', 'nope'), concept_path('C12578', 'Current')],
+    ('path', 'asked'),
+    [
+        (concept_path('C12578', '99.99z'), 'ncit@99.99z'),
+        (concept_path('C12578', '26.09d', 'nope'), 'nope@26.09d'),
+        (concept_path('C12578', 'Current'), 'ncit@Current'),
+    ],
     ids=['a version never loaded', 'a terminology never loaded', 'Current: the alias is case-sensitive'],
 )
 def test_a_state_that_is_not_loaded_is_an_unknown_state_with_no_state_in_the_body(
-    client: TestClient, path: str
+    client: TestClient, path: str, asked: str
 ) -> None:
     """Given the fixture state loaded, when another version, another terminology or `Current` is asked for, then
-    404 `unknown-state`, and the body names no state: none was resolved."""
+    404 `unknown-state`, the body names no state (none was resolved), and the detail names the state asked for."""
     body = assert_problem(client.get(path), '/problems/unknown-state')
 
     assert 'state' not in body
+    assert body['detail'] == f'no content state {asked} is loaded'
 
 
 @pytest.mark.usefixtures('reader')
@@ -202,6 +207,7 @@ def test_a_store_that_goes_away_is_an_unavailable_problem_that_names_nothing_of_
 
     body = assert_problem(response, '/problems/store-unavailable')
     detail = body.get('detail', '')
+    assert detail == 'the content store cannot be reached; try again later'
     for leak in (reader.user, os.environ['PGHOST'], os.environ['PGPORT'], 'select', 'asyncpg', 'Error', 'Exception'):
         assert leak not in detail
 
@@ -258,8 +264,10 @@ def test_a_store_out_of_connections_is_unavailable(
         response = client.get(C, headers={'traceparent': f'00-{trace_id}-00f067aa0ba902b7-01'})
 
     _ = assert_problem(response, '/problems/store-unavailable')
-    assert 'TooManyConnectionsError' in caplog.text
-    assert trace_id in caplog.text
+    [line] = [record.getMessage() for record in caplog.records if record.name == 'oncospec.service']
+    assert 'TooManyConnectionsError: ' in line
+    assert 'too many connections' in line
+    assert trace_id in line
 
 
 @pytest.mark.usefixtures('loaded', 'reader')
@@ -364,15 +372,21 @@ def test_a_read_past_the_limit_is_logged_as_late_naming_the_limit(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Given a locked `concepts` table and the limit lowered to half a second, when a concept is read, then the
-    warning says the store did not answer within the limit and names it, not that it cannot be reached."""
+    """Given a locked `concepts` table and the limit lowered to half a second, when a concept is read with a
+    `traceparent`, then the problem's detail says the store did not answer in time, and the service's one warning
+    says it did not answer within the limit, names the limit and the trace, and not that it cannot be reached."""
+    trace_id = '4bf92f3577b34da6a3ce929d0e0e4736'
     with locked_concepts(database, loaded), monkeypatch.context() as patch:
         patch.setattr(service, 'A2_LIMIT', 0.5)
         with caplog.at_level(logging.WARNING, logger='oncospec.service'):
-            _ = assert_problem(client.get(C), '/problems/store-unavailable')
+            response = client.get(C, headers={'traceparent': f'00-{trace_id}-00f067aa0ba902b7-01'})
 
-    assert 'did not answer within 0.5 s' in caplog.text
-    assert 'cannot be reached' not in caplog.text
+    body = assert_problem(response, '/problems/store-unavailable')
+    assert body['detail'] == 'the content store did not answer in time; try again later'
+    [line] = [record.getMessage() for record in caplog.records if record.name == 'oncospec.service']
+    assert 'did not answer within 0.5 s' in line
+    assert trace_id in line
+    assert 'cannot be reached' not in line
 
 
 @pytest.mark.usefixtures('loaded', 'reader')
