@@ -1,23 +1,36 @@
 """Build an NCIt content state from a published NCIt OWL release file (RDF/XML as the OWL API writes it).
 
-`build(source, state_dir)` writes into a new directory:
+`build(source, state_dir)` writes a format-2 state (`FORMAT`) into a new directory:
 
-- `concepts.jsonl`: one JSON object per top-level `owl:Class`, in code order;
-- `release.json`: the release's version, date, annotation properties and its list of concept statuses;
-- `manifest.json`: its format (`FORMAT`), the terminology and version, the source file's name, size and SHA-256, and
-  the SHA-256 of each file above.
+- `concepts.jsonl`: one JSON object per top-level `owl:Class`, in code order, with its annotations;
+- `parents.jsonl`: one row per parent edge, `defining` true for a named class inside the class's
+  `owl:equivalentClass` intersection and false for an `rdfs:subClassOf` a named class;
+- `roles.jsonl`: one row per `owl:Restriction` (an R-code with `owl:someValuesFrom` a concept), with the top element
+  it stands in, that element's number in the class, and its nesting of intersections and unions, at most
+  `_MAX_NESTING` deep;
+- `associations.jsonl`: one row per A-property that links the class to a concept;
+- `closure.jsonl`: every (ancestor, descendant, depth) over both kinds of parent edge, depth the fewest edges;
+- `names.jsonl`: one row per preferred name (P108) and synonym (P90), with its position among the concept's
+  annotations and its words (`oncospec.words.words`);
+- `release.json`: the release's version, date, annotation properties, its list of concept statuses, the subjects it
+  describes without declaring them, and the semantic types outside its `Semantic_Type-enum`;
+- `manifest.json`: its format, the terminology and version, the source file's name, size and SHA-256, and the SHA-256
+  of each file above.
 
 Each served value is an entry with the property's `code`, its `type` and its `value`, plus the `rdf:datatype` where
 the source writes one. The type of a P-property is its declared label; the four other annotations (`rdfs:label`,
-`oboInOwl:hasDbXref`, `owl:deprecated`, `rdfs:comment`) take their local name as type.
+`oboInOwl:hasDbXref`, `owl:deprecated`, `rdfs:comment`) take their local name as type. Roles and associations are
+stored by code: the role names (the labels of the `owl:ObjectProperty` declarations) are not in the state.
 
 An `owl:Axiom` on a concept is attached to the value it annotates, wherever in the file the class stands. An axiom on
 a subject the file has already declared as something other than a concept (an annotation or object property, a
-datatype, a description) is not concept content and is ignored. Any other axiom is refused.
+datatype) is not concept content and is ignored; one on a subject only described (`rdf:Description`) is counted in the
+release's record. Any other axiom is refused.
 
 It fails with `BuildError` rather than drop or invent content: every element, attribute and text inside a class or an
-axiom is either served, deliberately ignored (the class expressions and links, served from milestone 0.3) or refused.
-The state is written into a temporary sibling directory and renamed into place, so a failed build leaves nothing.
+axiom is either served, deliberately ignored (`owl:disjointWith`, which no operation reads) or refused. A cycle of
+parents fails the build. The state is written into a temporary sibling directory and renamed into place, so a failed
+build leaves nothing.
 """
 
 from dataclasses import dataclass
@@ -263,7 +276,7 @@ def _read_description(element: Element, release: _Release) -> None:
 
 
 def _ignore(_element: Element, _release: _Release) -> None:
-    """Object properties: served from milestone 0.3, with the roles."""
+    """Object properties (the roles' declarations): roles are stored by R-code, so their labels are not read."""
 
 
 def _read_class(element: Element, release: _Release) -> None:
