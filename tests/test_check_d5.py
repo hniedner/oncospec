@@ -447,7 +447,8 @@ def test_the_closure_part_counts_the_rows_it_checked_in_each_of_its_two_checks(
 # The reason, the recorded request (term, EVS type, subset) and the one recorded concept our results lack, each read
 # off the built fixture: C4835 'Bone Ewing Sarcoma' has P363 'Malignant' and no such name; C12578 'Epithelial Cell'
 # holds 'pithel' inside a word; 'ewing' is a word of C4835's names, 'carcinoma' none; C6621 matches 'bone ewing
-# sarcoma' but is not a member of C126659, which C4835 is.
+# sarcoma' but is not a member of C126659, which C4835 is; 'epithelioid' is in no annotation of C12578, whose name
+# word 'epithelial' shares its first five characters.
 
 
 class Explained(NamedTuple):
@@ -455,6 +456,7 @@ class Explained(NamedTuple):
 
     reason: str
     search: Search
+    words: list[str] | None = None
 
 
 EXPLAINED: Final = {
@@ -462,6 +464,9 @@ EXPLAINED: Final = {
         'definition-or-other-property', Search('malignant', 'contains', ['C4835'])
     ),
     'part-of-word': Explained('part-of-word', Search('pithel', 'contains', ['C12578'])),
+    'similar-word': Explained(
+        'similar-word', Search('epithelioid', 'contains', ['C12578']), ['epithelioid', 'epithelial']
+    ),
     'any-one-word': Explained('any-one-word', Search('ewing carcinoma', 'contains', ['C4835'])),
     'computed-subset': Explained('computed-subset', Search('bone ewing sarcoma', 'contains', ['C6621'], 'C126659')),
     # C12578 is no member of C126659 and does not match without it either: the word reasons decide.
@@ -476,14 +481,16 @@ def test_a_recorded_concept_we_lack_is_explained_by_its_reason_and_the_report_li
     loaded: State, tmp_path: Path, recordings: Path, case: str
 ) -> None:
     """Given a recording whose concept our whole result set lacks, for a reason the state's files show, when the check
-    runs, then it exits 0 and the report lists exactly that absence: the recording, the code, the reason."""
+    runs, then it exits 0 and the report lists exactly that absence: the recording, the code, the reason, and for
+    `similar-word` the two words."""
     del loaded
-    reason, search = EXPLAINED[case]
+    reason, search, similar = EXPLAINED[case]
     write_search(recordings, 'search-explained', search)
     status, report = run(tmp_path, recordings)
     assert report['failures'] == []
     assert report['parts']['A8']['explained'] == [
         {'recording': 'search-explained', 'code': search.codes[0], 'reason': reason}
+        | ({} if similar is None else {'words': similar})
     ]
     assert status == 0
 
@@ -699,6 +706,24 @@ def test_no_word_reason_excuses_a_name_that_holds_the_terms_words_whole(
     """A name whose words include every word of the term is a `words` match our search returns, so its absence has a
     cause the word reasons do not name; the preferred name's copies (rdfs:label, P107 Display_Name) are names too."""
     assert check_d5.word_reason(term, annotations) is None
+
+
+@pytest.mark.parametrize(
+    ('term', 'name', 'found'),
+    [
+        (['identity'], 'Patient Identifier', {'reason': 'similar-word', 'words': ['identity', 'identifier']}),
+        (['ewings'], 'Ewing Sarcoma', {'reason': 'similar-word', 'words': ['ewings', 'ewing']}),
+        (['cellular'], 'Cells', None),  # 'cellu' and 'cells': four characters in common
+        (['ewing', 'carcinomas'], 'Ewing Carcinoma', {'reason': 'any-one-word'}),  # an earlier reason comes first
+    ],
+)
+def test_a_name_word_that_shares_its_first_five_characters_with_a_term_word_is_the_last_reason_naming_both(
+    term: list[str], name: str, found: dict[str, Any] | None
+) -> None:
+    """`similar-word`: a name word and a term word, not equal, share their first five characters. It is the last of
+    `REASONS`, and the report names the two words (term word, name word)."""
+    assert check_d5.REASONS[-1] == 'similar-word'
+    assert check_d5.word_reason(term, [{'code': 'P108', 'value': name}]) == found
 
 
 # --- a refusal on one side only ---

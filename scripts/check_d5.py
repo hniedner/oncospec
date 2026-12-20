@@ -129,7 +129,7 @@ A2_LIMIT: Final = 2.0
 """The service's deadline for A2 (D17): its max and p99 are reported against it."""
 LARGEST: Final = 10
 
-REASONS: Final = ('computed-subset', 'part-of-word', 'any-one-word', 'definition-or-other-property')
+REASONS: Final = ('computed-subset', 'part-of-word', 'any-one-word', 'definition-or-other-property', 'similar-word')
 """Why a concept EVS recorded may be absent from our result set, the first that applies: EVS's subset membership is
 computed (the concept matches without the subset); EVS matched inside a word (the term's words, joined, are part of a
 name's words, joined); EVS matched any one of the words (some, not all, of the term's words are words of one name);
@@ -308,7 +308,7 @@ class _Check:
             self.failures.append(f'A8 {recorded.name}: the store refused its translated request; not compared')
             return []
         absent = [
-            {'recording': recorded.name, 'code': code, 'reason': await self.reason(code, recorded)}
+            {'recording': recorded.name, 'code': code, **(await self.reason(code, recorded) or {'reason': None})}
             for code in recorded.codes
             if code not in ours
         ]
@@ -319,14 +319,15 @@ class _Check:
         )
         return absent
 
-    async def reason(self, code: str, recorded: _Recorded) -> str | None:
-        """The first reason of `REASONS` that applies to `code`'s absence, or None. A word reason applies only to a
-        concept the recording's status and property filters keep: an absence they cause is not a matter of words."""
+    async def reason(self, code: str, recorded: _Recorded) -> dict[str, Any] | None:
+        """The first reason of `REASONS` that applies to `code`'s absence, as `word_reason` gives it, or None. A word
+        reason applies only to a concept the recording's status and property filters keep: an absence they cause is not
+        a matter of words."""
         filters = recorded.filters
         if filters['value_set'] is not None:
             unfiltered = {**filters, 'value_set': None}
             if code in (await self.everything(unfiltered, recorded.match) or ()):
-                return 'computed-subset'
+                return {'reason': 'computed-subset'}
         if any(filters[name] is not None for name in ('status', 'prop', 'value')):
             population = {**filters, 'text': None, 'value_set': None}
             if code not in (await self.everything(population, recorded.match) or ()):
@@ -425,10 +426,12 @@ def _a2(base_url: str, state: store.State, codes: list[str], passes: int) -> tup
     return timer, refused
 
 
-def word_reason(term: list[str], annotations: list[dict[str, Any]]) -> str | None:
-    """The first of the word reasons of `REASONS` that `annotations` show for a search of `term`, or None. A name
-    that holds every word of the term whole is a match our search returns, so it explains nothing; the copies of the
-    preferred name (`_NAME_COPIES`) count as names."""
+def word_reason(term: list[str], annotations: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The first of the word reasons of `REASONS` that `annotations` show for a search of `term`, as `{'reason': ...}`,
+    or None. A name that holds every word of the term whole is a match our search returns, so it explains nothing; the
+    copies of the preferred name (`_NAME_COPIES`) count as names. `similar-word`, the last, also names its two words
+    (term word, name word): two words, not equal, with the same first five characters (so each has at least five). It
+    says what EVS's answer shares with the name, not how EVS matched it."""
     names = [words(entry['value']) for entry in annotations if entry['code'] in _NAMES | _NAME_COPIES]
     others = [words(entry['value']) for entry in annotations if entry['code'] not in _NAMES | _NAME_COPIES]
     if any(term and set(term) <= set(name) for name in names):
@@ -439,7 +442,17 @@ def word_reason(term: list[str], annotations: list[dict[str, Any]]) -> str | Non
         'any-one-word': any(0 < len(set(term) & set(name)) < len(set(term)) for name in names),
         'definition-or-other-property': bool(term) and any(set(term) <= set(other) for other in others),
     }
-    return next((reason for reason, shown in found.items() if shown), None)
+    reason = next((reason for reason, shown in found.items() if shown), None)
+    if reason is not None:
+        return {'reason': reason}
+    similar = [
+        [mine, theirs]
+        for mine in term
+        for name in names
+        for theirs in name
+        if mine != theirs and mine[:5] == theirs[:5]
+    ]
+    return {'reason': 'similar-word', 'words': similar[0]} if similar else None
 
 
 def _concepts(state_dir: Path, wanted: set[str]) -> tuple[dict[str, list[dict[str, Any]]], list[str]]:
