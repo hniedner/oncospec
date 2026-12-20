@@ -33,6 +33,7 @@ uv sync
   "$(openssl rand -hex 24)" > .env &&
   printf 'ONCOSPEC_READER_USER=oncospec_reader\nONCOSPEC_READER_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> .env)
 docker compose up --detach --wait   # or: podman compose up -d --wait; both read .env
+uv run pre-commit run --all-files   # ruff, basedpyright, vulture, pylint's duplicate-code and module length, ...
 uv run --env-file .env pytest --cov
 uv run oncospec build ncit tests/fixtures/ncit/ncit-26.09d-fixture.owl data/states/ncit-26.09d-fixture
 uv run --env-file .env oncospec load data/states/ncit-26.09d-fixture

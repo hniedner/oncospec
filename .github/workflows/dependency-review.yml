@@ -30,6 +30,10 @@ jobs:
           allow-licenses: >-
             MIT, MIT-0, Apache-2.0, BSD-2-Clause, BSD-3-Clause, 0BSD, ISC, PSF-2.0, Python-2.0, Python-2.0.1, MPL-2.0,
             Unlicense
+          # pylint (GPL-2.0-or-later) and astroid, its parser (LGPL-2.1-or-later): a development tool the pre-commit hooks
+          # run on the code. Nothing imports them, and they are never shipped with the project, so their licences place no
+          # condition on it.
+          allow-dependencies-licenses: pkg:pypi/pylint, pkg:pypi/astroid
       # The action only lists a dependency whose licence it cannot detect; this step fails on it. The output is set on
       # every run, also when no dependency changed (then its lists are empty).
       - name: Fail on a dependency with no detected licence

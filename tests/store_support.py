@@ -27,6 +27,17 @@ FIXTURE: Final = HERE / 'fixtures' / 'ncit' / 'ncit-26.09d-fixture.owl'
 VERSION_INFO: Final = '<owl:versionInfo>26.09d</owl:versionInfo>'
 FIXTURE_VERSION: Final = '26.09d'
 SYNTHETIC_VERSION: Final = '26.09d-synthetic'
+STATE_FILES: Final = [
+    'associations.jsonl',
+    'closure.jsonl',
+    'concepts.jsonl',
+    'manifest.json',
+    'names.jsonl',
+    'parents.jsonl',
+    'release.json',
+    'roles.jsonl',
+]
+"""The files of a built NCIt state (format 2), in name order."""
 
 
 @dataclass(frozen=True)

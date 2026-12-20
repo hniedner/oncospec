@@ -26,6 +26,7 @@ import pytest
 
 from oncospec.ncit import BuildError
 from oncospec.ncit import build
+from tests.store_support import STATE_FILES
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -43,16 +44,6 @@ FIXTURE_CODES: Final = HERE / 'fixtures' / 'ncit' / 'fixture-codes.txt'
 FIXTURE_TEXT: Final = FIXTURE.read_text(encoding='utf-8')
 XSD_STRING: Final = 'http://www.w3.org/2001/XMLSchema#string'
 XSD_BOOLEAN: Final = 'http://www.w3.org/2001/XMLSchema#boolean'
-STATE_FILES: Final = [
-    'associations.jsonl',
-    'closure.jsonl',
-    'concepts.jsonl',
-    'manifest.json',
-    'names.jsonl',
-    'parents.jsonl',
-    'release.json',
-    'roles.jsonl',
-]
 
 # Everything in the fixture before its first concept: prolog, ontology, annotation properties and their axioms, the
 # non-concept descriptions and the `Concept_Status-enum` datatype. Synthetic documents start from it.

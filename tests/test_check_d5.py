@@ -15,8 +15,6 @@ Not seen by these tests: the full release (the run on it is recorded by hand), t
 from collections import Counter
 from dataclasses import replace
 import json
-import threading
-import time
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -25,7 +23,6 @@ from typing import Protocol
 from typing import final
 
 import pytest
-import uvicorn
 
 from oncospec import queries
 from oncospec.queries import Hit
@@ -35,6 +32,7 @@ from scripts import check_d5
 from scripts.check_d5 import A8Request
 from scripts.reference_queries import Reference
 from tests.service_support import ROOT
+from tests.service_support import serving
 from tests.service_support import sql
 
 if TYPE_CHECKING:
@@ -560,19 +558,9 @@ class Served:
 def served(loaded: State) -> Iterator[Served]:
     del loaded
     served = Served()
-    server = uvicorn.Server(uvicorn.Config(served.wrap(create_app()), host='127.0.0.1', port=0, log_level='warning'))
-    thread = threading.Thread(target=server.run)
-    thread.start()
-    try:
-        deadline = time.monotonic() + 15
-        while not server.started and thread.is_alive() and time.monotonic() < deadline:
-            time.sleep(0.01)
-        assert server.started
-        served.url = f'http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}'
+    with serving(served.wrap(create_app())) as port:
+        served.url = f'http://127.0.0.1:{port}'
         yield served
-    finally:
-        server.should_exit = True
-        thread.join()
 
 
 def test_a2_over_http_reads_the_cuts_codes_and_the_ten_largest_concepts_in_the_full_view(

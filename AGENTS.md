@@ -55,7 +55,9 @@ Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
   - `uv sync` installs the tools; `uv run pre-commit install` once per clone installs the
     pre-commit and commit-msg hooks.
   - `uv run pre-commit run --all-files` runs every check CI's `pre-commit` job runs: ruff
-    (format and lint), basedpyright, the lock check, actionlint, zizmor and the file checks.
+    (format and lint, with complexity and function length), basedpyright, vulture (dead code),
+    pylint (duplicate code; module length in `src/` and `scripts/`), the lock check, actionlint,
+    zizmor and the file checks. Their limits are in `pyproject.toml`.
   - `uv audit --locked` checks the locked packages against the OSV advisory database, as the
     daily `Audit` workflow does.
   - `CONTAINER_CONNECTION=oncospec-vm podman compose up -d --wait` starts the local PostgreSQL

@@ -72,6 +72,26 @@ repos:
         language: system
         types_or: [python, pyi]
         pass_filenames: false
+      - id: vulture
+        name: vulture (dead code)
+        entry: uv run --frozen vulture # paths and settings in pyproject.toml
+        language: system
+        types: [python]
+        pass_filenames: false
+      # pylint's two checks read the whole tree at once: a copy is found between files, and module length is held
+      # for src/ and scripts/ only (tests are longer; tests/test_build_ncit.py has 1,908 lines).
+      - id: pylint-duplicate-code
+        name: pylint (duplicate code)
+        entry: uv run --frozen pylint --disable=too-many-lines src/oncospec scripts tests
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: pylint-module-length
+        name: pylint (module length)
+        entry: uv run --frozen pylint --disable=duplicate-code src/oncospec scripts
+        language: system
+        types: [python]
+        pass_filenames: false
       - id: uv-lock
         name: uv.lock matches pyproject.toml
         entry: uv lock --check

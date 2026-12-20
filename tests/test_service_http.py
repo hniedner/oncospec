@@ -9,18 +9,16 @@ a HEAD body, uvicorn does. Problems are in test_service_problems.py.
 import hashlib
 import http.client
 import re
-import threading
-import time
 from typing import TYPE_CHECKING
 from typing import Final
 
 from fastapi.testclient import TestClient
 import pytest
-import uvicorn
 
 from oncospec.service import create_app
 from tests.service_support import assert_problem
 from tests.service_support import concept_path
+from tests.service_support import serving
 from tests.service_support import trace_of
 
 if TYPE_CHECKING:
@@ -369,18 +367,8 @@ def test_the_contract_document_answers_head(client: TestClient) -> None:
 def port(loaded: State) -> Iterator[int]:
     """The service in a real uvicorn server on a free port of 127.0.0.1 for the length of the test."""
     del loaded
-    server = uvicorn.Server(uvicorn.Config(create_app(), host='127.0.0.1', port=0, log_level='warning'))
-    thread = threading.Thread(target=server.run)
-    thread.start()
-    try:
-        deadline = time.monotonic() + 15
-        while not server.started and thread.is_alive() and time.monotonic() < deadline:
-            time.sleep(0.01)
-        assert server.started
-        yield int(server.servers[0].sockets[0].getsockname()[1])
-    finally:
-        server.should_exit = True
-        thread.join()
+    with serving(create_app()) as port:
+        yield port
 
 
 def wire(port: int, method: str, path: str, **headers: str) -> tuple[int, http.client.HTTPMessage, bytes]:
