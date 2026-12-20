@@ -237,17 +237,30 @@ async def resolve(connection: asyncpg.Connection | PoolConnectionProxy, terminol
     return State(*found[:3], schema=_schema(found[3]))
 
 
-async def loaded(connection: asyncpg.Connection | PoolConnectionProxy) -> list[tuple[State, bool]]:
-    """Every loaded state, with whether its terminology's `current` names it: by terminology (byte order), then in
-    load order. Empty where nothing was ever loaded."""
+@dataclass(frozen=True)
+class Loaded:
+    """A loaded state as the catalogue lists it: whether its terminology's `current` names it, and the SHA-256 the
+    loader recorded for its manifest."""
+
+    state: State
+    current: bool
+    manifest_sha256: str
+
+
+async def loaded(connection: asyncpg.Connection | PoolConnectionProxy) -> list[Loaded]:
+    """Every loaded state, by terminology (byte order), then in load order. Empty where nothing was ever loaded."""
     if await connection.fetchval("select to_regclass('oncospec.current')") is None:
         return []
     rows = await connection.fetch(
-        """select s.terminology, s.version, s.layout, s.id, c.state_id is not null from oncospec.states s
-        left join oncospec.current c on c.state_id = s.id order by s.terminology collate "C", s.id"""
+        """select s.terminology, s.version, s.layout, s.id, c.state_id is not null, s.manifest_sha256
+        from oncospec.states s left join oncospec.current c on c.state_id = s.id
+        order by s.terminology collate "C", s.id"""
     )
-    found = [cast('tuple[str, str, int, int, bool]', tuple(row)) for row in rows]
-    return [(State(t, v, layout, schema=_schema(state_id)), current) for t, v, layout, state_id, current in found]
+    found = [cast('tuple[str, str, int, int, bool, str]', tuple(row)) for row in rows]
+    return [
+        Loaded(State(t, v, layout, schema=_schema(state_id)), current, digest)
+        for t, v, layout, state_id, current, digest in found
+    ]
 
 
 def _schema(state_id: int) -> str:

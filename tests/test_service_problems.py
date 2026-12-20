@@ -43,6 +43,7 @@ if TYPE_CHECKING:
 
 C: Final = concept_path('C12578')
 VERSIONS: Final = '/terminology/ncit/versions'
+STATES: Final = '/platform/states'
 INVALID: Final = {
     'a code that is not a code (X1)': concept_path('X1'),
     'a code with a leading zero': concept_path('C0123'),
@@ -127,11 +128,12 @@ def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(clie
     assert 'ncit@26.09d' in body['detail']
 
 
+@pytest.mark.parametrize('path', [C, STATES], ids=['A2', 'P1'])
 @pytest.mark.parametrize('method', ['POST', 'PUT', 'DELETE'])
-def test_a_method_the_route_does_not_offer_is_not_allowed(client: TestClient, method: str) -> None:
-    """Given the concept route, when it is requested by POST, PUT or DELETE, then 405 `method-not-allowed`, naming the
-    methods the route offers, GET and HEAD, in `Allow` (RFC 9110, section 15.5.6)."""
-    response = client.request(method, C)
+def test_a_method_the_route_does_not_offer_is_not_allowed(client: TestClient, method: str, path: str) -> None:
+    """Given the concept route or the states route, when it is requested by POST, PUT or DELETE, then 405
+    `method-not-allowed`, naming the methods the route offers, GET and HEAD, in `Allow` (RFC 9110, section 15.5.6)."""
+    response = client.request(method, path)
 
     _ = assert_problem(response, '/problems/method-not-allowed')
     allowed = {name.strip() for name in response.headers['allow'].split(',')}
@@ -192,7 +194,7 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(database
     assert body['detail'] == 'ncit@26.09d has table layout 1; this service reads 2'
 
 
-@pytest.mark.parametrize('path', [C, VERSIONS], ids=['A2', 'A1'])
+@pytest.mark.parametrize('path', [C, VERSIONS, STATES], ids=['A2', 'A1', 'P1'])
 def test_a_store_that_goes_away_is_an_unavailable_problem_that_names_nothing_of_it(
     database: Database, reader: Reader, client: TestClient, path: str
 ) -> None:
