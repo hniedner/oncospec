@@ -10,10 +10,15 @@ services:
       POSTGRES_PASSWORD: ${PGPASSWORD:?set PGPASSWORD}
       POSTGRES_DB: ${PGDATABASE:?set PGDATABASE}
       POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8
+      # The service's read-only login role, made by db/init/10-reader.sh on a fresh volume.
+      ONCOSPEC_READER_USER: ${ONCOSPEC_READER_USER:?set ONCOSPEC_READER_USER}
+      ONCOSPEC_READER_PASSWORD: ${ONCOSPEC_READER_PASSWORD:?set ONCOSPEC_READER_PASSWORD}
     ports:
       - 127.0.0.1:${PGPORT:?set PGPORT}:5432
     volumes:
       - postgres-data:/var/lib/postgresql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - ./db/reader.sql:/oncospec/reader.sql:ro
     healthcheck:
       # Over TCP: the image's temporary server during initdb listens on the Unix socket only, so a socket probe
       # could report healthy before the real server takes connections.

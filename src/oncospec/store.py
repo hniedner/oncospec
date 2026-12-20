@@ -35,6 +35,9 @@ _FILES = {'concepts.jsonl': 'concepts', 'release.json': 'release'}  # format 1's
 _MANIFEST = 'manifest.json'
 _TERMINOLOGIES = ('ncit',)
 _CURRENT = 'current'
+VERSION_PATTERN = r'^[A-Za-z0-9][A-Za-z0-9._-]*$'
+"""The release versions a state may have: the contract's pattern for `v` (`spec/openapi.yaml`), so every loaded state
+can be addressed."""
 _LOCK = 0x6F6E636F  # one advisory lock for every load and switch: the catalogue is created and checked by one at a time
 
 _CATALOGUE = """

@@ -57,13 +57,17 @@ jobs:
       - name: Start PostgreSQL
         run: |
           password="$(openssl rand -hex 24)"
+          reader_password="$(openssl rand -hex 24)"
           echo "::add-mask::$password"
+          echo "::add-mask::$reader_password"
           {
             echo PGHOST=127.0.0.1
             echo PGPORT=5432
             echo PGUSER=oncospec
             echo PGDATABASE=oncospec
             echo "PGPASSWORD=$password"
+            echo ONCOSPEC_READER_USER=oncospec_reader
+            echo "ONCOSPEC_READER_PASSWORD=$reader_password"
           } >> "$GITHUB_ENV"
       - run: docker compose up --detach --wait
       - run: uv run --frozen pytest --cov --cov-report=term --cov-report=xml

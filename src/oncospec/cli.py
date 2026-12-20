@@ -1,4 +1,4 @@
-"""`oncospec`: `build ncit <source.owl> <state-dir>`, `load <state-dir>`, `activate <terminology@version>`.
+"""`oncospec`: `build ncit <source.owl> <state-dir>`, `load <state-dir>`, `activate <terminology@version>`, `serve`.
 
 `load` and `activate` reach PostgreSQL through the standard libpq variables (`PGHOST`, `PGPORT`, `PGUSER`,
 `PGPASSWORD`, `PGDATABASE`), which asyncpg reads itself.
@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 import asyncpg
 
+from oncospec import service
 from oncospec import store
 from oncospec.ncit import BuildError
 from oncospec.ncit import build
@@ -27,6 +28,8 @@ class _Arguments(argparse.Namespace):
     source: Path = Path()
     state_dir: Path = Path()
     state: tuple[str, str] = ('', '')
+    host: str = ''
+    port: int = 0
 
 
 def _state(text: str) -> tuple[str, str]:
@@ -51,6 +54,10 @@ def _parser() -> argparse.ArgumentParser:
     activator = commands.add_parser('activate', help='make a loaded content state the current one')
     activator.set_defaults(command='activate')
     _ = activator.add_argument('state', type=_state, metavar='terminology@version')
+    server = commands.add_parser('serve', help='serve the loaded content states over HTTP')
+    server.set_defaults(command='serve')
+    _ = server.add_argument('--host', default='127.0.0.1')
+    _ = server.add_argument('--port', type=int, default=8000)
     return parser
 
 
@@ -60,6 +67,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == 'build':
             build(args.source, args.state_dir)
+        elif args.command == 'serve':
+            service.serve(args.host, args.port)
         else:
             asyncio.run(_store(args))
     except (BuildError, store.StoreError) as error:
