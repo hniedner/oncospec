@@ -219,6 +219,40 @@ def test_value_set_keeps_the_concepts_that_are_a8_sources_of_that_concept(store:
     assert (page.total, page.hits) == (0, [])
 
 
+# A variant of the fixture in which C12578 'Epithelial Cell' holds each filter's value in the wrong place: the status
+# text and the property value under properties other than the ones asked, and a link to C138188 by an association that
+# is not A8. A filter that matched on the value alone, or on any association, would keep it.
+_MISPLACED = """
+update {schema}.concepts set document = jsonb_set(document, '{{annotations}}', document->'annotations'
+    || '[{{"code": "P363", "value": "Header_Concept"}}, {{"code": "P106", "value": "Malignant"}}]'::jsonb)
+where code = 'C12578';
+insert into {schema}.associations (document) values ('{{"code": "C12578", "association": "A1", "target": "C138188"}}');
+"""
+
+
+@pytest.fixture
+def misplaced(database: Database, tmp_path: Path) -> Store:
+    state, state_dir = loaded_fixture(database, tmp_path)
+
+    async def misplace(connection: asyncpg.Connection) -> None:
+        _ = await connection.execute(_MISPLACED.format(schema=f'"{state.schema}"'))
+
+    database.run(misplace)
+    return Store(database, state, Reference(state_dir))
+
+
+def test_status_reads_the_status_property_alone_not_the_same_text_under_another(misplaced: Store) -> None:
+    assert codes_of(misplaced.search(None, status='Header_Concept').hits) == ['C3263']
+
+
+def test_prop_and_value_read_that_property_alone_not_the_same_value_under_another(misplaced: Store) -> None:
+    assert codes_of(misplaced.search(None, prop='P363', value='Malignant').hits) == MALIGNANT
+
+
+def test_value_set_reads_a8_links_alone_not_a_link_by_another_association(misplaced: Store) -> None:
+    assert codes_of(misplaced.search(None, value_set='C138188').hits) == ['C2991', 'C3264', 'C9292']
+
+
 def test_filters_narrow_the_text_search_and_combine_by_and(store: Store) -> None:
     assert codes_of(store.search('tumor', 'words').hits) == ['C27291', 'C3264', 'C9292', 'C4835', 'C3810', 'C156952']
     assert codes_of(store.search('tumor', 'words', prop='P363', value='Malignant').hits) == ['C27291', 'C4835']
