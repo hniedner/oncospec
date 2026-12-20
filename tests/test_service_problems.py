@@ -188,6 +188,7 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(database
 
     assert body['state']['terminology'] == loaded.terminology
     assert body['state']['version'] == loaded.version
+    assert body['detail'] == 'ncit@26.09d has table layout 2; this service reads 1'
 
 
 def test_a_store_that_goes_away_is_an_unavailable_problem_that_names_nothing_of_it(
@@ -235,6 +236,16 @@ def test_an_invalid_request_names_the_parameter_it_breaks(client: TestClient, pa
     body = assert_problem(client.get(path), '/problems/invalid-request')
 
     assert parameter in body['detail']
+
+
+def test_an_invalid_request_that_breaks_two_parameters_names_each_in_turn(client: TestClient) -> None:
+    """Given a malformed code and a view the contract does not list in one request, when it is requested, then the
+    `invalid-request` detail has one part per broken parameter, separated by `; `, each starting with where the
+    parameter is and its name (the validator's own wording follows and is not asserted)."""
+    body = assert_problem(client.get(concept_path('X1') + '?view=brief'), '/problems/invalid-request')
+
+    parts = body['detail'].split('; ')
+    assert [part.split(': ', 1)[0] for part in parts] == ['path code', 'query view']
 
 
 @pytest.mark.parametrize('query', ['?color=blue', '?view=full&view=summary'], ids=['unknown', 'repeated'])

@@ -152,12 +152,12 @@ def test_the_service_refuses_to_start_in_a_session_that_is_not_read_only(
         assert sessions(role.user) == 0
 
 
-@pytest.mark.parametrize('variable', [USER, PASSWORD])
+@pytest.mark.parametrize('missing', [[USER], [PASSWORD], [USER, PASSWORD]], ids=['user', 'password', 'both'])
 def test_serve_without_a_reader_variable_names_it_on_one_line_and_starts_no_server(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], variable: str
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], missing: list[str]
 ) -> None:
-    """Given one of the two reader variables missing, when `oncospec serve` runs, then it returns 1 with one line on
-    stderr naming the variable, and no server is started."""
+    """Given one or both of the two reader variables missing, when `oncospec serve` runs, then it returns 1 with one
+    line on stderr naming the missing ones, joined by a comma, and no server is started."""
 
     def started(*_args: object, **_kwargs: object) -> None:
         raise AssertionError('a server was started')
@@ -167,13 +167,14 @@ def test_serve_without_a_reader_variable_names_it_on_one_line_and_starts_no_serv
     monkeypatch.setattr(uvicorn.Server, 'serve', started)
     monkeypatch.setenv(USER, 'someone')
     monkeypatch.setenv(PASSWORD, 'secret')
-    monkeypatch.delenv(variable)
+    for variable in missing:
+        monkeypatch.delenv(variable)
 
     assert main(['serve', '--port', '0']) == 1
 
     err = capsys.readouterr().err
     assert len(err.strip().splitlines()) == 1
-    assert variable in err
+    assert f'{", ".join(missing)} not set' in err
     assert 'Traceback' not in err
 
 
