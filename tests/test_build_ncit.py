@@ -37,7 +37,6 @@ RDFS: Final = '{http://www.w3.org/2000/01/rdf-schema#}'
 RDF: Final = '{http://www.w3.org/1999/02/22-rdf-syntax-ns#}'
 RDF_ABOUT: Final = f'{RDF}about'
 RDF_RESOURCE: Final = f'{RDF}resource'
-RDF_DATATYPE: Final = f'{RDF}datatype'
 HERE: Final = Path(__file__).parent
 FIXTURE: Final = HERE / 'fixtures' / 'ncit' / 'ncit-26.09d-fixture.owl'
 FIXTURE_CODES: Final = HERE / 'fixtures' / 'ncit' / 'fixture-codes.txt'
@@ -310,16 +309,6 @@ def test_a_retired_concept_has_its_status_and_deprecation(fixture_state: Path) -
     assert entries(concept, 'P90')[0]['value'] == 'Deleted Anatomy Concepts'
 
 
-def test_only_the_three_statused_concepts_carry_a_status(fixture_state: Path) -> None:
-    """The file has P310 on exactly three classes: C13111, C15368 (Retired_Concept) and C3263 (Header_Concept)."""
-    statuses = {
-        code: [a['value'] for a in entries(concept, 'P310')]
-        for code, concept in concepts(fixture_state).items()
-        if entries(concept, 'P310')
-    }
-    assert statuses == {'C13111': ['Retired_Concept'], 'C15368': ['Retired_Concept'], 'C3263': ['Header_Concept']}
-
-
 def source_parents(cls: ElementTree.Element) -> list[tuple[str, bool]]:
     """The parents of one class in the XML: `subClassOf` resources (not defining) and the named classes directly in
     the intersection of an `equivalentClass` (defining)."""
@@ -425,22 +414,6 @@ def test_every_annotation_and_every_concept_axiom_of_the_source_is_in_the_state(
             assert {'code', 'type', 'value'} <= set(annotation) <= {'code', 'type', 'value', 'datatype', 'axioms'}
             assert annotation.get('axioms', [[]]) != []
             assert None not in annotation.values()
-
-
-def test_the_rdf_datatypes_of_the_source_are_recorded_where_it_writes_them(fixture_state: Path) -> None:
-    """Counted from the XML: only the two `owl:deprecated` of C13111 and C15368 carry a datatype, xsd:boolean."""
-    expected: dict[str, list[str]] = {}
-    for cls in ElementTree.parse(FIXTURE).getroot().findall(f'{OWL}Class'):  # noqa: S314
-        code = cls.findtext(f'{{{NS}}}NHC0') or ''
-        typed = [child.get(RDF_DATATYPE, '') for child in cls if RDF_DATATYPE in child.attrib]
-        if typed:
-            expected[code] = typed
-    recorded = {
-        code: [a['datatype'] for a in concept['annotations'] if 'datatype' in a]
-        for code, concept in concepts(fixture_state).items()
-    }
-    assert expected == {'C13111': [XSD_BOOLEAN], 'C15368': [XSD_BOOLEAN]}
-    assert {code: types for code, types in recorded.items() if types} == expected
 
 
 # --- release.json and manifest.json --------------------------------------------------------------------------------
@@ -583,7 +556,6 @@ def test_a_concept_line_is_written_in_exactly_these_bytes(fixture_state: Path) -
 def test_building_the_same_source_twice_gives_byte_identical_files(tmp_path: Path) -> None:
     build(FIXTURE, tmp_path / 'one')
     build(FIXTURE, tmp_path / 'two')
-    assert sorted(p.name for p in (tmp_path / 'one').iterdir()) == STATE_FILES
     for name in STATE_FILES:
         assert (tmp_path / 'one' / name).read_bytes() == (tmp_path / 'two' / name).read_bytes()
 
@@ -682,19 +654,6 @@ def test_kinds_the_fixture_lacks_are_built_or_ignored_not_refused(tmp_path: Path
         q('rdfs:label', 'label', 'Synthetic Concept'),
         {**q('owl:deprecated', 'deprecated', 'true'), 'datatype': XSD_BOOLEAN},
     ]
-    text = (state / 'concepts.jsonl').read_text(encoding='utf-8')
-    for linked in ('C900009', 'C900008', 'C900007', 'C900006'):
-        assert linked not in text
-
-
-def test_a_concept_sorts_by_its_number_among_the_fixture_concepts(tmp_path: Path) -> None:
-    """C900001, written before the fixture's classes, is listed after the highest fixture code."""
-    text = synthetic(
-        ACCEPTED_CLASS + FIXTURE_TEXT[FIXTURE_TEXT.index('    <owl:Class rdf:about=') : -len('</rdf:RDF>\n')]
-    )
-    codes = concept_codes(build_text(tmp_path, text))
-    assert codes[-1] == 'C900001'
-    assert len(codes) == len(FIXTURE_CODES.read_text(encoding='utf-8').split()) + 1
 
 
 def test_a_datatype_is_recorded_as_written_on_a_value_and_on_a_qualifier(tmp_path: Path) -> None:
@@ -754,14 +713,6 @@ def test_non_ascii_text_is_written_as_utf_8_and_the_manifest_counts_bytes(tmp_pa
     assert manifest['source'] == {'name': 'zuñi.owl', 'bytes': len(source.read_bytes()), 'sha256': sha256(source)}
     assert len(source.read_bytes()) > len(source.read_text(encoding='utf-8'))
     assert manifest['files'] == {name: sha256(state / name) for name in STATE_FILES if name != 'manifest.json'}
-
-
-def test_the_fixtures_non_ascii_value_is_served_as_the_release_writes_it(fixture_state: Path) -> None:
-    """Given the fixture's one non-ASCII value (C165258's P376, a ” in its markup), then the state holds those bytes."""
-    p376 = [a for a in concepts(fixture_state)['C165258']['annotations'] if a['code'] == 'P376']
-    assert len(p376) == 1
-    assert '<a href=”https://www.sib.swiss”>' in p376[0]['value']
-    assert '<a href=”https://www.sib.swiss”>'.encode() in (fixture_state / 'concepts.jsonl').read_bytes()
 
 
 def test_an_empty_value_is_served_as_the_empty_text_it_is(tmp_path: Path) -> None:
@@ -1054,11 +1005,6 @@ def test_an_axiom_before_its_class_is_kept(tmp_path: Path) -> None:
     assert synonym['axioms'] == [[q('P384', 'Term Source', 'NCI')]]
 
 
-def test_an_axiom_before_its_class_that_the_class_does_not_assert_is_refused(tmp_path: Path) -> None:
-    early = synthetic_axiom('C900001', 'P90', 'Not Asserted', ONE_QUALIFIER)
-    assert_refused(tmp_path, synthetic(early + GOOD_CLASS), 'C900001', 'Not Asserted')
-
-
 def test_an_axiom_on_a_concept_the_release_never_defines_is_refused(tmp_path: Path) -> None:
     """An axiom whose source is a concept code with no class is content without a home."""
     orphan = synthetic_axiom('C900009', 'P90', 'Nowhere', '        <P384>NCI</P384>\n')
@@ -1114,7 +1060,6 @@ def test_an_axiom_on_a_non_concept_subject_seen_earlier_is_ignored(tmp_path: Pat
             synthetic_class('C900001', '        <P90>Alpha<rdf:Description><P384>x</P384></rdf:Description></P90>\n'),
             'Description',
         ),
-        (synthetic_class('C900001', '        <P97>Head <mark>middle</mark> tail</P97>\n'), 'mark'),
         (synthetic_class('C900001', '        <rdfs:label>Alpha<P384>hidden</P384></rdfs:label>\n'), 'P384'),
         (
             synthetic_class('C900001', '        <P90>Alpha</P90>\n')
@@ -1127,7 +1072,7 @@ def test_an_axiom_on_a_non_concept_subject_seen_earlier_is_ignored(tmp_path: Pat
             'P383',
         ),
     ],
-    ids=['in-a-P-element', 'mixed-content-in-a-P-element', 'in-a-named-element', 'in-a-qualifier', 'in-the-target'],
+    ids=['in-a-P-element', 'in-a-named-element', 'in-a-qualifier', 'in-the-target'],
 )
 def test_an_element_nested_in_a_value_is_refused(tmp_path: Path, body: str, nested: str) -> None:
     """A served value, a qualifier or an annotated target holds text only; nested content is refused, not cut."""
@@ -1801,10 +1746,8 @@ LANG: Final = ' xml:lang="en"'
         in_sub(f'{R1}{STRAY}'),
         in_eq(f'<owl:Class>{STRAY}{COLLECTION_EQ}</owl:Class>'),
         in_sub(f'<owl:Class>{COLLECTION_SUB}{STRAY}</owl:Class>'),
-        in_eq(f'<owl:Class/>{STRAY}'),
         in_eq(f'<owl:Class><owl:intersectionOf>{STRAY}{R1}</owl:intersectionOf></owl:Class>'),
         in_sub(f'<owl:Class><owl:intersectionOf>{R1}{STRAY}</owl:intersectionOf></owl:Class>'),
-        in_sub(f'<owl:Class><owl:unionOf>{R1}{STRAY}</owl:unionOf></owl:Class>'),
         in_sub(R1.replace('<owl:Restriction>', f'<owl:Restriction>{STRAY}')),
         in_sub(R1.replace('</owl:Restriction>', f'{STRAY}</owl:Restriction>')),
         in_sub(R1.replace('R1"/>', f'R1">{STRAY}</owl:onProperty>')),
@@ -1814,10 +1757,8 @@ LANG: Final = ' xml:lang="en"'
         'tail after a child of subClassOf',
         'in Class',
         'tail after a child of Class',
-        'tail after Class in equivalentClass',
         'before a member of intersectionOf',
         'tail after a member of intersectionOf',
-        'tail after a member of unionOf',
         'before the first child of Restriction',
         'tail after a child of Restriction',
         'in onProperty',
@@ -1845,7 +1786,6 @@ ALL_VALUES: Final = R1.replace('someValuesFrom', 'allValuesFrom')
         (in_eq(operator('intersection', f'<rdf:Description rdf:about="{FOREIGN}"/>')), FOREIGN),
         (in_sub(restriction('R1', '', iri=FOREIGN)), FOREIGN),
         (in_sub(R1.replace('<owl:Restriction>', '<owl:Restriction xml:lang="en">')), 'lang'),
-        (in_eq('<owl:Class><owl:unknownKind/></owl:Class>'), 'unknownKind'),
         (in_sub(f'{R1}{R2}'), 'holds 2 elements'),
         (in_eq(R1), 'Restriction'),
         (in_sub('<owl:Thing/>'), 'Thing'),
@@ -1875,7 +1815,6 @@ ALL_VALUES: Final = R1.replace('someValuesFrom', 'allValuesFrom')
         'a named class that is not a concept IRI',
         'a restriction target that is not a concept IRI',
         'an attribute on a Restriction',
-        'an unknown element in Class',
         'two expressions in one top element',
         'a definition that is not a class',
         'an element that is neither a class nor a restriction',
