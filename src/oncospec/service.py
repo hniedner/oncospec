@@ -347,10 +347,10 @@ class _Service:
         """A1: each terminology with a loaded state, by name, with the version its `current` names, if any."""
         _check_query(request, frozenset())
         terminologies: dict[str, dict[str, str]] = {}
-        for state, current, _date in await self._listed():
-            entry = terminologies.setdefault(state.terminology, {'terminology': state.terminology})
-            if current:
-                entry['current'] = state.version
+        for listed, _date in await self._listed():
+            entry = terminologies.setdefault(listed.state.terminology, {'terminology': listed.state.terminology})
+            if listed.current:
+                entry['current'] = listed.state.version
         return _tagged(request, {'terminologies': list(terminologies.values())}, {'Cache-Control': _CURRENT_CACHE})
 
     async def list_versions(
@@ -360,8 +360,8 @@ class _Service:
         `current` names it."""
         _check_query(request, frozenset())
         versions = [
-            {'version': state.version, **({} if date is None else {'date': date}), 'current': current}
-            for state, current, date in await self._states_of(t)
+            {'version': listed.state.version, **({} if date is None else {'date': date}), 'current': listed.current}
+            for listed, date in await self._states_of(t)
         ]
         return _tagged(request, {'terminology': t, 'versions': versions}, {'Cache-Control': _CURRENT_CACHE})
 
@@ -371,30 +371,45 @@ class _Service:
         """A1: the channels of `t` that name a state: `current`, the only one, when it names one."""
         _check_query(request, frozenset())
         channels = [
-            {'channel': 'current', 'version': state.version}
-            for state, current, _date in await self._states_of(t)
-            if current
+            {'channel': 'current', 'version': listed.state.version}
+            for listed, _date in await self._states_of(t)
+            if listed.current
         ]
         return _tagged(request, {'terminology': t, 'channels': channels}, {'Cache-Control': _CURRENT_CACHE})
 
-    async def _states_of(self, terminology: str) -> list[tuple[store.State, bool, str | None]]:
+    async def list_states(self, request: Request) -> Response:
+        """P1: every loaded state, by terminology, then in load order, with its table layout, the SHA-256 recorded
+        for its manifest and whether `current` names it. Read from the catalogue alone."""
+        _check_query(request, frozenset())
+        states = [
+            {
+                'terminology': listed.state.terminology,
+                'version': listed.state.version,
+                'layout': listed.state.layout,
+                'manifestSha256': listed.manifest_sha256,
+                'current': listed.current,
+            }
+            for listed, _date in await self._listed()
+        ]
+        return _tagged(request, {'states': states}, {'Cache-Control': _CURRENT_CACHE})
+
+    async def _states_of(self, terminology: str) -> list[tuple[store.Loaded, str | None]]:
         states = await self._listed(terminology)
         if not states:
             raise _ProblemError('unknown-state', f'no content state of terminology {terminology} is loaded')
         return states
 
-    async def _listed(self, terminology: str | None = None) -> list[tuple[store.State, bool, str | None]]:
+    async def _listed(self, terminology: str | None = None) -> list[tuple[store.Loaded, str | None]]:
         """Every loaded state, or those of `terminology`, with whether `current` names it; for one terminology also
         its release's date (`_date`), which the list of terminologies does not need. Within A2's limit."""
         pool = cast('asyncpg.Pool', self.reads.pool)
         try:
             async with asyncio.timeout(A2_LIMIT), pool.acquire() as connection:
                 listed = [
-                    entry for entry in await store.loaded(connection) if terminology in {None, entry[0].terminology}
+                    entry for entry in await store.loaded(connection) if terminology in {None, entry.state.terminology}
                 ]
                 return [
-                    (state, current, None if terminology is None else await _date(connection, state))
-                    for state, current in listed
+                    (entry, None if terminology is None else await _date(connection, entry.state)) for entry in listed
                 ]
         except (OSError, asyncpg.PostgresError) as error:  # a TimeoutError of the limit is an OSError
             if not _unavailable(error):
@@ -554,6 +569,7 @@ def create_app() -> FastAPI:
     )
     app.add_middleware(_TraceContext)
     app.add_api_route('/openapi.json', _served_contract, methods=['GET', 'HEAD'])
+    app.add_api_route('/platform/states', service.list_states, methods=['GET', 'HEAD'])
     app.add_api_route('/terminology', service.list_terminologies, methods=['GET', 'HEAD'])
     app.add_api_route('/terminology/{t}/versions', service.list_versions, methods=['GET', 'HEAD'])
     app.add_api_route('/terminology/{t}/channels', service.list_channels, methods=['GET', 'HEAD'])
