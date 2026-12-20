@@ -45,7 +45,7 @@ Every load and every recovery starts from it.
 table in it names the state that `current` resolves to; changing it makes a state current, and
 changing it back is the rollback. A state's schema is `state_<id>`, from its catalogue row. Items and precomputed lists are
 tables, read by key and by keyset cursor. Search and completion use PostgreSQL's full-text
-search; OpenSearch is added for them only if the measured check in D5 fails.
+search; D5's measured check passed on the full NCIt release, so OpenSearch does not enter (D13).
 
 **Service.** One stateless FastAPI process serving the terminology, registry, bridge and
 platform operations of `spec/operations.yaml`. Cursors are self-contained. The rules that are

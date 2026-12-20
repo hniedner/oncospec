@@ -689,22 +689,30 @@ from pg_index i join pg_class c on c.oid = i.indrelid join pg_namespace n on n.o
 join pg_attribute a on a.attrelid = c.oid and a.attnum = any(i.indkey)
 where n.nspname = $1 and i.indisprimary group by 1 order by 1
 """
+_INDEXES = """
+select tablename::text, replace(indexdef, format('%I.', schemaname), '')
+from pg_indexes where schemaname = $1 order by 1, 2
+"""
+# Column statistics come from ANALYZE alone; `pg_class.reltuples` would not do, since building an index sets it too.
+_ANALYSED = 'select distinct tablename::text from pg_stats where schemaname = $1 order by 1'
 
 
 def test_a_loaded_state_has_the_tables_of_layout_two(database: Database, tmp_path: Path) -> None:
     """Contract (D8): layout 2 is one table per file in the state's schema, each with the line as `document jsonb` and
     the columns a reader queries generated from it (so PostgreSQL types them), `names` with its `tsv`, `concepts`
-    keyed by `code` and `closure` by (ancestor, depth, descendant); the state says layout 2 and readers choose their
-    queries by it."""
+    keyed by `code` and `closure` by (ancestor, depth, descendant), the indexes the store functions read, and the
+    planner's statistics taken in the load (so the first query is planned on them); the state says layout 2 and
+    readers choose their queries by it."""
     load(database, build_state(tmp_path / 'state'))
     state = resolved(database, FIXTURE_VERSION)
 
     async def shape(connection: asyncpg.Connection) -> list[list[tuple[Any, ...]]]:
         return [
-            [tuple(row) for row in await connection.fetch(query, state.schema)] for query in (_COLUMNS, _PRIMARY_KEYS)
+            [tuple(row) for row in await connection.fetch(query, state.schema)]
+            for query in (_COLUMNS, _PRIMARY_KEYS, _INDEXES, _ANALYSED)
         ]
 
-    columns, primary_keys = database.run(shape)
+    columns, primary_keys, indexes, analysed = database.run(shape)
     assert state.layout == 2
     assert columns == [
         ('associations', 'document', 'jsonb', 'NO', 'NEVER'),
@@ -733,6 +741,19 @@ def test_a_loaded_state_has_the_tables_of_layout_two(database: Database, tmp_pat
         ('roles', 'target', 'text', 'NO', 'ALWAYS'),
     ]
     assert primary_keys == [('closure', ['ancestor', 'depth', 'descendant']), ('concepts', ['code'])]
+    assert indexes == [
+        ('associations', 'CREATE INDEX associations_code_idx ON associations USING btree (code)'),
+        ('associations', 'CREATE INDEX associations_target_idx ON associations USING btree (target)'),
+        ('closure', 'CREATE INDEX closure_descendant_idx ON closure USING btree (descendant)'),
+        ('closure', 'CREATE UNIQUE INDEX closure_pkey ON closure USING btree (ancestor, depth, descendant)'),
+        ('concepts', 'CREATE UNIQUE INDEX concepts_pkey ON concepts USING btree (code)'),
+        ('names', 'CREATE INDEX names_code_idx ON names USING btree (code)'),
+        ('names', 'CREATE INDEX names_tsv_idx ON names USING gin (tsv)'),
+        ('parents', 'CREATE INDEX parents_code_idx ON parents USING btree (code)'),
+        ('parents', 'CREATE INDEX parents_parent_idx ON parents USING btree (parent)'),
+        ('roles', 'CREATE INDEX roles_code_idx ON roles USING btree (code)'),
+    ]
+    assert analysed == [('associations',), ('closure',), ('concepts',), ('names',), ('parents',), ('roles',)]
 
 
 def test_resolving_in_an_empty_store_leaves_the_callers_transaction_usable(database: Database) -> None:

@@ -1,0 +1,305 @@
+{
+  "associations": {
+    "agreed": 79,
+    "compared": 79,
+    "computed": 2,
+    "differences": [],
+    "restricted": 0
+  },
+  "children": {
+    "agreed": 75,
+    "compared": 75,
+    "computed": 0,
+    "differences": [],
+    "restricted": 0
+  },
+  "inverseAssociations": {
+    "agreed": 4,
+    "compared": 4,
+    "computed": 0,
+    "differences": [],
+    "restricted": 0
+  },
+  "inverseRoles": {
+    "agreed": 1,
+    "compared": 1,
+    "computed": 0,
+    "differences": [],
+    "restricted": 0
+  },
+  "leaf": {
+    "agreed": 165,
+    "compared": 165,
+    "computed": 0,
+    "differences": [],
+    "restricted": 0
+  },
+  "parents": {
+    "agreed": 135,
+    "compared": 135,
+    "computed": 0,
+    "differences": [],
+    "restricted": 0
+  },
+  "parentsStated": {
+    "agreed": 118,
+    "compared": 135,
+    "computed": 0,
+    "differences": [
+      {
+        "code": "C4817",
+        "ours": [],
+        "theirs": [
+          [
+            "C27291",
+            true
+          ],
+          [
+            "C9118",
+            true
+          ]
+        ]
+      },
+      {
+        "code": "C4835",
+        "ours": [],
+        "theirs": [
+          [
+            "C35871",
+            true
+          ],
+          [
+            "C4817",
+            true
+          ],
+          [
+            "C9312",
+            true
+          ]
+        ]
+      },
+      {
+        "code": "C7135",
+        "ours": [],
+        "theirs": [
+          [
+            "C27293",
+            true
+          ],
+          [
+            "C4817",
+            true
+          ],
+          [
+            "C6588",
+            true
+          ],
+          [
+            "C9306",
+            true
+          ]
+        ]
+      },
+      {
+        "code": "C7806",
+        "ours": [],
+        "theirs": [
+          [
+            "C176558",
+            true
+          ],
+          [
+            "C27901",
+            true
+          ],
+          [
+            "C4817",
+            true
+          ]
+        ]
+      },
+      {
+        "code": "C7807",
+        "ours": [],
+        "theirs": [
+          [
+            "C152076",
+            true
+          ],
+          [
+            "C27292",
+            true
+          ],
+          [
+            "C4817",
+            true
+          ]
+        ]
+      },
+      {
+        "code": "C7808",
+        "ours": [],
+        "theirs": [
+          [
+            "C148302",
+            true
+          ],
+          [
+            "C27898",
+            true
+          ],
+          [
+            "C4817",
+            true
+          ]
+        ]
+      },
+      {
+        "code": "C8495",
+        "ours": [],
+        "theirs": [
+          [
+            "C7541",
+            true
+          ],
+          [
+            "C9479",
+            true
+          ]
+        ]
+      },
+      {
+        "code": "C9118",
+        "ours": [],
+        "theirs": [
+          [
+            "C3810",
+            true
+          ],
+          [
+            "C9305",
+            true
+          ]
+        ]
+      },
+      {
+        "code": "C9292",
+        "ours": [],
+        "theirs": [
+          [
+            "C7062",
+            true
+          ]
+        ]
+      },
+      {
+        "code": "C27291",
+        "ours": [],
+        "theirs": [
+          [
+            "C3264",
+            true
+          ]
+        ]
+      },
+      {
+        "code": "C132849",
+        "ours": [],
+        "theirs": [
+          [
+            "C148331",
+            true
+          ],
+          [
+            "C4817",
+            true
+          ]
+        ]
+      },
+      {
+        "code": "C142853",
+        "ours": [],
+        "theirs": [
+          [
+            "C148301",
+            true
+          ],
+          [
+            "C153286",
+            true
+          ],
+          [
+            "C4817",
+            true
+          ]
+        ]
+      },
+      {
+        "code": "C172980",
+        "ours": [],
+        "theirs": [
+          [
+            "C172849",
+            true
+          ]
+        ]
+      },
+      {
+        "code": "C174456",
+        "ours": [],
+        "theirs": [
+          [
+            "C4817",
+            true
+          ]
+        ]
+      },
+      {
+        "code": "C189002",
+        "ours": [],
+        "theirs": [
+          [
+            "C188981",
+            true
+          ],
+          [
+            "C4817",
+            true
+          ]
+        ]
+      },
+      {
+        "code": "C200419",
+        "ours": [],
+        "theirs": [
+          [
+            "C7175",
+            true
+          ]
+        ]
+      },
+      {
+        "code": "C202904",
+        "ours": [],
+        "theirs": [
+          [
+            "C164198",
+            true
+          ],
+          [
+            "C4817",
+            true
+          ]
+        ]
+      }
+    ],
+    "restricted": 0
+  },
+  "roles": {
+    "agreed": 84,
+    "compared": 84,
+    "computed": 0,
+    "differences": [],
+    "restricted": 0
+  }
+}
