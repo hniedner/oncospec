@@ -80,13 +80,11 @@ the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then
 from the state directories).
 
 The store's table layout is 2 (milestone 0.3), and the service reads layout 2 only: a state loaded before it
-answers 501 `unreadable-layout`. Recreate the volume as above (`down --volumes`, `up`) and load the states again;
-the loader refuses a second build of a version it holds, so an old state cannot be replaced in place. `activate`
-waits while a load is running (both take one advisory lock), and a load is one transaction.
-
-A change of table layout (`store.LAYOUT`) means a new database, loaded from states built in the current format, for
-any deployment: a loaded state is never changed, so `oncospec load` refuses its version again. A local database whose
-fixture state is of an older layout (the service answers it with 501) is replaced so, with the server up:
+answers 501 `unreadable-layout`. A change of table layout (`store.LAYOUT`) means a new database, loaded from states
+built in the current format, for any deployment: a loaded state is never changed, and `oncospec load` refuses a
+version the database holds. `activate` waits while a load is running (both take one advisory lock), and a load is one
+transaction. Locally, the database `oncospec` is replaced so, with the server up, and other databases on the server
+(such as `oncospec_full` below) are kept:
 
 ```bash
 docker compose exec -T postgres bash -c 'dropdb -U "$POSTGRES_USER" oncospec && createdb -U "$POSTGRES_USER" oncospec &&
