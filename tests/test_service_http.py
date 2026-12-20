@@ -475,6 +475,19 @@ def test_a_valid_preflight_publishes_the_methods_headers_and_lifetime(client: Te
     _ = trace_of(response)
 
 
+def test_a_preflight_for_head_is_granted_and_its_read_is_open_to_any_origin(client: TestClient) -> None:
+    """Given a preflight for HEAD asking for `If-None-Match` and `traceparent` (what a browser sends before such a
+    HEAD), when it is answered, then 200 granting HEAD; and the HEAD itself, with an `Origin`, is 200 with
+    `Access-Control-Allow-Origin: *`."""
+    granted = preflight(client, 'HEAD', 'if-none-match, traceparent')
+    response = client.head(C, headers={'Origin': ORIGIN, 'traceparent': traced()})
+
+    assert granted.status_code == 200
+    assert 'head' in words(granted, 'access-control-allow-methods')
+    assert response.status_code == 200
+    assert response.headers.get('access-control-allow-origin') == '*'
+
+
 @pytest.mark.parametrize(
     ('method', 'headers'),
     [('POST', PREFLIGHT_HEADERS), ('GET', 'x-other')],

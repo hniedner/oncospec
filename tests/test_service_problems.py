@@ -175,6 +175,7 @@ def test_an_unexpected_failure_keeps_the_trace_and_the_origin_grant_and_is_logge
     assert record.exc_info is not None
     assert record.exc_info[0] is KeyError
     assert trace_id in record.getMessage()
+    assert record.getMessage().startswith('internal error (')
 
 
 def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(database: Database, loaded: State) -> None:
