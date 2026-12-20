@@ -640,3 +640,35 @@ The three points the owner agreed with in view, as the advisor put them:
   asyncpg 0.32.0); that a package installs is not yet that it runs, which each milestone shows.
 - No gateway means no authentication and no rate limit. That is right for one workstation
   only; the cloud phase decides it (D2).
+
+## D16 · The answer's shape, problem types, the licence statement, the reader role (coordinator, advisor agreeing, 2026-12-19)
+
+Design, for every route that follows A2. The brief prescribes no field names, no envelope and no view default for
+A2 (pages 10, 11 and 17), so these are this project's.
+
+- **Envelope.** An answer is `state` (the content state read: terminology, version and the release's own date where
+  it has one; for a request that said `current`, the release that alias named), `license` where the answer carries
+  content, and the resource itself. A read that said `current` also names the pinned read in `Content-Location`.
+- **Views.** `summary` is the default. A concept's full view drops nothing: every annotation of the release's class
+  appears exactly once among `synonyms`, `definitions` and `properties`, each as the builder stored it; `name`,
+  `status` and `deprecated` are projections of entries that stay in `properties`. `status` is a list, since a class
+  of 26.09d holds up to three; `deprecated` is served as the file writes `owl:deprecated`, and whether a concept is
+  active is the reader's conclusion from it.
+- **Problem types.** RFC 9457 problems with a closed list of types, each with one fixed title and one status,
+  published as an enum in the contract (tracker #1217, CRh-EVS-21): `invalid-request` 400, `unknown-route` 404,
+  `unknown-state` 404, `unknown-concept` 404, `method-not-allowed` 405, `internal` 500, `unreadable-layout` 501 and
+  `store-unavailable` 503. A type is the relative reference `/problems/<name>`, compared as the string given. RFC 9457
+  (section 3.1.1) allows relative references and recommends absolute URIs; the project has no host of its own, a tag
+  or URN would need an authority it does not have, and a repository URL would tie the contract to where the code
+  lives. Making the types absolute later is a contract change. The paths are not routes. Every problem is
+  `Cache-Control: no-store`.
+- **The licence statement.** NCIt's release file states no licence. EVS's terms of use page,
+  `https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/ThesaurusTermsofUse.htm`, read on 2026-12-19 at 23:54 UTC, says: "The
+  NCI Thesaurus™ is released under the Creative Commons Attribution 4.0 International license (CC BY 4.0)." So
+  `license` is this project's statement of that page (`statedBy`), kept in one place in the service; its attribution
+  is built from the release's version and date.
+- **The reader role.** The service connects as a login role of its own, never the loader's: not a superuser, with
+  `default_transaction_read_only` on, and read access only by default privileges that the loader's role grants once
+  per database (`db/reader.sql`), so the reader sees only what the loader creates. PostgreSQL's `pg_read_all_data`
+  was rejected: a member reads `pg_authid`, every role's password verifier included. The service refuses to start as
+  a superuser or in a session that is not read-only.
