@@ -78,13 +78,10 @@ the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then
 `docker compose down --volumes` and `up` again, and reload the states (the volume holds nothing that is not rebuilt
 from the state directories).
 
-The full release builds, loads and switches the same way (`data/` is not committed):
-
-```sh
-uv run oncospec build ncit data/ncit/26.09d/Thesaurus.owl data/states/ncit-26.09d
-uv run --env-file .env oncospec load data/states/ncit-26.09d
-uv run --env-file .env oncospec activate ncit@26.09d
-```
+The full NCIt 26.09d release does not build yet: the builder stops at C210483, which the release describes by an
+`rdf:Description` rather than an `owl:Class`, and writes nothing. Building, loading and measuring the full release is
+the next milestone (M0.3). It is also version 26.09d, and the loader refuses another build of a version it holds, so
+it goes into a server without the fixture state (a new volume).
 
 ## Sources of the specification
 

@@ -230,6 +230,15 @@ def test_an_invalid_request_names_the_parameter_it_breaks(client: TestClient, pa
     assert parameter in body['detail']
 
 
+@pytest.mark.parametrize('query', ['?color=blue', '?view=full&view=summary'], ids=['unknown', 'repeated'])
+def test_a_query_outside_the_contract_is_refused_naming_what_the_query_takes(client: TestClient, query: str) -> None:
+    """Given a query parameter the contract does not have, or `view` twice, when the concept is read, then the
+    `invalid-request` problem's detail says what the query takes."""
+    body = assert_problem(client.get(C + query), '/problems/invalid-request')
+
+    assert body['detail'] == 'the query takes only view, each at most once'
+
+
 def test_a_store_out_of_connections_is_unavailable(
     database: Database, reader: Reader, client: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:
