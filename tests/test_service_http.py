@@ -42,11 +42,12 @@ LISTS: Final = {
     'channels': '/terminology/ncit/channels',
 }
 """A1's routes: each rule test below runs on A2's two reads and on them (D6: one test of a rule, every route)."""
-PLATFORM: Final = {'states': '/platform/states', 'limits': '/platform/limits'}
-"""P1's and P5's routes: platform routes, with the same rules as the others, cross-origin access included."""
+PLATFORM: Final = {'states': '/platform/states', 'limits': '/platform/limits', 'contract': '/openapi.json'}
+"""P1's and P5's routes (`/openapi.json` is P5's too, issue #23): platform routes, with the same rules as the others,
+cross-origin access included."""
 TERMINOLOGY_ROUTES: Final = {'pinned': C, 'current': CURRENT, **LISTS}
 """The routes under `/terminology`."""
-CROSS_ORIGIN_ROUTES: Final = TERMINOLOGY_ROUTES | PLATFORM | {'contract': '/openapi.json'}
+CROSS_ORIGIN_ROUTES: Final = TERMINOLOGY_ROUTES | PLATFORM
 """The routes with cross-origin access (X14, owner 2026-12-20) and `Vary: Origin`: the terminology routes and three
 exact paths, not `/platform/` as a prefix."""
 ROUTES: Final = TERMINOLOGY_ROUTES | PLATFORM
@@ -240,14 +241,13 @@ def test_a_pinned_read_may_be_cached_a_day_and_a_current_read_a_minute(
         ('GET', C, {}, 200),
         ('GET', C, {'If-None-Match': '*'}, 304),
         ('HEAD', C, {}, 200),
-        ('GET', '/openapi.json', {}, 200),
     ],
-    ids=['a 200', 'a 304', 'a HEAD', 'the contract document'],
+    ids=['a 200', 'a 304', 'a HEAD'],
 )
 def test_every_answer_carries_a_traceparent(
     client: TestClient, method: str, path: str, headers: dict[str, str], status: int
 ) -> None:
-    """Given no incoming `traceparent`, when a read is answered 200, 304, as a HEAD or as the contract document, then
+    """Given no incoming `traceparent`, when a read is answered 200, 304 or as a HEAD, then
     the response carries a version `00` `traceparent` of lower-case hex."""
     response = client.request(method, path, headers=headers)
 
@@ -380,11 +380,6 @@ def test_a_head_of_an_unknown_concept_is_the_problems_status_and_headers(client:
     assert response.status_code == 404
     assert response.headers['content-type'].split(';')[0] == 'application/problem+json'
     assert response.headers['cache-control'] == 'no-store'
-
-
-def test_the_contract_document_answers_head(client: TestClient) -> None:
-    """Given the service, when `/openapi.json` is requested by HEAD, then 200."""
-    assert client.head('/openapi.json').status_code == 200
 
 
 @pytest.fixture

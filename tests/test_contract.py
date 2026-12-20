@@ -67,14 +67,13 @@ def app_routes() -> set[tuple[str, str]]:
     routes: set[tuple[str, str]] = set()
     for route in create_app().routes:
         path = getattr(route, 'path', None)
-        if path != '/openapi.json':
-            routes |= {(str(method), str(path)) for method in getattr(route, 'methods', None) or {'*'}}
+        routes |= {(str(method), str(path)) for method in getattr(route, 'methods', None) or {'*'}}
     return routes
 
 
-def test_the_apps_routes_are_the_contracts_routes_apart_from_the_contract_document() -> None:
-    """Given the app, when its routes are listed by method and path, then they equal the contract's, `/openapi.json`
-    (not in the contract until the registry operations enter it) excepted."""
+def test_the_apps_routes_are_the_contracts_routes() -> None:
+    """Given the app, when its routes are listed by method and path, then they equal the contract's, the contract
+    document's own route (`/openapi.json`, P5) included."""
     assert app_routes() == contract_routes()
 
 
