@@ -257,7 +257,8 @@ REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
     'format as text': (_manifest_edit(_format('1')), ("format '1'",)),
     'no format': (_manifest_edit(_drop_format), ('format',)),
     'other terminology': (_manifest_edit(_terminology), ('snomed',)),
-    'empty version': (_manifest_edit(_empty_version), ('version',)),
+    'empty version': (_manifest_edit(_empty_version), ('no version',)),
+    'version as a number': (_manifest_edit(lambda manifest: manifest.update(version=5)), ('no version',)),
     'version current': (_manifest_edit(_version_current), ('current',)),
     # `current` is the alias in any case; a version the contract's `v` pattern does not allow cannot be addressed.
     'version Current': (_manifest_edit(_version_text('Current')), ('Current',)),
