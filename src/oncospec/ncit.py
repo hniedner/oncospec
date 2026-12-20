@@ -139,7 +139,6 @@ class _Release:
     roles: dict[str, list[dict[str, object]]] = field(default_factory=dict)
     associations: dict[str, list[dict[str, str]]] = field(default_factory=dict)
     undeclared: dict[str, dict[str, object]] = field(default_factory=dict)
-    outside_enum: list[dict[str, str]] = field(default_factory=list)  # P106 values the release's enum lacks
     subjects: set[str] = field(default_factory=set)
     pending: list[_Axiom] = field(default_factory=list)
 
@@ -256,8 +255,11 @@ def _read_description(element: Element, release: _Release) -> None:
     """A described subject with a concept's IRI but no owl:Class (C210483 in 26.09d) is no concept: it is named in the
     build's record with the number of its annotations and of the axioms on it."""
     code = _concept_code(element.get(_ABOUT))
-    if code is not None:
-        release.undeclared[code] = {'subject': code, 'annotations': len(element), 'axioms': 0}
+    if code is None:
+        return
+    if code in release.concepts or code in release.undeclared:
+        raise BuildError(f'{code}: described by an rdf:Description and by another element; its content would be split')
+    release.undeclared[code] = {'subject': code, 'annotations': len(element), 'axioms': 0}
 
 
 def _ignore(_element: Element, _release: _Release) -> None:
@@ -299,6 +301,8 @@ def _class_code(element: Element, release: _Release) -> str:
         raise BuildError(f'{code}: NHC0 is {codes}, not exactly the code of rdf:about')
     if code in release.concepts:
         raise BuildError(f'{code}: an owl:Class with this code twice')
+    if code in release.undeclared:
+        raise BuildError(f'{code}: described by an rdf:Description and by an owl:Class; its content would be split')
     return code
 
 
@@ -502,12 +506,9 @@ def _check_deprecated(code: str, annotation: _Annotation) -> _Annotation:
 
 
 def _check_value(code: str, prop: str, value: str, release: _Release) -> None:
-    """A status must be one the release's enum lists. A semantic type its enum lacks is served as written and named
-    in the build's record: 26.09d itself writes 12 such values, so refusing them would refuse the release."""
+    """A status must be one the release's enum lists."""
     if prop == _STATUS:
         _check_status(code, value, release)
-    if prop == _SEMANTIC_TYPE and release.semantic_types is not None and value not in release.semantic_types:
-        release.outside_enum.append({'code': code, 'value': value})
 
 
 def _check_status(code: str, status: str, release: _Release) -> None:
@@ -617,6 +618,20 @@ def _closure(parents: dict[str, list[tuple[str, bool]]]) -> list[tuple[str, str,
     return rows
 
 
+def _outside_enum(release: _Release, codes: list[str]) -> list[dict[str, str]] | None:
+    """The P106 values the release's `Semantic_Type-enum` lacks, by concept; None if it declares no such enum. They are
+    served as written: 26.09d itself writes 12, so refusing them would refuse the release."""
+    if release.semantic_types is None:
+        return None
+    listed = set(release.semantic_types)
+    return [
+        {'code': code, 'value': annotation.value}
+        for code in codes
+        for annotation in release.concepts[code]
+        if annotation.code == _SEMANTIC_TYPE and annotation.value not in listed
+    ]
+
+
 def _json_line(value: object) -> bytes:
     return (json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8')
 
@@ -634,11 +649,7 @@ def _write(state_dir: Path, release: _Release, source: dict[str, object], closur
         'annotationProperties': release.properties,
         'conceptStatuses': release.statuses,
         'undeclaredSubjects': [release.undeclared[code] for code in sorted(release.undeclared, key=_number)],
-        'semanticTypesOutsideEnum': (
-            None
-            if release.semantic_types is None
-            else sorted(release.outside_enum, key=lambda row: _number(row['code']))
-        ),
+        'semanticTypesOutsideEnum': _outside_enum(release, codes),
     }
     lines = {
         'parents.jsonl': (

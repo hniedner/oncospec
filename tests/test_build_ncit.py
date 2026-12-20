@@ -1717,6 +1717,39 @@ def test_a_semantic_type_the_release_does_not_list_is_built_and_named_in_the_rec
     assert release['semanticTypesOutsideEnum'] == [{'code': 'C900001', 'value': 'Not Listed'}]
 
 
+def test_a_semantic_type_before_the_enum_in_the_file_is_still_checked(tmp_path: Path) -> None:
+    """Given a class with a P106 the enum lacks, written before the `Semantic_Type-enum` datatype, then release.json
+    names it as it does when the enum comes first: the record does not depend on the file's order."""
+    enum = SEMANTIC_PREFIX[SEMANTIC_PREFIX.index('    <rdfs:Datatype rdf:about="' + NS + 'Semantic_Type-enum">') :]
+    enum = enum[: enum.index('\n    </rdfs:Datatype>\n') + len('\n    </rdfs:Datatype>\n')]
+    late = synthetic(synthetic_class('C900003', '        <P106>Not Listed</P106>\n') + enum)
+
+    state = build_text(tmp_path, late)
+
+    release = json.loads((state / 'release.json').read_text(encoding='utf-8'))
+    assert release['semanticTypesOutsideEnum'] == [{'code': 'C900003', 'value': 'Not Listed'}]
+
+
+@pytest.mark.parametrize(
+    'body',
+    [
+        GOOD_CLASS
+        + f'    <rdf:Description rdf:about="{NS}C900001">\n        <P90>Extra</P90>\n    </rdf:Description>\n',
+        f'    <rdf:Description rdf:about="{NS}C900001">\n        <P90>Extra</P90>\n    </rdf:Description>\n'
+        + GOOD_CLASS,
+        GOOD_CLASS
+        + f'    <rdf:Description rdf:about="{NS}C900002">\n        <P108>One</P108>\n    </rdf:Description>\n'
+        + f'    <rdf:Description rdf:about="{NS}C900002">\n        <P90>Two</P90>\n    </rdf:Description>\n',
+    ],
+    ids=['a description after the class', 'a description before the class', 'two descriptions of one subject'],
+)
+def test_a_concept_described_twice_is_refused_naming_it(tmp_path: Path, body: str) -> None:
+    """A subject with both an owl:Class and an rdf:Description, or with two descriptions, would lose content or
+    miscount it in the record, so the build fails naming the code."""
+    code = 'C900002' if 'C900002' in body else 'C900001'
+    assert_refused(tmp_path, synthetic(body), code)
+
+
 def test_the_records_of_the_build_list_their_subjects_by_code_number(tmp_path: Path) -> None:
     """Given two semantic types outside the enum (on C900010 and C900002) and two undeclared described subjects
     (C900020 and C90003), then release.json lists each pair by code number, not by text or the file's order."""
