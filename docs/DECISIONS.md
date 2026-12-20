@@ -701,8 +701,8 @@ Design, for every terminology route that follows A2 (tracker #1218, #1219, #1220
 - **Cross-origin access.** On terminology routes only (the rule note of X14): any origin, without credentials;
   methods GET and HEAD; request headers `If-None-Match`, `traceparent` and `tracestate`; exposed headers `ETag`,
   `Content-Location` and `traceparent`; a preflight valid for 600 seconds. A refused preflight is the problem
-  `invalid-request`. Whether the contract at `/openapi.json`, a platform route, is readable cross-origin is the
-  owner's, to decide with P5.
+  `invalid-request`. The contract at `/openapi.json`, a platform route, stays without cross-origin access for now;
+  whether it gets it is decided with P5 at M0.4 (owner, 2026-12-20).
 - **Not HTTP.** A malformed request line or header is answered by the HTTP server (uvicorn) before the service sees
   it: a 400 in plain text, the one answer outside the contract (the rule note of X2).
 - **The time limit.** One deadline per request around everything A2 asks of the store (a pooled connection, the
