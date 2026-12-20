@@ -672,3 +672,40 @@ A2 (pages 10, 11 and 17), so these are this project's.
   per database (`db/reader.sql`), so the reader sees only what the loader creates. PostgreSQL's `pg_read_all_data`
   was rejected: a member reads `pg_authid`, every role's password verifier included. The service refuses to start as
   a superuser or in a session that is not read-only.
+
+## D17 · Cache validators, trace context, cross-origin access and the time limit (coordinator, advisor agreeing, 2026-12-20)
+
+Design, for every terminology route that follows A2 (tracker #1218, #1219, #1220; the brief, pages 11 and 49).
+
+- **ETag.** A strong entity tag, the SHA-256 of the answer's body. The body is a function of the content state,
+  which never changes (D13), and of the service's code, so the tag is the same from every process and new when either
+  changes, also when `current` moves. It is strong only while the service sends one encoding: compression at an edge
+  must vary it or make it weak. A 304 and a HEAD have no body, so they name the state only through
+  `Content-Location` and the representation stored by the client. There is no `Last-Modified`: the release's date is
+  not an HTTP-date and the load time is no change of content.
+- **Cache lifetimes.** A read that names its release `public, max-age=86400`, a `current` read `public, max-age=60`,
+  a problem `no-store` (D16). Not `immutable` for a year: the state is immutable, the representation is not (the next
+  milestones add to A2's shape, a projection may be fixed, the licence statement is this project's), and a browser
+  holding an immutable answer never revalidates, so its tag cannot help it. The long lifetime comes with a stable
+  contract version and an edge an operator can purge at a deploy (the brief's I8).
+- **Vary.** `Vary: Origin` on every response of a terminology route, with or without `Origin`: the answer differs by
+  its presence, and a shared cache must know that.
+- **Trace context.** W3C Trace Context (Level 1, a Recommendation). A valid incoming `traceparent` keeps its
+  trace-id; a missing, invalid or repeated one starts a new trace and is never refused. Every response, the internal
+  error included, carries `traceparent` version `00` with the trace-id, a span-id of its own and the caller's flags.
+  The response header is `traceparent`, since Trace Context Level 2 (a Candidate Recommendation Draft of 28 March
+  2024) defines no response header of its own and speaks of vendors that include `traceparent` in responses.
+  `tracestate` is neither read nor returned: the service calls nothing downstream. The service's own log lines name
+  the trace-id and span-id. OpenTelemetry replaces this when telemetry comes, in the cloud phase.
+- **Cross-origin access.** On terminology routes only (the rule note of X14): any origin, without credentials;
+  methods GET and HEAD; request headers `If-None-Match`, `traceparent` and `tracestate`; exposed headers `ETag`,
+  `Content-Location` and `traceparent`; a preflight valid for 600 seconds. A refused preflight is the problem
+  `invalid-request`. Whether the contract at `/openapi.json`, a platform route, is readable cross-origin is the
+  owner's, to decide with P5.
+- **Not HTTP.** A malformed request line or header is answered by the HTTP server (uvicorn) before the service sees
+  it: a 400 in plain text, the one answer outside the contract (the rule note of X2).
+- **The time limit.** One deadline per request around everything A2 asks of the store (a pooled connection, the
+  state, the concept): 2 seconds, `A2_LIMIT` in the service. One deadline is the one limit per operation that X10
+  publishes; asyncpg's statement and acquire timeouts would bound A2 only by their sum. A read past it is 503
+  `store-unavailable`, and its query is cancelled on the server. The value is measured on the full release at M0.3
+  and published with P5 at M0.4.
