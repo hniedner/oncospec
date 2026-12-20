@@ -5,9 +5,9 @@ terminology, registry, the bridge between them, and the platform functions they 
 target is the one the NCI SIP MCP project specifies.
 
 **Status:** milestone 0, the walking skeleton: an NCIt release builds into a content state and
-loads into PostgreSQL; no operation is served yet. This is an independent project; it is not an
-NCI service and holds no content of its own. Everything it serves is built from files that
-EVS and caDSR publish.
+loads into PostgreSQL, and `oncospec serve` serves A2, a concept by code. This is an independent
+project; it is not an NCI service and holds no content of its own. Everything it serves is built
+from files that EVS and caDSR publish.
 
 ## Where things are
 
