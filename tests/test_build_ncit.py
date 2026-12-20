@@ -1562,6 +1562,22 @@ def test_disjoint_with_is_ignored_while_the_other_links_of_the_class_are_read(tm
         assert 'C900008' not in (state / name).read_text(encoding='utf-8')
 
 
+def test_a_disjoint_with_holding_a_formatted_class_expression_is_ignored(tmp_path: Path) -> None:
+    """Given an `owl:disjointWith` holding a class expression laid out over lines (whitespace between its elements,
+    no text), then the class builds and the link is in no file."""
+    disjoint = (
+        '        <owl:disjointWith>\n            <owl:Class>\n'
+        f'                <owl:unionOf rdf:parseType="Collection">{named("C900008")}{named("C900007")}'
+        '</owl:unionOf>\n            </owl:Class>\n        </owl:disjointWith>\n'
+    )
+
+    state = build_text(tmp_path, synthetic(synthetic_class('C900001', disjoint)))
+
+    assert concept_codes(state) == ['C900001']
+    for name in STATE_FILES:
+        assert 'C900008' not in (state / name).read_text(encoding='utf-8')
+
+
 def test_the_closure_holds_every_ancestor_descendant_pair_once_at_its_shortest_depth(tmp_path: Path) -> None:
     """Given C1 with children C2, C10 and C4, C2's child C3 (by its definition) and C3's child C4, then closure.jsonl
     lists, ordered by ancestor number, depth and descendant number, each pair once, without a self pair: C4 is a
@@ -1601,7 +1617,7 @@ def test_a_cycle_of_parents_fails_the_build(tmp_path: Path, edges: list[tuple[st
     classes = ''.join(
         synthetic_class(code, f'        <rdfs:subClassOf rdf:resource="{NS}{parent}"/>\n') for code, parent in edges
     )
-    assert_refused(tmp_path, synthetic(classes))
+    assert_refused(tmp_path, synthetic(classes), 'cycle')
 
 
 # --- names ----------------------------------------------------------------------------------------------------------
@@ -1661,6 +1677,13 @@ def test_the_datatype_of_an_axiom_target_is_recorded_in_the_axiom(tmp_path: Path
 
     (synonym,) = entries(concepts(state)['C900001'], 'P90')
     assert XSD_STRING in json.dumps(synonym['axioms'])
+    (qualifiers,) = synonym['axioms']
+    assert qualifiers[-1] == {
+        'code': 'owl:annotatedTarget',
+        'type': 'annotatedTarget',
+        'value': 'Synthetic Synonym',
+        'datatype': XSD_STRING,
+    }
 
 
 # A `Semantic_Type-enum` datatype: the status list's markup under the other name, so its six values are the list.
@@ -1692,6 +1715,25 @@ def test_a_semantic_type_the_release_does_not_list_is_built_and_named_in_the_rec
     assert [entry['value'] for entry in entries(concepts(state)['C900001'], 'P106')] == ['Not Listed']
     release = json.loads((state / 'release.json').read_text(encoding='utf-8'))
     assert release['semanticTypesOutsideEnum'] == [{'code': 'C900001', 'value': 'Not Listed'}]
+
+
+def test_the_records_of_the_build_list_their_subjects_by_code_number(tmp_path: Path) -> None:
+    """Given two semantic types outside the enum (on C900010 and C900002) and two undeclared described subjects
+    (C900020 and C90003), then release.json lists each pair by code number, not by text or the file's order."""
+
+    def described(code: str) -> str:
+        return f'    <rdf:Description rdf:about="{NS}{code}">\n        <P108>Described</P108>\n    </rdf:Description>\n'
+
+    classes = synthetic_class('C900010', '        <P106>Not Listed</P106>\n') + synthetic_class(
+        'C900002', '        <P106>Also Not Listed</P106>\n'
+    )
+    state = build_text(
+        tmp_path, synthetic(classes + described('C900020') + described('C90003'), prefix=SEMANTIC_PREFIX)
+    )
+
+    release = json.loads((state / 'release.json').read_text(encoding='utf-8'))
+    assert [row['code'] for row in release['semanticTypesOutsideEnum']] == ['C900002', 'C900010']
+    assert [row['subject'] for row in release['undeclaredSubjects']] == ['C90003', 'C900020']
 
 
 def test_a_release_without_a_semantic_type_datatype_gets_no_check_of_p106(tmp_path: Path) -> None:
