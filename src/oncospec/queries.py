@@ -1,11 +1,8 @@
-# ruff: noqa: ARG001
-# pyright: reportUnusedParameter=false
-# (the stub ignores its parameters; both lines go with the implementation)
 """The read store's queries over a loaded layout-2 state: completion (A15), search (A8) and descendants (A4).
 
-Each function is one round trip to PostgreSQL. A text is split into words by `oncospec.words.words`, the rule the
-builder used for the state's names, and its tsquery is built by cast from those words, never by PostgreSQL's text
-parser. A text without a word matches nothing.
+Each function is one round trip to PostgreSQL, and `search` one more to check its filters when it has any. A text
+is split into words by `oncospec.words.words`, the rule the builder used for the state's names, and its tsquery is
+built by cast from those words, never by PostgreSQL's text parser. A text without a word matches nothing.
 
 Search and completion read the names rows: one per preferred name (P108) and synonym (P90). A result is a concept
 with its best row; a concept is never returned twice.
@@ -19,9 +16,14 @@ Case and marks are folded as `words` folds them; there is no stemming and no tol
 rows include the next stricter type's: exact ⊂ phrase ⊂ words ⊂ prefix.
 """
 
+from dataclasses import astuple
 from dataclasses import dataclass
+import json
 from typing import TYPE_CHECKING
 from typing import Literal
+from typing import cast
+
+from oncospec.words import words
 
 if TYPE_CHECKING:
     import asyncpg
@@ -105,7 +107,18 @@ async def complete(connection: Connection, state: State, text: str, limit: int) 
     A concept's best row, and the order of the concepts, is by: (1) the row's words begin with the typed words, in
     order; (2) every typed word is a whole word of the row; (3) P108 before P90; (4) fewer words; (5) the code's
     number; within a concept, then its position."""
-    return []  # stub: the reds fail at their assertions
+    typed = words(text)
+    if not typed:
+        return []
+    rows = await connection.fetch(
+        _COMPLETE.format(schema=_quoted(state)),
+        typed,
+        _tsquery(typed, '&', ':*'),
+        _tsquery(typed, '&'),
+        limit,
+    )
+    found = (cast('tuple[str, str, int, str]', tuple(row)) for row in rows)
+    return [Hit(code, Name(kind, position, name)) for code, kind, position, name in found]
 
 
 async def search(  # noqa: PLR0913 - the filters A8's recorded requests use, each a parameter of its own
@@ -128,7 +141,29 @@ async def search(  # noqa: PLR0913 - the filters A8's recorded requests use, eac
     one of the concept's annotations of that property has exactly; `value_set`, a concept that is the target of the
     concept's A8 (Concept_In_Subset) association, or `ANY_VALUE_SET`. The population is every concept, active and
     retired. A status, property or value set the release does not have is refused (`QueryError`)."""
-    return SearchPage(0, [], None)  # stub
+    await _check_filters(connection, state, status=status, prop=prop, value=value, value_set=value_set)
+    filters = (status, prop, value, value_set)
+    key = astuple(after or SearchKey(-1, -1, -1, -1))
+    if text is None:
+        sql, arguments = _UNSEARCHED, (*filters, *key, limit + 1)
+    else:
+        terms = words(text)
+        if not terms:
+            return SearchPage(0, [], None)
+        phrase = _tsquery(terms, '<->')
+        found = {'exact': phrase, 'phrase': phrase, 'words': _tsquery(terms, '&'), 'prefix': _tsquery(terms, '&', ':*')}
+        searched = (json.dumps(terms), phrase, found['words'], found[match], match == 'exact')
+        sql, arguments = _SEARCHED, (*filters, *key, limit + 1, *searched)
+    rows = await connection.fetch(sql.format(schema=_quoted(state), kept=_KEPT, page=_PAGE), *arguments)
+    # Each row: the total, then a hit's code, kind, position, text and key; one row of nulls but the total if none.
+    found = [cast('_SearchRow', tuple(row)) for row in rows]
+    hits = [
+        Hit(code, None if kind is None or position is None or name is None else Name(kind, position, name))
+        for _, code, kind, position, name, *_ in found[:limit]
+        if code is not None
+    ]
+    following = SearchKey(*cast('tuple[int, int, int, int]', found[limit - 1][5:])) if len(found) > limit else None
+    return SearchPage(found[0][0], hits, following)
 
 
 async def descendants(  # noqa: PLR0913 - the code, its depth and the page: each a parameter of its own
@@ -143,4 +178,137 @@ async def descendants(  # noqa: PLR0913 - the code, its depth and the page: each
     """A4: the descendants of `code` over both kinds of parent edge, each at its shortest depth, within `max_depth`
     if given, ordered by depth and then code (as text, the closure's key order). A code the state has no concept for
     is refused (`QueryError`)."""
-    return DescendantsPage(0, [], None)  # stub
+    depth, code_after = after or (0, '')
+    rows = await connection.fetch(
+        _DESCENDANTS.format(schema=_quoted(state)), code, max_depth, depth, code_after, limit + 1
+    )
+    found_rows = [cast('tuple[int, bool, str | None, int | None]', tuple(row)) for row in rows]
+    total, known = found_rows[0][:2]
+    if not known:
+        raise QueryError(f'code {code!r}: the state has no such concept')
+    found = [
+        Descendant(code, depth) for _, _, code, depth in found_rows[:limit] if code is not None and depth is not None
+    ]
+    following = (found[-1].depth, found[-1].code) if len(rows) > limit else None
+    return DescendantsPage(total, found, following)
+
+
+_COMPLETE = """
+with rows as (
+    select n.code, n.kind, n.position, n.document->>'text' as text,
+        not (jsonb_array_length(n.document->'words') >= cardinality($1::text[]) and not exists (
+            select from unnest($1::text[]) with ordinality as typed (word, i)
+            where not starts_with(n.document->'words'->>(typed.i::integer - 1), typed.word)
+        )) as unordered,
+        not (n.tsv @@ $3::tsquery) as partial,
+        n.kind <> 'P108' as synonym,
+        jsonb_array_length(n.document->'words') as size
+    from {schema}.names n
+    where n.tsv @@ $2::tsquery
+),
+best as (
+    select distinct on (code) * from rows order by code, unordered, partial, synonym, size, position
+)
+select code, kind, position, text from best
+order by unordered, partial, synonym, size, substr(code, 2)::integer
+limit $4
+"""
+_DESCENDANTS = """
+select (select count(*) from {schema}.closure where ancestor = $1 and depth <= coalesce($2, 2147483647)) as total,
+    exists (select from {schema}.concepts where code = $1) as known, page.descendant, page.depth
+from (select) as one left join lateral (
+    select descendant, depth from {schema}.closure
+    where ancestor = $1 and depth <= coalesce($2, 2147483647) and (depth, descendant) > ($3, $4)
+    order by depth, descendant limit $5
+) page on true
+"""
+type _SearchRow = tuple[
+    int, str | None, str | None, int | None, str | None, int | None, int | None, int | None, int | None
+]
+
+# Search: the filters are $1 to $4 (status, property, value, value set; null for none), the keyset $5 to $8, the page
+# size plus one $9; with a text, its words as JSON $10, its phrase, words and match tsqueries $11 to $13, and whether
+# the match is exact $14. `{code}` is the concept code column the filters test.
+_KEPT = """
+($1::text is null or exists (
+    select from {schema}.concepts held where held.code = {code}
+    and held.document->'annotations' @> jsonb_build_array(jsonb_build_object('code', 'P310', 'value', $1::text))
+))
+and ($2::text is null or exists (
+    select from {schema}.concepts held where held.code = {code}
+    and held.document->'annotations' @> jsonb_build_array(jsonb_build_object('code', $2::text, 'value', $3::text))
+))
+and ($4::text is null or exists (
+    select from {schema}.associations link
+    where link.code = {code} and link.association = 'A8' and ($4 = '*' or link.target = $4)
+))
+"""
+_PAGE = """
+select (select count(*) from hits) as total, page.* from (select) as one left join lateral (
+    select * from hits where (strength, kind_rank, size, number) > ($5, $6, $7, $8)
+    order by strength, kind_rank, size, number limit $9
+) as page on true
+"""
+_UNSEARCHED = """
+with hits as materialized (
+    select c.code, null::text as kind, null::integer as position, null::text as text,
+        0 as strength, 0 as kind_rank, 0 as size, substr(c.code, 2)::integer as number
+    from {schema}.concepts c where {kept}
+)
+{page}
+""".replace('{kept}', _KEPT.replace('{code}', 'c.code'))
+_SEARCHED = """
+with hits as materialized (
+    select distinct on (code) * from (
+        select n.code, n.kind, n.position, n.document->>'text' as text,
+            case when n.document->'words' = $10::jsonb then 0
+                when n.tsv @@ $11::tsquery then 1
+                when n.tsv @@ $12::tsquery then 2 else 3 end as strength,
+            (n.kind <> 'P108')::integer as kind_rank,
+            jsonb_array_length(n.document->'words') as size,
+            substr(n.code, 2)::integer as number
+        from {schema}.names n
+        where n.tsv @@ $13::tsquery and (not $14::boolean or n.document->'words' = $10::jsonb) and {kept}
+    ) as rows order by code, strength, kind_rank, size, position
+)
+{page}
+""".replace('{kept}', _KEPT.replace('{code}', 'n.code'))
+_CHECK = """
+select $1::text is null or coalesce(r.document->'conceptStatuses' ? $1, false) as status,
+    $2::text is null or (starts_with($2, 'P') and coalesce(r.document->'annotationProperties' ? $2, false)) as prop,
+    $3::text is null or $3 = '*' or exists (select from {schema}.concepts c where c.code = $3) as value_set
+from {schema}.release r
+"""
+
+
+async def _check_filters(  # noqa: PLR0913 - the four filters of `search`
+    connection: Connection,
+    state: State,
+    *,
+    status: str | None,
+    prop: str | None,
+    value: str | None,
+    value_set: str | None,
+) -> None:
+    """Refuse a filter the state does not have, naming it; one round trip, none without a filter."""
+    if (prop is None) != (value is None):
+        raise QueryError(f'prop {prop!r} and value {value!r}: a property filter needs both')
+    if status is None and prop is None and value_set is None:
+        return
+    row = await connection.fetchrow(_CHECK.format(schema=_quoted(state)), status, prop, value_set)
+    row = cast('asyncpg.Record', row)  # a loaded state has its one release row
+    for name, given in (('status', status), ('prop', prop), ('value_set', value_set)):
+        if not row[name]:
+            raise QueryError(f'{name} {given!r}: the release has no such {_WHAT[name]}')
+
+
+_WHAT = {'status': 'concept status', 'prop': 'annotation property (P-code)', 'value_set': 'concept'}
+
+
+def _quoted(state: State) -> str:
+    return f'"{state.schema}"'
+
+
+def _tsquery(terms: list[str], operator: str, suffix: str = '') -> str:
+    """A tsquery's text from words, which hold letters and digits only (`words`), so quoting each is enough."""
+    return f' {operator} '.join(f"'{term}'{suffix}" for term in terms)
