@@ -193,3 +193,18 @@ def test_a_port_that_is_not_a_number_is_one_line_and_returns_one(
     err = capsys.readouterr().err
     assert len(err.strip().splitlines()) == 1
     assert 'not-a-port' in err
+
+
+@pytest.mark.usefixtures('role_without_create')
+def test_an_activate_postgresql_refuses_is_one_line_naming_the_state_and_returns_one(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Given a role that may not create the catalogue in the database, when `oncospec activate` runs, then exit
+    status 1 and a single stderr line that names the state and PostgreSQL's reason, not a traceback."""
+    assert main(['activate', f'ncit@{FIXTURE_VERSION}']) == 1
+
+    err = capsys.readouterr().err
+    assert len(err.strip().splitlines()) == 1
+    assert 'permission denied' in err
+    assert f'ncit@{FIXTURE_VERSION}:' in err
+    assert 'Traceback' not in err
