@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import socket
 import threading
@@ -34,6 +35,9 @@ ROOT: Final = Path(__file__).parent.parent
 CONTRACT: Final = ROOT / 'spec' / 'openapi.yaml'
 READER_SQL: Final = ROOT / 'db' / 'reader.sql'
 
+TRACEPARENT: Final = re.compile(r'00-(?P<trace>[0-9a-f]{32})-(?P<span>[0-9a-f]{16})-(?P<flags>[0-9a-f]{2})')
+"""A response's `traceparent`: version `00` as the service writes it (W3C Trace Context, X13)."""
+
 # The closed list of problem types: status and fixed title of each (docs/DECISIONS.md, D16; plan, section 4).
 PROBLEMS: Final = {
     '/problems/invalid-request': (400, 'Invalid request'),
@@ -56,10 +60,21 @@ def concept_path(code: str, version: str = FIXTURE_VERSION, terminology: str = '
     return f'/terminology/{terminology}@{version}/concepts/{code}'
 
 
+def trace_of(response: Response) -> re.Match[str]:
+    """The response's `traceparent` as a match with the groups `trace`, `span` and `flags`; fails if it is absent or
+    not a version `00` value of lower-case hex."""
+    value = response.headers.get('traceparent', '')
+    match = TRACEPARENT.fullmatch(value)
+    assert match is not None, f'traceparent is {value!r}'
+    return match
+
+
 def assert_problem(response: Response, problem_type: str) -> dict[str, Any]:
-    """The response is the problem of this type, as the contract's `Problem` and X2 state it; returns its body."""
+    """The response is the problem of this type, as the contract's `Problem`, X2 and X13 state it (it carries a
+    `traceparent`); returns its body."""
     status, title = PROBLEMS[problem_type]
     assert response.status_code == status
+    _ = trace_of(response)
     assert response.headers['content-type'].split(';')[0] == 'application/problem+json'
     assert response.headers['cache-control'] == 'no-store'
     body = response.json()

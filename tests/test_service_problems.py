@@ -4,14 +4,20 @@ fixed title, its media type, `Cache-Control: no-store` and no key outside the co
 for each way to reach it.
 """
 
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import logging
 import os
+import threading
 from typing import TYPE_CHECKING
 from typing import Final
 
+import asyncpg
 from fastapi.testclient import TestClient
 import pytest
 
+from oncospec import service
 from oncospec.service import create_app
 from tests.service_support import PROBLEMS
 from tests.service_support import Proxy
@@ -21,8 +27,11 @@ from tests.service_support import concept_path
 from tests.service_support import contract
 from tests.service_support import load_fixture_state
 from tests.service_support import sql
+from tests.service_support import trace_of
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from collections.abc import Generator
     from pathlib import Path
 
     from oncospec.store import State
@@ -112,12 +121,12 @@ def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(clie
 @pytest.mark.parametrize('method', ['POST', 'PUT', 'DELETE'])
 def test_a_method_the_route_does_not_offer_is_not_allowed(client: TestClient, method: str) -> None:
     """Given the concept route, when it is requested by POST, PUT or DELETE, then 405 `method-not-allowed`, naming the
-    method the route offers in `Allow` (RFC 9110, section 15.5.6)."""
+    methods the route offers, GET and HEAD, in `Allow` (RFC 9110, section 15.5.6)."""
     response = client.request(method, C)
 
     _ = assert_problem(response, '/problems/method-not-allowed')
     allowed = {name.strip() for name in response.headers['allow'].split(',')}
-    assert 'GET' in allowed
+    assert {'GET', 'HEAD'} <= allowed
     assert allowed.isdisjoint({'POST', 'PUT', 'DELETE'})
 
 
@@ -132,6 +141,32 @@ def test_an_unexpected_failure_is_an_internal_problem_with_no_detail(database: D
         assert running.get(C).status_code == 200
 
     assert set(body) == {'type', 'title', 'status'}
+
+
+def test_an_unexpected_failure_keeps_the_trace_and_the_origin_grant_and_is_logged_once_with_its_trace(
+    database: Database, loaded: State, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Given a stored row that is no concept document, when it is read under `/terminology/` with an `Origin` and a
+    valid `traceparent`, then the 500 `internal` is answered inside the app (the exception does not escape it, as the
+    default test client would re-raise it), carries the trace-id and `Access-Control-Allow-Origin: *`, and the service
+    logs one ERROR record on `oncospec.service` with the KeyError as `exc_info` and the trace-id in its message."""
+    sql(database, f'''insert into "{loaded.schema}".concepts (document) values ('{{"code": "C1"}}')''')  # noqa: S608
+    trace_id = '4bf92f3577b34da6a3ce929d0e0e4736'
+    headers = {'Origin': 'https://example.org', 'traceparent': f'00-{trace_id}-00f067aa0ba902b7-01'}
+
+    with (
+        TestClient(create_app(), follow_redirects=False) as running,
+        caplog.at_level(logging.ERROR, 'oncospec.service'),
+    ):
+        response = running.get(concept_path('C1'), headers=headers)
+
+    _ = assert_problem(response, '/problems/internal')
+    assert trace_of(response)['trace'] == trace_id
+    assert response.headers.get('access-control-allow-origin') == '*'
+    [record] = [item for item in caplog.records if item.name == 'oncospec.service' and item.levelno == logging.ERROR]
+    assert record.exc_info is not None
+    assert record.exc_info[0] is KeyError
+    assert trace_id in record.getMessage()
 
 
 def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(database: Database, loaded: State) -> None:
@@ -197,7 +232,7 @@ def test_a_store_out_of_connections_is_unavailable(
 ) -> None:
     """Given a running service that has answered, when its role may open no more connections and its sessions are
     ended (the pool must reconnect and is refused, SQLSTATE 53300), then 503 `store-unavailable`, and the service logs
-    a warning naming the cause."""
+    a warning naming the cause and the request's trace-id (the request carried a valid `traceparent`)."""
     assert client.get(C).status_code == 200
     administer(f'alter role "{reader.user}" connection limit 0')
     administer(
@@ -205,11 +240,14 @@ def test_a_store_out_of_connections_is_unavailable(
         + f" and usename = '{reader.user}'"
     )
 
+    trace_id = '4bf92f3577b34da6a3ce929d0e0e4736'
+
     with caplog.at_level(logging.WARNING, logger='oncospec.service'):
-        response = client.get(C)
+        response = client.get(C, headers={'traceparent': f'00-{trace_id}-00f067aa0ba902b7-01'})
 
     _ = assert_problem(response, '/problems/store-unavailable')
     assert 'TooManyConnectionsError' in caplog.text
+    assert trace_id in caplog.text
 
 
 @pytest.mark.usefixtures('loaded', 'reader')
@@ -235,3 +273,71 @@ def test_a_server_that_goes_away_is_unavailable_for_the_open_connection_and_the_
     for response in answers:
         _ = assert_problem(response, '/problems/store-unavailable')
     assert caplog.text.count('the store cannot be reached') == 2
+
+
+BACKSTOP: Final = 10.0
+"""Seconds after which a held lock is let go whatever the test did: only so a broken time limit ends in a wrong
+status and not in a hung run."""
+
+
+@contextmanager
+def locked_concepts(database: Database, state: State) -> Generator[Callable[[], None]]:
+    """A second connection (admin) holds `access exclusive` on the state's `concepts` table in an open transaction.
+    Yields the function that ends that transaction; it is also ended after `BACKSTOP` seconds and when the block
+    leaves."""
+    locked = threading.Event()
+    released = threading.Event()
+
+    async def hold() -> None:
+        connection = await asyncpg.connect(database=database.name)
+        try:
+            transaction = connection.transaction()
+            await transaction.start()
+            _ = await connection.execute(f'lock table "{state.schema}".concepts in access exclusive mode')
+            locked.set()
+            _ = await asyncio.to_thread(released.wait, BACKSTOP)
+            await transaction.rollback()
+        finally:
+            await connection.close()
+
+    thread = threading.Thread(target=lambda: asyncio.run(hold()))
+    thread.start()
+    try:
+        assert locked.wait(15), 'the lock was not taken'
+        yield released.set
+    finally:
+        released.set()
+        thread.join()
+
+
+def test_a_read_that_outlasts_the_time_limit_is_unavailable_with_its_state_and_the_next_is_answered(
+    database: Database, loaded: State, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a state whose `concepts` table another session holds locked, when a concept is read with the limit
+    lowered to half a second, then 503 `store-unavailable` naming the loaded state (the read was cancelled, not
+    waited for), and once the lock is let go and the limit restored, the next read on the same client is 200."""
+    with locked_concepts(database, loaded) as release:
+        with monkeypatch.context() as patch:
+            patch.setattr(service, 'A2_LIMIT', 0.5, raising=False)
+            response = client.get(C)
+        release()
+
+        body = assert_problem(response, '/problems/store-unavailable')
+        assert body['state']['version'] == loaded.version
+    assert client.get(C).status_code == 200
+
+
+def test_more_reads_than_the_pool_has_connections_all_end_at_the_limit_while_the_table_is_locked(
+    database: Database, loaded: State, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a locked `concepts` table and the limit lowered, when eleven reads (the pool holds ten connections) are
+    made at once through the one client, then every one is 503 `store-unavailable`: none waits for the lock, the one
+    that first had to wait for a connection included."""
+    with locked_concepts(database, loaded) as release:
+        with monkeypatch.context() as patch:
+            patch.setattr(service, 'A2_LIMIT', 0.5, raising=False)
+            with ThreadPoolExecutor(11) as pool:
+                statuses = [future.result().status_code for future in [pool.submit(client.get, C) for _ in range(11)]]
+        release()
+
+    assert statuses == [503] * 11

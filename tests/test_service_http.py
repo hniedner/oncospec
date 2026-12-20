@@ -1,0 +1,451 @@
+# pyright: reportAny=false, reportExplicitAny=false
+"""Behaviour of the HTTP layer around A2 (M0.2 PR C2): the validators and conditional reads (X11), the cache
+lifetimes, the W3C trace context (X13), HEAD, and cross-origin access on the terminology routes (X14).
+
+The body-less half of HEAD and of 304 is tested through a real uvicorn server: Starlette's `TestClient` does not drop
+a HEAD body, uvicorn does. Problems are in test_service_problems.py.
+"""
+
+import hashlib
+import http.client
+import re
+import threading
+import time
+from typing import TYPE_CHECKING
+from typing import Final
+
+from fastapi.testclient import TestClient
+import pytest
+import uvicorn
+
+from oncospec.service import create_app
+from tests.service_support import assert_problem
+from tests.service_support import concept_path
+from tests.service_support import trace_of
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from httpx2 import Response
+
+    from oncospec.store import State
+
+C: Final = concept_path('C12578')
+CURRENT: Final = concept_path('C12578', 'current')
+ORIGIN: Final = 'https://example.org'
+TRACE_ID: Final = '4bf92f3577b34da6a3ce929d0e0e4736'
+PARENT_ID: Final = '00f067aa0ba902b7'
+PREFLIGHT_HEADERS: Final = 'if-none-match, traceparent, tracestate'
+PINNED_CACHE: Final = 'public, max-age=86400'
+CURRENT_CACHE: Final = 'public, max-age=60'
+READS: Final = {'pinned': (C, PINNED_CACHE), 'current': (CURRENT, CURRENT_CACHE)}
+
+
+def words(response: Response, name: str) -> set[str]:
+    """The comma-separated tokens of a response header, lower-cased."""
+    return {token.strip().lower() for token in response.headers.get(name, '').split(',') if token.strip()}
+
+
+def read(client: TestClient, path: str = C, **headers: str) -> Response:
+    """A GET that must be answered 200 with a strong `ETag`; the answer."""
+    response = client.get(path, headers=headers)
+    assert response.status_code == 200
+    assert re.fullmatch(r'"[0-9a-f]{64}"', response.headers.get('etag', ''))
+    return response
+
+
+def traced(trace: str = TRACE_ID, parent: str = PARENT_ID, flags: str = '01', version: str = '00') -> str:
+    return f'{version}-{trace}-{parent}-{flags}'
+
+
+def preflight(client: TestClient, method: str = 'GET', headers: str = PREFLIGHT_HEADERS, path: str = C) -> Response:
+    return client.options(
+        path,
+        headers={
+            'Origin': ORIGIN,
+            'Access-Control-Request-Method': method,
+            'Access-Control-Request-Headers': headers,
+        },
+    )
+
+
+# R1: the entity tag
+
+
+@pytest.mark.parametrize('view', ['summary', 'full'])
+def test_every_answer_carries_the_strong_tag_of_its_body_and_no_last_modified(client: TestClient, view: str) -> None:
+    """Given a concept, when it is read in either view, then `ETag` is the quoted hex SHA-256 of the body bytes, and
+    there is no `Last-Modified`."""
+    response = read(client, C + f'?view={view}')
+
+    assert response.headers['etag'] == f'"{hashlib.sha256(response.content).hexdigest()}"'
+    assert 'last-modified' not in response.headers
+
+
+def test_the_tag_is_the_same_from_a_restarted_service_and_for_the_pinned_read_of_current(
+    client: TestClient, loaded: State
+) -> None:
+    """Given one answer's tag, when the service is started anew and the same concept is read, and when `current` is
+    read, then the tag is the same each time."""
+    del loaded
+    tag = read(client).headers['etag']
+
+    with TestClient(create_app(), follow_redirects=False) as restarted:
+        assert read(restarted).headers['etag'] == tag
+    assert read(client, CURRENT).headers['etag'] == tag
+
+
+def test_the_two_views_have_different_tags(client: TestClient) -> None:
+    """Given a concept, when it is read in the summary and in the full view, then the tags differ."""
+    assert read(client, C + '?view=summary').headers['etag'] != read(client, C + '?view=full').headers['etag']
+
+
+# R2: conditional reads
+
+
+@pytest.mark.parametrize('path', [C, CURRENT], ids=['pinned', 'current'])
+def test_a_read_with_the_answers_tag_is_not_modified_with_the_headers_of_the_answer(
+    client: TestClient, path: str
+) -> None:
+    """Given an answer and its tag, when the same read is repeated with `If-None-Match` set to the tag, then 304 with
+    an empty body and `ETag`, `Cache-Control`, `Vary: Origin`, `traceparent` and, for `current`, `Content-Location`
+    as the 200 carried them."""
+    answer = read(client, path)
+
+    response = client.get(path, headers={'If-None-Match': answer.headers['etag']})
+
+    assert response.status_code == 304
+    assert response.content == b''
+    assert response.headers['etag'] == answer.headers['etag']
+    assert response.headers['cache-control'] == answer.headers['cache-control']
+    assert 'origin' in words(response, 'vary')
+    assert response.headers.get('content-location') == answer.headers.get('content-location')
+    _ = trace_of(response)
+
+
+@pytest.mark.parametrize(
+    'condition',
+    ['*', '"a", {tag}', 'W/{tag}'],
+    ids=['any', 'a list holding the tag', 'the weak form'],
+)
+def test_a_condition_that_names_the_tag_in_any_form_is_not_modified(client: TestClient, condition: str) -> None:
+    """Given an answer's tag, when `If-None-Match` is `*`, a list holding the tag among others, or its weak form, then
+    304."""
+    tag = read(client).headers['etag']
+
+    response = client.get(C, headers={'If-None-Match': condition.format(tag=tag)})
+
+    assert response.status_code == 304
+
+
+@pytest.mark.parametrize(
+    'condition',
+    [f'"{"0" * 64}"', 'garbage', '"unterminated'],
+    ids=['another tag', 'no entity tag', 'an unterminated tag'],
+)
+def test_a_condition_that_matches_nothing_is_answered_in_full(client: TestClient, condition: str) -> None:
+    """Given an answer, when `If-None-Match` is another tag or a value that does not parse, then 200 with the same body
+    and tag: a bad condition is no error."""
+    answer = read(client)
+
+    response = client.get(C, headers={'If-None-Match': condition})
+
+    assert response.status_code == 200
+    assert response.content == answer.content
+    assert response.headers['etag'] == answer.headers['etag']
+
+
+def test_a_condition_on_a_read_that_is_a_problem_is_that_problem(client: TestClient) -> None:
+    """Given a concept the state does not hold, when it is read with `If-None-Match: *`, then it is the
+    `unknown-concept` problem, not 304."""
+    response = client.get(concept_path('C999999999'), headers={'If-None-Match': '*'})
+
+    _ = assert_problem(response, '/problems/unknown-concept')
+    assert 'etag' not in response.headers
+
+
+def test_a_modified_since_condition_alone_is_ignored(client: TestClient) -> None:
+    """Given a concept, when it is read with only `If-Modified-Since` (the answer has no `Last-Modified`), then 200
+    with its tag."""
+    response = client.get(C, headers={'If-Modified-Since': 'Sun, 06 Nov 2094 08:49:37 GMT'})
+
+    assert response.status_code == 200
+    assert response.headers.get('etag')
+
+
+# R3: cache lifetimes
+
+
+@pytest.mark.parametrize(('path', 'lifetime'), READS.values(), ids=READS.keys())
+def test_a_pinned_read_may_be_cached_a_day_and_a_current_read_a_minute(
+    client: TestClient, path: str, lifetime: str
+) -> None:
+    """Given a read that names its release and one that asks for `current`, when each is answered 200 and, with its
+    tag, 304, then both carry `public, max-age=86400` and `public, max-age=60` respectively."""
+    answer = read(client, path)
+    not_modified = client.get(path, headers={'If-None-Match': answer.headers['etag']})
+
+    assert answer.headers['cache-control'] == lifetime
+    assert not_modified.status_code == 304
+    assert not_modified.headers['cache-control'] == lifetime
+
+
+# R4: trace context
+
+
+@pytest.mark.parametrize(
+    ('method', 'path', 'headers', 'status'),
+    [
+        ('GET', C, {}, 200),
+        ('GET', C, {'If-None-Match': '*'}, 304),
+        ('HEAD', C, {}, 200),
+        ('GET', '/openapi.json', {}, 200),
+    ],
+    ids=['a 200', 'a 304', 'a HEAD', 'the contract document'],
+)
+def test_every_answer_carries_a_traceparent(
+    client: TestClient, method: str, path: str, headers: dict[str, str], status: int
+) -> None:
+    """Given no incoming `traceparent`, when a read is answered 200, 304, as a HEAD or as the contract document, then
+    the response carries a version `00` `traceparent` of lower-case hex."""
+    response = client.request(method, path, headers=headers)
+
+    assert response.status_code == status
+    _ = trace_of(response)
+
+
+def test_a_valid_incoming_trace_keeps_its_trace_id_and_flags_with_a_span_of_its_own(client: TestClient) -> None:
+    """Given a valid `traceparent` with flags `01`, when a concept is read, then the response has the same trace-id
+    and flags and a span-id that is not the caller's parent-id."""
+    trace = trace_of(client.get(C, headers={'traceparent': traced()}))
+
+    assert trace['trace'] == TRACE_ID
+    assert trace['flags'] == '01'
+    assert trace['span'] != PARENT_ID
+
+
+def test_a_request_without_a_trace_starts_a_new_one_each_time(client: TestClient) -> None:
+    """Given no `traceparent`, when two requests are made, then their trace-ids differ."""
+    first, second = trace_of(client.get(C)), trace_of(client.get(C))
+
+    assert first['trace'] != second['trace']
+    assert set(first['trace']) != {'0'}
+
+
+INVALID_TRACES: Final = {
+    'upper-case hex in the trace-id': [traced(trace=TRACE_ID.upper())],
+    'an all-zero trace-id': [traced(trace='0' * 32)],
+    'an all-zero parent-id': [traced(parent='0' * 16)],
+    'version ff': [traced(version='ff')],
+    'version 00 with a further field': [traced() + '-extra'],
+    'a trace-id too short': [traced(trace=TRACE_ID[:-1])],
+    'two traceparent headers': [traced(), traced(trace='a' * 32)],
+}
+
+
+@pytest.mark.parametrize('values', INVALID_TRACES.values(), ids=INVALID_TRACES.keys())
+def test_an_invalid_or_repeated_trace_starts_a_new_one_and_the_request_is_answered(
+    client: TestClient, values: list[str]
+) -> None:
+    """Given a `traceparent` that is invalid or repeated, when a concept is read, then 200 and the response's trace-id
+    is none of the trace-ids sent, as sent or lower-cased."""
+    sent = {value.split('-')[1].lower() for value in values if len(value.split('-')) > 1}
+
+    response = client.get(C, headers=[('traceparent', value) for value in values])
+
+    assert response.status_code == 200
+    trace = trace_of(response)
+    assert trace['trace'] not in sent
+    assert set(trace['trace']) != {'0'}
+
+
+def test_a_higher_version_with_further_fields_keeps_its_trace_id_and_is_answered_as_version_00(
+    client: TestClient,
+) -> None:
+    """Given a version `01` `traceparent` with a further field, when a concept is read, then the trace-id is kept and
+    the response is version `00`."""
+    response = client.get(C, headers={'traceparent': traced(version='01') + '-whatever'})
+
+    assert response.status_code == 200
+    assert trace_of(response)['trace'] == TRACE_ID
+
+
+def test_a_tracestate_is_never_returned(client: TestClient) -> None:
+    """Given a request with a valid `traceparent` and a `tracestate`, when it is answered, then the response has a
+    `traceparent` and no `tracestate`."""
+    response = client.get(C, headers={'traceparent': traced(), 'tracestate': 'vendor=value'})
+
+    _ = trace_of(response)
+    assert 'tracestate' not in response.headers
+
+
+# R5: HEAD
+
+
+@pytest.mark.parametrize('path', [C, CURRENT], ids=['pinned', 'current'])
+def test_a_head_has_the_status_and_headers_of_the_get(client: TestClient, path: str) -> None:
+    """Given a concept, when it is requested by HEAD, then it has the GET's status, `ETag`, `Cache-Control`,
+    `Content-Type` and, for `current`, `Content-Location`."""
+    answer = read(client, path)
+
+    response = client.head(path)
+
+    assert response.status_code == 200
+    for name in ('etag', 'cache-control', 'content-type', 'content-location'):
+        assert response.headers.get(name) == answer.headers.get(name)
+
+
+def test_a_head_with_the_tag_is_not_modified(client: TestClient) -> None:
+    """Given an answer's tag, when the concept is requested by HEAD with it in `If-None-Match`, then 304."""
+    tag = read(client).headers['etag']
+
+    assert client.head(C, headers={'If-None-Match': tag}).status_code == 304
+
+
+def test_a_head_of_an_unknown_concept_is_the_problems_status_and_headers(client: TestClient) -> None:
+    """Given a concept the state does not hold, when it is requested by HEAD, then 404, `application/problem+json`
+    and `Cache-Control: no-store`."""
+    response = client.head(concept_path('C999999999'))
+
+    assert response.status_code == 404
+    assert response.headers['content-type'].split(';')[0] == 'application/problem+json'
+    assert response.headers['cache-control'] == 'no-store'
+
+
+def test_the_contract_document_answers_head(client: TestClient) -> None:
+    """Given the service, when `/openapi.json` is requested by HEAD, then 200."""
+    assert client.head('/openapi.json').status_code == 200
+
+
+@pytest.fixture
+def port(loaded: State) -> Iterator[int]:
+    """The service in a real uvicorn server on a free port of 127.0.0.1 for the length of the test."""
+    del loaded
+    server = uvicorn.Server(uvicorn.Config(create_app(), host='127.0.0.1', port=0, log_level='warning'))
+    thread = threading.Thread(target=server.run)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 15
+        while not server.started and thread.is_alive() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert server.started
+        yield int(server.servers[0].sockets[0].getsockname()[1])
+    finally:
+        server.should_exit = True
+        thread.join()
+
+
+def wire(port: int, method: str, path: str, **headers: str) -> tuple[int, http.client.HTTPMessage, bytes]:
+    """Status, headers and body bytes of one request to the server on `port`, as it went over the wire."""
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=15)
+    try:
+        connection.request(method, path, headers={name.replace('_', '-'): value for name, value in headers.items()})
+        response = connection.getresponse()
+        return response.status, response.msg, response.read()
+    finally:
+        connection.close()
+
+
+def test_a_head_over_the_wire_has_no_body_and_the_length_of_the_gets(port: int) -> None:
+    """Given a real server, when a concept is requested by GET and by HEAD, then the HEAD's body is empty and its
+    `Content-Length` is the length of the GET's body."""
+    _, _, body = wire(port, 'GET', C)
+
+    status, headers, head_body = wire(port, 'HEAD', C)
+
+    assert status == 200
+    assert head_body == b''
+    assert body
+    assert int(headers['Content-Length']) == len(body)
+
+
+def test_a_not_modified_over_the_wire_has_no_body(port: int) -> None:
+    """Given a real server and an answer's tag, when the concept is read with it in `If-None-Match`, then 304 with an
+    empty body."""
+    _, headers, _ = wire(port, 'GET', C)
+    tag = headers['ETag']
+    assert tag
+
+    status, _, body = wire(port, 'GET', C, If_None_Match=tag)
+
+    assert status == 304
+    assert body == b''
+
+
+# R6: cross-origin access on the terminology routes
+
+
+def test_a_cross_origin_read_is_open_to_any_origin_and_exposes_the_headers_a_client_needs(client: TestClient) -> None:
+    """Given a read with an `Origin`, when it is answered 200, then `Access-Control-Allow-Origin: *`, the exposed
+    headers are exactly `ETag`, `Content-Location` and `traceparent`, `Vary` names `Origin`, and credentials are not
+    allowed."""
+    response = client.get(CURRENT, headers={'Origin': ORIGIN})
+
+    assert response.status_code == 200
+    assert response.headers.get('access-control-allow-origin') == '*'
+    assert words(response, 'access-control-expose-headers') == {'etag', 'content-location', 'traceparent'}
+    assert 'origin' in words(response, 'vary')
+    assert 'access-control-allow-credentials' not in response.headers
+
+
+def test_a_read_without_an_origin_has_no_cors_grant_but_still_varies_on_it(client: TestClient) -> None:
+    """Given a read without `Origin`, when it is answered, then no `Access-Control-Allow-Origin`, and `Vary: Origin`."""
+    response = client.get(C)
+
+    assert response.status_code == 200
+    assert 'access-control-allow-origin' not in response.headers
+    assert 'origin' in words(response, 'vary')
+
+
+@pytest.mark.parametrize('path', [concept_path('C999999999'), concept_path('X1')], ids=['unknown concept', 'invalid'])
+def test_a_problem_under_the_terminology_routes_is_open_to_any_origin(client: TestClient, path: str) -> None:
+    """Given a read with an `Origin` that is a problem, when it is answered, then it carries
+    `Access-Control-Allow-Origin: *`."""
+    response = client.get(path, headers={'Origin': ORIGIN})
+
+    assert response.status_code in {400, 404}
+    assert response.headers.get('access-control-allow-origin') == '*'
+
+
+def test_a_valid_preflight_publishes_the_methods_headers_and_lifetime(client: TestClient) -> None:
+    """Given a preflight for GET asking for `If-None-Match`, `traceparent` and `tracestate`, when it is answered, then
+    200, any origin, methods GET and HEAD only, those headers allowed, `Access-Control-Max-Age: 600`, and a
+    `traceparent`."""
+    response = preflight(client)
+
+    assert response.status_code == 200
+    assert response.headers.get('access-control-allow-origin') == '*'
+    assert words(response, 'access-control-allow-methods') == {'get', 'head'}
+    assert {'if-none-match', 'traceparent', 'tracestate'} <= words(response, 'access-control-allow-headers')
+    assert response.headers.get('access-control-max-age') == '600'
+    _ = trace_of(response)
+
+
+@pytest.mark.parametrize(
+    ('method', 'headers'),
+    [('POST', PREFLIGHT_HEADERS), ('GET', 'x-other')],
+    ids=['a method not offered', 'a header not allowed'],
+)
+def test_a_refused_preflight_is_an_invalid_request(client: TestClient, method: str, headers: str) -> None:
+    """Given a preflight for a method or a header the service does not allow, when it is answered, then it is the
+    `invalid-request` problem."""
+    _ = assert_problem(preflight(client, method, headers), '/problems/invalid-request')
+
+
+def test_an_options_without_preflight_headers_is_not_allowed(client: TestClient) -> None:
+    """Given the concept route, when it is requested by OPTIONS without `Origin` and the request headers of a
+    preflight, then 405 `method-not-allowed`."""
+    _ = assert_problem(client.options(C), '/problems/method-not-allowed')
+
+
+@pytest.mark.parametrize('path', ['/openapi.json', '/'], ids=['the contract document', 'a route outside'])
+def test_a_path_outside_the_terminology_routes_has_no_cors_and_no_vary_on_origin(client: TestClient, path: str) -> None:
+    """Given a request with an `Origin` to the contract document or to an unknown route outside `/terminology/`, when
+    it is answered, then no `Access-Control-Allow-Origin` and no `Vary: Origin`: the policy is for the terminology
+    routes only. (It still answers, with a `traceparent`.)"""
+    response = client.get(path, headers={'Origin': ORIGIN})
+
+    assert response.status_code in {200, 404}
+    _ = trace_of(response)
+    assert 'access-control-allow-origin' not in response.headers
+    assert 'origin' not in words(response, 'vary')
