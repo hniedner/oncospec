@@ -12,11 +12,13 @@ import re
 import secrets
 import socket
 import threading
+import time
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
 
 import asyncpg
+import uvicorn
 import yaml
 
 from oncospec import store
@@ -28,6 +30,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
     from httpx2 import Response
+    from starlette.types import ASGIApp
 
     from oncospec.store import State
 
@@ -144,6 +147,23 @@ def made_role(database: Database, *, read_only: bool = True, superuser: bool = F
     finally:
         sql(database, f'drop owned by {name}')
         sql(database, f'drop role {name}')
+
+
+@contextmanager
+def serving(app: ASGIApp) -> Generator[int]:
+    """`app` in a real uvicorn server on a free port of 127.0.0.1 until the block ends: its port."""
+    server = uvicorn.Server(uvicorn.Config(app, host='127.0.0.1', port=0, log_level='warning'))
+    thread = threading.Thread(target=server.run)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 15
+        while not server.started and thread.is_alive() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert server.started
+        yield int(server.servers[0].sockets[0].getsockname()[1])
+    finally:
+        server.should_exit = True
+        thread.join()
 
 
 def load_fixture_state(database: Database, directory: Path, *, activate: bool = True) -> State:

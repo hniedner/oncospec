@@ -31,12 +31,14 @@ dev = [
     "httpx2>=2.18.1",
     "mutmut>=3.10",
     "pre-commit>=4.7",
+    "pylint>=4.2.0",
     "pytest>=9",
     "pytest-cov>=7",
     "ruff>=0.8",
     "schemathesis>=4.36.4",
     "types-defusedxml>=0.7.0.20260504",
     "types-pyyaml>=6.0.12.20261217",
+    "vulture>=2.16",
     "zizmor>=1.32",
 ]
 
@@ -60,6 +62,9 @@ select = ["E", "W", "F", "I", "N", "UP", "RUF", "C4", "C90", "B", "A", "SIM", "A
 [tool.ruff.lint.mccabe]
 max-complexity = 5
 
+[tool.ruff.lint.pylint]
+max-statements = 30 # the longest function, scripts/check_d5.py `run`, has 30 (ruff's default is 50)
+
 [tool.ruff.lint.isort]
 force-single-line = true
 force-sort-within-sections = true
@@ -69,6 +74,28 @@ pythonVersion = "3.14"
 include = ["src", "tests", "scripts"]
 typeCheckingMode = "recommended"
 failOnWarnings = true
+
+[tool.vulture]
+# Dead code: unused functions, classes, variables, attributes and imports. Tests count as users, so code read only by
+# a test is not reported.
+paths = ["src", "scripts", "tests"]
+min_confidence = 60
+# Used without a reference vulture can see: pytest passes fixtures by parameter name, schemathesis calls its hooks,
+# uvicorn reads `should_exit` on the server a test stops.
+ignore_decorators = ["@pytest.fixture", "@schema.hook"]
+ignore_names = ["should_exit"]
+
+[tool.pylint.main]
+# pylint runs two checks only; ruff and basedpyright do the rest.
+disable = ["all"]
+enable = ["duplicate-code", "too-many-lines"]
+score = false
+
+[tool.pylint.format]
+max-module-lines = 800 # the longest module of src/ and scripts/, src/oncospec/ncit.py, has 723
+
+[tool.pylint.similarities]
+min-similarity-lines = 6
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
