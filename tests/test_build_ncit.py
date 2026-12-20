@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import resource
 import signal
+import tempfile
 import tracemalloc
 from typing import TYPE_CHECKING
 from typing import Any
@@ -500,6 +501,19 @@ def test_build_creates_the_state_directory_and_accepts_an_empty_one(tmp_path: Pa
     build(FIXTURE, tmp_path / 'absent' / 'states' / 'ncit')
     assert (empty / 'manifest.json').is_file()
     assert (tmp_path / 'absent' / 'states' / 'ncit' / 'manifest.json').is_file()
+
+
+def test_the_state_is_written_beside_its_target_not_in_the_system_temporary_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a system temporary directory that cannot be written there (a tmpfs `/tmp` is another filesystem, from
+    which a rename into place fails), when a state is built, then it is built: its files are written in a sibling of
+    the target and renamed into place."""
+    monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path / 'no-such-temporary-directory'))
+
+    build(FIXTURE, tmp_path / 'state')
+
+    assert sorted(p.name for p in (tmp_path / 'state').iterdir()) == ['concepts.jsonl', 'manifest.json', 'release.json']
 
 
 def test_a_published_state_is_never_changed(tmp_path: Path) -> None:

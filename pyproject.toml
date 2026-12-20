@@ -86,6 +86,10 @@ show_missing = true
 
 [tool.mutmut]
 # Stock mutmut on the modules a PR changes, before it merges; survivors are triaged in the PR.
-paths_to_mutate = ["src/oncospec/", "scripts/"]
-tests_dir = ["tests/"]
+source_paths = ["src/oncospec/", "scripts/"]
+pytest_add_cli_args_test_selection = ["tests/"]
 also_copy = ["tests/fixtures/", "spec/", "db/", "README.md", "LICENSE"]
+# mutmut's default, "fork", forks each mutant from its main process, which has run the suite; there a mutant that
+# passes every test hangs and is reported as a timeout. A fork server that has not run the tests reports it as a
+# survivor. A timeout is still not a kill: each one is classified by plain pytest (AGENTS.md).
+process_isolation = "forkserver"

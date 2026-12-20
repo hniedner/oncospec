@@ -255,9 +255,10 @@ REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
     'format 2': (_manifest_edit(_format(2)), ('2', '1')),
     'format true': (_manifest_edit(_format(True)), ('format True',)),
     'format as text': (_manifest_edit(_format('1')), ("format '1'",)),
-    'no format': (_manifest_edit(_drop_format), ('format',)),
+    'no format': (_manifest_edit(_drop_format), ('no format',)),
     'other terminology': (_manifest_edit(_terminology), ('snomed',)),
-    'empty version': (_manifest_edit(_empty_version), ('version',)),
+    'empty version': (_manifest_edit(_empty_version), ('no version',)),
+    'version as a number': (_manifest_edit(lambda manifest: manifest.update(version=5)), ('no version',)),
     'version current': (_manifest_edit(_version_current), ('current',)),
     # `current` is the alias in any case; a version the contract's `v` pattern does not allow cannot be addressed.
     'version Current': (_manifest_edit(_version_text('Current')), ('Current',)),
@@ -291,7 +292,8 @@ REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
         _concepts_line(b'{"code": "C9", "value": "\\ud800"}'),
         ('concepts.jsonl', 'PostgreSQL refused a row'),
     ),
-    'a code twice': (_line_two_twice(sealed=True), ('concepts.jsonl', 'PostgreSQL refused a row')),
+    # PostgreSQL's detail is the part that names the code held twice.
+    'a code twice': (_line_two_twice(sealed=True), ('concepts.jsonl', 'PostgreSQL refused a row', 'already exists')),
     # A changed file is reported as changed, whatever its changed line would do to the load.
     'changed line with NaN': (_concepts_line_unsealed(b'{"code": "C9", "value": NaN}'), ('checksum',)),
     'changed to hold a code twice': (_line_two_twice(sealed=False), ('checksum',)),
