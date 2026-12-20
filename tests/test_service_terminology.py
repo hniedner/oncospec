@@ -20,15 +20,12 @@ from oncospec.service import create_app
 from tests.service_support import assert_problem
 from tests.service_support import load_fixture_state
 from tests.service_support import sql
-from tests.store_support import build_synthetic_second_version
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
     from pathlib import Path
 
     from httpx2 import Response
 
-    from tests.service_support import Reader
     from tests.store_support import Database
 
 TERMINOLOGIES: Final = '/terminology'
@@ -43,18 +40,6 @@ PARENT_ID: Final = '00f067aa0ba902b7'
 
 def words(response: Response, name: str) -> set[str]:
     return {token.strip().lower() for token in response.headers.get(name, '').split(',') if token.strip()}
-
-
-@pytest.fixture
-def two_states(database: Database, reader: Reader, tmp_path: Path) -> Iterator[TestClient]:
-    """The synthetic version loaded first, then the fixture's 26.09d, loaded and made current: two states of `ncit`,
-    one current."""
-    del reader
-    synthetic = build_synthetic_second_version(tmp_path / 'synthetic')
-    database.run(lambda connection: store.load(connection, synthetic))
-    _ = load_fixture_state(database, tmp_path)
-    with TestClient(create_app(), follow_redirects=False) as running:
-        yield running
 
 
 # The answers

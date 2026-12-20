@@ -1,0 +1,172 @@
+# pyright: reportAny=false, reportExplicitAny=false
+"""Behaviour of P1, the catalogue of content states a service lists (issue #22, the design comment there):
+`GET /platform/states`.
+
+The checksums are worked out from the manifest files the tests build the states from (the independent source: the
+loader records the digest of the same bytes); the rest from the committed fixture (NCIt 26.09d) and from the synthetic
+second version the store tests build. The rules the route shares with the others (tag, 304, lifetime, HEAD, trace
+context, no CORS, 405, 503) are in test_service_http.py and test_service_problems.py.
+"""
+
+import hashlib
+from typing import TYPE_CHECKING
+from typing import Final
+
+from fastapi.testclient import TestClient
+import pytest
+
+from oncospec import store
+from oncospec.service import create_app
+from tests.service_support import assert_problem
+from tests.service_support import load_fixture_state
+from tests.service_support import sql
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from tests.store_support import Database
+
+STATES: Final = '/platform/states'
+
+
+def digest(directory: Path) -> str:
+    """The SHA-256 of the manifest file of the state built into `directory`."""
+    return hashlib.sha256((directory / 'manifest.json').read_bytes()).hexdigest()
+
+
+def test_the_states_list_the_loaded_state_with_its_layout_and_the_checksum_of_its_manifest_file(
+    client: TestClient, tmp_path: Path
+) -> None:
+    """Given the fixture loaded and current, when the states are read, then 200 with the one state: `ncit` 26.09d,
+    layout 2, `current`, and the SHA-256 of the manifest file it was built with."""
+    response = client.get(STATES)
+
+    assert response.status_code == 200
+    assert response.headers['content-type'].split(';')[0] == 'application/json'
+    assert response.json() == {
+        'states': [
+            {
+                'terminology': 'ncit',
+                'version': '26.09d',
+                'layout': 2,
+                'manifestSha256': digest(tmp_path / 'state'),
+                'current': True,
+            }
+        ]
+    }
+
+
+def test_the_states_are_ordered_by_terminology_in_byte_order_then_by_load_and_mark_only_the_current_one(
+    two_states: TestClient, database: Database, tmp_path: Path
+) -> None:
+    """Given `ncit` with the synthetic version loaded first and 26.09d loaded and current, and rows of three more
+    terminologies, `zeta`, `abc` (version 1, then version 0) and `Zed`, none current, when the states are read, then
+    they are ordered by terminology in byte order (`Zed` before `abc`, as no locale puts it) and each terminology in
+    load order (`26.09d-synthetic` before `26.09d`, `abc` 1 before 0), `current` true only for 26.09d, and each
+    ncit state carries the checksum of its own manifest. The extra rows have no tables: the route reads the catalogue
+    only."""
+    sql(
+        database,
+        'insert into oncospec.states (terminology, version, layout, manifest, manifest_sha256) '
+        + "values ('zeta', '1', 2, '{}', 'x'), ('abc', '1', 2, '{}', 'x'), ('Zed', '1', 2, '{}', 'x'), "
+        + "('abc', '0', 2, '{}', 'x')",
+    )
+
+    response = two_states.get(STATES)
+
+    def state(terminology: str, version: str, sha: str = 'x', *, current: bool = False) -> dict[str, object]:
+        return {
+            'terminology': terminology,
+            'version': version,
+            'layout': 2,
+            'manifestSha256': sha,
+            'current': current,
+        }
+
+    assert response.status_code == 200
+    assert response.json() == {
+        'states': [
+            state('Zed', '1'),
+            state('abc', '1'),
+            state('abc', '0'),
+            state('ncit', '26.09d-synthetic', digest(tmp_path / 'synthetic')),
+            state('ncit', '26.09d', digest(tmp_path / 'state'), current=True),
+            state('zeta', '1'),
+        ]
+    }
+    assert digest(tmp_path / 'synthetic') != digest(tmp_path / 'state')
+
+
+@pytest.mark.usefixtures('reader')
+def test_a_state_loaded_and_never_made_current_is_listed_as_not_current(database: Database, tmp_path: Path) -> None:
+    """Given a state loaded and never activated, when the states are read, then it is listed with `current: false`."""
+    _ = load_fixture_state(database, tmp_path, activate=False)
+
+    with TestClient(create_app(), follow_redirects=False) as running:
+        states = running.get(STATES).json()['states']
+
+    assert [(item['version'], item['current']) for item in states] == [('26.09d', False)]
+
+
+def test_a_state_in_a_layout_the_service_cannot_read_is_listed_with_that_layout(
+    two_states: TestClient, database: Database
+) -> None:
+    """Given the synthetic version's catalogue row in layout 1 (the service reads layout 2), when the states are read,
+    then 200 and it is listed with `layout: 1` beside 26.09d with `layout: 2`: the layout is as stored, and the state
+    that answers 501 elsewhere is not hidden or made a problem here."""
+    sql(database, "update oncospec.states set layout = 1 where version = '26.09d-synthetic'")
+
+    response = two_states.get(STATES)
+
+    assert response.status_code == 200
+    assert [(item['version'], item['layout']) for item in response.json()['states']] == [
+        ('26.09d-synthetic', 1),
+        ('26.09d', 2),
+    ]
+
+
+@pytest.mark.usefixtures('reader')
+def test_a_database_where_nothing_was_ever_loaded_lists_no_state() -> None:
+    """Given a database with no catalogue at all, when the states are read, then 200 with an empty list, not an
+    error."""
+    with TestClient(create_app(), follow_redirects=False) as running:
+        response = running.get(STATES)
+
+    assert response.status_code == 200
+    assert response.json() == {'states': []}
+
+
+def test_a_catalogue_without_a_row_lists_no_state(client: TestClient, database: Database) -> None:
+    """Given a catalogue whose rows were all removed, when the states are read, then 200 with an empty list."""
+    sql(database, 'delete from oncospec.current')
+    sql(database, 'delete from oncospec.states')
+
+    response = client.get(STATES)
+
+    assert response.status_code == 200
+    assert response.json() == {'states': []}
+
+
+def test_a_query_parameter_is_an_invalid_request(client: TestClient) -> None:
+    """Given that the route takes no parameter, when any is sent, then 400 `invalid-request`."""
+    _ = assert_problem(client.get(STATES + '?terminology=ncit'), '/problems/invalid-request')
+
+
+def test_the_tag_is_the_sha_256_of_the_body_and_moves_when_a_state_is_made_current(
+    two_states: TestClient, database: Database
+) -> None:
+    """Given the tag of the states with 26.09d current, when the synthetic version is made current, then the tag is the
+    quoted hex SHA-256 of the body, and the new answer, asked with the old tag, is 200 with another tag and
+    the synthetic state current."""
+    before = two_states.get(STATES)
+    assert before.headers['etag'] == f'"{hashlib.sha256(before.content).hexdigest()}"'
+    database.run(lambda connection: store.activate(connection, 'ncit', '26.09d-synthetic'))
+
+    after = two_states.get(STATES, headers={'If-None-Match': before.headers['etag']})
+
+    assert after.status_code == 200
+    assert after.headers['etag'] != before.headers['etag']
+    assert [(item['version'], item['current']) for item in after.json()['states']] == [
+        ('26.09d-synthetic', True),
+        ('26.09d', False),
+    ]
