@@ -680,6 +680,19 @@ def test_where_two_word_reasons_apply_the_one_earlier_in_reasons_is_given(
     assert check_d5.word_reason(term, annotations) == {'reason': earlier}
 
 
+def test_the_order_of_the_word_reasons_is_the_order_of_reasons(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given `REASONS` with the last two word reasons swapped, when a term on which both apply is explained, then
+    the one now earlier is given: the check takes its closed list and its order from `REASONS`, and from nowhere
+    else."""
+    swapped = ('computed-subset', 'part-of-word', 'any-one-word', 'similar-word', 'definition-or-other-property')
+    monkeypatch.setattr(check_d5, 'REASONS', swapped)
+    annotations = [{'code': 'P108', 'value': 'Malignancy'}, {'code': 'P97', 'value': 'A malignant tumor'}]
+    assert check_d5.word_reason(['malignant'], annotations) == {
+        'reason': 'similar-word',
+        'words': ['malignant', 'malignancy'],
+    }
+
+
 @pytest.mark.parametrize(
     ('term', 'others'),
     [
