@@ -1,4 +1,5 @@
-"""`oncospec`: `build ncit <source.owl> <state-dir>`, `load <state-dir>`, `activate <terminology@version>`, `serve`.
+"""`oncospec`: `build ncit <source.owl> <state-dir>`, `build cadsr <export.zip> <state-dir>`, `load <state-dir>`,
+`activate <terminology@version>`, `serve`.
 
 `load` and `activate` reach PostgreSQL through the standard libpq variables (`PGHOST`, `PGPORT`, `PGUSER`,
 `PGPASSWORD`, `PGDATABASE`), which asyncpg reads itself.
@@ -13,10 +14,11 @@ from typing import TYPE_CHECKING
 
 import asyncpg
 
+from oncospec import cadsr
+from oncospec import ncit
 from oncospec import service
 from oncospec import store
-from oncospec.ncit import BuildError
-from oncospec.ncit import build
+from oncospec.states import BuildError
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -45,7 +47,7 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(required=True)
     builder = commands.add_parser('build', help='build a content state from a release file')
     builder.set_defaults(command='build')
-    _ = builder.add_argument('terminology', choices=['ncit'])
+    _ = builder.add_argument('terminology', choices=['ncit', 'cadsr'])
     _ = builder.add_argument('source', type=Path)
     _ = builder.add_argument('state_dir', type=Path)
     loader = commands.add_parser('load', help='load a built content state into PostgreSQL')
@@ -66,7 +68,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv, namespace=_Arguments())
     try:
         if args.command == 'build':
-            build(args.source, args.state_dir)
+            (cadsr.build if args.terminology == 'cadsr' else ncit.build)(args.source, args.state_dir)
         elif args.command == 'serve':
             service.serve(args.host, args.port)
         else:
