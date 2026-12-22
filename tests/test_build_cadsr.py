@@ -1621,20 +1621,38 @@ def test_a_concept_list_that_is_not_text_fails_the_build(tmp_path: Path) -> None
     )
 
 
-def test_a_structured_concept_without_a_code_is_in_its_part_and_in_no_usage(tmp_path: Path) -> None:
-    """Given an object class whose concept items are one without a code and one that is text, then the part keeps
-    them and concept usage lists only the coded concept."""
-    text = with_concepts(row(), 'oc', {'LONG_NAME': 'uncoded'}, {'PREFERRED_NAME': 'C1'})
-    text = changed(text, '<ConceptDetails>\n', '<ConceptDetails>\n<ConceptDetails_ITEM>text</ConceptDetails_ITEM>\n')
+@pytest.mark.parametrize(
+    ('marker', 'concepts', 'named'),
+    [
+        pytest.param(
+            'oc',
+            '<ConceptDetails_ITEM>\n<LONG_NAME>uncoded</LONG_NAME>\n</ConceptDetails_ITEM>\n',
+            'object class 2200@1 holds a concept item without a code',
+            id='an-item-without-a-code',
+        ),
+        pytest.param(
+            'prop',
+            '<ConceptDetails_ITEM>text</ConceptDetails_ITEM>\n',
+            'property 3300@1 holds a concept item without a code',
+            id='an-item-that-is-text',
+        ),
+        pytest.param(
+            'rep',
+            '<X>1</X>\n',
+            'representation 6600@1 holds ConceptDetails that are not a list of concept items',
+            id='not-a-list',
+        ),
+    ],
+)
+def test_a_concept_item_concept_usage_could_not_list_fails_the_build(
+    tmp_path: Path, marker: str, concepts: str, named: str
+) -> None:
+    """A concept item without a code, or concept details that are no list of items, would be in their part but in no
+    use, so B6 and S4 would miss them without saying so: the build names the part instead."""
+    old = f'<LongName>{marker}</LongName>\n'
+    text = changed(row(), old, f'{old}<ConceptDetails>\n{concepts}</ConceptDetails>\n')
 
-    built = build_rows(tmp_path, text)
-
-    assert item(built, OBJECT_CLASSES, '2200')['ConceptDetails'] == [
-        'text',
-        {'LONG_NAME': 'uncoded'},
-        {'PREFERRED_NAME': 'C1'},
-    ]
-    assert [each['code'] for each in jsonl(built, CONCEPT_USAGE)] == ['C1']
+    assert_refused(tmp_path, {FIRST: member(text)}, f'{FIRST} (data element 9001@1): {named}')
 
 
 @pytest.mark.parametrize('codes', ['C1,,C2', 'C1,', ','])
