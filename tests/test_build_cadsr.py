@@ -400,15 +400,15 @@ def test_a_list_item_that_holds_no_value_is_dropped_and_a_list_of_only_such_item
 
 
 def test_two_members_of_one_name_fail_the_build(tmp_path: Path) -> None:
-    """Given a zip holding the same member name twice (a zip reader opens only the last by name), then the build
-    fails naming it rather than read one of them twice and the other never."""
+    """Given a zip holding two member names twice each (a zip reader opens only the last by name), then the build
+    fails naming both rather than read one of each twice and the other never."""
     source = tmp_path / 'export.zip'
     with warnings.catch_warnings(), zipfile.ZipFile(source, 'w') as archive:
         warnings.simplefilter('ignore')
-        archive.writestr(FIRST, member(bare_row()))
-        archive.writestr(FIRST, member(bare_row('', '9002')))
+        for name in (SECOND, FIRST, SECOND, FIRST):
+            archive.writestr(name, member(bare_row()))
 
-    with pytest.raises(BuildError, match=FIRST):
+    with pytest.raises(BuildError, match=f'^{FIRST}, {SECOND}: the export holds two members of this name$'):
         build(source, tmp_path / 'state')
     assert [path.name for path in tmp_path.iterdir()] == ['export.zip']
 
@@ -494,38 +494,47 @@ def test_derivation_components_stay_inline(state: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    'inner',
+    ('inner', 'named'),
     [
-        pytest.param('<LONGNAME>a</LONGNAME><LONGNAME>a</LONGNAME>', id='in-a-row'),
-        pytest.param('<LONGNAME/><LONGNAME>b</LONGNAME>', id='one-of-them-empty'),
-        pytest.param('<X><Y>1</Y><Z/><Y>2</Y></X>', id='nested'),
-        pytest.param('<L><L_ITEM><A>1</A><A>2</A></L_ITEM></L>', id='in-a-list-item'),
-        pytest.param('<X><Y_ITEM/><Y_ITEM/></X>', id='another-tags-items'),
-        pytest.param('<L><L_ITEM><A>1</A></L_ITEM><A>2</A><A>3</A></L>', id='beside-items'),
+        pytest.param('<LONGNAME>a</LONGNAME><LONGNAME>a</LONGNAME>', 'DataElement holds LONGNAME more', id='in-a-row'),
+        pytest.param('<LONGNAME/><LONGNAME>b</LONGNAME>', 'DataElement holds LONGNAME more', id='one-of-them-empty'),
+        pytest.param('<X><Y>1</Y><Z/><Y>2</Y></X>', 'X holds Y more', id='nested'),
+        pytest.param('<L><L_ITEM><A>1</A><A>2</A></L_ITEM></L>', 'L_ITEM holds A more', id='in-a-list-item'),
+        pytest.param('<X><Y_ITEM/><Y_ITEM/></X>', 'X holds Y_ITEM more', id='another-tags-items'),
+        pytest.param('<L><L_ITEM><A>1</A></L_ITEM><A>2</A><A>3</A></L>', 'L holds A more', id='beside-items'),
+        pytest.param('<X><B>1</B><A>1</A><B>2</B><A>2</A></X>', 'X holds A, B more', id='two-tags'),
     ],
 )
-def test_a_tag_repeated_in_an_object_fails_the_build(tmp_path: Path, inner: str) -> None:
-    """Only an element's own `<tag>_ITEM` children make a list; any other repeat would lose a value."""
-    assert_refused(tmp_path, {FIRST: member(bare_row(inner))})
+def test_a_tag_repeated_in_an_object_fails_the_build(tmp_path: Path, inner: str, named: str) -> None:
+    """Only an element's own `<tag>_ITEM` children make a list; any other repeat would lose a value. The failure
+    names the member, the element and the tags repeated in it, however deep."""
+    assert_refused(tmp_path, {FIRST: member(bare_row(inner))}, f'{FIRST}: {named} than once')
 
 
 @pytest.mark.parametrize(
-    ('old', 'new'),
+    ('old', 'new', 'named'),
     [
-        pytest.param('<DataElement num="1">', '<DataElement num="1" deleted="y">', id='row'),
-        pytest.param('<LONGNAME>', '<LONGNAME lang="en">', id='leaf'),
-        pytest.param('<CLASSIFICATIONSLIST>', '<CLASSIFICATIONSLIST total="1">', id='list'),
-        pytest.param('<ObjectClass>', '<ObjectClass idref="1">', id='part'),
-        pytest.param('<DataElementsList>', '<DataElementsList count="1">', id='root'),
+        pytest.param('<DataElement num="1">', '<DataElement num="1" z="y" x="y">', 'DataElement: x, z', id='row'),
+        pytest.param('<LONGNAME>', '<LONGNAME lang="en">', 'LONGNAME: lang', id='leaf'),
+        pytest.param('<LONGNAME>', '<LONGNAME x="1" lang="en">', 'LONGNAME: lang, x', id='two-on-a-leaf'),
+        pytest.param(
+            '<CLASSIFICATIONSLIST>', '<CLASSIFICATIONSLIST total="1">', 'CLASSIFICATIONSLIST: total', id='list'
+        ),
+        pytest.param('<ObjectClass>', '<ObjectClass idref="1">', 'ObjectClass: idref', id='part'),
+        pytest.param('<DataElementsList>', '<DataElementsList count="1">', 'not a plain DataElementsList', id='root'),
         pytest.param(
             '<LongName>vd</LongName>',
             '<LongName>vd</LongName><PermissibleValues><PermissibleValues_ITEM flag="1"/></PermissibleValues>',
+            'PermissibleValues_ITEM: flag',
             id='permissible-value',
         ),
     ],
 )
-def test_an_attribute_other_than_the_row_counter_fails_the_build(tmp_path: Path, old: str, new: str) -> None:
-    assert_refused(tmp_path, {FIRST: changed(member(row()), old, new)})
+def test_an_attribute_other_than_the_row_counter_fails_the_build(
+    tmp_path: Path, old: str, new: str, named: str
+) -> None:
+    """The failure names the member, the element and its attributes other than the row counter."""
+    assert_refused(tmp_path, {FIRST: changed(member(row()), old, new)}, f'{FIRST}: ', named)
 
 
 @pytest.mark.parametrize(
@@ -538,12 +547,27 @@ def test_an_attribute_other_than_the_row_counter_fails_the_build(tmp_path: Path,
         pytest.param(HEAD + 'stray\n' + bare_row() + TAIL, id='text-before-the-first-row'),
         pytest.param(member(bare_row(), 'stray\n', bare_row('', '9002')), id='text-between-rows'),
         pytest.param(member(bare_row(), 'stray\n'), id='text-after-the-last-row'),
-        pytest.param(member('<DataElement num="1"/>\n'), id='an-empty-row'),
         pytest.param(member(bare_row('<VALUEDOMAIN>text</VALUEDOMAIN>\n')), id='a-part-that-is-text'),
     ],
 )
 def test_content_the_state_would_drop_fails_the_build(tmp_path: Path, broken: str) -> None:
     assert_refused(tmp_path, {FIRST: broken}, FIRST)
+
+
+def test_an_empty_row_fails_the_build_naming_its_member(tmp_path: Path) -> None:
+    """A row without elements has no key, so it is named by a question mark."""
+    expected = f'{FIRST} (data element ?): a data element that holds no elements'
+
+    assert_refused(tmp_path, {FIRST: member('<DataElement num="1"/>\n')}, expected)
+
+
+@pytest.mark.parametrize('empty', ['<DataElementsList/>', '<DataElementsList>\n</DataElementsList>'])
+def test_a_member_without_rows_adds_none(tmp_path: Path, empty: str) -> None:
+    """Given a member whose root holds no rows beside one with a row, then the build counts the other's row only."""
+    built = build_members(tmp_path, {FIRST: member(bare_row()), SECOND: f'<?xml version="1.0"?>\n{empty}'})
+
+    assert read(built / 'export.json')['counted_by_builder']['rows'] == 1
+    assert [key(each) for each in jsonl(built, DATA_ELEMENTS)] == [('9001', '1')]
 
 
 # --- parts ---------------------------------------------------------------------------------------------------------
@@ -591,7 +615,16 @@ def test_the_fixtures_permissible_values_are_in_no_item_file(state: Path) -> Non
     assert not held & {'PermissibleValues', 'PermissibleValues_ITEM', 'VALIDVALUE'}
 
 
-PART_MARKERS: Final = ['dec', 'oc', 'prop', 'cd', 'vd', 'rep', 'cs']
+PART_KINDS: Final = {
+    'dec': 'data element concept',
+    'oc': 'object class',
+    'prop': 'property',
+    'cd': 'conceptual domain',
+    'vd': 'value domain',
+    'rep': 'representation',
+    'cs': 'classification scheme',
+}
+PART_MARKERS: Final = list(PART_KINDS)
 
 
 def test_a_classification_item_without_a_scheme_is_kept_as_it_is(tmp_path: Path) -> None:
@@ -610,13 +643,23 @@ def test_a_part_without_its_id_or_version_fails_the_build(tmp_path: Path, marker
     lines = row().splitlines(keepends=True)
     name = lines.index(f'<LongName>{marker}</LongName>\n')
     del lines[name - (2 if lacking == 'PublicId' else 1)]
+    kind = PART_KINDS[marker]
 
-    assert_refused(tmp_path, {FIRST: member(''.join(lines))})
+    assert_refused(
+        tmp_path, {FIRST: member(''.join(lines))}, f'{FIRST} (data element 9001@1): a {kind} whose {lacking} '
+    )
 
 
-@pytest.mark.parametrize('lacking', ['<PUBLICID>9001</PUBLICID>', '<VERSION>1</VERSION>'])
-def test_a_data_element_without_its_id_or_version_fails_the_build(tmp_path: Path, lacking: str) -> None:
-    assert_refused(tmp_path, {FIRST: member(changed(bare_row(), lacking, ''))})
+@pytest.mark.parametrize(
+    ('lacking', 'named'),
+    [
+        ('<PUBLICID>9001</PUBLICID>', '(data element ?@1): a data element whose PUBLICID is not a number: None'),
+        ('<VERSION>1</VERSION>', '(data element 9001@?): a data element whose VERSION is not a version number: None'),
+    ],
+)
+def test_a_data_element_without_its_id_or_version_fails_the_build(tmp_path: Path, lacking: str, named: str) -> None:
+    """The failure names the row by what of its key it has, with a question mark for what it lacks."""
+    assert_refused(tmp_path, {FIRST: member(changed(bare_row(), lacking, ''))}, f'{FIRST} {named}')
 
 
 @pytest.mark.parametrize(
@@ -745,10 +788,15 @@ def test_an_id_or_version_that_is_not_a_number_fails_the_build(
     tmp_path: Path, place: str, public_id: str, version: str
 ) -> None:
     text = bare_row(public_id=public_id, version=version)
+    names = ('PUBLICID', 'VERSION')
     if place == 'part':
         text = bare_row(f'<VALUEDOMAIN><PublicId>{public_id}</PublicId><Version>{version}</Version></VALUEDOMAIN>\n')
+        names = ('PublicId', 'Version')
+    kind = 'value domain' if place == 'part' else 'data element'
 
-    assert_refused(tmp_path, {FIRST: member(text)})
+    assert_refused(
+        tmp_path, {FIRST: member(text)}, f'{FIRST} (data element ', f'a {kind} whose {names[version != "1"]} is'
+    )
 
 
 def test_each_line_is_compact_utf_8_json_with_a_line_feed(tmp_path: Path) -> None:
@@ -829,11 +877,13 @@ def test_a_member_name_not_of_the_exports_form_fails_the_build(tmp_path: Path, n
 def test_members_naming_two_days_fail_the_build(tmp_path: Path) -> None:
     other = 'cde_xml_20260702000001_2.xml'
 
-    assert_refused(tmp_path, {FIRST: member(bare_row()), other: member(bare_row())}, other)
+    assert_refused(
+        tmp_path, {FIRST: member(bare_row()), other: member(bare_row())}, f'{other}: names another day than {FIRST}'
+    )
 
 
 def test_a_zip_without_members_fails_the_build(tmp_path: Path) -> None:
-    assert_refused(tmp_path, {})
+    assert_refused(tmp_path, {}, 'the export holds no members')
 
 
 @pytest.mark.parametrize(
