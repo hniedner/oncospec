@@ -7,10 +7,11 @@ everything after a line's first field are ignored. For each member of the export
 out-dir gets a file of the member's name: the member's head, every listed row verbatim in the member's order (a row
 the export repeats is kept each time), and the member's tail. A member without a listed row is not written.
 
-Nothing is written if a listed pair is missing or listed twice, if a listed row names a licensed code system (MedDRA,
-SNOMED, ICD-O in any spelling, or LOINC; AGENTS.md), if the out-dir is not empty, or if a member is not in the
-export's layout: the head `<?xml ...?>` and `<DataElementsList>` lines, rows that start on a line
-`  <DataElement num="<n>">` and end on a line `  </DataElement>`, and nothing else up to `</DataElementsList>`.
+Nothing is written if a listed pair is missing or listed twice, if a listed row names a licensed code system (the
+rule of scripts/cut_fixture.py; AGENTS.md), if the out-dir is not empty, if a member's name is not a plain file
+name, or if a member is not in the export's layout: the head `<?xml ...?>` and `<DataElementsList>` lines, rows that
+start on a line `  <DataElement num="<n>">` and end on a line `  </DataElement>`, and nothing else up to
+`</DataElementsList>`.
 """
 
 from pathlib import Path
@@ -29,7 +30,10 @@ _ROW = re.compile(r'  <DataElement num="\d+">\n(?:(?!  <DataElement num="|  </Da
 _PAIR = re.compile(r'(?P<id>\d+)@(?P<version>\d+(?:\.\d+)*)')
 _PUBLIC_ID = re.compile(r'<PUBLICID>([^<]*)</PUBLICID>')
 _VERSION = re.compile(r'<VERSION>([^<]*)</VERSION>')
-_LICENSED = re.compile(r'meddra|snomed|icd[-_ ]?o|loinc', re.IGNORECASE)
+# The licensed-content rule of scripts/cut_fixture.py, searched for anywhere in a row's text: MedDRA, SNOMED, LOINC or
+# an ICD code system (ICD followed by a digit, a hyphen, an underscore, a space, O or 0: the export writes ICD-O also
+# as ICDO, ICD_O and ICD-0), in any case, or the name WHO (in capitals, so that the word "who" is not refused).
+_LICENSED = re.compile(r'(?i:icd[-_ \do]|meddra|snomed|loinc)|\bWHO\b')
 
 
 def listed_pairs(text: str) -> list[str]:
@@ -65,6 +69,8 @@ def _pair(name: str, row: str) -> str:
 
 def _kept(name: str, text: str, listed: set[str]) -> list[tuple[str, str]]:
     """The listed rows of one member with their pairs; raise ValueError if one names a licensed code system."""
+    if Path(name).name != name:
+        raise ValueError(f'a member name that is not a plain file name: {name}')
     kept = [(pair, row) for row in rows_of(name, text) if (pair := _pair(name, row)) in listed]
     for pair, row in kept:
         if _LICENSED.search(row) is not None:
@@ -100,7 +106,7 @@ def main(argv: Sequence[str]) -> int:
     except ValueError as error:
         _ = sys.stderr.write(f'{error}\n')
         return 1
-    out.mkdir(parents=True, exist_ok=True)
+    out.mkdir(exist_ok=True)
     for name, text in members.items():
         _ = (out / name).write_text(text, encoding='utf-8', newline='')
     return 0
