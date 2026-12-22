@@ -1,4 +1,4 @@
-"""Behaviour of `oncospec load <state-dir>` and `oncospec activate <terminology@version>`, against the per-test
+"""Behaviour of `oncospec load <state-dir>` and `oncospec activate <source@version>`, against the per-test
 database (`database`, tests/conftest.py), which the CLI reaches through the `PG*` environment variables."""
 
 import os
@@ -87,8 +87,8 @@ def test_activating_a_state_that_is_not_loaded_is_one_reason_line_on_stderr_and_
 
 
 @pytest.mark.parametrize('state', ['ncit', '@26.09d', 'ncit@', '@', ''])
-def test_activate_needs_a_terminology_and_a_version_joined_by_an_at_sign(state: str) -> None:
-    """Given an argument that is not `<terminology>@<version>`, then argparse refuses it with exit status 2."""
+def test_activate_needs_a_source_and_a_version_joined_by_an_at_sign(state: str) -> None:
+    """Given an argument that is not `<source>@<version>`, then argparse refuses it with exit status 2."""
     with pytest.raises(SystemExit) as refused:
         _ = main(['activate', state])
     assert refused.value.code == 2

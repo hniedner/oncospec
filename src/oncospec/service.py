@@ -101,6 +101,7 @@ _QUERY: Final = frozenset({'view'})
 
 # X11 (D17): the cache lifetimes of a read that names its release and of a `current` read.
 _PINNED_CACHE: Final = 'public, max-age=86400'
+_TERMINOLOGY: Final = 'terminology'  # the kind of state the terminology routes (A1, A2) read
 _CURRENT_CACHE: Final = 'public, max-age=60'
 _TAG: Final = r'(?:W/)?("[\x21\x23-\x7e\x80-\xff]*")'  # an entity-tag, its opaque-tag a group (RFC 9110, 8.8.3)
 _ENTITY_TAG: Final = re.compile(_TAG)
@@ -197,13 +198,17 @@ class _Store:
             # answering cannot hold a read past about twice its limit (D17); the longest limit bounds them all.
             timeout = max(TIME_LIMITS.values())
             self.pool = await asyncpg.create_pool(user=user, password=password, min_size=1, command_timeout=timeout)
-            row = await self.pool.fetchrow(_ROLE)
+            async with self.pool.acquire() as connection:
+                row = await connection.fetchrow(_ROLE)
+                fault = await store.catalogue_fault(connection)
         except (OSError, ValueError, asyncpg.PostgresError, asyncpg.InterfaceError) as error:  # ValueError: a PG* value
             raise ServiceError(f'cannot connect to PostgreSQL as {user}: {error}') from error
         superuser, read_only = cast('tuple[bool, bool]', tuple(cast('asyncpg.Record', row)))
         if superuser or not read_only:
             reason = 'is a superuser' if superuser else 'has a session that is not read-only'
             raise ServiceError(f'the role {user} {reason}; the service reads only as the reader role')
+        if fault:
+            raise ServiceError(fault)
 
     async def close(self) -> None:
         if self.pool is not None:
@@ -352,7 +357,7 @@ class _Service:
         """A1: each terminology with a loaded state, by name, with the version its `current` names, if any."""
         _check_query(request, frozenset())
         terminologies: dict[str, dict[str, str]] = {}
-        for listed, _date in await self._listed('A1'):
+        for listed, _date in await self._listed('A1', _TERMINOLOGY):
             entry = terminologies.setdefault(listed.state.source, {'terminology': listed.state.source})
             if listed.current:
                 entry['current'] = listed.state.version
@@ -383,12 +388,13 @@ class _Service:
         return _tagged(request, {'terminology': t, 'channels': channels}, {'Cache-Control': _CURRENT_CACHE})
 
     async def list_states(self, request: Request) -> Response:
-        """P1: every loaded state, by terminology, then in load order, with its table layout, the SHA-256 recorded
-        for its manifest and whether `current` names it. Read from the catalogue alone."""
+        """P1: every loaded state of either kind, by source, then in load order, with its kind, its table layout, the
+        SHA-256 recorded for its manifest and whether `current` names it. Read from the catalogue alone."""
         _check_query(request, frozenset())
         states = [
             {
-                'terminology': listed.state.source,
+                'kind': listed.state.kind,
+                'source': listed.state.source,
                 'version': listed.state.version,
                 'layout': listed.state.layout,
                 'manifestSha256': listed.manifest_sha256,
@@ -405,20 +411,25 @@ class _Service:
         return _tagged(request, {'limits': limits}, {'Cache-Control': _CURRENT_CACHE})
 
     async def _states_of(self, terminology: str) -> list[tuple[store.Loaded, str | None]]:
-        states = await self._listed('A1', terminology)
+        states = await self._listed('A1', _TERMINOLOGY, terminology)
         if not states:
             raise _ProblemError('unknown-state', f'no content state of terminology {terminology} is loaded')
         return states
 
-    async def _listed(self, operation: str, terminology: str | None = None) -> list[tuple[store.Loaded, str | None]]:
-        """Every loaded state, or those of `terminology`, with whether `current` names it; for one terminology also
-        its release's date (`_date`), which the list of terminologies does not need. Within `operation`'s limit."""
+    async def _listed(
+        self, operation: str, kind: str | None = None, terminology: str | None = None
+    ) -> list[tuple[store.Loaded, str | None]]:
+        """Every loaded state, or those of `kind`, or of `kind` and `terminology`, with whether `current` names it; for
+        one terminology also its release's date (`_date`), which the list of terminologies does not need. Within
+        `operation`'s limit."""
         limit = TIME_LIMITS[operation]
         pool = cast('asyncpg.Pool', self.reads.pool)
         try:
             async with asyncio.timeout(limit), pool.acquire() as connection:
                 listed = [
-                    entry for entry in await store.loaded(connection) if terminology in {None, entry.state.source}
+                    entry
+                    for entry in await store.loaded(connection)
+                    if kind in {None, entry.state.kind} and terminology in {None, entry.state.source}
                 ]
                 return [
                     (entry, None if terminology is None else await _date(connection, entry.state)) for entry in listed
@@ -435,7 +446,7 @@ class _Service:
         try:
             async with asyncio.timeout(TIME_LIMITS['A2']), pool.acquire() as connection:
                 state = _readable(
-                    await store.resolve(connection, terminology, version, kind='terminology'), terminology, version
+                    await store.resolve(connection, terminology, version, kind=_TERMINOLOGY), terminology, version
                 )
                 row = cast('asyncpg.Record', await connection.fetchrow(_CONCEPT.format(schema=state.schema), code))
         except (OSError, asyncpg.PostgresError) as error:  # a TimeoutError of the limit is an OSError
