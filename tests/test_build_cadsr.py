@@ -21,6 +21,7 @@ import tracemalloc
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
+import warnings
 import zipfile
 
 from defusedxml import ElementTree
@@ -335,6 +336,81 @@ def test_the_state_holds_every_leaf_text_of_the_source_as_written_and_no_other_v
     written = {json.dumps(value) for name in ITEM_FILES for each in jsonl(state, name) for value in strings(each)}
 
     assert written == {json.dumps(text) for each in source_rows() for text in source_texts(each)}
+
+
+def _paths(value: Json, path: str) -> Iterator[tuple[str, str]]:
+    """(path, text) for every text of a state value; a list item's path is its list's tag and `_ITEM`, as in the
+    export."""
+    if isinstance(value, str):
+        yield path, value
+    entries = value.items() if isinstance(value, dict) else ()
+    items = value if isinstance(value, list) else []
+    for tag, each in entries:
+        yield from _paths(each, f'{path}/{tag}')
+    for each in items:
+        yield from _paths(each, f'{path}/{path.rsplit("/", 1)[-1]}_ITEM')
+
+
+def _tags(path: str) -> str:
+    return '/'.join(part for part in path.split('/') if not part.endswith('_ITEM'))
+
+
+def _inlined(state: Path, value: Json, path: str) -> Json:
+    """`value` with each part's reference replaced by the part's own line, read from its file."""
+    if isinstance(value, list):
+        return [_inlined(state, each, path) for each in value]
+    if not isinstance(value, dict):
+        return value
+    files = {_tags(source): name for name, sources in SOURCE_PATHS.items() for source in sources}
+    tag_path = _tags(path)
+    if tag_path in files and set(value) == {'PublicId', 'Version'}:
+        value = item(state, files[tag_path], str(value['PublicId']), str(value['Version']))
+    return {tag: _inlined(state, each, f'{path}/{tag}'.lstrip('/')) for tag, each in value.items()}
+
+
+def _source_paths(element: Element, path: str) -> Iterator[tuple[str, str]]:
+    if element.tag == 'PermissibleValues':
+        return
+    if len(element) == 0 and element.text is not None and element.text.strip():
+        yield path, element.text
+    for child in element:
+        yield from _source_paths(child, f'{path}/{child.tag}')
+
+
+def test_each_data_element_holds_every_leaf_text_of_its_row_at_its_place(state: Path) -> None:
+    """Given the fixture, then each data element, with its parts read back from their files, holds exactly its row's
+    non-blank leaf texts outside permissible values, each under the same path of tags (a value dropped in one place
+    cannot hide behind the same text elsewhere)."""
+    for row in source_rows():
+        pair = (row.findtext('PUBLICID') or '', row.findtext('VERSION') or '')
+        written = _inlined(state, item(state, DATA_ELEMENTS, *pair), '')
+
+        assert Counter(_paths(written, '')) == Counter(_source_paths(row, '')), pair
+
+
+def test_a_list_item_that_holds_no_value_is_dropped_and_a_list_of_only_such_items_is_absent(tmp_path: Path) -> None:
+    """Given a list with an empty, a blank and a filled item, and a list whose only item is empty, then the first is
+    the filled item alone and the second is absent (what holds no value is not served, not even as null or [])."""
+    lists = '<L><L_ITEM/><L_ITEM><A>1</A></L_ITEM><L_ITEM> </L_ITEM></L>\n<M><M_ITEM/></M>\n'
+
+    element = item(build_rows(tmp_path, bare_row(lists)), DATA_ELEMENTS, '9001')
+
+    assert element['L'] == [{'A': '1'}]
+    assert 'M' not in element
+
+
+def test_two_members_of_one_name_fail_the_build(tmp_path: Path) -> None:
+    """Given a zip holding the same member name twice (a zip reader opens only the last by name), then the build
+    fails naming it rather than read one of them twice and the other never."""
+    source = tmp_path / 'export.zip'
+    with warnings.catch_warnings(), zipfile.ZipFile(source, 'w') as archive:
+        warnings.simplefilter('ignore')
+        archive.writestr(FIRST, member(bare_row()))
+        archive.writestr(FIRST, member(bare_row('', '9002')))
+
+    with pytest.raises(BuildError, match=FIRST):
+        build(source, tmp_path / 'state')
+    assert [path.name for path in tmp_path.iterdir()] == ['export.zip']
 
 
 def test_leading_and_trailing_spaces_and_line_breaks_are_kept(state: Path, tmp_path: Path) -> None:
@@ -774,7 +850,7 @@ def test_a_member_that_cannot_be_parsed_safely_fails_the_build_naming_it(tmp_pat
     assert_refused(tmp_path, {FIRST: member(bare_row()), SECOND: data}, SECOND)
 
 
-@pytest.mark.parametrize('kind', ['missing', 'not-a-zip', 'damaged-member'])
+@pytest.mark.parametrize('kind', ['missing', 'not-a-zip', 'damaged-member', 'damaged-compressed-data'])
 def test_a_source_that_cannot_be_read_is_a_build_error_naming_it(tmp_path: Path, kind: str) -> None:
     source = tmp_path / 'export.zip'
     if kind == 'not-a-zip':
@@ -783,6 +859,12 @@ def test_a_source_that_cannot_be_read_is_a_build_error_naming_it(tmp_path: Path,
         with zipfile.ZipFile(source, 'w', zipfile.ZIP_STORED) as archive:
             archive.writestr(FIRST, member(bare_row('<LONGNAME>sound</LONGNAME>\n')))
         _ = source.write_bytes(source.read_bytes().replace(b'sound', b'spoil'))
+    if kind == 'damaged-compressed-data':
+        # The deflate stream starts after the 30-byte local header and the name; 0xff opens a block of the
+        # reserved type 3, so the stream is invalid however the rest reads (zlib.error, not a zip error).
+        data = bytearray(write_zip(tmp_path, {FIRST: member(bare_row())}).read_bytes())
+        data[30 + len(FIRST)] = 0xFF
+        _ = source.write_bytes(bytes(data))
 
     with pytest.raises(BuildError) as refusal:
         build(source, tmp_path / 'state')
