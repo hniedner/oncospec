@@ -63,7 +63,6 @@ FORMAT = 1
 
 type Json = str | list[Json] | dict[str, Json]
 type Use = dict[str, object]  # a line of concept usage
-type Readings = dict[tuple[str, str], dict[str, Json]]  # the builder's reading of each value meaning with codes
 
 _MEMBER = re.compile(r'cde_xml_(?P<year>[0-9]{4})(?P<month>[0-9]{2})(?P<day>[0-9]{2})[0-9]{6}_[0-9]+\.xml')
 _ID = re.compile(r'[0-9]+')
@@ -148,7 +147,7 @@ class _Items:
             if tag in item:
                 item[tag] = self._reference(part, item[tag], place)
         self._schemes(item, place)
-        if _VALUES in item:
+        if kind == 'value domain' and _VALUES in item:
             item[_VALUES] = self._values(item, item[_VALUES], place)
 
     def _schemes(self, item: dict[str, Json], place: str) -> None:
@@ -335,25 +334,55 @@ def _tokens(meaning: dict[str, Json], tag: str) -> list[str]:
     return [token.strip() for token in text.split(',')]
 
 
-def _reading(meaning: dict[str, Json]) -> dict[str, Json] | None:
-    """The builder's reading of a value meaning's concept lists, or None when it has no codes. An origin or a display
-    order is paired with a code by place only when its list has the codes' length."""
+@dataclass(frozen=True)
+class _Concept:
+    """One code of a value meaning, with the origin and display order at its place ('' for none) and its limits."""
+
+    code: str
+    origin: str
+    order: str
+
+    @property
+    def limits(self) -> tuple[str, ...]:
+        return tuple(name for name, holds in (('no-origin', not self.origin), ('compound', ':' in self.code)) if holds)
+
+    def as_json(self) -> dict[str, Json]:
+        limits: list[Json] = list(self.limits)
+        held: dict[str, Json] = {
+            'code': self.code,
+            'origin': self.origin,
+            'display_order': self.order,
+            'limits': limits,
+        }
+        return {name: value for name, value in held.items() if value}
+
+
+@dataclass(frozen=True)
+class _Reading:
+    """The builder's reading of a value meaning's three concept lists."""
+
+    concepts: tuple[_Concept, ...]
+    unequal: bool  # an origin or display order list whose length is not the codes'
+
+    def as_json(self) -> dict[str, Json]:
+        concepts: list[Json] = [concept.as_json() for concept in self.concepts]
+        return {'concepts': concepts, 'limits': ['unequal-lists']} if self.unequal else {'concepts': concepts}
+
+
+type Readings = dict[tuple[str, str], _Reading]
+
+
+def _reading(meaning: dict[str, Json]) -> _Reading | None:
+    """The reading of a value meaning's concept lists, or None when it has no codes. An origin or a display order is
+    paired with a code by place only when its list has the codes' length."""
     codes, origins, orders = (_tokens(meaning, tag) for tag in _LISTS)
     if not codes:
         return None
+    if '' in codes:
+        raise BuildError(f'value meaning {_label(meaning, _KEYS["value meaning"])}: an empty code in {_LISTS[0]}')
     paired = [each if len(each) == len(codes) else [''] * len(codes) for each in (origins, orders)]
-    reading: dict[str, Json] = {
-        'concepts': [_concept(*each) for each in zip(codes, paired[0], paired[1], strict=True)],
-    }
-    if len(origins) != len(codes) or len(orders) != len(codes):
-        reading['limits'] = ['unequal-lists']
-    return reading
-
-
-def _concept(code: str, origin: str, order: str) -> dict[str, Json]:
-    limits: list[Json] = [name for name, holds in (('no-origin', not origin), ('compound', ':' in code)) if holds]
-    concept: dict[str, Json] = {'code': code, 'origin': origin, 'display_order': order, 'limits': limits}
-    return {name: value for name, value in concept.items() if value}
+    concepts = tuple(_Concept(*each) for each in zip(codes, paired[0], paired[1], strict=True))
+    return _Reading(concepts, unequal=len(origins) != len(codes) or len(orders) != len(codes))
 
 
 def _part(items: _Items, kind: str, reference: Json | None) -> tuple[tuple[str, str], dict[str, Json]] | None:
@@ -365,6 +394,7 @@ def _part(items: _Items, kind: str, reference: Json | None) -> tuple[tuple[str, 
 
 
 def _structured(role: str, pair: tuple[str, str], part: dict[str, Json], element: tuple[str, str]) -> Iterator[Use]:
+    """The uses of a part's concept items; an item without a code stays in its part and is no use."""
     for concept in cast('list[Json]', part.get('ConceptDetails', [])):
         if isinstance(concept, dict) and isinstance(code := concept.get('PREFERRED_NAME'), str):
             use: Use = {'code': code, 'role': role, 'item': list(pair), 'data_element': list(element)}
@@ -373,13 +403,14 @@ def _structured(role: str, pair: tuple[str, str], part: dict[str, Json], element
             yield use
 
 
-def _meant(pair: tuple[str, str], reading: dict[str, Json], element: tuple[str, str]) -> Iterator[Use]:
-    for concept in cast('list[dict[str, Json]]', reading['concepts']):
-        code = cast('str', concept['code'])
-        use: Use = {'code': code, 'role': 'value meaning', 'item': list(pair), 'data_element': list(element)}
-        use.update({name: concept[name] for name in ('origin', 'display_order') if name in concept})
-        use['ncit'] = concept.get('origin') == _NCIT and ':' not in code
-        limits = cast('list[Json]', concept.get('limits', [])) + cast('list[Json]', reading.get('limits', []))
+def _meant(pair: tuple[str, str], reading: _Reading, element: tuple[str, str]) -> Iterator[Use]:
+    for concept in reading.concepts:
+        use: Use = {'code': concept.code, 'role': 'value meaning', 'item': list(pair), 'data_element': list(element)}
+        use.update(
+            {name: value for name, value in (('origin', concept.origin), ('display_order', concept.order)) if value}
+        )
+        use['ncit'] = concept.origin == _NCIT and ':' not in concept.code
+        limits = [*concept.limits, *(['unequal-lists'] if reading.unequal else [])]
         if limits:
             use['limits'] = limits
         yield use
@@ -394,8 +425,8 @@ def _uses(items: _Items, readings: Readings, element: tuple[str, str], row: dict
     for role, (holder, tag) in (holders | {'representation': (domain, 'Representation')}).items():
         if holder is not None and (part := _part(items, role, holder[1].get(tag))) is not None:
             yield from _structured(role, *part, element)
-    for value in cast('list[dict[str, str]]', domain[1].get(_VALUES, []) if domain is not None else []):
-        pair = (value[_KEYS['value meaning'][0]], value[_KEYS['value meaning'][1]])
+    for value in _values_of(domain[1] if domain is not None else {}):
+        pair = (cast('str', value[_KEYS['value meaning'][0]]), cast('str', value[_KEYS['value meaning'][1]]))
         if pair in readings:
             yield from _meant(pair, readings[pair], element)
 
@@ -403,48 +434,50 @@ def _uses(items: _Items, readings: Readings, element: tuple[str, str], row: dict
 def _usage(items: _Items, readings: Readings) -> list[bytes]:
     """One line per distinct use of a concept by a data element, sorted by code, role, data element, item and display
     order (each id and version as numbers, the display order as a number)."""
-    lines: dict[bytes, tuple[object, ...]] = {}
+    orders: dict[tuple[str, str], tuple[int, tuple[int, ...]]] = {}
+    keyed: list[tuple[str, str, tuple[int, tuple[int, ...]], tuple[int, tuple[int, ...]], int, str, bytes]] = []
     for element, (row, _) in items.found['data element'].items():
+        placed = _order(element)
         for use in _uses(items, readings, element, row):
+            item = cast('list[str]', use['item'])
+            pair = (item[0], item[1])
             order = use.get('display_order')
             text = order if isinstance(order, str) else ''
-            item = cast('list[str]', use['item'])
-            lines[json_line(use)] = (
-                use['code'],
-                use['role'],
-                _order(element),
-                _order((item[0], item[1])),
-                len(text),
-                text,
+            held = orders.setdefault(pair, _order(pair))
+            keyed.append(
+                (cast('str', use['code']), cast('str', use['role']), placed, held, len(text), text, json_line(use))
             )
-    return sorted(lines, key=lambda line: (lines[line], line))
+    keyed.sort()
+    return [line[-1] for place, line in enumerate(keyed) if place == 0 or keyed[place - 1] != line]
+
+
+def _values_of(domain: dict[str, Json]) -> list[dict[str, Json]]:
+    return cast('list[dict[str, Json]]', domain.get(_VALUES, []))
 
 
 def _lines(kind: str, items: _Items, readings: Readings) -> Iterator[bytes]:
     for pair in sorted(items.found[kind], key=_order):
-        item = {tag: value for tag, value in items.found[kind][pair][0].items() if tag != _VALUES}
-        if pair in readings and kind == 'value meaning':
-            item['parsed_by_builder'] = readings[pair]
+        item = items.found[kind][pair][0]
+        if kind == 'value domain':
+            item = {tag: value for tag, value in item.items() if tag != _VALUES}
+        if kind == 'value meaning' and pair in readings:
+            item = {**item, 'parsed_by_builder': readings[pair].as_json()}
         yield json_line(item)
 
 
 def _permissible_values(items: _Items) -> Iterator[bytes]:
     for pair in sorted(items.found['value domain'], key=_order):
         reference: Json = {_PART_KEY[0]: pair[0], _PART_KEY[1]: pair[1]}
-        for value in cast('list[dict[str, Json]]', items.found['value domain'][pair][0].get(_VALUES, [])):
+        for value in _values_of(items.found['value domain'][pair][0]):
             yield json_line({'value_domain': reference, **value})
 
 
 def _limits(readings: Readings) -> dict[str, int]:
-    concepts = [
-        cast('dict[str, Json]', concept)
-        for reading in readings.values()
-        for concept in cast('list[Json]', reading['concepts'])
-    ]
+    concepts = [concept for reading in readings.values() for concept in reading.concepts]
     return {
-        'unequal-lists': sum(1 for reading in readings.values() if 'limits' in reading),
-        'no-origin': sum(1 for concept in concepts if 'no-origin' in cast('list[Json]', concept.get('limits', []))),
-        'compound': sum(1 for concept in concepts if 'compound' in cast('list[Json]', concept.get('limits', []))),
+        'unequal-lists': sum(1 for reading in readings.values() if reading.unequal),
+        'no-origin': sum(1 for concept in concepts if 'no-origin' in concept.limits),
+        'compound': sum(1 for concept in concepts if 'compound' in concept.limits),
     }
 
 
@@ -463,11 +496,7 @@ def build(source: Path, state_dir: Path) -> None:
         'distinct_pairs': len(items.rows),
         'repeated_pairs': sum(1 for count in items.rows.values() if count > 1),
         'items': {name: len(items.found[kind]) for kind, name in _FILES.items()}
-        | {
-            _VALUES_FILE: sum(
-                len(cast('list[Json]', item.get(_VALUES, []))) for item, _ in items.found['value domain'].values()
-            )
-        },
+        | {_VALUES_FILE: sum(len(_values_of(item)) for item, _ in items.found['value domain'].values())},
         'concept_usage': len(usage),
         'limits': _limits(readings),
     }

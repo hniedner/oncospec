@@ -117,8 +117,9 @@ XML export. The live EVS and caDSR APIs are not harvested.
     The missing origin is not always the last, so origins are paired by place only when the
     lists have one length. 1,066 tokens have no origin.
   - 1,700 tokens are compound codes (`C45255::22`).
-  - 919 `C<digits>` codes are labelled CTCAE, and 1 RadLex.
-  - 544 tokens have the form of a UMLS CUI, 72 of them labelled NCI Thesaurus.
+  - 919 `C<digits>` codes are labelled CTCAE.
+  - 544 tokens have the form of a UMLS CUI: 543 without an origin, 1 labelled NCI Thesaurus.
+  - 1,199 tokens are neither `C<digits>` nor compound.
 
 **Consequences:**
 
