@@ -10,12 +10,13 @@ repos:
       # NCIt fixtures are cut verbatim from the release file, whose lines can end in spaces: left as they are.
       - id: trailing-whitespace
         stages: [pre-commit] # the manifest also lists pre-push
-        exclude: ^tests/fixtures/.*\.owl$
+        exclude: ^tests/fixtures/.*\.(owl|xml)$
       - id: end-of-file-fixer
         stages: [pre-commit]
-        exclude: ^tests/fixtures/.*\.owl$
+        exclude: ^tests/fixtures/.*\.(owl|xml)$
       - id: mixed-line-ending
         args: [--fix=lf]
+        exclude: ^tests/fixtures/.*\.(owl|xml)$
       - id: check-yaml
       - id: check-toml
       - id: check-json

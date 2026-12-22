@@ -1,0 +1,369 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataElementsList>
+  <DataElement num="2280">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>4188776</PUBLICID>
+    <LONGNAME>Post Clinical Trial Treatment Regimen Count</LONGNAME>
+    <PREFERREDNAME>4188775v1.0:2019310v1.0</PREFERREDNAME>
+    <PREFERREDDEFINITION>Value to represent the number of treatment regimens a patient has received since the end date of a specified clinical trial.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>NCIP</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN>NCI CRF Standards</ORIGIN>
+    <REGISTRATIONSTATUS>Candidate</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>4188775</PublicId>
+      <PreferredName>POST_CT_RGM</PreferredName>
+      <PreferredDefinition>Happening at a time subsequent to a reference time; later in time or order._A research study that prospectively assigns human participants or groups of humans to one or more health-related interventions to evaluate the effects on health outcomes._Medical care intended to treat or cure a condition or lessen its symptoms. This includes the administration of drugs, surgical procedures, physical or psychotherapy, or the use of therapeutic devices.:A treatment plan that specifies the dosage, the schedule, and the duration of treatment.</PreferredDefinition>
+      <LongName>Post Clinical Trial Treatment Regimen</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008538</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>TX</PreferredName>
+        <Version>1</Version>
+        <LongName>Therapies</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>4188771</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C38008:C71104:C49236</PreferredName>
+        <Version>1</Version>
+        <LongName>Post Clinical Trial Therapeutic Procedure</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C38008</PREFERRED_NAME>
+            <LONG_NAME>Post</LONG_NAME>
+            <CON_ID>2204992</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>2</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C71104</PREFERRED_NAME>
+            <LONG_NAME>Clinical Trial</LONG_NAME>
+            <CON_ID>2735720</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C49236</PREFERRED_NAME>
+            <LONG_NAME>Therapeutic Procedure</LONG_NAME>
+            <CON_ID>2467309</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2224042</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C15697</PreferredName>
+        <Version>1</Version>
+        <LongName>Treatment_Regimen</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C15697</PREFERRED_NAME>
+            <LONG_NAME>Treatment Regimen</LONG_NAME>
+            <CON_ID>2203773</CON_ID>
+            <DEFINITION_SOURCE>NCI-GLOSS</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2019310</PublicId>
+      <PreferredName>CT_RGM_CT</PreferredName>
+      <PreferredDefinition>the quantity of chemotherapy regimens.</PreferredDefinition>
+      <LongName>Chemotherapy Regimen Count</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008541</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>NUMS</PreferredName>
+        <Version>1</Version>
+        <LongName>Numbers</LongName>
+      </ConceptualDomain>
+      <Datatype>NUMBER</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <MaximumLength>2</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace>0</DecimalPlace>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2184284</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Count</PreferredName>
+        <Version>1</Version>
+        <LongName>Count</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25463</PREFERRED_NAME>
+            <LONG_NAME>Count</LONG_NAME>
+            <CON_ID>2202368</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Post trial regimens</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Post trial regimens</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <CLASSIFICATIONSLIST>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>5635300</PublicId>
+          <ContextName>NCI Standards</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>Case Report Form (CRF) Modules</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>Prior/Post Therapies</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>5635322</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+    </CLASSIFICATIONSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="2515">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>16969122</PUBLICID>
+    <LONGNAME>Adverse Event Reported Term Name</LONGNAME>
+    <PREFERREDNAME>6381874v1.00:16969106v1.00</PREFERREDNAME>
+    <PREFERREDDEFINITION>The reported name of the adverse event.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>COG</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN>COG CRF:Children&apos;s Oncology Group Case Report Form</ORIGIN>
+    <REGISTRATIONSTATUS>Application</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>6381874</PublicId>
+      <PreferredName>2235992v1.0:6381872v1.0</PreferredName>
+      <PreferredDefinition>Any unfavorable or unintended disease, sign, or symptom (including an abnormal laboratory finding) that is temporally associated with the use of a medical treatment or procedure, and that may or may not be considered related to the medical treatment or procedure. Such events can be related to the intervention, dose, route of administration, patient, or caused by an interaction with another drug(s) or procedure(s)._The verbatim description of the adverse event.</PreferredDefinition>
+      <LongName>Adverse Event Adverse Event Verbatim Description</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCI Standards</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2435019</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C20181</PreferredName>
+        <Version>1</Version>
+        <LongName>Conceptual Entity</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2235992</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C41331</PreferredName>
+        <Version>1</Version>
+        <LongName>Adverse Event</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C41331</PREFERRED_NAME>
+            <LONG_NAME>Adverse Event</LONG_NAME>
+            <CON_ID>2202353</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>6381872</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C78541</PreferredName>
+        <Version>1</Version>
+        <LongName>Adverse Event Verbatim Description</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C78541</PREFERRED_NAME>
+            <LONG_NAME>Adverse Event Verbatim Description</LONG_NAME>
+            <CON_ID>6381871</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin>CDISC:Clinical Data Interchange Standards Consortium</Origin>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>16969106</PublicId>
+      <PreferredName>16969106v1.00</PreferredName>
+      <PreferredDefinition>Any unfavorable or unintended disease, sign, or symptom (including an abnormal laboratory finding) that is temporally associated with the use of a medical treatment or procedure, and that may or may not be considered related to the medical treatment or procedure. Such events can be related to the intervention, dose, route of administration, patient, or caused by an interaction with another drug(s) or procedure(s)._The words or language units by which a thing is known.</PreferredDefinition>
+      <LongName>Adverse Event Name</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>COG</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008517</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>AE</PreferredName>
+        <Version>1</Version>
+        <LongName>Adverse Events</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Enumerated</ValueDomainType>
+      <MaximumLength>60</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin>COG CRF:Children&apos;s Oncology Group Case Report Form</Origin>
+      <Representation>
+        <PublicId>16969105</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>16969105v1.00</PreferredName>
+        <Version>1</Version>
+        <LongName>Adverse Event Name</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C41331</PREFERRED_NAME>
+            <LONG_NAME>Adverse Event</LONG_NAME>
+            <CON_ID>2202353</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C42614</PREFERRED_NAME>
+            <LONG_NAME>Name</LONG_NAME>
+            <CON_ID>2222821</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+      <PermissibleValues>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>Other</VALIDVALUE>
+          <VALUEMEANING>Other</VALUEMEANING>
+          <MEANINGDESCRIPTION>Different than the one(s) previously specified or mentioned.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C17649</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2026-01-22</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2559653</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>Respiratory, thoracic and mediastinal disorders - Other (pneumonitis/interstitial lung disease)</VALIDVALUE>
+          <VALUEMEANING>Respiratory, thoracic and mediastinal disorders - Other, specify</VALUEMEANING>
+          <MEANINGDESCRIPTION>Respiratory, thoracic and mediastinal disorders - Other, specify</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C143810</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>CTCAE</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2026-01-22</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>6062486</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>Pneumonitis</VALIDVALUE>
+          <VALUEMEANING>Pneumonitis</VALUEMEANING>
+          <MEANINGDESCRIPTION>A disorder characterized by inflammation focally or diffusely affecting the lung parenchyma.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C143767</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>CTCAE</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2026-01-22</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>6063466</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+      </PermissibleValues>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>PQT</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>What is the adverse event term?</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>COG Text 1</Name>
+        <DocumentType>Alternate Question Text</DocumentType>
+        <DocumentText>What CTCAE term was reported for this event?</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <ALTERNATENAMELIST>
+      <ALTERNATENAMELIST_ITEM>
+        <ContextName>COG</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <AlternateName>SUPPAE_QVAL_AECTCAE</AlternateName>
+        <AlternateNameType>COG Form Element</AlternateNameType>
+        <Language>ENGLISH</Language>
+      </ALTERNATENAMELIST_ITEM>
+    </ALTERNATENAMELIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+</DataElementsList>

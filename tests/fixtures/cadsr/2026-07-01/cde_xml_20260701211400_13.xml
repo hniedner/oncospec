@@ -1,0 +1,480 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataElementsList>
+  <DataElement num="3884">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>5035838</PUBLICID>
+    <LONGNAME>Patient Contact Outcome</LONGNAME>
+    <PREFERREDNAME>PT_CONT_OUTCM</PREFERREDNAME>
+    <PREFERREDDEFINITION>Result of an effort to contact a patient.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>CCR</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN>C3D:Central Cancer Clinical Database</ORIGIN>
+    <REGISTRATIONSTATUS>Qualified</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>5035834</PublicId>
+      <PreferredName>PT_CONT_RSL</PreferredName>
+      <PreferredDefinition>an interaction with the patient._Direct or indirect interaction between individuals or organizations._The result of an action.</PreferredDefinition>
+      <LongName>Patient Contact Result</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CCR</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008556</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>ASSESS_RESULTS</PreferredName>
+        <Version>1</Version>
+        <LongName>Assessment Results</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2177068</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Patient</PreferredName>
+        <Version>1</Version>
+        <LongName>Patient</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C16960</PREFERRED_NAME>
+            <LONG_NAME>Patient</LONG_NAME>
+            <CON_ID>2202778</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>5035832</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C113393:C20200</PreferredName>
+        <Version>1</Version>
+        <LongName>Personal Contact Outcome</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C113393</PREFERRED_NAME>
+            <LONG_NAME>Personal Contact</LONG_NAME>
+            <CON_ID>4197871</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C20200</PREFERRED_NAME>
+            <LONG_NAME>Outcome</LONG_NAME>
+            <CON_ID>2203785</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>5035835</PublicId>
+      <PreferredName>PT_CONT_OUTCM</PreferredName>
+      <PreferredDefinition>The result of an action.</PreferredDefinition>
+      <LongName>Patient Contact Outcome</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CCR</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008556</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>ASSESS_RESULTS</PreferredName>
+        <Version>1</Version>
+        <LongName>Assessment Results</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Enumerated</ValueDomainType>
+      <MaximumLength>30</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin>C3D:Central Cancer Clinical Database</Origin>
+      <Representation>
+        <PublicId>2476191</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C20200</PreferredName>
+        <Version>1</Version>
+        <LongName>Result</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C20200</PREFERRED_NAME>
+            <LONG_NAME>Outcome</LONG_NAME>
+            <CON_ID>2203785</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+      <PermissibleValues>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>Unable to contact patient</VALIDVALUE>
+          <VALUEMEANING>Unable to contact patient</VALUEMEANING>
+          <MEANINGDESCRIPTION>Unable to contact patient</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS/>
+          <MEANINGCONCEPTORIGIN/>
+          <MEANINGCONCEPTDISPLAYORDER/>
+          <PVBEGINDATE>2015-10-19</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>5035836</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>Spoke to family member</VALIDVALUE>
+          <VALUEMEANING>Spoke to family member</VALUEMEANING>
+          <MEANINGDESCRIPTION>A domestic group, or a number of domestic groups linked through descent (demonstrated or stipulated) from a common ancestor, marriage, or adoption.: a channel for communication between groups</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>CL052030, C25173</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2015-10-19</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2579349</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>Spoke to patient</VALIDVALUE>
+          <VALUEMEANING>Spoke to patient</VALUEMEANING>
+          <MEANINGDESCRIPTION>Spoke to patient</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS/>
+          <MEANINGCONCEPTORIGIN/>
+          <MEANINGCONCEPTDISPLAYORDER/>
+          <PVBEGINDATE>2015-10-19</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>5035837</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+      </PermissibleValues>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Contact Result</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Contact Result</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="4571">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>17101187</PUBLICID>
+    <LONGNAME>Diagnosis Acute Graft Versus Host Disease Organ Stage</LONGNAME>
+    <PREFERREDNAME>17067868v1.00:17054175v1.00</PREFERREDNAME>
+    <PREFERREDDEFINITION>The investigation, analysis and recognition of the presence and nature of disease, condition, or injury from expressed signs and symptoms; also, the scientific determination of any kind; the concise results of such an investigation.:A syndrome of immunologically mediated tissue damage that may occur following an allogeneic transplant, usually affecting the skin, liver, and GI tract. The onset is usually within one hundred days of transplantation or immunologic manipulation._The organs involved in the graft vs host disease._Any distinct time period in a sequence of events.:The organs involved in the graft vs host disease._The extent of a cancer in the body.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>DRAFT NEW</WORKFLOWSTATUS>
+    <CONTEXTNAME>CRDC</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN>CIDC:Cancer Immunologic Data Center</ORIGIN>
+    <REGISTRATIONSTATUS>Incomplete</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>17067868</PublicId>
+      <PreferredName>2442484v1.00:17067867v1.00</PreferredName>
+      <PreferredDefinition>The investigation, analysis and recognition of the presence and nature of disease, condition, or injury from expressed signs and symptoms; also, the scientific determination of any kind; the concise results of such an investigation.:A syndrome of immunologically mediated tissue damage that may occur following an allogeneic transplant, usually affecting the skin, liver, and GI tract. The onset is usually within one hundred days of transplantation or immunologic manipulation._The organs involved in the graft vs host disease._Any distinct time period in a sequence of events.</PreferredDefinition>
+      <LongName>Diagnosis Acute Graft Versus Host Disease Organ Stage</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>DRAFT NEW</WorkflowStatus>
+      <ContextName>CRDC</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008537</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>DX</PreferredName>
+        <Version>1</Version>
+        <LongName>Diagnosis</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2442484</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C15220</PreferredName>
+        <Version>1</Version>
+        <LongName>Diagnosis</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C15220</PREFERRED_NAME>
+            <LONG_NAME>Diagnosis Assessment</LONG_NAME>
+            <CON_ID>2202734</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>17067867</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C4980:C168883:C48308</PreferredName>
+        <Version>1</Version>
+        <LongName>Acute Graft Versus Host Disease GVHD Organ Stage</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C4980</PREFERRED_NAME>
+            <LONG_NAME>Acute Graft Versus Host Disease</LONG_NAME>
+            <CON_ID>2202363</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>2</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C168883</PREFERRED_NAME>
+            <LONG_NAME>GVHD Organ</LONG_NAME>
+            <CON_ID>10043562</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C48308</PREFERRED_NAME>
+            <LONG_NAME>Stage</LONG_NAME>
+            <CON_ID>2676538</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin>CIDC:Cancer Immunologic Data Center</Origin>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>17054175</PublicId>
+      <PreferredName>17054175v1.00</PreferredName>
+      <PreferredDefinition>The organs involved in the graft vs host disease._The extent of a cancer in the body.</PreferredDefinition>
+      <LongName>GVHD Organ Stage</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>DRAFT NEW</WorkflowStatus>
+      <ContextName>CRDC</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2435018</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C16203</PreferredName>
+        <Version>1</Version>
+        <LongName>Clinical or Research Activity</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Enumerated</ValueDomainType>
+      <MaximumLength>50</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin>CIDC:Cancer Immunologic Data Center</Origin>
+      <Representation>
+        <PublicId>17054174</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>17054174v1.00</PreferredName>
+        <Version>1</Version>
+        <LongName>GVHD Organ Neoplasm Stage</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C168883</PREFERRED_NAME>
+            <LONG_NAME>GVHD Organ</LONG_NAME>
+            <CON_ID>10043562</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C16899</PREFERRED_NAME>
+            <LONG_NAME>Neoplasm Stage</LONG_NAME>
+            <CON_ID>2202831</CON_ID>
+            <DEFINITION_SOURCE>NCI-GLOSS</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>PQT</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>GVHD Organ Stage</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="6087">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>16318830</PUBLICID>
+    <LONGNAME>Team Specify</LONGNAME>
+    <PREFERREDNAME>TEAM_SPCFY</PREFERREDNAME>
+    <PREFERREDDEFINITION>The text field that specifies the team.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>DCP</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN>DCP:Division of Cancer Prevention</ORIGIN>
+    <REGISTRATIONSTATUS>Application</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>16318829</PublicId>
+      <PreferredName>5236230v1.00:2738805v1.00</PreferredName>
+      <PreferredDefinition>Two or more people working together.:Be specific about something; define clearly.</PreferredDefinition>
+      <LongName>Team Specify</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>DCP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2435019</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C20181</PreferredName>
+        <Version>1</Version>
+        <LongName>Conceptual Entity</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>5236230</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C86041</PreferredName>
+        <Version>1</Version>
+        <LongName>Team</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C86041</PREFERRED_NAME>
+            <LONG_NAME>Team</LONG_NAME>
+            <CON_ID>3115625</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>CTCAE_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2738805</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25685</PreferredName>
+        <Version>1</Version>
+        <LongName>Specify</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25685</PREFERRED_NAME>
+            <LONG_NAME>Specify</LONG_NAME>
+            <CON_ID>2203800</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin>DCP:Division of Cancer Prevention</Origin>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>14947870</PublicId>
+      <PreferredName>14947870v1.00</PreferredName>
+      <PreferredDefinition>Be specific about something; define clearly.</PreferredDefinition>
+      <LongName>Specify</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCI Standards</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2435019</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C20181</PreferredName>
+        <Version>1</Version>
+        <LongName>Conceptual Entity</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <MaximumLength>200</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2390957</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25685</PreferredName>
+        <Version>1</Version>
+        <LongName>Specify</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25685</PREFERRED_NAME>
+            <LONG_NAME>Specify</LONG_NAME>
+            <CON_ID>2203800</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>PQT</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Unit</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+</DataElementsList>

@@ -1,0 +1,411 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataElementsList>
+  <DataElement num="166">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>2902417</PUBLICID>
+    <LONGNAME>Lymphoma Ann Arbor Staging System Stage</LONGNAME>
+    <PREFERREDNAME>LYMPH_ANNARB_STG</PREFERREDNAME>
+    <PREFERREDDEFINITION>The classification of severity/extent of lymphoma (Hodgkins and Non-Hodgkins) based on the Ann Arbor staging system which categorizes lymphoma into four stages based on anatomic lymph nodal group involvement.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>NCI Standards</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN/>
+    <REGISTRATIONSTATUS>Preferred Standard</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2902404</PublicId>
+      <PreferredName>LYMPH_STG</PreferredName>
+      <PreferredDefinition>A malignant (clonal) proliferation of B- or T- lymphocytes which involves the lymph nodes, bone marrow and/or extranodal sites.  This category includes Non-Hodgkin&apos;s lymphomas and Hodgkin&apos;s lymphomas. -- 2003_The extent of a cancer within the body, especially whether the disease has spread from the original site to other parts of the body.</PreferredDefinition>
+      <LongName>Lymphoma Stage</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008549</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>INV_AND_EXT_OF_DZ</PreferredName>
+        <Version>1</Version>
+        <LongName>Involvement and Extent of Disease</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2475110</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C3208</PreferredName>
+        <Version>1</Version>
+        <LongName>Lymphoma</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C3208</PREFERRED_NAME>
+            <LONG_NAME>Lymphoma</LONG_NAME>
+            <CON_ID>2202736</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2224086</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C16899</PreferredName>
+        <Version>1</Version>
+        <LongName>Stage</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C16899</PREFERRED_NAME>
+            <LONG_NAME>Neoplasm Stage</LONG_NAME>
+            <CON_ID>2202831</CON_ID>
+            <DEFINITION_SOURCE>NCI-GLOSS</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2902406</PublicId>
+      <PreferredName>ANNARB_STG_SYS_STG</PreferredName>
+      <PreferredDefinition>Classification of severity/extent of lymphoma (Hodgkins and Non-Hodgkins) based on the Ann Arbor staging system categorizes lymphoma into four stages based on anatomic lymph nodal group involvement.</PreferredDefinition>
+      <LongName>Ann Arbor Lymphoma Staging System Stage</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008549</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>INV_AND_EXT_OF_DZ</PreferredName>
+        <Version>1</Version>
+        <LongName>Involvement and Extent of Disease</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Enumerated</ValueDomainType>
+      <MaximumLength>6</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2902405</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C54179:C16899</PreferredName>
+        <Version>1</Version>
+        <LongName>Ann Arbor Lymphoma Staging System Stage</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C54179</PREFERRED_NAME>
+            <LONG_NAME>Ann Arbor Lymphoma Staging System</LONG_NAME>
+            <CON_ID>2876477</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C16899</PREFERRED_NAME>
+            <LONG_NAME>Neoplasm Stage</LONG_NAME>
+            <CON_ID>2202831</CON_ID>
+            <DEFINITION_SOURCE>NCI-GLOSS</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+      <PermissibleValues>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>IIIB</VALIDVALUE>
+          <VALUEMEANING>Stage IIIB</VALUEMEANING>
+          <MEANINGDESCRIPTION>Involvement of lymph node regions on both sides of the diaphragm with B symptoms: fevers, night sweats, weight loss</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS/>
+          <MEANINGCONCEPTORIGIN/>
+          <MEANINGCONCEPTDISPLAYORDER/>
+          <PVBEGINDATE>2010-11-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3153859</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>IVB</VALIDVALUE>
+          <VALUEMEANING>Stage IVB</VALUEMEANING>
+          <MEANINGDESCRIPTION>Diffuse or disseminated involvement of one or more extralymphatic organs in conjunction with disease in distant site(s); Any involvement of the liver or bone marrow, or nodular involvement of the lungs without symptoms (asymptomatic) 
+Diffuse or disseminated involvement of one or more extralymphatic organs in conjunction with disease in distant site(s); Any involvement of the liver or bone marrow, or nodular involvement of the lungs with B symptoms: fevers, night sweats, weight loss</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS/>
+          <MEANINGCONCEPTORIGIN/>
+          <MEANINGCONCEPTDISPLAYORDER/>
+          <PVBEGINDATE>2010-11-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3153858</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>IIB</VALIDVALUE>
+          <VALUEMEANING>Stage IIB</VALUEMEANING>
+          <MEANINGDESCRIPTION>Localized involvement of a single extralymphatic organ or site in association with regional lymph node involvement with or without involvement of other lymph nodes regions on the same side of the diaphragm with B symptoms: fevers, night sweats, weight loss</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS/>
+          <MEANINGCONCEPTORIGIN/>
+          <MEANINGCONCEPTDISPLAYORDER/>
+          <PVBEGINDATE>2010-11-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3153860</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>IB</VALIDVALUE>
+          <VALUEMEANING>Stage IB</VALUEMEANING>
+          <MEANINGDESCRIPTION>Involvement of a single lymphatic site (i.e. nodal region, Waldeyer&apos;s ring, thymus or spleen) without symptoms (asymptomatic) 
+Involvement of a single lymphatic site (i.e. nodal region, Waldeyer&apos;s ring, thymus or spleen) with B symtoms: fevers, night sweats, weight loss</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS/>
+          <MEANINGCONCEPTORIGIN/>
+          <MEANINGCONCEPTDISPLAYORDER/>
+          <PVBEGINDATE>2010-11-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3153861</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>IA</VALIDVALUE>
+          <VALUEMEANING>Stage IA</VALUEMEANING>
+          <MEANINGDESCRIPTION>Involvement of a single lymphatic site (i.e. nodal region, Waldeyer&apos;s ring, thymus or spleen) without symptoms (asymptomatic)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS/>
+          <MEANINGCONCEPTORIGIN/>
+          <MEANINGCONCEPTDISPLAYORDER/>
+          <PVBEGINDATE>2010-11-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3153862</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>IE</VALIDVALUE>
+          <VALUEMEANING>Stage IE</VALUEMEANING>
+          <MEANINGDESCRIPTION>Localized involvement of a single extralymphatic organ or site in the absence of any lymph node involvement</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS/>
+          <MEANINGCONCEPTORIGIN/>
+          <MEANINGCONCEPTDISPLAYORDER/>
+          <PVBEGINDATE>2009-06-18</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3153863</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>IIA</VALIDVALUE>
+          <VALUEMEANING>Stage IIA</VALUEMEANING>
+          <MEANINGDESCRIPTION>Involvement of two or more lymph node regions on the same side of the diaphragm without symptoms (asymptomatic)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS/>
+          <MEANINGCONCEPTORIGIN/>
+          <MEANINGCONCEPTDISPLAYORDER/>
+          <PVBEGINDATE>2009-06-18</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3153864</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>IIE</VALIDVALUE>
+          <VALUEMEANING>Stage IIE</VALUEMEANING>
+          <MEANINGDESCRIPTION>Localized involvement of a single extralymphatic organ or site in association with regional lymph node involvement, with or without involvement of other lymph node regions on the same side of the diaphragm</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS/>
+          <MEANINGCONCEPTORIGIN/>
+          <MEANINGCONCEPTDISPLAYORDER/>
+          <PVBEGINDATE>2009-06-18</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3153865</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>IIIA</VALIDVALUE>
+          <VALUEMEANING>Stage IIIA</VALUEMEANING>
+          <MEANINGDESCRIPTION>Involvement of lymph node regions on both sides of the diaphragm without symptoms (asymptomatic)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS/>
+          <MEANINGCONCEPTORIGIN/>
+          <MEANINGCONCEPTDISPLAYORDER/>
+          <PVBEGINDATE>2009-06-18</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3153866</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>IIIE</VALIDVALUE>
+          <VALUEMEANING>Stage IIIE</VALUEMEANING>
+          <MEANINGDESCRIPTION>Involvement of lymph node regions on both sides of the diaphragm, which may also be accompanied by extralymphatic extension in association with adjacent lymph node involvement</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS/>
+          <MEANINGCONCEPTORIGIN/>
+          <MEANINGCONCEPTDISPLAYORDER/>
+          <PVBEGINDATE>2009-06-18</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3153867</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>IIIE,S</VALIDVALUE>
+          <VALUEMEANING>Stage IIIE, S</VALUEMEANING>
+          <MEANINGDESCRIPTION>Involvement of lymph node regions on both sides of the diaphragm, with extralymphatic extension in association with adjacent lymph node and spleen involvement</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS/>
+          <MEANINGCONCEPTORIGIN/>
+          <MEANINGCONCEPTDISPLAYORDER/>
+          <PVBEGINDATE>2009-06-18</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3153868</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>IIIS</VALIDVALUE>
+          <VALUEMEANING>Stage IIIS</VALUEMEANING>
+          <MEANINGDESCRIPTION>Involvement of lymph node regions on both sides of the diaphragm, with involvement of the spleen</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS/>
+          <MEANINGCONCEPTORIGIN/>
+          <MEANINGCONCEPTDISPLAYORDER/>
+          <PVBEGINDATE>2009-06-18</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3153869</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>IVA</VALIDVALUE>
+          <VALUEMEANING>Stage IVA</VALUEMEANING>
+          <MEANINGDESCRIPTION>Diffuse or disseminated involvement of one or more extralymphatic organs in conjunction with disease in distant site(s); Any involvement of the liver or bone marrow, or nodular involvement of the lungs without symptoms (asymptomatic)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS/>
+          <MEANINGCONCEPTORIGIN/>
+          <MEANINGCONCEPTDISPLAYORDER/>
+          <PVBEGINDATE>2009-06-18</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3153870</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+      </PermissibleValues>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Ann Arbor Stage</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Ann Arbor Stage</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <CLASSIFICATIONSLIST>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>2008601</PublicId>
+          <ContextName>CCR</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>C3D Domain</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>CCR</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>C3D</ClassificationSchemeItemType>
+        <CsiPublicId>2811685</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>2182125</PublicId>
+          <ContextName>CCR</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>CCR Implementation</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>C3D</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>USAGE_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>2811673</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>3461150</PublicId>
+          <ContextName>NCIP</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>Staging</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>Hematologic Staging</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>3461152</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>5635300</PublicId>
+          <ContextName>NCI Standards</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>Case Report Form (CRF) Modules</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>Staging/Extent of Disease (by Disease)</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>10000689</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+    </CLASSIFICATIONSLIST>
+    <ALTERNATENAMELIST>
+      <ALTERNATENAMELIST_ITEM>
+        <ContextName>LCC</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <AlternateName>LCC</AlternateName>
+        <AlternateNameType>USED_BY</AlternateNameType>
+        <Language>ENGLISH</Language>
+      </ALTERNATENAMELIST_ITEM>
+      <ALTERNATENAMELIST_ITEM>
+        <ContextName>AECC</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <AlternateName>AECC</AlternateName>
+        <AlternateNameType>USED_BY</AlternateNameType>
+        <Language>ENGLISH</Language>
+      </ALTERNATENAMELIST_ITEM>
+      <ALTERNATENAMELIST_ITEM>
+        <ContextName>CITN</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <AlternateName>CITN</AlternateName>
+        <AlternateNameType>USED_BY</AlternateNameType>
+        <Language>ENGLISH</Language>
+      </ALTERNATENAMELIST_ITEM>
+      <ALTERNATENAMELIST_ITEM>
+        <ContextName>PBTC</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <AlternateName>PBTC</AlternateName>
+        <AlternateNameType>USED_BY</AlternateNameType>
+        <Language>ENGLISH</Language>
+      </ALTERNATENAMELIST_ITEM>
+      <ALTERNATENAMELIST_ITEM>
+        <ContextName>OHSU Knight</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <AlternateName>OHSU Knight</AlternateName>
+        <AlternateNameType>USED_BY</AlternateNameType>
+        <Language>ENGLISH</Language>
+      </ALTERNATENAMELIST_ITEM>
+      <ALTERNATENAMELIST_ITEM>
+        <ContextName>Alliance</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <AlternateName>LYMPH_ANNARB_STG</AlternateName>
+        <AlternateNameType>USED_BY</AlternateNameType>
+        <Language>ENGLISH</Language>
+      </ALTERNATENAMELIST_ITEM>
+      <ALTERNATENAMELIST_ITEM>
+        <ContextName>CCR</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <AlternateName>CCR</AlternateName>
+        <AlternateNameType>USED_BY</AlternateNameType>
+        <Language>ENGLISH</Language>
+      </ALTERNATENAMELIST_ITEM>
+    </ALTERNATENAMELIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+</DataElementsList>

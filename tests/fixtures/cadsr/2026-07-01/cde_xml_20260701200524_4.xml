@@ -1,0 +1,269 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataElementsList>
+  <DataElement num="1922">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>7058615</PUBLICID>
+    <LONGNAME>Report Type</LONGNAME>
+    <PREFERREDNAME>RPTTYP</PREFERREDNAME>
+    <PREFERREDDEFINITION>The type of a clinical trial report.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>Theradex</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN/>
+    <REGISTRATIONSTATUS>Application</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2183517</PublicId>
+      <PreferredName>PROT_REP</PreferredName>
+      <PreferredDefinition>information related to a protocol report.</PreferredDefinition>
+      <LongName>Protocol Report</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008517</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>AE</PreferredName>
+        <Version>1</Version>
+        <LongName>Adverse Events</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2176994</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Protocol</PreferredName>
+        <Version>1</Version>
+        <LongName>Protocol</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25320</PREFERRED_NAME>
+            <LONG_NAME>Clinical Study Protocol</LONG_NAME>
+            <CON_ID>2202702</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2177413</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Report</PreferredName>
+        <Version>1</Version>
+        <LongName>Report</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25375</PREFERRED_NAME>
+            <LONG_NAME>Report</LONG_NAME>
+            <CON_ID>2202481</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>7044768</PublicId>
+      <PreferredName>TYPE</PreferredName>
+      <PreferredDefinition>Something distinguishable as an identifiable class based on common qualities.</PreferredDefinition>
+      <LongName>Type</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>Theradex</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008551</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>ASSESS</PreferredName>
+        <Version>1</Version>
+        <LongName>Assessments</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <MaximumLength>20</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2234813</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25284</PreferredName>
+        <Version>1</Version>
+        <LongName>Type</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25284</PREFERRED_NAME>
+            <LONG_NAME>Type</LONG_NAME>
+            <CON_ID>2202431</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Report Type</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Report Type</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="6074">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>11524550</PUBLICID>
+    <LONGNAME>Study Participant dbGaP Accession Number Identifier</LONGNAME>
+    <PREFERREDNAME>11524543v1.00:2728596v1.00</PREFERREDNAME>
+    <PREFERREDDEFINITION>The unique alphanumeric identifier assigned to a study participant by the database of Genotypes and Phenotypes (dbGaP).</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RETIRED ARCHIVED</WORKFLOWSTATUS>
+    <CONTEXTNAME>CRDC</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN>CDS:Cancer Data Service</ORIGIN>
+    <REGISTRATIONSTATUS>Superseded</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>11524543</PublicId>
+      <PreferredName>7218854v1.00:11523137v1.00</PreferredName>
+      <PreferredDefinition>Any individiual that has a role in a study, including study personnel and study subjects.:A stable unique alphanumeric identifier assigned to a study and any objects by the database of Genotypes and Phenotypes (dbGaP).</PreferredDefinition>
+      <LongName>Study Participant dbGaP Accession Number</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>DRAFT NEW</WorkflowStatus>
+      <ContextName>CRDC</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2435018</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C16203</PreferredName>
+        <Version>1</Version>
+        <LongName>Clinical or Research Activity</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>7218854</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C142710</PreferredName>
+        <Version>1</Version>
+        <LongName>Study Participant</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C142710</PREFERRED_NAME>
+            <LONG_NAME>Study Participant</LONG_NAME>
+            <CON_ID>6943098</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>11523137</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C173940</PreferredName>
+        <Version>1</Version>
+        <LongName>dbGaP Accession Number</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C173940</PREFERRED_NAME>
+            <LONG_NAME>dbGaP Accession Number</LONG_NAME>
+            <CON_ID>10043785</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin>CDS:Cancer Data Service</Origin>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2728596</PublicId>
+      <PreferredName>ID</PreferredName>
+      <PreferredDefinition>Unique identifier for an object.</PreferredDefinition>
+      <LongName>Identifier</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CCR</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008551</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>ASSESS</PreferredName>
+        <Version>1</Version>
+        <LongName>Assessments</LongName>
+      </ConceptualDomain>
+      <Datatype>ALPHANUMERIC</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <MaximumLength>25</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2405190</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25364</PreferredName>
+        <Version>1</Version>
+        <LongName>Identifier</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25364</PREFERRED_NAME>
+            <LONG_NAME>Identifier</LONG_NAME>
+            <CON_ID>2202473</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>PQT</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>dbGaP Participant Identifier</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+</DataElementsList>

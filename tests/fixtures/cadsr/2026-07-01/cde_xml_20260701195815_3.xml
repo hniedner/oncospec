@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataElementsList>
+  <DataElement num="4509">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>7118705</PUBLICID>
+    <LONGNAME>Ancillary Study HCV Genotype Finding Text</LONGNAME>
+    <PREFERREDNAME>7117945v1.00:6784451v2.00</PREFERREDNAME>
+    <PREFERREDDEFINITION>A textual description of the determination of the genotype of hepatitis c virus in a blood sample.</PREFERREDDEFINITION>
+    <VERSION>2</VERSION>
+    <WORKFLOWSTATUS>DRAFT MOD</WORKFLOWSTATUS>
+    <CONTEXTNAME>OCCPR</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN>CPTAC: Clinical Proteomic Tumor Analysis Consortium</ORIGIN>
+    <REGISTRATIONSTATUS>Application</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>7117945</PublicId>
+      <PreferredName>7052721v1.0:7117943v1.0</PreferredName>
+      <PreferredDefinition>A study that is secondary to another study._The determination of the genotype of hepatitis c virus in a blood sample.</PreferredDefinition>
+      <LongName>Ancillary Study HCV Genotype Finding</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>OCCPR</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2435029</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C3910</PreferredName>
+        <Version>1</Version>
+        <LongName>Molecular Abnormality</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>7052721</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C16041</PreferredName>
+        <Version>1</Version>
+        <LongName>Ancillary Study</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C16041</PREFERRED_NAME>
+            <LONG_NAME>Ancillary Study</LONG_NAME>
+            <CON_ID>2762310</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>7117943</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C157506</PreferredName>
+        <Version>1</Version>
+        <LongName>HCV Genotype Finding</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C157506</PREFERRED_NAME>
+            <LONG_NAME>HCV Genotype Finding</LONG_NAME>
+            <CON_ID>7117942</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin>CPTAC: Clinical Proteomic Tumor Analysis Consortium</Origin>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>6784451</PublicId>
+      <PreferredName>6784451v2.00</PreferredName>
+      <PreferredDefinition>The words of something written.</PreferredDefinition>
+      <LongName>Text</LongName>
+      <Version>2</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>OCCPR</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008551</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>ASSESS</PreferredName>
+        <Version>1</Version>
+        <LongName>Assessments</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <MaximumLength>255</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin>CPTAC: Clinical Proteomic Tumor Analysis Consortium</Origin>
+      <Representation>
+        <PublicId>2234203</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25704</PreferredName>
+        <Version>1</Version>
+        <LongName>Text</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25704</PREFERRED_NAME>
+            <LONG_NAME>Text</LONG_NAME>
+            <CON_ID>2203863</CON_ID>
+            <DEFINITION_SOURCE>NCI </DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>PQT</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>HCV Genotype</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <CLASSIFICATIONSLIST>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>6601273</PublicId>
+          <ContextName>OCCPR</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>CPTAC</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>Bile duct and Liver</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>6776762</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>6601273</PublicId>
+          <ContextName>OCCPR</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>CPTAC</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>LIHC Baseline</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>6779541</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+    </CLASSIFICATIONSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+</DataElementsList>

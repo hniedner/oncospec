@@ -1,0 +1,319 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataElementsList>
+  <DataElement num="1534">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>2185858</PUBLICID>
+    <LONGNAME>Internal Dental Tooth Exam Ind</LONGNAME>
+    <PREFERREDNAME>INT_DENTA_T_EXAM_IND</PREFERREDNAME>
+    <PREFERREDDEFINITION>the indicator whether an internal dental tooth (endodontic) exam has been performed.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>CTEP</CONTEXTNAME>
+    <CONTEXTVERSION>2.31</CONTEXTVERSION>
+    <ORIGIN/>
+    <REGISTRATIONSTATUS>Application</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2185850</PublicId>
+      <PreferredName>DENTAL_EXM</PreferredName>
+      <PreferredDefinition>information related to a dental exam.</PreferredDefinition>
+      <LongName>Dental Physical Examination</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008551</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>ASSESS</PreferredName>
+        <Version>1</Version>
+        <LongName>Assessments</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2921832</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C41136</PreferredName>
+        <Version>1</Version>
+        <LongName>Dental</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C41136</PREFERRED_NAME>
+            <LONG_NAME>Dental</LONG_NAME>
+            <CON_ID>2240057</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2261670</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C20989</PreferredName>
+        <Version>1</Version>
+        <LongName>Assessment</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C20989</PREFERRED_NAME>
+            <LONG_NAME>Physical Examination</LONG_NAME>
+            <CON_ID>2202921</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2185849</PublicId>
+      <PreferredName>DENTAL_EXM_IND</PreferredName>
+      <PreferredDefinition>the indicator regarding a dental exam.</PreferredDefinition>
+      <LongName>Dental Exam Ind</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008551</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>ASSESS</PreferredName>
+        <Version>1</Version>
+        <LongName>Assessments</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Enumerated</ValueDomainType>
+      <MaximumLength>35</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2188676</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Indicator</PreferredName>
+        <Version>1</Version>
+        <LongName>Indicator</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25180</PREFERRED_NAME>
+            <LONG_NAME>Indicator</LONG_NAME>
+            <CON_ID>2202683</CON_ID>
+            <DEFINITION_SOURCE>Source =&gt; Name: NCI, </DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+      <PermissibleValues>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>None</VALIDVALUE>
+          <VALUEMEANING>None at all</VALUEMEANING>
+          <MEANINGDESCRIPTION>No person or thing, nobody, not any.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C41132</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2004-03-26</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2574138</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+      </PermissibleValues>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Endodontic Examination</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Endodontic Examination</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="4953">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>6762857</PUBLICID>
+    <LONGNAME>Person Diagnosis Age Value</LONGNAME>
+    <PREFERREDNAME>AGE_DX_VAL</PREFERREDNAME>
+    <PREFERREDDEFINITION>The answer to a question asking patient&apos;s age at diagnosis.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>COG</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN>COG CRF:Children&apos;s Oncology Group Case Report Form</ORIGIN>
+    <REGISTRATIONSTATUS>Application</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>3070767</PublicId>
+      <PreferredName>2236731v1.0:2554159v1.0</PreferredName>
+      <PreferredDefinition>Person; a human being._The investigation, analysis and recognition of the presence and nature of disease, condition, or injury from expressed signs and symptoms; also, the scientific determination of any kind; the concise results of such an investigation._A period or stage in life, usually stated in years since birth.</PreferredDefinition>
+      <LongName>Person Diagnosis Age</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008532</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>INDS</PreferredName>
+        <Version>1</Version>
+        <LongName>Individuals</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2236731</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25190</PreferredName>
+        <Version>1</Version>
+        <LongName>Person</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25190</PREFERRED_NAME>
+            <LONG_NAME>Person</LONG_NAME>
+            <CON_ID>2202486</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2554159</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C15220:C25150</PreferredName>
+        <Version>1</Version>
+        <LongName>Diagnosis Age</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C15220</PREFERRED_NAME>
+            <LONG_NAME>Diagnosis Assessment</LONG_NAME>
+            <CON_ID>2202734</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25150</PREFERRED_NAME>
+            <LONG_NAME>Age</LONG_NAME>
+            <CON_ID>2202837</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>6762854</PublicId>
+      <PreferredName>6762854v1.0</PreferredName>
+      <PreferredDefinition>A numerical quantity measured or assigned or computed.</PreferredDefinition>
+      <LongName>Age Value</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>COG</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008537</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>DX</PreferredName>
+        <Version>1</Version>
+        <LongName>Diagnosis</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Enumerated</ValueDomainType>
+      <MaximumLength>50</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin>COG CRF:Children&apos;s Oncology Group Case Report Form</Origin>
+      <Representation>
+        <PublicId>2414933</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25712</PreferredName>
+        <Version>1</Version>
+        <LongName>Value</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25712</PREFERRED_NAME>
+            <LONG_NAME>Value</LONG_NAME>
+            <CON_ID>2203990</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+      <PermissibleValues>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>Greater than or equal to 10 years</VALIDVALUE>
+          <VALUEMEANING>Greater Than or Equal To 10 Year</VALUEMEANING>
+          <MEANINGDESCRIPTION>A statement about the relative size or order of two objects specifying that either both objects are the same in quantity or measure or value or status or that the object of interest exceeds the other object in one of these ways.: A number with no fractional part, including the negative and positive numbers as well as zero.::10: A period of time that it takes for Earth to make a complete revolution around the sun, approximately 365 days; a specific one year period.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C29848, C45255::10, C61583</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2019-05-17</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>6769009</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>Less than 10 years</VALIDVALUE>
+          <VALUEMEANING>Less Than 10 Year</VALUEMEANING>
+          <MEANINGDESCRIPTION>A statement about the relative size or order of two objects specifying that an object of interest is smaller than another object in quantity or measure or value or status.: A number with no fractional part, including the negative and positive numbers as well as zero.::10: A period of time that it takes for Earth to make a complete revolution around the sun, approximately 365 days; a specific one year period.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C29848, C45255::10, C61585</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2019-05-17</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>6769010</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+      </PermissibleValues>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Age at diagnosis:</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Age at diagnosis:</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+</DataElementsList>

@@ -1,0 +1,271 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataElementsList>
+  <DataElement num="1532">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>2178126</PUBLICID>
+    <LONGNAME>Protocol Questionnaire Complete Date</LONGNAME>
+    <PREFERREDNAME>PROT_QUEST_COMP_DT</PREFERREDNAME>
+    <PREFERREDDEFINITION>the date on which this questionnaire was completed.</PREFERREDDEFINITION>
+    <VERSION>2</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>CTEP</CONTEXTNAME>
+    <CONTEXTVERSION>2.31</CONTEXTVERSION>
+    <ORIGIN/>
+    <REGISTRATIONSTATUS>Qualified</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2188108</PublicId>
+      <PreferredName>PROT_QUESTIONNAIRE</PreferredName>
+      <PreferredDefinition>information related to a protocol questionnaire.</PreferredDefinition>
+      <LongName>Protocol Questionnaire</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008528</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>PROT_ADM</PreferredName>
+        <Version>1</Version>
+        <LongName>Protocol Administration</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2182448</PublicId>
+        <ContextName>CIP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Protocol</PreferredName>
+        <Version>1</Version>
+        <LongName>Protocol</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25320</PREFERRED_NAME>
+            <LONG_NAME>Clinical Study Protocol</LONG_NAME>
+            <CON_ID>2202702</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2183419</PublicId>
+        <ContextName>CCR</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>Questionnaire</PreferredName>
+        <Version>1</Version>
+        <LongName>Questionnaire</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C0034394</PREFERRED_NAME>
+            <LONG_NAME>Questionnaire</LONG_NAME>
+            <CON_ID>2203295</CON_ID>
+            <DEFINITION_SOURCE>MSH2001</DEFINITION_SOURCE>
+            <ORIGIN/>
+            <EVS_SOURCE>UMLS_CUI</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2018550</PublicId>
+      <PreferredName>DT</PreferredName>
+      <PreferredDefinition>The date on which an observation was made or an event occurred.</PreferredDefinition>
+      <LongName>Date</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCI Standards</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008561</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>OCURS</PreferredName>
+        <Version>1</Version>
+        <LongName>Occurrences</LongName>
+      </ConceptualDomain>
+      <Datatype>DATE</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <DisplayFormat>MM/DD/YYYY</DisplayFormat>
+      <MaximumLength>8</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2233081</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25164</PreferredName>
+        <Version>1</Version>
+        <LongName>Date</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25164</PREFERRED_NAME>
+            <LONG_NAME>Date</LONG_NAME>
+            <CON_ID>2202880</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>What is the date you complete</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>What is the date you completed this questionnaire?</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>PS&amp;CC Document Text</Name>
+        <DocumentType>Alternate Question Text</DocumentType>
+        <DocumentText>What is the date you completed this questionnaire?</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>CRF Text</Name>
+        <DocumentType>Alternate Question Text</DocumentType>
+        <DocumentText>Date completed</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>CCTG_01</Name>
+        <DocumentType>Alternate Question Text</DocumentType>
+        <DocumentText>Date FIT questionnaire completed:</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <CLASSIFICATIONSLIST>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>2008601</PublicId>
+          <ContextName>CCR</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>C3D Domain</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>caBIG</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>USAGE_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>2812367</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>2182125</PublicId>
+          <ContextName>CCR</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>CCR Implementation</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>C3D</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>USAGE_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>2811673</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>2183535</PublicId>
+          <ContextName>NCIP</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>Clinical Trial Mgmt Systems</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>Arizona Cancer Center</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>2812205</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>2183535</PublicId>
+          <ContextName>NCIP</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>Clinical Trial Mgmt Systems</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>AZCC 0210</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>2812575</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>2183535</PublicId>
+          <ContextName>NCIP</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>Clinical Trial Mgmt Systems</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>CTMS C3D Adopter Sites</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>2812625</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>2193113</PublicId>
+          <ContextName>PS-CC</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>DCEG</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>CGEMS</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>2812078</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+    </CLASSIFICATIONSLIST>
+    <ALTERNATENAMELIST>
+      <ALTERNATENAMELIST_ITEM>
+        <ContextName>PS-CC</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <AlternateName>PS&amp;CC</AlternateName>
+        <AlternateNameType>USED_BY</AlternateNameType>
+        <Language>ENGLISH</Language>
+      </ALTERNATENAMELIST_ITEM>
+      <ALTERNATENAMELIST_ITEM>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <AlternateName>PROT_QUEST_COMP_DT</AlternateName>
+        <AlternateNameType>USED_BY</AlternateNameType>
+        <Language>ENGLISH</Language>
+      </ALTERNATENAMELIST_ITEM>
+      <ALTERNATENAMELIST_ITEM>
+        <ContextName>CCTG</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <AlternateName>CCTG</AlternateName>
+        <AlternateNameType>USED_BY</AlternateNameType>
+        <Language>ENGLISH</Language>
+      </ALTERNATENAMELIST_ITEM>
+      <ALTERNATENAMELIST_ITEM>
+        <ContextName>CCTG</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <AlternateName>QS_QSDAT_FIT</AlternateName>
+        <AlternateNameType>OID, CCTG</AlternateNameType>
+        <Language>ENGLISH</Language>
+      </ALTERNATENAMELIST_ITEM>
+    </ALTERNATENAMELIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+</DataElementsList>

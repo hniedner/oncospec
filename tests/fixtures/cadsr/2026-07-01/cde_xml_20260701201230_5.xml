@@ -1,0 +1,559 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataElementsList>
+  <DataElement num="1787">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>3600170</PUBLICID>
+    <LONGNAME>Scale Description ISO21090.ST.v1.0</LONGNAME>
+    <PREFERREDNAME>3134460v1.0:2803207v1.0</PREFERREDNAME>
+    <PREFERREDDEFINITION>An ordered reference standard used to measure incremental changes._A statement or an account describing something._Character string datatype stands for text data.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RETIRED ARCHIVED</WORKFLOWSTATUS>
+    <CONTEXTNAME>NCIP</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN/>
+    <REGISTRATIONSTATUS>Historical</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>3134460</PublicId>
+      <PreferredName>3134438v1.0:2222846v1.0</PreferredName>
+      <PreferredDefinition>An ordered reference standard used to measure incremental changes._A statement or an account describing something.</PreferredDefinition>
+      <LongName>Scale Description</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RETIRED ARCHIVED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2222502</PublicId>
+        <ContextName>caCORE</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>UML DEFAULT CD</PreferredName>
+        <Version>1</Version>
+        <LongName>UML DEFAULT CD</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>3134438</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25664</PreferredName>
+        <Version>1</Version>
+        <LongName>Scale</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25664</PREFERRED_NAME>
+            <LONG_NAME>Scale</LONG_NAME>
+            <CON_ID>2203964</CON_ID>
+            <DEFINITION_SOURCE>NCI </DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2222846</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25365</PreferredName>
+        <Version>1</Version>
+        <LongName>Description</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25365</PREFERRED_NAME>
+            <LONG_NAME>Description</LONG_NAME>
+            <CON_ID>2202730</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2803207</PublicId>
+      <PreferredName>2803207v1.0</PreferredName>
+      <PreferredDefinition>Character string datatype stands for text data.</PreferredDefinition>
+      <LongName>ISO21090.ST.v1.0</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RETIRED ARCHIVED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2846956</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>ISO21090 DATA TYPES</PreferredName>
+        <Version>1</Version>
+        <LongName>ISO21090 Data Types</LongName>
+      </ConceptualDomain>
+      <Datatype>ISO21090STv1.0</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <MaximumLength/>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin>ISO:International Organization for Standardization</Origin>
+      <Representation>
+        <PublicId>2234203</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25704</PreferredName>
+        <Version>1</Version>
+        <LongName>Text</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25704</PREFERRED_NAME>
+            <LONG_NAME>Text</LONG_NAME>
+            <CON_ID>2203863</CON_ID>
+            <DEFINITION_SOURCE>NCI </DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Data Element Scale Description ISO21090.ST.v1.0 does not have Preferred Question Text</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Data Element Scale Description ISO21090.ST.v1.0 does not have Preferred Question Text</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder>0</DisplayOrder>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="3114">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>2262145</PUBLICID>
+    <LONGNAME>Derived Person Birth Full Formatted Name</LONGNAME>
+    <PREFERREDNAME>DERIV_PRSN_BIRTH_FORMAT_NM</PREFERREDNAME>
+    <PREFERREDDEFINITION>The full formatted name given to a person at birth.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RETIRED ARCHIVED</WORKFLOWSTATUS>
+    <CONTEXTNAME>NCIP</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN/>
+    <REGISTRATIONSTATUS>Historical</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2009983</PublicId>
+      <PreferredName>PERSON_ID</PreferredName>
+      <PreferredDefinition>a means of uniquely identifying an individual.</PreferredDefinition>
+      <LongName>Person Identifier</LongName>
+      <Version>2.31</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008532</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>INDS</PreferredName>
+        <Version>1</Version>
+        <LongName>Individuals</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2236731</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25190</PreferredName>
+        <Version>1</Version>
+        <LongName>Person</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25190</PREFERRED_NAME>
+            <LONG_NAME>Person</LONG_NAME>
+            <CON_ID>2202486</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2222848</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25364</PreferredName>
+        <Version>1</Version>
+        <LongName>Identifier</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25364</PREFERRED_NAME>
+            <LONG_NAME>Identifier</LONG_NAME>
+            <CON_ID>2202473</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2262143</PublicId>
+      <PreferredName>BIRTH_FULL_INDS_NM</PreferredName>
+      <PreferredDefinition>The person&apos;s birth name.</PreferredDefinition>
+      <LongName>Birth Full Individual Name</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008532</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>INDS</PreferredName>
+        <Version>1</Version>
+        <LongName>Individuals</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <MaximumLength>318</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2229718</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C42614</PreferredName>
+        <Version>1</Version>
+        <LongName>Name</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C42614</PREFERRED_NAME>
+            <LONG_NAME>Name</LONG_NAME>
+            <CON_ID>2222821</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Person Birth Full Formatted N</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Person Birth Full Formatted Name</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <DATAELEMENTDERIVATION>
+      <DerivationType>COMPOUND</DerivationType>
+      <DerivationTypeDescription>COMPOUND</DerivationTypeDescription>
+      <Methods/>
+      <Rule>When there is the need for a birth name, the Full Name and Name Type = Birth is combined as described in the business rules associated with the related template.</Rule>
+      <ConcatenationCharacter/>
+      <ComponentDataElementList>
+        <ComponentDataElementList_ITEM>
+          <PublicId>2262142</PublicId>
+          <LongName>Person Name Type</LongName>
+          <PreferredName>PRSN_NM_TP</PreferredName>
+          <PreferredDefinition>A name type that describes a non-current person name.</PreferredDefinition>
+          <Version>1</Version>
+          <WorkflowStatus>RELEASED</WorkflowStatus>
+          <ContextName>NCIP</ContextName>
+          <DisplayOrder>1</DisplayOrder>
+        </ComponentDataElementList_ITEM>
+        <ComponentDataElementList_ITEM>
+          <PublicId>2222323</PublicId>
+          <LongName>Derived Person Full Formatted Name</LongName>
+          <PreferredName>DERIV_PRSN_FORMAT_NM</PreferredName>
+          <PreferredDefinition>A formatted means of uniquely identifying an individual derived from multiple naming elements.</PreferredDefinition>
+          <Version>1</Version>
+          <WorkflowStatus>RELEASED</WorkflowStatus>
+          <ContextName>NCIP</ContextName>
+          <DisplayOrder>2</DisplayOrder>
+        </ComponentDataElementList_ITEM>
+      </ComponentDataElementList>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="4095">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>2004415</PUBLICID>
+    <LONGNAME>Adverse Event</LONGNAME>
+    <PREFERREDNAME>AE</PREFERREDNAME>
+    <PREFERREDDEFINITION>Adverse Event</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RETIRED ARCHIVED</WORKFLOWSTATUS>
+    <CONTEXTNAME>DCP</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN/>
+    <REGISTRATIONSTATUS>Retired</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2013222</PublicId>
+      <PreferredName>AE</PreferredName>
+      <PreferredDefinition>Adverse event DEC</PreferredDefinition>
+      <LongName>Adverse Event</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RETIRED ARCHIVED</WorkflowStatus>
+      <ContextName>DCP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008514</PublicId>
+        <ContextName>DCP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>DCP</PreferredName>
+        <Version>1</Version>
+        <LongName>DCP Conceptual Domain</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>7318107</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C38046:C41106</PreferredName>
+        <Version>1</Version>
+        <LongName>Unspecified Object Class</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C38046</PREFERRED_NAME>
+            <LONG_NAME>Unspecified</LONG_NAME>
+            <CON_ID>2230154</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C41106</PREFERRED_NAME>
+            <LONG_NAME>Object Class</LONG_NAME>
+            <CON_ID>2223438</CON_ID>
+            <DEFINITION_SOURCE>NCICB</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>7318108</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C38046:C42605</PreferredName>
+        <Version>1</Version>
+        <LongName>Unspecified Property</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C38046</PREFERRED_NAME>
+            <LONG_NAME>Unspecified</LONG_NAME>
+            <CON_ID>2230154</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C42605</PREFERRED_NAME>
+            <LONG_NAME>Property</LONG_NAME>
+            <CON_ID>2231569</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2017439</PublicId>
+      <PreferredName>DCP_ALPHANUMERIC_200</PreferredName>
+      <PreferredDefinition>Free text field to enter 200 characters</PreferredDefinition>
+      <LongName>DCP Alphanumeric 200</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RETIRED ARCHIVED</WorkflowStatus>
+      <ContextName>DCP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008514</PublicId>
+        <ContextName>DCP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>DCP</PreferredName>
+        <Version>1</Version>
+        <LongName>DCP Conceptual Domain</LongName>
+      </ConceptualDomain>
+      <Datatype>ALPHANUMERIC</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <MaximumLength>200</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Adverse Event</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Adverse Event</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="5121">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>2006895</PUBLICID>
+    <LONGNAME>Patient Other Identifier Number</LONGNAME>
+    <PREFERREDNAME>PT_OTHER_ID_NUM</PREFERREDNAME>
+    <PREFERREDDEFINITION>the unique patient identifier assigned by an institution or lab (not assigned by a cooperative group).</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RETIRED ARCHIVED</WORKFLOWSTATUS>
+    <CONTEXTNAME>CTEP</CONTEXTNAME>
+    <CONTEXTVERSION>2.31</CONTEXTVERSION>
+    <ORIGIN/>
+    <REGISTRATIONSTATUS>Superceded</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2013914</PublicId>
+      <PreferredName>PT_ID</PreferredName>
+      <PreferredDefinition>a means of specifying a patient on a clinical trial.</PreferredDefinition>
+      <LongName>Patient Identifier</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008532</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>INDS</PreferredName>
+        <Version>1</Version>
+        <LongName>Individuals</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2177068</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Patient</PreferredName>
+        <Version>1</Version>
+        <LongName>Patient</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C16960</PREFERRED_NAME>
+            <LONG_NAME>Patient</LONG_NAME>
+            <CON_ID>2202778</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2184304</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Identifier</PreferredName>
+        <Version>1</Version>
+        <LongName>Identifier</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25364</PREFERRED_NAME>
+            <LONG_NAME>Identifier</LONG_NAME>
+            <CON_ID>2202473</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2018384</PublicId>
+      <PreferredName>PT_ID_NUM</PreferredName>
+      <PreferredDefinition>unique identifier assigned to the patient by a Cooperative Group for a protocol.</PreferredDefinition>
+      <LongName>Patient Identifier Number</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008532</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>INDS</PreferredName>
+        <Version>1</Version>
+        <LongName>Individuals</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <MaximumLength>20</MaximumLength>
+      <MinimumLength>1</MinimumLength>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2184315</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Number</PreferredName>
+        <Version>1</Version>
+        <LongName>Number</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25337</PREFERRED_NAME>
+            <LONG_NAME>Number</LONG_NAME>
+            <CON_ID>2202701</CON_ID>
+            <DEFINITION_SOURCE>NCI </DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>CRF Text</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Other Patient Number</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+</DataElementsList>
