@@ -1592,3 +1592,44 @@ def test_the_counts_are_over_distinct_value_meanings_and_their_tokens(tmp_path: 
     assert (counted['items'][PERMISSIBLE_VALUES], counted['items'][VALUE_MEANINGS]) == (4, 2)
     assert counted['concept_usage'] == 5
     assert counted['limits'] == {'unequal-lists': 1, 'no-origin': 2, 'compound': 1}
+
+
+@pytest.mark.parametrize(
+    ('values', 'named'),
+    [
+        pytest.param('<PermissibleValues><X>1</X></PermissibleValues>\n', 'not a list', id='values-not-a-list'),
+        pytest.param(
+            '<PermissibleValues><PermissibleValues_ITEM>x</PermissibleValues_ITEM></PermissibleValues>\n',
+            'a permissible value that holds no elements',
+            id='a-value-that-is-text',
+        ),
+    ],
+)
+def test_permissible_values_the_state_cannot_hold_fail_the_build(tmp_path: Path, values: str, named: str) -> None:
+    text = changed(row(), '<LongName>vd</LongName>\n', f'<LongName>vd</LongName>\n{values}')
+
+    assert_refused(tmp_path, {FIRST: member(text)}, f'{FIRST} (data element 9001@1): ', named)
+
+
+def test_a_concept_list_that_is_not_text_fails_the_build(tmp_path: Path) -> None:
+    value = changed(pv('x', '5'), '<VMPUBLICID>', '<MEANINGCONCEPTS><A>C1</A></MEANINGCONCEPTS>\n<VMPUBLICID>')
+
+    assert_refused(
+        tmp_path, {FIRST: member(with_values(row(), value))}, 'value meaning 5@1: MEANINGCONCEPTS is not text'
+    )
+
+
+def test_a_structured_concept_without_a_code_is_in_its_part_and_in_no_usage(tmp_path: Path) -> None:
+    """Given an object class whose concept items are one without a code and one that is text, then the part keeps
+    them and concept usage lists only the coded concept."""
+    text = with_concepts(row(), 'oc', {'LONG_NAME': 'uncoded'}, {'PREFERRED_NAME': 'C1'})
+    text = changed(text, '<ConceptDetails>\n', '<ConceptDetails>\n<ConceptDetails_ITEM>text</ConceptDetails_ITEM>\n')
+
+    built = build_rows(tmp_path, text)
+
+    assert item(built, OBJECT_CLASSES, '2200')['ConceptDetails'] == [
+        'text',
+        {'LONG_NAME': 'uncoded'},
+        {'PREFERRED_NAME': 'C1'},
+    ]
+    assert [each['code'] for each in jsonl(built, CONCEPT_USAGE)] == ['C1']
