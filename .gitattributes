@@ -1,0 +1,2 @@
+# The fixtures are verbatim cuts of published files: git keeps their bytes, carriage returns inside values included.
+tests/fixtures/** -text

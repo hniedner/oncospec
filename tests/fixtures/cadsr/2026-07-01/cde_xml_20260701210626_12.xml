@@ -1,213 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <DataElementsList>
-  <DataElement num="312">
-    <RAI>2.16.840.1.113883.3.26.2</RAI>
-    <PUBLICID>4986315</PUBLICID>
-    <LONGNAME>Stomach Neuroendocrine Tumor American Joint Committee on Cancer (AJCC) Edition 7 Pathologic Distant Metastasis M Stage</LONGNAME>
-    <PREFERREDNAME>4985375v1.0:4986133v1.0</PREFERREDNAME>
-    <PREFERREDDEFINITION>Extent of the distant metastasis for the gastric neuroendocrine tumor based on evidence obtained from pathologic examination through completion of definitive surgery.</PREFERREDDEFINITION>
-    <VERSION>1</VERSION>
-    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
-    <CONTEXTNAME>NCI Standards</CONTEXTNAME>
-    <CONTEXTVERSION>1</CONTEXTVERSION>
-    <ORIGIN>AJCC Based:Staging Criteria Based on American Joint Committee on Cancer System</ORIGIN>
-    <REGISTRATIONSTATUS>Preferred Standard</REGISTRATIONSTATUS>
-    <DATAELEMENTCONCEPT>
-      <PublicId>4985375</PublicId>
-      <PreferredName>4985363v1.0:2207807v1.0</PreferredName>
-      <PreferredDefinition>A neoplasm with neuroendocrine differentiation that arises from the stomach.  It includes well differentiated neuroendocrine tumors (low and intermediate grade) and poorly differentiated neuroendocrine carcinomas (high grade)._Caused by or altered by or manifesting disease or pathology._One criteria of the TNM staging system.  M refers to the presence of metastasis.</PreferredDefinition>
-      <LongName>Gastric Neuroendocrine Neoplasm Pathologic M Stage</LongName>
-      <Version>1</Version>
-      <WorkflowStatus>RELEASED</WorkflowStatus>
-      <ContextName>NCIP</ContextName>
-      <ContextVersion>1</ContextVersion>
-      <ConceptualDomain>
-        <PublicId>2008537</PublicId>
-        <ContextName>CTEP</ContextName>
-        <ContextVersion>2.31</ContextVersion>
-        <PreferredName>DX</PreferredName>
-        <Version>1</Version>
-        <LongName>Diagnosis</LongName>
-      </ConceptualDomain>
-      <ObjectClass>
-        <PublicId>4985363</PublicId>
-        <ContextName>NCIP</ContextName>
-        <ContextVersion>1</ContextVersion>
-        <PreferredName>C5696</PreferredName>
-        <Version>1</Version>
-        <LongName>Gastric Neuroendocrine Neoplasm</LongName>
-        <ConceptDetails>
-          <ConceptDetails_ITEM>
-            <PREFERRED_NAME>C5696</PREFERRED_NAME>
-            <LONG_NAME>Gastric Neuroendocrine Neoplasm</LONG_NAME>
-            <CON_ID>4985362</CON_ID>
-            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
-            <ORIGIN>NCI Thesaurus</ORIGIN>
-            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
-            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
-            <DISPLAY_ORDER>0</DISPLAY_ORDER>
-          </ConceptDetails_ITEM>
-        </ConceptDetails>
-      </ObjectClass>
-      <Property>
-        <PublicId>2207807</PublicId>
-        <ContextName>NCIP</ContextName>
-        <ContextVersion>1</ContextVersion>
-        <PreferredName>C25610:C25727</PreferredName>
-        <Version>1</Version>
-        <LongName>Pathologic M Stage</LongName>
-        <ConceptDetails>
-          <ConceptDetails_ITEM>
-            <PREFERRED_NAME>C25610</PREFERRED_NAME>
-            <LONG_NAME>Pathologic</LONG_NAME>
-            <CON_ID>2204850</CON_ID>
-            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
-            <ORIGIN>NCI Thesaurus</ORIGIN>
-            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
-            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
-            <DISPLAY_ORDER>1</DISPLAY_ORDER>
-          </ConceptDetails_ITEM>
-          <ConceptDetails_ITEM>
-            <PREFERRED_NAME>C25727</PREFERRED_NAME>
-            <LONG_NAME>M Category</LONG_NAME>
-            <CON_ID>2204010</CON_ID>
-            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
-            <ORIGIN>NCI Thesaurus</ORIGIN>
-            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
-            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
-            <DISPLAY_ORDER>0</DISPLAY_ORDER>
-          </ConceptDetails_ITEM>
-        </ConceptDetails>
-      </Property>
-      <Origin>AJCC Based:Staging Criteria Based on American Joint Committee on Cancer System</Origin>
-    </DATAELEMENTCONCEPT>
-    <VALUEDOMAIN>
-      <PublicId>4986133</PublicId>
-      <PreferredName>4986133v1.0</PreferredName>
-      <PreferredDefinition>A pathologic finding about one or more characteristics of gastric neuroendocrine tumor, following the rules of the TNM AJCC v7 classification system as they pertain to distant metastases.  There is no pathologic M0 for gastric neuroendocrine tumor. (from AJCC 7th Ed.)_The extent of a cancer in the body. Staging is usually based on the size of the tumor, whether lymph nodes contain cancer, and whether the cancer has spread from the original site to other parts of the body.</PreferredDefinition>
-      <LongName>Gastric Neuroendocrine Tumor American Joint Committee on Cancer (AJCC) Edition 7 Pathologic M Stage</LongName>
-      <Version>1</Version>
-      <WorkflowStatus>RELEASED</WorkflowStatus>
-      <ContextName>NCIP</ContextName>
-      <ContextVersion>1</ContextVersion>
-      <ConceptualDomain>
-        <PublicId>2008537</PublicId>
-        <ContextName>CTEP</ContextName>
-        <ContextVersion>2.31</ContextVersion>
-        <PreferredName>DX</PreferredName>
-        <Version>1</Version>
-        <LongName>Diagnosis</LongName>
-      </ConceptualDomain>
-      <Datatype>CHARACTER</Datatype>
-      <ValueDomainType>Enumerated</ValueDomainType>
-      <MaximumLength>2</MaximumLength>
-      <MinimumLength>2</MinimumLength>
-      <DecimalPlace/>
-      <MaximumValue/>
-      <MinimumValue/>
-      <Origin>AJCC Based:Staging Criteria Based on American Joint Committee on Cancer System</Origin>
-      <Representation>
-        <PublicId>4986132</PublicId>
-        <ContextName>NCIP</ContextName>
-        <ContextVersion>1</ContextVersion>
-        <PreferredName>C90080:C16899</PreferredName>
-        <Version>1</Version>
-        <LongName>Gastric Neuroendocrine Tumor Pathologic Distant Metastasis TNM Finding v7 Stage</LongName>
-        <ConceptDetails>
-          <ConceptDetails_ITEM>
-            <PREFERRED_NAME>C90080</PREFERRED_NAME>
-            <LONG_NAME>Gastric Neuroendocrine Tumor Pathologic Distant Metastasis TNM Finding v7</LONG_NAME>
-            <CON_ID>4986131</CON_ID>
-            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
-            <ORIGIN>NCI Thesaurus</ORIGIN>
-            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
-            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
-            <DISPLAY_ORDER>1</DISPLAY_ORDER>
-          </ConceptDetails_ITEM>
-          <ConceptDetails_ITEM>
-            <PREFERRED_NAME>C16899</PREFERRED_NAME>
-            <LONG_NAME>Neoplasm Stage</LONG_NAME>
-            <CON_ID>2202831</CON_ID>
-            <DEFINITION_SOURCE>NCI-GLOSS</DEFINITION_SOURCE>
-            <ORIGIN>NCI Thesaurus</ORIGIN>
-            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
-            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
-            <DISPLAY_ORDER>0</DISPLAY_ORDER>
-          </ConceptDetails_ITEM>
-        </ConceptDetails>
-      </Representation>
-      <PermissibleValues>
-        <PermissibleValues_ITEM>
-          <VALIDVALUE>M1</VALIDVALUE>
-          <VALUEMEANING>Gastric Neuroendocrine Tumor pM1 TNM Finding v7</VALUEMEANING>
-          <MEANINGDESCRIPTION>Gastric neuroendocrine tumor with distant metastasis. (from AJCC 7th Ed.)</MEANINGDESCRIPTION>
-          <MEANINGCONCEPTS>C90081</MEANINGCONCEPTS>
-          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
-          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
-          <PVBEGINDATE>2012-05-07</PVBEGINDATE>
-          <PVENDDATE/>
-          <VMPUBLICID>4986135</VMPUBLICID>
-          <VMVERSION>1</VMVERSION>
-        </PermissibleValues_ITEM>
-      </PermissibleValues>
-    </VALUEDOMAIN>
-    <REFERENCEDOCUMENTSLIST>
-      <REFERENCEDOCUMENTSLIST_ITEM>
-        <Name>Pathologic M Stage</Name>
-        <DocumentType>Preferred Question Text</DocumentType>
-        <DocumentText>Pathologic M Stage</DocumentText>
-        <URL/>
-        <Language>ENGLISH</Language>
-        <DisplayOrder/>
-      </REFERENCEDOCUMENTSLIST_ITEM>
-    </REFERENCEDOCUMENTSLIST>
-    <CLASSIFICATIONSLIST>
-      <CLASSIFICATIONSLIST_ITEM>
-        <ClassificationScheme>
-          <PublicId>3461150</PublicId>
-          <ContextName>NCIP</ContextName>
-          <ContextVersion>1</ContextVersion>
-          <PreferredName>Staging</PreferredName>
-          <Version>1</Version>
-        </ClassificationScheme>
-        <ClassificationSchemeItemName>AJCC Edition 7</ClassificationSchemeItemName>
-        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
-        <CsiPublicId>3461151</CsiPublicId>
-        <CsiVersion>1</CsiVersion>
-      </CLASSIFICATIONSLIST_ITEM>
-      <CLASSIFICATIONSLIST_ITEM>
-        <ClassificationScheme>
-          <PublicId>5574838</PublicId>
-          <ContextName>NCI Standards</ContextName>
-          <ContextVersion>1</ContextVersion>
-          <PreferredName>Staging</PreferredName>
-          <Version>1</Version>
-        </ClassificationScheme>
-        <ClassificationSchemeItemName>Neuroendocrine </ClassificationSchemeItemName>
-        <ClassificationSchemeItemType>DISEASE_TYPE</ClassificationSchemeItemType>
-        <CsiPublicId>5777526</CsiPublicId>
-        <CsiVersion>1</CsiVersion>
-      </CLASSIFICATIONSLIST_ITEM>
-      <CLASSIFICATIONSLIST_ITEM>
-        <ClassificationScheme>
-          <PublicId>5574838</PublicId>
-          <ContextName>NCI Standards</ContextName>
-          <ContextVersion>1</ContextVersion>
-          <PreferredName>Staging</PreferredName>
-          <Version>1</Version>
-        </ClassificationScheme>
-        <ClassificationSchemeItemName>AJCC Edition 7</ClassificationSchemeItemName>
-        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
-        <CsiPublicId>10000596</CsiPublicId>
-        <CsiVersion>1</CsiVersion>
-      </CLASSIFICATIONSLIST_ITEM>
-    </CLASSIFICATIONSLIST>
-    <DATAELEMENTDERIVATION>
-      <Methods/>
-      <Rule/>
-      <ConcatenationCharacter/>
-    </DATAELEMENTDERIVATION>
-  </DataElement>
   <DataElement num="505">
     <RAI>2.16.840.1.113883.3.26.2</RAI>
     <PUBLICID>17308870</PUBLICID>
@@ -372,6 +164,140 @@
         <CsiVersion>1</CsiVersion>
       </CLASSIFICATIONSLIST_ITEM>
     </CLASSIFICATIONSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="710">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>3060075</PUBLICID>
+    <LONGNAME>Evaluation Date</LONGNAME>
+    <PREFERREDNAME>EvaluationDate</PREFERREDNAME>
+    <PREFERREDDEFINITION>Date that an evaluation such as a procedure or examination is performed._the date on which an observation was made or an event occurred.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RETIRED ARCHIVED</WORKFLOWSTATUS>
+    <CONTEXTNAME>TEST</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN/>
+    <REGISTRATIONSTATUS>Application</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2013103</PublicId>
+      <PreferredName>EVAL_DT</PreferredName>
+      <PreferredDefinition>Date that an evaluation such as a procedure or examination is performed.</PreferredDefinition>
+      <LongName>Evaluation Date</LongName>
+      <Version>3</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CCR</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008561</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>OCURS</PreferredName>
+        <Version>1</Version>
+        <LongName>Occurrences</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2177161</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Evaluation</PreferredName>
+        <Version>1</Version>
+        <LongName>Evaluation</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25214</PREFERRED_NAME>
+            <LONG_NAME>Evaluation</LONG_NAME>
+            <CON_ID>2202634</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2191259</PublicId>
+        <ContextName>CCR</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>Date</PreferredName>
+        <Version>1</Version>
+        <LongName>Date</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25164</PREFERRED_NAME>
+            <LONG_NAME>Date</LONG_NAME>
+            <CON_ID>2202880</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2018550</PublicId>
+      <PreferredName>DT</PreferredName>
+      <PreferredDefinition>The date on which an observation was made or an event occurred.</PreferredDefinition>
+      <LongName>Date</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCI Standards</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008561</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>OCURS</PreferredName>
+        <Version>1</Version>
+        <LongName>Occurrences</LongName>
+      </ConceptualDomain>
+      <Datatype>DATE</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <DisplayFormat>MM/DD/YYYY</DisplayFormat>
+      <MaximumLength>8</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2233081</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25164</PreferredName>
+        <Version>1</Version>
+        <LongName>Date</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25164</PREFERRED_NAME>
+            <LONG_NAME>Date</LONG_NAME>
+            <CON_ID>2202880</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Data Element Evaluation Date does not have Preferred Question Text</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Data Element Evaluation Date does not have Preferred Question Text</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder>0</DisplayOrder>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
     <DATAELEMENTDERIVATION>
       <Methods/>
       <Rule/>

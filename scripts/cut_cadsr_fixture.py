@@ -32,8 +32,9 @@ _PUBLIC_ID = re.compile(r'<PUBLICID>([^<]*)</PUBLICID>')
 _VERSION = re.compile(r'<VERSION>([^<]*)</VERSION>')
 # The licensed-content rule of scripts/cut_fixture.py, searched for anywhere in a row's text: MedDRA, SNOMED, LOINC or
 # an ICD code system (ICD followed by a digit, a hyphen, an underscore, a space, O or 0: the export writes ICD-O also
-# as ICDO, ICD_O and ICD-0), in any case, or the name WHO (in capitals, so that the word "who" is not refused).
-_LICENSED = re.compile(r'(?i:icd[-_ \do]|meddra|snomed|loinc)|\bWHO\b')
+# as ICDO, ICD_O and ICD-0), the FACIT questionnaires and AJCC staging (advisor, #63), in any case, or the name WHO
+# (in capitals, so that the word "who" is not refused).
+_LICENSED = re.compile(r'(?i:icd[-_ \do]|meddra|snomed|loinc|facit|ajcc|american joint committee)|\bWHO\b')
 
 
 def listed_pairs(text: str) -> list[str]:

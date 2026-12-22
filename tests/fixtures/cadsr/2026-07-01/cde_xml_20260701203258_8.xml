@@ -1,47 +1,47 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <DataElementsList>
-  <DataElement num="44">
+  <DataElement num="25">
     <RAI>2.16.840.1.113883.3.26.2</RAI>
-    <PUBLICID>2007718</PUBLICID>
-    <LONGNAME>Study Participant Identifier</LONGNAME>
-    <PREFERREDNAME>STUDY_PARTICIPANT_ID</PREFERREDNAME>
-    <PREFERREDDEFINITION>The identifier for a study participant.</PREFERREDDEFINITION>
+    <PUBLICID>2184859</PUBLICID>
+    <LONGNAME>Serum Protein Immunoelectrophoresis Date</LONGNAME>
+    <PREFERREDNAME>SERUM_PR_IMMUNOEL_DT</PREFERREDNAME>
+    <PREFERREDDEFINITION>the date of serum protein immunoelectrophoresis procedure.</PREFERREDDEFINITION>
     <VERSION>1</VERSION>
-    <WORKFLOWSTATUS>RETIRED ARCHIVED</WORKFLOWSTATUS>
-    <CONTEXTNAME>TEST</CONTEXTNAME>
-    <CONTEXTVERSION>1</CONTEXTVERSION>
-    <ORIGIN>EDRN:Early Detection Research Network</ORIGIN>
-    <REGISTRATIONSTATUS>Retired</REGISTRATIONSTATUS>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>CTEP</CONTEXTNAME>
+    <CONTEXTVERSION>2.31</CONTEXTVERSION>
+    <ORIGIN/>
+    <REGISTRATIONSTATUS>Application</REGISTRATIONSTATUS>
     <DATAELEMENTCONCEPT>
-      <PublicId>2014864</PublicId>
-      <PreferredName>Study Participant</PreferredName>
-      <PreferredDefinition>The characteristics of a individual in a study.</PreferredDefinition>
-      <LongName>Study Participant</LongName>
+      <PublicId>2184858</PublicId>
+      <PreferredName>PR_IMMUNOELECTROPHO</PreferredName>
+      <PreferredDefinition>information related to protein immunoelectrophoresis.</PreferredDefinition>
+      <LongName>Protein Immunoelectrophoresis</LongName>
       <Version>1</Version>
-      <WorkflowStatus>RETIRED ARCHIVED</WorkflowStatus>
-      <ContextName>TEST</ContextName>
-      <ContextVersion>1</ContextVersion>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
       <ConceptualDomain>
-        <PublicId>2008506</PublicId>
-        <ContextName>TEST</ContextName>
-        <ContextVersion>1</ContextVersion>
-        <PreferredName>TEST</PreferredName>
+        <PublicId>2008557</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>LAB_RESULTS</PreferredName>
         <Version>1</Version>
-        <LongName>TEST</LongName>
+        <LongName>Lab Results</LongName>
       </ConceptualDomain>
       <ObjectClass>
-        <PublicId>2178867</PublicId>
-        <ContextName>TEST</ContextName>
-        <ContextVersion>1</ContextVersion>
-        <PreferredName>Gap Junction</PreferredName>
+        <PublicId>2176993</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Protein</PreferredName>
         <Version>1</Version>
-        <LongName>Gap Junction</LongName>
+        <LongName>Protein</LongName>
         <ConceptDetails>
           <ConceptDetails_ITEM>
-            <PREFERRED_NAME>C13312</PREFERRED_NAME>
-            <LONG_NAME>Gap Junction</LONG_NAME>
-            <CON_ID>2202597</CON_ID>
-            <DEFINITION_SOURCE>Source =&gt; Name: MSH2001, </DEFINITION_SOURCE>
+            <PREFERRED_NAME>C17021</PREFERRED_NAME>
+            <LONG_NAME>Protein</LONG_NAME>
+            <CON_ID>2202792</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
             <ORIGIN>NCI Thesaurus</ORIGIN>
             <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
             <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
@@ -50,18 +50,18 @@
         </ConceptDetails>
       </ObjectClass>
       <Property>
-        <PublicId>2178868</PublicId>
-        <ContextName>TEST</ContextName>
-        <ContextVersion>1</ContextVersion>
-        <PreferredName>HEMATEMESIS</PreferredName>
+        <PublicId>2187654</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Immunoelectrophoresis</PreferredName>
         <Version>1</Version>
-        <LongName>HEMATEMESIS</LongName>
+        <LongName>Immunoelectrophoresis</LongName>
         <ConceptDetails>
           <ConceptDetails_ITEM>
-            <PREFERRED_NAME>C0018926</PREFERRED_NAME>
-            <LONG_NAME>HEMATEMESIS</LONG_NAME>
-            <CON_ID>2204233</CON_ID>
-            <DEFINITION_SOURCE>MSH2002_06_01</DEFINITION_SOURCE>
+            <PREFERRED_NAME>C0020997</PREFERRED_NAME>
+            <LONG_NAME>Immunoelectrophoresis</LONG_NAME>
+            <CON_ID>2204238</CON_ID>
+            <DEFINITION_SOURCE>Medical Subject Headings (MeSH). Bethesda (MD): National Library of Medicine.</DEFINITION_SOURCE>
             <ORIGIN/>
             <EVS_SOURCE>UMLS_CUI</EVS_SOURCE>
             <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
@@ -69,61 +69,65 @@
           </ConceptDetails_ITEM>
         </ConceptDetails>
       </Property>
-      <Origin>AJCC:American Joint Committee on Cancer Cancer Staging Manual, 6th Ed., 2002</Origin>
+      <Origin/>
     </DATAELEMENTCONCEPT>
     <VALUEDOMAIN>
-      <PublicId>2019130</PublicId>
-      <PreferredName>Study Participant Identifiers</PreferredName>
-      <PreferredDefinition>All identifiers for study participants.</PreferredDefinition>
-      <LongName>Study Participant Identifiers</LongName>
+      <PublicId>2018550</PublicId>
+      <PreferredName>DT</PreferredName>
+      <PreferredDefinition>The date on which an observation was made or an event occurred.</PreferredDefinition>
+      <LongName>Date</LongName>
       <Version>1</Version>
-      <WorkflowStatus>RETIRED ARCHIVED</WorkflowStatus>
-      <ContextName>TEST</ContextName>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCI Standards</ContextName>
       <ContextVersion>1</ContextVersion>
       <ConceptualDomain>
-        <PublicId>2008532</PublicId>
+        <PublicId>2008561</PublicId>
         <ContextName>CTEP</ContextName>
         <ContextVersion>2.31</ContextVersion>
-        <PreferredName>INDS</PreferredName>
+        <PreferredName>OCURS</PreferredName>
         <Version>1</Version>
-        <LongName>Individuals</LongName>
+        <LongName>Occurrences</LongName>
       </ConceptualDomain>
-      <Datatype>CHARACTER</Datatype>
+      <Datatype>DATE</Datatype>
       <ValueDomainType>Non-enumerated</ValueDomainType>
+      <DisplayFormat>MM/DD/YYYY</DisplayFormat>
       <MaximumLength>8</MaximumLength>
-      <MinimumLength>8</MinimumLength>
+      <MinimumLength/>
       <DecimalPlace/>
-      <MaximumValue>99999999</MaximumValue>
+      <MaximumValue/>
       <MinimumValue/>
       <Origin/>
+      <Representation>
+        <PublicId>2233081</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25164</PreferredName>
+        <Version>1</Version>
+        <LongName>Date</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25164</PREFERRED_NAME>
+            <LONG_NAME>Date</LONG_NAME>
+            <CON_ID>2202880</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
     </VALUEDOMAIN>
     <REFERENCEDOCUMENTSLIST>
       <REFERENCEDOCUMENTSLIST_ITEM>
-        <Name>Data Element Study Participant Identifier does not have Preferred Question Text</Name>
+        <Name>Date of serum immunoelectroph</Name>
         <DocumentType>Preferred Question Text</DocumentType>
-        <DocumentText>Data Element Study Participant Identifier does not have Preferred Question Text</DocumentText>
-        <URL/>
-        <Language>ENGLISH</Language>
-        <DisplayOrder>0</DisplayOrder>
-      </REFERENCEDOCUMENTSLIST_ITEM>
-      <REFERENCEDOCUMENTSLIST_ITEM>
-        <Name>scenpro test RDName</Name>
-        <DocumentType>DATA_ELEMENT_SOURCE</DocumentType>
-        <DocumentText>EDRN</DocumentText>
+        <DocumentText>Date of serum immunoelectrophoresis</DocumentText>
         <URL/>
         <Language>ENGLISH</Language>
         <DisplayOrder/>
       </REFERENCEDOCUMENTSLIST_ITEM>
     </REFERENCEDOCUMENTSLIST>
-    <ALTERNATENAMELIST>
-      <ALTERNATENAMELIST_ITEM>
-        <ContextName>TEST</ContextName>
-        <ContextVersion>1</ContextVersion>
-        <AlternateName>ENGLISH</AlternateName>
-        <AlternateNameType>CONTEXT NAME</AlternateNameType>
-        <Language>ENGLISH</Language>
-      </ALTERNATENAMELIST_ITEM>
-    </ALTERNATENAMELIST>
     <DATAELEMENTDERIVATION>
       <Methods/>
       <Rule/>

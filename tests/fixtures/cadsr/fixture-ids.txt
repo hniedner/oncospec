@@ -3,20 +3,21 @@
 2004415@1  # registration Retired; workflow RETIRED ARCHIVED
 2006895@1  # registration Superceded
 2007106@3  # codes without origin list; value meaning without concepts
-2007718@1  # concept item without origin; context TEST
 2008504@1  # permissible value with end date
 2178126@1  # one id, two versions
 2178126@2  # one id, two versions
 2184756@1  # registration Qualified; untrimmed text
+2184859@1  # concept item without origin
 2185858@1  # type Enumerated
 2262145@1  # derivation with components
+2405434@1  # registration Standard
 2458742@1  # no primary: Property
+2902417@1  # registration Preferred Standard
 2984136@1  # repeated valid value
+3060075@1  # context TEST
 3600170@1  # registration Historical
 3762375@1  # no primary: ObjectClass
 4188776@1  # registration Candidate
-4861073@1  # registration Standard
-4986315@1  # registration Preferred Standard
 5035838@1  # unequal lists, origin list present
 6041432@1  # workflow DRAFT NEW
 6132685@1  # CUI form labelled NCI Thesaurus

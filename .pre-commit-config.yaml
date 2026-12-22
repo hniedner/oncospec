@@ -16,6 +16,7 @@ repos:
         exclude: ^tests/fixtures/.*\.(owl|xml)$
       - id: mixed-line-ending
         args: [--fix=lf]
+        exclude: ^tests/fixtures/.*\.(owl|xml)$
       - id: check-yaml
       - id: check-toml
       - id: check-json

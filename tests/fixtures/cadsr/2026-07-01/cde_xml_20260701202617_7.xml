@@ -1,5 +1,153 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <DataElementsList>
+  <DataElement num="44">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>2405434</PUBLICID>
+    <LONGNAME>Address Village Identifier</LONGNAME>
+    <PREFERREDNAME>ADDR_VILLAGE_ID</PREFERREDNAME>
+    <PREFERREDDEFINITION>A component of an address that specifies a location by identification of a small group of dwellings in a rural area.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>NCIP</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN/>
+    <REGISTRATIONSTATUS>Standard</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2405215</PublicId>
+      <PreferredName>ADDR_VILLAGE</PreferredName>
+      <PreferredDefinition>The identification of villages; a community of people smaller than a town, as they relate to address.</PreferredDefinition>
+      <LongName>Address Village</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008543</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>GEO_LCTNS</PreferredName>
+        <Version>1</Version>
+        <LongName>Geographic Locations</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2341906</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25407</PreferredName>
+        <Version>1</Version>
+        <LongName>Address</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25407</PREFERRED_NAME>
+            <LONG_NAME>Address</LONG_NAME>
+            <CON_ID>2202289</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2422604</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C48958</PreferredName>
+        <Version>1</Version>
+        <LongName>Village</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C48958</PREFERRED_NAME>
+            <LONG_NAME>Village</LONG_NAME>
+            <CON_ID>2422337</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2405191</PublicId>
+      <PreferredName>ADDR_DIV_ID</PreferredName>
+      <PreferredDefinition>An identifier used to distinguish divisions which support the representation of address.</PreferredDefinition>
+      <LongName>Address Division Identifier</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008543</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>GEO_LCTNS</PreferredName>
+        <Version>1</Version>
+        <LongName>Geographic Locations</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <MaximumLength>30</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2405190</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25364</PreferredName>
+        <Version>1</Version>
+        <LongName>Identifier</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25364</PREFERRED_NAME>
+            <LONG_NAME>Identifier</LONG_NAME>
+            <CON_ID>2202473</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Address Village</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Address Village</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <CLASSIFICATIONSLIST>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>5675695</PublicId>
+          <ContextName>NCI Standards</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>CDE by Category</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>Address</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>10000554</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+    </CLASSIFICATIONSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
   <DataElement num="5526">
     <RAI>2.16.840.1.113883.3.26.2</RAI>
     <PUBLICID>8003953</PUBLICID>
