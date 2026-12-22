@@ -108,10 +108,17 @@ XML export. The live EVS and caDSR APIs are not harvested.
   documents, classifications and alternate names.
 - A permissible value has no identifier of its own. Its concepts arrive as three joined lists
   (codes, origins, display orders), with no primary flag.
-- Reported by the plan review, not re-checked: 627 public ids have more than one version;
-  422 permissible values have lists of unequal length; 2,220 concept tokens have no origin;
-  14,433 are compound codes; 3,830 codes of the form `C<digits>` carry a non-NCIt source
-  label; 54 rows exceed 1 MB as XML.
+- Counted on 2026-12-21 (#29, #31): 627 public ids have more than one version, and 54 rows
+  exceed 1 MB as XML. The plan review's figures for the concept lists (422 unequal, 2,220
+  without origin, 14,433 compound, 3,830 non-NCIt `C<digits>`) were not reproduced on any basis.
+  Over the 109,418 distinct value meanings:
+  - 35,311 have no concepts, and 74,107 have them, with 110,144 code tokens.
+  - In 702 the lists differ in length. In each the origin list is the shorter, and 537 have none.
+    The missing origin is not always the last, so origins are paired by place only when the
+    lists have one length. 1,066 tokens have no origin.
+  - 1,700 tokens are compound codes (`C45255::22`).
+  - 919 `C<digits>` codes are labelled CTCAE, and 1 RadLex.
+  - 544 tokens have the form of a UMLS CUI, 72 of them labelled NCI Thesaurus.
 
 **Consequences:**
 
