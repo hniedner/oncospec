@@ -108,6 +108,8 @@ _MEANING = (
 )
 _LISTS = _MEANING[2:]  # the concept codes, their origins and their display orders, each joined by commas
 _NCIT = 'NCI Thesaurus'
+_CONCEPT_ROLES = ('object class', 'property', 'representation')  # the kinds that hold concept items
+_DETAILS, _CODE = 'ConceptDetails', 'PREFERRED_NAME'
 # A structured concept's fields in concept usage, by the export's tag.
 _STRUCTURED = {
     'origin': 'ORIGIN',
@@ -131,6 +133,7 @@ class _Items:
         if not isinstance(item, dict):
             raise BuildError(f'{place}: a {kind} that holds no elements')
         pair = _key(kind, item, _KEYS.get(kind, _PART_KEY), place)
+        _ = _concepts_of(kind, pair, item, place)
         self._parts(kind, item, place)
         first = self.found[kind].setdefault(pair, (item, place))
         if first[0] != item:
@@ -175,6 +178,18 @@ class _Items:
             held.add(twice)
             kept.append({tag: text for tag, text in value.items() if tag not in _MEANING})
         return kept
+
+
+def _concepts_of(kind: str, pair: tuple[str, str], item: dict[str, Json], place: str) -> list[dict[str, Json]]:
+    """The concept items of an object class, property or representation; refuse items concept usage could not list."""
+    if kind not in _CONCEPT_ROLES or _DETAILS not in item:
+        return []
+    details = item[_DETAILS]
+    if not isinstance(details, list):
+        raise BuildError(f'{place}: {kind} {pair[0]}@{pair[1]} holds {_DETAILS} that are not a list of concept items')
+    if not all(isinstance(concept, dict) and isinstance(concept.get(_CODE), str) for concept in details):
+        raise BuildError(f'{place}: {kind} {pair[0]}@{pair[1]} holds a concept item without a code')
+    return cast('list[dict[str, Json]]', details)
 
 
 def _key(kind: str, item: dict[str, Json], names: tuple[str, str], place: str) -> tuple[str, str]:
@@ -394,13 +409,11 @@ def _part(items: _Items, kind: str, reference: Json | None) -> tuple[tuple[str, 
 
 
 def _structured(role: str, pair: tuple[str, str], part: dict[str, Json], element: tuple[str, str]) -> Iterator[Use]:
-    """The uses of a part's concept items; an item without a code stays in its part and is no use."""
-    for concept in cast('list[Json]', part.get('ConceptDetails', [])):
-        if isinstance(concept, dict) and isinstance(code := concept.get('PREFERRED_NAME'), str):
-            use: Use = {'code': code, 'role': role, 'item': list(pair), 'data_element': list(element)}
-            use.update({name: concept[tag] for name, tag in _STRUCTURED.items() if tag in concept})
-            use['ncit'] = concept.get('EVS_SOURCE') == 'NCI_CONCEPT_CODE' and concept.get('ORIGIN') == _NCIT
-            yield use
+    for concept in _concepts_of(role, pair, part, role):
+        use: Use = {'code': concept[_CODE], 'role': role, 'item': list(pair), 'data_element': list(element)}
+        use.update({name: concept[tag] for name, tag in _STRUCTURED.items() if tag in concept})
+        use['ncit'] = concept.get('EVS_SOURCE') == 'NCI_CONCEPT_CODE' and concept.get('ORIGIN') == _NCIT
+        yield use
 
 
 def _meant(pair: tuple[str, str], reading: _Reading, element: tuple[str, str]) -> Iterator[Use]:
