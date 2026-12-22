@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING
 from typing import cast
 from xml.etree.ElementTree import ParseError
 import zipfile
+import zlib
 
 from defusedxml import DefusedXmlException
 from defusedxml import ElementTree
@@ -200,8 +201,9 @@ def _no_text(text: str | None, name: str) -> None:
         raise BuildError(f'{name}: text between the rows')
 
 
-def _read_member(archive: zipfile.ZipFile, name: str, items: _Items) -> None:
-    with archive.open(name) as handle:
+def _read_member(archive: zipfile.ZipFile, info: zipfile.ZipInfo, items: _Items) -> None:
+    name = info.filename
+    with archive.open(info) as handle:
         for row in _rows(handle, name):
             if set(row.attrib) - {'num'}:
                 raise BuildError(f'{name}: an attribute on {_ROW}: {", ".join(sorted(set(row.attrib) - {"num"}))}')
@@ -231,6 +233,15 @@ def _version(names: list[str]) -> str:
     return next(iter(days))
 
 
+def _names(infos: list[zipfile.ZipInfo]) -> list[str]:
+    """The member names; refuse a name held twice, since a zip reader opens only the last member of a name."""
+    names = [info.filename for info in infos]
+    repeated = sorted({name for name in names if names.count(name) > 1})
+    if repeated:
+        raise BuildError(f'{", ".join(repeated)}: the export holds two members of this name')
+    return names
+
+
 def _member_record(archive: zipfile.ZipFile, info: zipfile.ZipInfo) -> dict[str, object]:
     digest = hashlib.sha256()
     with archive.open(info) as handle:
@@ -247,15 +258,15 @@ def _read(source: Path) -> tuple[str, _Items, list[dict[str, object]], dict[str,
             size = file.tell()
         with zipfile.ZipFile(source) as archive:
             infos = archive.infolist()
-            version = _version([info.filename for info in infos])
+            version = _version(_names(infos))
             items = _Items()
             for info in infos:
                 try:
-                    _read_member(archive, info.filename, items)
+                    _read_member(archive, info, items)
                 except (ParseError, DefusedXmlException) as error:
                     raise BuildError(f'{info.filename}: not a well-formed export member: {error}') from error
             members = [_member_record(archive, info) for info in infos]
-    except (OSError, zipfile.BadZipFile) as error:
+    except (OSError, EOFError, zlib.error, zipfile.BadZipFile, NotImplementedError, RuntimeError) as error:
         raise BuildError(f'{source}: not a readable export zip: {error}') from error
     return version, items, members, {'name': source.name, 'bytes': size, 'sha256': digest}
 
