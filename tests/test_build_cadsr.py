@@ -1237,7 +1237,9 @@ def test_a_value_domain_that_holds_a_value_and_meaning_twice_fails_the_build(tmp
     """The failure names the member and the value domain, whatever else the two values differ in."""
     twice = with_values(row('9002', ids={'vd': '5501'}), pv('x', '5'), pv('y', '6'), again)
 
-    assert_refused(tmp_path, {FIRST: member(row()), SECOND: member(twice)}, SECOND, 'value domain', '5501')
+    held = "value domain 5501@1 holds the permissible value 'x' with value meaning 5@1 twice"
+
+    assert_refused(tmp_path, {FIRST: member(row()), SECOND: member(twice)}, f'{SECOND} (data element 9002@1): {held}')
 
 
 @pytest.mark.parametrize(('lacking', 'held'), [('VMPUBLICID', '5'), ('VMVERSION', '1')])
@@ -1633,3 +1635,30 @@ def test_a_structured_concept_without_a_code_is_in_its_part_and_in_no_usage(tmp_
         {'PREFERRED_NAME': 'C1'},
     ]
     assert [each['code'] for each in jsonl(built, CONCEPT_USAGE)] == ['C1']
+
+
+@pytest.mark.parametrize('codes', ['C1,,C2', 'C1,', ','])
+def test_a_concept_list_with_an_empty_code_fails_the_build(tmp_path: Path, codes: str) -> None:
+    """An empty code could be neither listed nor looked up, so the build names the value meaning instead."""
+    count = codes.count(',') + 1
+    lists = coded(codes, ', '.join([NCIT] * count), ', '.join(str(each) for each in range(count)))
+    value = pv('x', '5', **lists)
+
+    assert_refused(
+        tmp_path, {FIRST: member(with_values(row(), value))}, 'value meaning 5@1: an empty code in MEANINGCONCEPTS'
+    )
+
+
+@pytest.mark.parametrize('marker', ['element', 'rep'])
+def test_permissible_values_outside_a_value_domain_stay_where_the_export_has_them(tmp_path: Path, marker: str) -> None:
+    """Given permissible values under a data element or a representation, then they stay inline there, written whole,
+    and are no value domain's."""
+    values = f'<PermissibleValues>\n{pv("a", "5")}</PermissibleValues>\n'
+    old = '<LONGNAME>element</LONGNAME>\n' if marker == 'element' else '<LongName>rep</LongName>\n'
+
+    built = build_rows(tmp_path, changed(row(), old, f'{old}{values}'))
+
+    holder = item(built, DATA_ELEMENTS, '9001') if marker == 'element' else item(built, REPRESENTATIONS, '6600')
+    assert holder['PermissibleValues'] == [{'VALIDVALUE': 'a', 'VMPUBLICID': '5', 'VMVERSION': '1'}]
+    assert jsonl(built, PERMISSIBLE_VALUES) == []
+    assert jsonl(built, VALUE_MEANINGS) == []
