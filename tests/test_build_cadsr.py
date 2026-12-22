@@ -61,7 +61,11 @@ ITEM_FILES: Final = [
     CONCEPTUAL_DOMAINS,
     SCHEMES,
 ]
-STATE_FILES: Final = sorted([*ITEM_FILES, 'export.json', 'manifest.json'])
+PERMISSIBLE_VALUES: Final = 'permissible_values.jsonl'
+VALUE_MEANINGS: Final = 'value_meanings.jsonl'
+CONCEPT_USAGE: Final = 'concept_usage.jsonl'
+VALUE_FILES: Final = [PERMISSIBLE_VALUES, VALUE_MEANINGS, CONCEPT_USAGE]
+STATE_FILES: Final = sorted([*ITEM_FILES, *VALUE_FILES, 'export.json', 'manifest.json'])
 
 # The distinct items of the fixture, counted from its XML.
 FIXTURE_ITEMS: Final = {
@@ -282,13 +286,21 @@ def test_the_version_is_the_day_the_members_name(tmp_path: Path) -> None:
 
 def test_export_json_lists_the_members_and_the_builders_counts_of_the_fixture(state: Path) -> None:
     """Given the fixture's 13 members, then each is listed with its name, unpacked size and SHA-256, and the counts
-    are 35 rows, 33 distinct pairs, 2 pairs that repeat and the items of each file."""
+    are 35 rows, 33 distinct pairs, 2 pairs that repeat, the items of each file, the concept usage lines and, over
+    the distinct value meanings, the unequal lists and the tokens without an origin or compound."""
     assert read(state / 'export.json') == {
         'members': [
             {'name': path.name, 'bytes': len(path.read_bytes()), 'sha256': sha256(path.read_bytes())}
             for path in MEMBERS
         ],
-        'counted_by_builder': {'rows': 35, 'distinct_pairs': 33, 'repeated_pairs': 2, 'items': FIXTURE_ITEMS},
+        'counted_by_builder': {
+            'rows': 35,
+            'distinct_pairs': 33,
+            'repeated_pairs': 2,
+            'items': {**FIXTURE_ITEMS, PERMISSIBLE_VALUES: 65, VALUE_MEANINGS: 65},
+            'concept_usage': 278,
+            'limits': {'unequal-lists': 4, 'no-origin': 6, 'compound': 33},
+        },
     }
 
 
@@ -601,19 +613,17 @@ def test_a_data_element_and_its_parts_refer_to_their_parts_by_id_and_version(sta
     assert item(state, SCHEMES, '2183535')['PreferredName'] == 'Clinical Trial Mgmt Systems'
 
 
-def test_permissible_values_are_in_no_file(tmp_path: Path) -> None:
-    """Part 1 writes none (#31 does): the value domain has no such key and keeps its other content, and a permissible
-    value's text is in no file."""
-    values = (
-        '<PermissibleValues><PermissibleValues_ITEM><VALIDVALUE>sentinel-value</VALIDVALUE>'
-        '</PermissibleValues_ITEM></PermissibleValues>\n<Datatype>CHARACTER</Datatype>'
-    )
+def test_permissible_values_leave_their_value_domain_for_their_own_file(tmp_path: Path) -> None:
+    """Given a value domain with a permissible value, then the value domain has no such key and keeps its other
+    content, and the value's text is in the permissible values file alone."""
+    values = with_values(row(), pv('sentinel-value', '5'))
+    end = '</PermissibleValues>\n'
 
-    built = build_rows(tmp_path, changed(row(), '<LongName>vd</LongName>', f'<LongName>vd</LongName>\n{values}'))
+    built = build_rows(tmp_path, changed(values, end, f'{end}<Datatype>CHARACTER</Datatype>\n'))
 
     assert item(built, VALUE_DOMAINS, '5500')['Datatype'] == 'CHARACTER'
     assert 'PermissibleValues' not in item(built, VALUE_DOMAINS, '5500')
-    assert not [path.name for path in built.iterdir() if b'sentinel-value' in path.read_bytes()]
+    assert [path.name for path in built.iterdir() if b'sentinel-value' in path.read_bytes()] == [PERMISSIBLE_VALUES]
 
 
 def test_the_fixtures_permissible_values_are_in_no_item_file(state: Path) -> None:
@@ -696,7 +706,7 @@ def test_two_copies_of_a_part_that_differ_fail_the_build_naming_both_places(
 
 ONE_VALUE: Final = (
     '<LongName>vd</LongName><PermissibleValues><PermissibleValues_ITEM><VALIDVALUE>x</VALIDVALUE>'
-    + '</PermissibleValues_ITEM></PermissibleValues>'
+    + '<VMPUBLICID>5</VMPUBLICID><VMVERSION>1</VMVERSION></PermissibleValues_ITEM></PermissibleValues>'
 )
 
 
@@ -709,8 +719,8 @@ ONE_VALUE: Final = (
     ],
 )
 def test_copies_differing_in_anything_they_hold_fail_the_build(tmp_path: Path, old: str, new: str) -> None:
-    """A difference in permissible values counts although part 1 does not write them (#30, "How copies are
-    compared")."""
+    """A difference in permissible values counts although they are written apart from their value domain (#30, "How
+    copies are compared")."""
     assert_refused(tmp_path, {FIRST: member(row(), changed(row('9002'), old, new))}, '9001', '9002')
 
 
@@ -1041,3 +1051,544 @@ def test_the_command_gives_a_refusal_as_one_reason_line_on_stderr_and_returns_on
     assert len(error.strip().splitlines()) == 1
     assert 'export.xml' in error
     assert not target.exists()
+
+
+# --- permissible values, value meanings and concept usage ----------------------------------------------------------
+
+PV_TAGS: Final = ['VALIDVALUE', 'PVBEGINDATE', 'PVENDDATE', 'VMPUBLICID', 'VMVERSION']
+MEANING_TAGS: Final = [
+    'VMPUBLICID',
+    'VMVERSION',
+    'VALUEMEANING',
+    'MEANINGDESCRIPTION',
+    'MEANINGCONCEPTS',
+    'MEANINGCONCEPTORIGIN',
+    'MEANINGCONCEPTDISPLAYORDER',
+]
+NCIT: Final = 'NCI Thesaurus'
+UNEQUAL: Final = {'limits': ['unequal-lists']}
+
+
+def elements(fields: Mapping[str, str]) -> str:
+    return ''.join(f'<{tag}>{text}</{tag}>\n' for tag, text in fields.items())
+
+
+def pv(value: str, meaning_id: str, version: str = '1', **fields: str) -> str:
+    """One permissible value of `value` whose value meaning is `meaning_id`@`version`; `fields` are more elements."""
+    own = {'VALIDVALUE': value, **fields, 'VMPUBLICID': meaning_id, 'VMVERSION': version}
+    return f'<PermissibleValues_ITEM>\n{elements(own)}</PermissibleValues_ITEM>\n'
+
+
+def coded(codes: str, origins: str | None = None, display: str | None = None) -> dict[str, str]:
+    """The three concept lists of a value meaning, those given."""
+    lists = {'MEANINGCONCEPTS': codes, 'MEANINGCONCEPTORIGIN': origins, 'MEANINGCONCEPTDISPLAYORDER': display}
+    return {tag: text for tag, text in lists.items() if text is not None}
+
+
+def with_values(text: str, *values: str) -> str:
+    """The row `text` whose value domain holds the permissible values."""
+    held = f'<PermissibleValues>\n{"".join(values)}</PermissibleValues>\n'
+    return changed(text, '<LongName>vd</LongName>\n', f'<LongName>vd</LongName>\n{held}')
+
+
+def with_concepts(text: str, marker: str, *concepts: Mapping[str, str]) -> str:
+    """The row `text` whose part `marker` holds the concept details."""
+    held = ''.join(f'<ConceptDetails_ITEM>\n{elements(each)}</ConceptDetails_ITEM>\n' for each in concepts)
+    old = f'<LongName>{marker}</LongName>\n'
+    return changed(text, old, f'{old}<ConceptDetails>\n{held}</ConceptDetails>\n')
+
+
+def use(code: str, role: str, held: str, element: str, *, ncit: bool, **more: str | list[str]) -> dict[str, object]:
+    """One concept usage line; `held` (the item) and `element` (the data element) are `<id>@<version>`."""
+    pairs = {'item': held.split('@'), 'data_element': element.split('@')}
+    return {'code': code, 'role': role, **pairs, 'ncit': ncit, **more}
+
+
+def plain(code: str, role: str, held: str, element: str, display: str) -> dict[str, object]:
+    """The line of an NCI Thesaurus concept of an object class, property or representation; display order 0 is the
+    primary one."""
+    primary = 'Yes' if display == '0' else 'No'
+    fields = {'origin': NCIT, 'evs_source': 'NCI_CONCEPT_CODE', 'primary': primary, 'display_order': display}
+    return use(code, role, held, element, ncit=True, **fields)
+
+
+def spoken(code: str, held: str, element: str, display: str, *limits: str) -> dict[str, object]:
+    """The line of a value meaning's token: with the NCI Thesaurus origin unless a limit says it has none."""
+    fields: dict[str, str | list[str]] = {'display_order': display}
+    if 'no-origin' not in limits:
+        fields['origin'] = NCIT
+    if limits:
+        fields['limits'] = list(limits)
+    return use(code, 'value meaning', held, element, ncit=not limits, **fields)
+
+
+def token(code: str, origin: str | None = None, display: str | None = None, *limits: str) -> dict[str, object]:
+    """One entry of `parsed_by_builder`'s concepts."""
+    found: dict[str, object] = {'code': code, 'origin': origin, 'display_order': display, 'limits': list(limits)}
+    return {name: held for name, held in found.items() if held}
+
+
+def usage_order(line: Mapping[str, Any]) -> tuple[object, ...]:
+    element, held = (order((line[name][0], line[name][1])) for name in ('data_element', 'item'))
+    return line['code'], line['role'], element, held, int(line.get('display_order', -1))
+
+
+def meaning_key(line: Mapping[str, Any]) -> tuple[str, str]:
+    return line['VMPUBLICID'], line['VMVERSION']
+
+
+def meaning(state: Path, public_id: str) -> dict[str, Any]:
+    [found] = [each for each in jsonl(state, VALUE_MEANINGS) if meaning_key(each) == (public_id, '1')]
+    return found
+
+
+def uses_of(state: Path, element: str) -> list[dict[str, Any]]:
+    return [each for each in jsonl(state, CONCEPT_USAGE) if each['data_element'][0] == element]
+
+
+def source_values() -> list[tuple[tuple[str, str], Element]]:
+    """(value domain, permissible value) for every value of each distinct value domain of the fixture, the domains
+    by the numbers of their id and version, the values in the export's order."""
+    domains = {
+        (each.findtext('PublicId') or '', each.findtext('Version') or ''): each
+        for found in source_rows()
+        for each in found.findall('VALUEDOMAIN')
+    }
+    return [
+        (domain, value)
+        for domain in sorted(domains, key=order)
+        for value in domains[domain].findall('PermissibleValues/PermissibleValues_ITEM')
+    ]
+
+
+def held_texts(element: Element, tags: list[str]) -> dict[str, str]:
+    return {tag: text for tag in tags if (text := element.findtext(tag)) is not None and text.strip()}
+
+
+def test_the_fixtures_permissible_values_are_one_line_each_by_value_domain_then_the_exports_order(
+    state: Path,
+) -> None:
+    """Given the fixture, then each line is one permissible value of a distinct value domain with the five fields that
+    are its own, those that are not empty, and its value domain; none of its value meaning's fields."""
+    expected = [
+        {**held_texts(value, PV_TAGS), 'value_domain': {'PublicId': domain[0], 'Version': domain[1]}}
+        for domain, value in source_values()
+    ]
+
+    assert len(expected) == 65
+    assert jsonl(state, PERMISSIBLE_VALUES) == expected
+
+
+def test_a_valid_value_repeated_with_another_meaning_is_kept(state: Path) -> None:
+    """2984136@1: `Organ improvement` stands twice in its value domain, with two value meanings."""
+    held = [
+        each['VMPUBLICID']
+        for each in jsonl(state, PERMISSIBLE_VALUES)
+        if each['value_domain']['PublicId'] == '2984132' and each['VALIDVALUE'] == 'Organ improvement'
+    ]
+
+    assert held == ['2984133', '2984134']
+
+
+def test_permissible_values_are_sorted_by_value_domain_numbers_and_keep_their_order_within_one(
+    tmp_path: Path,
+) -> None:
+    """Given value domains given out of order, each with its values not in alphabetical order, then they are listed by
+    the numbers of id and version, and each domain's values as the export has them."""
+
+    def element(number: int, public_id: str, version: str) -> str:
+        text = with_values(row(str(number), ids={'vd': public_id}), pv('b', '5'), pv('a', '6'))
+        at = f'<PublicId>{public_id}</PublicId>\n<Version>'
+        return changed(text, f'{at}1<', f'{at}{version}<')
+
+    domains = [('20000', '1'), ('999', '10'), ('999', '2.31'), ('1000', '1'), ('999', '2.4')]
+
+    built = build_rows(tmp_path, *(element(number, *pair) for number, pair in enumerate(domains, start=1)))
+
+    expected = [('999', '2.4'), ('999', '2.31'), ('999', '10'), ('1000', '1'), ('20000', '1')]
+    assert [(key(each['value_domain']), each['VALIDVALUE']) for each in jsonl(built, PERMISSIBLE_VALUES)] == [
+        (domain, value) for domain in expected for value in ('b', 'a')
+    ]
+
+
+def test_one_valid_value_or_one_meaning_repeated_alone_is_not_a_repeated_pair(tmp_path: Path) -> None:
+    """Given one valid value with two meanings and with two versions of one meaning, and one meaning under two valid
+    values, then every permissible value is kept."""
+    values = [pv('x', '5'), pv('x', '6'), pv('x', '5', '2'), pv('y', '5')]
+
+    lines = jsonl(build_rows(tmp_path, with_values(row(), *values)), PERMISSIBLE_VALUES)
+
+    assert [(each['VALIDVALUE'], each['VMPUBLICID'], each['VMVERSION']) for each in lines] == [
+        ('x', '5', '1'),
+        ('x', '6', '1'),
+        ('x', '5', '2'),
+        ('y', '5', '1'),
+    ]
+
+
+@pytest.mark.parametrize(
+    'again',
+    [
+        pytest.param(pv('x', '5'), id='the-same'),
+        pytest.param(pv('x', '5', PVENDDATE='2020-01-01'), id='another-end-date'),
+    ],
+)
+def test_a_value_domain_that_holds_a_value_and_meaning_twice_fails_the_build(tmp_path: Path, again: str) -> None:
+    """The failure names the member and the value domain, whatever else the two values differ in."""
+    twice = with_values(row('9002', ids={'vd': '5501'}), pv('x', '5'), pv('y', '6'), again)
+
+    assert_refused(tmp_path, {FIRST: member(row()), SECOND: member(twice)}, SECOND, 'value domain', '5501')
+
+
+@pytest.mark.parametrize(('lacking', 'held'), [('VMPUBLICID', '5'), ('VMVERSION', '1')])
+def test_a_permissible_value_without_its_meanings_id_or_version_fails_the_build(
+    tmp_path: Path, lacking: str, held: str
+) -> None:
+    """A value meaning is keyed like any part, so one without its key cannot be written."""
+    value = changed(pv('x', '5'), f'<{lacking}>{held}</{lacking}>\n', '')
+
+    assert_refused(tmp_path, {FIRST: member(with_values(row(), value))}, FIRST, '9001', 'value meaning', lacking)
+
+
+def test_the_fixtures_value_meanings_are_one_line_each_with_their_fields_as_given(state: Path) -> None:
+    """Given the fixture, then each distinct (VMPUBLICID, VMVERSION) has one line, sorted by the numbers, with its
+    seven fields as written; only the builder's reading stands beside them, for those that have concept codes."""
+    expected = {
+        (value.findtext('VMPUBLICID') or '', value.findtext('VMVERSION') or ''): held_texts(value, MEANING_TAGS)
+        for _, value in source_values()
+    }
+
+    lines = jsonl(state, VALUE_MEANINGS)
+
+    assert len(expected) == 65
+    assert [meaning_key(each) for each in lines] == sorted(expected, key=order)
+    for line in lines:
+        fields = expected[meaning_key(line)]
+        assert {tag: text for tag, text in line.items() if tag != 'parsed_by_builder'} == fields
+        assert ('parsed_by_builder' in line) == ('MEANINGCONCEPTS' in fields), meaning_key(line)
+
+
+def test_a_value_meaning_shared_by_value_domains_is_one_line_though_its_values_differ(tmp_path: Path) -> None:
+    """Given two value domains whose permissible values differ in value and date but not in their value meaning, then
+    there is one value meaning and two permissible values; versions of one id are two, sorted by the numbers."""
+    first = with_values(row(), pv('x', '5', '10', VALUEMEANING='ten'), pv('z', '5', '2.4', VALUEMEANING='two'))
+    second = with_values(row('9002', ids={'vd': '5501'}), pv('y', '5', '10', VALUEMEANING='ten', PVBEGINDATE='2020'))
+
+    built = build_rows(tmp_path, first, second)
+
+    assert [(meaning_key(each), each['VALUEMEANING']) for each in jsonl(built, VALUE_MEANINGS)] == [
+        (('5', '2.4'), 'two'),
+        (('5', '10'), 'ten'),
+    ]
+    assert len(jsonl(built, PERMISSIBLE_VALUES)) == 3
+
+
+@pytest.mark.parametrize(
+    ('tag', 'text'),
+    [
+        *(pytest.param(tag, 'C1 ', id=tag) for tag in MEANING_TAGS[2:]),
+        pytest.param('VALUEMEANING', None, id='one-without-a-field'),
+    ],
+)
+def test_two_copies_of_a_value_meaning_that_differ_fail_the_build_naming_both_places(
+    tmp_path: Path, tag: str, text: str | None
+) -> None:
+    """Given two value domains whose copies of one value meaning differ by one trailing blank of one field, or in
+    holding a field at all, then the failure names the value meaning and both places."""
+    fields = dict.fromkeys(MEANING_TAGS[2:], 'C1')
+    other = {name: held for name, held in {**fields, tag: text}.items() if held is not None}
+    first = with_values(row(), pv('x', '424242', **fields))
+    second = with_values(row('9002', ids={'vd': '5501'}), pv('x', '424242', **other))
+
+    assert_refused(tmp_path, {FIRST: member(first), SECOND: member(second)}, '424242', FIRST, SECOND, '9001', '9002')
+
+
+@pytest.mark.parametrize(
+    ('lists', 'expected'),
+    [
+        pytest.param(
+            coded(' C1 ,C2,  C3 ', f'{NCIT}, NCI Metathesaurus, {NCIT} ', '2, 0, 1'),
+            {'concepts': [token('C1', NCIT, '2'), token('C2', 'NCI Metathesaurus', '0'), token('C3', NCIT, '1')]},
+            id='paired-by-place-with-spaces-removed',
+        ),
+        pytest.param(
+            coded('CL024863, C25662, C98275, C25476', f'{NCIT}, {NCIT}, {NCIT}', '0, 1, 2, 3'),
+            {
+                'concepts': [
+                    token('CL024863', None, '0', 'no-origin'),
+                    token('C25662', None, '1', 'no-origin'),
+                    token('C98275', None, '2', 'no-origin'),
+                    token('C25476', None, '3', 'no-origin'),
+                ],
+                **UNEQUAL,
+            },
+            id='an-origin-missing-not-at-the-end',
+        ),
+        pytest.param(
+            coded('C1, C2', display='0, 1'),
+            {'concepts': [token('C1', None, '0', 'no-origin'), token('C2', None, '1', 'no-origin')], **UNEQUAL},
+            id='no-origin-list',
+        ),
+        pytest.param(
+            coded('C1', f'{NCIT}, {NCIT}', '0'),
+            {'concepts': [token('C1', None, '0', 'no-origin')], **UNEQUAL},
+            id='more-origins-than-codes',
+        ),
+        pytest.param(
+            coded('C1, C2', f'{NCIT}, {NCIT}', '0'),
+            {'concepts': [token('C1', NCIT), token('C2', NCIT)], **UNEQUAL},
+            id='fewer-display-orders-than-codes',
+        ),
+        pytest.param(
+            coded('C1, C45255::22', f'{NCIT}, {NCIT}', '0, 1'),
+            {'concepts': [token('C1', NCIT, '0'), token('C45255::22', NCIT, '1', 'compound')]},
+            id='compound-passed-through',
+        ),
+        pytest.param(
+            coded('C45255::22', display='0'),
+            {'concepts': [token('C45255::22', None, '0', 'no-origin', 'compound')], **UNEQUAL},
+            id='compound-without-origin',
+        ),
+    ],
+)
+def test_the_builders_reading_of_a_value_meanings_concept_lists(
+    tmp_path: Path, lists: dict[str, str], expected: dict[str, object]
+) -> None:
+    """A token takes the origin and the display order at its place only from a list of the codes' length; the three
+    lists themselves are kept as given."""
+    built = build_rows(tmp_path, with_values(row(), pv('x', '5', **lists)))
+
+    assert meaning(built, '5') == {'VMPUBLICID': '5', 'VMVERSION': '1', **lists, 'parsed_by_builder': expected}
+
+
+def test_a_value_meaning_without_codes_has_no_reading_and_no_usage_or_limit(tmp_path: Path) -> None:
+    """Given an origin and a display order list but no codes, then they are kept, and nothing is read from them."""
+    lists = {'MEANINGCONCEPTORIGIN': NCIT, 'MEANINGCONCEPTDISPLAYORDER': '0'}
+
+    built = build_rows(tmp_path, with_values(row(), pv('x', '5', **lists)))
+
+    assert meaning(built, '5') == {'VMPUBLICID': '5', 'VMVERSION': '1', **lists}
+    assert jsonl(built, CONCEPT_USAGE) == []
+    assert read(built / 'export.json')['counted_by_builder']['limits'] == {
+        'unequal-lists': 0,
+        'no-origin': 0,
+        'compound': 0,
+    }
+
+
+@pytest.mark.parametrize(
+    ('public_id', 'expected'),
+    [
+        pytest.param(
+            '2565934',
+            {'concepts': [token('CL024863', None, '0', 'no-origin')], **UNEQUAL},
+            id='2007106-without-origin-list',
+        ),
+        pytest.param(
+            '6132805',
+            {
+                'concepts': [token('C32705', None, '0', 'no-origin'), token('C0449788', None, '1', 'no-origin')],
+                **UNEQUAL,
+            },
+            id='6132685-one-origin-for-two-codes',
+        ),
+        pytest.param(
+            '6769009',
+            {
+                'concepts': [
+                    token('C29848', NCIT, '0'),
+                    token('C45255::10', NCIT, '1', 'compound'),
+                    token('C61583', NCIT, '2'),
+                ]
+            },
+            id='6762857-compound',
+        ),
+    ],
+)
+def test_the_fixtures_limit_cases_are_read_as_such(state: Path, public_id: str, expected: dict[str, object]) -> None:
+    assert meaning(state, public_id)['parsed_by_builder'] == expected
+
+
+@pytest.mark.parametrize(
+    ('element', 'expected'),
+    [
+        pytest.param(
+            '6762857',
+            [
+                plain('C15220', 'property', '2554159@1', '6762857@1', '1'),
+                plain('C25150', 'property', '2554159@1', '6762857@1', '0'),
+                plain('C25190', 'object class', '2236731@1', '6762857@1', '0'),
+                plain('C25712', 'representation', '2414933@1', '6762857@1', '0'),
+                spoken('C29848', '6769009@1', '6762857@1', '0'),
+                spoken('C29848', '6769010@1', '6762857@1', '0'),
+                spoken('C45255::10', '6769009@1', '6762857@1', '1', 'compound'),
+                spoken('C45255::10', '6769010@1', '6762857@1', '1', 'compound'),
+                spoken('C61583', '6769009@1', '6762857@1', '2'),
+                spoken('C61585', '6769010@1', '6762857@1', '2'),
+            ],
+            id='all-four-roles-and-compound',
+        ),
+        pytest.param(
+            '6132685',
+            [
+                spoken('C0449788', '6132805@1', '6132685@1', '1', 'no-origin', 'unequal-lists'),
+                plain('C19157', 'object class', '2177026@1', '6132685@1', '0'),
+                plain('C25284', 'representation', '6132806@1', '6132685@1', '0'),
+                plain('C25452', 'property', '2177590@1', '6132685@1', '0'),
+                plain('C25453', 'representation', '6132806@1', '6132685@1', '2'),
+                plain('C25480', 'representation', '6132806@1', '6132685@1', '1'),
+                spoken('C32705', '6132805@1', '6132685@1', '0', 'no-origin', 'unequal-lists'),
+                spoken('C43320', '6132682@1', '6132685@1', '0'),
+                spoken('C48660', '5043360@1', '6132685@1', '0'),
+            ],
+            id='unequal-lists',
+        ),
+        pytest.param(
+            '16318830',
+            [
+                plain('C25685', 'property', '2738805@1', '16318830@1', '0'),
+                plain('C25685', 'representation', '2390957@1', '16318830@1', '0'),
+                use(
+                    'C86041',
+                    'object class',
+                    '5236230@1',
+                    '16318830@1',
+                    ncit=False,
+                    origin=NCIT,
+                    evs_source='CTCAE_CODE',
+                    primary='Yes',
+                    display_order='0',
+                ),
+            ],
+            id='nci-thesaurus-origin-with-ctcae-source',
+        ),
+    ],
+)
+def test_the_concept_usage_of_a_fixture_data_element(
+    state: Path, element: str, expected: list[dict[str, object]]
+) -> None:
+    assert uses_of(state, element) == expected
+
+
+def test_a_concept_without_an_origin_is_listed_without_one(state: Path) -> None:
+    """2184859@1: its property's concept has a CUI and no origin."""
+    fields = {'evs_source': 'UMLS_CUI', 'primary': 'Yes', 'display_order': '0'}
+
+    assert [each for each in uses_of(state, '2184859') if each['code'] == 'C0020997'] == [
+        use('C0020997', 'property', '2187654@1', '2184859@1', ncit=False, **fields)
+    ]
+
+
+def test_the_fixtures_concept_usage_has_each_use_once_in_order(state: Path) -> None:
+    """Given the fixture, then 278 lines: 41 of object classes, 43 of properties, 44 of representations and 150 of
+    value meanings, none twice, sorted by code, role, data element, item and display order (ids, versions and the
+    display order as numbers)."""
+    lines = jsonl(state, CONCEPT_USAGE)
+
+    assert Counter(each['role'] for each in lines) == {
+        'object class': 41,
+        'property': 43,
+        'representation': 44,
+        'value meaning': 150,
+    }
+    assert len({json.dumps(each, sort_keys=True) for each in lines}) == 278
+    assert lines == sorted(lines, key=usage_order)
+
+
+def test_concept_usage_is_sorted_by_code_role_data_element_item_and_display_order(tmp_path: Path) -> None:
+    """Given uses that differ in one of the five alone, then code and role sort as text, the data element, the item
+    and the display order as numbers."""
+    twice = [{'PREFERRED_NAME': 'C10', 'DISPLAY_ORDER': number} for number in ('10', '2')]
+    lists = coded('C10')
+    values = [pv('a', '1000', **lists), pv('b', '999', '2.31', **lists), pv('c', '999', **lists)]
+
+    def element(public_id: str, version: str) -> str:
+        text = with_concepts(row(public_id, version), 'oc', *twice)
+        text = with_concepts(text, 'prop', {'PREFERRED_NAME': 'C10'})
+        text = with_concepts(text, 'rep', {'PREFERRED_NAME': 'C2'})
+        return with_values(text, *values)
+
+    built = build_rows(tmp_path, element('1000', '1'), element('999', '2.31'), element('999', '2.4'))
+
+    elements_in_order = [['999', '2.4'], ['999', '2.31'], ['1000', '1']]
+    meanings_in_order = [['999', '1'], ['999', '2.31'], ['1000', '1']]
+    expected = [
+        *(('C10', 'object class', de, ['2200', '1'], shown) for de in elements_in_order for shown in ('2', '10')),
+        *(('C10', 'property', de, ['3300', '1'], None) for de in elements_in_order),
+        *(('C10', 'value meaning', de, held, None) for de in elements_in_order for held in meanings_in_order),
+        *(('C2', 'representation', de, ['6600', '1'], None) for de in elements_in_order),
+    ]
+    assert [
+        (each['code'], each['role'], each['data_element'], each['item'], each.get('display_order'))
+        for each in jsonl(built, CONCEPT_USAGE)
+    ] == expected
+
+
+def test_a_use_two_permissible_values_give_twice_is_one_line_and_each_data_element_has_its_own(
+    tmp_path: Path,
+) -> None:
+    """Given a value domain with two permissible values of one value meaning, shared by two data elements, then each
+    data element uses the concept once."""
+    lists = coded('C1', NCIT, '0')
+    values = [pv('x', '5', **lists), pv('y', '5', **lists)]
+
+    built = build_rows(tmp_path, with_values(row(), *values), with_values(row('9002'), *values))
+
+    assert jsonl(built, CONCEPT_USAGE) == [spoken('C1', '5@1', '9001@1', '0'), spoken('C1', '5@1', '9002@1', '0')]
+
+
+@pytest.mark.parametrize(
+    ('code', 'origin', 'ncit'),
+    [
+        pytest.param('C1', NCIT, True, id='nci-thesaurus'),
+        pytest.param('C0439112', NCIT, True, id='cui-form-labelled-nci-thesaurus'),
+        pytest.param('C45255::22', NCIT, False, id='compound'),
+        pytest.param('C1', 'NCI Metathesaurus', False, id='another-origin'),
+        pytest.param('C1', None, False, id='no-origin'),
+    ],
+)
+def test_a_value_meanings_concept_is_ncit_by_its_origin_unless_compound(
+    tmp_path: Path, code: str, origin: str | None, ncit: bool
+) -> None:
+    built = build_rows(tmp_path, with_values(row(), pv('x', '5', **coded(code, origin, '0'))))
+
+    [line] = jsonl(built, CONCEPT_USAGE)
+
+    assert (line['code'], line.get('origin'), line['ncit']) == (code, origin, ncit)
+    assert not {'primary', 'evs_source'} & set(line)
+
+
+@pytest.mark.parametrize(
+    ('source', 'origin', 'ncit'),
+    [
+        pytest.param('NCI_CONCEPT_CODE', NCIT, True, id='both'),
+        pytest.param('CTCAE_CODE', NCIT, False, id='another-source'),
+        pytest.param('NCI_CONCEPT_CODE', 'NCI Metathesaurus', False, id='another-origin'),
+        pytest.param(None, NCIT, False, id='no-source'),
+        pytest.param('NCI_CONCEPT_CODE', None, False, id='no-origin'),
+    ],
+)
+def test_a_structured_concept_is_ncit_only_by_both_its_source_and_its_origin(
+    tmp_path: Path, source: str | None, origin: str | None, ncit: bool
+) -> None:
+    given = {name: held for name, held in {'origin': origin, 'evs_source': source}.items() if held is not None}
+    fields = {'PREFERRED_NAME': 'C1', **{name.upper(): held for name, held in given.items()}}
+
+    lines = jsonl(build_rows(tmp_path, with_concepts(row(), 'oc', fields)), CONCEPT_USAGE)
+
+    assert lines == [use('C1', 'object class', '2200@1', '9001@1', ncit=ncit, **given)]
+
+
+def test_the_counts_are_over_distinct_value_meanings_and_their_tokens(tmp_path: Path) -> None:
+    """Given a value meaning of two tokens without origin that stands three times in two value domains, and a compound
+    one, then its lists and each of its tokens are counted once, beside each file's lines."""
+    shared = coded('C1, C2', display='0, 1')
+    compound = coded('C45255::22', NCIT, '0')
+    first = with_values(row(), pv('x', '5', **shared), pv('y', '5', **shared))
+    second = with_values(row('9002', ids={'vd': '5501'}), pv('x', '5', **shared), pv('z', '6', **compound))
+
+    counted = read(build_rows(tmp_path, first, second) / 'export.json')['counted_by_builder']
+
+    assert (counted['items'][PERMISSIBLE_VALUES], counted['items'][VALUE_MEANINGS]) == (4, 2)
+    assert counted['concept_usage'] == 5
+    assert counted['limits'] == {'unequal-lists': 1, 'no-origin': 2, 'compound': 1}
