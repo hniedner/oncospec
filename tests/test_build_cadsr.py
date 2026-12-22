@@ -26,9 +26,9 @@ import zipfile
 from defusedxml import ElementTree
 import pytest
 
-from oncospec.cadsr import BuildError
 from oncospec.cadsr import build
 from oncospec.cli import main
+from oncospec.states import BuildError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -459,6 +459,11 @@ def test_an_attribute_other_than_the_row_counter_fails_the_build(tmp_path: Path,
         pytest.param(member(bare_row('<LONGNAME>a</LONGNAME>stray\n')), id='text-after-a-child'),
         pytest.param(member(bare_row(), '<Form><PUBLICID>1</PUBLICID></Form>\n'), id='not-a-data-element'),
         pytest.param(f'<FormsList>\n{bare_row()}</FormsList>', id='another-root'),
+        pytest.param(HEAD + 'stray\n' + bare_row() + TAIL, id='text-before-the-first-row'),
+        pytest.param(member(bare_row(), 'stray\n', bare_row('', '9002')), id='text-between-rows'),
+        pytest.param(member(bare_row(), 'stray\n'), id='text-after-the-last-row'),
+        pytest.param(member('<DataElement num="1"/>\n'), id='an-empty-row'),
+        pytest.param(member(bare_row('<VALUEDOMAIN>text</VALUEDOMAIN>\n')), id='a-part-that-is-text'),
     ],
 )
 def test_content_the_state_would_drop_fails_the_build(tmp_path: Path, broken: str) -> None:
@@ -511,6 +516,16 @@ def test_the_fixtures_permissible_values_are_in_no_item_file(state: Path) -> Non
 
 
 PART_MARKERS: Final = ['dec', 'oc', 'prop', 'cd', 'vd', 'rep', 'cs']
+
+
+def test_a_classification_item_without_a_scheme_is_kept_as_it_is(tmp_path: Path) -> None:
+    """Given a classification item that names no scheme, then it stays in the data element and no scheme is
+    written."""
+    inner = '<CLASSIFICATIONSLIST><CLASSIFICATIONSLIST_ITEM><CsiPublicId>8800</CsiPublicId>'
+    built = build_rows(tmp_path, bare_row(f'{inner}</CLASSIFICATIONSLIST_ITEM></CLASSIFICATIONSLIST>\n'))
+
+    assert item(built, DATA_ELEMENTS, '9001')['CLASSIFICATIONSLIST'] == [{'CsiPublicId': '8800'}]
+    assert jsonl(built, SCHEMES) == []
 
 
 @pytest.mark.parametrize('lacking', ['PublicId', 'Version'])

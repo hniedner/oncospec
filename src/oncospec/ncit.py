@@ -36,11 +36,7 @@ build leaves nothing.
 from dataclasses import dataclass
 from dataclasses import field
 import hashlib
-import json
-from pathlib import Path
 import re
-import shutil
-import tempfile
 from typing import TYPE_CHECKING
 from typing import cast
 from xml.etree.ElementTree import ParseError
@@ -49,12 +45,17 @@ from defusedxml import DefusedXmlException
 from defusedxml import ElementTree
 
 from oncospec import contract
+from oncospec.states import BuildError
+from oncospec.states import check_target
+from oncospec.states import json_line
+from oncospec.states import publishing
+from oncospec.states import write_lines
 from oncospec.words import words
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from collections.abc import Iterable
     from collections.abc import Iterator
+    from pathlib import Path
     from typing import BinaryIO
     from xml.etree.ElementTree import Element
 
@@ -111,10 +112,6 @@ _NAMES = frozenset({'P108', 'P90'})  # the preferred name and the synonyms: one 
 _BOOLEAN = 'http://www.w3.org/2001/XMLSchema#boolean'
 FORMAT = 2
 """The manifest format this builder writes; a loader names the formats it reads."""
-
-
-class BuildError(Exception):
-    """The source cannot be built faithfully; the message says why and where."""
 
 
 @dataclass
@@ -177,10 +174,7 @@ def _concept_code(iri: str | None) -> str | None:
 
 def build(source: Path, state_dir: Path) -> None:
     """Build the content state of `source` into `state_dir`, which must not exist or be an empty directory."""
-    if state_dir.exists() and not state_dir.is_dir():
-        raise BuildError(f'{state_dir} is not a directory')
-    if state_dir.exists() and any(state_dir.iterdir()):
-        raise BuildError(f'{state_dir} is not empty: a built state is never changed')
+    check_target(state_dir)
     release, read = _read_source(source)
     if not (release.version or '').strip():
         raise BuildError(f'{source.name}: the ontology has no owl:versionInfo')
@@ -645,14 +639,10 @@ def _outside_enum(release: _Release, codes: list[str]) -> list[dict[str, str]] |
     ]
 
 
-def _json_line(value: object) -> bytes:
-    return (json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8')
-
-
 def _write(state_dir: Path, release: _Release, source: dict[str, object], closure: list[tuple[str, str, int]]) -> None:
     codes = sorted(release.concepts, key=_number)
     concepts = (
-        _json_line({'code': code, 'annotations': [annotation.as_json() for annotation in release.concepts[code]]})
+        json_line({'code': code, 'annotations': [annotation.as_json() for annotation in release.concepts[code]]})
         for code in codes
     )
     description = {
@@ -666,18 +656,18 @@ def _write(state_dir: Path, release: _Release, source: dict[str, object], closur
     }
     lines = {
         'parents.jsonl': (
-            _json_line({'code': code, 'parent': parent, 'defining': defining})
+            json_line({'code': code, 'parent': parent, 'defining': defining})
             for code in codes
             for parent, defining in release.parents[code]
         ),
-        'roles.jsonl': (_json_line(role) for code in codes for role in release.roles[code]),
-        'associations.jsonl': (_json_line(link) for code in codes for link in release.associations[code]),
+        'roles.jsonl': (json_line(role) for code in codes for role in release.roles[code]),
+        'associations.jsonl': (json_line(link) for code in codes for link in release.associations[code]),
         'closure.jsonl': (
-            _json_line({'ancestor': ancestor, 'descendant': descendant, 'depth': depth})
+            json_line({'ancestor': ancestor, 'descendant': descendant, 'depth': depth})
             for ancestor, descendant, depth in closure
         ),
         'names.jsonl': (
-            _json_line(
+            json_line(
                 {
                     'code': code,
                     'kind': annotation.code,
@@ -691,13 +681,11 @@ def _write(state_dir: Path, release: _Release, source: dict[str, object], closur
             if annotation.code in _NAMES
         ),
     }
-    state_dir.parent.mkdir(parents=True, exist_ok=True)
-    temporary = Path(tempfile.mkdtemp(prefix=f'.{state_dir.name}.', dir=state_dir.parent))
-    try:
+    with publishing(state_dir) as temporary:
         files = {
-            'concepts.jsonl': _write_lines(temporary / 'concepts.jsonl', concepts),
-            'release.json': _write_lines(temporary / 'release.json', [_json_line(description)]),
-            **{name: _write_lines(temporary / name, written) for name, written in lines.items()},
+            'concepts.jsonl': write_lines(temporary / 'concepts.jsonl', concepts),
+            'release.json': write_lines(temporary / 'release.json', [json_line(description)]),
+            **{name: write_lines(temporary / name, written) for name, written in lines.items()},
         }
         manifest = {
             'format': FORMAT,
@@ -706,18 +694,4 @@ def _write(state_dir: Path, release: _Release, source: dict[str, object], closur
             'source': source,
             'files': files,
         }
-        _ = _write_lines(temporary / 'manifest.json', [_json_line(manifest)])
-        _ = temporary.replace(state_dir)
-    except BaseException:
-        shutil.rmtree(temporary, ignore_errors=True)
-        raise
-
-
-def _write_lines(path: Path, lines: Iterable[bytes]) -> str:
-    """Write `lines` to a new file at `path`; the SHA-256 of the bytes written."""
-    digest = hashlib.sha256()
-    with path.open('xb') as file:
-        for line in lines:
-            _ = file.write(line)
-            digest.update(line)
-    return digest.hexdigest()
+        _ = write_lines(temporary / 'manifest.json', [json_line(manifest)])

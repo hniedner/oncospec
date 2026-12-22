@@ -24,8 +24,8 @@ from xml.etree import ElementTree
 
 import pytest
 
-from oncospec.ncit import BuildError
 from oncospec.ncit import build
+from oncospec.states import BuildError
 from tests.store_support import STATE_FILES
 
 if TYPE_CHECKING:
