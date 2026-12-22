@@ -24,7 +24,9 @@ import yaml
 
 from oncospec import store
 from tests.store_support import FIXTURE_VERSION
+from tests.store_support import REGISTRY_VERSION
 from tests.store_support import Database
+from tests.store_support import build_registry_state
 from tests.store_support import build_state
 
 if TYPE_CHECKING:
@@ -204,6 +206,19 @@ def load_fixture_state(database: Database, directory: Path, *, activate: bool = 
         return state
 
     return database.run(load)
+
+
+def load_registry_state(database: Database, directory: Path) -> Path:
+    """Build the committed caDSR fixture into `directory / 'registry'`, load it as the admin user and make it current;
+    the state directory."""
+    state_dir = build_registry_state(directory / 'registry')
+
+    async def load(connection: asyncpg.Connection) -> None:
+        await store.load(connection, state_dir)
+        await store.activate(connection, 'cadsr', REGISTRY_VERSION)
+
+    database.run(load)
+    return state_dir
 
 
 class Proxy:

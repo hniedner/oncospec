@@ -19,6 +19,7 @@ from oncospec import store
 from oncospec.service import create_app
 from tests.service_support import assert_problem
 from tests.service_support import load_fixture_state
+from tests.service_support import load_registry_state
 from tests.service_support import sql
 
 if TYPE_CHECKING:
@@ -62,13 +63,23 @@ def test_the_terminologies_are_ordered_by_name_and_one_with_no_current_state_has
     `/terminology` is read, then they are ordered by name (not by load) and only `ncit` has `current`."""
     sql(
         database,
-        'insert into oncospec.states (terminology, version, layout, manifest, manifest_sha256) '
-        + "values ('zeta', '1', 2, '{}', 'x'), ('abc', '1', 2, '{}', 'x')",
+        'insert into oncospec.states (kind, source, version, layout, manifest, manifest_sha256) '
+        + "values ('terminology', 'zeta', '1', 2, '{}', 'x'), ('terminology', 'abc', '1', 2, '{}', 'x')",
     )
 
     assert client.get(TERMINOLOGIES).json() == {
         'terminologies': [{'terminology': 'abc'}, {'terminology': 'ncit', 'current': '26.09d'}, {'terminology': 'zeta'}]
     }
+
+
+def test_a_loaded_registry_is_not_listed_as_a_terminology(
+    client: TestClient, database: Database, tmp_path: Path
+) -> None:
+    """Given the NCIt fixture and the caDSR fixture both loaded and current, when `/terminology` is read, then only
+    `ncit` is listed."""
+    _ = load_registry_state(database, tmp_path)
+
+    assert client.get(TERMINOLOGIES).json() == {'terminologies': [{'terminology': 'ncit', 'current': '26.09d'}]}
 
 
 @pytest.mark.usefixtures('reader')
@@ -180,6 +191,29 @@ def test_a_terminology_with_no_loaded_state_is_an_unknown_state_naming_it(client
     body = assert_problem(client.get(f'/terminology/nope/{suffix}'), '/problems/unknown-state')
 
     assert 'nope' in body['detail']
+    assert 'state' not in body
+
+
+@pytest.mark.parametrize(
+    'path',
+    [
+        '/terminology/cadsr/versions',
+        '/terminology/cadsr/channels',
+        '/terminology/cadsr@current/concepts/C12345',
+        '/terminology/cadsr@2026-07-01/concepts/C12345',
+    ],
+    ids=['versions', 'channels', 'a concept of current', 'a concept of the version'],
+)
+def test_a_registry_read_as_a_terminology_is_an_unknown_state(
+    client: TestClient, database: Database, tmp_path: Path, path: str
+) -> None:
+    """Given the caDSR fixture loaded and current, when it is read through a terminology route, then 404
+    `unknown-state`, the detail names `cadsr` and the body names no state: it is never read as a terminology."""
+    _ = load_registry_state(database, tmp_path)
+
+    body = assert_problem(client.get(path), '/problems/unknown-state')
+
+    assert 'cadsr' in body['detail']
     assert 'state' not in body
 
 

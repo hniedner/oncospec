@@ -23,6 +23,7 @@ from oncospec import store
 from oncospec.store import State
 from oncospec.store import StoreError
 from tests.store_support import FIXTURE_VERSION
+from tests.store_support import OLD_CATALOGUE
 from tests.store_support import SYNTHETIC_VERSION
 from tests.store_support import VERSION_INFO
 from tests.store_support import Database
@@ -635,7 +636,7 @@ def test_current_of_another_terminology_does_not_resolve_to_a_state_that_is_curr
 
 def _ncit_state_id(database: Database) -> int:
     async def read(connection: asyncpg.Connection) -> int:
-        return cast('int', await connection.fetchval("select id from oncospec.states where terminology = 'ncit'"))
+        return cast('int', await connection.fetchval("select id from oncospec.states where source = 'ncit'"))
 
     return database.run(read)
 
@@ -649,13 +650,92 @@ def test_the_catalogue_refuses_a_current_row_that_points_at_another_terminologys
     state_id = _ncit_state_id(database)
 
     async def insert(connection: asyncpg.Connection) -> None:
-        _ = await connection.execute(
-            "insert into oncospec.current (terminology, state_id) values ('snomed', $1)", state_id
-        )
+        _ = await connection.execute("insert into oncospec.current (source, state_id) values ('snomed', $1)", state_id)
 
     with pytest.raises(asyncpg.ForeignKeyViolationError):
         database.run(insert)
     assert database.run(snapshot)['current'] == []
+
+
+_CATALOGUE_COLUMNS: Final = """
+select table_name::text, column_name::text, data_type::text, is_nullable::text
+from information_schema.columns where table_schema = 'oncospec' order by table_name, ordinal_position
+"""
+
+
+def test_the_catalogue_names_each_state_by_kind_and_source(database: Database, tmp_path: Path) -> None:
+    """Contract (D13, #32): `oncospec.states` and `oncospec.current` have the design's columns, a state known by its
+    `source` and its `kind`, and a loaded NCIt state's row says `terminology` and `ncit`."""
+    load(database, build_state(tmp_path / 'state'))
+
+    async def catalogue(connection: asyncpg.Connection) -> tuple[list[tuple[Any, ...]], list[tuple[Any, ...]]]:
+        columns = [tuple(row) for row in await connection.fetch(_CATALOGUE_COLUMNS)]
+        rows = [tuple(row) for row in await connection.fetch('select to_jsonb(s) from oncospec.states s')]
+        return columns, rows
+
+    columns, rows = database.run(catalogue)
+    assert columns == [
+        ('current', 'source', 'text', 'NO'),
+        ('current', 'state_id', 'bigint', 'NO'),
+        ('states', 'id', 'bigint', 'NO'),
+        ('states', 'kind', 'text', 'NO'),
+        ('states', 'source', 'text', 'NO'),
+        ('states', 'version', 'text', 'NO'),
+        ('states', 'layout', 'integer', 'NO'),
+        ('states', 'manifest', 'jsonb', 'NO'),
+        ('states', 'manifest_sha256', 'text', 'NO'),
+        ('states', 'loaded_at', 'timestamp with time zone', 'NO'),
+    ]
+    [row] = [json.loads(value) for (value,) in rows]
+    assert (row['kind'], row['source'], row['version']) == ('terminology', 'ncit', FIXTURE_VERSION)
+
+
+def test_the_catalogue_takes_only_a_terminology_or_a_registry_as_a_kind(database: Database, tmp_path: Path) -> None:
+    """Contract (D13, #32): the catalogue itself refuses a state of any other kind, and takes a registry."""
+    load(database, build_state(tmp_path / 'state'))
+
+    async def insert(connection: asyncpg.Connection, kind: str) -> None:
+        _ = await connection.execute(
+            'insert into oncospec.states (kind, source, version, layout, manifest, manifest_sha256) '
+            + "values ($1, $1, '1', 3, '{}', 'x')",
+            kind,
+        )
+
+    database.run(lambda connection: insert(connection, 'registry'))
+    with pytest.raises(asyncpg.CheckViolationError):
+        database.run(lambda connection: insert(connection, 'mapping'))
+
+
+@pytest.mark.parametrize('operation', ['load', 'activate'])
+def test_an_old_catalogue_is_refused_with_the_remedy_and_left_as_it_was(
+    database: Database, tmp_path: Path, operation: str
+) -> None:
+    """Given a database whose catalogue was made before #32 (the column `terminology`), holding one state, when a
+    state is loaded or that one activated, then `StoreError` names the column found and the remedy, a new database,
+    and the old catalogue is as it was: the same columns and row, nothing current, no new schema."""
+    state_dir = build_state(tmp_path / 'state')
+
+    async def old(connection: asyncpg.Connection) -> None:
+        _ = await connection.execute(OLD_CATALOGUE)
+        _ = await connection.execute(
+            'insert into oncospec.states (terminology, version, layout, manifest, manifest_sha256) '
+            + "values ('ncit', '25.01a', 2, '{}', 'x')"
+        )
+
+    async def kept(connection: asyncpg.Connection) -> tuple[list[tuple[Any, ...]], dict[str, Any]]:
+        return [tuple(row) for row in await connection.fetch(_CATALOGUE_COLUMNS)], await snapshot(connection)
+
+    database.run(old)
+    before = database.run(kept)
+
+    with pytest.raises(StoreError, match='new database') as refused:
+        if operation == 'load':
+            load(database, state_dir)
+        else:
+            activate(database, '25.01a')
+
+    assert 'terminology' in str(refused.value)
+    assert database.run(kept) == before
 
 
 def test_the_catalogue_row_keeps_the_manifest_and_the_hash_of_its_bytes(database: Database, tmp_path: Path) -> None:
