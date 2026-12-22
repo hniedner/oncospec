@@ -411,7 +411,7 @@ def _a2(base_url: str, state: store.State, codes: list[str], passes: int) -> tup
     timer, refused = _Timer(), list[str]()
     try:
         for code in codes:
-            path = f'{parts.path.rstrip("/")}/terminology/{state.terminology}@{state.version}/concepts/{code}?view=full'
+            path = f'{parts.path.rstrip("/")}/terminology/{state.source}@{state.version}/concepts/{code}?view=full'
             for number in range(passes + 1):
                 started = time.perf_counter()
                 connection.request('GET', path)
@@ -495,8 +495,9 @@ def _readable(state: store.State | None, manifest: dict[str, Any]) -> store.Stat
     """The state the manifest names, if it is loaded in a layout the check reads; else the run stops, saying why."""
     if state is None:
         raise SystemExit(f'{manifest["terminology"]}@{manifest["version"]} is not loaded in this database')
-    if state.layout != store.LAYOUT:
-        message = f'{state.terminology}@{state.version} has table layout {state.layout}; the check reads {store.LAYOUT}'
+    if state.layout != store.TERMINOLOGY_LAYOUT:
+        layout = store.TERMINOLOGY_LAYOUT
+        message = f'{state.source}@{state.version} has table layout {state.layout}; the check reads {layout}'
         raise SystemExit(message)
     return state
 
@@ -523,7 +524,7 @@ async def run(options: argparse.Namespace) -> dict[str, Any]:
     annotations, largest = _concepts(state_dir, {code for recorded in recordings for code in recorded.codes})
     connection = await asyncpg.connect()
     try:
-        state = await store.resolve(connection, manifest['terminology'], manifest['version'])
+        state = await store.resolve(connection, manifest['terminology'], manifest['version'], kind='terminology')
         state = _readable(state, manifest)
         check = _Check(connection, state, reference, annotations, options.passes)
         timers = {'A15': await check.a15(), 'A8': await check.a8(labels.get(UNII)), 'A4': await check.a4()}
@@ -543,7 +544,7 @@ async def run(options: argparse.Namespace) -> dict[str, Any]:
     parts['A8']['explained'] = absent
     return {
         'machine': {'platform': platform.platform(), 'cpus': os.cpu_count(), 'postgresql': server},
-        'state': {'terminology': state.terminology, 'version': state.version, 'layout': state.layout},
+        'state': {'terminology': state.source, 'version': state.version, 'layout': state.layout},
         'passes': options.passes,
         'timed': not options.untimed,
         'parts': {**parts, 'A2': a2, 'closure': closure},

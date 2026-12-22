@@ -199,7 +199,7 @@ def load_fixture_state(database: Database, directory: Path, *, activate: bool = 
         await store.load(connection, state_dir)
         if activate:
             await store.activate(connection, 'ncit', FIXTURE_VERSION)
-        state = await store.resolve(connection, 'ncit', FIXTURE_VERSION)
+        state = await store.resolve(connection, 'ncit', FIXTURE_VERSION, kind='terminology')
         assert state is not None
         return state
 

@@ -30,8 +30,9 @@ if TYPE_CHECKING:
 
     from asyncpg.pool import PoolConnectionProxy
 
-LAYOUT = 2
-"""The table layout this loader writes; a reader states the layouts it can read and refuses the others."""
+TERMINOLOGY_LAYOUT = 2
+"""The table layout this loader writes for an NCIt state; a reader states the layouts it can read and refuses the
+others."""
 
 _FORMAT = 2
 # Format 2's files, each with its table; a table holds one row per line.
@@ -148,9 +149,11 @@ class StoreError(Exception):
 
 @dataclass(frozen=True)
 class State:
-    """A loaded content state: its terminology, release version, table layout and schema."""
+    """A loaded content state: its kind (`terminology` or `registry`), source (`ncit`, `cadsr`), version, table layout
+    and schema."""
 
-    terminology: str
+    kind: str
+    source: str
     version: str
     layout: int
     schema: str
@@ -188,7 +191,7 @@ async def load(connection: asyncpg.Connection, state_dir: Path) -> None:
                 values ($1, $2, $3, $4, $5) returning id""",
                 manifest.terminology,
                 manifest.version,
-                LAYOUT,
+                TERMINOLOGY_LAYOUT,
                 data.decode('utf-8'),
                 digest,
             ),
@@ -220,8 +223,11 @@ async def activate(connection: asyncpg.Connection, terminology: str, version: st
         )
 
 
-async def resolve(connection: asyncpg.Connection | PoolConnectionProxy, terminology: str, version: str) -> State | None:
-    """The loaded state `terminology@version`, where `version` may be `current`; None if there is none."""
+async def resolve(
+    connection: asyncpg.Connection | PoolConnectionProxy, source: str, version: str, *, kind: str
+) -> State | None:
+    """The loaded state `source@version` of `kind`, where `version` may be `current`; None if there is none."""
+    terminology = source
     if await connection.fetchval("select to_regclass('oncospec.current')") is None:
         return None  # nothing was ever loaded here; asked without an error, so a caller's transaction goes on
     columns = 'select s.terminology, s.version, s.layout, s.id from oncospec.states s'
@@ -234,7 +240,7 @@ async def resolve(connection: asyncpg.Connection | PoolConnectionProxy, terminol
     if row is None:
         return None
     found: tuple[str, str, int, int] = tuple(row)
-    return State(*found[:3], schema=_schema(found[3]))
+    return State(kind, *found[:3], schema=_schema(found[3]))
 
 
 @dataclass(frozen=True)
@@ -258,7 +264,7 @@ async def loaded(connection: asyncpg.Connection | PoolConnectionProxy) -> list[L
     )
     found = [cast('tuple[str, str, int, int, bool, str]', tuple(row)) for row in rows]
     return [
-        Loaded(State(t, v, layout, schema=_schema(state_id)), current, digest)
+        Loaded(State('terminology', t, v, layout, schema=_schema(state_id)), current, digest)
         for t, v, layout, state_id, current, digest in found
     ]
 

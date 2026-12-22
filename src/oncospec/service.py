@@ -66,7 +66,7 @@ if TYPE_CHECKING:
 _LOG: Final = logging.getLogger(__name__)
 
 READABLE_LAYOUTS: Final = frozenset({2})
-"""The table layouts this service reads (`store.LAYOUT`); a state of another layout is answered 501."""
+"""The table layouts this service reads (`store.TERMINOLOGY_LAYOUT`); a state of another layout is answered 501."""
 
 TIME_LIMITS: Final[dict[str, float]] = {'A1': 2.0, 'A2': 2.0, 'P1': 2.0, 'P5': 2.0}
 """Each built operation's time limit in seconds (X10), published at `/platform/limits` and held to: one deadline over
@@ -222,7 +222,7 @@ def _unavailable(error: OSError | asyncpg.PostgresError) -> bool:
 
 
 def _state(state: store.State, date: str | None = None) -> dict[str, str]:
-    answer = {'terminology': state.terminology, 'version': state.version}
+    answer = {'terminology': state.source, 'version': state.version}
     if date is not None:
         answer['date'] = date
     return answer
@@ -353,7 +353,7 @@ class _Service:
         _check_query(request, frozenset())
         terminologies: dict[str, dict[str, str]] = {}
         for listed, _date in await self._listed('A1'):
-            entry = terminologies.setdefault(listed.state.terminology, {'terminology': listed.state.terminology})
+            entry = terminologies.setdefault(listed.state.source, {'terminology': listed.state.source})
             if listed.current:
                 entry['current'] = listed.state.version
         return _tagged(request, {'terminologies': list(terminologies.values())}, {'Cache-Control': _CURRENT_CACHE})
@@ -388,7 +388,7 @@ class _Service:
         _check_query(request, frozenset())
         states = [
             {
-                'terminology': listed.state.terminology,
+                'terminology': listed.state.source,
                 'version': listed.state.version,
                 'layout': listed.state.layout,
                 'manifestSha256': listed.manifest_sha256,
@@ -418,7 +418,7 @@ class _Service:
         try:
             async with asyncio.timeout(limit), pool.acquire() as connection:
                 listed = [
-                    entry for entry in await store.loaded(connection) if terminology in {None, entry.state.terminology}
+                    entry for entry in await store.loaded(connection) if terminology in {None, entry.state.source}
                 ]
                 return [
                     (entry, None if terminology is None else await _date(connection, entry.state)) for entry in listed
@@ -434,7 +434,9 @@ class _Service:
         state: store.State | None = None
         try:
             async with asyncio.timeout(TIME_LIMITS['A2']), pool.acquire() as connection:
-                state = _readable(await store.resolve(connection, terminology, version), terminology, version)
+                state = _readable(
+                    await store.resolve(connection, terminology, version, kind='terminology'), terminology, version
+                )
                 row = cast('asyncpg.Record', await connection.fetchrow(_CONCEPT.format(schema=state.schema), code))
         except (OSError, asyncpg.PostgresError) as error:  # a TimeoutError of the limit is an OSError
             if not _unavailable(error):
@@ -444,9 +446,7 @@ class _Service:
         document = _document(stored)
         answer = _state(state, date)
         if document is None:
-            raise _ProblemError(
-                'unknown-concept', f'{state.terminology}@{state.version} holds no concept {code}', answer
-            )
+            raise _ProblemError('unknown-concept', f'{state.source}@{state.version} holds no concept {code}', answer)
         return document, answer
 
 
@@ -458,7 +458,7 @@ def _readable(state: store.State | None, terminology: str, version: str) -> stor
         readable = ', '.join(map(str, sorted(READABLE_LAYOUTS)))
         raise _ProblemError(
             'unreadable-layout',
-            f'{state.terminology}@{state.version} has table layout {state.layout}; this service reads {readable}',
+            f'{state.source}@{state.version} has table layout {state.layout}; this service reads {readable}',
             _state(state),
         )
     return state

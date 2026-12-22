@@ -191,7 +191,7 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(database
     with TestClient(create_app(), follow_redirects=False) as running:
         body = assert_problem(running.get(C), '/problems/unreadable-layout')
 
-    assert body['state']['terminology'] == loaded.terminology
+    assert body['state']['terminology'] == loaded.source
     assert body['state']['version'] == loaded.version
     assert body['detail'] == 'ncit@26.09d has table layout 1; this service reads 2'
 

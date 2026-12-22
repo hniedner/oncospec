@@ -47,7 +47,7 @@ def activate(database: Database, version: str) -> None:
 
 
 def resolve(database: Database, version: str, terminology: str = 'ncit') -> State | None:
-    return database.run(lambda connection: store.resolve(connection, terminology, version))
+    return database.run(lambda connection: store.resolve(connection, terminology, version, kind='terminology'))
 
 
 def resolved(database: Database, version: str) -> State:
@@ -81,7 +81,7 @@ def test_the_loaded_fixture_is_a_state_of_its_own_schema_holding_the_built_files
     load(database, state_dir)
 
     state = resolved(database, '26.09d')
-    assert (state.terminology, state.version, state.layout) == ('ncit', '26.09d', 2)
+    assert (state.kind, state.source, state.version, state.layout) == ('terminology', 'ncit', '26.09d', 2)
     assert re.fullmatch(r'state_\d+', state.schema)
     lines = (state_dir / 'concepts.jsonl').read_text(encoding='utf-8').splitlines()
     assert len(lines) == len(FIXTURE_CODES) == 31
@@ -762,7 +762,7 @@ def test_resolving_in_an_empty_store_leaves_the_callers_transaction_usable(datab
 
     async def resolve_then_read(connection: asyncpg.Connection) -> tuple[State | None, int]:
         async with connection.transaction():
-            state = await store.resolve(connection, 'ncit', 'current')
+            state = await store.resolve(connection, 'ncit', 'current', kind='terminology')
             return state, cast('int', await connection.fetchval('select 1'))
 
     assert database.run(resolve_then_read) == (None, 1)

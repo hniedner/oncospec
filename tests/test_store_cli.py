@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 
 def resolve(database: Database, version: str) -> State | None:
-    return database.run(lambda connection: store.resolve(connection, 'ncit', version))
+    return database.run(lambda connection: store.resolve(connection, 'ncit', version, kind='terminology'))
 
 
 def test_load_loads_the_state_and_returns_zero(database: Database, tmp_path: Path) -> None:
