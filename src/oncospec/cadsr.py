@@ -114,11 +114,11 @@ class _Items:
         return {_PART_KEY[0]: public_id, _PART_KEY[1]: version}
 
     def _parts(self, kind: str, item: dict[str, Json], place: str) -> None:
-        """Replace each part `item` holds by its reference, the classification schemes of a data element included."""
+        """Replace each part `item` holds by its reference, the schemes of its classification items included."""
         for tag, part in _PARTS.get(kind, {}).items():
             if tag in item:
                 item[tag] = self._reference(part, item[tag], place)
-        for entry in item.get(_SCHEMES[0], []) if kind == 'data element' else []:
+        for entry in item.get(_SCHEMES[0], []):
             if isinstance(entry, dict) and _SCHEMES[1] in entry:
                 entry[_SCHEMES[1]] = self._reference('classification scheme', entry[_SCHEMES[1]], place)
 
@@ -222,12 +222,12 @@ def _version(names: list[str]) -> str:
     """The day the member names carry, as `yyyy-mm-dd`; refuse a name of another form or a second day."""
     if not names:
         raise BuildError('the export holds no members')
-    days: dict[str, str] = {}
+    days: set[str] = set()
     for name in names:
         matched = _MEMBER.fullmatch(name)
         if matched is None:
             raise BuildError(f'{name}: not a member name of the export (cde_xml_<yyyymmdd><hhmmss>_<n>.xml)')
-        _ = days.setdefault(f'{matched["year"]}-{matched["month"]}-{matched["day"]}', name)
+        days.add(f'{matched["year"]}-{matched["month"]}-{matched["day"]}')
         if len(days) > 1:
             raise BuildError(f'{name}: names another day than {names[0]}')
     return next(iter(days))
