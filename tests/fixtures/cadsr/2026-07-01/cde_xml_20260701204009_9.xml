@@ -1,0 +1,561 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataElementsList>
+  <DataElement num="2068">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>2007106</PUBLICID>
+    <LONGNAME>RT Status</LONGNAME>
+    <PREFERREDNAME>RT_STAT</PREFERREDNAME>
+    <PREFERREDDEFINITION>the patient&apos;s status relative to their radiation therapy treatment.</PREFERREDDEFINITION>
+    <VERSION>3</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>CTEP</CONTEXTNAME>
+    <CONTEXTVERSION>2.31</CONTEXTVERSION>
+    <ORIGIN/>
+    <REGISTRATIONSTATUS>Qualified</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2014737</PublicId>
+      <PreferredName>RT_DESC</PreferredName>
+      <PreferredDefinition>the description of a radiation treatment administered to a patient.</PreferredDefinition>
+      <LongName>RT Description</LongName>
+      <Version>3</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008538</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>TX</PreferredName>
+        <Version>1</Version>
+        <LongName>Therapies</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2176998</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>RT</PreferredName>
+        <Version>1</Version>
+        <LongName>RT</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C15313</PREFERRED_NAME>
+            <LONG_NAME>Radiation Therapy</LONG_NAME>
+            <CON_ID>2202467</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2177536</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Description</PreferredName>
+        <Version>1</Version>
+        <LongName>Description </LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25365</PREFERRED_NAME>
+            <LONG_NAME>Description</LONG_NAME>
+            <CON_ID>2202730</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2018911</PublicId>
+      <PreferredName>RT_STAT</PreferredName>
+      <PreferredDefinition>a patient status relative to their radiation therapy treatment.</PreferredDefinition>
+      <LongName>RT Status</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008538</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>TX</PreferredName>
+        <Version>1</Version>
+        <LongName>Therapies</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Enumerated</ValueDomainType>
+      <MaximumLength>10</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2184340</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Status</PreferredName>
+        <Version>1</Version>
+        <LongName>Status</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25688</PREFERRED_NAME>
+            <LONG_NAME>Status</LONG_NAME>
+            <CON_ID>2202322</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+      <PermissibleValues>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>Pre-XRT</VALIDVALUE>
+          <VALUEMEANING>PRE-TREATMENT</VALUEMEANING>
+          <MEANINGDESCRIPTION>PRE-TREATMENT</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS/>
+          <MEANINGCONCEPTORIGIN/>
+          <MEANINGCONCEPTDISPLAYORDER/>
+          <PVBEGINDATE>2003-05-09</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2560936</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>Post-XRT</VALIDVALUE>
+          <VALUEMEANING>Post-Treatment</VALUEMEANING>
+          <MEANINGDESCRIPTION>Definition not available.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>CL024863</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN></MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2003-05-09</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2565934</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+      </PermissibleValues>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>XRT Status</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>XRT Status</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="2836">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>3762375</PUBLICID>
+    <LONGNAME>Endoscopy Day Number</LONGNAME>
+    <PREFERREDNAME>ENDDAY</PREFERREDNAME>
+    <PREFERREDDEFINITION>the day of the month related to the occurrence or date of the use of a thin, lighted tube (called an endoscope) to examine the inside of the body.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>Alliance</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN>NCCTG CRF:North Central Cancer Treatment Group Case Report Form</ORIGIN>
+    <REGISTRATIONSTATUS>Application</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2486586</PublicId>
+      <PreferredName>ENDO_OCCUR</PreferredName>
+      <PreferredDefinition>information related to the occurrence or date of the use of a thin, lighted tube (called an endoscope) to examine the inside of the body.</PreferredDefinition>
+      <LongName>Endoscopy Occurrence</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008537</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>DX</PreferredName>
+        <Version>1</Version>
+        <LongName>Diagnosis</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2486584</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C16546</PreferredName>
+        <Version>1</Version>
+        <LongName>Endoscopy</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C16546</PREFERRED_NAME>
+            <LONG_NAME>Endoscopic Procedure</LONG_NAME>
+            <CON_ID>2204779</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2234856</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25275</PreferredName>
+        <Version>1</Version>
+        <LongName>Occurrence</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25275</PREFERRED_NAME>
+            <LONG_NAME>Occurrence</LONG_NAME>
+            <CON_ID>2203940</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2184729</PublicId>
+      <PreferredName>DAY_NUM</PreferredName>
+      <PreferredDefinition>information related to the day number.</PreferredDefinition>
+      <LongName>Day Number</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008541</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>NUMS</PreferredName>
+        <Version>1</Version>
+        <LongName>Numbers</LongName>
+      </ConceptualDomain>
+      <Datatype>NUMBER</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <MaximumLength>3</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2184315</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Number</PreferredName>
+        <Version>1</Version>
+        <LongName>Number</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25337</PREFERRED_NAME>
+            <LONG_NAME>Number</LONG_NAME>
+            <CON_ID>2202701</CON_ID>
+            <DEFINITION_SOURCE>NCI </DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Endoscopy day</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Endoscopy day</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="3443">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>6041432</PUBLICID>
+    <LONGNAME>Patient Randomization Date/Time</LONGNAME>
+    <PREFERREDNAME>PT_RNDM_DT_TIME</PREFERREDNAME>
+    <PREFERREDDEFINITION>Date and time of a process used in therapeutic trials or other research endeavors for allocating experimental subjects, human or animal, between treatment and control groups, or among treatment groups.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>DRAFT NEW</WORKFLOWSTATUS>
+    <CONTEXTNAME>CTEP</CONTEXTNAME>
+    <CONTEXTVERSION>2.31</CONTEXTVERSION>
+    <ORIGIN/>
+    <REGISTRATIONSTATUS>Application</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2014741</PublicId>
+      <PreferredName>RANDOMIZATION</PreferredName>
+      <PreferredDefinition>A process involving chance used in therapeutic trials or other research endeavor for allocating experimental subjects, human or animal, between treatment and control groups, or among treatment groups.</PreferredDefinition>
+      <LongName>Patient Randomization</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>SPOREs</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008525</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>ELIG</PreferredName>
+        <Version>1</Version>
+        <LongName>Eligibility</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2233604</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C16960</PreferredName>
+        <Version>1</Version>
+        <LongName>Patient</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C16960</PREFERRED_NAME>
+            <LONG_NAME>Patient</LONG_NAME>
+            <CON_ID>2202778</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2453144</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25196</PreferredName>
+        <Version>1</Version>
+        <LongName>Randomization</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25196</PREFERRED_NAME>
+            <LONG_NAME>Randomization</LONG_NAME>
+            <CON_ID>2202624</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2192519</PublicId>
+      <PreferredName>DT-TM</PreferredName>
+      <PreferredDefinition>a specified date and time.</PreferredDefinition>
+      <LongName>Date/Time</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008561</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>OCURS</PreferredName>
+        <Version>1</Version>
+        <LongName>Occurrences</LongName>
+      </ConceptualDomain>
+      <Datatype>DATE/TIME</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <MaximumLength>16</MaximumLength>
+      <MinimumLength>1</MinimumLength>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2423394</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C37939</PreferredName>
+        <Version>1</Version>
+        <LongName>Date/Time</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C37939</PREFERRED_NAME>
+            <LONG_NAME>Date and Time</LONG_NAME>
+            <CON_ID>2202495</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Date and time of randomization</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Date and time of randomization</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="5146">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>2184756</PUBLICID>
+    <LONGNAME>Modified Dose Cycle Number</LONGNAME>
+    <PREFERREDNAME>MOD_DOSE_CYCLE_NUM</PREFERREDNAME>
+    <PREFERREDDEFINITION>the cycle number in which the dose was modified.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>CTEP</CONTEXTNAME>
+    <CONTEXTVERSION>2.31</CONTEXTVERSION>
+    <ORIGIN/>
+    <REGISTRATIONSTATUS>Qualified</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2184755</PublicId>
+      <PreferredName>DOSE_CYCLE</PreferredName>
+      <PreferredDefinition>information related to dose cycle.</PreferredDefinition>
+      <LongName>Dose Cycle</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008538</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>TX</PreferredName>
+        <Version>1</Version>
+        <LongName>Therapies</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2177152</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Dose</PreferredName>
+        <Version>1</Version>
+        <LongName>Dose</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25488</PREFERRED_NAME>
+            <LONG_NAME>Dose</LONG_NAME>
+            <CON_ID>2202287</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2177606</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Cycle</PreferredName>
+        <Version>1</Version>
+        <LongName>Cycle</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25472</PREFERRED_NAME>
+            <LONG_NAME>Cycle</LONG_NAME>
+            <CON_ID>2202487</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2184752</PublicId>
+      <PreferredName>DOSE_CYCLE_NUM</PreferredName>
+      <PreferredDefinition>information related to the cycle number and dose. </PreferredDefinition>
+      <LongName>Dose Cycle Number</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008538</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>TX</PreferredName>
+        <Version>1</Version>
+        <LongName>Therapies</LongName>
+      </ConceptualDomain>
+      <Datatype>NUMBER</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <MaximumLength>3</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2184315</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Number</PreferredName>
+        <Version>1</Version>
+        <LongName>Number</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25337</PREFERRED_NAME>
+            <LONG_NAME>Number</LONG_NAME>
+            <CON_ID>2202701</CON_ID>
+            <DEFINITION_SOURCE>NCI </DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Cycle of dose modification</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Cycle of dose modification</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+</DataElementsList>

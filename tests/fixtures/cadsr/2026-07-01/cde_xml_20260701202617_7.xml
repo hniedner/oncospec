@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataElementsList>
+  <DataElement num="5526">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>8003953</PUBLICID>
+    <LONGNAME>Molecular Specimen Type Other Specify</LONGNAME>
+    <PREFERREDNAME>2513648v1.0:2666713v2.0</PREFERREDNAME>
+    <PREFERREDDEFINITION>Text description that represents the kind of molecular specimen analyte, if not on the list provided.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>MCL</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN/>
+    <REGISTRATIONSTATUS>Qualified</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2513648</PublicId>
+      <PreferredName>2513348v1.0:2223243v1.0</PreferredName>
+      <PreferredDefinition>Relating to or produced by or consisting of molecules.:A sample or part of a thing, or of several things, taken to demonstrate or to determine the character of the whole, e.g. a substance, or portion of material obtained for use in testing, examination, or study; particularly, a preparation of tissue or bodily fluid taken for examination or diagnosis._A subdivision of a particular kind of thing.</PreferredDefinition>
+      <LongName>Molecular Specimen Type</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2222502</PublicId>
+        <ContextName>caCORE</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>UML DEFAULT CD</PreferredName>
+        <Version>1</Version>
+        <LongName>UML DEFAULT CD</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2513348</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25574:C19157</PreferredName>
+        <Version>1</Version>
+        <LongName>Molecular Specimen</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25574</PREFERRED_NAME>
+            <LONG_NAME>Molecular</LONG_NAME>
+            <CON_ID>2202608</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C19157</PREFERRED_NAME>
+            <LONG_NAME>Specimen</LONG_NAME>
+            <CON_ID>2202566</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2223243</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25284</PreferredName>
+        <Version>1</Version>
+        <LongName>Type</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25284</PREFERRED_NAME>
+            <LONG_NAME>Type</LONG_NAME>
+            <CON_ID>2202431</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2666713</PublicId>
+      <PreferredName>OTH_SPEC</PreferredName>
+      <PreferredDefinition>Different than the one(s) previously specified or mentioned._Be specific about something; define clearly.</PreferredDefinition>
+      <LongName>Other Specify</LongName>
+      <Version>2</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCI Standards</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008556</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>ASSESS_RESULTS</PreferredName>
+        <Version>1</Version>
+        <LongName>Assessment Results</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <MaximumLength>100</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin>NCI CRF Standards</Origin>
+      <Representation>
+        <PublicId>2208051</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C17649:C25685</PreferredName>
+        <Version>1</Version>
+        <LongName>Other Specify</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C17649</PREFERRED_NAME>
+            <LONG_NAME>Other</LONG_NAME>
+            <CON_ID>2202691</CON_ID>
+            <DEFINITION_SOURCE>NCI </DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25685</PREFERRED_NAME>
+            <LONG_NAME>Specify</LONG_NAME>
+            <CON_ID>2203800</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>MCL-Template Name</Name>
+        <DocumentType>Data Collection Template</DocumentType>
+        <DocumentText>biospecimen_cdedictionary_v0-2_2021_12_13-metrics.xlsx</DocumentText>
+        <URL>https://mcl.nci.nih.gov/resources/standards/mcl-cdes</URL>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Kind of molecular specimen an</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Kind of molecular specimen analyte (Other, specify)</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <CLASSIFICATIONSLIST>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>5855659</PublicId>
+          <ContextName>MCL</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>Biospecimen</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>Biospecimen CDEs</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>CATEGORY_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>7018914</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+    </CLASSIFICATIONSLIST>
+    <ALTERNATENAMELIST>
+      <ALTERNATENAMELIST_ITEM>
+        <ContextName>MCL</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <AlternateName>analyte_type_other</AlternateName>
+        <AlternateNameType>MCL Alt Name</AlternateNameType>
+        <Language>ENGLISH</Language>
+      </ALTERNATENAMELIST_ITEM>
+    </ALTERNATENAMELIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+</DataElementsList>

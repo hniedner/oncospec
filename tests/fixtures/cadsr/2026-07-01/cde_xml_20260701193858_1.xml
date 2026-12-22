@@ -1,0 +1,1877 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataElementsList>
+  <DataElement num="11">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>2178126</PUBLICID>
+    <LONGNAME>Questionnaire Completion Date</LONGNAME>
+    <PREFERREDNAME>QUEST_COMP_DT</PREFERREDNAME>
+    <PREFERREDDEFINITION>the date on which this questionnaire was completed.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RETIRED ARCHIVED</WORKFLOWSTATUS>
+    <CONTEXTNAME>CTEP</CONTEXTNAME>
+    <CONTEXTVERSION>2.31</CONTEXTVERSION>
+    <ORIGIN/>
+    <REGISTRATIONSTATUS>Superceded</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2178125</PublicId>
+      <PreferredName>QUEST_COMP</PreferredName>
+      <PreferredDefinition>the completion of a questionnaire.</PreferredDefinition>
+      <LongName>Questionnaire Completed</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RETIRED ARCHIVED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008561</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>OCURS</PreferredName>
+        <Version>1</Version>
+        <LongName>Occurrences</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>7318107</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C38046:C41106</PreferredName>
+        <Version>1</Version>
+        <LongName>Unspecified Object Class</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C38046</PREFERRED_NAME>
+            <LONG_NAME>Unspecified</LONG_NAME>
+            <CON_ID>2230154</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C41106</PREFERRED_NAME>
+            <LONG_NAME>Object Class</LONG_NAME>
+            <CON_ID>2223438</CON_ID>
+            <DEFINITION_SOURCE>NCICB</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>7318108</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C38046:C42605</PreferredName>
+        <Version>1</Version>
+        <LongName>Unspecified Property</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C38046</PREFERRED_NAME>
+            <LONG_NAME>Unspecified</LONG_NAME>
+            <CON_ID>2230154</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C42605</PREFERRED_NAME>
+            <LONG_NAME>Property</LONG_NAME>
+            <CON_ID>2231569</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2018550</PublicId>
+      <PreferredName>DT</PreferredName>
+      <PreferredDefinition>The date on which an observation was made or an event occurred.</PreferredDefinition>
+      <LongName>Date</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCI Standards</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008561</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>OCURS</PreferredName>
+        <Version>1</Version>
+        <LongName>Occurrences</LongName>
+      </ConceptualDomain>
+      <Datatype>DATE</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <DisplayFormat>MM/DD/YYYY</DisplayFormat>
+      <MaximumLength>8</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2233081</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25164</PreferredName>
+        <Version>1</Version>
+        <LongName>Date</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25164</PREFERRED_NAME>
+            <LONG_NAME>Date</LONG_NAME>
+            <CON_ID>2202880</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Date this questionnaire is co</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Date this questionnaire is completed</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <CLASSIFICATIONSLIST>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>2183535</PublicId>
+          <ContextName>NCIP</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>Clinical Trial Mgmt Systems</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>UC Irvine</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>2811716</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>2183535</PublicId>
+          <ContextName>NCIP</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>Clinical Trial Mgmt Systems</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>DFMO/Sul Colon III UCI 02_06</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>2812577</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>2183535</PublicId>
+          <ContextName>NCIP</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>Clinical Trial Mgmt Systems</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>UCI 97_05</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>2812587</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>2183535</PublicId>
+          <ContextName>NCIP</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>Clinical Trial Mgmt Systems</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>CTMS C3D Adopter Sites</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>2812625</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+    </CLASSIFICATIONSLIST>
+    <ALTERNATENAMELIST>
+      <ALTERNATENAMELIST_ITEM>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <AlternateName>QUEST_COMP_DT</AlternateName>
+        <AlternateNameType>USED_BY</AlternateNameType>
+        <Language>ENGLISH</Language>
+      </ALTERNATENAMELIST_ITEM>
+    </ALTERNATENAMELIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="402">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>6931104</PUBLICID>
+    <LONGNAME>Progression Or Death Event Year Number</LONGNAME>
+    <PREFERREDNAME>6930802v1.0:2896906v1.0</PREFERREDNAME>
+    <PREFERREDDEFINITION>The numeric value to represent the year of disease progression or death occurrence.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>NCIP</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN>CCG:Center for Cancer Genomics</ORIGIN>
+    <REGISTRATIONSTATUS>Application</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>6930802</PublicId>
+      <PreferredName>6930800v1.0:2234856v1.0</PreferredName>
+      <PreferredDefinition>The worsening of a disease over time._An article used to connect words, phrases, or clauses representing alternatives; used to connect alternative terms for the same thing; used in correlation; used to correct or rephrase what was previously said; otherwise._The cessation of life._An instance of something happening, such as an event or incident.</PreferredDefinition>
+      <LongName>Disease Progression Or Dead Occurrence</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008561</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>OCURS</PreferredName>
+        <Version>1</Version>
+        <LongName>Occurrences</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>6930800</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C17747:C37998:C28554</PreferredName>
+        <Version>1</Version>
+        <LongName>Disease Progression Or Dead</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C17747</PREFERRED_NAME>
+            <LONG_NAME>Disease Progression</LONG_NAME>
+            <CON_ID>2202885</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>2</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C37998</PREFERRED_NAME>
+            <LONG_NAME>Or</LONG_NAME>
+            <CON_ID>2233137</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C28554</PREFERRED_NAME>
+            <LONG_NAME>Dead</LONG_NAME>
+            <CON_ID>2202731</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2234856</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25275</PreferredName>
+        <Version>1</Version>
+        <LongName>Occurrence</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25275</PREFERRED_NAME>
+            <LONG_NAME>Occurrence</LONG_NAME>
+            <CON_ID>2203940</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin>CCG:Center for Cancer Genomics</Origin>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2896906</PublicId>
+      <PreferredName>EVT_YR_NUM</PreferredName>
+      <PreferredDefinition>Event; something that happens at a given place and time._The period of time that it takes for Earth to make a complete revolution around the sun; a period of time containing 365 days._Number; a concept of quantity derived from zero and units; a numeral or string of numerals that is used for identification.</PreferredDefinition>
+      <LongName>Event Year Number</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008561</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>OCURS</PreferredName>
+        <Version>1</Version>
+        <LongName>Occurrences</LongName>
+      </ConceptualDomain>
+      <Datatype>NUMBER</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <DisplayFormat>YYYY </DisplayFormat>
+      <MaximumLength>4</MaximumLength>
+      <MinimumLength>4</MinimumLength>
+      <DecimalPlace>0</DecimalPlace>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2896905</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25499:C29848:C25337</PreferredName>
+        <Version>1</Version>
+        <LongName>Event Year Number</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25499</PREFERRED_NAME>
+            <LONG_NAME>Event</LONG_NAME>
+            <CON_ID>2202572</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>2</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C29848</PREFERRED_NAME>
+            <LONG_NAME>Year</LONG_NAME>
+            <CON_ID>2203986</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25337</PREFERRED_NAME>
+            <LONG_NAME>Number</LONG_NAME>
+            <CON_ID>2202701</CON_ID>
+            <DEFINITION_SOURCE>NCI </DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Year Progression or Death</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Year Progression or Death</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <CLASSIFICATIONSLIST>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>6705584</PublicId>
+          <ContextName>NCIP</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>CCG_PTCL</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>PTCL</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>6705585</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+    </CLASSIFICATIONSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="442">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>7737858</PUBLICID>
+    <LONGNAME>Therapeutic Procedure Post Second Specimen Collection End Date Day Number</LONGNAME>
+    <PREFERREDNAME>THRP_POST_SCND_SAMP_END_DAY</PREFERREDNAME>
+    <PREFERREDDEFINITION>Numeric value that represents the day therapy ended after the second sample collection.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>NCIP</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN>CCG:Center for Cancer Genomics</ORIGIN>
+    <REGISTRATIONSTATUS>Application</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>7737857</PublicId>
+      <PreferredName>2512834v1.0:7737855v1.0</PreferredName>
+      <PreferredDefinition>An action or administration of therapeutic agents to produce an effect that is intended to alter or stop a pathologic process._Happening at a time subsequent to a reference time; later in time or order._A unit of time, one of the seven base units of the International System of Units (Systeme International d&apos;Unites, SI). The second is the duration of 919 263 177 0 periods of the specified light radiation corresponding to the transition between the two hyperfine levels of the caesium 133 atom in its ground state at 0 K. According to the convention, 60 seconds constitute one minute; 3,600 seconds constitute one hour._A part of a thing, or of several things, taken to demonstrate or to determine the character of the whole, e.g. a substance, or portion of material obtained for use in testing, examination, or study; particularly, a preparation of tissue or bodily fluid taken for examination or diagnosis._The act of gathering things together; having been brought together in one place._The calendar date on which something is to terminate or did terminate.</PreferredDefinition>
+      <LongName>Therapeutic Procedure Post Second Specimen Collection End Date</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008538</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>TX</PreferredName>
+        <Version>1</Version>
+        <LongName>Therapies</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2512834</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C49236</PreferredName>
+        <Version>1</Version>
+        <LongName>Therapeutic Procedure</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C49236</PREFERRED_NAME>
+            <LONG_NAME>Therapeutic Procedure</LONG_NAME>
+            <CON_ID>2467309</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>7737855</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>7737855v1.0</PreferredName>
+        <Version>1</Version>
+        <LongName>Post Second Specimen Collection End Date</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C38008</PREFERRED_NAME>
+            <LONG_NAME>Post</LONG_NAME>
+            <CON_ID>2204992</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>4</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C42535</PREFERRED_NAME>
+            <LONG_NAME>Second</LONG_NAME>
+            <CON_ID>2534958</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>3</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C19157</PREFERRED_NAME>
+            <LONG_NAME>Specimen</LONG_NAME>
+            <CON_ID>2202566</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>2</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25453</PREFERRED_NAME>
+            <LONG_NAME>Collection</LONG_NAME>
+            <CON_ID>2203887</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C68617</PREFERRED_NAME>
+            <LONG_NAME>End Date</LONG_NAME>
+            <CON_ID>2714918</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin>CCG:Center for Cancer Genomics</Origin>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2896868</PublicId>
+      <PreferredName>EVT_DAY_NUM</PreferredName>
+      <PreferredDefinition>Event; something that happens at a given place and time._time for Earth to make a complete rotation on its axis._A numeral or string of numerals expressing value, quantity, or identification_The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86400 seconds. This also refers to a specific day.</PreferredDefinition>
+      <LongName>Event Day Number</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008561</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>OCURS</PreferredName>
+        <Version>1</Version>
+        <LongName>Occurrences</LongName>
+      </ConceptualDomain>
+      <Datatype>NUMBER</Datatype>
+      <ValueDomainType>Enumerated</ValueDomainType>
+      <MaximumLength>2</MaximumLength>
+      <MinimumLength>1</MinimumLength>
+      <DecimalPlace>0</DecimalPlace>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>16646945</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>16646945v1.00</PreferredName>
+        <Version>1</Version>
+        <LongName>Event Day Number</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25499</PREFERRED_NAME>
+            <LONG_NAME>Event</LONG_NAME>
+            <CON_ID>2202572</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>2</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25301</PREFERRED_NAME>
+            <LONG_NAME>Day</LONG_NAME>
+            <CON_ID>2202680</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25337</PREFERRED_NAME>
+            <LONG_NAME>Number</LONG_NAME>
+            <CON_ID>2202701</CON_ID>
+            <DEFINITION_SOURCE>NCI </DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+      <PermissibleValues>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>22</VALIDVALUE>
+          <VALUEMEANING>22nd day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::22: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::22</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896869</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>21</VALIDVALUE>
+          <VALUEMEANING>21st day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::21: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::21</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896870</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>20</VALIDVALUE>
+          <VALUEMEANING>20th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::20: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::20</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896871</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>19</VALIDVALUE>
+          <VALUEMEANING>19th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::19: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::19</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896872</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>18</VALIDVALUE>
+          <VALUEMEANING>18th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::18: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::18</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896873</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>17</VALIDVALUE>
+          <VALUEMEANING>17th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::17: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::17</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896874</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>16</VALIDVALUE>
+          <VALUEMEANING>16th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::16: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::16</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896875</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>15</VALIDVALUE>
+          <VALUEMEANING>15th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::15: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::15</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896876</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>14</VALIDVALUE>
+          <VALUEMEANING>14th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::14: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::14</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896877</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>13</VALIDVALUE>
+          <VALUEMEANING>13th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::13: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::13</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896878</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>1</VALIDVALUE>
+          <VALUEMEANING>1st day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::1: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::1</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE/>
+          <PVENDDATE/>
+          <VMPUBLICID>2896392</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10</VALIDVALUE>
+          <VALUEMEANING>10th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::10: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::10</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896879</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>11</VALIDVALUE>
+          <VALUEMEANING>11th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::11: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::11</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896880</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>12</VALIDVALUE>
+          <VALUEMEANING>12th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::12: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::12</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896881</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>2</VALIDVALUE>
+          <VALUEMEANING>2nd day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::2: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::2</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896882</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>3</VALIDVALUE>
+          <VALUEMEANING>3rd day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::3: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::3</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896883</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>4</VALIDVALUE>
+          <VALUEMEANING>4th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::4: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::4</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896884</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>5</VALIDVALUE>
+          <VALUEMEANING>5th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::5: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::5</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896885</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>6</VALIDVALUE>
+          <VALUEMEANING>6th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::6: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::6</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896886</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>7</VALIDVALUE>
+          <VALUEMEANING>7th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::7: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::7</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896887</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>8</VALIDVALUE>
+          <VALUEMEANING>8th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::8: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::8</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896888</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>9</VALIDVALUE>
+          <VALUEMEANING>9th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::9: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::9</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896889</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>31</VALIDVALUE>
+          <VALUEMEANING>31st day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::31: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::31</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896890</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>30</VALIDVALUE>
+          <VALUEMEANING>30th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::30: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::30</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896891</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>29</VALIDVALUE>
+          <VALUEMEANING>29th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::29: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::29</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896892</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>28</VALIDVALUE>
+          <VALUEMEANING>28th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::28: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::28</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896893</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>27</VALIDVALUE>
+          <VALUEMEANING>27th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::27: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::27</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896894</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>26</VALIDVALUE>
+          <VALUEMEANING>26th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::26: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::26</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896895</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>25</VALIDVALUE>
+          <VALUEMEANING>25th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::25: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::25</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896896</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>24</VALIDVALUE>
+          <VALUEMEANING>24th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::24: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::24</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896897</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>23</VALIDVALUE>
+          <VALUEMEANING>23rd day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::23: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::23</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896898</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+      </PermissibleValues>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>What was the day therapy ende</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>What was the day therapy ended after the second sample collection?</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <CLASSIFICATIONSLIST>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>6705584</PublicId>
+          <ContextName>NCIP</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>CCG_PTCL</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>HOPE-CARE</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>7715738</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+    </CLASSIFICATIONSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="822">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>4861073</PUBLICID>
+    <LONGNAME>FACIT-TS-G Version 1 Comment Text</LONGNAME>
+    <PREFERREDNAME>FACIT_TSG_COMNT_TXT</PREFERREDNAME>
+    <PREFERREDDEFINITION>Text field to capture any comments the respondent might have about their treatment side effects.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>NCI Standards</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN>FACIT-TS-G:Functional Assessment of Chronic Illness Therapy - Treatment Satisfaction - General, David Cella, Ph.D., Version 1, February 24, 2006</ORIGIN>
+    <REGISTRATIONSTATUS>Standard</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>4861072</PublicId>
+      <PreferredName>4841571v1.0:2223274v1.0</PreferredName>
+      <PreferredDefinition>A patient-reported outcome measure designed specifically to evaluate general satisfaction with treatment._A written explanation, observation or criticism added to textual material.</PreferredDefinition>
+      <LongName>FACIT-TS-G Comment</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCI Standards</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2524082</PublicId>
+        <ContextName>CCR</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>MEASURE/INSTRUMENT TESTING</PreferredName>
+        <Version>1</Version>
+        <LongName>Person Measure/Instrument Testing</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>4841571</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C121902</PreferredName>
+        <Version>1</Version>
+        <LongName>Functional Assessment of Chronic Illness Therapy-Treatment Satisfaction-General</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C121902</PREFERRED_NAME>
+            <LONG_NAME>Functional Assessment of Chronic Illness Therapy-Treatment Satisfaction-General</LONG_NAME>
+            <CON_ID>4827211</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2223274</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25393</PreferredName>
+        <Version>1</Version>
+        <LongName>Comment</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25393</PREFERRED_NAME>
+            <LONG_NAME>Comment</LONG_NAME>
+            <CON_ID>2202716</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin>FACIT-TS-G:Functional Assessment of Chronic Illness Therapy - Treatment Satisfaction - General, David Cella, Ph.D., Version 1, February 24, 2006</Origin>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2015802</PublicId>
+      <PreferredName>COM_TXT</PreferredName>
+      <PreferredDefinition>The free text field for general notes.</PreferredDefinition>
+      <LongName>Comments Text</LongName>
+      <Version>3</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCI Standards</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008528</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>PROT_ADM</PreferredName>
+        <Version>1</Version>
+        <LongName>Protocol Administration</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <MaximumLength>800</MaximumLength>
+      <MinimumLength>1</MinimumLength>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2184342</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Text</PreferredName>
+        <Version>1</Version>
+        <LongName>Text</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25704</PREFERRED_NAME>
+            <LONG_NAME>Text</LONG_NAME>
+            <CON_ID>2203863</CON_ID>
+            <DEFINITION_SOURCE>NCI </DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Thank you! Do you have any co</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Thank you! Do you have any comments?</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="1949">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>7737858</PUBLICID>
+    <LONGNAME>Therapeutic Procedure Post Second Specimen Collection End Date Day Number</LONGNAME>
+    <PREFERREDNAME>THRP_POST_SCND_SAMP_END_DAY</PREFERREDNAME>
+    <PREFERREDDEFINITION>Numeric value that represents the day therapy ended after the second sample collection.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>NCIP</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN>CCG:Center for Cancer Genomics</ORIGIN>
+    <REGISTRATIONSTATUS>Application</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>7737857</PublicId>
+      <PreferredName>2512834v1.0:7737855v1.0</PreferredName>
+      <PreferredDefinition>An action or administration of therapeutic agents to produce an effect that is intended to alter or stop a pathologic process._Happening at a time subsequent to a reference time; later in time or order._A unit of time, one of the seven base units of the International System of Units (Systeme International d&apos;Unites, SI). The second is the duration of 919 263 177 0 periods of the specified light radiation corresponding to the transition between the two hyperfine levels of the caesium 133 atom in its ground state at 0 K. According to the convention, 60 seconds constitute one minute; 3,600 seconds constitute one hour._A part of a thing, or of several things, taken to demonstrate or to determine the character of the whole, e.g. a substance, or portion of material obtained for use in testing, examination, or study; particularly, a preparation of tissue or bodily fluid taken for examination or diagnosis._The act of gathering things together; having been brought together in one place._The calendar date on which something is to terminate or did terminate.</PreferredDefinition>
+      <LongName>Therapeutic Procedure Post Second Specimen Collection End Date</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008538</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>TX</PreferredName>
+        <Version>1</Version>
+        <LongName>Therapies</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2512834</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C49236</PreferredName>
+        <Version>1</Version>
+        <LongName>Therapeutic Procedure</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C49236</PREFERRED_NAME>
+            <LONG_NAME>Therapeutic Procedure</LONG_NAME>
+            <CON_ID>2467309</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>7737855</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>7737855v1.0</PreferredName>
+        <Version>1</Version>
+        <LongName>Post Second Specimen Collection End Date</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C38008</PREFERRED_NAME>
+            <LONG_NAME>Post</LONG_NAME>
+            <CON_ID>2204992</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>4</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C42535</PREFERRED_NAME>
+            <LONG_NAME>Second</LONG_NAME>
+            <CON_ID>2534958</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>3</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C19157</PREFERRED_NAME>
+            <LONG_NAME>Specimen</LONG_NAME>
+            <CON_ID>2202566</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>2</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25453</PREFERRED_NAME>
+            <LONG_NAME>Collection</LONG_NAME>
+            <CON_ID>2203887</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C68617</PREFERRED_NAME>
+            <LONG_NAME>End Date</LONG_NAME>
+            <CON_ID>2714918</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin>CCG:Center for Cancer Genomics</Origin>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2896868</PublicId>
+      <PreferredName>EVT_DAY_NUM</PreferredName>
+      <PreferredDefinition>Event; something that happens at a given place and time._time for Earth to make a complete rotation on its axis._A numeral or string of numerals expressing value, quantity, or identification_The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86400 seconds. This also refers to a specific day.</PreferredDefinition>
+      <LongName>Event Day Number</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008561</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>OCURS</PreferredName>
+        <Version>1</Version>
+        <LongName>Occurrences</LongName>
+      </ConceptualDomain>
+      <Datatype>NUMBER</Datatype>
+      <ValueDomainType>Enumerated</ValueDomainType>
+      <MaximumLength>2</MaximumLength>
+      <MinimumLength>1</MinimumLength>
+      <DecimalPlace>0</DecimalPlace>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>16646945</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>16646945v1.00</PreferredName>
+        <Version>1</Version>
+        <LongName>Event Day Number</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25499</PREFERRED_NAME>
+            <LONG_NAME>Event</LONG_NAME>
+            <CON_ID>2202572</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>2</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25301</PREFERRED_NAME>
+            <LONG_NAME>Day</LONG_NAME>
+            <CON_ID>2202680</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25337</PREFERRED_NAME>
+            <LONG_NAME>Number</LONG_NAME>
+            <CON_ID>2202701</CON_ID>
+            <DEFINITION_SOURCE>NCI </DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+      <PermissibleValues>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>22</VALIDVALUE>
+          <VALUEMEANING>22nd day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::22: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::22</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896869</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>21</VALIDVALUE>
+          <VALUEMEANING>21st day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::21: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::21</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896870</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>20</VALIDVALUE>
+          <VALUEMEANING>20th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::20: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::20</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896871</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>19</VALIDVALUE>
+          <VALUEMEANING>19th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::19: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::19</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896872</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>18</VALIDVALUE>
+          <VALUEMEANING>18th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::18: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::18</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896873</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>17</VALIDVALUE>
+          <VALUEMEANING>17th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::17: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::17</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896874</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>16</VALIDVALUE>
+          <VALUEMEANING>16th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::16: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::16</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896875</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>15</VALIDVALUE>
+          <VALUEMEANING>15th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::15: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::15</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896876</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>14</VALIDVALUE>
+          <VALUEMEANING>14th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::14: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::14</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896877</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>13</VALIDVALUE>
+          <VALUEMEANING>13th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::13: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::13</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896878</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>1</VALIDVALUE>
+          <VALUEMEANING>1st day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::1: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::1</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE/>
+          <PVENDDATE/>
+          <VMPUBLICID>2896392</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10</VALIDVALUE>
+          <VALUEMEANING>10th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::10: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::10</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896879</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>11</VALIDVALUE>
+          <VALUEMEANING>11th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::11: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::11</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896880</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>12</VALIDVALUE>
+          <VALUEMEANING>12th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::12: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::12</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896881</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>2</VALIDVALUE>
+          <VALUEMEANING>2nd day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::2: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::2</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896882</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>3</VALIDVALUE>
+          <VALUEMEANING>3rd day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::3: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::3</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896883</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>4</VALIDVALUE>
+          <VALUEMEANING>4th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::4: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::4</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896884</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>5</VALIDVALUE>
+          <VALUEMEANING>5th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::5: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::5</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896885</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>6</VALIDVALUE>
+          <VALUEMEANING>6th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::6: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::6</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896886</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>7</VALIDVALUE>
+          <VALUEMEANING>7th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::7: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::7</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896887</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>8</VALIDVALUE>
+          <VALUEMEANING>8th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::8: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::8</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896888</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>9</VALIDVALUE>
+          <VALUEMEANING>9th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::9: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::9</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896889</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>31</VALIDVALUE>
+          <VALUEMEANING>31st day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::31: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::31</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896890</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>30</VALIDVALUE>
+          <VALUEMEANING>30th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::30: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::30</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896891</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>29</VALIDVALUE>
+          <VALUEMEANING>29th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::29: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::29</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896892</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>28</VALIDVALUE>
+          <VALUEMEANING>28th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::28: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::28</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896893</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>27</VALIDVALUE>
+          <VALUEMEANING>27th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::27: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::27</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896894</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>26</VALIDVALUE>
+          <VALUEMEANING>26th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::26: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::26</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896895</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>25</VALIDVALUE>
+          <VALUEMEANING>25th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::25: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::25</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896896</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>24</VALIDVALUE>
+          <VALUEMEANING>24th day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::24: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::24</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896897</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>23</VALIDVALUE>
+          <VALUEMEANING>23rd day of a calendar month</VALUEMEANING>
+          <MEANINGDESCRIPTION>A number with no fractional part, including the negative and positive numbers as well as zero.::23: A list or register of events; a tabular array of the days.: One of the 12 divisions of a year as determined by a calendar.  It corresponds to the unit of time of approximately to one cycle of the moon&apos;s phases, about 30 days or 4 weeks.: The time for Earth to make a complete rotation on its axis; ordinarily divided into twenty-four hours, equal to 86 400 seconds. This also refers to a specific day.       </MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C25301, C29846, C19459, C45255::23</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2009-06-02</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2896898</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+      </PermissibleValues>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>What was the day therapy ende</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>What was the day therapy ended after the second sample collection?</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <CLASSIFICATIONSLIST>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>6705584</PublicId>
+          <ContextName>NCIP</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>CCG_PTCL</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>HOPE-CARE</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>7715738</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+    </CLASSIFICATIONSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="4274">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>2984136</PUBLICID>
+    <LONGNAME>Organ Response Type</LONGNAME>
+    <PREFERREDNAME>2984119v1.0:2984132v1.0</PREFERREDNAME>
+    <PREFERREDDEFINITION>the type of response for a part of the body that performs a specific function.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>CTEP</CONTEXTNAME>
+    <CONTEXTVERSION>2.31</CONTEXTVERSION>
+    <ORIGIN>ECOG CRF:Eastern Cooperative Oncology Group Case Report Form</ORIGIN>
+    <REGISTRATIONSTATUS>Qualified</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2984119</PublicId>
+      <PreferredName>2437800v1.0:2193203v1.0</PreferredName>
+      <PreferredDefinition>the response for a part of the body that performs a specific function.</PreferredDefinition>
+      <LongName>Organ Response</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008550</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>DZ_RESP</PreferredName>
+        <Version>1</Version>
+        <LongName>Disease Response</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2437800</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C13018</PreferredName>
+        <Version>1</Version>
+        <LongName>Organ</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C13018</PREFERRED_NAME>
+            <LONG_NAME>Organ</LONG_NAME>
+            <CON_ID>2202464</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2193203</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25755</PreferredName>
+        <Version>1</Version>
+        <LongName>Response</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25755</PREFERRED_NAME>
+            <LONG_NAME>Response</LONG_NAME>
+            <CON_ID>2202805</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin>ECOG CRF:Eastern Cooperative Oncology Group Case Report Form</Origin>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2984132</PublicId>
+      <PreferredName>2984132v1.0</PreferredName>
+      <PreferredDefinition>the type of organ response.</PreferredDefinition>
+      <LongName>Organ Response Type</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008550</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>DZ_RESP</PreferredName>
+        <Version>1</Version>
+        <LongName>Disease Response</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Enumerated</ValueDomainType>
+      <MaximumLength>35</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin>ECOG CRF:Eastern Cooperative Oncology Group Case Report Form</Origin>
+      <Representation>
+        <PublicId>2234813</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25284</PreferredName>
+        <Version>1</Version>
+        <LongName>Type</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25284</PREFERRED_NAME>
+            <LONG_NAME>Type</LONG_NAME>
+            <CON_ID>2202431</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+      <PermissibleValues>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>Stable Disease</VALIDVALUE>
+          <VALUEMEANING>Stable Disease</VALUEMEANING>
+          <MEANINGDESCRIPTION>Cancer that is neither decreasing nor increasing in extent or severity.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C18213</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2010-01-11</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2982985</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>Organ improvement</VALIDVALUE>
+          <VALUEMEANING>Organ PD</VALUEMEANING>
+          <MEANINGDESCRIPTION>A part of the body that performs a specific function.  For example, the heart is an organ.: Cancer that is increasing in scope or severity.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C35571, C13018</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2010-01-11</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2984133</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>Organ improvement</VALIDVALUE>
+          <VALUEMEANING>Organ Better</VALUEMEANING>
+          <MEANINGDESCRIPTION>A part of the body that performs a specific function.  For example, the heart is an organ.: In an improved condition.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C71685, C13018</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2010-01-11</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2984134</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+      </PermissibleValues>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Objective Organ status at thi</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Objective Organ status at this evaluation</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+</DataElementsList>

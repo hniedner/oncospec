@@ -307,6 +307,9 @@ BROKEN: Final = {
     'text-between-rows': member(row(1, 2001), '  <!-- stray -->\n', row(2, 2002)),
     'no-closing-root': member(row(1, 2001)).removesuffix(TAIL),
     'crlf-line-ends': member(row(1, 2001)).replace('\n', '\r\n'),
+    'text-on-the-closing-roots-line': member(row(1, 2001)).replace(TAIL, f'stray{TAIL}'),
+    'row-without-its-public-id': member(row(1, 2001).replace('PUBLICID>', 'NOTANID>')),
+    'row-without-its-version': member(row(1, 2001).replace('    <VERSION>1</VERSION>\n', '')),
 }
 
 

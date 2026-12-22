@@ -1,0 +1,646 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataElementsList>
+  <DataElement num="44">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>2007718</PUBLICID>
+    <LONGNAME>Study Participant Identifier</LONGNAME>
+    <PREFERREDNAME>STUDY_PARTICIPANT_ID</PREFERREDNAME>
+    <PREFERREDDEFINITION>The identifier for a study participant.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RETIRED ARCHIVED</WORKFLOWSTATUS>
+    <CONTEXTNAME>TEST</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN>EDRN:Early Detection Research Network</ORIGIN>
+    <REGISTRATIONSTATUS>Retired</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2014864</PublicId>
+      <PreferredName>Study Participant</PreferredName>
+      <PreferredDefinition>The characteristics of a individual in a study.</PreferredDefinition>
+      <LongName>Study Participant</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RETIRED ARCHIVED</WorkflowStatus>
+      <ContextName>TEST</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008506</PublicId>
+        <ContextName>TEST</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>TEST</PreferredName>
+        <Version>1</Version>
+        <LongName>TEST</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2178867</PublicId>
+        <ContextName>TEST</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>Gap Junction</PreferredName>
+        <Version>1</Version>
+        <LongName>Gap Junction</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C13312</PREFERRED_NAME>
+            <LONG_NAME>Gap Junction</LONG_NAME>
+            <CON_ID>2202597</CON_ID>
+            <DEFINITION_SOURCE>Source =&gt; Name: MSH2001, </DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2178868</PublicId>
+        <ContextName>TEST</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>HEMATEMESIS</PreferredName>
+        <Version>1</Version>
+        <LongName>HEMATEMESIS</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C0018926</PREFERRED_NAME>
+            <LONG_NAME>HEMATEMESIS</LONG_NAME>
+            <CON_ID>2204233</CON_ID>
+            <DEFINITION_SOURCE>MSH2002_06_01</DEFINITION_SOURCE>
+            <ORIGIN/>
+            <EVS_SOURCE>UMLS_CUI</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin>AJCC:American Joint Committee on Cancer Cancer Staging Manual, 6th Ed., 2002</Origin>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2019130</PublicId>
+      <PreferredName>Study Participant Identifiers</PreferredName>
+      <PreferredDefinition>All identifiers for study participants.</PreferredDefinition>
+      <LongName>Study Participant Identifiers</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RETIRED ARCHIVED</WorkflowStatus>
+      <ContextName>TEST</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008532</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>INDS</PreferredName>
+        <Version>1</Version>
+        <LongName>Individuals</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <MaximumLength>8</MaximumLength>
+      <MinimumLength>8</MinimumLength>
+      <DecimalPlace/>
+      <MaximumValue>99999999</MaximumValue>
+      <MinimumValue/>
+      <Origin/>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Data Element Study Participant Identifier does not have Preferred Question Text</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Data Element Study Participant Identifier does not have Preferred Question Text</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder>0</DisplayOrder>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>scenpro test RDName</Name>
+        <DocumentType>DATA_ELEMENT_SOURCE</DocumentType>
+        <DocumentText>EDRN</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <ALTERNATENAMELIST>
+      <ALTERNATENAMELIST_ITEM>
+        <ContextName>TEST</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <AlternateName>ENGLISH</AlternateName>
+        <AlternateNameType>CONTEXT NAME</AlternateNameType>
+        <Language>ENGLISH</Language>
+      </ALTERNATENAMELIST_ITEM>
+    </ALTERNATENAMELIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="574">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>2458742</PUBLICID>
+    <LONGNAME>Pills Lost Count</LONGNAME>
+    <PREFERREDNAME>PILL_LOST_CT</PREFERREDNAME>
+    <PREFERREDDEFINITION>the quantity of the pills lost (no longer held or possessed).</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>CTEP</CONTEXTNAME>
+    <CONTEXTVERSION>2.31</CONTEXTVERSION>
+    <ORIGIN>ECOG CRF:Eastern Cooperative Oncology Group Case Report Form</ORIGIN>
+    <REGISTRATIONSTATUS>Qualified</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2458739</PublicId>
+      <PreferredName>PILLS_LOST</PreferredName>
+      <PreferredDefinition>information regarding the pills lost (no longer held or possessed).</PreferredDefinition>
+      <LongName>Pills Lost</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008538</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>TX</PreferredName>
+        <Version>1</Version>
+        <LongName>Therapies</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2458719</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25394</PreferredName>
+        <Version>1</Version>
+        <LongName>Pills</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25394</PREFERRED_NAME>
+            <LONG_NAME>Pill Dosage Form</LONG_NAME>
+            <CON_ID>2202784</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2458737</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25560</PreferredName>
+        <Version>1</Version>
+        <LongName>Lost</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25560</PREFERRED_NAME>
+            <LONG_NAME>Lost</LONG_NAME>
+            <CON_ID>2204933</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2018392</PublicId>
+      <PreferredName>CT</PreferredName>
+      <PreferredDefinition>The quantity of the specified item.</PreferredDefinition>
+      <LongName>Count</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCI Standards</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008541</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>NUMS</PreferredName>
+        <Version>1</Version>
+        <LongName>Numbers</LongName>
+      </ConceptualDomain>
+      <Datatype>NUMBER</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <MaximumLength>2</MaximumLength>
+      <MinimumLength>1</MinimumLength>
+      <DecimalPlace>0</DecimalPlace>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2261845</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25463</PreferredName>
+        <Version>1</Version>
+        <LongName>Count</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25463</PREFERRED_NAME>
+            <LONG_NAME>Count</LONG_NAME>
+            <CON_ID>2202368</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Number of pills lost but not</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Number of pills lost but not taken</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>CRF Text1</Name>
+        <DocumentType>Alternate Question Text</DocumentType>
+        <DocumentText># Tabs lost or not returned</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <CLASSIFICATIONSLIST>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>2008587</PublicId>
+          <ContextName>CTEP</ContextName>
+          <ContextVersion>2.31</ContextVersion>
+          <PreferredName>DISEASE</PreferredName>
+          <Version>2</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>Leukemia</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>DISEASE_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>2811909</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+    </CLASSIFICATIONSLIST>
+    <ALTERNATENAMELIST>
+      <ALTERNATENAMELIST_ITEM>
+        <ContextName>Alliance</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <AlternateName>Alliance</AlternateName>
+        <AlternateNameType>USED_BY</AlternateNameType>
+        <Language>ENGLISH</Language>
+      </ALTERNATENAMELIST_ITEM>
+    </ALTERNATENAMELIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="3442">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>6931104</PUBLICID>
+    <LONGNAME>Progression Or Death Event Year Number</LONGNAME>
+    <PREFERREDNAME>6930802v1.0:2896906v1.0</PREFERREDNAME>
+    <PREFERREDDEFINITION>The numeric value to represent the year of disease progression or death occurrence.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>NCIP</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN>CCG:Center for Cancer Genomics</ORIGIN>
+    <REGISTRATIONSTATUS>Application</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>6930802</PublicId>
+      <PreferredName>6930800v1.0:2234856v1.0</PreferredName>
+      <PreferredDefinition>The worsening of a disease over time._An article used to connect words, phrases, or clauses representing alternatives; used to connect alternative terms for the same thing; used in correlation; used to correct or rephrase what was previously said; otherwise._The cessation of life._An instance of something happening, such as an event or incident.</PreferredDefinition>
+      <LongName>Disease Progression Or Dead Occurrence</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008561</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>OCURS</PreferredName>
+        <Version>1</Version>
+        <LongName>Occurrences</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>6930800</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C17747:C37998:C28554</PreferredName>
+        <Version>1</Version>
+        <LongName>Disease Progression Or Dead</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C17747</PREFERRED_NAME>
+            <LONG_NAME>Disease Progression</LONG_NAME>
+            <CON_ID>2202885</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>2</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C37998</PREFERRED_NAME>
+            <LONG_NAME>Or</LONG_NAME>
+            <CON_ID>2233137</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C28554</PREFERRED_NAME>
+            <LONG_NAME>Dead</LONG_NAME>
+            <CON_ID>2202731</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2234856</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25275</PreferredName>
+        <Version>1</Version>
+        <LongName>Occurrence</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25275</PREFERRED_NAME>
+            <LONG_NAME>Occurrence</LONG_NAME>
+            <CON_ID>2203940</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin>CCG:Center for Cancer Genomics</Origin>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2896906</PublicId>
+      <PreferredName>EVT_YR_NUM</PreferredName>
+      <PreferredDefinition>Event; something that happens at a given place and time._The period of time that it takes for Earth to make a complete revolution around the sun; a period of time containing 365 days._Number; a concept of quantity derived from zero and units; a numeral or string of numerals that is used for identification.</PreferredDefinition>
+      <LongName>Event Year Number</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008561</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>OCURS</PreferredName>
+        <Version>1</Version>
+        <LongName>Occurrences</LongName>
+      </ConceptualDomain>
+      <Datatype>NUMBER</Datatype>
+      <ValueDomainType>Non-enumerated</ValueDomainType>
+      <DisplayFormat>YYYY </DisplayFormat>
+      <MaximumLength>4</MaximumLength>
+      <MinimumLength>4</MinimumLength>
+      <DecimalPlace>0</DecimalPlace>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2896905</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25499:C29848:C25337</PreferredName>
+        <Version>1</Version>
+        <LongName>Event Year Number</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25499</PREFERRED_NAME>
+            <LONG_NAME>Event</LONG_NAME>
+            <CON_ID>2202572</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>2</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C29848</PREFERRED_NAME>
+            <LONG_NAME>Year</LONG_NAME>
+            <CON_ID>2203986</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25337</PREFERRED_NAME>
+            <LONG_NAME>Number</LONG_NAME>
+            <CON_ID>2202701</CON_ID>
+            <DEFINITION_SOURCE>NCI </DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Year Progression or Death</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Year Progression or Death</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <CLASSIFICATIONSLIST>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>6705584</PublicId>
+          <ContextName>NCIP</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>CCG_PTCL</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>PTCL</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>6705585</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+    </CLASSIFICATIONSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="5561">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>13243947</PUBLICID>
+    <LONGNAME>Unemployed Status Reason</LONGNAME>
+    <PREFERREDNAME>UNEMPLY_STUS_RSN</PREFERREDNAME>
+    <PREFERREDDEFINITION>The reason for unemployment status.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>Alliance</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN>Alliance Case Report Form</ORIGIN>
+    <REGISTRATIONSTATUS>Application</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>13218262</PublicId>
+      <PreferredName>6183764v1.00:2390595v1.00</PreferredName>
+      <PreferredDefinition>The state of not having a job.:An explanation of the cause of some phenomenon or action.</PreferredDefinition>
+      <LongName>Unemployed Reason</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>Alliance</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2524082</PublicId>
+        <ContextName>CCR</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>MEASURE/INSTRUMENT TESTING</PreferredName>
+        <Version>1</Version>
+        <LongName>Person Measure/Instrument Testing</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>6183764</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C75563</PreferredName>
+        <Version>1</Version>
+        <LongName>Unemployment</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C75563</PREFERRED_NAME>
+            <LONG_NAME>Unemployed</LONG_NAME>
+            <CON_ID>2787654</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2390595</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25638</PreferredName>
+        <Version>1</Version>
+        <LongName>Reason</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25638</PREFERRED_NAME>
+            <LONG_NAME>Reason</LONG_NAME>
+            <CON_ID>2202901</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin>COG CRF:Children&apos;s Oncology Group Case Report Form</Origin>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>13239908</PublicId>
+      <PreferredName>13239908v1.00</PreferredName>
+      <PreferredDefinition>A condition or state at a particular time._An explanation of the cause of some phenomenon or action.</PreferredDefinition>
+      <LongName>Unemployed Status Reason</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>Alliance</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2524082</PublicId>
+        <ContextName>CCR</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>MEASURE/INSTRUMENT TESTING</PreferredName>
+        <Version>1</Version>
+        <LongName>Person Measure/Instrument Testing</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Enumerated</ValueDomainType>
+      <MaximumLength>25</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2240632</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25638</PreferredName>
+        <Version>1</Version>
+        <LongName>Reason</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25638</PREFERRED_NAME>
+            <LONG_NAME>Reason</LONG_NAME>
+            <CON_ID>2202901</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+      <PermissibleValues>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>I cannot work at a paid job because of health problems</VALIDVALUE>
+          <VALUEMEANING>Cannot Work due to Health Problems</VALUEMEANING>
+          <MEANINGDESCRIPTION>A response indicating that an individual can&apos;t work because of their health problems.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C198129</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2023-03-23</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>13239909</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>Other reasons</VALIDVALUE>
+          <VALUEMEANING>Other Reason</VALUEMEANING>
+          <MEANINGDESCRIPTION>Different than the one(s) previously specified or mentioned.: An explanation of the cause of some phenomenon or action.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C17649, C25638</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>1, 0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2023-03-23</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2561132</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+      </PermissibleValues>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>PQT</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>If not, which of the following best describes your situation?</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+</DataElementsList>

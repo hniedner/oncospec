@@ -1,0 +1,765 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DataElementsList>
+  <DataElement num="312">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>4986315</PUBLICID>
+    <LONGNAME>Stomach Neuroendocrine Tumor American Joint Committee on Cancer (AJCC) Edition 7 Pathologic Distant Metastasis M Stage</LONGNAME>
+    <PREFERREDNAME>4985375v1.0:4986133v1.0</PREFERREDNAME>
+    <PREFERREDDEFINITION>Extent of the distant metastasis for the gastric neuroendocrine tumor based on evidence obtained from pathologic examination through completion of definitive surgery.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>NCI Standards</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN>AJCC Based:Staging Criteria Based on American Joint Committee on Cancer System</ORIGIN>
+    <REGISTRATIONSTATUS>Preferred Standard</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>4985375</PublicId>
+      <PreferredName>4985363v1.0:2207807v1.0</PreferredName>
+      <PreferredDefinition>A neoplasm with neuroendocrine differentiation that arises from the stomach.  It includes well differentiated neuroendocrine tumors (low and intermediate grade) and poorly differentiated neuroendocrine carcinomas (high grade)._Caused by or altered by or manifesting disease or pathology._One criteria of the TNM staging system.  M refers to the presence of metastasis.</PreferredDefinition>
+      <LongName>Gastric Neuroendocrine Neoplasm Pathologic M Stage</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008537</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>DX</PreferredName>
+        <Version>1</Version>
+        <LongName>Diagnosis</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>4985363</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C5696</PreferredName>
+        <Version>1</Version>
+        <LongName>Gastric Neuroendocrine Neoplasm</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C5696</PREFERRED_NAME>
+            <LONG_NAME>Gastric Neuroendocrine Neoplasm</LONG_NAME>
+            <CON_ID>4985362</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2207807</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25610:C25727</PreferredName>
+        <Version>1</Version>
+        <LongName>Pathologic M Stage</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25610</PREFERRED_NAME>
+            <LONG_NAME>Pathologic</LONG_NAME>
+            <CON_ID>2204850</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25727</PREFERRED_NAME>
+            <LONG_NAME>M Category</LONG_NAME>
+            <CON_ID>2204010</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin>AJCC Based:Staging Criteria Based on American Joint Committee on Cancer System</Origin>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>4986133</PublicId>
+      <PreferredName>4986133v1.0</PreferredName>
+      <PreferredDefinition>A pathologic finding about one or more characteristics of gastric neuroendocrine tumor, following the rules of the TNM AJCC v7 classification system as they pertain to distant metastases.  There is no pathologic M0 for gastric neuroendocrine tumor. (from AJCC 7th Ed.)_The extent of a cancer in the body. Staging is usually based on the size of the tumor, whether lymph nodes contain cancer, and whether the cancer has spread from the original site to other parts of the body.</PreferredDefinition>
+      <LongName>Gastric Neuroendocrine Tumor American Joint Committee on Cancer (AJCC) Edition 7 Pathologic M Stage</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCIP</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008537</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>DX</PreferredName>
+        <Version>1</Version>
+        <LongName>Diagnosis</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Enumerated</ValueDomainType>
+      <MaximumLength>2</MaximumLength>
+      <MinimumLength>2</MinimumLength>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin>AJCC Based:Staging Criteria Based on American Joint Committee on Cancer System</Origin>
+      <Representation>
+        <PublicId>4986132</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C90080:C16899</PreferredName>
+        <Version>1</Version>
+        <LongName>Gastric Neuroendocrine Tumor Pathologic Distant Metastasis TNM Finding v7 Stage</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C90080</PREFERRED_NAME>
+            <LONG_NAME>Gastric Neuroendocrine Tumor Pathologic Distant Metastasis TNM Finding v7</LONG_NAME>
+            <CON_ID>4986131</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C16899</PREFERRED_NAME>
+            <LONG_NAME>Neoplasm Stage</LONG_NAME>
+            <CON_ID>2202831</CON_ID>
+            <DEFINITION_SOURCE>NCI-GLOSS</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+      <PermissibleValues>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>M1</VALIDVALUE>
+          <VALUEMEANING>Gastric Neuroendocrine Tumor pM1 TNM Finding v7</VALUEMEANING>
+          <MEANINGDESCRIPTION>Gastric neuroendocrine tumor with distant metastasis. (from AJCC 7th Ed.)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C90081</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2012-05-07</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>4986135</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+      </PermissibleValues>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Pathologic M Stage</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Pathologic M Stage</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <CLASSIFICATIONSLIST>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>3461150</PublicId>
+          <ContextName>NCIP</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>Staging</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>AJCC Edition 7</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>3461151</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>5574838</PublicId>
+          <ContextName>NCI Standards</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>Staging</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>Neuroendocrine </ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>DISEASE_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>5777526</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>5574838</PublicId>
+          <ContextName>NCI Standards</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>Staging</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>AJCC Edition 7</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>GROUP_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>10000596</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+    </CLASSIFICATIONSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="505">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>17308870</PUBLICID>
+    <LONGNAME>Care Team Member Functional Role HL7 FHIR Terminology Code</LONGNAME>
+    <PREFERREDNAME>17307261v1.00:17305750v1.00</PREFERREDNAME>
+    <PREFERREDDEFINITION>The code that indicates the functional role of the practitioner within the organization.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>DRAFT NEW</WORKFLOWSTATUS>
+    <CONTEXTNAME>ONC</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN/>
+    <REGISTRATIONSTATUS>Application</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>17307261</PublicId>
+      <PreferredName>14522594v1.00:2519075v1.00</PreferredName>
+      <PreferredDefinition>An individual healthcare provider that is a part of a care team.:The usual or expected function of something; the part something plays in an action or event.</PreferredDefinition>
+      <LongName>Healthcare Provider Group Member Role</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>DRAFT NEW</WorkflowStatus>
+      <ContextName>ONC</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2435032</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C20189</PreferredName>
+        <Version>1</Version>
+        <LongName>Property or Attribute</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>14522594</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C93409</PreferredName>
+        <Version>1</Version>
+        <LongName>Healthcare Provider Group Member</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C93409</PREFERRED_NAME>
+            <LONG_NAME>Healthcare Provider Group Member</LONG_NAME>
+            <CON_ID>10105651</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2519075</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C48835</PreferredName>
+        <Version>1</Version>
+        <LongName>Role</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C48835</PREFERRED_NAME>
+            <LONG_NAME>Role</LONG_NAME>
+            <CON_ID>2519065</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>17305750</PublicId>
+      <PreferredName>17305750v1.00</PreferredName>
+      <PreferredDefinition>The usual or expected function of something; the part something plays in an action or event._A set of healthcare-associated terms, codes, and related resources that comprise the Health Level Seven (HL7) Fast Healthcare Interoperability Resources standard for data exchange._A symbol or combination of symbols which is assigned to the members of a collection.</PreferredDefinition>
+      <LongName>Functional Role HL7 FHIR Terminology Code</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>DRAFT NEW</WorkflowStatus>
+      <ContextName>ONC</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2435032</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C20189</PreferredName>
+        <Version>1</Version>
+        <LongName>Property or Attribute</LongName>
+      </ConceptualDomain>
+      <Datatype>string</Datatype>
+      <ValueDomainType>Enumerated by Reference</ValueDomainType>
+      <MaximumLength>1048576</MaximumLength>
+      <MinimumLength>0</MinimumLength>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>17305749</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>17305749v1.00</PreferredName>
+        <Version>1</Version>
+        <LongName>Role HL7 FHIR Terminology Code</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C48835</PREFERRED_NAME>
+            <LONG_NAME>Role</LONG_NAME>
+            <CON_ID>2519065</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>2</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C213710</PREFERRED_NAME>
+            <LONG_NAME>HL7 FHIR Terminology</LONG_NAME>
+            <CON_ID>15750010</CON_ID>
+            <DEFINITION_SOURCE/>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25162</PREFERRED_NAME>
+            <LONG_NAME>Code</LONG_NAME>
+            <CON_ID>2203865</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+      <ReferenceTerminology>HL7 FHIR Terminology|C213710</ReferenceTerminology>
+      <ReferenceTerminologyDataValueSource>Code</ReferenceTerminologyDataValueSource>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>PQT</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Practitioner Role</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <CLASSIFICATIONSLIST>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>17305736</PublicId>
+          <ContextName>ONC</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>USCDI+</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>Care Team Members</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>CATEGORY_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>17305739</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+    </CLASSIFICATIONSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="2559">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>2008504</PUBLICID>
+    <LONGNAME>TEST CODE PUSH</LONGNAME>
+    <PREFERREDNAME>TEST CODE PUSH</PREFERREDNAME>
+    <PREFERREDDEFINITION>TEST</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RETIRED ARCHIVED</WORKFLOWSTATUS>
+    <CONTEXTNAME>TEST</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN/>
+    <REGISTRATIONSTATUS>Qualified</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2014141</PublicId>
+      <PreferredName>Apic_test_Anti_test_tp_Bloo</PreferredName>
+      <PreferredDefinition>Testing definition field for leading blanks    _The &quot;circulating tissue&quot; of the body; the fluid and its suspended formed elements that are circulated through the heart, arteries, capillaries, and veins; blood is the means by which 1) oxygen and nutritive materials are transported to the tissues, and 2) carbon dioxide and various metabolic products are removed for excretion. The blood consists of a pale yellow or gray-yellow fluid, plasma, in which are suspended red blood cells (erythrocytes), white blood cells (leukocytes), and platelets. (STED98)fdn</PreferredDefinition>
+      <LongName>Apical test Antiemetic test Blood</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RETIRED ARCHIVED</WorkflowStatus>
+      <ContextName>TEST</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008506</PublicId>
+        <ContextName>TEST</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>TEST</PreferredName>
+        <Version>1</Version>
+        <LongName>TEST</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2206437</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25423:C12434</PreferredName>
+        <Version>1</Version>
+        <LongName>Apical Blood</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25423</PREFERRED_NAME>
+            <LONG_NAME>Apical</LONG_NAME>
+            <CON_ID>2206158</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C12434</PREFERRED_NAME>
+            <LONG_NAME>Blood</LONG_NAME>
+            <CON_ID>2202587</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2429680</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C0017337</PreferredName>
+        <Version>1</Version>
+        <LongName>Gene</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C0017337</PREFERRED_NAME>
+            <LONG_NAME>Gene</LONG_NAME>
+            <CON_ID>2203117</CON_ID>
+            <DEFINITION_SOURCE>Medical Subject Headings (MeSH). Bethesda (MD): National Library of Medicine, 2003</DEFINITION_SOURCE>
+            <ORIGIN/>
+            <EVS_SOURCE>UMLS_CUI</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin>SEER:Surveillance Epidemiology and End Results, NCI</Origin>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>2015097</PublicId>
+      <PreferredName>TEST_VD</PreferredName>
+      <PreferredDefinition>TEST VD</PreferredDefinition>
+      <LongName>TEST_VD</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RETIRED ARCHIVED</WorkflowStatus>
+      <ContextName>TEST</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008506</PublicId>
+        <ContextName>TEST</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>TEST</PreferredName>
+        <Version>1</Version>
+        <LongName>TEST</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Enumerated</ValueDomainType>
+      <MaximumLength/>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin/>
+      <Representation>
+        <PublicId>2234813</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25284</PreferredName>
+        <Version>1</Version>
+        <LongName>Type</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25284</PREFERRED_NAME>
+            <LONG_NAME>Type</LONG_NAME>
+            <CON_ID>2202431</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+      <PermissibleValues>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>TEST</VALIDVALUE>
+          <VALUEMEANING>IDH1 R172 Not Tested</VALUEMEANING>
+          <MEANINGDESCRIPTION>IDH1 R172 Not Tested</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS/>
+          <MEANINGCONCEPTORIGIN/>
+          <MEANINGCONCEPTDISPLAYORDER/>
+          <PVBEGINDATE>2003-03-24</PVBEGINDATE>
+          <PVENDDATE>2007-03-24</PVENDDATE>
+          <VMPUBLICID>3121609</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>MEANING</VALIDVALUE>
+          <VALUEMEANING>K</VALUEMEANING>
+          <MEANINGDESCRIPTION>Definition not available.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C0439112</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN></MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2004-03-15</PVBEGINDATE>
+          <PVENDDATE>2006-03-15</PVENDDATE>
+          <VMPUBLICID>2561813</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+      </PermissibleValues>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>new tp doc text</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>new tp doc text</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <ALTERNATENAMELIST>
+      <ALTERNATENAMELIST_ITEM>
+        <ContextName>TEST</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <AlternateName>ENGLISH</AlternateName>
+        <AlternateNameType>CONTEXT NAME</AlternateNameType>
+        <Language>ENGLISH</Language>
+      </ALTERNATENAMELIST_ITEM>
+    </ALTERNATENAMELIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+  <DataElement num="4928">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>6132685</PUBLICID>
+    <LONGNAME>Specimen Collection Details Type</LONGNAME>
+    <PREFERREDNAME>SPCM_CLNT_DETAL_TY</PREFERREDNAME>
+    <PREFERREDDEFINITION>The type of sample collection details from the patient for analysis or examination.</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>DCP</CONTEXTNAME>
+    <CONTEXTVERSION>1</CONTEXTVERSION>
+    <ORIGIN>DCP:Division of Cancer Prevention</ORIGIN>
+    <REGISTRATIONSTATUS>Application</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2014993</PublicId>
+      <PreferredName>SPEC_COLL</PreferredName>
+      <PreferredDefinition>the sample collected from the patient for analysis or examination.</PreferredDefinition>
+      <LongName>Specimen Collected</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008551</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>ASSESS</PreferredName>
+        <Version>1</Version>
+        <LongName>Assessments</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2177026</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Specimen</PreferredName>
+        <Version>1</Version>
+        <LongName>Specimen</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C19157</PREFERRED_NAME>
+            <LONG_NAME>Specimen</LONG_NAME>
+            <CON_ID>2202566</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2177590</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Collected</PreferredName>
+        <Version>1</Version>
+        <LongName>Collected</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25452</PREFERRED_NAME>
+            <LONG_NAME>Collected</LONG_NAME>
+            <CON_ID>2203888</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>6132681</PublicId>
+      <PreferredName>6132681v1.0</PreferredName>
+      <PreferredDefinition>The act of gathering things together; having been brought together in one place._Particulars considered individually and in relation to a whole._Something distinguishable as an identifiable class based on common qualities.</PreferredDefinition>
+      <LongName>Collection Details Type</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008547</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>SPEC_CHAR</PreferredName>
+        <Version>1</Version>
+        <LongName>Specimen Characteristics</LongName>
+      </ConceptualDomain>
+      <Datatype>CHARACTER</Datatype>
+      <ValueDomainType>Enumerated</ValueDomainType>
+      <MaximumLength>30</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin>DCP:Division of Cancer Prevention</Origin>
+      <Representation>
+        <PublicId>6132806</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25453:C25480:C25284</PreferredName>
+        <Version>1</Version>
+        <LongName>Collection Details Type</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25453</PREFERRED_NAME>
+            <LONG_NAME>Collection</LONG_NAME>
+            <CON_ID>2203887</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>2</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25480</PREFERRED_NAME>
+            <LONG_NAME>Details</LONG_NAME>
+            <CON_ID>2203578</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25284</PREFERRED_NAME>
+            <LONG_NAME>Type</LONG_NAME>
+            <CON_ID>2202431</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+      <PermissibleValues>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>Number of Hairs</VALIDVALUE>
+          <VALUEMEANING>Number Hair</VALUEMEANING>
+          <MEANINGDESCRIPTION>A numeral or string of numerals expressing value, quantity, or identification. (NCI): The filamentous outgrowth of the epidermis.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C32705, C0449788</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2018-03-13</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>6132805</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>N/A (Cervical/Vaginal Brush)</VALIDVALUE>
+          <VALUEMEANING>Not Applicable</VALUEMEANING>
+          <MEANINGDESCRIPTION>Determination of a value is not relevant in the current context.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C48660</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2018-03-13</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>5043360</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>Volume (mL)</VALIDVALUE>
+          <VALUEMEANING>Volume</VALUEMEANING>
+          <MEANINGDESCRIPTION>A publication that is one of a set of several similar publications.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C43320</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2018-03-13</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>6132682</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+      </PermissibleValues>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>Collection Notes/Details</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>Collection Notes/Details</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <CLASSIFICATIONSLIST>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>3896529</PublicId>
+          <ContextName>DCP</ContextName>
+          <ContextVersion>1</ContextVersion>
+          <PreferredName>Consortia 2012 Studies</PreferredName>
+          <Version>1</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>NWU2015-06-02</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>TRIAL_TYPE_USAGE</ClassificationSchemeItemType>
+        <CsiPublicId>5280813</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+    </CLASSIFICATIONSLIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
+</DataElementsList>
