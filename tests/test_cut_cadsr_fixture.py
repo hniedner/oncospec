@@ -237,6 +237,10 @@ LICENSED: Final = {
     'icdo-without-hyphen': '<ORIGIN>ICDO</ORIGIN>',
     'icd-o-with-underscore': '<EVS_SOURCE>ICD_O_CODE</EVS_SOURCE>',
     'icd-o-with-space': '<LONGNAME>Fake ICD O-3 term</LONGNAME>',
+    'icd-o-with-a-zero': '<LongName>Fake ICD-0-3 Morphology Codes</LongName>',
+    'icd-10': '<DocumentText>Fake ICD-10 code</DocumentText>',
+    'icd9': '<ORIGIN>ICD9CM</ORIGIN>',
+    'who': '<ORIGIN>WHO</ORIGIN>',
 }
 
 
@@ -244,8 +248,8 @@ LICENSED: Final = {
 def test_a_listed_row_naming_a_licensed_code_system_is_refused_and_nothing_is_written(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], place: str
 ) -> None:
-    """Given a listed row with MedDRA, SNOMED, ICD-O (also ICDO, ICD_O, ICD O) or LOINC anywhere in its text, in any
-    case, then exit 1, stderr
+    """Given a listed row with MedDRA, SNOMED, LOINC or an ICD code system (ICD-O in any spelling, ICD-9, ICD-10), in
+    any case, or WHO anywhere in its text, then exit 1, stderr
     names its pair and no row is written."""
     members = {FIRST: member(row(1, 1001), row(2, 1002, extra=LICENSED[place]))}
 
@@ -282,6 +286,30 @@ def test_licensed_text_in_unlisted_rows_does_not_refuse_the_cut(tmp_path: Path) 
 
     assert status == 0
     assert written(tmp_path / 'out') == expected(first=member(row(1, 1001)))
+
+
+def test_the_word_who_in_ordinary_text_does_not_refuse_the_cut(tmp_path: Path) -> None:
+    """Given a listed row whose definition says "patients who", then it is kept: only the name WHO is refused."""
+    kept = row(1, 1001, extra='<PREFERREDDEFINITION>Fake: patients who smoke.</PREFERREDDEFINITION>')
+
+    status = run(tmp_path, {FIRST: member(kept)}, '1001@1\n')
+
+    assert status == 0
+    assert written(tmp_path / 'out') == expected(first=member(kept))
+
+
+@pytest.mark.parametrize('name', ['../escaped.xml', '/absolute.xml', 'sub/dir.xml'])
+def test_a_member_name_that_is_not_a_plain_file_name_is_refused_and_nothing_is_written(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    """Given a member, holding the listed row, whose name is a path, then exit 1, stderr names it, and nothing is
+    written inside or outside the out-dir."""
+    status = run(tmp_path, {FIRST: member(row(1, 1001)), name: member(row(1, 1001))}, '1001@1\n')
+
+    assert status == 1
+    assert name in capsys.readouterr().err
+    assert written(tmp_path / 'out') == {}
+    assert sorted(path.name for path in tmp_path.rglob('*.xml')) == []
 
 
 @pytest.mark.parametrize('held', [FIRST, 'keep.txt'])

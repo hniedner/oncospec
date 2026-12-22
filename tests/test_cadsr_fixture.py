@@ -9,8 +9,9 @@ from defusedxml import ElementTree
 CADSR: Final = Path(__file__).parent / 'fixtures' / 'cadsr'
 FIXTURE: Final = CADSR / '2026-07-01'
 IDS: Final = CADSR / 'fixture-ids.txt'
-# ICD-O is also written ICDO, ICD_O and ICD O (the export holds the first two).
-LICENSED: Final = re.compile(rb'meddra|snomed|icd[-_ ]?o|loinc', re.IGNORECASE)
+# The rule of scripts/cut_cadsr_fixture.py: MedDRA, SNOMED, LOINC, an ICD code system (ICD followed by a digit, a
+# hyphen, an underscore, a space, O or 0: the export writes ICD-O also as ICDO, ICD_O and ICD-0), in any case, or WHO.
+LICENSED: Final = re.compile(rb'(?i:icd[-_ \do]|meddra|snomed|loinc)|\bWHO\b')
 
 
 def members() -> dict[str, bytes]:
@@ -35,7 +36,7 @@ def test_committed_fixture_holds_every_listed_pair_and_no_other() -> None:
 
 
 def test_committed_fixture_names_no_licensed_code_system() -> None:
-    """Contract: no file of the fixture holds MedDRA, SNOMED, ICD-O (any spelling) or LOINC, in any case, anywhere."""
+    """Contract: no file of the fixture names a licensed code system, in any spelling, anywhere."""
     found = [(name, match.group()) for name, data in members().items() for match in LICENSED.finditer(data)]
 
     assert found == []
