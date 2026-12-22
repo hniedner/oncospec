@@ -554,6 +554,14 @@ def test_content_the_state_would_drop_fails_the_build(tmp_path: Path, broken: st
     assert_refused(tmp_path, {FIRST: broken}, FIRST)
 
 
+def test_an_element_other_than_a_data_element_among_the_rows_fails_the_build(tmp_path: Path) -> None:
+    """Given an element among the rows that holds a valid key, then only its tag tells it from a data element: the
+    build fails rather than write it as one."""
+    other = '<Form>\n<PUBLICID>9002</PUBLICID>\n<VERSION>1</VERSION>\n</Form>\n'
+
+    assert_refused(tmp_path, {FIRST: member(bare_row(), other)}, f'{FIRST}: a Form among the rows')
+
+
 def test_an_empty_row_fails_the_build_naming_its_member(tmp_path: Path) -> None:
     """A row without elements has no key, so it is named by a question mark."""
     expected = f'{FIRST} (data element ?): a data element that holds no elements'
