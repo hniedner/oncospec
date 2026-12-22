@@ -1662,3 +1662,13 @@ def test_permissible_values_outside_a_value_domain_stay_where_the_export_has_the
     assert holder['PermissibleValues'] == [{'VALIDVALUE': 'a', 'VMPUBLICID': '5', 'VMVERSION': '1'}]
     assert jsonl(built, PERMISSIBLE_VALUES) == []
     assert jsonl(built, VALUE_MEANINGS) == []
+
+
+def test_a_use_without_a_display_order_is_listed_before_those_with_one(tmp_path: Path) -> None:
+    """Given one code twice in an object class, once with display order 1 and once without, then the use without one
+    comes first, as an absent order sorts before any number."""
+    text = with_concepts(row(), 'oc', {'PREFERRED_NAME': 'C1', 'DISPLAY_ORDER': '1'}, {'PREFERRED_NAME': 'C1'})
+
+    lines = jsonl(build_rows(tmp_path, text), CONCEPT_USAGE)
+
+    assert [line.get('display_order') for line in lines] == [None, '1']
