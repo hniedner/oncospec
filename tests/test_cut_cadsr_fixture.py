@@ -186,7 +186,7 @@ def test_a_field_that_is_not_id_at_version_is_refused_and_nothing_is_written(
     status = run(tmp_path, {FIRST: member(row(1, 1001), row(2, 1002))}, f'1002@1\n{field}\n')
 
     assert status == 1
-    assert field in capsys.readouterr().err
+    assert capsys.readouterr().err == f'not <public id>@<version>: {field}\n'
     assert written(tmp_path / 'out') == {}
 
 
@@ -241,6 +241,9 @@ LICENSED: Final = {
     'icd-10': '<DocumentText>Fake ICD-10 code</DocumentText>',
     'icd9': '<ORIGIN>ICD9CM</ORIGIN>',
     'who': '<ORIGIN>WHO</ORIGIN>',
+    'facit': '<ORIGIN>Fake FACIT-TS-G item</ORIGIN>',
+    'ajcc': '<LONGNAME>Fake ajcc Edition 7 stage</LONGNAME>',
+    'american-joint-committee': '<ORIGIN>Fake American Joint Committee on Cancer</ORIGIN>',
 }
 
 
@@ -248,8 +251,8 @@ LICENSED: Final = {
 def test_a_listed_row_naming_a_licensed_code_system_is_refused_and_nothing_is_written(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], place: str
 ) -> None:
-    """Given a listed row with MedDRA, SNOMED, LOINC or an ICD code system (ICD-O in any spelling, ICD-9, ICD-10), in
-    any case, or WHO anywhere in its text, then exit 1, stderr
+    """Given a listed row with MedDRA, SNOMED, LOINC, an ICD code system (ICD-O in any spelling, ICD-9, ICD-10), FACIT,
+    AJCC or American Joint Committee, in any case, or WHO anywhere in its text, then exit 1, stderr
     names its pair and no row is written."""
     members = {FIRST: member(row(1, 1001), row(2, 1002, extra=LICENSED[place]))}
 

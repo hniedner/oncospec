@@ -10,8 +10,9 @@ CADSR: Final = Path(__file__).parent / 'fixtures' / 'cadsr'
 FIXTURE: Final = CADSR / '2026-07-01'
 IDS: Final = CADSR / 'fixture-ids.txt'
 # The rule of scripts/cut_cadsr_fixture.py: MedDRA, SNOMED, LOINC, an ICD code system (ICD followed by a digit, a
-# hyphen, an underscore, a space, O or 0: the export writes ICD-O also as ICDO, ICD_O and ICD-0), in any case, or WHO.
-LICENSED: Final = re.compile(rb'(?i:icd[-_ \do]|meddra|snomed|loinc)|\bWHO\b')
+# hyphen, an underscore, a space, O or 0: the export writes ICD-O also as ICDO, ICD_O and ICD-0), the FACIT
+# questionnaires and AJCC staging (advisor, #63), in any case, or WHO.
+LICENSED: Final = re.compile(rb'(?i:icd[-_ \do]|meddra|snomed|loinc|facit|ajcc|american joint committee)|\bWHO\b')
 
 
 def members() -> dict[str, bytes]:
