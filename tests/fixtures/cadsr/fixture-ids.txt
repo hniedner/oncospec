@@ -20,7 +20,7 @@
 4188776@1  # registration Candidate
 5035838@1  # unequal lists, origin list present
 6041432@1  # workflow DRAFT NEW
-6132685@1  # CUI form labelled NCI Thesaurus
+6132685@1  # one origin for two codes, one of them in CUI form
 6762857@1  # compound code
 6931104@1  # repeated in two members
 7058615@1  # registration Application; type Non-enumerated; workflow RELEASED

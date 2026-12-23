@@ -75,15 +75,14 @@ COUNTS: Final[dict[str, Any]] = {
 ITEM_TABLES: Final = tuple(
     name.removesuffix('.jsonl') for name in COUNTS['items'] if not name.startswith('permissible')
 )
-# Every fixture pair that shows each limit, read from its rows. 6132685@1 holds a CUI form in a value meaning whose
-# one-entry origin list says NCI Thesaurus while its two codes leave that list unpaired.
+# Every fixture pair that shows each limit, read from its rows. No limit is named for a CUI-form code labelled NCI
+# Thesaurus by place: the export's only such rows are MedDRA code elements, which the fixture cannot hold.
 COVERAGE: Final = {
     'repeated-pair': {'6931104@1', '7737858@1'},
     'no-primary': {'2458742@1', '3762375@1'},
     'unequal-lists': {'2007106@3', '2008504@1', '5035838@1', '6132685@1'},
     'no-origin-list': {'2007106@3', '2008504@1'},
     'compound-code': {'6762857@1', '7737858@1'},
-    'cui-labelled-ncit': {'6132685@1'},
     'repeated-valid-value': {'2984136@1'},
     'derivation': {'2262145@1'},
     'Superceded': {'2006895@1', '2178126@1'},
