@@ -215,8 +215,8 @@ def test_the_check_asks_the_query_set_its_rules_fix_and_passes(states: None, tmp
     elements use (of two with as many, the lower code number), with descendants; C3262 with descendants for all roles
     and each; the ten codes on the most data elements directly, each with and without descendants; a code with no use
     and one with uses but no descendants, both with descendants. The report names the two states and the limit, lists
-    the ten, counts the codes marked NCIt's that the release lacks and their lines, names the machine, and lists no
-    failure."""
+    the ten, counts the codes marked NCIt's that the release lacks and their lines, names the machine with its load
+    averages (1, 5 and 15 minutes) before and after the timed passes, and lists no failure."""
     del states
     status, report = run(tmp_path, '--passes', '1')
 
@@ -226,7 +226,9 @@ def test_the_check_asks_the_query_set_its_rules_fix_and_passes(states: None, tmp
     assert report['limit_ms'] == 300.0
     assert sorted(report['most_used']) == sorted(TEN)
     assert report['unknown'] == UNKNOWN
-    assert set(report['machine']) == {'platform', 'cpus', 'postgresql'}
+    assert set(report['machine']) == {'platform', 'cpus', 'postgresql', 'load'}
+    assert set(report['machine']['load']) == {'before', 'after'}
+    assert all(len(load) == 3 and min(load) >= 0 for load in report['machine']['load'].values())
     assert report['machine']['postgresql'].startswith('PostgreSQL')
     assert status == 0
 
