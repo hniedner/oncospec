@@ -882,3 +882,42 @@ the same terms as the other two?", he answered "yes".
   or by the deployment's configuration.
 - This replaces D17's sentence that the contract "stays without cross-origin access for now". X14's rule note in
   `spec/operations.yaml` says the same.
+
+## D20 · The interface: three packages, two models, world class, fast and light (owner, 2026-12-23)
+
+The owner's words, through the advisor, on 2026-12-23 (Pacific time):
+
+- About 07:40: "Yes the intention was to use sveltedt, sveltekg and the datatables-backend and build oncospec on top
+  of them". Earlier the same day, to dt-backend-advisor: "I think oncospec will be the first app to use all 3:
+  sveltedt, sveltekg and datatables-backend".
+- About 07:50: "for the gui part of oncospec we want to be inspired by the fairdata combined representation of graph
+  and databale but make it a lot better".
+- About 07:55: "with this project we \"shoot for the stars\", we want to be worldclass. It should demonstrate the
+  cutting edge of a user interface interacting with NCIt (and other terminologies in EVS) and caDSR. The API should
+  still be guided to comply with the API specs managed by the nci-sip-mcp project!"
+- About 08:00: "performance is a critical aspect too".
+- About 08:05: "also we do not want to kill the browser with overwhelimg amount of JS or TS libraries".
+
+What it adds to D7, and how it is read until the interface milestone's plan says more:
+
+- **Three packages.** The interface is built on `@coding_doc/sveltedt`, sveltekg (`hniedner/sveltekg`, the Svelte 5
+  graph package set up on 2026-12-21) and `datatables-backend`. D7 named the first and the last.
+- **Two models.** The look and pages still start from the ONTOPRISM frontend (D7). Where graph and table are linked,
+  the model is fairdata's combined graph and table view, to be surpassed. Neither replaces the other. What to keep of
+  fairdata's view and what to make better is a question for the owner in that plan. fairdata is read from here, never
+  written.
+- **The API rule is unchanged.** The catalogue follows nci-sip-mcp's harmonization milestone (`AGENTS.md`). Reads
+  that only the interface needs stay outside the catalogue, as D8 puts `datatables-backend`'s routes there, and the
+  same holds for what sveltekg needs.
+- **Other EVS terminologies** are not in scope yet. No catalogue value changes, and nothing is built for another
+  terminology, until the owner says which ones and when; some are licensed (`AGENTS.md`). Until then, nothing in the
+  store, the routes or the interface assumes a single terminology. The catalogue's `source` already allows more.
+- **Performance budgets** are set in that plan before building and checked in CI or by a recorded run, as D5 did for
+  the API. Examples: the time to first rows, the time to draw a graph of a stated size, and the time for a graph
+  selection to filter the table.
+- **Browser weight** is budgeted the same way: compressed JavaScript per route and the number of runtime
+  dependencies, measured in CI on the built app. Each runtime dependency beyond Svelte, sveltedt and sveltekg is
+  justified in the plan. Heavy parts, such as the graph renderer, load only on the pages that draw a graph. What
+  sveltedt and sveltekg pull in is theirs to keep small; if their bundles are the bulk, that is said to their
+  sessions and not worked around here.
+- Nothing changes in milestone 0.5.
