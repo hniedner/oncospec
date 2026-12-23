@@ -24,7 +24,8 @@ pass.
 The report gives, per query, the pages, the total, the timed pages' count and p50, p95, p99 and max in milliseconds,
 and its largest entry (the most uses, and the most bytes as compact JSON, of one entry); the same percentiles over
 all pages; the ten; the codes marked as NCIt references that the release has no concept for, with their usage lines
-(`usage` refuses such a code, so their uses cannot be read); and the machine. Exit 1 if there is a failure.
+(`usage` refuses such a code, so their uses cannot be read); and the machine, with its load averages (1, 5 and 15
+minutes) before and after the timed passes, since other work on it changes the times. Exit 1 if there is a failure.
 """
 
 import argparse
@@ -193,14 +194,21 @@ async def run(options: argparse.Namespace) -> dict[str, Any]:
         terminology = await _state(connection, ncit, 'terminology', store.TERMINOLOGY_LAYOUT)
         registry = await _state(connection, cadsr, 'registry', store.REGISTRY_LAYOUT)
         states = _States(connection, terminology, registry, options.page)
+        before = os.getloadavg()
         checked = [await _checked(states, query, usage, options.passes) for query in asked]
+        after = os.getloadavg()
         server = await connection.fetchval('select version()')
     finally:
         await connection.close()
     concepts = reference.concepts
     unknown = {code: lines for code, lines in usage.lines.items() if code not in concepts}
     return {
-        'machine': {'platform': platform.platform(), 'cpus': os.cpu_count(), 'postgresql': server},
+        'machine': {
+            'platform': platform.platform(),
+            'cpus': os.cpu_count(),
+            'postgresql': server,
+            'load': {'before': list(before), 'after': list(after)},
+        },
         'states': {state.source: state.version for state in (terminology, registry)},
         'passes': options.passes,
         'page': options.page,
