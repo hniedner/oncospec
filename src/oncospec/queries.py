@@ -103,6 +103,56 @@ class DescendantsPage:
     after: tuple[int, str] | None
 
 
+ROLES = ('object class', 'property', 'representation', 'value meaning')
+"""The roles a data element uses a concept in, in the order of an entry's uses."""
+
+ALL_ROLES = frozenset(ROLES)
+
+
+@dataclass(frozen=True)
+class Use:
+    """A concept a data element uses: its code, the role, and the (public id, version) of the object class, property,
+    representation or value meaning it is used through."""
+
+    code: str
+    role: str
+    item: tuple[str, str]
+
+
+@dataclass(frozen=True)
+class UsageEntry:
+    """A data element version and its matching uses."""
+
+    data_element: tuple[str, str]
+    uses: list[Use]
+
+
+@dataclass(frozen=True)
+class UsagePage:
+    """A page of usage, `total` the number of data element versions the whole query matches, `after` the last entry's
+    data element to pass for the next page (None on the last)."""
+
+    total: int
+    entries: list[UsageEntry]
+    after: tuple[str, str] | None
+
+
+async def usage(  # noqa: PLR0913 - the two states, the code, its filters and the page: each a parameter of its own
+    connection: Connection,
+    terminology: State,
+    registry: State,
+    code: str,
+    *,
+    descendants: bool,
+    roles: frozenset[str] = ALL_ROLES,
+    after: tuple[str, str] | None = None,
+    limit: int,
+) -> UsagePage:
+    """S4: not implemented yet (#34)."""
+    del connection, terminology, registry, code, descendants, roles, after, limit
+    raise NotImplementedError
+
+
 async def complete(connection: Connection, state: State, text: str, limit: int) -> list[Hit]:
     """A15: the concepts with a row that every word of `text` is a prefix of a word of, at most `limit`.
 

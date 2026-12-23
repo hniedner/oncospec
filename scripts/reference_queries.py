@@ -20,6 +20,7 @@ from typing import Final
 from typing import NamedTuple
 from typing import final
 
+from oncospec.queries import ALL_ROLES
 from oncospec.queries import ANY_VALUE_SET
 from oncospec.queries import MATCHES
 from oncospec.queries import Descendant
@@ -30,6 +31,7 @@ from oncospec.queries import Name
 from oncospec.queries import QueryError
 from oncospec.queries import SearchKey
 from oncospec.queries import SearchPage
+from oncospec.queries import UsagePage
 from oncospec.words import words
 
 if TYPE_CHECKING:
@@ -269,3 +271,25 @@ class Reference:
         page = later[:limit]
         more = len(later) > limit
         return DescendantsPage(len(within), [Descendant(d, depth) for depth, d in page], page[-1] if more else None)
+
+
+@final
+class UsageReference:
+    """`oncospec.queries.usage`, evaluated over a registry state's files and a terminology's reference."""
+
+    def __init__(self, terminology: Reference, registry_dir: Path) -> None:
+        self._terminology: Reference = terminology
+        self._dir: Path = registry_dir
+
+    def usage(
+        self,
+        code: str,
+        *,
+        descendants: bool,
+        roles: frozenset[str] = ALL_ROLES,
+        after: tuple[str, str] | None = None,
+        limit: int,
+    ) -> UsagePage:
+        """Not implemented yet (#34)."""
+        del code, descendants, roles, after, limit
+        raise NotImplementedError
