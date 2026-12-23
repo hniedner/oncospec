@@ -17,6 +17,8 @@ Not seen by these tests: the full export, licensed content beyond the fixture's,
 from dataclasses import dataclass
 import hashlib
 import json
+import re
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -261,7 +263,7 @@ def test_the_drawn_pairs_are_those_with_the_lowest_digests(loaded_registry: Load
 
     run = loaded_registry.compare(cases=cases, options=['--drawn', str(count)])
 
-    assert sorted(run.report.get('drawn', [])) == sorted(lowest_digests(count))
+    assert run.report.get('drawn') == lowest_digests(count)  # lowest digest first
     assert sorted(run.report.get('sample', [])) == sorted([case, *lowest_digests(count)])
 
 
@@ -403,6 +405,12 @@ where position = (
             (VALUED, 'VALUEDOMAIN/PermissibleValues'),
             id='values-in-a-value-domain-row',
         ),
+        pytest.param(
+            f"delete from {{s}}.value_meanings where public_id = '{MEANING}'",  # noqa: S608
+            1,
+            (VALUED, 'VALUEDOMAIN/PermissibleValues', 'VALUEMEANING'),
+            id='value-meaning-row-deleted',
+        ),
         pytest.param(_SWAP, 2, (VALUED, 'VALUEDOMAIN/PermissibleValues', 'VALIDVALUE'), id='values-swapped'),
         pytest.param(_FIRST_VALUE, 1, (VALUED, 'VALUEDOMAIN/PermissibleValues'), id='value-deleted'),
     ],
@@ -431,6 +439,90 @@ def test_trimming_a_text_the_export_writes_with_spaces_is_a_difference(loaded_re
     run.assert_found(ELEMENT, f'VALUEDOMAIN/{tag}')
 
 
+_ELEMENT_SAYS: Final = f'data element {ELEMENT}: '
+_VALUED_SAYS: Final = f'data element {VALUED}: /VALUEDOMAIN/PermissibleValues'
+
+
+def keys_added(count: int) -> str:
+    """An update giving ELEMENT `count` leaves the export lacks, `N01` onwards."""
+    added = json.dumps({f'N{number:02}': 'x' for number in range(1, count + 1)})
+    return document_of('data_elements', '2184756', f"document || '{added}'")
+
+
+def only_in_store(path: str) -> str:
+    return f'{_ELEMENT_SAYS}{path} is in the store, not in the export'
+
+
+@pytest.mark.parametrize(
+    ('statement', 'failures'),
+    [
+        pytest.param(
+            set_text('data_elements', '2184756', 'LONGNAME', 'changed'),
+            [f'{_ELEMENT_SAYS}/LONGNAME has another text in the store'],
+            id='another-text',
+        ),
+        pytest.param(
+            document_of('data_elements', '2184756', "document - 'CONTEXTVERSION'"),
+            [f'{_ELEMENT_SAYS}/CONTEXTVERSION is missing from the store'],
+            id='missing',
+        ),
+        pytest.param(
+            document_of('data_elements', '2184756', """document || '{"ORIGIN": "added"}'"""),
+            [only_in_store('/ORIGIN')],
+            id='only-in-the-store',
+        ),
+        pytest.param(
+            document_of('value_domains', DOMAIN, "jsonb_set(document, '{MaximumLength}', '3', false)"),
+            [
+                f'{_ELEMENT_SAYS}/VALUEDOMAIN/MaximumLength is missing from the store',
+                only_in_store('/VALUEDOMAIN/MaximumLength#int'),
+            ],
+            id='a-number-is-marked',
+        ),
+        pytest.param(
+            document_of('data_elements', '2184756', """document || '{"X": {"PublicId": "1", "Version": "1"}}'"""),
+            [only_in_store('/X/PublicId'), only_in_store('/X/Version')],
+            id='a-key-under-a-tag-that-is-no-part-stays',
+        ),
+        pytest.param(keys_added(20), [only_in_store(f'/N{number:02}') for number in range(1, 21)], id='twenty-paths'),
+        pytest.param(
+            keys_added(21),
+            [only_in_store(f'/N{number:02}') for number in range(1, 21)] + [f'{_ELEMENT_SAYS}1 more paths differ'],
+            id='twenty-one-paths',
+        ),
+    ],
+)
+def test_a_field_failure_says_how_the_store_differs(
+    loaded_registry: Loaded, statement: str, failures: list[str]
+) -> None:
+    """Given a difference in a sampled data element, then the failures are these, in path order, at most 20 paths and
+    then how many more."""
+    loaded_registry.change(statement)
+
+    run = loaded_registry.compare()
+
+    assert run.report['failures'] == failures
+
+
+@pytest.mark.parametrize(
+    ('statement', 'path'),
+    [
+        pytest.param('HELD_TWICE', '/0/VALUEMEANING#permissible-value', id='a-value-meaning-field-in-a-value-row'),
+        pytest.param('VALUES_IN_DOMAIN', '#value-domain/0', id='values-in-a-value-domain-row'),
+    ],
+)
+def test_a_field_the_reassembly_would_overwrite_is_named_with_where_it_stood(
+    loaded_registry: Loaded, statement: str, path: str
+) -> None:
+    """Given a row holding a field that another row supplies, then the one failure names it, marked with its row."""
+    held = document_of('value_domains', VALUED_DOMAIN, """document || '{"PermissibleValues": ["held twice"]}'""")
+    loaded_registry.change(_HELD_TWICE if statement == 'HELD_TWICE' else held)
+
+    run = loaded_registry.compare()
+
+    assert run.report['failures'] == [f'{_VALUED_SAYS}{path} is in the store, not in the export']
+
+
 @pytest.mark.parametrize('which', [0, 1], ids=['first-row', 'second-row'])
 def test_rows_of_a_repeated_pair_that_differ_are_named(loaded_registry: Loaded, which: int) -> None:
     """Given an export whose two rows of 6931104@1 differ in one leaf (whichever row it is), then a failure names the
@@ -454,24 +546,35 @@ def test_rows_of_a_repeated_pair_that_differ_are_named(loaded_registry: Loaded, 
 
 
 @pytest.mark.parametrize(
-    ('anchors', 'text', 'replacing'),
+    ('anchors', 'text', 'held'),
     [
-        pytest.param((b'<LONGNAME',), b' extra="STRAY"', b'', id='attribute-on-an-inner-element'),
-        pytest.param((b'<VALUEDOMAIN>',), b'STRAY', b'', id='text-beside-child-elements'),
-        pytest.param((b'</LONGNAME>',), b'STRAY', b'', id='text-between-siblings'),
+        pytest.param((b'<LONGNAME',), b' extra="STRAY"', 'an attribute', id='attribute-on-an-inner-element'),
+        pytest.param((b'<LONGNAME',), b' num="STRAY"', 'an attribute', id='num-on-an-inner-element'),
+        pytest.param((b'<VALUEDOMAIN>',), b'STRAY', 'text beside elements', id='text-beside-child-elements'),
+        pytest.param(
+            (b'</LONGNAME>',), b'<ONE>STRAY<TWO/></ONE>', 'text beside elements', id='text-beside-a-single-child'
+        ),
+        pytest.param((b'</LONGNAME>',), b'STRAY', 'text after an element', id='text-between-siblings'),
+        pytest.param(
+            (b'<LONGNAME',),
+            b' extra="STRAY">STRAY<STRAY/',
+            'an attribute, text after an element, text beside elements',
+            id='three-kinds',
+        ),
     ],
 )
 def test_content_no_state_can_hold_is_named_though_its_row_is_not_sampled(
-    loaded_registry: Loaded, anchors: tuple[bytes, ...], text: bytes, replacing: bytes
+    loaded_registry: Loaded, anchors: tuple[bytes, ...], text: bytes, held: str
 ) -> None:
     """Given an export with content beyond elements and their texts in the row of a pair neither listed nor drawn,
-    then a failure names the pair, without the content."""
-    export = adopted(loaded_registry, spliced('2004415', anchors, text, replacing=replacing))
+    then the one failure names the pair and the kinds of content, without the content."""
+    export = adopted(loaded_registry, spliced('2004415', anchors, text))
     cases = cases_without(loaded_registry.directory, '2004415@1')
 
     run = loaded_registry.compare(cases=cases, export=export, options=['--drawn', '0'])
 
-    run.assert_found('2004415@1')
+    assert run.report['failures'] == [f'data element 2004415@1: holds {held}, which no state can hold']
+    assert run.code == 1
     assert 'STRAY' not in run.text
 
 
@@ -484,7 +587,7 @@ def test_an_element_that_is_no_row_among_the_rows_names_its_member(loaded_regist
 
     run = loaded_registry.compare(export=export)
 
-    run.assert_found(member.name)
+    assert run.report['failures'] == [f'{member.name}: a Other among the rows']
     assert 'STRAY' not in run.text
 
 
@@ -561,10 +664,15 @@ def test_a_structured_concept_is_checked_against_ncit_only_with_the_ncit_origin(
 
 
 @pytest.mark.parametrize(
-    ('table', 'order'), [('concept_usage', 'ctid'), ('permissible_values', 'position')], ids=['usage', 'value']
+    ('table', 'order', 'said'),
+    [
+        ('concept_usage', 'ctid', 'count concept_usage: the table holds 279 rows, the export 278'),
+        ('permissible_values', 'position', 'count permissible_values: the table holds 66 rows, the export 65'),
+    ],
+    ids=['usage', 'value'],
 )
 def test_a_row_held_twice_is_a_count_failure_and_no_key_failure(
-    loaded_registry: Loaded, table: str, order: str
+    loaded_registry: Loaded, table: str, order: str, said: str
 ) -> None:
     """Given one line of a table without keys inserted a second time, then a failure names the table's count and none
     reports an item as missing or extra."""
@@ -574,7 +682,8 @@ def test_a_row_held_twice_is_a_count_failure_and_no_key_failure(
 
     run = loaded_registry.compare()
 
-    run.assert_found(f'count {table}')
+    assert said in run.report['failures']
+    assert run.code == 1
     keyed = [failure for failure in run.report['failures'] if str(failure).split(':')[0] in ITEM_TABLES]
     assert keyed == []
 
@@ -593,20 +702,46 @@ def test_a_reading_of_a_value_meanings_concept_lists_that_differs_is_named(loade
 
 
 @pytest.mark.parametrize(
-    ('path', 'wrong', 'name'),
-    [('rows', 36, 'rows'), ('limits,compound', 34, 'compound'), ('concept_usage', 279, 'concept_usage')],
+    ('change', 'said'),
+    [
+        pytest.param(
+            """jsonb_set(document, '{counted_by_builder,rows}', '36', false)""",
+            'count rows: the builder counted 36, the export holds 35',
+            id='rows',
+        ),
+        pytest.param(
+            """jsonb_set(document, '{counted_by_builder,limits,compound}', '34', false)""",
+            'count limits.compound: the builder counted 34, the export holds 33',
+            id='compound',
+        ),
+        pytest.param(
+            """jsonb_set(document, '{counted_by_builder,concept_usage}', '279', false)""",
+            'count concept_usage: the builder counted 279, the export holds 278',
+            id='concept-usage',
+        ),
+        pytest.param(
+            """jsonb_set(document, '{counted_by_builder,extra}', '1')""",
+            'count extra: the builder counted 1, the export holds None',
+            id='a-count-the-export-has-not',
+        ),
+        pytest.param(
+            """document #- '{counted_by_builder,rows}'""",
+            'count rows: the builder counted None, the export holds 35',
+            id='a-count-the-builder-lacks',
+        ),
+    ],
 )
 def test_a_count_of_the_builder_that_the_export_does_not_bear_out_is_named(
-    loaded_registry: Loaded, path: str, wrong: int, name: str
+    loaded_registry: Loaded, change: str, said: str
 ) -> None:
-    """Given one of `counted_by_builder` changed in the store, then the failure names the count and the figure."""
-    loaded_registry.change(
-        f"update {{s}}.export set document = jsonb_set(document, '{{counted_by_builder,{path}}}', '{wrong}', false)"  # noqa: S608
-    )
+    """Given one of `counted_by_builder` changed, added or removed in the store, then the one failure names the count
+    and both figures."""
+    loaded_registry.change(f'update {{s}}.export set document = {change}')  # noqa: S608
 
     run = loaded_registry.compare()
 
-    run.assert_found(name, str(wrong))
+    assert run.report['failures'] == [said]
+    assert run.code == 1
 
 
 # --- identity ------------------------------------------------------------------------------------------------------
@@ -623,14 +758,18 @@ def test_the_same_members_in_another_zip_are_not_the_states_source(loaded_regist
 
 @pytest.mark.parametrize(('field', 'value'), [('sha256', f'"{"0" * 64}"'), ('bytes', '1')])
 def test_a_manifest_that_records_another_source_is_a_failure(loaded_registry: Loaded, field: str, value: str) -> None:
-    """Given the loaded manifest's source digest or size changed, then a failure names the source and the field."""
+    """Given the loaded manifest's source digest or size changed, then the failure says both figures."""
+    data = loaded_registry.export.read_bytes()
+    held = {'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)}[field]
     loaded_registry.change(
         f"update oncospec.states set manifest = jsonb_set(manifest, '{{source,{field}}}', '{value}', false)"  # noqa: S608
     )
 
     run = loaded_registry.compare()
 
-    run.assert_found('source', field)
+    said = f'source: the loaded state was built from a zip whose {field} is {value.strip(chr(34))}, not {held}'
+    assert run.report['failures'] == [said]
+    assert run.code == 1
 
 
 @pytest.mark.parametrize(('field', 'value'), [('sha256', f'"{"0" * 64}"'), ('bytes', '1')])
@@ -642,7 +781,8 @@ def test_a_member_record_that_differs_from_the_export_is_named(loaded_registry: 
 
     run = loaded_registry.compare()
 
-    run.assert_found(MEMBERS[0].name)
+    assert run.report['failures'] == [f'export.json: member {MEMBERS[0].name} is not recorded as the zip holds it']
+    assert run.code == 1
 
 
 def test_an_export_whose_state_is_not_loaded_stops_the_run(database: Database, tmp_path: Path) -> None:
@@ -654,7 +794,7 @@ def test_an_export_whose_state_is_not_loaded_stops_the_run(database: Database, t
     with pytest.raises(SystemExit) as stopped:
         _ = compare_registry.main([str(export), str(CASES), str(tmp_path / 'report.json')])
 
-    assert f'cadsr@{REGISTRY_VERSION}' in str(stopped.value.code)
+    assert stopped.value.code == f'cadsr@{REGISTRY_VERSION} is not loaded in this database in table layout 3'
 
 
 def test_a_state_in_another_table_layout_stops_the_run(loaded_registry: Loaded) -> None:
@@ -664,7 +804,7 @@ def test_a_state_in_another_table_layout_stops_the_run(loaded_registry: Loaded) 
     with pytest.raises(SystemExit) as stopped:
         _ = loaded_registry.compare()
 
-    assert f'cadsr@{REGISTRY_VERSION}' in str(stopped.value.code)
+    assert stopped.value.code == f'cadsr@{REGISTRY_VERSION} is not loaded in this database in table layout 3'
 
 
 # --- coverage and the report's content -----------------------------------------------------------------------------
@@ -717,3 +857,366 @@ def test_the_report_holds_no_text_of_the_export_or_of_the_store(loaded_registry:
     texts = ('Modified Dose Cycle Number', 'Stable Disease', 'C25488', 'C29848')
     sentinels = ('SENTINEL-ELEMENT', 'SENTINEL-MEANING', 'SENTINEL-CODE', 'SENTINEL-PARSED')
     assert [text for text in (*texts, *sentinels) if text in run.text] == []
+
+
+# --- what a failure says, and in which order -----------------------------------------------------------------------
+
+
+def number_order(pair: str) -> tuple[int, int]:
+    public_id, version = pair.split('@')
+    return int(public_id), int(version)
+
+
+def rows_of(public_id: str) -> list[tuple[Path, int, int]]:
+    """Each row of `public_id` in the fixture, in file order: its member and where it starts and ends."""
+    marker = f'<PUBLICID>{public_id}</PUBLICID>'.encode()
+    found: list[tuple[Path, int, int]] = []
+    for member in MEMBERS:
+        data = member.read_bytes()
+        for match in re.finditer(re.escape(marker), data):
+            start = data.rindex(b'<DataElement ', 0, match.start())
+            found.append((member, start, data.index(b'</DataElement>', match.start())))
+    return found
+
+
+def second_row_of_the_repeated_pair(added: bytes, *, longname: bytes = b'') -> dict[str, bytes]:
+    """The member with the second row of 6931104@1, that row given `added` before its end and `longname` before its
+    long name's text."""
+    [_, (member, start, end)] = rows_of('6931104')
+    data = member.read_bytes()
+    row = data[start:end].replace(b'<LONGNAME>', b'<LONGNAME>' + longname, 1)
+    return {member.name: data[:start] + row + added + data[end:]}
+
+
+def numbered(count: int) -> bytes:
+    return b''.join(f'<N{number:02}>x</N{number:02}>'.encode() for number in range(1, count + 1))
+
+
+_TWENTY: Final = ', '.join(f'/N{number:02}' for number in range(1, 21))
+
+
+@pytest.mark.parametrize(
+    ('added', 'longname', 'paths'),
+    [
+        pytest.param(b'<ADDED>x</ADDED>', b'', '/ADDED', id='a-leaf-only-added'),
+        pytest.param(b'<ADDED>x</ADDED>', b'X', '/ADDED, /LONGNAME', id='two-paths'),
+        pytest.param(numbered(20), b'', _TWENTY, id='twenty-paths'),
+        pytest.param(numbered(21), b'', f'{_TWENTY} and 1 more', id='twenty-one-paths'),
+    ],
+)
+def test_a_repeat_failure_names_the_paths_that_differ(
+    loaded_registry: Loaded, added: bytes, longname: bytes, paths: str
+) -> None:
+    """Given an export whose second row of a sampled pair differs from its first, then the one failure names the
+    paths, at most 20 and then how many more."""
+    export = adopted(loaded_registry, second_row_of_the_repeated_pair(added, longname=longname))
+
+    run = loaded_registry.compare(export=export)
+
+    assert run.report['failures'] == [f'data element 6931104@1: a repeat of the row differs at {paths}']
+
+
+# Pairs whose order as numbers is not their order as text, nor the order of their versions alone.
+_ADDED_MEANINGS: Final = [('990', '2'), ('991', '1'), ('992', '1'), ('992', '2'), ('992', '10')] + [
+    (str(number), '1') for number in (*range(995, 1000), *range(1000, 1011))
+]
+
+
+_ADD_MEANINGS: Final = """
+insert into {s}.value_meanings (document)
+select jsonb_set(jsonb_set(document, '{VMPUBLICID}', to_jsonb(added.id)), '{VMVERSION}', to_jsonb(added.version))
+from {s}.value_meanings, (values VALUES_LIST) as added (id, version) where public_id = 'MEANING'
+"""
+
+
+@pytest.mark.parametrize(('count', 'more'), [(20, ''), (21, ' and 1 more')])
+def test_a_key_failure_lists_pairs_in_number_order_and_at_most_twenty(
+    loaded_registry: Loaded, count: int, more: str
+) -> None:
+    """Given value meanings the export lacks, each with a parsed reading, then the key failure and the reading
+    failure name them by id and then version as numbers, the first 20 and then how many more."""
+    pairs = _ADDED_MEANINGS[:count]
+    values = ', '.join(f"('{public_id}', '{version}')" for public_id, version in pairs)
+    statement = _ADD_MEANINGS.replace('VALUES_LIST', values).replace('MEANING', COMPOUND_MEANING)
+    loaded_registry.change(statement, rows=count)
+
+    run = loaded_registry.compare()
+
+    named = ', '.join(f'{public_id}@{version}' for public_id, version in pairs[:20]) + more
+    assert run.report['failures'] == [
+        f'value_meanings: {count} in the store, not in the export: {named}',
+        f'count value_meanings: the table holds {65 + count} rows, the export 65',
+        f"value_meanings: parsed_by_builder is not the export's reading for {count}: {named}",
+    ]
+
+
+_ADD_FOREIGN_USE: Final = """
+insert into {s}.concept_usage (document)
+select jsonb_set(document, '{data_element}', '["999999999", "1"]') from {s}.concept_usage
+where ctid = (select min(ctid) from {s}.concept_usage where data_element_id = '2184756' and code = 'C25488')
+"""
+
+
+@pytest.mark.parametrize(
+    ('statement', 'rows', 'failures'),
+    [
+        pytest.param(
+            "delete from {s}.concept_usage where data_element_id = '2184756'",
+            3,
+            [
+                'count concept_usage: the table holds 275 rows, the export 278',
+                'concept_usage: differs for 1 data elements (3 lines missing from the store, '
+                + f'0 in the store, not in the export): {ELEMENT}',
+            ],
+            id='three-lines-missing',
+        ),
+        pytest.param(
+            _ADD_FOREIGN_USE,
+            1,
+            [
+                'count concept_usage: the table holds 279 rows, the export 278',
+                'concept_usage: differs for 1 data elements (0 lines missing from the store, '
+                + '1 in the store, not in the export): 999999999@1',
+            ],
+            id='a-data-element-the-export-lacks',
+        ),
+    ],
+)
+def test_a_concept_usage_failure_counts_the_lines_and_names_the_data_elements(
+    loaded_registry: Loaded, statement: str, rows: int, failures: list[str]
+) -> None:
+    """Given concept uses missing from or added to the store, then the failures say the table's rows, how many lines
+    differ each way and for which data element."""
+    loaded_registry.change(statement, rows=rows)
+
+    run = loaded_registry.compare()
+
+    assert run.report['failures'] == failures
+
+
+_SWAP_LIMITS: Final = """
+update {s}.concept_usage set document = jsonb_set(document, '{limits}', '["unequal-lists", "no-origin"]', false)
+where data_element_id = '6132685' and code = 'C32705'
+"""
+
+
+def test_the_limits_of_a_concept_use_are_compared_as_a_set(loaded_registry: Loaded) -> None:
+    """Given a use's two limits stored in the other order, then there is no failure."""
+    loaded_registry.change(_SWAP_LIMITS)
+
+    run = loaded_registry.compare()
+
+    assert (run.code, run.report['failures']) == (0, [])
+
+
+def test_sample_failures_are_in_number_order_and_go_on_past_a_missing_data_element(loaded_registry: Loaded) -> None:
+    """Given the sampled pair of lowest id deleted and a later one (whose id sorts first as text) changed, then the
+    first is said to be sampled and not in the store and the second is still compared."""
+    loaded_registry.change("delete from {s}.data_elements where public_id = '2004415'")
+    loaded_registry.change(set_text('data_elements', '11524550', 'LONGNAME', 'changed'))
+
+    run = loaded_registry.compare()
+
+    assert run.report['failures'] == [
+        'data_elements: 1 missing from the store: 2004415@1',
+        'count data_elements: the table holds 32 rows, the export 33',
+        'data element 2004415@1: sampled, not in the store',
+        'data element 11524550@1: /LONGNAME has another text in the store',
+    ]
+
+
+def test_the_sample_and_the_pairs_that_show_a_limit_are_listed_in_number_order(loaded_registry: Loaded) -> None:
+    """Given a second data element made `Superseded`, of a lower id that sorts later as text, then the sample and
+    the pairs of that limit are by id as a number."""
+    export = zipped(
+        loaded_registry.directory / 'superseded.zip',
+        spliced('2006895', (b'<REGISTRATIONSTATUS>',), b'Superseded', replacing=b'Superceded'),
+    )
+
+    run = loaded_registry.compare(export=export)
+
+    assert run.report['sample'] == sorted(fixture_pairs(), key=number_order)
+    assert run.report['coverage']['Superseded'] == ['2006895@1', '11524550@1']
+
+
+# --- the report ----------------------------------------------------------------------------------------------------
+
+
+def test_the_report_says_what_was_compared_and_how_long_each_part_took(
+    loaded_registry: Loaded, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a clock that reads 100.0 at the start, 101.26 after the export and 103.64 at the end, then the report
+    holds the zip, the state and those two times to 0.1 s, as indented JSON with a final line feed."""
+    clock = iter([100.0, 101.26, 103.64])
+    monkeypatch.setattr(compare_registry, 'time', SimpleNamespace(monotonic=lambda: next(clock)))
+    data = loaded_registry.export.read_bytes()
+
+    run = loaded_registry.compare()
+
+    report = run.report
+    assert report['export'] == {
+        'sha256': hashlib.sha256(data).hexdigest(),
+        'bytes': len(data),
+        'version': REGISTRY_VERSION,
+        'members': 13,
+    }
+    assert report['state'] == {'source': 'cadsr', 'version': REGISTRY_VERSION, 'layout': 3}
+    assert report['seconds'] == {'export': 1.3, 'store': 2.4}
+    assert run.text == json.dumps(report, indent=2) + '\n'
+
+
+def test_the_help_says_what_the_script_is_for(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv('COLUMNS', '200')
+
+    with pytest.raises(SystemExit) as stopped:
+        _ = compare_registry.main(['--help'])
+
+    assert stopped.value.code == 0
+    assert "D6's comparison of the loaded registry state with its export." in capsys.readouterr().out.splitlines()
+
+
+# --- content and identity ------------------------------------------------------------------------------------------
+
+
+def test_a_member_with_another_root_is_named(loaded_registry: Loaded) -> None:
+    """Given a member whose root is not `DataElementsList`, then the one failure names the member and its root."""
+    member = MEMBERS[0]
+    data = member.read_bytes()
+    for tag in (b'<DataElementsList>', b'</DataElementsList>'):
+        assert data.count(tag) == 1
+        data = data.replace(tag, tag.replace(b'DataElementsList', b'Other'))
+    export = adopted(loaded_registry, {member.name: data})
+
+    run = loaded_registry.compare(export=export)
+
+    assert run.report['failures'] == [f'{member.name}: the root is a Other, not a DataElementsList']
+
+
+def test_a_row_written_without_space_between_its_elements_is_the_same_content(loaded_registry: Loaded) -> None:
+    """Given a row with no whitespace between its elements, then nothing but identity differs."""
+    [(member, start, end)] = rows_of('2004415')
+    data = member.read_bytes()
+    packed = re.sub(rb'>\s+<', b'><', data[start:end])
+    assert packed != data[start:end]
+    export = adopted(loaded_registry, {member.name: data[:start] + packed + data[end:]})
+
+    run = loaded_registry.compare(export=export)
+
+    assert (run.code, run.report['failures']) == (0, [])
+
+
+def test_a_concept_field_holding_only_spaces_is_absent(loaded_registry: Loaded) -> None:
+    """Given a concept's empty origin written as spaces, then nothing but identity differs."""
+    replaced = spliced('2184859', (b'<Property>', b'<ORIGIN'), b'>   </ORIGIN>', replacing=b'/>')
+    export = adopted(loaded_registry, replaced)
+
+    run = loaded_registry.compare(export=export)
+
+    assert (run.code, run.report['failures']) == (0, [])
+
+
+def test_an_origin_list_of_a_value_meaning_without_codes_counts_as_no_unequal_lists(loaded_registry: Loaded) -> None:
+    """Given an origin where a value meaning has no codes, then the counts are unchanged, as the builder, which reads
+    no lists without codes, would count them."""
+    replaced = spliced(
+        '2007106', (b'<MEANINGCONCEPTORIGIN',), b'>NCI Thesaurus</MEANINGCONCEPTORIGIN>', replacing=b'/>'
+    )
+    export = adopted(loaded_registry, replaced)
+
+    run = loaded_registry.compare(export=export)
+
+    assert run.report['counts'] == COUNTS
+
+
+@pytest.mark.parametrize('tag', [b'DATAELEMENTCONCEPT', b'VALUEDOMAIN'])
+def test_a_row_without_a_part_is_compared_like_any_other(loaded_registry: Loaded, tag: bytes) -> None:
+    """Given a row of the export without its data element concept or value domain, then the run ends with failures
+    naming the pair."""
+    [(member, start, end)] = rows_of('2004415')
+    data = member.read_bytes()
+    opening, closing = b'<' + tag + b'>', b'</' + tag + b'>'
+    cut, resume = data.index(opening, start, end), data.index(closing, start, end) + len(closing)
+    export = adopted(loaded_registry, {member.name: data[:cut] + data[resume:]})
+
+    run = loaded_registry.compare(export=export)
+
+    run.assert_found('2004415@1')
+
+
+@pytest.mark.parametrize(
+    ('added', 'place'),
+    [pytest.param(True, 13, id='one-more'), pytest.param(False, 12, id='one-fewer')],
+)
+def test_an_export_record_of_another_number_of_members_is_named(
+    loaded_registry: Loaded, added: bool, place: int
+) -> None:
+    """Given `export.json` recording one member more, or one fewer, than the zip holds, then the one failure says
+    which."""
+    assert len(MEMBERS) == 13
+    change = "jsonb_set(document, '{members,13}', document->'members'->0)" if added else "document #- '{members,12}'"
+    loaded_registry.change(f'update {{s}}.export set document = {change}')  # noqa: S608
+
+    run = loaded_registry.compare()
+
+    more = 'export.json: records 14 members, the zip holds 13'
+    fewer = f'export.json: member {MEMBERS[place - 1 if added else place].name} is not recorded as the zip holds it'
+    assert run.report['failures'] == [more if added else fewer]
+
+
+# --- what stops the run --------------------------------------------------------------------------------------------
+
+
+def renamed(path: Path, names: list[str]) -> Path:
+    """A zip of as many fixture members as there are `names`, under those names."""
+    with zipfile.ZipFile(path, 'w') as archive:
+        for member, name in zip(MEMBERS, names, strict=False):
+            archive.writestr(name, member.read_bytes())
+    return path
+
+
+@pytest.mark.parametrize(
+    'names',
+    [
+        pytest.param(['cde_xml_20260701193858_1.xml', 'cde_xml_20260702193858_2.xml'], id='two-days'),
+        pytest.param(['cde_xml_20260701193858_1.xml', 'notes.xml'], id='one-name-of-another-form'),
+        pytest.param(['notes.xml'], id='no-name-of-the-form'),
+    ],
+)
+def test_member_names_that_do_not_name_one_day_stop_the_run(
+    database: Database, tmp_path: Path, names: list[str]
+) -> None:
+    del database
+    export = renamed(tmp_path / 'export.zip', names)
+
+    with pytest.raises(SystemExit) as stopped:
+        _ = compare_registry.main([str(export), str(CASES), str(tmp_path / 'report.json')])
+
+    assert stopped.value.code == (
+        f'{export}: the member names do not name one day (cde_xml_<yyyymmdd><hhmmss>_<n>.xml)'
+    )
+
+
+def test_a_cases_line_that_is_no_pair_stops_the_run(database: Database, tmp_path: Path) -> None:
+    del database
+    cases = tmp_path / 'cases.txt'
+    _ = cases.write_text('2004415@1\nnonsense here\n', encoding='utf-8')
+    export = zipped(tmp_path / 'export.zip')
+
+    with pytest.raises(SystemExit) as stopped:
+        _ = compare_registry.main([str(export), str(cases), str(tmp_path / 'report.json')])
+
+    assert stopped.value.code == f'{cases}: not <public id>@<version>: nonsense'
+
+
+def test_comment_and_blank_lines_of_the_cases_are_passed_over(loaded_registry: Loaded) -> None:
+    """Given a comment line and a blank line before the cases, then every case after them is sampled."""
+    cases = loaded_registry.directory / 'cases.txt'
+    listed = ''.join(f'{pair}\n' for pair in sorted(fixture_pairs()))
+    _ = cases.write_text(f'# the cases\n\n{listed}', encoding='utf-8')
+
+    run = loaded_registry.compare(cases=cases, options=['--drawn', '0'])
+
+    assert run.report['failures'] == []
+    assert run.report['sample'] == sorted(fixture_pairs(), key=number_order)
