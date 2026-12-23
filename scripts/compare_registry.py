@@ -88,16 +88,16 @@ LIMITS: Final = (
     'unequal-lists',
     'no-origin-list',
     'compound-code',
-    'cui-labelled-ncit',
     'repeated-valid-value',
     'derivation',
     'Superceded',
     'Superseded',
 )
-"""The limit cases of issue #33 that the sample must show."""
+"""The limit cases of issue #33 that the sample must show. Not the CUI form labelled NCI Thesaurus: the export's
+only codes of that form whose origin by place is NCI Thesaurus are in three MedDRA code elements, which the licensed
+content rule keeps out of the fixture; their concept usage is compared with the rest."""
 
 _MEMBER = re.compile(r'cde_xml_(\d{4})(\d{2})(\d{2})\d{6}_\d+\.xml')
-_CUI = re.compile(r'C\d{7}')
 _NCIT = 'NCI Thesaurus'
 _ROW = 'DataElement'
 _KEY = ('PublicId', 'Version')
@@ -285,15 +285,12 @@ def _uses(row: Element, pair: Pair) -> Iterator[bytes]:
 
 
 def _list_shows(lists: _Lists) -> set[str]:
-    """The limits a permissible value's concept lists show. A CUI form counts as labelled NCI Thesaurus where its
-    origin list names NCI Thesaurus at all, paired with it by place or not."""
+    """The limits a permissible value's concept lists show."""
     if not lists.codes:
         return set()
     shows = {'unequal-lists'} if lists.unequal else set[str]()
     shows |= {'compound-code'} if any(':' in code for code in lists.codes) else set[str]()
-    shows |= set() if lists.origins else {'no-origin-list'}
-    cui = any(_CUI.fullmatch(code) for code in lists.codes) and _NCIT in lists.origins
-    return shows | ({'cui-labelled-ncit'} if cui else set[str]())
+    return shows | (set() if lists.origins else {'no-origin-list'})
 
 
 def _shows(row: Element) -> set[str]:

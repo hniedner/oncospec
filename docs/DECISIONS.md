@@ -599,8 +599,11 @@ decision above.
   repeated, 195,987 permissible values, 1,172,448 concept usage lines, and the limits 702, 1,066 and 1,700), and so
   are all concept usage lines and every value meaning's parsed concept lists. The 533 data elements sampled (the
   fixture's 33 limit cases and the 500 of lowest SHA-256) agree leaf by leaf, and each limit case of the issue is
-  shown by at least one of them. One run on 2026-12-23 took 55 s (45 s for the export, 10 s for the store) at
-  542 MB, on the workstation (Apple M4 Max, 16 cores, 128 GB) with PostgreSQL 18.7.
+  shown by at least one of them, but a code in UMLS CUI form labelled NCI Thesaurus. Paired by place, the export has
+  that only in three MedDRA code elements (3292830@1, 4337066@1.1, 4337095@1.1), which the licensed-content rule
+  keeps out of the fixture; their concept usage lines are among those compared. One run on 2026-12-23 took 64 s
+  (50 s for the export, 14 s for the store) at 543 MB, on the workstation (Apple M4 Max, 16 cores, 128 GB) with
+  PostgreSQL 18.7.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
