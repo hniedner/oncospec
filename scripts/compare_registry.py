@@ -7,8 +7,10 @@ Against the registry state `cadsr@<the day of the member names>` loaded, in tabl
 libpq variables name; the run stops if there is none. The export is read once, with this script's own streaming
 parser; nothing of `oncospec.cadsr` is used. A failure is:
 
-- identity: the zip's name, size or SHA-256 is not the source the loaded manifest names, or the members (name, size,
+- identity: the zip's size or SHA-256 is not the source the loaded manifest names, or the members (name, size,
   SHA-256, in the zip's order) are not those of the state's `export.json`;
+- content no state can hold, in any row: an attribute (but the row's `num`), text beside child elements or after
+  one, and in a member another root than `DataElementsList` or an element other than a row among the rows;
 - keys: a (public id, version) of an item of any kind that the export holds and the store lacks, or the reverse;
 - counts: one of the export's own counts (rows, distinct and repeated pairs, items per file, permissible values over
   the distinct value domains, concept usage lines, the value meaning limits) that is not the builder's
@@ -27,9 +29,12 @@ A leaf is a (path, text) pair for an element without children whose text is not 
 reports it, untrimmed; an element whose children are all `<its tag>_ITEM` is a list, its items numbered from 0 among
 those that hold a leaf, and any other element is an object, its children named by tag. Sibling order in an object is
 not compared (the store's jsonb does not keep it, and the export gives it no meaning); the order of a list is.
-Attributes are not compared. In the store, a part held as `{"PublicId", "Version"}` under its tag is replaced by its
-row, a value domain gets its permissible values in `position` order, each with its value meaning's fields, and
-`value_domain` and `parsed_by_builder` are left out.
+In the store, a part held as `{"PublicId", "Version"}` under its tag is replaced by its row, a value domain gets its
+permissible values in `position` order, each with its value meaning's fields, and `value_domain` and
+`parsed_by_builder` are left out. Nothing the store holds is overwritten in that: a tag the row already holds (a
+value domain's `PermissibleValues`, a permissible value's value meaning field but the meaning's key) is kept as
+`<tag>#<where>`, and so differs. A store value that is not text, and an empty list or object, is a leaf of a path
+the export cannot have (`<path>#<type>`, `<path>#empty`).
 
 Concept usage is derived by D4's rules: a structured concept (of an object class, property or representation) with
 its code (`PREFERRED_NAME`), `ORIGIN`, `EVS_SOURCE`, `PRIMARY_FLAG_IND` and `DISPLAY_ORDER` where they hold text, and
@@ -155,14 +160,35 @@ def _leaves(element: Element, path: str = '') -> list[Leaf]:
 
 
 def _document_leaves(value: object, path: str = '') -> list[Leaf]:
-    """The leaves of a store document, named as `_leaves` names them; a value that is not text is written as JSON."""
+    """The leaves of a store document, named as `_leaves` names them; a value that is not text, and an empty list or
+    object, is a leaf at a path no export element has."""
+    if isinstance(value, dict | list) and not value:
+        return [(f'{path}#empty', '')]
     if isinstance(value, dict):
         held = cast('dict[str, object]', value)
         return [leaf for key, inner in held.items() for leaf in _document_leaves(inner, f'{path}/{key}')]
     if isinstance(value, list):
         listed = cast('list[object]', value)
         return [leaf for place, inner in enumerate(listed) for leaf in _document_leaves(inner, f'{path}/{place}')]
-    return [(path, value if isinstance(value, str) else json.dumps(value))]
+    return [(path, value) if isinstance(value, str) else (f'{path}#{type(value).__name__}', json.dumps(value))]
+
+
+def _unheld(row: Element) -> list[str]:
+    """What the row holds that no state can: an attribute but the row's `num`, text beside elements or after one."""
+    found: set[str] = set()
+    for element in row.iter():
+        attributes = set(element.attrib) - ({'num'} if element is row else set[str]())
+        beside = len(element) > 0 and bool((element.text or '').strip())
+        after = element is not row and bool((element.tail or '').strip())
+        kinds = (('an attribute', bool(attributes)), ('text beside elements', beside), ('text after an element', after))
+        found.update(kind for kind, holds in kinds if holds)
+    return sorted(found)
+
+
+def _joined(held: dict[str, Any], added: dict[str, Any], where: str) -> dict[str, Any]:
+    """`held` with the fields of `added`; a tag both hold (but a value meaning's key) is kept as `<tag>#<where>`."""
+    clash = (held.keys() & added.keys()) - {'VMPUBLICID', 'VMVERSION'}
+    return {f'{tag}#{where}' if tag in clash else tag: value for tag, value in held.items()} | added
 
 
 def _label(pair: Pair) -> str:
@@ -328,14 +354,10 @@ class _Export:
     def row(self, row: Element) -> None:
         pair = _key(row, ('PUBLICID', 'VERSION'))
         self.rows[pair] += 1
+        if unheld := _unheld(row):
+            self.failures.append(f'data element {_label(pair)}: holds {", ".join(unheld)}, which no state can hold')
         if self.rows[pair] > 1:
-            if pair in self.sampled:
-                first, repeat = self.sampled[pair].leaves, Counter(_leaves(row))
-                paths = sorted({path for path, _ in (first - repeat) + (repeat - first)})
-                where = ', '.join(paths[:SHOWN]) + (f' and {len(paths) - SHOWN} more' if len(paths) > SHOWN else '')
-                self.failures.extend(
-                    [f'data element {_label(pair)}: a repeat of the row differs at {where}'] * bool(paths)
-                )
+            self._repeat(pair, row)
             return
         self.keys['data_elements'].add(pair)
         for table, part in _part_elements(row):
@@ -343,6 +365,15 @@ class _Export:
         self.usage[pair] = set(_uses(row, pair))
         if self._draw(pair) or pair in self.cases:
             self.sampled[pair] = _Sampled(Counter(_leaves(row)), _shows(row))
+
+    def _repeat(self, pair: Pair, row: Element) -> None:
+        """A repeat of a sampled pair must have the leaves of its first row."""
+        if pair not in self.sampled:
+            return
+        first, repeat = self.sampled[pair].leaves, Counter(_leaves(row))
+        paths = sorted({path for path, _ in (first - repeat) + (repeat - first)})
+        where = ', '.join(paths[:SHOWN]) + (f' and {len(paths) - SHOWN} more' if len(paths) > SHOWN else '')
+        self.failures.extend([f'data element {_label(pair)}: a repeat of the row differs at {where}'] * bool(paths))
 
     def _part(self, table: str, part: Element) -> None:
         pair = _key(part)
@@ -432,15 +463,25 @@ def _version(path: Path, names: list[str]) -> str:
     return days.pop()
 
 
-def _member(handle: _Hashed, export: _Export) -> None:
-    """Read the rows of one member, each released once read."""
+def _member(handle: _Hashed, name: str, export: _Export) -> None:
+    """Read the rows of one member, each released once read; another root, or another element among the rows, is a
+    failure."""
     depth, root = 0, None
     for event, element in cast('Iterator[tuple[str, Element]]', ElementTree.iterparse(handle, events=('start', 'end'))):
         depth += 1 if event == 'start' else -1
         root = element if root is None else root
-        if event == 'end' and depth == 1 and element.tag == _ROW:
-            export.row(element)
+        if event == 'end' and depth == 1:
+            _ended(element, name, export)
             root.remove(element)
+    if root is not None and root.tag != 'DataElementsList':
+        export.failures.append(f'{name}: the root is a {root.tag}, not a DataElementsList')
+
+
+def _ended(element: Element, name: str, export: _Export) -> None:
+    if element.tag == _ROW:
+        export.row(element)
+    else:
+        export.failures.append(f'{name}: a {element.tag} among the rows')
 
 
 def _read_export(path: Path, cases: list[Pair], size: int) -> _Export:
@@ -453,7 +494,7 @@ def _read_export(path: Path, cases: list[Pair], size: int) -> _Export:
         for info in infos:
             with archive.open(info) as handle:
                 hashed = _Hashed(handle)
-                _member(hashed, export)
+                _member(hashed, info.filename, export)
                 while hashed.read(1 << 20):
                     pass
             export.members.append({'name': info.filename, 'bytes': hashed.size, 'sha256': hashed.digest.hexdigest()})
@@ -515,7 +556,7 @@ class _Store:
         if part is None:
             return reference
         if table == 'value_domains' and (values := await self._values(pair)):
-            part['PermissibleValues'] = values
+            return _joined(part, {'PermissibleValues': values}, 'value-domain')
         return part
 
     async def _values(self, pair: Pair) -> list[dict[str, Any]]:
@@ -527,7 +568,8 @@ class _Store:
                 tag: text for tag, text in cast('dict[str, Any]', json.loads(value)).items() if tag != 'value_domain'
             }
             fields = cast('dict[str, Any]', json.loads(meaning)) if meaning is not None else {}
-            values.append(held | {tag: text for tag, text in fields.items() if tag != 'parsed_by_builder'})
+            meant = {tag: text for tag, text in fields.items() if tag != 'parsed_by_builder'}
+            values.append(_joined(held, meant, 'permissible-value'))
         return values
 
     async def keys(self, table: str) -> set[Pair]:
