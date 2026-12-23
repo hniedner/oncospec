@@ -25,7 +25,8 @@ The report gives, per query, the pages, the total, the timed pages' count and p5
 and its largest entry (the most uses, and the most bytes as compact JSON, of one entry); the same percentiles over
 all pages; the ten; the codes marked as NCIt references that the release has no concept for, with their usage lines
 (`usage` refuses such a code, so their uses cannot be read); and the machine, with its load averages (1, 5 and 15
-minutes) before and after the timed passes, since other work on it changes the times. Exit 1 if there is a failure.
+minutes) at the start, before the passes and after them, since other work on it changes the times. Exit 1 if there
+is a failure.
 """
 
 import argparse
@@ -185,6 +186,7 @@ async def _state(connection: asyncpg.Connection, state_dir: Path, kind: str, lay
 
 
 async def run(options: argparse.Namespace) -> dict[str, Any]:
+    start = os.getloadavg()  # before this script's own work: reading the files, the warm-up walks
     ncit, cadsr = cast('Path', options.ncit), cast('Path', options.cadsr)
     reference = Reference(ncit)
     usage = UsageReference(reference, cadsr)
@@ -207,7 +209,7 @@ async def run(options: argparse.Namespace) -> dict[str, Any]:
             'platform': platform.platform(),
             'cpus': os.cpu_count(),
             'postgresql': server,
-            'load': {'before': list(before), 'after': list(after)},
+            'load': {'start': list(start), 'before': list(before), 'after': list(after)},
         },
         'states': {state.source: state.version for state in (terminology, registry)},
         'passes': options.passes,
