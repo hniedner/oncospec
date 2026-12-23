@@ -133,7 +133,8 @@ XML export. The live EVS and caDSR APIs are not harvested.
     tokens. A structured concept is an NCIt reference only when its `EVS_SOURCE` is `NCI_CONCEPT_CODE`, its `ORIGIN`
     is NCI Thesaurus and its code is standalone.
   - A structured concept's code in concept usage is trimmed, as a value meaning's tokens are. Its item keeps the
-    export's text. A compound structured code has the limit `compound`, as a value meaning's has.
+    export's text. A compound structured code has the limit `compound`, as a value meaning's has. The build's count
+    of `compound` counts it once per distinct item's concept, beside the value meanings' tokens.
   - Added 2026-12-23 (#69, advisor's ruling): the builder had marked 81 compound, 6 untrimmed and 3 free-text
     structured codes as NCIt references.
 - The live caDSR API supplies what the export lacks (permissible-value ids, a source and a
