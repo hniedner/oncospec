@@ -617,7 +617,7 @@ def test_a_state_of_another_table_layout_stops_the_check_naming_the_layout(
 ) -> None:
     sql(database, 'update oncospec.states set layout = 1')
     del loaded
-    with pytest.raises(SystemExit, match='layout 1'):
+    with pytest.raises(SystemExit, match=r'has table layout 1; the check reads 2$'):
         _ = run(tmp_path, recordings)
 
 

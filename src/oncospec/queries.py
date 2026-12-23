@@ -1,7 +1,7 @@
 """The read store's queries over a loaded layout-2 state: completion (A15), search (A8) and descendants (A4).
 
-Each function refuses a state of another table layout than `store.LAYOUT` and a limit below one, and is one round
-trip to PostgreSQL (`search` one more to check its filters when it has any). A text is split into words by
+Each function refuses a state of another table layout than `store.TERMINOLOGY_LAYOUT` and a limit below one, and is one
+round trip to PostgreSQL (`search` one more to check its filters when it has any). A text is split into words by
 `oncospec.words.words`, the rule the builder used for the state's names, and its tsquery is built by cast from those
 words, never by PostgreSQL's text parser. A text without a word matches nothing.
 
@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 from typing import Literal
 from typing import cast
 
-from oncospec.store import LAYOUT
+from oncospec.store import TERMINOLOGY_LAYOUT as LAYOUT
 from oncospec.words import words
 
 if TYPE_CHECKING:
@@ -314,7 +314,7 @@ def _readable(state: State, limit: int) -> None:
     """Refuse a state these queries cannot read and a page that could hold nothing."""
     if state.layout != LAYOUT:
         raise QueryError(
-            f'state {state.terminology}@{state.version}: table layout {state.layout}; these queries read {LAYOUT}'
+            f'state {state.source}@{state.version}: table layout {state.layout}; these queries read {LAYOUT}'
         )
     if limit < 1:
         raise QueryError(f'limit {limit}: a page holds at least one result')

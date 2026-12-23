@@ -23,6 +23,7 @@ from oncospec import store
 from oncospec.store import State
 from oncospec.store import StoreError
 from tests.store_support import FIXTURE_VERSION
+from tests.store_support import OLD_CATALOGUE
 from tests.store_support import SYNTHETIC_VERSION
 from tests.store_support import VERSION_INFO
 from tests.store_support import Database
@@ -47,7 +48,7 @@ def activate(database: Database, version: str) -> None:
 
 
 def resolve(database: Database, version: str, terminology: str = 'ncit') -> State | None:
-    return database.run(lambda connection: store.resolve(connection, terminology, version))
+    return database.run(lambda connection: store.resolve(connection, terminology, version, kind='terminology'))
 
 
 def resolved(database: Database, version: str) -> State:
@@ -81,7 +82,7 @@ def test_the_loaded_fixture_is_a_state_of_its_own_schema_holding_the_built_files
     load(database, state_dir)
 
     state = resolved(database, '26.09d')
-    assert (state.terminology, state.version, state.layout) == ('ncit', '26.09d', 2)
+    assert (state.kind, state.source, state.version, state.layout) == ('terminology', 'ncit', '26.09d', 2)
     assert re.fullmatch(r'state_\d+', state.schema)
     lines = (state_dir / 'concepts.jsonl').read_text(encoding='utf-8').splitlines()
     assert len(lines) == len(FIXTURE_CODES) == 31
@@ -302,13 +303,27 @@ REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
     'version with a space': (_manifest_edit(_version_text('26 09d')), ('26 09d',)),
     'version with a leading hyphen': (_manifest_edit(_version_text('-x')), ('-x',)),
     'version with a slash': (_manifest_edit(_version_text('a/b')), ('a/b',)),
-    'extra file listed': (_manifest_edit(_extra_listed), ('manifest.json', 'lists other files')),
+    'extra file listed': (
+        _manifest_edit(_extra_listed),
+        (
+            'manifest.json',
+            'lists other files than concepts.jsonl, release.json, parents.jsonl, roles.jsonl, associations.jsonl, '
+            + 'closure.jsonl, names.jsonl',
+        ),
+    ),
     'file unlisted': (_manifest_edit(_concepts_unlisted), ('manifest.json', 'lists other files')),
-    'file missing': (_release_missing, (HOLDING_NO_RELEASE,)),
+    'file missing': (
+        _release_missing,
+        (
+            HOLDING_NO_RELEASE,
+            'a terminology state holds associations.jsonl, closure.jsonl, concepts.jsonl, manifest.json, names.jsonl, '
+            + 'parents.jsonl, release.json, roles.jsonl',
+        ),
+    ),
     'extra file': (_extra_file, ('notes.txt',)),
     'no manifest': (_no_manifest, ('manifest.json',)),
     'manifest not json': (_manifest_not_json, ('manifest.json',)),
-    'manifest not an object': (_manifest_not_an_object, ('manifest.json', 'object')),
+    'manifest not an object': (_manifest_not_an_object, ('manifest.json is not a JSON object: a JSON list',)),
     'concepts bytes differ': (
         _altered('concepts.jsonl', b'Cellosaurus', b'Cellosaurux'),
         ('concepts.jsonl', 'checksum'),
@@ -335,7 +350,10 @@ REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
     # A changed file is reported as changed, whatever its changed line would do to the load.
     'changed line with NaN': (_concepts_line_unsealed(b'{"code": "C9", "value": NaN}'), ('checksum',)),
     'changed to hold a code twice': (_line_two_twice(sealed=False), ('checksum',)),
-    'manifest with NaN': (_manifest_edit(_source_bytes_not_a_number), ('manifest.json',)),
+    'manifest with NaN': (
+        _manifest_edit(_source_bytes_not_a_number),
+        ('manifest.json is not a JSON object: NaN is not JSON',),
+    ),
     'manifest with a BOM': (_manifest_with_a_bom, ('manifest.json',)),
     'line with surrogate bytes': (_concepts_line(b'{"code": "C9", "value": "\xed\xa0\x80"}'), ('line 3 ',)),
     'line with a BOM': (_concepts_line(b'\xef\xbb\xbf{"code": "C9"}'), ('line 3 ',)),
@@ -483,7 +501,7 @@ def test_with_bad_lines_at_3_and_5_the_reason_names_line_3(database: Database, t
         load(database, bad)
 
     reason = reason_without(refused.value, bad)
-    assert 'line 3 is not' in reason
+    assert 'concepts.jsonl line 3 is not a JSON object with a code' in reason
     assert 'line 5' not in reason  # nor the last bad line, 31 if it were taken
 
 
@@ -635,7 +653,7 @@ def test_current_of_another_terminology_does_not_resolve_to_a_state_that_is_curr
 
 def _ncit_state_id(database: Database) -> int:
     async def read(connection: asyncpg.Connection) -> int:
-        return cast('int', await connection.fetchval("select id from oncospec.states where terminology = 'ncit'"))
+        return cast('int', await connection.fetchval("select id from oncospec.states where source = 'ncit'"))
 
     return database.run(read)
 
@@ -649,13 +667,101 @@ def test_the_catalogue_refuses_a_current_row_that_points_at_another_terminologys
     state_id = _ncit_state_id(database)
 
     async def insert(connection: asyncpg.Connection) -> None:
-        _ = await connection.execute(
-            "insert into oncospec.current (terminology, state_id) values ('snomed', $1)", state_id
-        )
+        _ = await connection.execute("insert into oncospec.current (source, state_id) values ('snomed', $1)", state_id)
 
     with pytest.raises(asyncpg.ForeignKeyViolationError):
         database.run(insert)
     assert database.run(snapshot)['current'] == []
+
+
+_CATALOGUE_COLUMNS: Final = """
+select table_name::text, column_name::text, data_type::text, is_nullable::text
+from information_schema.columns where table_schema = 'oncospec' order by table_name, ordinal_position
+"""
+
+
+def test_the_catalogue_names_each_state_by_kind_and_source(database: Database, tmp_path: Path) -> None:
+    """Contract (D13, #32): `oncospec.states` and `oncospec.current` have the design's columns, a state known by its
+    `source` and its `kind`, and a loaded NCIt state's row says `terminology` and `ncit`."""
+    load(database, build_state(tmp_path / 'state'))
+
+    async def catalogue(connection: asyncpg.Connection) -> tuple[list[tuple[Any, ...]], list[tuple[Any, ...]]]:
+        columns = [tuple(row) for row in await connection.fetch(_CATALOGUE_COLUMNS)]
+        rows = [tuple(row) for row in await connection.fetch('select to_jsonb(s) from oncospec.states s')]
+        return columns, rows
+
+    columns, rows = database.run(catalogue)
+    assert columns == [
+        ('current', 'source', 'text', 'NO'),
+        ('current', 'state_id', 'bigint', 'NO'),
+        ('states', 'id', 'bigint', 'NO'),
+        ('states', 'kind', 'text', 'NO'),
+        ('states', 'source', 'text', 'NO'),
+        ('states', 'version', 'text', 'NO'),
+        ('states', 'layout', 'integer', 'NO'),
+        ('states', 'manifest', 'jsonb', 'NO'),
+        ('states', 'manifest_sha256', 'text', 'NO'),
+        ('states', 'loaded_at', 'timestamp with time zone', 'NO'),
+    ]
+    [row] = [json.loads(value) for (value,) in rows]
+    assert (row['kind'], row['source'], row['version']) == ('terminology', 'ncit', FIXTURE_VERSION)
+
+
+def test_the_catalogue_takes_only_a_terminology_or_a_registry_as_a_kind(database: Database, tmp_path: Path) -> None:
+    """Contract (D13, #32): the catalogue itself refuses a state of any other kind, takes a registry, and holds one
+    state per source and version."""
+    load(database, build_state(tmp_path / 'state'))
+
+    async def insert(connection: asyncpg.Connection, kind: str) -> None:
+        _ = await connection.execute(
+            'insert into oncospec.states (kind, source, version, layout, manifest, manifest_sha256) '
+            + "values ($1, $1, '1', 3, '{}', 'x')",
+            kind,
+        )
+
+    database.run(lambda connection: insert(connection, 'registry'))
+    with pytest.raises(asyncpg.CheckViolationError):
+        database.run(lambda connection: insert(connection, 'mapping'))
+    with pytest.raises(asyncpg.UniqueViolationError):
+        database.run(lambda connection: insert(connection, 'registry'))
+
+
+@pytest.mark.parametrize('operation', ['load', 'activate'])
+def test_an_old_catalogue_is_refused_with_the_remedy_and_left_as_it_was(
+    database: Database, tmp_path: Path, operation: str
+) -> None:
+    """Given a database whose catalogue was made before #32 (the column `terminology`), holding one state, when a
+    state is loaded or that one activated, then `StoreError` names the directory or the state, the column found and
+    the remedy, a new database, and the old catalogue is as it was: the same columns and row, nothing current, no new
+    schema."""
+    state_dir = build_state(tmp_path / 'state')
+
+    async def old(connection: asyncpg.Connection) -> None:
+        _ = await connection.execute(OLD_CATALOGUE)
+        _ = await connection.execute(
+            'insert into oncospec.states (terminology, version, layout, manifest, manifest_sha256) '
+            + "values ('ncit', '25.01a', 2, '{}', 'x')"
+        )
+
+    async def kept(connection: asyncpg.Connection) -> tuple[list[tuple[Any, ...]], dict[str, Any]]:
+        return [tuple(row) for row in await connection.fetch(_CATALOGUE_COLUMNS)], await snapshot(connection)
+
+    database.run(old)
+    before = database.run(kept)
+
+    with pytest.raises(StoreError) as refused:
+        if operation == 'load':
+            load(database, state_dir)
+        else:
+            activate(database, '25.01a')
+
+    target = str(state_dir) if operation == 'load' else 'ncit@25.01a'
+    assert str(refused.value) == (
+        f'{target}: the catalogue in this database is not the one this version writes (oncospec.current has '
+        + 'terminology, state_id; oncospec.states has id, terminology, version, layout, manifest, manifest_sha256, '
+        + 'loaded_at); load the states into a new database (README, "Run it locally")'
+    )
+    assert database.run(kept) == before
 
 
 def test_the_catalogue_row_keeps_the_manifest_and_the_hash_of_its_bytes(database: Database, tmp_path: Path) -> None:
@@ -762,7 +868,7 @@ def test_resolving_in_an_empty_store_leaves_the_callers_transaction_usable(datab
 
     async def resolve_then_read(connection: asyncpg.Connection) -> tuple[State | None, int]:
         async with connection.transaction():
-            state = await store.resolve(connection, 'ncit', 'current')
+            state = await store.resolve(connection, 'ncit', 'current', kind='terminology')
             return state, cast('int', await connection.fetchval('select 1'))
 
     assert database.run(resolve_then_read) == (None, 1)

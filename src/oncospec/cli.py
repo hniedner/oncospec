@@ -1,5 +1,7 @@
 """`oncospec`: `build ncit <source.owl> <state-dir>`, `build cadsr <export.zip> <state-dir>`, `load <state-dir>`,
-`activate <terminology@version>`, `serve`.
+`activate <source@version>`, `serve`.
+
+A source is a terminology (`ncit`) or a registry (`cadsr`); `load` and `activate` take a state of either.
 
 `load` and `activate` reach PostgreSQL through the standard libpq variables (`PGHOST`, `PGPORT`, `PGUSER`,
 `PGPASSWORD`, `PGDATABASE`), which asyncpg reads itself.
@@ -35,11 +37,11 @@ class _Arguments(argparse.Namespace):
 
 
 def _state(text: str) -> tuple[str, str]:
-    """`terminology@version` as its two non-empty parts."""
-    terminology, at, version = text.partition('@')
-    if not (at and terminology and version):
-        raise argparse.ArgumentTypeError(f'{text!r} is not <terminology>@<version>')
-    return terminology, version
+    """`source@version` as its two non-empty parts."""
+    source, at, version = text.partition('@')
+    if not (at and source and version):
+        raise argparse.ArgumentTypeError(f'{text!r} is not <source>@<version>')
+    return source, version
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -55,7 +57,7 @@ def _parser() -> argparse.ArgumentParser:
     _ = loader.add_argument('state_dir', type=Path)
     activator = commands.add_parser('activate', help='make a loaded content state the current one')
     activator.set_defaults(command='activate')
-    _ = activator.add_argument('state', type=_state, metavar='terminology@version')
+    _ = activator.add_argument('state', type=_state, metavar='source@version')
     server = commands.add_parser('serve', help='serve the loaded content states over HTTP')
     server.set_defaults(command='serve')
     _ = server.add_argument('--host', default='127.0.0.1')

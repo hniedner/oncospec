@@ -505,7 +505,7 @@ paths:
         - $ref: '#/components/parameters/traceparent'
       responses:
         '200':
-          description: 'The loaded content states, by terminology and then in load order.'
+          description: 'The loaded content states, by source and then in load order.'
           headers:
             ETag:
               $ref: '#/components/headers/ETag'
@@ -936,8 +936,8 @@ components:
                 type: 'string'
     StateList:
       description: >-
-        Every loaded content state, ordered by terminology (byte order) and then in load order, the same order as A1
-        (X1: the answer names each state it lists). Not paged (X4): the list is bounded by what is loaded. A state
+        Every loaded content state, terminologies and registry exports alike, ordered by source (byte order) and then
+        in load order (X1: the answer names each state it lists). Not paged (X4): the list is bounded by what is loaded. A state
         whose table layout the service does not read is listed like any other: the route reads the catalogue only. An
         empty catalogue is an empty list. The route takes no query parameter; any is `/problems/invalid-request`.
       type: 'object'
@@ -949,21 +949,28 @@ components:
           items:
             type: 'object'
             additionalProperties: false
-            required: ['terminology', 'version', 'layout', 'manifestSha256', 'current']
+            required: ['kind', 'source', 'version', 'layout', 'manifestSha256', 'current']
             properties:
-              terminology:
+              kind:
+                description: 'A terminology release (`ncit`) or a registry export (`cadsr`).'
+                type: 'string'
+                enum: ['terminology', 'registry']
+              source:
+                description: 'The terminology or registry the state was built from.'
                 type: 'string'
               version:
                 type: 'string'
               layout:
-                description: 'The table layout the state is stored in; the service reads layout 2 only.'
+                description: >-
+                  The table layout the state is stored in: 2 for a terminology, 3 for a registry. The terminology
+                  routes read layout 2 only.
                 type: 'integer'
               manifestSha256:
                 description: 'The SHA-256 the loader recorded for the manifest file the state was built with.'
                 type: 'string'
                 pattern: '^[0-9a-f]{64}$'
               current:
-                description: 'Whether the `current` channel of its terminology names this state.'
+                description: 'Whether the `current` channel of its source names this state.'
                 type: 'boolean'
     LimitList:
       description: >-

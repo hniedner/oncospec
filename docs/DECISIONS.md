@@ -576,6 +576,24 @@ timed them as copies of page 1. Runs 1 and 2 failed only on the 13 absences belo
 **Decision (coordinator, confirmed by the advisor on 2026-12-20):** PostgreSQL stays the engine for
 search and completion; OpenSearch does not enter.
 
+**The registry state in the store (milestone 0.5, #32; coordinator, design on #32).** Design within the owner's
+decision above.
+
+- **The catalogue names a state by kind and source.** `oncospec.states` has `kind` (`terminology` or `registry`) and
+  `source` (`ncit`, `cadsr`) where it had `terminology`, and `oncospec.current` is keyed by `source`. The kind comes
+  from the manifest, which names either a `terminology` or a `registry`. The catalogue is created where it is missing
+  and never altered: the loader and the service refuse one of the earlier shape and name the remedy, a new database.
+- **Layout 3** is the first registry layout; layout 2 stays NCIt's, so a state's layout alone names its tables. One
+  table per file of the caDSR state (format 1), each keeping the line as `document` with the columns a read queries
+  generated from it: every item keyed by its public id and version (text, as the export writes them), the permissible
+  values by their place in the file (so a value domain keeps the export's order) and indexed by value domain, concept
+  usage indexed by code and by data element. Statistics are taken in the load.
+- **Reads by kind.** A1 lists terminologies only, and a registry read through a terminology route is an unknown state;
+  P1 lists every state with its kind and source. `activate cadsr@<version>` makes an export current, as for NCIt.
+- **The full export** (`cadsr@2026-07-01`, 79,835 data elements, 1,172,448 concept usage lines) builds in 47.6 s
+  (1.48 GB at its peak) and loads in 8.3 s, with its indexes and statistics (one run on the workstation of
+  2026-12-22, into the local PostgreSQL 18 beside the full NCIt 26.09d, which loaded in 14.2 s).
+
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
 Replaces D12's reading of "absorb all functionality" and its sentence "So this project builds no

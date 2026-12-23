@@ -1,4 +1,4 @@
-"""Behaviour of `oncospec load <state-dir>` and `oncospec activate <terminology@version>`, against the per-test
+"""Behaviour of `oncospec load <state-dir>` and `oncospec activate <source@version>`, against the per-test
 database (`database`, tests/conftest.py), which the CLI reaches through the `PG*` environment variables."""
 
 import os
@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 
 def resolve(database: Database, version: str) -> State | None:
-    return database.run(lambda connection: store.resolve(connection, 'ncit', version))
+    return database.run(lambda connection: store.resolve(connection, 'ncit', version, kind='terminology'))
 
 
 def test_load_loads_the_state_and_returns_zero(database: Database, tmp_path: Path) -> None:
@@ -87,11 +87,15 @@ def test_activating_a_state_that_is_not_loaded_is_one_reason_line_on_stderr_and_
 
 
 @pytest.mark.parametrize('state', ['ncit', '@26.09d', 'ncit@', '@', ''])
-def test_activate_needs_a_terminology_and_a_version_joined_by_an_at_sign(state: str) -> None:
-    """Given an argument that is not `<terminology>@<version>`, then argparse refuses it with exit status 2."""
+def test_activate_needs_a_source_and_a_version_joined_by_an_at_sign(
+    state: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given an argument that is not `<source>@<version>`, then argparse refuses it with exit status 2, naming the
+    argument `source@version` and the form it must have."""
     with pytest.raises(SystemExit) as refused:
         _ = main(['activate', state])
     assert refused.value.code == 2
+    assert f'argument source@version: {state!r} is not <source>@<version>' in capsys.readouterr().err
 
 
 @pytest.fixture

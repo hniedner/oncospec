@@ -24,6 +24,8 @@ from oncospec.service import ServiceError
 from oncospec.service import create_app
 from tests.service_support import Reader
 from tests.service_support import made_role
+from tests.service_support import sql
+from tests.store_support import OLD_CATALOGUE
 
 if TYPE_CHECKING:
     from oncospec.store import State
@@ -78,7 +80,7 @@ def test_the_reader_session_is_read_only_by_default(reader: Reader) -> None:
     'statement',
     [
         'insert into "{schema}".concepts (document) values (\'{{"code": "C9", "annotations": []}}\')',
-        "insert into oncospec.states (terminology, version, layout, manifest, manifest_sha256) values ('ncit', 'x', 1, '{{}}', 'x')",  # noqa: E501
+        "insert into oncospec.states (kind, source, version, layout, manifest, manifest_sha256) values ('terminology', 'ncit', 'x', 1, '{{}}', 'x')",  # noqa: E501
         'create table "{schema}".stolen (a int)',
         'create table public.stolen (a int)',
         'create schema stolen',
@@ -150,6 +152,18 @@ def test_the_service_refuses_to_start_in_a_session_that_is_not_read_only(
             pass
 
         assert sessions(role.user) == 0
+
+
+@pytest.mark.usefixtures('reader')
+def test_the_service_refuses_to_start_on_an_old_catalogue_and_names_the_remedy(database: Database) -> None:
+    """Given a database whose catalogue was made before #32 (the column `terminology`), which the reader can read,
+    when the service starts, then `ServiceError` names the column found and the remedy, a new database."""
+    sql(database, OLD_CATALOGUE)
+
+    with pytest.raises(ServiceError, match='new database') as refused, TestClient(create_app()):
+        pass
+
+    assert 'terminology' in str(refused.value)
 
 
 @pytest.mark.parametrize('missing', [[USER], [PASSWORD], [USER, PASSWORD]], ids=['user', 'password', 'both'])

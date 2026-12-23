@@ -5,11 +5,16 @@ the state `current` names; each state is a schema of its own, `state_<id>`, name
 so no request or release text ever becomes an identifier. The catalogue and the tables below are the declaration of
 the store (D8): a reader reflects them and declares nothing twice.
 
-`load` takes a directory written by `oncospec.ncit.build`. It reads manifest format 2 only, opens the files that
-format names, and streams their rows to the server by client-side COPY while it hashes them, so the bytes checked are
-the bytes sent and the server never reads the directory (which the builder makes readable by its owner only). The
-whole load is one transaction: the catalogue row, the schema, the tables and the rows commit together or not at all.
-A state already loaded is refused, and so is another build of the same version: a published state is never changed.
+A state is of one of two kinds, named by its manifest: a terminology (`"terminology": "ncit"`, written by
+`oncospec.ncit.build` in format 2, loaded as table layout 2) or a registry (`"registry": "cadsr"`, written by
+`oncospec.cadsr.build` in format 1, loaded as table layout 3). `load` reads only those, opens the files the format
+names, and streams their rows to the server by client-side COPY while it hashes them, so the bytes checked are the
+bytes sent and the server never reads the directory (which the builder makes readable by its owner only). The whole
+load is one transaction: the catalogue row, the schema, the tables and the rows commit together or not at all. A state
+already loaded is refused, and so is another build of the same version: a published state is never changed.
+
+The catalogue is created where it is missing and never altered. One of another shape, made by an earlier version of
+this module, is refused by the loader and by the service, which name the remedy: a new database (#32).
 """
 
 from dataclasses import dataclass
@@ -30,22 +35,13 @@ if TYPE_CHECKING:
 
     from asyncpg.pool import PoolConnectionProxy
 
-LAYOUT = 2
-"""The table layout this loader writes; a reader states the layouts it can read and refuses the others."""
+TERMINOLOGY_LAYOUT = 2
+"""The table layout this loader writes for an NCIt state; a reader states the layouts it can read and refuses the
+others."""
+REGISTRY_LAYOUT = 3
+"""The table layout this loader writes for a caDSR state."""
 
-_FORMAT = 2
-# Format 2's files, each with its table; a table holds one row per line.
-_FILES = {
-    'concepts.jsonl': 'concepts',
-    'release.json': 'release',
-    'parents.jsonl': 'parents',
-    'roles.jsonl': 'roles',
-    'associations.jsonl': 'associations',
-    'closure.jsonl': 'closure',
-    'names.jsonl': 'names',
-}
 _MANIFEST = 'manifest.json'
-_TERMINOLOGIES = ('ncit',)
 _CURRENT = 'current'
 VERSION_PATTERN = r'^[A-Za-z0-9][A-Za-z0-9._-]*$'
 """The release versions a state may have: the contract's pattern for `v` (`spec/openapi.yaml`), so every loaded state
@@ -56,25 +52,38 @@ _CATALOGUE = """
 create schema if not exists oncospec;
 create table if not exists oncospec.states (
     id bigint generated always as identity primary key,
-    terminology text not null,
+    kind text not null check (kind in ('terminology', 'registry')),
+    source text not null,
     version text not null,
     layout integer not null,
     manifest jsonb not null,
     manifest_sha256 text not null,
     loaded_at timestamptz not null default now(),
-    unique (terminology, version),
-    unique (id, terminology)
+    unique (source, version),
+    unique (id, source)
 );
 create table if not exists oncospec.current (
-    terminology text primary key,
+    source text primary key,
     state_id bigint not null,
-    foreign key (state_id, terminology) references oncospec.states (id, terminology)
+    foreign key (state_id, source) references oncospec.states (id, source)
 );
 """
+# The catalogue's columns as `_CATALOGUE` declares them, by table; a catalogue with others is refused.
+_CATALOGUE_COLUMNS = {
+    'current': ['source', 'state_id'],
+    'states': ['id', 'kind', 'source', 'version', 'layout', 'manifest', 'manifest_sha256', 'loaded_at'],
+}
+_COLUMNS = """
+select c.relname::text, array_agg(a.attname::text order by a.attnum)
+from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid
+where n.nspname = 'oncospec' and c.relname in ('states', 'current') and a.attnum > 0 and not a.attisdropped
+group by 1
+"""
 
-# Layout 2. Each table keeps the line as `document` and the columns a reader queries, generated from it, so PostgreSQL
-# checks every value's type. `names.tsv` holds the line's words (oncospec.words) with their positions, built without
-# PostgreSQL's text parser: a query builds its tsquery by cast from the same words. The word rule is part of the layout.
+# Layout 2 (NCIt). Each table keeps the line as `document` and the columns a reader queries, generated from it, so
+# PostgreSQL checks every value's type. `names.tsv` holds the line's words (oncospec.words) with their positions, built
+# without PostgreSQL's text parser: a query builds its tsquery by cast from the same words. The word rule is part of
+# the layout.
 _TABLES = """
 create schema {schema};
 create function {schema}.positional_tsvector(words jsonb) returns tsvector
@@ -141,6 +150,111 @@ create index on {schema}.names using gin (tsv);
 analyze {schema}.concepts, {schema}.parents, {schema}.roles, {schema}.associations, {schema}.closure, {schema}.names;
 """
 
+# Layout 3 (caDSR), as layout 2: the line as `document`, the columns a read queries generated from it. An item is keyed
+# by its public id and version, as text, as the export writes them. A permissible value's `position` is its line's
+# place in the file, so a value domain's values keep the export's order.
+_ITEMS = {
+    'data_elements': ('PUBLICID', 'VERSION'),
+    'data_element_concepts': ('PublicId', 'Version'),
+    'value_domains': ('PublicId', 'Version'),
+    'object_classes': ('PublicId', 'Version'),
+    'properties': ('PublicId', 'Version'),
+    'representations': ('PublicId', 'Version'),
+    'conceptual_domains': ('PublicId', 'Version'),
+    'classification_schemes': ('PublicId', 'Version'),
+    'value_meanings': ('VMPUBLICID', 'VMVERSION'),
+}
+_ITEM_TABLE = """
+create table {{schema}}.{table} (
+    document jsonb not null,
+    public_id text generated always as (document->>'{public_id}') stored not null,
+    version text generated always as (document->>'{version}') stored not null,
+    primary key (public_id, version)
+);"""
+_REGISTRY_TABLES = (
+    'create schema {schema};'
+    + ''.join(_ITEM_TABLE.format(table=table, public_id=key[0], version=key[1]) for table, key in _ITEMS.items())
+    + """
+create table {schema}.permissible_values (
+    document jsonb not null,
+    position bigint generated always as identity primary key,
+    value_domain_id text generated always as (document->'value_domain'->>'PublicId') stored not null,
+    value_domain_version text generated always as (document->'value_domain'->>'Version') stored not null,
+    value_meaning_id text generated always as (document->>'VMPUBLICID') stored not null,
+    value_meaning_version text generated always as (document->>'VMVERSION') stored not null
+);
+create table {schema}.concept_usage (
+    document jsonb not null,
+    code text generated always as (document->>'code') stored not null,
+    role text generated always as (document->>'role') stored not null,
+    data_element_id text generated always as (document->'data_element'->>0) stored not null,
+    data_element_version text generated always as (document->'data_element'->>1) stored not null,
+    ncit boolean generated always as ((document->'ncit')::boolean) stored not null
+);
+create table {schema}.export (
+    document jsonb not null
+);
+"""
+)
+_REGISTRY_INDEXES = (
+    """
+create index on {schema}.permissible_values (value_domain_id, value_domain_version, position);
+create index on {schema}.concept_usage (code);
+create index on {schema}.concept_usage (data_element_id, data_element_version);
+analyze """
+    + ', '.join(f'{{schema}}.{table}' for table in (*_ITEMS, 'permissible_values', 'concept_usage', 'export'))
+    + ';'
+)
+
+
+@dataclass(frozen=True)
+class _Kind:
+    """What a state of one kind is: the sources it may name, the manifest format and table layout, each file with its
+    table, the file whose lines must carry a code, the file that holds one row, and its tables' SQL."""
+
+    sources: tuple[str, ...]
+    format: int
+    layout: int
+    files: dict[str, str]
+    keyed: str | None
+    single: str
+    tables: str
+    indexes: str
+
+
+# By the manifest's key that names the source.
+_KINDS: Final = {
+    'terminology': _Kind(
+        sources=('ncit',),
+        format=2,
+        layout=TERMINOLOGY_LAYOUT,
+        files={
+            'concepts.jsonl': 'concepts',
+            'release.json': 'release',
+            'parents.jsonl': 'parents',
+            'roles.jsonl': 'roles',
+            'associations.jsonl': 'associations',
+            'closure.jsonl': 'closure',
+            'names.jsonl': 'names',
+        },
+        keyed='concepts.jsonl',
+        single='release.json',
+        tables=_TABLES,
+        indexes=_INDEXES,
+    ),
+    'registry': _Kind(
+        sources=('cadsr',),
+        format=1,
+        layout=REGISTRY_LAYOUT,
+        files={f'{table}.jsonl': table for table in (*_ITEMS, 'permissible_values', 'concept_usage')}
+        | {'export.json': 'export'},
+        keyed=None,
+        single='export.json',
+        tables=_REGISTRY_TABLES,
+        indexes=_REGISTRY_INDEXES,
+    ),
+}
+
 
 class StoreError(Exception):
     """A load or a switch is refused; the message says why and names the state."""
@@ -148,9 +262,11 @@ class StoreError(Exception):
 
 @dataclass(frozen=True)
 class State:
-    """A loaded content state: its terminology, release version, table layout and schema."""
+    """A loaded content state: its kind (`terminology` or `registry`), source (`ncit`, `cadsr`), version, table layout
+    and schema."""
 
-    terminology: str
+    kind: str
+    source: str
     version: str
     layout: int
     schema: str
@@ -158,7 +274,8 @@ class State:
 
 @dataclass(frozen=True)
 class _Manifest:
-    terminology: str
+    kind: str
+    source: str
     version: str
     checksums: dict[str, str]
 
@@ -168,73 +285,81 @@ async def load(connection: asyncpg.Connection, state_dir: Path) -> None:
     data = _read_manifest(state_dir)
     manifest = _check_manifest(state_dir, data)
     digest = hashlib.sha256(data).hexdigest()
+    kind = _KINDS[manifest.kind]
     async with connection.transaction():
-        await _catalogue(connection)
+        await _catalogue(connection, str(state_dir))
         loaded = cast(
             'str | None',
             await connection.fetchval(
-                'select manifest_sha256 from oncospec.states where terminology = $1 and version = $2',
-                manifest.terminology,
+                'select manifest_sha256 from oncospec.states where source = $1 and version = $2',
+                manifest.source,
                 manifest.version,
             ),
         )
         if loaded is not None:
             build = 'the same build' if loaded == digest else 'another build of that version'
-            raise StoreError(f'{state_dir}: {manifest.terminology}@{manifest.version} is already loaded, from {build}')
+            raise StoreError(f'{state_dir}: {manifest.source}@{manifest.version} is already loaded, from {build}')
         state_id = cast(
             'int',
             await connection.fetchval(
-                """insert into oncospec.states (terminology, version, layout, manifest, manifest_sha256)
-                values ($1, $2, $3, $4, $5) returning id""",
-                manifest.terminology,
+                """insert into oncospec.states (kind, source, version, layout, manifest, manifest_sha256)
+                values ($1, $2, $3, $4, $5, $6) returning id""",
+                manifest.kind,
+                manifest.source,
                 manifest.version,
-                LAYOUT,
+                kind.layout,
                 data.decode('utf-8'),
                 digest,
             ),
         )
         schema = _schema(state_id)
-        _ = await connection.execute(_TABLES.format(schema=f'"{schema}"'))
-        for name, table in _FILES.items():
-            await _copy(connection, _Stream(state_dir, name, keyed=table == 'concepts'), table, schema, manifest)
-        _ = await connection.execute(_INDEXES.format(schema=f'"{schema}"'))
+        _ = await connection.execute(kind.tables.format(schema=f'"{schema}"'))
+        for name, table in kind.files.items():
+            stream = _Stream(state_dir, name, keyed=name == kind.keyed, single=name == kind.single)
+            await _copy(connection, stream, table, schema, manifest)
+        _ = await connection.execute(kind.indexes.format(schema=f'"{schema}"'))
 
 
-async def activate(connection: asyncpg.Connection, terminology: str, version: str) -> None:
-    """Make the loaded state `terminology@version` the one `terminology@current` resolves to."""
+async def activate(connection: asyncpg.Connection, source: str, version: str) -> None:
+    """Make the loaded state `source@version`, of either kind, the one `source@current` resolves to."""
     async with connection.transaction():
-        await _catalogue(connection)
+        await _catalogue(connection, f'{source}@{version}')
         state_id = cast(
             'int | None',
             await connection.fetchval(
-                'select id from oncospec.states where terminology = $1 and version = $2', terminology, version
+                'select id from oncospec.states where source = $1 and version = $2', source, version
             ),
         )
         if state_id is None:
-            raise StoreError(f'{terminology}@{version} is not loaded')
+            raise StoreError(f'{source}@{version} is not loaded')
         _ = await connection.execute(
-            """insert into oncospec.current (terminology, state_id) values ($1, $2)
-            on conflict (terminology) do update set state_id = excluded.state_id""",
-            terminology,
+            """insert into oncospec.current (source, state_id) values ($1, $2)
+            on conflict (source) do update set state_id = excluded.state_id""",
+            source,
             state_id,
         )
 
 
-async def resolve(connection: asyncpg.Connection | PoolConnectionProxy, terminology: str, version: str) -> State | None:
-    """The loaded state `terminology@version`, where `version` may be `current`; None if there is none."""
+async def resolve(
+    connection: asyncpg.Connection | PoolConnectionProxy, source: str, version: str, *, kind: str
+) -> State | None:
+    """The loaded state `source@version` of `kind`, where `version` may be `current`; None if there is none, or if
+    that state is of another kind."""
     if await connection.fetchval("select to_regclass('oncospec.current')") is None:
         return None  # nothing was ever loaded here; asked without an error, so a caller's transaction goes on
-    columns = 'select s.terminology, s.version, s.layout, s.id from oncospec.states s'
+    columns = 'select s.source, s.version, s.layout, s.id from oncospec.states s'
     if version == _CURRENT:
         row = await connection.fetchrow(
-            f'{columns} join oncospec.current c on c.state_id = s.id where c.terminology = $1', terminology
+            f'{columns} join oncospec.current c on c.state_id = s.id where c.source = $1 and s.kind = $2', source, kind
         )
     else:
-        row = await connection.fetchrow(f'{columns} where s.terminology = $1 and s.version = $2', terminology, version)
+        row = await connection.fetchrow(
+            f'{columns} where s.source = $1 and s.version = $2 and s.kind = $3', source, version, kind
+        )
     if row is None:
         return None
     found: tuple[str, str, int, int] = tuple(row)
-    return State(*found[:3], schema=_schema(found[3]))
+    return State(kind, *found[:3], schema=_schema(found[3]))
 
 
 @dataclass(frozen=True)
@@ -248,19 +373,32 @@ class Loaded:
 
 
 async def loaded(connection: asyncpg.Connection | PoolConnectionProxy) -> list[Loaded]:
-    """Every loaded state, by terminology (byte order), then in load order. Empty where nothing was ever loaded."""
+    """Every loaded state, by source (byte order), then in load order. Empty where nothing was ever loaded."""
     if await connection.fetchval("select to_regclass('oncospec.current')") is None:
         return []
     rows = await connection.fetch(
-        """select s.terminology, s.version, s.layout, s.id, c.state_id is not null, s.manifest_sha256
+        """select s.kind, s.source, s.version, s.layout, s.id, c.state_id is not null, s.manifest_sha256
         from oncospec.states s left join oncospec.current c on c.state_id = s.id
-        order by s.terminology collate "C", s.id"""
+        order by s.source collate "C", s.id"""
     )
-    found = [cast('tuple[str, str, int, int, bool, str]', tuple(row)) for row in rows]
+    found = [cast('tuple[str, str, str, int, int, bool, str]', tuple(row)) for row in rows]
     return [
-        Loaded(State(t, v, layout, schema=_schema(state_id)), current, digest)
-        for t, v, layout, state_id, current, digest in found
+        Loaded(State(kind, source, v, layout, schema=_schema(state_id)), current, digest)
+        for kind, source, v, layout, state_id, current, digest in found
     ]
+
+
+async def catalogue_fault(connection: asyncpg.Connection | PoolConnectionProxy) -> str | None:
+    """Why this database's catalogue cannot be used, naming the remedy; None where it is the one `_CATALOGUE`
+    declares or there is none yet."""
+    found = {cast('str', row[0]): cast('list[str]', row[1]) for row in await connection.fetch(_COLUMNS)}
+    if not found or found == _CATALOGUE_COLUMNS:
+        return None
+    held = '; '.join(f'oncospec.{table} has {", ".join(columns)}' for table, columns in sorted(found.items()))
+    return (
+        f'the catalogue in this database is not the one this version writes ({held}); '
+        'load the states into a new database (README, "Run it locally")'
+    )
 
 
 def _schema(state_id: int) -> str:
@@ -268,8 +406,12 @@ def _schema(state_id: int) -> str:
     return f'state_{state_id:d}'
 
 
-async def _catalogue(connection: asyncpg.Connection) -> None:
+async def _catalogue(connection: asyncpg.Connection, target: str) -> None:
+    """Take the lock, refuse a catalogue of another shape (before anything is created beside it), then create what is
+    missing."""
     _ = await connection.execute(f'select pg_advisory_xact_lock({_LOCK})')
+    if reason := await catalogue_fault(connection):
+        raise StoreError(f'{target}: {reason}')
     _ = await connection.execute(_CATALOGUE)
 
 
@@ -281,8 +423,8 @@ def _read_manifest(state_dir: Path) -> bytes:
 
 
 def _check_manifest(state_dir: Path, data: bytes) -> _Manifest:
-    """The manifest's terminology, version and checksums, once its format, terminology and file set are the ones this
-    loader reads and the directory holds exactly those files."""
+    """The manifest's kind, source, version and checksums, once its kind, format, source and file set are the ones
+    this loader reads and the directory holds exactly those files."""
     try:
         manifest = _json(data)
     except ValueError as error:
@@ -290,26 +432,37 @@ def _check_manifest(state_dir: Path, data: bytes) -> _Manifest:
     reason = _manifest_fault(manifest)
     if reason:
         raise StoreError(f'{state_dir}: {_MANIFEST} {reason}')
+    kind = next(name for name in _KINDS if name in manifest)
     present = sorted(path.name for path in state_dir.iterdir())
-    expected = sorted((*_FILES, _MANIFEST))
+    expected = sorted((*_KINDS[kind].files, _MANIFEST))
     if present != expected:
-        raise StoreError(f'{state_dir}: holds {", ".join(present)}; a state holds {", ".join(expected)}')
+        raise StoreError(f'{state_dir}: holds {", ".join(present)}; a {kind} state holds {", ".join(expected)}')
     checksums = cast('dict[str, str]', manifest['files'])
-    return _Manifest(cast('str', manifest['terminology']), cast('str', manifest['version']), checksums)
+    return _Manifest(kind, cast('str', manifest[kind]), cast('str', manifest['version']), checksums)
 
 
 def _manifest_fault(manifest: dict[str, object]) -> str | None:
     """What makes `manifest` one this loader does not read, or None."""
+    named = [name for name in _KINDS if name in manifest]
+    if len(named) != 1:
+        which = 'both a terminology and a registry' if named else 'neither a terminology nor a registry'
+        return f'names {which}; a state names one'
+    return _kind_fault(named[0], manifest)
+
+
+def _kind_fault(name: str, manifest: dict[str, object]) -> str | None:
+    """What makes `manifest`, which names a state of kind `name`, one this loader does not read, or None."""
+    kind = _KINDS[name]
     found, files = manifest.get('format'), manifest.get('files')
-    if not (type(found) is int and found == _FORMAT):
+    if not (type(found) is int and found == kind.format):
         written = f'format {found!r}' if 'format' in manifest else 'no format'
-        return f'has {written}; this loader reads format {_FORMAT}'
-    if manifest.get('terminology') not in _TERMINOLOGIES:
-        return f'names terminology {manifest.get("terminology")!r}; this loader loads {", ".join(_TERMINOLOGIES)}'
+        return f'has {written}; this loader reads format {kind.format} for a {name}'
+    if manifest[name] not in kind.sources:
+        return f'names {name} {manifest[name]!r}; this loader loads {", ".join(kind.sources)}'
     if reason := _version_fault(manifest.get('version')):
         return reason
-    if not (isinstance(files, dict) and sorted(cast('dict[str, object]', files)) == sorted(_FILES)):
-        return f'lists other files than {", ".join(_FILES)}'
+    if not (isinstance(files, dict) and sorted(cast('dict[str, object]', files)) == sorted(kind.files)):
+        return f'lists other files than {", ".join(kind.files)}'
     return None
 
 
@@ -360,11 +513,11 @@ class _Stream:
     a row is kept and the whole file is read on, so a changed file is reported as changed, not as a bad line; the rows
     sent meanwhile go with the refused load's rollback. A keyed file's rows carry a code; a single one holds one row."""
 
-    def __init__(self, state_dir: Path, name: str, *, keyed: bool) -> None:
+    def __init__(self, state_dir: Path, name: str, *, keyed: bool, single: bool) -> None:
         self.state_dir: Final = state_dir
         self.name: Final = name
         self.keyed: Final = keyed
-        self.single: Final = name == 'release.json'
+        self.single: Final = single
         self.digest: Final = hashlib.sha256()
         self.bad_line: int | None = None
         self.rows: int = 0

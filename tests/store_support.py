@@ -9,18 +9,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
+import zipfile
 
 import asyncpg
 
+from oncospec import cadsr
 from oncospec.ncit import build
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable
     from collections.abc import Callable
-
-_RELEASE_DIGEST: Final = (
-    "select md5(coalesce(string_agg(document::text, '' order by document::text), '')) from {schema}.release"
-)
 
 HERE: Final = Path(__file__).parent
 FIXTURE: Final = HERE / 'fixtures' / 'ncit' / 'ncit-26.09d-fixture.owl'
@@ -38,6 +36,22 @@ STATE_FILES: Final = [
     'roles.jsonl',
 ]
 """The files of a built NCIt state (format 2), in name order."""
+
+CADSR_FIXTURE: Final = HERE / 'fixtures' / 'cadsr' / '2026-07-01'
+REGISTRY_VERSION: Final = '2026-07-01'
+OLD_CATALOGUE: Final = """
+create schema if not exists oncospec;
+create table if not exists oncospec.states (
+    id bigint generated always as identity primary key, terminology text not null, version text not null,
+    layout integer not null, manifest jsonb not null, manifest_sha256 text not null,
+    loaded_at timestamptz not null default now(), unique (terminology, version), unique (id, terminology)
+);
+create table if not exists oncospec.current (
+    terminology text primary key, state_id bigint not null,
+    foreign key (state_id, terminology) references oncospec.states (id, terminology)
+);
+"""
+"""The catalogue as `oncospec.store` declared it up to 338862f: a database made then still has it."""
 
 
 @dataclass(frozen=True)
@@ -75,6 +89,16 @@ def build_synthetic_second_version(directory: Path) -> Path:
     return build_state(directory, replace=(VERSION_INFO, VERSION_INFO.replace(FIXTURE_VERSION, SYNTHETIC_VERSION)))
 
 
+def build_registry_state(directory: Path) -> Path:
+    """Build the committed caDSR fixture, zipped beside `directory`, into the state directory `directory`."""
+    source = directory.parent / f'{directory.name}.zip'
+    with zipfile.ZipFile(source, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for member in sorted(CADSR_FIXTURE.glob('*.xml'), key=lambda path: int(path.stem.rsplit('_', 1)[1])):
+            archive.write(member, member.name)
+    cadsr.build(source, directory)
+    return directory
+
+
 def edit_manifest(state_dir: Path, change: Callable[[dict[str, Any]], None]) -> None:
     manifest = json.loads((state_dir / 'manifest.json').read_bytes())
     change(manifest)
@@ -92,28 +116,23 @@ def replace_file(state_dir: Path, name: str, data: bytes) -> None:
 
 
 async def snapshot(connection: asyncpg.Connection) -> dict[str, Any]:
-    """Everything the store holds that a refused load or switch must leave as it was: the catalogue rows, the
-    `state_*` schemas and a digest of each one's tables."""
+    """Everything the store holds that a refused load or switch must leave as it was: the catalogue rows (every
+    column, whatever the catalogue names them), the `state_*` schemas and a digest of each table in them."""
     catalogue: list[Any] = []
     current: list[Any] = []
     if await connection.fetchval("select to_regclass('oncospec.states')") is not None:
-        catalogue = [
-            tuple(row)
-            for row in await connection.fetch(
-                'select id, terminology, version, layout, manifest_sha256 from oncospec.states order by id'
-            )
-        ]
+        catalogue = [tuple(row) for row in await connection.fetch('select * from oncospec.states order by id')]
         current = [tuple(row) for row in await connection.fetch('select * from oncospec.current order by 1')]
     schemas = [
         row['nspname']
         for row in await connection.fetch(r"select nspname from pg_namespace where nspname like 'state\_%' order by 1")
     ]
     digests: dict[str, Any] = {}
-    for schema in schemas:
-        digests[schema] = (
-            await connection.fetchval(
-                f"select md5(coalesce(string_agg(code || document::text, '' order by code), '')) from {schema}.concepts"  # noqa: S608
-            ),
-            await connection.fetchval(_RELEASE_DIGEST.format(schema=schema)),
+    for row in await connection.fetch(
+        r"select schemaname::text, tablename::text from pg_tables where schemaname like 'state\_%' order by 1, 2"
+    ):
+        schema, table = row
+        digests[f'{schema}.{table}'] = await connection.fetchval(
+            f"select md5(coalesce(string_agg(t::text, '' order by t::text), '')) from {schema}.{table} t"  # noqa: S608
         )
     return {'states': catalogue, 'current': current, 'schemas': schemas, 'digests': digests}

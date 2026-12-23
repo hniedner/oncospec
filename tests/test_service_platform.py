@@ -14,13 +14,16 @@ from typing import Final
 
 from fastapi.testclient import TestClient
 import pytest
+import schemathesis
 
 from oncospec import service
 from oncospec import store
 from oncospec.service import create_app
+from tests.service_support import CONTRACT
 from tests.service_support import assert_problem
 from tests.service_support import built_operations
 from tests.service_support import load_fixture_state
+from tests.service_support import load_registry_state
 from tests.service_support import sql
 
 if TYPE_CHECKING:
@@ -49,7 +52,8 @@ def test_the_states_list_the_loaded_state_with_its_layout_and_the_checksum_of_it
     assert response.json() == {
         'states': [
             {
-                'terminology': 'ncit',
+                'kind': 'terminology',
+                'source': 'ncit',
                 'version': '26.09d',
                 'layout': 2,
                 'manifestSha256': digest(tmp_path / 'state'),
@@ -59,20 +63,55 @@ def test_the_states_list_the_loaded_state_with_its_layout_and_the_checksum_of_it
     }
 
 
-def test_the_states_are_ordered_by_terminology_in_byte_order_then_by_load_and_mark_only_the_current_one(
+def test_the_states_list_a_registry_beside_the_terminology_each_by_kind_and_source_as_the_contract_says(
+    client: TestClient, database: Database, tmp_path: Path
+) -> None:
+    """Given the NCIt fixture loaded and current, then the caDSR fixture loaded and current, when the states are read,
+    then both are listed, `cadsr` first (by source, not by load), each with exactly its kind, source, version, layout,
+    manifest checksum and `current`, and the answer is one the contract allows."""
+    registry = load_registry_state(database, tmp_path)
+
+    response = client.get(STATES)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        'states': [
+            {
+                'kind': 'registry',
+                'source': 'cadsr',
+                'version': '2026-07-01',
+                'layout': 3,
+                'manifestSha256': digest(registry),
+                'current': True,
+            },
+            {
+                'kind': 'terminology',
+                'source': 'ncit',
+                'version': '26.09d',
+                'layout': 2,
+                'manifestSha256': digest(tmp_path / 'state'),
+                'current': True,
+            },
+        ]
+    }
+    contract = schemathesis.openapi.from_path(CONTRACT)  # pyright: ignore[reportUnknownMemberType]
+    _ = contract[STATES]['GET'].validate_response(response)  # pyright: ignore[reportUnknownMemberType]
+
+
+def test_the_states_are_ordered_by_source_in_byte_order_then_by_load_and_mark_only_the_current_one(
     two_states: TestClient, database: Database, tmp_path: Path
 ) -> None:
     """Given `ncit` with the synthetic version loaded first and 26.09d loaded and current, and rows of three more
     terminologies, `zeta`, `abc` (version 1, then version 0) and `Zed`, none current, when the states are read, then
-    they are ordered by terminology in byte order (`Zed` before `abc`; the store's C.UTF-8 locale sorts so too, and
-    `collate "C"` keeps it so in any database) and each terminology in load order (`26.09d-synthetic` before
+    they are ordered by source in byte order (`Zed` before `abc`; the store's C.UTF-8 locale sorts so too, and
+    `collate "C"` keeps it so in any database) and each source in load order (`26.09d-synthetic` before
     `26.09d`, `abc` 1 before 0), `current` true only for 26.09d, and each ncit state carries the checksum of its own
     manifest. The extra rows have no tables: the route reads the catalogue only."""
     sql(
         database,
-        'insert into oncospec.states (terminology, version, layout, manifest, manifest_sha256) '
-        + "values ('zeta', '1', 2, '{}', 'x'), ('abc', '1', 2, '{}', 'x'), ('Zed', '1', 2, '{}', 'x'), "
-        + "('abc', '0', 2, '{}', 'x')",
+        'insert into oncospec.states (kind, source, version, layout, manifest, manifest_sha256) '
+        + "select 'terminology', source, version, 2, '{}', 'x' "
+        + "from (values ('zeta', '1'), ('abc', '1'), ('Zed', '1'), ('abc', '0')) as row (source, version)",
     )
     # Rewriting the earlier-loaded rows moves them behind the later ones in the table, so the order cannot come from
     # where the rows happen to lie.
@@ -80,9 +119,10 @@ def test_the_states_are_ordered_by_terminology_in_byte_order_then_by_load_and_ma
 
     response = two_states.get(STATES)
 
-    def state(terminology: str, version: str, sha: str = 'x', *, current: bool = False) -> dict[str, object]:
+    def state(source: str, version: str, sha: str = 'x', *, current: bool = False) -> dict[str, object]:
         return {
-            'terminology': terminology,
+            'kind': 'terminology',
+            'source': source,
             'version': version,
             'layout': 2,
             'manifestSha256': sha,
