@@ -50,7 +50,11 @@ if TYPE_CHECKING:
     from tests.store_support import Database
 
 WORST_ROOT: Final = 'C4817'
-"""9 data elements below it; C3262, the other root, has 4 (on 10 lines, and 7 more on lines not NCIt's)."""
+"""9 data elements below it; C3262, another root, has 4 (on 10 lines, and 7 more on lines not NCIt's)."""
+TIED_ROOT: Final = 'C10000'
+"""A root with the worst root's descendants, so its 9 data elements: first of the two as text, second by number."""
+UNUSED_ROOT: Final = 'C99999'
+"""A root no data element uses, the last of the roots as text."""
 NEOPLASM: Final = 'C3262'
 TEN: Final = (
     'C3263',
@@ -73,12 +77,14 @@ UNKNOWN: Final = {'codes': 2, 'lines': 6}
 type Query = tuple[str, bool, frozenset[str]]
 
 FIXED: Final[set[Query]] = {
+    (NO_USE, True, ALL),
+    (NO_DESCENDANTS, True, ALL),
     (WORST_ROOT, True, ALL),
     (NEOPLASM, True, ALL),
     *((NEOPLASM, True, frozenset({role})) for role in queries.ROLES),
     *((code, below, ALL) for code in TEN for below in (True, False)),
 }
-"""The query set but for the two codes of rule 4, whose `descendants` the rule does not fix."""
+"""The whole query set."""
 
 
 def _on(code: str, count: int, *, ncit: bool = True, first: int = 1) -> list[Line]:
@@ -120,8 +126,13 @@ def states(database: Database, tmp_path: Path) -> None:
     ncit = build_state(tmp_path / 'ncit')
     concepts = (ncit / 'concepts.jsonl').read_bytes()
     first = json.loads(concepts.splitlines()[0])
-    added = ''.join(json.dumps({**first, 'code': code}) + '\n' for code in (NEOPLASM, WORST_ROOT))
+    roots = (NEOPLASM, WORST_ROOT, TIED_ROOT, UNUSED_ROOT)
+    added = ''.join(json.dumps({**first, 'code': code}) + '\n' for code in roots)
     replace_file(ncit, 'concepts.jsonl', concepts + added.encode())
+    closure = (ncit / 'closure.jsonl').read_bytes()
+    rows = [json.loads(line) for line in closure.splitlines()]
+    tied = ''.join(json.dumps({**row, 'ancestor': TIED_ROOT}) + '\n' for row in rows if row['ancestor'] == WORST_ROOT)
+    replace_file(ncit, 'closure.jsonl', closure + tied.encode())
     _ = load_state(database, ncit)
     _ = load_state(database, build_usage_state(tmp_path / 'cadsr', _lines()))
 
@@ -197,18 +208,18 @@ def store(monkeypatch: pytest.MonkeyPatch) -> Store:
 
 def test_the_check_asks_the_query_set_its_rules_fix_and_passes(states: None, tmp_path: Path) -> None:
     """Given the loaded states, when the check runs, then it asks: the root whose code and descendants the most data
-    elements use; C3262 with descendants for all roles and each; the ten codes on the most data elements directly,
-    each with and without descendants; a code with no use and one with uses but no descendants. The report lists the
-    ten, counts the codes marked NCIt's that the release lacks and their lines, names the machine, and lists no
+    elements use (of two with as many, the lower code number), with descendants; C3262 with descendants for all roles
+    and each; the ten codes on the most data elements directly, each with and without descendants; a code with no use
+    and one with uses but no descendants, both with descendants. The report names the two states and the limit, lists
+    the ten, counts the codes marked NCIt's that the release lacks and their lines, names the machine, and lists no
     failure."""
     del states
     status, report = run(tmp_path, '--passes', '1')
 
     assert report['failures'] == []
-    asked = {asked_of(entry) for entry in report['queries']}
-    fourth = {NO_USE, NO_DESCENDANTS}
-    assert {one for one in asked if one[0] not in fourth} == FIXED
-    assert {one[0] for one in asked if one[0] in fourth} == fourth
+    assert {asked_of(entry) for entry in report['queries']} == FIXED
+    assert report['states'] == {'ncit': '26.09d', 'cadsr': '2026-07-01'}
+    assert report['limit_ms'] == 300.0
     assert sorted(report['most_used']) == sorted(TEN)
     assert report['unknown'] == UNKNOWN
     assert set(report['machine']) == {'platform', 'cpus', 'postgresql'}
@@ -276,12 +287,6 @@ def _entry_dropped(call: Call, page: UsagePage) -> UsagePage:
     return replace(page, entries=page.entries[1:]) if _one(call, after_first=True) else page
 
 
-def _uses_dropped(call: Call, page: UsagePage) -> UsagePage:
-    if not _one(call, after_first=False):
-        return page
-    return replace(page, entries=[replace(page.entries[0], uses=[]), *page.entries[1:]])
-
-
 def _total_one_more(call: Call, page: UsagePage) -> UsagePage:
     return replace(page, total=page.total + 1) if call.code == WORST_ROOT else page
 
@@ -292,7 +297,6 @@ def _key_lost(call: Call, page: UsagePage) -> UsagePage:
 
 DIFFERENCES: Final = {
     'an entry dropped': _entry_dropped,
-    'the uses of an entry dropped': _uses_dropped,
     'the total one more': _total_one_more,
     'the next key lost': _key_lost,
 }
@@ -308,6 +312,53 @@ def test_a_page_that_differs_from_the_reference_fails_naming_the_code(
     status, report = run(tmp_path, '--page', '4', '--passes', '1')
 
     assert any(WORST_ROOT in failure for failure in report['failures']), report['failures']
+    assert status == 1
+
+
+def test_a_differing_page_is_named_by_its_place_and_the_key_it_was_asked_after(
+    states: None, tmp_path: Path, store: Store
+) -> None:
+    """Given the store dropping the uses of an entry on the worst root's second page of four, so the counts stay right,
+    then the one failure names the query, page 2 and the key of the first page's last data element."""
+    del states
+    key = ('662101', '1')
+
+    def uses_dropped(call: Call, page: UsagePage) -> UsagePage:
+        if (call.code, call.after) != (WORST_ROOT, key):
+            return page
+        return replace(page, entries=[replace(page.entries[0], uses=[]), *page.entries[1:]])
+
+    store.tamper = uses_dropped
+
+    status, report = run(tmp_path, '--page', '4', '--passes', '1')
+
+    assert report['failures'] == [
+        f'{WORST_ROOT} with descendants, all roles: page 2 is not the reference page after {key}'
+    ]
+    assert status == 1
+
+
+def test_a_walk_the_store_never_ends_is_given_up_and_fails_naming_the_code(
+    states: None, tmp_path: Path, store: Store
+) -> None:
+    """Given the store answering the worst root's first page whatever key it is asked after, so no page is the last,
+    then the check ends and fails, saying a data element came twice."""
+    del states
+    first: list[UsagePage] = []
+
+    def first_page_always(call: Call, page: UsagePage) -> UsagePage:
+        if call.code != WORST_ROOT:
+            return page
+        if call.after is None:
+            first[:] = [page]
+        return first[0]
+
+    store.tamper = first_page_always
+
+    status, report = run(tmp_path, '--page', '4', '--passes', '1')
+
+    expected = f'{WORST_ROOT} with descendants, all roles: a data element is on more than one page'
+    assert expected in report['failures'], report['failures']
     assert status == 1
 
 
@@ -349,17 +400,19 @@ def test_pages_that_do_not_add_up_or_repeat_a_data_element_fail_though_both_side
     assert status == 1
 
 
-def test_pages_that_take_just_under_300_ms_pass_and_are_reported_in_milliseconds(
-    states: None, tmp_path: Path, store: Store
+@pytest.mark.parametrize('milliseconds', [299, 300])
+def test_pages_that_take_no_more_than_300_ms_pass_and_are_reported_in_milliseconds(
+    states: None, tmp_path: Path, store: Store, milliseconds: int
 ) -> None:
-    """Given every page taking 299 ms, then no failure, and each query and the whole report p50, p95, p99 and max of
-    299 ms."""
-    del states, store
+    """Given every page taking 299 ms, or exactly 300 ms, then no failure, and each query and the whole report p50,
+    p95, p99 and max of that: the limit fails only a p95 over it, as `check_d5` judges its own."""
+    del states
+    store.seconds = lambda _call, _earlier: milliseconds / 1000
     status, report = run(tmp_path)
 
     assert (status, report['failures']) == (0, [])
     for entry in [report['all'], *report['queries']]:
-        assert [entry[name] for name in ('p50', 'p95', 'p99', 'max')] == [299.0] * 4, entry
+        assert [entry[name] for name in ('p50', 'p95', 'p99', 'max')] == [float(milliseconds)] * 4, entry
 
 
 def test_a_querys_p95_over_300_ms_a_page_fails_naming_it_though_the_p95_of_all_pages_is_within(
@@ -387,6 +440,18 @@ def test_the_warm_up_is_not_timed(states: None, tmp_path: Path, store: Store) ->
 
     assert (status, report['failures']) == (0, [])
     assert report['all']['max'] == 299.0
+
+
+def test_the_help_says_what_the_script_is_for(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv('COLUMNS', '200')
+
+    with pytest.raises(SystemExit) as ended:
+        _ = check_s4.main(['--help'])
+
+    assert ended.value.code == 0
+    assert "S4's check of the usage join on the loaded states (D5)." in capsys.readouterr().out.splitlines()
 
 
 # --- the states to check ---

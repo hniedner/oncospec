@@ -69,9 +69,14 @@ def stored(database: Database, terminology: State, registry: State) -> Ask:
 
 
 @pytest.fixture(params=['store', 'reference'])
-def ask(request: pytest.FixtureRequest, tmp_path: Path) -> Ask:
+def side(request: pytest.FixtureRequest) -> str:
+    return request.param
+
+
+@pytest.fixture
+def ask(side: str, request: pytest.FixtureRequest, tmp_path: Path) -> Ask:
     """`usage` over `LINES`, from the loaded store or from the files."""
-    if request.param == 'store':
+    if side == 'store':
         database: Database = request.getfixturevalue('database')
         terminology, registry = request.getfixturevalue('states')
         return stored(database, terminology, registry)
@@ -123,8 +128,6 @@ def test_a_key_after_the_last_data_element_answers_an_empty_last_page_with_the_t
 REFUSED: Final[list[tuple[str, dict[str, Any], list[str]]]] = [
     ('C3262', {}, ['code', 'C3262']),  # its closure rows are in the state, but no concept
     (UNKNOWN_CODE, {}, ['code', UNKNOWN_CODE]),  # used as an NCIt reference, but the release lacks it
-    ('C4835', {'roles': frozenset({PROPERTY, 'unit'})}, ['role', 'unit']),
-    ('C4835', {'roles': frozenset()}, ['roles']),
     ('C4835', {'limit': 0}, ['limit 0']),
     ('C4835', {'limit': -1}, ['limit -1']),
 ]
@@ -133,7 +136,7 @@ REFUSED: Final[list[tuple[str, dict[str, Any], list[str]]]] = [
 @pytest.mark.parametrize(
     ('code', 'options', 'named'),
     REFUSED,
-    ids=['no concept', 'used but not in the release', 'a role that is none', 'no role', 'limit 0', 'limit -1'],
+    ids=['no concept', 'used but not in the release', 'limit 0', 'limit -1'],
 )
 def test_usage_refuses_what_it_cannot_answer_naming_the_parameter_and_value(
     ask: Ask, code: str, options: dict[str, Any], named: list[str]
@@ -144,6 +147,37 @@ def test_usage_refuses_what_it_cannot_answer_naming_the_parameter_and_value(
         _ = ask(code, **asked)
 
     assert [word for word in named if word not in str(refused.value)] == [], str(refused.value)
+
+
+NAMED_ROLES: Final = 'object class, property, representation, value meaning'
+ROLE_REFUSALS: Final = {
+    'no role': (
+        frozenset[str](),
+        {
+            'store': f'roles: none given; a usage query names at least one of {NAMED_ROLES}',
+            'reference': f'roles []: a usage query names one or more roles of {NAMED_ROLES}',
+        },
+    ),
+    'a role that is none': (
+        frozenset({PROPERTY, 'unit'}),
+        {
+            'store': f"role 'unit': not one of {NAMED_ROLES}",
+            'reference': f"roles ['property', 'unit']: a usage query names one or more roles of {NAMED_ROLES}",
+        },
+    ),
+}
+
+
+@pytest.mark.parametrize('case', ROLE_REFUSALS)
+def test_usage_refuses_roles_it_does_not_have_saying_what_was_given_and_which_there_are(
+    ask: Ask, side: str, case: str
+) -> None:
+    roles, reasons = ROLE_REFUSALS[case]
+
+    with pytest.raises(QueryError) as refused:
+        _ = ask('C4835', descendants=True, roles=roles, limit=10)
+
+    assert str(refused.value) == reasons[side]
 
 
 @pytest.mark.parametrize(('which', 'layout'), [('terminology', 1), ('registry', 2)])
