@@ -13,7 +13,7 @@ parser; nothing of `oncospec.cadsr` is used. A failure is:
   one, and in a member another root than `DataElementsList` or an element other than a row among the rows;
 - keys: a (public id, version) of an item of any kind that the export holds and the store lacks, or the reverse;
 - counts: one of the export's own counts (rows, distinct and repeated pairs, items per file, permissible values over
-  the distinct value domains, concept usage lines, the value meaning limits) that is not the builder's
+  the distinct value domains, concept usage lines, the limits) that is not the builder's
   (`counted_by_builder`), or not the row count of its table;
 - derived content: a concept usage line of the store that the export's own derivation lacks, or the reverse (both
   read per data element); a value meaning whose `parsed_by_builder` is not this script's reading of its three lists;
@@ -36,12 +36,15 @@ value domain's `PermissibleValues`, a permissible value's value meaning field bu
 `<tag>#<where>`, and so differs. A store value that is not text, and an empty list or object, is a leaf of a path
 the export cannot have (`<path>#<type>`, `<path>#empty`).
 
-Concept usage is derived by D4's rules: a structured concept (of an object class, property or representation) with
-its code (`PREFERRED_NAME`), `ORIGIN`, `EVS_SOURCE`, `PRIMARY_FLAG_IND` and `DISPLAY_ORDER` where they hold text, and
-`ncit` true only for `EVS_SOURCE` `NCI_CONCEPT_CODE` with origin NCI Thesaurus; a value meaning's codes split on
-commas and trimmed, an origin or display order paired with a code by place only when its list has the codes' length,
-`ncit` true only for a code labelled NCI Thesaurus that is not compound, and the limits `no-origin`, `compound` and
-`unequal-lists`. Limits are compared as sets.
+Concept usage is derived by D4's rules. A standalone code is `C` followed by digits and nothing else, after the text
+is trimmed; a compound code holds a `:` (`C45255::22`). A structured concept (of an object class, property or
+representation) gives its code (`PREFERRED_NAME`) trimmed, its `ORIGIN`, `EVS_SOURCE`, `PRIMARY_FLAG_IND` and
+`DISPLAY_ORDER` where they hold text, `ncit` true only for a standalone code with `EVS_SOURCE` `NCI_CONCEPT_CODE` and
+origin NCI Thesaurus, and the limit `compound` for a compound code. A value meaning's codes are split on commas and
+trimmed, an origin or display order paired with a code by place only when its list has the codes' length, `ncit` true
+only for a standalone code labelled NCI Thesaurus, and the limits `no-origin`, `compound` and `unequal-lists`. Limits
+are compared as sets. The count of `compound` takes each distinct value meaning's compound tokens and each distinct
+object class's, property's and representation's compound codes, each concept once.
 
 The report holds keys, paths, tags and counts, never the export's text, so it can be committed whatever the export
 holds. At most `SHOWN` differences of one kind are named; all are counted. Exit 1 if there is a failure.
@@ -127,6 +130,7 @@ _HOLDERS = (  # the parts that hold structured concepts: role, path from the row
     ('property', 'DATAELEMENTCONCEPT/Property'),
     ('representation', 'VALUEDOMAIN/Representation'),
 )
+_HELD_BY = frozenset({'object_classes', 'properties', 'representations'})  # the tables of those parts
 _STRUCTURED = {
     'origin': 'ORIGIN',
     'evs_source': 'EVS_SOURCE',
@@ -221,6 +225,26 @@ def _split(text: str | None) -> list[str]:
     return [] if text is None else [token.strip() for token in text.split(',')]
 
 
+_STANDALONE = re.compile(r'C[0-9]+')
+
+
+def _standalone(code: str) -> bool:
+    """D4: a trimmed code that is `C` followed by digits and nothing else."""
+    return _STANDALONE.fullmatch(code) is not None
+
+
+def _compound(code: str) -> bool:
+    """D4: a code with a qualifier (`C45255::22`)."""
+    return ':' in code
+
+
+def _concepts(holder: Element) -> Iterator[tuple[Element, str]]:
+    """Each structured concept of an object class, property or representation that holds a code, with it trimmed."""
+    for concept in holder.iterfind('ConceptDetails/ConceptDetails_ITEM'):
+        if (code := _text(concept, 'PREFERRED_NAME')) is not None:
+            yield concept, code.strip()
+
+
 @dataclass(frozen=True)
 class _Lists:
     """A permissible value's three concept lists, split on commas."""
@@ -245,7 +269,7 @@ class _Lists:
         """The codes, each with the origin and display order at its place and its own limits."""
         found: list[dict[str, Any]] = []
         for code, origin, order in zip(self.codes, self.placed(self.origins), self.placed(self.orders), strict=True):
-            limits = ['no-origin'] * (not origin) + ['compound'] * (':' in code)
+            limits = ['no-origin'] * (not origin) + ['compound'] * _compound(code)
             entries = (('origin', origin), ('display_order', order), ('limits', limits))
             found.append({'code': code} | {name: entry for name, entry in entries if entry})
         return found
@@ -255,19 +279,19 @@ class _Lists:
         return {'concepts': self.concepts()} | ({'limits': ['unequal-lists']} if self.unequal else {})
 
 
-def _structured(concept: Element, role: str, item: Pair, element: Pair) -> dict[str, Any]:
-    line: dict[str, Any] = {'code': _text(concept, 'PREFERRED_NAME'), 'role': role}
-    line |= {'item': list(item), 'data_element': list(element)}
+def _structured(concept: Element, code: str, role: str, item: Pair, element: Pair) -> dict[str, Any]:
+    line: dict[str, Any] = {'code': code, 'role': role, 'item': list(item), 'data_element': list(element)}
     line |= {name: text for name, tag in _STRUCTURED.items() if (text := _text(concept, tag)) is not None}
-    line['ncit'] = _text(concept, 'EVS_SOURCE') == 'NCI_CONCEPT_CODE' and _text(concept, 'ORIGIN') == _NCIT
-    return line
+    labelled = _text(concept, 'EVS_SOURCE') == 'NCI_CONCEPT_CODE' and _text(concept, 'ORIGIN') == _NCIT
+    line['ncit'] = labelled and _standalone(code)
+    return line | ({'limits': ['compound']} if _compound(code) else {})
 
 
 def _meant(concept: dict[str, Any], lists: _Lists, item: Pair, element: Pair) -> dict[str, Any]:
     line: dict[str, Any] = {'role': 'value meaning', 'item': list(item), 'data_element': list(element)}
     limits = [*concept.get('limits', []), *(['unequal-lists'] if lists.unequal else [])]
     line |= {name: held for name, held in concept.items() if name != 'limits'}
-    line['ncit'] = concept.get('origin') == _NCIT and ':' not in concept['code']
+    line['ncit'] = concept.get('origin') == _NCIT and _standalone(concept['code'])
     return line | ({'limits': limits} if limits else {})
 
 
@@ -275,9 +299,8 @@ def _uses(row: Element, pair: Pair) -> Iterator[bytes]:
     """The digest of each concept usage line the data element `row` gives."""
     for role, path in _HOLDERS:
         holder = row.find(path)
-        for concept in holder.iterfind('ConceptDetails/ConceptDetails_ITEM') if holder is not None else ():
-            if _text(concept, 'PREFERRED_NAME') is not None:
-                yield _digest(_structured(concept, role, _key(cast('Element', holder)), pair))
+        for concept, code in _concepts(holder) if holder is not None else ():
+            yield _digest(_structured(concept, code, role, _key(cast('Element', holder)), pair))
     for value in row.iterfind(_VALUES):
         lists = _Lists.of(value)
         meaning = _key(value, ('VMPUBLICID', 'VMVERSION'))
@@ -289,7 +312,7 @@ def _list_shows(lists: _Lists) -> set[str]:
     if not lists.codes:
         return set()
     shows = {'unequal-lists'} if lists.unequal else set[str]()
-    shows |= {'compound-code'} if any(':' in code for code in lists.codes) else set[str]()
+    shows |= {'compound-code'} if any(_compound(code) for code in lists.codes) else set[str]()
     return shows | (set() if lists.origins else {'no-origin-list'})
 
 
@@ -377,6 +400,8 @@ class _Export:
         if pair in self.keys[table]:
             return
         self.keys[table].add(pair)
+        if table in _HELD_BY:  # a compound code counts once per distinct item's concept
+            self.limits['compound'] += sum(_compound(code) for _, code in _concepts(part))
         if table == 'value_domains':
             for value in part.iterfind('PermissibleValues/PermissibleValues_ITEM'):
                 self._value(value)
