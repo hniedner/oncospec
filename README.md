@@ -121,6 +121,14 @@ PGDATABASE=oncospec_full uv run --env-file .env oncospec load data/states/cadsr-
 PGDATABASE=oncospec_full uv run --env-file .env oncospec activate cadsr@2026-07-01
 ```
 
+D6's comparison of the loaded registry with the export reads the export with its own parser and the store (the script's
+docstring says what it compares; its run on this export is in `docs/evidence/`):
+
+```bash
+PGDATABASE=oncospec_full uv run --env-file .env python -m scripts.compare_registry \
+  data/cadsr/2026-07-01/releasedCDEsXML-OD.zip tests/fixtures/cadsr/fixture-ids.txt registry.json
+```
+
 D5's check and the comparison with EVS's recordings run on that state (D13 records the result). They read
 nci-sip-mcp's recordings at 84b2dce as files, unpacked under `data/` (for example from
 `gh api repos/CBIIT/nci-sip-mcp/tarball/84b2dce`), and the cut of its 165 recorded concepts:
