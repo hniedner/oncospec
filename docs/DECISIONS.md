@@ -921,3 +921,83 @@ What it adds to D7, and how it is read until the interface milestone's plan says
   sveltedt and sveltekg pull in is theirs to keep small; if their bundles are the bulk, that is said to their
   sessions and not worked around here.
 - Nothing changes in milestone 0.5.
+
+## D21 · Search by meaning through terminology-semantic-index (proposed by the coordinator, 2026-12-23; for the owner)
+
+A proposal to replace D14's build side. It was asked for by the multi-project supervisor session, with the owner's
+approval at about 11:45 PST on 2026-12-23. D14's own condition for revisiting has been met: "Nothing is shared as a
+package; that is revisited if a second consumer of the build side appears". Since 2026-12-21
+`hniedner/terminology-semantic-index` (tsi) exists and does that build side, and nci-sip-mcp already runs on a
+pinned commit of it. tsi expects its 1.0.0 on 29 to 30 December, which freezes its interface and stored formats.
+Anything OncoSpec needs from it is cheapest to ask for before then.
+
+**What tsi is** (read at `d842c76` on 2026-12-23: its docs, code and issues #53, #83 and #85; nothing run):
+
+- A Python library and the `tsi` command, terminology-agnostic, Apache-2.0, with no base runtime dependency.
+- A build takes records (a key, (kind, text) pairs, attributes, a JSON payload) and stores them, immutably, in a
+  PostgreSQL schema we name, beside the `state_<n>` schemas, with pgvector.
+- Activation, rollback, and an evaluation gate (hit@5 and MRR@10 against floors, on query sets we write).
+- Word, vector and hybrid search. The PostgreSQL search is exact (no result window), with an exact total, a stable
+  order, and a page that names its build and model (provider, model, revision, dimensions).
+- The embedding provider is ours; tsi loads no model and calls no service.
+
+**What OncoSpec would no longer build** (D14's "this project, everything else" and D14's query side in
+`datatables-backend`):
+
+- the vector and word index build, its tables and DDL;
+- activation and rollback of a search index, and the evaluation gate's machinery;
+- the model identity record and its check against the encoder;
+- neighbour search and fusion. tsi's hybrid scales each score to 0 to 1 and sums them (0.55 words, 0.45 vectors),
+  not by rank as D14 expected.
+
+**What OncoSpec would still own:**
+
+- the content states (D13) and their `current`: a tsi build is made from a content state's files, one build per
+  state, and is never the source of truth;
+- S1's lexical mode, from the `names` table, as D5 measured it. tsi's word mode is its own BM25 with its own word
+  splitter, so S1 would use tsi only for `semantic` and `hybrid`, and say which in the answer;
+- the embedding provider (a local model; nothing calls EVS or a hosted model at request time without the owner's
+  approval), its cache per text, and the model's licence;
+- the records fed to tsi (about 20 lines grouping `names.jsonl` by code), and the evaluation sets and floors on our
+  data, measured on PostgreSQL;
+- the answer: S1's cursor (an opaque wrapper of tsi's offset and its build pin), truncation notices, problem
+  details, and the content state and model named in every answer (X4, D16);
+- the browsing tables, which stay with `datatables-backend` (D8). They would take tsi's result keys through its
+  `ranked=` parameter (at most 256 keys, tsi #83) instead of a vector search of their own.
+
+**What does not fit yet, and the requests to tsi before 1.0:**
+
+1. **Kept builds.** Activation deletes every build outside `keep=N`, while content states coexist and a read may
+   name an older release (X1). Request: a retention setting that deletes nothing (or an activation that does not
+   prune), so that OncoSpec's `activate` stays the only switch. Without it, OncoSpec keeps a large `keep` and two
+   switches in step.
+2. **What matched.** `Hit.matched_on` gives only the kind of the best text. Request: the matched text and its
+   position, as S1's lexical answers give them. JSON only gains fields after 1.0, so this could also come later.
+3. **Speed.** tsi's own measurement at about NCIt's size (200,000 records, 768 dimensions) gives a vector or hybrid
+   candidate call a median of 1.4 to 2.8 s. Every page repeats it, since paging is by offset over an exact scan.
+   That is far outside D5's limits for search (1 s at p95), and the owner has said performance is critical (D20).
+   Request: an approximate PostgreSQL search with a stated window, or a candidate set reused across the pages of one
+   query. tsi lists approximate search as not in 1.0. If it changes PostgreSQL format 1, it must be asked for now.
+4. **Async.** tsi is synchronous over a DB-API driver with `%s` parameters. OncoSpec's service uses asyncpg. Without
+   an async interface OncoSpec adds pg8000 (MIT-style, pure Python; psycopg is LGPL-3.0) and calls tsi in a thread.
+   That is workable, so this is a wish, not a condition.
+5. **A query vector.** tsi embeds the query on every call and caches nothing. OncoSpec's provider can cache, so this
+   needs nothing from tsi.
+
+**Proposed decision.**
+
+- S1's `semantic` and `hybrid` modes use tsi, in OncoSpec's database, built from content states. They are measured
+  against stated limits before they are offered.
+- OncoSpec builds no index of its own for search by meaning.
+- D14's query side in `datatables-backend` is no longer needed for S1. The browsing tables take tsi's keys.
+- The requests above go to tsi now. Request 1 and request 3's format question are needed before 1.0.
+
+**Why not keep D14:** it would build in OncoSpec what tsi already has and tests (build, gate, activation, model
+identity), for one more consumer of the same work, against the owner's "no custom solution where a standard one does
+the job" (D7).
+
+**Why not adopt tsi for everything:** its word mode is not S1's lexical search as measured, and its paging and speed
+do not yet meet X4 and D5 at NCIt's size.
+
+**Nothing is built on this before the owner decides.** It changes nothing in M0.5. The catalogue's S1 note
+("search by meaning that datatables-backend provides") changes only when the owner decides.
