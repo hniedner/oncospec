@@ -604,6 +604,27 @@ decision above.
   keeps out of the fixture; their concept usage lines are among those compared. One run on 2026-12-23 took 64 s
   (50 s for the export, 14 s for the store) at 543 MB, on the workstation (Apple M4 Max, 16 cores, 128 GB) with
   PostgreSQL 18.7.
+- **S4's join misses D5's limit only for the broadest root (#34; for the owner).** `scripts/check_s4.py` ran
+  `queries.usage` on `ncit@26.09d` and `cadsr@2026-07-01`. Its query set was fixed by rule, every page equalled the
+  reading of the state files, and it timed 5 passes in pages of 100
+  (`docs/evidence/m0.5-s4-26.09d-2026-07-01.json`).
+  - **The one failure:** C20189 Property or Attribute, the root whose code and descendants the most data elements
+    use: 67,582 of 79,835. Over its 676 pages, p50 is 204 ms, p95 357 ms and max 1,990 ms.
+  - **Within the limit:** C3262 Neoplasm (7,476 data elements, p95 89 ms; per role at most 112 ms), the ten codes
+    used directly by the most data elements (6,608 to 18,999 each, p95 at most 25 ms), and both rule-4 codes. Over
+    all 15,095 pages, p95 is 258 ms.
+  - **The cost:** each page counts and orders every data element of the query again, which for C20189 means about
+    400,000 usage lines.
+  - **No index added:** a covering index on `concept_usage` (code, `ncit`, role, with the data element's key),
+    measured in a scratch database, gained nothing, so layout 3 is unchanged.
+  - **Conditions:** the run took 27 min at 1.75 GB on the workstation, with PostgreSQL 18.7, while other sessions
+    ran work on it (load average 12 to 17 measured just after the run).
+  - **Unbounded entries:** an entry's uses have no upper limit. The largest is a data element with 1,204 uses below
+    C20189 (78,222 bytes as JSON); C3262's largest has 1,014, all through its value meanings.
+  - **Uses that cannot be read:** 100 codes marked as NCIt references, on 785 usage lines, have no concept in
+    26.09d. `usage` refuses them, as A4 does.
+  - **For the owner:** whether D5's limit holds for a root concept, or the route bounds such a query (by role or
+    depth, or by a total it does not count), is your decision. Nothing was changed to pass.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
