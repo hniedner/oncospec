@@ -275,9 +275,12 @@ REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
     'another registry': (_manifest(lambda manifest: manifest.update(registry='elsewhere')), ('elsewhere',)),
     'both kinds named': (
         _manifest(lambda manifest: manifest.update(terminology='ncit')),
-        ('terminology', 'registry'),
+        ('names both a terminology and a registry',),
     ),
-    'neither kind named': (_manifest(lambda manifest: manifest.pop('registry')), ('terminology', 'registry')),
+    'neither kind named': (
+        _manifest(lambda manifest: manifest.pop('registry')),
+        ('names neither a terminology nor a registry',),
+    ),
     'version the contract cannot address': (
         _manifest(lambda manifest: manifest.update(version='2026/07/01')),
         ('2026/07/01',),

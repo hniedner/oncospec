@@ -691,7 +691,8 @@ def test_the_catalogue_names_each_state_by_kind_and_source(database: Database, t
 
 
 def test_the_catalogue_takes_only_a_terminology_or_a_registry_as_a_kind(database: Database, tmp_path: Path) -> None:
-    """Contract (D13, #32): the catalogue itself refuses a state of any other kind, and takes a registry."""
+    """Contract (D13, #32): the catalogue itself refuses a state of any other kind, takes a registry, and holds one
+    state per source and version."""
     load(database, build_state(tmp_path / 'state'))
 
     async def insert(connection: asyncpg.Connection, kind: str) -> None:
@@ -704,6 +705,8 @@ def test_the_catalogue_takes_only_a_terminology_or_a_registry_as_a_kind(database
     database.run(lambda connection: insert(connection, 'registry'))
     with pytest.raises(asyncpg.CheckViolationError):
         database.run(lambda connection: insert(connection, 'mapping'))
+    with pytest.raises(asyncpg.UniqueViolationError):
+        database.run(lambda connection: insert(connection, 'registry'))
 
 
 @pytest.mark.parametrize('operation', ['load', 'activate'])
@@ -711,8 +714,9 @@ def test_an_old_catalogue_is_refused_with_the_remedy_and_left_as_it_was(
     database: Database, tmp_path: Path, operation: str
 ) -> None:
     """Given a database whose catalogue was made before #32 (the column `terminology`), holding one state, when a
-    state is loaded or that one activated, then `StoreError` names the column found and the remedy, a new database,
-    and the old catalogue is as it was: the same columns and row, nothing current, no new schema."""
+    state is loaded or that one activated, then `StoreError` names the directory or the state, the column found and
+    the remedy, a new database, and the old catalogue is as it was: the same columns and row, nothing current, no new
+    schema."""
     state_dir = build_state(tmp_path / 'state')
 
     async def old(connection: asyncpg.Connection) -> None:
@@ -734,6 +738,8 @@ def test_an_old_catalogue_is_refused_with_the_remedy_and_left_as_it_was(
         else:
             activate(database, '25.01a')
 
+    target = str(state_dir) if operation == 'load' else 'ncit@25.01a'
+    assert str(refused.value).startswith(f'{target}: '), refused.value
     assert 'terminology' in str(refused.value)
     assert database.run(kept) == before
 
