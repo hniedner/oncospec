@@ -599,8 +599,8 @@ decision above.
   repeated, 195,987 permissible values, 1,172,448 concept usage lines, and the limits 702, 1,066 and 1,700), and so
   are all concept usage lines and every value meaning's parsed concept lists. The 533 data elements sampled (the
   fixture's 33 limit cases and the 500 of lowest SHA-256) agree leaf by leaf, and each limit case of the issue is
-  shown by at least one of them. One run on 2026-12-23 took 56 s (41 s for the export, 15 s for the store) at
-  544 MB, on the workstation (Apple M4 Max, 16 cores, 128 GB) with PostgreSQL 18.7.
+  shown by at least one of them. One run on 2026-12-23 took 57 s (47 s for the export, 10 s for the store) at
+  541 MB, on the workstation (Apple M4 Max, 16 cores, 128 GB) with PostgreSQL 18.7.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
