@@ -593,6 +593,14 @@ decision above.
 - **The full export** (`cadsr@2026-07-01`, 79,835 data elements, 1,172,448 concept usage lines) builds in 47.6 s
   (1.48 GB at its peak) and loads in 8.3 s, with its indexes and statistics (one run on the workstation of
   2026-12-22, into the local PostgreSQL 18 beside the full NCIt 26.09d, which loaded in 14.2 s).
+- **The loaded export equals the export (D6, #33).** `scripts/compare_registry.py` reads the export with its own
+  parser and finds no difference (`docs/evidence/m0.5-registry-2026-07-01.json`). The loaded state was built from
+  this zip and holds every item key of every kind. Its counts are the builder's (81,209 rows, 79,835 pairs, 589
+  repeated, 195,987 permissible values, 1,172,448 concept usage lines, and the limits 702, 1,066 and 1,700), and so
+  are all concept usage lines and every value meaning's parsed concept lists. The 533 data elements sampled (the
+  fixture's 33 limit cases and the 500 of lowest SHA-256) agree leaf by leaf, and each limit case of the issue is
+  shown by at least one of them. One run on 2026-12-23 took 56 s (41 s for the export, 15 s for the store) at
+  544 MB, on the workstation (Apple M4 Max, 16 cores, 128 GB) with PostgreSQL 18.7.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
