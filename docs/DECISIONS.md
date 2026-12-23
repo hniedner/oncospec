@@ -922,82 +922,90 @@ What it adds to D7, and how it is read until the interface milestone's plan says
   sessions and not worked around here.
 - Nothing changes in milestone 0.5.
 
-## D21 · Search by meaning through terminology-semantic-index (proposed by the coordinator, 2026-12-23; for the owner)
+## D21 · tsi is the candidate for search by meaning; adoption waits for a measurement (proposed by the coordinator, advisor agreeing, 2026-12-23; for the owner)
 
-A proposal to replace D14's build side. It was asked for by the multi-project supervisor session, with the owner's
-approval at about 11:45 PST on 2026-12-23. D14's own condition for revisiting has been met: "Nothing is shared as a
-package; that is revisited if a second consumer of the build side appears". Since 2026-12-21
-`hniedner/terminology-semantic-index` (tsi) exists and does that build side, and nci-sip-mcp already runs on a
-pinned commit of it. tsi expects its 1.0.0 on 29 to 30 December, which freezes its interface and stored formats.
-Anything OncoSpec needs from it is cheapest to ask for before then.
+A proposal on D14's build side. It was asked for by the multi-project supervisor session, which said the owner
+approved sending the request at about 11:45 PST on 2026-12-23; neither the coordinator nor the advisor heard that
+from the owner. D14's own condition for revisiting has been met: "Nothing is shared as a package; that is revisited
+if a second consumer of the build side appears". Since 2026-12-21 `hniedner/terminology-semantic-index` (tsi) does
+that build side, and nci-sip-mcp already runs on a pinned commit of it.
+
+**What is asked of the owner now** (only tsi's 1.0 freeze, expected on 29 to 30 December, has a date; S1's
+`semantic` mode is not in the first version):
+
+- **(a)** tsi is the preferred candidate for S1's `semantic` and `hybrid` modes, and D14's build side is not started.
+- **(b)** three questions go to tsi now, marked "no decision yet" (below).
+
+Adoption itself is decided by a measured spike on NCIt 26.09d against stated limits (D5's 1 s at p95 for search,
+per page), as D14 says ("decided by measurement"). If the spike fails, D14 stands.
 
 **What tsi is** (read at `d842c76` on 2026-12-23: its docs, code and issues #53, #83 and #85; nothing run):
 
 - A Python library and the `tsi` command, terminology-agnostic, Apache-2.0, with no base runtime dependency.
 - A build takes records (a key, (kind, text) pairs, attributes, a JSON payload) and stores them, immutably, in a
-  PostgreSQL schema we name, beside the `state_<n>` schemas, with pgvector.
-- Activation, rollback, and an evaluation gate (hit@5 and MRR@10 against floors, on query sets we write).
+  PostgreSQL schema we name, beside the `state_<n>` schemas, with pgvector. It stores one vector per text.
+- Activation, rollback, and an evaluation gate (hit@5 and MRR@10 against floors, on query sets we write). A search
+  can name a build (`Pin(build_id=...)`), so OncoSpec can pin the build of the content state it resolved.
 - Word, vector and hybrid search. The PostgreSQL search is exact (no result window), with an exact total, a stable
   order, and a page that names its build and model (provider, model, revision, dimensions).
 - The embedding provider is ours; tsi loads no model and calls no service.
 
-**What OncoSpec would no longer build** (D14's "this project, everything else" and D14's query side in
-`datatables-backend`):
+**If adopted, OncoSpec would no longer build:**
 
-- the vector and word index build, its tables and DDL;
+- the index build, its tables and DDL;
 - activation and rollback of a search index, and the evaluation gate's machinery;
-- the model identity record and its check against the encoder;
+- the model identity record;
 - neighbour search and fusion. tsi's hybrid scales each score to 0 to 1 and sums them (0.55 words, 0.45 vectors),
   not by rank as D14 expected.
 
-**What OncoSpec would still own:**
+**It would still own:**
 
-- the content states (D13) and their `current`: a tsi build is made from a content state's files, one build per
-  state, and is never the source of truth;
-- S1's lexical mode, from the `names` table, as D5 measured it. tsi's word mode is its own BM25 with its own word
-  splitter, so S1 would use tsi only for `semantic` and `hybrid`, and say which in the answer;
-- the embedding provider (a local model; nothing calls EVS or a hosted model at request time without the owner's
-  approval), its cache per text, and the model's licence;
-- the records fed to tsi (about 20 lines grouping `names.jsonl` by code), and the evaluation sets and floors on our
-  data, measured on PostgreSQL;
-- the answer: S1's cursor (an opaque wrapper of tsi's offset and its build pin), truncation notices, problem
-  details, and the content state and model named in every answer (X4, D16);
-- the browsing tables, which stay with `datatables-backend` (D8). They would take tsi's result keys through its
-  `ranked=` parameter (at most 256 keys, tsi #83) instead of a vector search of their own.
+- **The content states (D13) and `current`.** A tsi build is made from a content state's files and is never the
+  source of truth. Builds are made only for the states the owner names, not for every loaded state. A read by
+  meaning of a state without a build is a stated absence.
+- **S1's lexical mode,** from the `names` table, as D5 measured it.
+- **The embedding provider** (a local model; nothing calls EVS or a hosted model at request time without the owner's
+  approval), its cache per text, and the model's licence.
+- **The records fed to tsi** (grouping `names.jsonl` by code), and the evaluation sets and floors on our data,
+  measured on PostgreSQL.
+- **The answer:** S1's cursor (an opaque wrapper of tsi's offset and the build pin), truncation notices, problem
+  details, and the content state and model named in every answer (X1, X4, D16).
+- **The time limit (X10).** tsi is synchronous over a DB-API driver, so it runs in a thread with its own driver
+  (pg8000; psycopg is LGPL-3.0). `asyncio.timeout` does not cancel that thread, so the limit is held on the server:
+  a `statement_timeout` on that pool, the reader role for it, and a bound on its threads. This is a condition of the
+  design, not a request to tsi.
+- **The browsing tables,** which stay with `datatables-backend` (D8), taking tsi's result keys through its
+  `ranked=` parameter.
 
-**What does not fit yet, and the requests to tsi before 1.0:**
+**The cost of a build.** NCIt 26.09d has 213,524 concepts and 913,474 name lines, so one build is about 0.9 million
+vectors. At 768 dimensions that is about 4 GB, by tsi's own figure of 4.2 GB for 200,000 records and 900,000 fields.
+It is also one embedding run of 0.9 million texts with the local model, unmeasured. Each release given a build costs
+both, which is why only named states get one.
 
-1. **Kept builds.** Activation deletes every build outside `keep=N`, while content states coexist and a read may
-   name an older release (X1). Request: a retention setting that deletes nothing (or an activation that does not
-   prune), so that OncoSpec's `activate` stays the only switch. Without it, OncoSpec keeps a large `keep` and two
-   switches in step.
-2. **What matched.** `Hit.matched_on` gives only the kind of the best text. Request: the matched text and its
-   position, as S1's lexical answers give them. JSON only gains fields after 1.0, so this could also come later.
-3. **Speed.** tsi's own measurement at about NCIt's size (200,000 records, 768 dimensions) gives a vector or hybrid
-   candidate call a median of 1.4 to 2.8 s. Every page repeats it, since paging is by offset over an exact scan.
-   That is far outside D5's limits for search (1 s at p95), and the owner has said performance is critical (D20).
-   Request: an approximate PostgreSQL search with a stated window, or a candidate set reused across the pages of one
-   query. tsi lists approximate search as not in 1.0. If it changes PostgreSQL format 1, it must be asked for now.
-4. **Async.** tsi is synchronous over a DB-API driver with `%s` parameters. OncoSpec's service uses asyncpg. Without
-   an async interface OncoSpec adds pg8000 (MIT-style, pure Python; psycopg is LGPL-3.0) and calls tsi in a thread.
-   That is workable, so this is a wish, not a condition.
-5. **A query vector.** tsi embeds the query on every call and caches nothing. OncoSpec's provider can cache, so this
-   needs nothing from tsi.
+**What the user would see:**
 
-**Proposed decision.**
+- Hybrid ranks its word half by tsi's BM25 and word splitter, while lexical mode uses `names`. The same query can
+  find a concept in lexical mode and miss it, or rank it otherwise, in hybrid. The spike's evaluation measures this.
+- A search by meaning in the browsing table shows at most 256 rows, the limit of `ranked=` (tsi #83).
 
-- S1's `semantic` and `hybrid` modes use tsi, in OncoSpec's database, built from content states. They are measured
-  against stated limits before they are offered.
-- OncoSpec builds no index of its own for search by meaning.
-- D14's query side in `datatables-backend` is no longer needed for S1. The browsing tables take tsi's keys.
-- The requests above go to tsi now. Request 1 and request 3's format question are needed before 1.0.
+**Speed, as read.** tsi's figure of a 1.4 to 2.8 s median per vector or hybrid candidate call was measured "in a
+container with 2 GB of memory on a busy laptop", with tables of 4.2 GB that did not fit in memory (its design
+document). It is a worst case, not tsi's speed, but no better figure exists yet, and every page repeats the exact
+scan. The spike measures it with the tables in memory.
 
-**Why not keep D14:** it would build in OncoSpec what tsi already has and tests (build, gate, activation, model
-identity), for one more consumer of the same work, against the owner's "no custom solution where a standard one does
-the job" (D7).
+**The questions to tsi now** (marked "no decision yet"; no feature is asked for before its 1.0):
 
-**Why not adopt tsi for everything:** its word mode is not S1's lexical search as measured, and its paging and speed
-do not yet meet X4 and D5 at NCIt's size.
+1. **Retention:** is there, or could there be, a setting under which activation prunes no build? Does a large
+   `keep` have any cost?
+2. **Format:** the vector column is already a fixed-length `vector(n)`. Can an approximate index and a stated
+   candidate window be added in 1.x without changing PostgreSQL format 1? Will the 1.0 notes say so?
+3. **Speed:** what does the 1.4 to 2.8 s become with the tables in memory, if tsi has that figure?
+
+Whether `Hit` will name the matched text and its position can wait: JSON only gains fields after 1.0.
+
+**What it does to `datatables-backend`.** D14 records the owner's "option A" there, and that project's #553 spike
+counts OncoSpec as the consumer of its vector query side. If adopted, this withdraws that consumer.
+`dt-backend-advisor` is told when the owner decides, not before.
 
 **Nothing is built on this before the owner decides.** It changes nothing in M0.5. The catalogue's S1 note
-("search by meaning that datatables-backend provides") changes only when the owner decides.
+("search by meaning that datatables-backend provides") changes only with the owner's decision on adoption.
