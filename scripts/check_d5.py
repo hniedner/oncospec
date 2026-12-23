@@ -49,6 +49,7 @@ from oncospec import store
 from oncospec.queries import QueryError
 from oncospec.words import words
 from scripts.reference_queries import Reference
+from scripts.reports import finish
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable
@@ -562,11 +563,7 @@ def main(argv: Sequence[str]) -> int:
     _ = parser.add_argument('--passes', type=int, default=20)
     _ = parser.add_argument('--untimed', action='store_true')
     options = parser.parse_args(argv)
-    report = asyncio.run(run(options))
-    _ = cast('Path', options.report).write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
-    for failure in report['failures']:
-        _ = sys.stderr.write(f'{failure}\n')
-    return 1 if report['failures'] else 0
+    return finish(cast('Path', options.report), asyncio.run(run(options)))
 
 
 if __name__ == '__main__':
