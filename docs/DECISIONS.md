@@ -606,19 +606,28 @@ decision above.
   PostgreSQL 18.7.
 - **S4's join misses D5's limit only for the broadest root (#34; for the owner).** `scripts/check_s4.py` ran
   `queries.usage` on `ncit@26.09d` and `cadsr@2026-07-01`. Its query set was fixed by rule, every page equalled the
-  reading of the state files, and it timed 5 passes in pages of 100
-  (`docs/evidence/m0.5-s4-26.09d-2026-07-01.json`).
+  reading of the state files, and it timed 5 passes in pages of 100. It ran twice, with the same verdicts:
+  - at the PR's code, fed8916 (`docs/evidence/m0.5-s4-26.09d-2026-07-01.json`);
+  - before the review's fixes, 9bb3751 (`docs/evidence/m0.5-s4-26.09d-2026-07-01-at-9bb3751.json`). The fixes
+    change no answer to these queries: every total and largest entry is the same.
   - **The one failure:** C20189 Property or Attribute, the root whose code and descendants the most data elements
-    use: 67,582 of 79,835. Over its 676 pages, p50 is 204 ms, p95 357 ms and max 1,990 ms.
-  - **Within the limit:** C3262 Neoplasm (7,476 data elements, p95 89 ms; per role at most 112 ms), the ten codes
-    used directly by the most data elements (6,608 to 18,999 each, p95 at most 25 ms), and both rule-4 codes. Over
-    all 15,095 pages, p95 is 258 ms.
+    use: 67,582 of 79,835. Over its 676 pages, p95 was 690 ms (p50 322 ms, max 1,434 ms), and 357 ms in the earlier
+    run (p50 204 ms, max 1,990 ms).
+  - **Within the limit:**
+    - C3262 Neoplasm (7,476 data elements): p95 211 ms (earlier 89 ms); per role at most 171 ms (earlier 112 ms);
+    - the ten codes used directly by the most data elements (6,608 to 18,999 each): p95 at most 132 ms (earlier
+      25 ms);
+    - both rule-4 codes.
+    - Over all 15,095 pages, p95 was 379 ms (earlier 258 ms).
+  - **The spread between the runs** was not measured apart. Other sessions ran work on the workstation that day
+    (load average 12 to 17 just after the first run). The review's change adds one concept lookup to each query, and
+    some queries were faster the second time. So the figures show the shape, not the cost on an idle machine.
   - **The cost:** each page counts and orders every data element of the query again, which for C20189 means about
     400,000 usage lines.
   - **No index added:** a covering index on `concept_usage` (code, `ncit`, role, with the data element's key),
     measured in a scratch database, gained nothing, so layout 3 is unchanged.
-  - **Conditions:** the run took 27 min at 1.75 GB on the workstation, with PostgreSQL 18.7, while other sessions
-    ran work on it (load average 12 to 17 measured just after the run).
+  - **Conditions:** the runs took 27 and 39 min at 1.75 GB on the workstation (Apple M4 Max, 16 cores, 128 GB),
+    with PostgreSQL 18.7.
   - **Unbounded entries:** an entry's uses have no upper limit. The largest is a data element with 1,204 uses below
     C20189 (78,222 bytes as JSON); C3262's largest has 1,014, all through its value meanings.
   - **Uses that cannot be read:** 100 codes marked as NCIt references, on 785 usage lines, have no concept in 26.09d,
