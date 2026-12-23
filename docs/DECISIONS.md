@@ -1001,6 +1001,28 @@ scan. The spike measures it with the tables in memory.
    candidate window be added in 1.x without changing PostgreSQL format 1? Will the 1.0 notes say so?
 3. **Speed:** what does the 1.4 to 2.8 s become with the tables in memory, if tsi has that figure?
 
+tsi-coordinator's answers (2026-12-23, read from its code, not tried with many builds):
+
+1. **Retention.**
+   - `activate(build_id, keep=N)` keeps the N builds active before. There is no "all", but a large N has that effect.
+   - N must be given at each activation, since one call with a smaller `keep` prunes (the deployment file sets it
+     for `tsi`).
+   - A build never activated is removed at the next activation, and one withdrawn by a rollback does not count.
+   - The cost is disk, in full for each build (NCIt: 4.2 GB), and a slowly growing catalog document. A search
+     reads only its own build.
+   - A kept build is served through `Pin(build_id=...)`. Each needs an admission under the ranking searched with,
+     so a change of weights means evaluating every kept build again.
+   - For OncoSpec: every named state's build is activated once, always with the same large `keep`.
+2. **Format.**
+   - An index on the vector column is technically an addition, and a window would be named in the ranking's identity.
+   - The 1.0 commitments (`docs/adopting.md`): a later 1.x reads what an earlier one wrote, may write new builds in a
+     newer format, and an existing ranking keeps its rules. So approximate search can come in 1.x as another
+     ranking.
+   - It is not promised that format 1 stays as it is, and approximate search is not planned yet.
+3. **Speed.** No figure yet. tsi's #52 run measures PostgreSQL 19 on a GitHub runner with 4 GB of `shared_buffers`,
+   real NCIt and SapBERT vectors, with and without filters, expected on 2026-12-23. Every vector is compared, so the
+   time grows with the build's size. The spike reads that figure first.
+
 Whether `Hit` will name the matched text and its position can wait: JSON only gains fields after 1.0.
 
 **What it does to `datatables-backend`.** D14 records the owner's "option A" there, and that project's #553 spike
