@@ -129,6 +129,14 @@ PGDATABASE=oncospec_full uv run --env-file .env python -m scripts.compare_regist
   data/cadsr/2026-07-01/releasedCDEsXML-OD.zip tests/fixtures/cadsr/fixture-ids.txt registry.json
 ```
 
+S4's check runs the usage join on the two states, its query set fixed by rule, against a reading of the state files,
+timed against D5's 300 ms a page (the script's docstring has the rules; its run is in `docs/evidence/`):
+
+```bash
+PGDATABASE=oncospec_full uv run --env-file .env python -m scripts.check_s4 \
+  data/states/ncit-26.09d data/states/cadsr-2026-07-01 s4.json
+```
+
 D5's check and the comparison with EVS's recordings run on that state (D13 records the result). They read
 nci-sip-mcp's recordings at 84b2dce as files, unpacked under `data/` (for example from
 `gh api repos/CBIIT/nci-sip-mcp/tarball/84b2dce`), and the cut of its 165 recorded concepts:

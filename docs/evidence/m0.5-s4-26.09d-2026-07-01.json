@@ -1,0 +1,618 @@
+{
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpus": 16,
+    "postgresql": "PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+  },
+  "states": {
+    "ncit": "26.09d",
+    "cadsr": "2026-07-01"
+  },
+  "passes": 5,
+  "page": 100,
+  "limit_ms": 300.0,
+  "most_used": [
+    "C49487",
+    "C49488",
+    "C25704",
+    "C17998",
+    "C25180",
+    "C48660",
+    "C38147",
+    "C25337",
+    "C25284",
+    "C17649"
+  ],
+  "unknown": {
+    "codes": 100,
+    "lines": 785
+  },
+  "all": {
+    "n": 15095,
+    "p50": 25.96,
+    "p95": 378.65,
+    "p99": 708.02,
+    "max": 1434.06
+  },
+  "queries": [
+    {
+      "code": "C20189",
+      "descendants": true,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 3380,
+      "p50": 321.67,
+      "p95": 689.97,
+      "p99": 917.3,
+      "max": 1434.06,
+      "pages": 676,
+      "total": 67582,
+      "largest": {
+        "uses": 1204,
+        "bytes": 78222
+      }
+    },
+    {
+      "code": "C3262",
+      "descendants": true,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 375,
+      "p50": 164.5,
+      "p95": 210.97,
+      "p99": 269.72,
+      "max": 316.1,
+      "pages": 75,
+      "total": 7476,
+      "largest": {
+        "uses": 1014,
+        "bytes": 64735
+      }
+    },
+    {
+      "code": "C3262",
+      "descendants": true,
+      "roles": [
+        "object class"
+      ],
+      "n": 240,
+      "p50": 134.91,
+      "p95": 171.32,
+      "p99": 189.74,
+      "max": 313.02,
+      "pages": 48,
+      "total": 4795,
+      "largest": {
+        "uses": 3,
+        "bytes": 228
+      }
+    },
+    {
+      "code": "C3262",
+      "descendants": true,
+      "roles": [
+        "property"
+      ],
+      "n": 85,
+      "p50": 110.45,
+      "p95": 121.08,
+      "p99": 142.53,
+      "max": 142.53,
+      "pages": 17,
+      "total": 1643,
+      "largest": {
+        "uses": 5,
+        "bytes": 331
+      }
+    },
+    {
+      "code": "C3262",
+      "descendants": true,
+      "roles": [
+        "representation"
+      ],
+      "n": 40,
+      "p50": 93.49,
+      "p95": 103.93,
+      "p99": 108.76,
+      "max": 108.76,
+      "pages": 8,
+      "total": 716,
+      "largest": {
+        "uses": 3,
+        "bytes": 233
+      }
+    },
+    {
+      "code": "C3262",
+      "descendants": true,
+      "roles": [
+        "value meaning"
+      ],
+      "n": 85,
+      "p50": 124.97,
+      "p95": 139.59,
+      "p99": 151.04,
+      "max": 151.04,
+      "pages": 17,
+      "total": 1625,
+      "largest": {
+        "uses": 1014,
+        "bytes": 64735
+      }
+    },
+    {
+      "code": "C49487",
+      "descendants": true,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 950,
+      "p50": 26.32,
+      "p95": 38.18,
+      "p99": 57.77,
+      "max": 129.76,
+      "pages": 190,
+      "total": 18999,
+      "largest": {
+        "uses": 10,
+        "bytes": 681
+      }
+    },
+    {
+      "code": "C49487",
+      "descendants": false,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 950,
+      "p50": 16.56,
+      "p95": 18.45,
+      "p99": 19.82,
+      "max": 296.72,
+      "pages": 190,
+      "total": 18999,
+      "largest": {
+        "uses": 10,
+        "bytes": 681
+      }
+    },
+    {
+      "code": "C49488",
+      "descendants": true,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 915,
+      "p50": 42.25,
+      "p95": 131.88,
+      "p99": 215.51,
+      "max": 345.24,
+      "pages": 183,
+      "total": 18282,
+      "largest": {
+        "uses": 9,
+        "bytes": 622
+      }
+    },
+    {
+      "code": "C49488",
+      "descendants": false,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 915,
+      "p50": 42.86,
+      "p95": 121.4,
+      "p99": 157.64,
+      "max": 655.93,
+      "pages": 183,
+      "total": 18282,
+      "largest": {
+        "uses": 9,
+        "bytes": 622
+      }
+    },
+    {
+      "code": "C25704",
+      "descendants": true,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 620,
+      "p50": 16.24,
+      "p95": 20.83,
+      "p99": 24.94,
+      "max": 31.0,
+      "pages": 124,
+      "total": 12381,
+      "largest": {
+        "uses": 3,
+        "bytes": 228
+      }
+    },
+    {
+      "code": "C25704",
+      "descendants": false,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 620,
+      "p50": 14.1,
+      "p95": 21.66,
+      "p99": 27.06,
+      "max": 33.67,
+      "pages": 124,
+      "total": 12380,
+      "largest": {
+        "uses": 3,
+        "bytes": 228
+      }
+    },
+    {
+      "code": "C17998",
+      "descendants": true,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 525,
+      "p50": 14.05,
+      "p95": 18.23,
+      "p99": 21.2,
+      "max": 23.71,
+      "pages": 105,
+      "total": 10471,
+      "largest": {
+        "uses": 6,
+        "bytes": 425
+      }
+    },
+    {
+      "code": "C17998",
+      "descendants": false,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 525,
+      "p50": 13.49,
+      "p95": 19.7,
+      "p99": 24.5,
+      "max": 35.55,
+      "pages": 105,
+      "total": 10471,
+      "largest": {
+        "uses": 6,
+        "bytes": 425
+      }
+    },
+    {
+      "code": "C25180",
+      "descendants": true,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 465,
+      "p50": 14.81,
+      "p95": 19.89,
+      "p99": 22.69,
+      "max": 313.87,
+      "pages": 93,
+      "total": 9212,
+      "largest": {
+        "uses": 39,
+        "bytes": 2589
+      }
+    },
+    {
+      "code": "C25180",
+      "descendants": false,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 450,
+      "p50": 8.13,
+      "p95": 10.06,
+      "p99": 11.81,
+      "max": 14.3,
+      "pages": 90,
+      "total": 8932,
+      "largest": {
+        "uses": 2,
+        "bytes": 170
+      }
+    },
+    {
+      "code": "C48660",
+      "descendants": true,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 435,
+      "p50": 10.66,
+      "p95": 16.19,
+      "p99": 21.33,
+      "max": 24.66,
+      "pages": 87,
+      "total": 8687,
+      "largest": {
+        "uses": 3,
+        "bytes": 236
+      }
+    },
+    {
+      "code": "C48660",
+      "descendants": false,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 435,
+      "p50": 29.36,
+      "p95": 96.39,
+      "p99": 119.22,
+      "max": 153.11,
+      "pages": 87,
+      "total": 8687,
+      "largest": {
+        "uses": 3,
+        "bytes": 236
+      }
+    },
+    {
+      "code": "C38147",
+      "descendants": true,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 365,
+      "p50": 17.53,
+      "p95": 72.75,
+      "p99": 109.84,
+      "max": 1101.04,
+      "pages": 73,
+      "total": 7203,
+      "largest": {
+        "uses": 1,
+        "bytes": 109
+      }
+    },
+    {
+      "code": "C38147",
+      "descendants": false,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 365,
+      "p50": 12.72,
+      "p95": 20.57,
+      "p99": 33.27,
+      "max": 38.12,
+      "pages": 73,
+      "total": 7203,
+      "largest": {
+        "uses": 1,
+        "bytes": 109
+      }
+    },
+    {
+      "code": "C25337",
+      "descendants": true,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 630,
+      "p50": 33.93,
+      "p95": 119.81,
+      "p99": 162.02,
+      "max": 338.19,
+      "pages": 126,
+      "total": 12539,
+      "largest": {
+        "uses": 361,
+        "bytes": 23476
+      }
+    },
+    {
+      "code": "C25337",
+      "descendants": false,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 350,
+      "p50": 8.61,
+      "p95": 10.46,
+      "p99": 13.01,
+      "max": 23.3,
+      "pages": 70,
+      "total": 6967,
+      "largest": {
+        "uses": 10,
+        "bytes": 691
+      }
+    },
+    {
+      "code": "C25284",
+      "descendants": true,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 350,
+      "p50": 10.91,
+      "p95": 14.52,
+      "p99": 17.84,
+      "max": 22.78,
+      "pages": 70,
+      "total": 6914,
+      "largest": {
+        "uses": 7,
+        "bytes": 504
+      }
+    },
+    {
+      "code": "C25284",
+      "descendants": false,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 345,
+      "p50": 8.05,
+      "p95": 10.76,
+      "p99": 12.02,
+      "max": 14.04,
+      "pages": 69,
+      "total": 6863,
+      "largest": {
+        "uses": 5,
+        "bytes": 357
+      }
+    },
+    {
+      "code": "C17649",
+      "descendants": true,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 335,
+      "p50": 16.06,
+      "p95": 41.8,
+      "p99": 69.83,
+      "max": 112.61,
+      "pages": 67,
+      "total": 6608,
+      "largest": {
+        "uses": 28,
+        "bytes": 1833
+      }
+    },
+    {
+      "code": "C17649",
+      "descendants": false,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 335,
+      "p50": 25.94,
+      "p95": 57.9,
+      "p99": 98.33,
+      "max": 198.41,
+      "pages": 67,
+      "total": 6608,
+      "largest": {
+        "uses": 28,
+        "bytes": 1833
+      }
+    },
+    {
+      "code": "C193",
+      "descendants": true,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 5,
+      "p50": 9.72,
+      "p95": 18.71,
+      "p99": 18.71,
+      "max": 18.71,
+      "pages": 1,
+      "total": 0,
+      "largest": {
+        "uses": 0,
+        "bytes": 0
+      }
+    },
+    {
+      "code": "C192",
+      "descendants": true,
+      "roles": [
+        "object class",
+        "property",
+        "representation",
+        "value meaning"
+      ],
+      "n": 5,
+      "p50": 25.24,
+      "p95": 33.72,
+      "p99": 33.72,
+      "max": 33.72,
+      "pages": 1,
+      "total": 15,
+      "largest": {
+        "uses": 2,
+        "bytes": 165
+      }
+    }
+  ],
+  "failures": [
+    "C20189 with descendants, all roles: p95 689.97 ms a page, over the limit of 300.0 ms"
+  ]
+}

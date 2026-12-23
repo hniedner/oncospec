@@ -29,6 +29,7 @@ from oncospec.queries import Hit
 from oncospec.queries import QueryError
 from oncospec.service import create_app
 from scripts import check_d5
+from scripts import reports
 from scripts.check_d5 import A8Request
 from scripts.reference_queries import Reference
 from tests.service_support import ROOT
@@ -1042,8 +1043,13 @@ def test_a2_without_a_time_because_every_answer_was_refused_is_not_judged() -> N
 
 
 def test_a_summary_is_in_milliseconds_to_two_decimals_with_the_count_and_the_nearest_rank_percentiles() -> None:
-    summary = check_d5._summary([0.0456789, 0.001, 0.0123456])  # pyright: ignore[reportPrivateUsage]
-    assert summary == {'n': 3, 'p50': 12.35, 'p95': 45.68, 'p99': 45.68, 'max': 45.68}
+    assert reports.summary([0.0456789, 0.001, 0.0123456]) == {
+        'n': 3,
+        'p50': 12.35,
+        'p95': 45.68,
+        'p99': 45.68,
+        'max': 45.68,
+    }
 
 
 def test_a_timed_run_fails_on_a_missed_limit_and_an_untimed_run_does_not_judge_it(

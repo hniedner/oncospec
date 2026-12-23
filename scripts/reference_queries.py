@@ -14,14 +14,17 @@ concepts file is never held whole. A search or a completion is one pass over the
 from collections import defaultdict
 from dataclasses import astuple
 import json
+import sys
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
 from typing import NamedTuple
 from typing import final
 
+from oncospec.queries import ALL_ROLES
 from oncospec.queries import ANY_VALUE_SET
 from oncospec.queries import MATCHES
+from oncospec.queries import ROLES
 from oncospec.queries import Descendant
 from oncospec.queries import DescendantsPage
 from oncospec.queries import Hit
@@ -30,6 +33,9 @@ from oncospec.queries import Name
 from oncospec.queries import QueryError
 from oncospec.queries import SearchKey
 from oncospec.queries import SearchPage
+from oncospec.queries import UsageEntry
+from oncospec.queries import UsagePage
+from oncospec.queries import Use
 from oncospec.words import words
 
 if TYPE_CHECKING:
@@ -114,6 +120,12 @@ class Reference:
     def concepts(self) -> frozenset[str]:
         """The codes of the state's concepts."""
         return frozenset(self._concepts)
+
+    @property
+    def roots(self) -> frozenset[str]:
+        """The concepts that are no concept's descendant: those without a parent."""
+        below = {descendant for rows in self._closure.values() for _, descendant in rows}
+        return frozenset(self._concepts - below)
 
     def _read_concepts(self) -> tuple[set[str], dict[str, set[str]]]:
         concepts: set[str] = set()
@@ -269,3 +281,61 @@ class Reference:
         page = later[:limit]
         more = len(later) > limit
         return DescendantsPage(len(within), [Descendant(d, depth) for depth, d in page], page[-1] if more else None)
+
+
+def _numbers(key: tuple[str, str]) -> tuple[int, tuple[int, ...]]:
+    """A (public id, version) as numbers: the id, then the version's."""
+    return int(key[0]), tuple(int(number) for number in key[1].split('.'))
+
+
+@final
+class UsageReference:
+    """`oncospec.queries.usage`, evaluated over a registry state's `concept_usage.jsonl` (read once, here) and a
+    terminology state's `Reference`."""
+
+    def __init__(self, terminology: Reference, registry_dir: Path) -> None:
+        self._terminology: Reference = terminology
+        self._uses: dict[str, list[tuple[tuple[str, str], Use]]] = defaultdict(list)
+        for line in _lines(registry_dir / 'concept_usage.jsonl'):
+            if line['ncit']:
+                use = Use(line['code'], line['role'], (line['item'][0], line['item'][1]))
+                self._uses[line['code']].append(((line['data_element'][0], line['data_element'][1]), use))
+
+    @property
+    def lines(self) -> dict[str, int]:
+        """The number of NCIt-reference usage lines of each code that has any."""
+        return {code: len(uses) for code, uses in self._uses.items()}
+
+    def usage(
+        self,
+        code: str,
+        *,
+        descendants: bool,
+        roles: frozenset[str] = ALL_ROLES,
+        after: tuple[str, str] | None = None,
+        limit: int,
+    ) -> UsagePage:
+        """`oncospec.queries.usage`, evaluated over the files."""
+        _check_usage(roles, limit)
+        below = self._terminology.descendants(code, limit=sys.maxsize).descendants  # refuses a code with no concept
+        codes = [code, *(descendant.code for descendant in below)] if descendants else [code]
+        entries: dict[tuple[str, str], set[Use]] = defaultdict(set)
+        for element, use in (found for used in codes for found in self._uses.get(used, [])):
+            if use.role in roles:
+                entries[element].add(use)
+        ordered = sorted(entries, key=_numbers)
+        later = [element for element in ordered if after is None or _numbers(element) > _numbers(after)]
+        page = [UsageEntry(element, sorted(entries[element], key=_use_order)) for element in later[:limit]]
+        return UsagePage(len(ordered), page, page[-1].data_element if len(later) > limit else None)
+
+
+def _check_usage(roles: frozenset[str], limit: int) -> None:
+    if not roles or roles - ALL_ROLES:
+        message = f'roles {sorted(roles)}: a usage query names one or more roles of {", ".join(ROLES)}'
+        raise QueryError(message)
+    if limit < 1:
+        raise QueryError(f'limit {limit}: a page holds at least one result')
+
+
+def _use_order(use: Use) -> tuple[int, int, tuple[int, tuple[int, ...]]]:
+    return number(use.code), ROLES.index(use.role), _numbers(use.item)

@@ -604,6 +604,38 @@ decision above.
   keeps out of the fixture; their concept usage lines are among those compared. One run on 2026-12-23 took 64 s
   (50 s for the export, 14 s for the store) at 543 MB, on the workstation (Apple M4 Max, 16 cores, 128 GB) with
   PostgreSQL 18.7.
+- **S4's join misses D5's limit only for the broadest root (#34; for the owner).** `scripts/check_s4.py` ran
+  `queries.usage` on `ncit@26.09d` and `cadsr@2026-07-01`. Its query set was fixed by rule, every page equalled the
+  reading of the state files, and it timed 5 passes in pages of 100. It ran twice, with the same verdicts:
+  - at the PR's code, fed8916 (`docs/evidence/m0.5-s4-26.09d-2026-07-01.json`);
+  - before the review's fixes, 9bb3751 (`docs/evidence/m0.5-s4-26.09d-2026-07-01-at-9bb3751.json`). The fixes
+    change no answer to these queries: every total and largest entry is the same.
+  - **The one failure:** C20189 Property or Attribute, the root whose code and descendants the most data elements
+    use: 67,582 of 79,835. Over its 676 pages, p95 was 690 ms (p50 322 ms, max 1,434 ms), and 357 ms in the earlier
+    run (p50 204 ms, max 1,990 ms).
+  - **Within the limit:**
+    - C3262 Neoplasm (7,476 data elements): p95 211 ms (earlier 89 ms); per role at most 171 ms (earlier 112 ms);
+    - the ten codes used directly by the most data elements (6,608 to 18,999 each): p95 at most 132 ms (earlier
+      25 ms);
+    - both rule-4 codes.
+    - Over all 15,095 pages, p95 was 379 ms (earlier 258 ms).
+  - **The spread between the runs** was not measured apart. Other sessions ran work on the workstation that day
+    (load average 12 to 17 just after the first run). The review's change adds one concept lookup to each query, and
+    some queries were faster the second time. So the figures show the shape, not the cost on an idle machine.
+  - **The cost:** each page counts and orders every data element of the query again, which for C20189 means about
+    400,000 usage lines.
+  - **No index added:** a covering index on `concept_usage` (code, `ncit`, role, with the data element's key),
+    measured in a scratch database, gained nothing, so layout 3 is unchanged.
+  - **Conditions:** the runs took 27 and 39 min at 1.75 GB on the workstation (Apple M4 Max, 16 cores, 128 GB),
+    with PostgreSQL 18.7.
+  - **Unbounded entries:** an entry's uses have no upper limit. The largest is a data element with 1,204 uses below
+    C20189 (78,222 bytes as JSON); C3262's largest has 1,014, all through its value meanings.
+  - **Uses that cannot be read:** 100 codes marked as NCIt references, on 785 usage lines, have no concept in 26.09d,
+    and `usage` refuses them, as A4 does. Only 10 of them (36 lines) are `C<digits>` codes the release lacks. The
+    rest are structured concepts' codes that the builder marks `ncit` without D4's standalone-code test: 81
+    compound, 6 NCIt codes with a trailing space, and 3 free texts. Issue #69 corrects the builder.
+  - **For the owner:** whether D5's limit holds for a root concept, or the route bounds such a query (by role or
+    depth, or by a total it does not count), is your decision. Nothing was changed to pass.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
