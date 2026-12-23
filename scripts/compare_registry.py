@@ -137,9 +137,9 @@ _LISTS = ('MEANINGCONCEPTS', 'MEANINGCONCEPTORIGIN', 'MEANINGCONCEPTDISPLAYORDER
 _VALUES = 'VALUEDOMAIN/PermissibleValues/PermissibleValues_ITEM'
 
 
-def _text(element: Element | None, tag: str) -> str | None:
+def _text(element: Element, tag: str) -> str | None:
     """The text of `element`'s child `tag`, or None where it is absent or blank."""
-    child = element.find(tag) if element is not None else None
+    child = element.find(tag)
     text = child.text if child is not None else None
     return text if text is not None and text.strip() else None
 
@@ -493,10 +493,8 @@ def _read_export(path: Path, cases: list[Pair], size: int) -> _Export:
         export.version = _version(path, [info.filename for info in infos])
         for info in infos:
             with archive.open(info) as handle:
-                hashed = _Hashed(handle)
+                hashed = _Hashed(handle)  # iterparse reads the member to its end
                 _member(hashed, info.filename, export)
-                while hashed.read(1 << 20):
-                    pass
             export.members.append({'name': info.filename, 'bytes': hashed.size, 'sha256': hashed.digest.hexdigest()})
     return export
 
@@ -530,6 +528,10 @@ class _Store:
     async def text(self, query: str, *arguments: object) -> dict[str, Any] | None:
         found = await self.connection.fetchval(query.format(schema=self.schema), *arguments)
         return json.loads(found) if found is not None else None
+
+    async def record(self, query: str, *arguments: object) -> dict[str, Any]:
+        """A record every loaded state holds: its manifest, its `export.json`."""
+        return json.loads(await self.connection.fetchval(query.format(schema=self.schema), *arguments))
 
     async def document(self, table: str, pair: Pair) -> dict[str, Any] | None:
         query = f'select document::text from {{schema}}.{table} where public_id = $1 and version = $2'  # noqa: S608
@@ -594,18 +596,18 @@ class _Store:
 
 
 async def _identity(found: _Store, export: _Export) -> list[str]:
-    manifest = await found.text(
+    manifest = await found.record(
         'select manifest::text from oncospec.states where source = $1 and version = $2',
         found.state.source,
         found.state.version,
     )
-    source = (manifest or {}).get('source', {})
+    source = manifest['source']
     failures = [
         f'source: the loaded state was built from a zip whose {name} is {source.get(name)}, not {held}'
         for name, held in export.source.items()
         if source.get(name) != held
     ]
-    recorded = ((await found.text(_EXPORT)) or {}).get('members', [])
+    recorded = (await found.record(_EXPORT))['members']
     for place, member in enumerate(export.members):
         if place >= len(recorded) or recorded[place] != member:
             failures.append(f'export.json: member {member["name"]} is not recorded as the zip holds it')
@@ -627,7 +629,7 @@ def _flat(counts: dict[str, Any], prefix: str = '') -> dict[str, object]:
 
 async def _counts(found: _Store, export: _Export) -> list[str]:
     ours = _flat(export.counted())
-    builder = _flat(((await found.text(_EXPORT)) or {}).get('counted_by_builder', {}))
+    builder = _flat((await found.record(_EXPORT))['counted_by_builder'])
     failures = [
         f'count {name}: the builder counted {builder.get(name)}, the export holds {ours.get(name)}'
         for name in sorted(ours.keys() | builder.keys())
