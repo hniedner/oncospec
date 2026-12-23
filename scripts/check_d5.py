@@ -29,11 +29,9 @@ from dataclasses import field
 from functools import partial
 import http.client
 import json
-import math
 import os
 from pathlib import Path
 import platform
-import statistics
 import sys
 import time
 from typing import TYPE_CHECKING
@@ -50,6 +48,8 @@ from oncospec.queries import QueryError
 from oncospec.words import words
 from scripts.reference_queries import Reference
 from scripts.reports import finish
+from scripts.reports import percentile
+from scripts.reports import summary
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable
@@ -160,25 +160,8 @@ class _Timer:
 
     def report(self) -> dict[str, Any]:
         times = self.all()
-        summaries = {query: _summary(seconds) for query, seconds in self.queries.items()}
-        return {**(_summary(times) if times else {}), 'queries': summaries, 'refused': self.refused}
-
-
-def _percentile(times: list[float], share: float) -> float:
-    """The nearest-rank percentile."""
-    ordered = sorted(times)
-    return ordered[max(0, math.ceil(share * len(ordered)) - 1)]
-
-
-def _summary(times: list[float]) -> dict[str, float]:
-    """Milliseconds."""
-    return {
-        'n': len(times),
-        'p50': round(statistics.median(times) * 1000, 2),
-        'p95': round(_percentile(times, 0.95) * 1000, 2),
-        'p99': round(_percentile(times, 0.99) * 1000, 2),
-        'max': round(max(times) * 1000, 2),
-    }
+        summaries = {query: summary(seconds) for query, seconds in self.queries.items()}
+        return {**(summary(times) if times else {}), 'queries': summaries, 'refused': self.refused}
 
 
 async def _store[T](call: Callable[[], Awaitable[T]]) -> T | str:
@@ -477,7 +460,7 @@ def _concepts(state_dir: Path, wanted: set[str]) -> tuple[dict[str, list[dict[st
 def _limits(parts: dict[str, _Timer]) -> list[str]:
     """The limits the timed passes missed: a p95, an A4 page, A2's deadline."""
     timed = {part: parts[part].all() for part in ('A15', 'A8', 'A2') if part in parts}
-    p95s = {part: _percentile(times, 0.95) for part, times in timed.items() if times}
+    p95s = {part: percentile(times, 0.95) for part, times in timed.items() if times}
     missed = [
         f'{part}: p95 {p95 * 1000:.1f} ms over {LIMITS[part] * 1000:.0f} ms'
         for part, p95 in p95s.items()

@@ -1,4 +1,5 @@
-"""The read store's queries over a loaded layout-2 state: completion (A15), search (A8) and descendants (A4).
+"""The read store's queries over a loaded layout-2 state: completion (A15), search (A8) and descendants (A4); and S4's
+join of a layout-3 registry state's concept usage with it (`usage`).
 
 Each function refuses a state of another table layout than `store.TERMINOLOGY_LAYOUT` and a limit below one, and is one
 round trip to PostgreSQL (`search` one more to check its filters when it has any). A text is split into words by
@@ -24,6 +25,7 @@ from typing import TYPE_CHECKING
 from typing import Literal
 from typing import cast
 
+from oncospec.store import REGISTRY_LAYOUT
 from oncospec.store import TERMINOLOGY_LAYOUT as LAYOUT
 from oncospec.words import words
 
@@ -148,9 +150,43 @@ async def usage(  # noqa: PLR0913 - the two states, the code, its filters and th
     after: tuple[str, str] | None = None,
     limit: int,
 ) -> UsagePage:
-    """S4: not implemented yet (#34)."""
-    del connection, terminology, registry, code, descendants, roles, after, limit
-    raise NotImplementedError
+    """S4: the data element versions of the registry state that use `code` (with `descendants`, `code` or any concept
+    below it in the terminology state's closure) in one of `roles`, through a concept usage line that is an NCIt
+    reference (`ncit`, D4: a standalone code whose origin is NCI Thesaurus); a line that is not is never joined.
+
+    Each entry holds the data element's matching uses, a use once however often the registry repeats it (D4 keeps a
+    line per display order). Entries are ordered by the data element's public id as a number, then its version as its
+    numbers (2 < 2.1 < 2.9 < 2.10 < 10); uses by the code's number, the role in `ROLES` order, then the item's id and
+    version as numbers. `after` is the previous page's last data element (keyset).
+
+    Refused (`QueryError`): a role not in `ROLES`, no role, a limit below one, a terminology state not in layout 2 or a
+    registry state not in layout 3, and, as in A4, a code the terminology state has no concept for. So the uses of a
+    code the registry marks as an NCIt reference but the release lacks cannot be read here."""
+    _readable(terminology, limit)
+    _check_roles(roles)
+    if registry.layout != REGISTRY_LAYOUT:
+        layout = f'table layout {registry.layout}; S4 reads {REGISTRY_LAYOUT}'
+        raise QueryError(f'state {registry.source}@{registry.version}: {layout}')
+    key = (int(after[0]), [int(number) for number in after[1].split('.')]) if after is not None else (None, None)
+    query = _USAGE.format(terminology=_quoted(terminology), registry=_quoted(registry))
+    rows = await connection.fetch(query, code, descendants, sorted(roles), *key, limit + 1, list(ROLES))
+    found = [cast('tuple[int, bool, str | None, str | None, str, str, str, str]', tuple(row)) for row in rows]
+    total, known = found[0][:2]
+    if not known:
+        raise QueryError(f'code {code!r}: the state has no such concept')
+    entries: dict[tuple[str, str], list[Use]] = {}
+    for _, _, element, version, used, role, item, item_version in found:
+        if element is not None and version is not None:
+            entries.setdefault((element, version), []).append(Use(used, role, (item, item_version)))
+    page = [UsageEntry(element, uses) for element, uses in entries.items()]
+    return UsagePage(total, page[:limit], page[limit - 1].data_element if len(page) > limit else None)
+
+
+def _check_roles(roles: frozenset[str]) -> None:
+    if not roles:
+        raise QueryError('roles: none given; a usage query names at least one of ' + ', '.join(ROLES))
+    if unknown := sorted(roles - ALL_ROLES):
+        raise QueryError(f'role {unknown[0]!r}: not one of ' + ', '.join(ROLES))
 
 
 async def complete(connection: Connection, state: State, text: str, limit: int) -> list[Hit]:
@@ -276,6 +312,36 @@ from (select) as one left join lateral (
     where ancestor = $1 and depth <= coalesce($2, 2147483647) and (depth, descendant) > ($3, $4)
     order by depth, descendant limit $5
 ) page on true
+"""
+# Usage: the code $1, with descendants $2, the roles $3, the keyset $4 and $5 (the id, the version's numbers; null for
+# the first page), the page size plus one $6 and `ROLES` $7. A page's entries are its data elements' rows, in order.
+_USAGE = """
+with codes as (
+    select $1::text as code
+    union select descendant from {terminology}.closure where $2::boolean and ancestor = $1
+),
+uses as (
+    select distinct u.data_element_id as element, u.data_element_version as version, u.code, u.role,
+        u.document->'item'->>0 as item, u.document->'item'->>1 as item_version
+    from {registry}.concept_usage u
+    where u.ncit and u.code in (select code from codes) and u.role = any($3::text[])
+),
+elements as (
+    select element, version, element::bigint as number, string_to_array(version, '.')::integer[] as numbers
+    from uses group by element, version
+),
+page as (
+    select * from elements where $4::bigint is null or (number, numbers) > ($4::bigint, $5::integer[])
+    order by number, numbers limit $6
+)
+select (select count(*) from elements) as total,
+    exists (select from {terminology}.concepts where code = $1) as known,
+    shown.element, shown.version, shown.code, shown.role, shown.item, shown.item_version
+from (select) as one left join lateral (
+    select page.number, page.numbers, uses.* from page join uses using (element, version)
+) as shown on true
+order by shown.number, shown.numbers, substr(shown.code, 2)::integer, array_position($7::text[], shown.role),
+    shown.item::bigint, string_to_array(shown.item_version, '.')::integer[]
 """
 type _SearchRow = tuple[
     int, str | None, str | None, int | None, str | None, int | None, int | None, int | None, int | None
