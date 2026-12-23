@@ -80,9 +80,11 @@ the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then
 `docker compose down --volumes` and `up` again, and reload the states (the volume holds nothing that is not rebuilt
 from the state directories).
 
-The store's table layout is 2 (milestone 0.3), and the service reads layout 2 only: a state loaded before it
-answers 501 `unreadable-layout`. A change of table layout (`store.LAYOUT`) means a new database, loaded from states
-built in the current format, for any deployment: a loaded state is never changed, and `oncospec load` refuses a
+The store's table layout is 2 for NCIt (milestone 0.3) and 3 for caDSR (milestone 0.5), and the terminology routes
+read layout 2 only: a state loaded before it answers 501 `unreadable-layout`. A change of table layout
+(`store.TERMINOLOGY_LAYOUT`, `store.REGISTRY_LAYOUT`) or of the catalogue (milestone 0.5 renamed its column
+`terminology` to `source` and added `kind`; the loader and the service refuse a catalogue of the earlier shape) means
+a new database, loaded from states built in the current format, for any deployment: a loaded state is never changed, and `oncospec load` refuses a
 version the database holds. `activate` waits while a load is running (both take one advisory lock), and a load is one
 transaction. Locally, the database `oncospec` is replaced so, with the server up, and other databases on the server
 (such as `oncospec_full` below) are kept:

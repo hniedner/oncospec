@@ -18,12 +18,12 @@ source files ──▶ builder ──▶ state store ──▶ read store ──
 | Kind | Identity | Example |
 |---|---|---|
 | Terminology release | terminology and version | `ncit@26.11e` |
-| Registry export | the export file's checksum, with the dates caDSR supplies | export of 1 July 2026 |
+| Registry export | registry and the export's date, with the export file's checksum | `cadsr@2026-07-01` |
 | Check | one registry export with one terminology release | that export checked against `ncit@26.11e` |
 | Overlay, later | a base state with one named set of curator proposals | `ncit@26.11e` with proposal set 3 |
 
 A read that names its content state returns the same answer every time. The alias `current`
-resolves to a named terminology release, and the response reports which. A registry or bridge
+resolves to a named terminology release or registry export, and the response reports which. A registry or bridge
 read that names no release is checked against the default release recorded for the loaded
 export, not against `current`. A read never includes curator proposals unless the state it
 names is an overlay.
