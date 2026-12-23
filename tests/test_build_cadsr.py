@@ -1067,6 +1067,7 @@ MEANING_TAGS: Final = [
 ]
 NCIT: Final = 'NCI Thesaurus'
 UNEQUAL: Final = {'limits': ['unequal-lists']}
+NO_LIMITS: Final[list[str]] = []
 
 
 def elements(fields: Mapping[str, str]) -> str:
@@ -1540,23 +1541,24 @@ def test_a_use_two_permissible_values_give_twice_is_one_line_and_each_data_eleme
 
 
 @pytest.mark.parametrize(
-    ('code', 'origin', 'ncit'),
+    ('code', 'origin', 'ncit', 'limits'),
     [
-        pytest.param('C1', NCIT, True, id='nci-thesaurus'),
-        pytest.param('C0439112', NCIT, True, id='cui-form-labelled-nci-thesaurus'),
-        pytest.param('C45255::22', NCIT, False, id='compound'),
-        pytest.param('C1', 'NCI Metathesaurus', False, id='another-origin'),
-        pytest.param('C1', None, False, id='no-origin'),
+        pytest.param('C1', NCIT, True, NO_LIMITS, id='nci-thesaurus'),
+        pytest.param('C0439112', NCIT, True, NO_LIMITS, id='cui-form-labelled-nci-thesaurus'),
+        pytest.param('C45255::22', NCIT, False, ['compound'], id='compound'),
+        pytest.param('Exemption', NCIT, False, NO_LIMITS, id='free-text'),
+        pytest.param('C1', 'NCI Metathesaurus', False, NO_LIMITS, id='another-origin'),
+        pytest.param('C1', None, False, ['no-origin', 'unequal-lists'], id='no-origin'),
     ],
 )
-def test_a_value_meanings_concept_is_ncit_by_its_origin_unless_compound(
-    tmp_path: Path, code: str, origin: str | None, ncit: bool
+def test_a_value_meanings_concept_is_ncit_by_its_origin_only_with_a_standalone_code(
+    tmp_path: Path, code: str, origin: str | None, ncit: bool, limits: list[str]
 ) -> None:
     built = build_rows(tmp_path, with_values(row(), pv('x', '5', **coded(code, origin, '0'))))
 
     [line] = jsonl(built, CONCEPT_USAGE)
 
-    assert (line['code'], line.get('origin'), line['ncit']) == (code, origin, ncit)
+    assert (line['code'], line.get('origin'), line['ncit'], line.get('limits', [])) == (code, origin, ncit, limits)
     assert not {'primary', 'evs_source'} & set(line)
 
 
@@ -1579,6 +1581,70 @@ def test_a_structured_concept_is_ncit_only_by_both_its_source_and_its_origin(
     lines = jsonl(build_rows(tmp_path, with_concepts(row(), 'oc', fields)), CONCEPT_USAGE)
 
     assert lines == [use('C1', 'object class', '2200@1', '9001@1', ncit=ncit, **given)]
+
+
+@pytest.mark.parametrize(
+    ('written', 'source', 'expected'),
+    [
+        pytest.param('C25244 ', 'NCI_CONCEPT_CODE', ('C25244', True, NO_LIMITS), id='trailing-space'),
+        pytest.param(' \n C25244', 'NCI_CONCEPT_CODE', ('C25244', True, NO_LIMITS), id='leading-space-and-line-break'),
+        pytest.param('C25244 ', 'CTCAE_CODE', ('C25244', False, NO_LIMITS), id='padded-from-another-source'),
+        pytest.param('C45255::24', 'NCI_CONCEPT_CODE', ('C45255::24', False, ['compound']), id='compound'),
+        pytest.param('C45255::24 ', 'NCI_CONCEPT_CODE', ('C45255::24', False, ['compound']), id='padded-compound'),
+        pytest.param('C45255::24', 'CTCAE_CODE', ('C45255::24', False, ['compound']), id='compound-of-another-source'),
+        pytest.param('Exemption', 'NCI_CONCEPT_CODE', ('Exemption', False, NO_LIMITS), id='free-text'),
+        pytest.param(
+            'Cytarabine', 'NCI_CONCEPT_CODE', ('Cytarabine', False, NO_LIMITS), id='free-text-starting-with-c'
+        ),
+        pytest.param('C25244X', 'NCI_CONCEPT_CODE', ('C25244X', False, NO_LIMITS), id='text-after-the-digits'),
+    ],
+)
+def test_a_structured_concept_is_ncit_only_with_a_standalone_code(
+    tmp_path: Path, written: str, source: str, expected: tuple[str, bool, list[str]]
+) -> None:
+    """Given a concept with the NCI Thesaurus origin, then its use has the code trimmed, is `ncit` only for `C` and
+    digits alone from the `NCI_CONCEPT_CODE` source, and has the limit `compound` for a compound code, no other."""
+    code, ncit, limits = expected
+    fields = {'PREFERRED_NAME': written, 'ORIGIN': NCIT, 'EVS_SOURCE': source}
+    more: dict[str, str | list[str]] = {'origin': NCIT, 'evs_source': source}
+    if limits:
+        more['limits'] = limits
+
+    lines = jsonl(build_rows(tmp_path, with_concepts(row(), 'oc', fields)), CONCEPT_USAGE)
+
+    assert lines == [use(code, 'object class', '2200@1', '9001@1', ncit=ncit, **more)]
+
+
+def test_every_role_reads_its_code_alone_while_its_item_keeps_the_exports_text(tmp_path: Path) -> None:
+    """Given a padded code in an object class, a compound one in a property and free text in a representation, each
+    used by two data elements, then every use follows the standalone rule, each item holds the export's text, and
+    the compound concept is counted once, as a value meaning's token is, however many data elements use it."""
+    written = {'oc': 'C25244 ', 'prop': 'C45255::24', 'rep': 'Exemption'}
+    given = {'ORIGIN': NCIT, 'EVS_SOURCE': 'NCI_CONCEPT_CODE'}
+
+    def element(public_id: str) -> str:
+        text = row(public_id)
+        for marker, code in written.items():
+            text = with_concepts(text, marker, {'PREFERRED_NAME': code, **given})
+        return text
+
+    built = build_rows(tmp_path, element('9001'), element('9002'))
+
+    fields: dict[str, str] = {'origin': NCIT, 'evs_source': 'NCI_CONCEPT_CODE'}
+    elements_used = ('9001@1', '9002@1')
+    assert jsonl(built, CONCEPT_USAGE) == [
+        *(use('C25244', 'object class', '2200@1', each, ncit=True, **fields) for each in elements_used),
+        *(
+            use('C45255::24', 'property', '3300@1', each, ncit=False, **fields, limits=['compound'])
+            for each in elements_used
+        ),
+        *(use('Exemption', 'representation', '6600@1', each, ncit=False, **fields) for each in elements_used),
+    ]
+    items = [(OBJECT_CLASSES, '2200'), (PROPERTIES, '3300'), (REPRESENTATIONS, '6600')]
+    held = [item(built, name, public_id)['ConceptDetails'][0]['PREFERRED_NAME'] for name, public_id in items]
+    assert held == list(written.values())
+    counted = read(built / 'export.json')['counted_by_builder']
+    assert counted['limits'] == {'unequal-lists': 0, 'no-origin': 0, 'compound': 1}
 
 
 def test_the_counts_are_over_distinct_value_meanings_and_their_tokens(tmp_path: Path) -> None:

@@ -27,6 +27,7 @@ import zipfile
 from defusedxml import ElementTree
 import pytest
 
+from oncospec import cadsr
 from oncospec import store
 from scripts import compare_registry
 from tests.store_support import CADSR_FIXTURE
@@ -660,6 +661,124 @@ def test_a_structured_concept_is_checked_against_ncit_only_with_the_ncit_origin(
     run = loaded_registry.compare(export=export)
 
     assert bool(run.naming('concept_usage', ELEMENT)) is ncit, run.report['failures']
+
+
+STANDALONE_PAIR: Final = '6762857@1'  # no other data element has its property, representation or meanings
+
+
+@dataclass(frozen=True)
+class Form:
+    """A concept of `STANDALONE_PAIR` whose code `replaced` the export writes as `written`: D4's line for it, and the
+    update that turns that line back into the one read without the standalone-code test."""
+
+    role: str
+    replaced: str
+    written: str
+    code: str
+    ncit: bool
+    limits: list[str]
+    reverted: str
+
+
+FORMS: Final = [
+    pytest.param(
+        Form('property', 'C25150', 'C25150 ', 'C25150', True, [], """jsonb_set(document, '{code}', '"C25150 "')"""),
+        id='padded',
+    ),
+    pytest.param(
+        Form(
+            'property',
+            'C15220',
+            'C45255::24',
+            'C45255::24',
+            False,
+            ['compound'],
+            """(document - 'limits') || '{"ncit": true}'""",
+        ),
+        id='compound',
+    ),
+    pytest.param(
+        Form(
+            'representation',
+            'C25712',
+            'Exemption',
+            'Exemption',
+            False,
+            [],
+            """jsonb_set(document, '{ncit}', 'true')""",
+        ),
+        id='free-text',
+    ),
+    pytest.param(
+        Form(
+            'value meaning',
+            'C61583',
+            'Exemption',
+            'Exemption',
+            False,
+            [],
+            """jsonb_set(document, '{ncit}', 'true')""",
+        ),
+        id='value-meaning-free-text',
+    ),
+]
+
+
+def load_with_form(database: Database, directory: Path, form: Form) -> Loaded:
+    """The fixture with the form's code written into the row of `STANDALONE_PAIR`, built by the builder and loaded;
+    the store must hold D4's line for it, so that the comparison is asked about that line."""
+    public_id = STANDALONE_PAIR.split('@')[0]
+    [(member, start, end)] = rows_of(public_id)
+    data = member.read_bytes()
+    # a value meaning's code stands among others in one list, a structured concept's alone in its element
+    around = '{}' if form.role == 'value meaning' else '<PREFERRED_NAME>{}</PREFERRED_NAME>'
+    old, new = (around.format(code).encode() for code in (form.replaced, form.written))
+    assert data[start:end].count(old) == 1
+    export = zipped(
+        directory / 'form.zip', {member.name: data[:start] + data[start:end].replace(old, new) + data[end:]}
+    )
+    state_dir = directory / 'form-state'
+    cadsr.build(export, state_dir)
+    database.run(lambda connection: store.load(connection, state_dir))
+    state = database.run(lambda connection: store.resolve(connection, 'cadsr', REGISTRY_VERSION, kind='registry'))
+    assert state is not None
+
+    async def lines(connection: asyncpg.Connection) -> list[str]:
+        query = f'select document::text from {state.schema}.concept_usage where data_element_id = $1'  # noqa: S608
+        return [row[0] for row in await connection.fetch(query, public_id)]
+
+    held = [json.loads(each) for each in database.run(lines)]
+    read = [(each['code'], each['ncit'], each.get('limits', [])) for each in held if each['role'] == form.role]
+    assert (form.code, form.ncit, form.limits) in read, f'the builder does not read the {form.role} code by D4: {read}'
+    return Loaded(database, directory, export, state.schema)
+
+
+@pytest.mark.parametrize('form', FORMS)
+def test_a_code_read_by_the_standalone_rule_is_no_failure(database: Database, tmp_path: Path, form: Form) -> None:
+    """Given an export whose structured concept has a padded, compound or free-text code, or whose value meaning has a
+    free-text one, and the store built from it, then there is no failure, and a compound one is counted among the
+    compound codes."""
+    loaded = load_with_form(database, tmp_path, form)
+
+    run = loaded.compare()
+
+    assert (run.code, run.report['failures']) == (0, [])
+    assert run.report['counts']['limits']['compound'] == COUNTS['limits']['compound'] + len(form.limits)
+
+
+@pytest.mark.parametrize('form', FORMS)
+def test_a_use_read_without_the_standalone_rule_is_a_failure(database: Database, tmp_path: Path, form: Form) -> None:
+    """Given the store's line for such a concept turned back into the untrimmed code, or into an NCIt reference, then
+    a failure names concept usage and the data element."""
+    loaded = load_with_form(database, tmp_path, form)
+    loaded.change(
+        f'update {{s}}.concept_usage set document = {form.reverted} '  # noqa: S608
+        + f"where data_element_id = '{STANDALONE_PAIR.split('@')[0]}' and code = '{form.code}'"
+    )
+
+    run = loaded.compare()
+
+    run.assert_found('concept_usage', STANDALONE_PAIR)
 
 
 @pytest.mark.parametrize(
