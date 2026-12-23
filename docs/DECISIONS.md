@@ -127,6 +127,15 @@ XML export. The live EVS and caDSR APIs are not harvested.
 - Only the item versions the export contains can be served.
 - Only a standalone code whose origin is NCI Thesaurus is checked against NCIt. Everything
   else is passed through with its source label, or as `unknown`.
+  - A standalone code is `C` followed by digits and nothing else, after the text is trimmed. A compound code
+    (`C45255::22`) is not one, and neither is free text.
+  - The rule is the same for structured concepts (of an object class, property or representation) and value meaning
+    tokens. A structured concept is an NCIt reference only when its `EVS_SOURCE` is `NCI_CONCEPT_CODE`, its `ORIGIN`
+    is NCI Thesaurus and its code is standalone.
+  - A structured concept's code in concept usage is trimmed, as a value meaning's tokens are. Its item keeps the
+    export's text. A compound structured code has the limit `compound`, as a value meaning's has.
+  - Added 2026-12-23 (#69, advisor's ruling): the builder had marked 81 compound, 6 untrimmed and 3 free-text
+    structured codes as NCIt references.
 - The live caDSR API supplies what the export lacks (permissible-value ids, a source and a
   primary flag per concept). Using it as a second source is the owner's decision, and caDSR
   will require authentication (tracker D-4).
