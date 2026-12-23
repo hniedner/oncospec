@@ -24,6 +24,7 @@ from tests.store_support import build_registry_state
 from tests.store_support import build_state
 from tests.usage_support import ALL
 from tests.usage_support import CASES
+from tests.usage_support import COMPOUND_CODE
 from tests.usage_support import LINES
 from tests.usage_support import PROPERTY
 from tests.usage_support import UNKNOWN_CODE
@@ -128,6 +129,7 @@ def test_a_key_after_the_last_data_element_answers_an_empty_last_page_with_the_t
 REFUSED: Final[list[tuple[str, dict[str, Any], list[str]]]] = [
     ('C3262', {}, ['code', 'C3262']),  # its closure rows are in the state, but no concept
     (UNKNOWN_CODE, {}, ['code', UNKNOWN_CODE]),  # used as an NCIt reference, but the release lacks it
+    (COMPOUND_CODE, {}, ['code', COMPOUND_CODE]),  # marked as an NCIt reference, compound, no concept
     ('C4835', {'limit': 0}, ['limit 0']),
     ('C4835', {'limit': -1}, ['limit -1']),
 ]
@@ -136,7 +138,7 @@ REFUSED: Final[list[tuple[str, dict[str, Any], list[str]]]] = [
 @pytest.mark.parametrize(
     ('code', 'options', 'named'),
     REFUSED,
-    ids=['no concept', 'used but not in the release', 'limit 0', 'limit -1'],
+    ids=['no concept', 'used but not in the release', 'compound and used', 'limit 0', 'limit -1'],
 )
 def test_usage_refuses_what_it_cannot_answer_naming_the_parameter_and_value(
     ask: Ask, code: str, options: dict[str, Any], named: list[str]

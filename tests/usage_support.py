@@ -33,6 +33,8 @@ ALL: Final = frozenset(ROLES)
 OBJECT_CLASS, PROPERTY, REPRESENTATION, VALUE_MEANING = ROLES
 UNKNOWN_CODE: Final = 'C99999999'
 """A code with a usage line marked `ncit` that the NCIt fixture has no concept for."""
+COMPOUND_CODE: Final = 'C45255::24'
+"""A compound code with a usage line marked `ncit`: no concept, and no number."""
 
 type Key = tuple[str, str]
 type Line = dict[str, Any]
@@ -113,6 +115,8 @@ LINES: Final = [
     use_line('C3264', PROPERTY, ('906', '1'), ('200', '1')),
     use_line('C3810', PROPERTY, ('907', '1'), ('300', '1')),
     use_line(UNKNOWN_CODE, PROPERTY, ('908', '1'), ('400', '1')),
+    # A compound code the registry marks as an NCIt reference (the full export has 719 such lines).
+    use_line(COMPOUND_CODE, PROPERTY, ('909', '1'), ('400', '1')),
 ]
 
 

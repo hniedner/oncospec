@@ -70,6 +70,9 @@ TEN: Final = (
 )
 """Nine codes on 3 data elements each; the tenth place is a tie at 2 between C8801 and C12578, won by the number."""
 NO_USE: Final = 'C3810'
+"""The lowest concept no data element uses, with its descendants or without."""
+USED_BELOW: Final = 'C100'
+"""A root below C3810 that no data element uses directly, but one uses its descendant C2991: no code with no use."""
 NO_DESCENDANTS: Final = 'C2991'
 """The lowest code with uses and no descendants (one data element)."""
 UNKNOWN: Final = {'codes': 2, 'lines': 6}
@@ -126,13 +129,14 @@ def states(database: Database, tmp_path: Path) -> None:
     ncit = build_state(tmp_path / 'ncit')
     concepts = (ncit / 'concepts.jsonl').read_bytes()
     first = json.loads(concepts.splitlines()[0])
-    roots = (NEOPLASM, WORST_ROOT, TIED_ROOT, UNUSED_ROOT)
+    roots = (NEOPLASM, WORST_ROOT, TIED_ROOT, UNUSED_ROOT, USED_BELOW)
     added = ''.join(json.dumps({**first, 'code': code}) + '\n' for code in roots)
     replace_file(ncit, 'concepts.jsonl', concepts + added.encode())
     closure = (ncit / 'closure.jsonl').read_bytes()
     rows = [json.loads(line) for line in closure.splitlines()]
     tied = ''.join(json.dumps({**row, 'ancestor': TIED_ROOT}) + '\n' for row in rows if row['ancestor'] == WORST_ROOT)
-    replace_file(ncit, 'closure.jsonl', closure + tied.encode())
+    below = json.dumps({'ancestor': USED_BELOW, 'descendant': NO_DESCENDANTS, 'depth': 1}) + '\n'
+    replace_file(ncit, 'closure.jsonl', closure + tied.encode() + below.encode())
     _ = load_state(database, ncit)
     _ = load_state(database, build_usage_state(tmp_path / 'cadsr', _lines()))
 
@@ -480,3 +484,14 @@ def test_a_state_of_another_table_layout_stops_the_check_naming_the_layout(
 
     with pytest.raises(SystemExit, match=rf'{source}@\S+ has table layout 1'):
         _ = run(tmp_path)
+
+
+@pytest.mark.parametrize('option', ['--passes', '--page'])
+def test_a_count_below_one_is_refused_before_anything_runs(tmp_path: Path, option: str) -> None:
+    """`--passes 0` would time nothing and `--page 0` is a page no query answers: argparse refuses both, naming the
+    option, before a state is read."""
+    with pytest.raises(SystemExit) as refused:
+        _ = check_s4.main([str(tmp_path / 'ncit'), str(tmp_path / 'cadsr'), str(tmp_path / 'report.json'), option, '0'])
+
+    assert refused.value.code == 2
+    assert not (tmp_path / 'report.json').exists()
