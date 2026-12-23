@@ -335,6 +335,21 @@ def test_a_registry_state_that_is_not_a_sound_build_is_refused_and_the_store_is_
     assert database.run(snapshot) == before
 
 
+def test_a_registry_line_that_is_not_a_json_object_is_refused_naming_the_file_and_the_line(
+    database: Database, tmp_path: Path
+) -> None:
+    """Given a registry state whose data_elements.jsonl line 2 is a JSON list (checksum rewritten), then the reason
+    is exactly that the line is not a JSON object: a registry line needs no code, unlike an NCIt concept's."""
+    bad = build_registry_state(tmp_path / 'bad')
+    first, _, *others = (bad / 'data_elements.jsonl').read_bytes().splitlines(keepends=True)
+    replace_file(bad, 'data_elements.jsonl', b''.join([first, b'[]\n', *others]))
+
+    with pytest.raises(StoreError) as refused:
+        load(database, bad)
+
+    assert str(refused.value) == f'{bad}: data_elements.jsonl line 2 is not a JSON object'
+
+
 @pytest.mark.parametrize('build', ['the same build', 'another build'])
 def test_a_loaded_registry_version_is_never_loaded_again(database: Database, tmp_path: Path, build: str) -> None:
     """Given the registry state loaded, when its directory is loaded again, or another build of its version (the

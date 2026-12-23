@@ -303,13 +303,27 @@ REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
     'version with a space': (_manifest_edit(_version_text('26 09d')), ('26 09d',)),
     'version with a leading hyphen': (_manifest_edit(_version_text('-x')), ('-x',)),
     'version with a slash': (_manifest_edit(_version_text('a/b')), ('a/b',)),
-    'extra file listed': (_manifest_edit(_extra_listed), ('manifest.json', 'lists other files')),
+    'extra file listed': (
+        _manifest_edit(_extra_listed),
+        (
+            'manifest.json',
+            'lists other files than concepts.jsonl, release.json, parents.jsonl, roles.jsonl, associations.jsonl, '
+            + 'closure.jsonl, names.jsonl',
+        ),
+    ),
     'file unlisted': (_manifest_edit(_concepts_unlisted), ('manifest.json', 'lists other files')),
-    'file missing': (_release_missing, (HOLDING_NO_RELEASE,)),
+    'file missing': (
+        _release_missing,
+        (
+            HOLDING_NO_RELEASE,
+            'a terminology state holds associations.jsonl, closure.jsonl, concepts.jsonl, manifest.json, names.jsonl, '
+            + 'parents.jsonl, release.json, roles.jsonl',
+        ),
+    ),
     'extra file': (_extra_file, ('notes.txt',)),
     'no manifest': (_no_manifest, ('manifest.json',)),
     'manifest not json': (_manifest_not_json, ('manifest.json',)),
-    'manifest not an object': (_manifest_not_an_object, ('manifest.json', 'object')),
+    'manifest not an object': (_manifest_not_an_object, ('manifest.json is not a JSON object: a JSON list',)),
     'concepts bytes differ': (
         _altered('concepts.jsonl', b'Cellosaurus', b'Cellosaurux'),
         ('concepts.jsonl', 'checksum'),
@@ -336,7 +350,10 @@ REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
     # A changed file is reported as changed, whatever its changed line would do to the load.
     'changed line with NaN': (_concepts_line_unsealed(b'{"code": "C9", "value": NaN}'), ('checksum',)),
     'changed to hold a code twice': (_line_two_twice(sealed=False), ('checksum',)),
-    'manifest with NaN': (_manifest_edit(_source_bytes_not_a_number), ('manifest.json',)),
+    'manifest with NaN': (
+        _manifest_edit(_source_bytes_not_a_number),
+        ('manifest.json is not a JSON object: NaN is not JSON',),
+    ),
     'manifest with a BOM': (_manifest_with_a_bom, ('manifest.json',)),
     'line with surrogate bytes': (_concepts_line(b'{"code": "C9", "value": "\xed\xa0\x80"}'), ('line 3 ',)),
     'line with a BOM': (_concepts_line(b'\xef\xbb\xbf{"code": "C9"}'), ('line 3 ',)),
@@ -484,7 +501,7 @@ def test_with_bad_lines_at_3_and_5_the_reason_names_line_3(database: Database, t
         load(database, bad)
 
     reason = reason_without(refused.value, bad)
-    assert 'line 3 is not' in reason
+    assert 'concepts.jsonl line 3 is not a JSON object with a code' in reason
     assert 'line 5' not in reason  # nor the last bad line, 31 if it were taken
 
 
@@ -732,15 +749,18 @@ def test_an_old_catalogue_is_refused_with_the_remedy_and_left_as_it_was(
     database.run(old)
     before = database.run(kept)
 
-    with pytest.raises(StoreError, match='new database') as refused:
+    with pytest.raises(StoreError) as refused:
         if operation == 'load':
             load(database, state_dir)
         else:
             activate(database, '25.01a')
 
     target = str(state_dir) if operation == 'load' else 'ncit@25.01a'
-    assert str(refused.value).startswith(f'{target}: '), refused.value
-    assert 'terminology' in str(refused.value)
+    assert str(refused.value) == (
+        f'{target}: the catalogue in this database is not the one this version writes (oncospec.current has '
+        + 'terminology, state_id; oncospec.states has id, terminology, version, layout, manifest, manifest_sha256, '
+        + 'loaded_at); load the states into a new database (README, "Run it locally")'
+    )
     assert database.run(kept) == before
 
 
