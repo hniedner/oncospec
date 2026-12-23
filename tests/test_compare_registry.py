@@ -70,6 +70,9 @@ COUNTS: Final[dict[str, Any]] = {
     'concept_usage': 278,
     'limits': {'unequal-lists': 4, 'no-origin': 6, 'compound': 33},
 }
+ITEM_TABLES: Final = tuple(
+    name.removesuffix('.jsonl') for name in COUNTS['items'] if not name.startswith('permissible')
+)
 # Every fixture pair that shows each limit, read from its rows. 6132685@1 holds a CUI form in a value meaning whose
 # one-entry origin list says NCI Thesaurus while its two codes leave that list unpaired.
 COVERAGE: Final = {
@@ -177,6 +180,40 @@ def zipped(path: Path, replaced: dict[str, bytes] | None = None, compression: in
     return path
 
 
+def first_pair_in_file_order() -> str:
+    row = ElementTree.fromstring(MEMBERS[0].read_bytes())[0]
+    return f'{row.findtext("PUBLICID")}@{row.findtext("VERSION")}'
+
+
+def spliced(public_id: str, anchors: tuple[bytes, ...], text: bytes, *, replacing: bytes = b'') -> dict[str, bytes]:
+    """The member holding the row of `public_id`, altered: in that row, after the anchors found one after another,
+    `replacing` (which must stand there) gives way to `text`."""
+    marker = f'<PUBLICID>{public_id}</PUBLICID>'.encode()
+    [member] = [each for each in MEMBERS if marker in each.read_bytes()]
+    data = member.read_bytes()
+    found = data.index(marker)
+    start, end = data.rindex(b'<DataElement ', 0, found), data.index(b'</DataElement>', found)
+    for anchor in anchors:
+        start = data.index(anchor, start, end) + len(anchor)
+    assert data[start : start + len(replacing)] == replacing
+    return {member.name: data[:start] + text + data[start + len(replacing) :]}
+
+
+def adopted(loaded: Loaded, replaced: dict[str, bytes]) -> Path:
+    """The members zipped with `replaced`, and the store's record of its source and members rewritten to match, so
+    that identity says nothing and every failure is about content."""
+    export = zipped(loaded.directory / 'adopted.zip', replaced)
+    data = export.read_bytes()
+    source = f'{{"name": "{export.name}", "bytes": {len(data)}, "sha256": "{hashlib.sha256(data).hexdigest()}"}}'
+    loaded.change(f"update oncospec.states set manifest = jsonb_set(manifest, '{{source}}', '{source}')")  # noqa: S608
+    for place, member in enumerate(MEMBERS):
+        if member.name in replaced:
+            held = replaced[member.name]
+            record = json.dumps({'name': member.name, 'bytes': len(held), 'sha256': hashlib.sha256(held).hexdigest()})
+            loaded.change(f"update {{s}}.export set document = jsonb_set(document, '{{members,{place}}}', '{record}')")  # noqa: S608
+    return export
+
+
 def document_of(table: str, public_id: str, expression: str) -> str:
     """An update of the document of one item."""
     return f"update {{s}}.{table} set document = {expression} where public_id = '{public_id}'"  # noqa: S608
@@ -198,8 +235,8 @@ def test_a_faithful_load_passes_with_the_counts_of_the_export(loaded_registry: L
     assert run.report.get('counts') == COUNTS
 
 
-def test_every_case_and_every_drawn_pair_is_sampled(loaded_registry: Loaded) -> None:
-    """Given the 33 cases and the default draw, which exceeds them, then the sample is all 33 pairs, each once."""
+def test_every_case_is_sampled(loaded_registry: Loaded) -> None:
+    """Given the 33 pairs as cases, then the sample is all 33 pairs, each once."""
     run = loaded_registry.compare()
 
     assert (run.code, run.report['failures']) == (0, [])
@@ -217,8 +254,9 @@ def test_the_report_says_which_sampled_pairs_show_each_limit(loaded_registry: Lo
 @pytest.mark.parametrize('count', [1, 5])
 def test_the_drawn_pairs_are_those_with_the_lowest_digests(loaded_registry: Loaded, count: int) -> None:
     """Given one case and `--drawn N`, then the drawn pairs are the N whose SHA-256 of `<id>@<version>` is lowest and
-    the sample is those and the case."""
-    case = lowest_digests(len(fixture_pairs()))[-1]
+    the sample is those and the case, though the case is the export's first pair, drawn until lower ones are read."""
+    case = first_pair_in_file_order()
+    assert case not in lowest_digests(count)
     cases = cases_file(loaded_registry.directory, {case})
 
     run = loaded_registry.compare(cases=cases, options=['--drawn', str(count)])
@@ -291,6 +329,14 @@ _FIRST_VALUE: Final = (
 )
 
 
+_HELD_TWICE: Final = f"""
+update {{s}}.permissible_values set document = document || '{{"VALUEMEANING": "held twice"}}'
+where position = (
+    select min(position) from {{s}}.permissible_values where value_domain_id = '{VALUED_DOMAIN}'
+)
+"""  # noqa: S608
+
+
 @pytest.mark.parametrize(
     ('statement', 'rows', 'words'),
     [
@@ -323,6 +369,39 @@ _FIRST_VALUE: Final = (
             1,
             (ELEMENT, 'ORIGIN'),
             id='leaf-added',
+        ),
+        pytest.param(
+            document_of('value_domains', DOMAIN, "jsonb_set(document, '{MaximumLength}', '3', false)"),
+            1,
+            (ELEMENT, 'VALUEDOMAIN/MaximumLength'),
+            id='text-stored-as-a-number-in-a-part',
+        ),
+        pytest.param(
+            document_of('data_elements', '2184756', "jsonb_set(document, '{CONTEXTVERSION}', '2.31', false)"),
+            1,
+            (ELEMENT, 'CONTEXTVERSION'),
+            id='text-stored-as-a-number',
+        ),
+        pytest.param(
+            document_of('data_elements', '2184756', """document || '{"EMPTYLIST": []}'"""),
+            1,
+            (ELEMENT, 'EMPTYLIST'),
+            id='empty-list-added',
+        ),
+        pytest.param(
+            document_of('value_domains', DOMAIN, """document || '{"EMPTYOBJECT": {}}'"""),
+            1,
+            (ELEMENT, 'VALUEDOMAIN/EMPTYOBJECT'),
+            id='empty-object-added-to-a-part',
+        ),
+        pytest.param(
+            _HELD_TWICE, 1, (VALUED, 'VALUEDOMAIN/PermissibleValues', 'VALUEMEANING'), id='meaning-in-a-value'
+        ),
+        pytest.param(
+            document_of('value_domains', VALUED_DOMAIN, """document || '{"PermissibleValues": ["held twice"]}'"""),
+            1,
+            (VALUED, 'VALUEDOMAIN/PermissibleValues'),
+            id='values-in-a-value-domain-row',
         ),
         pytest.param(_SWAP, 2, (VALUED, 'VALUEDOMAIN/PermissibleValues', 'VALIDVALUE'), id='values-swapped'),
         pytest.param(_FIRST_VALUE, 1, (VALUED, 'VALUEDOMAIN/PermissibleValues'), id='value-deleted'),
@@ -371,9 +450,68 @@ def test_rows_of_a_repeated_pair_that_differ_are_named(loaded_registry: Loaded, 
     run.assert_found('6931104@1', 'LONGNAME')
 
 
+# --- content the store cannot hold ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ('anchors', 'text', 'replacing'),
+    [
+        pytest.param((b'<LONGNAME',), b' extra="STRAY"', b'', id='attribute-on-an-inner-element'),
+        pytest.param((b'<VALUEDOMAIN>',), b'STRAY', b'', id='text-beside-child-elements'),
+        pytest.param((b'</LONGNAME>',), b'STRAY', b'', id='text-between-siblings'),
+    ],
+)
+def test_content_no_state_can_hold_is_named_though_its_row_is_not_sampled(
+    loaded_registry: Loaded, anchors: tuple[bytes, ...], text: bytes, replacing: bytes
+) -> None:
+    """Given an export with content beyond elements and their texts in the row of a pair neither listed nor drawn,
+    then a failure names the pair, without the content."""
+    export = adopted(loaded_registry, spliced('2004415', anchors, text, replacing=replacing))
+    cases = cases_without(loaded_registry.directory, '2004415@1')
+
+    run = loaded_registry.compare(cases=cases, export=export, options=['--drawn', '0'])
+
+    run.assert_found('2004415@1')
+    assert 'STRAY' not in run.text
+
+
+def test_an_element_that_is_no_row_among_the_rows_names_its_member(loaded_registry: Loaded) -> None:
+    """Given a member with another element beside its `DataElement` rows, then a failure names the member."""
+    member = MEMBERS[0]
+    data = member.read_bytes()
+    place = data.index(b'<DataElement ')
+    export = adopted(loaded_registry, {member.name: data[:place] + b'<Other>STRAY</Other>' + data[place:]})
+
+    run = loaded_registry.compare(export=export)
+
+    run.assert_found(member.name)
+    assert 'STRAY' not in run.text
+
+
+@pytest.mark.parametrize(
+    ('public_id', 'anchors', 'empty'),
+    [
+        pytest.param('2984136', (b'<PermissibleValues>',), b'<PermissibleValues_ITEM/>', id='permissible-value'),
+        pytest.param('2184756', (b'<ObjectClass>', b'<ConceptDetails>'), b'<ConceptDetails_ITEM/>', id='concept'),
+    ],
+)
+def test_a_list_item_that_holds_nothing_changes_nothing(
+    loaded_registry: Loaded, public_id: str, anchors: tuple[bytes, ...], empty: bytes
+) -> None:
+    """Given an export with an empty item first in a list of a sampled pair, then nothing but identity differs: the
+    items are numbered among those that hold a leaf, and an item without a code is no concept use."""
+    export = adopted(loaded_registry, spliced(public_id, anchors, empty))
+
+    run = loaded_registry.compare(export=export)
+
+    assert (run.code, run.report['failures']) == (0, [])
+
+
 # --- derived content and counts ------------------------------------------------------------------------------------
 
-_ONE_USE: Final = 'ctid = (select min(ctid) from {s}.concept_usage)'
+_ONE_USE: Final = (  # one use by ELEMENT
+    "ctid = (select min(ctid) from {s}.concept_usage where data_element_id = '2184756' and code = 'C25488')"
+)
 _ADD_USE: Final = (
     "insert into {s}.concept_usage (document) select jsonb_set(document, '{code}', '\"C999999999\"') "
     + f'from {{s}}.concept_usage where {_ONE_USE}'
@@ -392,12 +530,53 @@ _FLIP_NCIT: Final = (
     ],
 )
 def test_concept_usage_that_is_not_the_exports_is_a_failure(loaded_registry: Loaded, statement: str) -> None:
-    """Given one concept use deleted, added or with `ncit` flipped, then a failure names concept usage."""
+    """Given one concept use deleted, added or with `ncit` flipped, then a failure names concept usage and the data
+    element."""
     loaded_registry.change(statement)
 
     run = loaded_registry.compare()
 
-    run.assert_found('concept_usage')
+    run.assert_found('concept_usage', ELEMENT)
+
+
+_OTHER_ORIGIN: Final = """
+update {s}.concept_usage set document = document || '{"origin": "Another origin", "ncit": NCIT}'
+where data_element_id = '2184756' and role = 'object class'
+"""
+
+
+@pytest.mark.parametrize('ncit', [True, False])
+def test_a_structured_concept_is_checked_against_ncit_only_with_the_ncit_origin(
+    loaded_registry: Loaded, ncit: bool
+) -> None:
+    """Given an `NCI_CONCEPT_CODE` concept whose origin, in the export and in the store's use of it, is another one,
+    then the use marked `ncit` is a concept usage failure and the use not so marked is none."""
+    anchors = (b'<ObjectClass>', b'<ORIGIN>')
+    export = adopted(loaded_registry, spliced('2184756', anchors, b'Another origin', replacing=b'NCI Thesaurus'))
+    loaded_registry.change(_OTHER_ORIGIN.replace('NCIT', 'true' if ncit else 'false'))
+
+    run = loaded_registry.compare(export=export)
+
+    assert bool(run.naming('concept_usage', ELEMENT)) is ncit, run.report['failures']
+
+
+@pytest.mark.parametrize(
+    ('table', 'order'), [('concept_usage', 'ctid'), ('permissible_values', 'position')], ids=['usage', 'value']
+)
+def test_a_row_held_twice_is_a_count_failure_and_no_key_failure(
+    loaded_registry: Loaded, table: str, order: str
+) -> None:
+    """Given one line of a table without keys inserted a second time, then a failure names the table's count and none
+    reports an item as missing or extra."""
+    loaded_registry.change(
+        f'insert into {{s}}.{table} (document) select document from {{s}}.{table} order by {order} limit 1'  # noqa: S608
+    )
+
+    run = loaded_registry.compare()
+
+    run.assert_found(f'count {table}')
+    keyed = [failure for failure in run.report['failures'] if str(failure).split(':')[0] in ITEM_TABLES]
+    assert keyed == []
 
 
 def test_a_reading_of_a_value_meanings_concept_lists_that_differs_is_named(loaded_registry: Loaded) -> None:
@@ -478,6 +657,16 @@ def test_an_export_whose_state_is_not_loaded_stops_the_run(database: Database, t
     assert f'cadsr@{REGISTRY_VERSION}' in str(stopped.value.code)
 
 
+def test_a_state_in_another_table_layout_stops_the_run(loaded_registry: Loaded) -> None:
+    """Given the loaded state recorded as of another layout, then the run stops, naming the state."""
+    loaded_registry.change('update oncospec.states set layout = 2')
+
+    with pytest.raises(SystemExit) as stopped:
+        _ = loaded_registry.compare()
+
+    assert f'cadsr@{REGISTRY_VERSION}' in str(stopped.value.code)
+
+
 # --- coverage and the report's content -----------------------------------------------------------------------------
 
 
@@ -491,6 +680,15 @@ def test_a_limit_no_sampled_pair_shows_is_a_failure(loaded_registry: Loaded, pai
 
     run.assert_found(limit)
     assert len(run.report['failures']) == 1, run.report['failures']
+
+
+def test_a_listed_pair_the_export_lacks_is_named(loaded_registry: Loaded) -> None:
+    """Given a cases list with a pair the export does not hold, then a failure names the list and the pair."""
+    cases = cases_file(loaded_registry.directory, fixture_pairs() | {'999999999@1'})
+
+    run = loaded_registry.compare(cases=cases)
+
+    run.assert_found('cases', '999999999@1')
 
 
 _SENTINEL_USE: Final = """
