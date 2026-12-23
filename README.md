@@ -84,10 +84,10 @@ The store's table layout is 2 for NCIt (milestone 0.3) and 3 for caDSR (mileston
 read layout 2 only: a state loaded before it answers 501 `unreadable-layout`. A change of table layout
 (`store.TERMINOLOGY_LAYOUT`, `store.REGISTRY_LAYOUT`) or of the catalogue (milestone 0.5 renamed its column
 `terminology` to `source` and added `kind`; the loader and the service refuse a catalogue of the earlier shape) means
-a new database, loaded from states built in the current format, for any deployment: a loaded state is never changed, and `oncospec load` refuses a
-version the database holds. `activate` waits while a load is running (both take one advisory lock), and a load is one
-transaction. Locally, the database `oncospec` is replaced so, with the server up, and other databases on the server
-(such as `oncospec_full` below) are kept:
+a new database, loaded from states built in the current format, for any deployment: a loaded state is never changed,
+and `oncospec load` refuses a version the database holds. `activate` waits while a load is running (both take one
+advisory lock), and a load is one transaction. Locally, the database `oncospec` is replaced so, with the server up, and
+other databases on the server (such as `oncospec_full` below, which is replaced the same way) are kept:
 
 ```bash
 docker compose exec -T postgres bash -c 'dropdb -U "$POSTGRES_USER" oncospec && createdb -U "$POSTGRES_USER" oncospec &&
@@ -110,6 +110,15 @@ docker compose exec -T postgres bash -c 'createdb -U "$POSTGRES_USER" oncospec_f
   -f /oncospec/reader.sql'
 PGDATABASE=oncospec_full uv run --env-file .env oncospec load data/states/ncit-26.09d
 PGDATABASE=oncospec_full uv run --env-file .env oncospec activate ncit@26.09d
+```
+
+The full caDSR export of 1 July 2026 (`data/cadsr/2026-07-01/releasedCDEsXML-OD.zip`) goes into the same database
+(its build and load times are in D13):
+
+```bash
+uv run oncospec build cadsr data/cadsr/2026-07-01/releasedCDEsXML-OD.zip data/states/cadsr-2026-07-01
+PGDATABASE=oncospec_full uv run --env-file .env oncospec load data/states/cadsr-2026-07-01
+PGDATABASE=oncospec_full uv run --env-file .env oncospec activate cadsr@2026-07-01
 ```
 
 D5's check and the comparison with EVS's recordings run on that state (D13 records the result). They read
