@@ -930,11 +930,10 @@ from the owner. D14's own condition for revisiting has been met: "Nothing is sha
 if a second consumer of the build side appears". Since 2026-12-21 `hniedner/terminology-semantic-index` (tsi) does
 that build side, and nci-sip-mcp already runs on a pinned commit of it.
 
-**What is asked of the owner now** (only tsi's 1.0 freeze, expected on 29 to 30 December, has a date; S1's
-`semantic` mode is not in the first version):
-
-- **(a)** tsi is the preferred candidate for S1's `semantic` and `hybrid` modes, and D14's build side is not started.
-- **(b)** three questions go to tsi now, marked "no decision yet" (below).
+**What is asked of the owner now:** that tsi is the preferred candidate for S1's `semantic` and `hybrid` modes, and
+that D14's build side is not started. S1's `semantic` mode is not in the first version, so nothing else is urgent.
+Only tsi's 1.0 freeze, expected on 29 to 30 December, has a date. For that reason three questions were sent to
+tsi-coordinator on 2026-12-23 at 13:44 PST, on the advisor's go-ahead, marked "no decision yet" (below).
 
 Adoption itself is decided by a measured spike on NCIt 26.09d against stated limits (D5's 1 s at p95 for search,
 per page), as D14 says ("decided by measurement"). If the spike fails, D14 stands.
@@ -993,7 +992,8 @@ container with 2 GB of memory on a busy laptop", with tables of 4.2 GB that did 
 document). It is a worst case, not tsi's speed, but no better figure exists yet, and every page repeats the exact
 scan. The spike measures it with the tables in memory.
 
-**The questions to tsi now** (marked "no decision yet"; no feature is asked for before its 1.0):
+**The questions sent to tsi** (2026-12-23, 13:44 PST, marked "no decision yet"; no feature is asked for before its
+1.0; its answers are added here when they arrive):
 
 1. **Retention:** is there, or could there be, a setting under which activation prunes no build? Does a large
    `keep` have any cost?
