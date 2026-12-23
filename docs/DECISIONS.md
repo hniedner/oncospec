@@ -621,8 +621,10 @@ decision above.
     ran work on it (load average 12 to 17 measured just after the run).
   - **Unbounded entries:** an entry's uses have no upper limit. The largest is a data element with 1,204 uses below
     C20189 (78,222 bytes as JSON); C3262's largest has 1,014, all through its value meanings.
-  - **Uses that cannot be read:** 100 codes marked as NCIt references, on 785 usage lines, have no concept in
-    26.09d. `usage` refuses them, as A4 does.
+  - **Uses that cannot be read:** 100 codes marked as NCIt references, on 785 usage lines, have no concept in 26.09d,
+    and `usage` refuses them, as A4 does. Only 10 of them (36 lines) are `C<digits>` codes the release lacks. The
+    rest are structured concepts' codes that the builder marks `ncit` without D4's standalone-code test: 81
+    compound, 6 NCIt codes with a trailing space, and 3 free texts. Issue #69 corrects the builder.
   - **For the owner:** whether D5's limit holds for a root concept, or the route bounds such a query (by role or
     depth, or by a total it does not count), is your decision. Nothing was changed to pass.
 

@@ -314,12 +314,15 @@ from (select) as one left join lateral (
 ) page on true
 """
 # Usage: the code $1, with descendants $2, the roles $3, the keyset $4 and $5 (the id, the version's numbers; null for
-# the first page), the page size plus one $6 and `ROLES` $7. The data elements are found by the code index (the codes as
+# the first page), the page size plus one $6 and `ROLES` $7. The codes are concepts of the terminology state (so a code
+# the registry marks as NCIt's that is none, such as a compound one, joins nothing and is refused). The data elements
+# are found by the code index (the codes as
 # an array), and only a page's are read for their uses (the codes as a hashed set). A page's rows are its data elements'
 # uses, in order.
 _USAGE = """
 with codes as materialized (
-    select $1::text as code union select descendant from {terminology}.closure where $2::boolean and ancestor = $1
+    select code from {terminology}.concepts where code = $1
+    union select descendant from {terminology}.closure where $2::boolean and ancestor = $1
 ),
 elements as (
     select u.data_element_id as element, u.data_element_version as version,

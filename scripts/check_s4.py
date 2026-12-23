@@ -12,8 +12,8 @@ files before anything is timed:
 2. C3262 (Neoplasm) with descendants, all roles and each role;
 3. the ten codes the release has a concept for that the most data elements use directly (ties by code number), each
    with and without descendants (the report lists them);
-4. the lowest-numbered concept no data element uses directly, and the lowest-numbered concept used directly that has
-   no descendants, each with descendants.
+4. the lowest-numbered concept no data element uses, directly or through a descendant, and the lowest-numbered concept
+   used directly that has no descendants, each with descendants.
 
 Each query is walked to its end, page by page (`--page`, default 100), once to warm up and compare, untimed, then
 `--passes` times (default 5), each page timed on one connection. A failure is: a page that is not the reference's
@@ -88,7 +88,11 @@ def query_set(reference: Reference, usage: UsageReference) -> tuple[list[Query],
     used = {code: usage.usage(code, descendants=False, limit=1).total for code in known}
     ten = sorted(known, key=lambda code: (-used[code], number(code)))[:MOST_USED]
     lines = usage.lines
-    unused = min((code for code in concepts if code not in lines), key=number)
+    unused = next(
+        code
+        for code in sorted((code for code in concepts if code not in lines), key=number)
+        if usage.usage(code, descendants=True, limit=1).total == 0
+    )
     leaf = min((code for code in known if reference.descendants(code, limit=1).total == 0), key=number)
     found = [Query(worst, True), Query(NEOPLASM, True), *(Query(NEOPLASM, True, frozenset({role})) for role in ROLES)]
     found += [Query(code, below) for code in ten for below in (True, False)]
@@ -209,13 +213,20 @@ async def run(options: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+def _positive(text: str) -> int:
+    count = int(text)
+    if count < 1:
+        raise argparse.ArgumentTypeError(f'{count}: at least 1')
+    return count
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description="S4's check of the usage join on the loaded states (D5).")
     _ = parser.add_argument('ncit', type=Path)
     _ = parser.add_argument('cadsr', type=Path)
     _ = parser.add_argument('report', type=Path)
-    _ = parser.add_argument('--passes', type=int, default=5)
-    _ = parser.add_argument('--page', type=int, default=100)
+    _ = parser.add_argument('--passes', type=_positive, default=5)
+    _ = parser.add_argument('--page', type=_positive, default=100)
     options = parser.parse_args(argv)
     return finish(cast('Path', options.report), asyncio.run(run(options)))
 
