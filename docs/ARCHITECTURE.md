@@ -55,8 +55,8 @@ OpenAPI contract (X12), request identifiers (X13) and cross-origin headers on te
 routes (X14). Registry and bridge routes carry a security scheme in the contract that is
 switched off locally. Tiers, quotas and compression belong to the cloud phase.
 
-**Interfaces for people, later.** A browsing interface built with `@coding_doc/sveltedt` and
-`datatables-backend`, reading the same read store; and a curator interface with its own
+**Interfaces for people, later.** A browsing interface built with `@coding_doc/sveltedt`, sveltekg and
+`datatables-backend`, reading the same read store (D7, D20); and a curator interface with its own
 PostgreSQL database on the same server. The curator interface writes proposals; it never
 writes served content.
 A proposal reaches readers only through a build, and only in an overlay state that names the
