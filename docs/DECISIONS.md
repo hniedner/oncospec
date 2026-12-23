@@ -602,18 +602,23 @@ decision above.
   P1 lists every state with its kind and source. `activate cadsr@<version>` makes an export current, as for NCIt.
 - **The full export** (`cadsr@2026-07-01`, 79,835 data elements, 1,172,448 concept usage lines) builds in 47.6 s
   (1.48 GB at its peak) and loads in 8.3 s, with its indexes and statistics (one run on the workstation of
-  2026-12-22, into the local PostgreSQL 18 beside the full NCIt 26.09d, which loaded in 14.2 s).
-- **The loaded export equals the export (D6, #33).** `scripts/compare_registry.py` reads the export with its own
-  parser and finds no difference (`docs/evidence/m0.5-registry-2026-07-01.json`). The loaded state was built from
+  2026-12-22, into the local PostgreSQL 18 beside the full NCIt 26.09d, which loaded in 14.2 s). Rebuilt after #69
+  on 2026-12-23 it took 73 s (1.49 GB) and loaded in 10.7 s into a new database (`oncospec_i69`). The workstation was
+  under other sessions' load.
+- **The loaded export equals the export (D6, #33; re-run for #69).** `scripts/compare_registry.py` reads the export
+  with its own parser and finds no difference (`docs/evidence/m0.5-registry-2026-07-01.json`). The run is of the
+  export built again after #69, into a new database. That build changed the content, so the state loaded before was
+  not changed. The loaded state was built from
   this zip and holds every item key of every kind. Its counts are the builder's (81,209 rows, 79,835 pairs, 589
-  repeated, 195,987 permissible values, 1,172,448 concept usage lines, and the limits 702, 1,066 and 1,700), and so
+  repeated, 195,987 permissible values, 1,172,448 concept usage lines, and the limits 702, 1,066 and 2,259), and so
   are all concept usage lines and every value meaning's parsed concept lists. The 533 data elements sampled (the
   fixture's 33 limit cases and the 500 of lowest SHA-256) agree leaf by leaf, and each limit case of the issue is
   shown by at least one of them, but a code in UMLS CUI form labelled NCI Thesaurus. Paired by place, the export has
   that only in three MedDRA code elements (3292830@1, 4337066@1.1, 4337095@1.1), which the licensed-content rule
-  keeps out of the fixture; their concept usage lines are among those compared. One run on 2026-12-23 took 64 s
-  (50 s for the export, 14 s for the store) at 543 MB, on the workstation (Apple M4 Max, 16 cores, 128 GB) with
-  PostgreSQL 18.7.
+  keeps out of the fixture; their concept usage lines are among those compared. The run on 2026-12-23 after #69
+  took 89 s (71 s for the export, 18 s for the store) at 547 MB, on the workstation (Apple M4 Max, 16 cores,
+  128 GB) with PostgreSQL 18.7, while other sessions' work ran (load average 13 to 16). The first, before #69, took
+  64 s.
 - **S4's join misses D5's limit only for the broadest root (#34; for the owner).** `scripts/check_s4.py` ran
   `queries.usage` on `ncit@26.09d` and `cadsr@2026-07-01`. Its query set was fixed by rule, every page equalled the
   reading of the state files, and it timed 5 passes in pages of 100. It ran twice, with the same verdicts:
