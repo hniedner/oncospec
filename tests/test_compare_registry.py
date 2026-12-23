@@ -917,7 +917,7 @@ def test_a_repeat_failure_names_the_paths_that_differ(
 
 
 # Pairs whose order as numbers is not their order as text, nor the order of their versions alone.
-_ADDED_MEANINGS: Final = [('990', '2'), ('991', '1'), ('992', '1'), ('992', '2'), ('992', '10')] + [
+_ADDED_MEANINGS: Final = [('990', '2'), ('991', '1'), ('992', '1'), ('992', '2'), ('992', '2.1'), ('992', '10')] + [
     (str(number), '1') for number in (*range(995, 1000), *range(1000, 1011))
 ]
 

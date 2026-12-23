@@ -499,8 +499,9 @@ def _read_export(path: Path, cases: list[Pair], size: int) -> _Export:
     return export
 
 
-def _order(pair: Pair) -> tuple[int, str, int, str]:
-    return len(pair[0]), pair[0], len(pair[1]), pair[1]
+def _order(pair: Pair) -> tuple[int, tuple[int, ...]]:
+    """The id as a number, then the version as its numbers, as the builder orders pairs."""
+    return int(pair[0]), tuple(int(number) for number in pair[1].split('.'))
 
 
 def _named(pairs: set[Pair]) -> str:
