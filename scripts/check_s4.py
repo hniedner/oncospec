@@ -84,7 +84,7 @@ def query_set(reference: Reference, usage: UsageReference) -> tuple[list[Query],
         sorted(reference.roots, key=number), key=lambda code: usage.usage(code, descendants=True, limit=1).total
     )
     concepts = reference.concepts
-    known = sorted((code for code in usage.lines if code in concepts), key=number)
+    known = [code for code in usage.lines if code in concepts]
     used = {code: usage.usage(code, descendants=False, limit=1).total for code in known}
     ten = sorted(known, key=lambda code: (-used[code], number(code)))[:MOST_USED]
     lines = usage.lines
