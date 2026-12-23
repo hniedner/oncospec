@@ -314,21 +314,19 @@ from (select) as one left join lateral (
 ) page on true
 """
 # Usage: the code $1, with descendants $2, the roles $3, the keyset $4 and $5 (the id, the version's numbers; null for
-# the first page), the page size plus one $6 and `ROLES` $7. A page's entries are its data elements' rows, in order.
+# the first page), the page size plus one $6 and `ROLES` $7. The data elements are found by the code index (the codes as
+# an array), and only a page's are read for their uses (the codes as a hashed set). A page's rows are its data elements'
+# uses, in order.
 _USAGE = """
-with codes as (
-    select $1::text as code
-    union select descendant from {terminology}.closure where $2::boolean and ancestor = $1
-),
-uses as (
-    select distinct u.data_element_id as element, u.data_element_version as version, u.code, u.role,
-        u.document->'item'->>0 as item, u.document->'item'->>1 as item_version
-    from {registry}.concept_usage u
-    where u.ncit and u.code in (select code from codes) and u.role = any($3::text[])
+with codes as materialized (
+    select $1::text as code union select descendant from {terminology}.closure where $2::boolean and ancestor = $1
 ),
 elements as (
-    select element, version, element::bigint as number, string_to_array(version, '.')::integer[] as numbers
-    from uses group by element, version
+    select u.data_element_id as element, u.data_element_version as version,
+        u.data_element_id::bigint as number, string_to_array(u.data_element_version, '.')::integer[] as numbers
+    from {registry}.concept_usage u
+    where u.code = any(array(select code from codes)) and u.ncit and u.role = any($3::text[])
+    group by u.data_element_id, u.data_element_version
 ),
 page as (
     select * from elements where $4::bigint is null or (number, numbers) > ($4::bigint, $5::integer[])
@@ -338,7 +336,12 @@ select (select count(*) from elements) as total,
     exists (select from {terminology}.concepts where code = $1) as known,
     shown.element, shown.version, shown.code, shown.role, shown.item, shown.item_version
 from (select) as one left join lateral (
-    select page.number, page.numbers, uses.* from page join uses using (element, version)
+    select page.number, page.numbers, page.element, page.version, used.* from page cross join lateral (
+        select distinct u.code, u.role, u.document->'item'->>0 as item, u.document->'item'->>1 as item_version
+        from {registry}.concept_usage u
+        where (u.data_element_id, u.data_element_version) = (page.element, page.version)
+            and u.code in (select code from codes) and u.ncit and u.role = any($3::text[])
+    ) as used
 ) as shown on true
 order by shown.number, shown.numbers, substr(shown.code, 2)::integer, array_position($7::text[], shown.role),
     shown.item::bigint, string_to_array(shown.item_version, '.')::integer[]

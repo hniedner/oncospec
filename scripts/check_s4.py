@@ -83,10 +83,12 @@ def query_set(reference: Reference, usage: UsageReference) -> tuple[list[Query],
     worst = max(
         sorted(reference.roots, key=number), key=lambda code: usage.usage(code, descendants=True, limit=1).total
     )
-    known = sorted((code for code in usage.lines if code in reference.concepts), key=number)
+    concepts = reference.concepts
+    known = sorted((code for code in usage.lines if code in concepts), key=number)
     used = {code: usage.usage(code, descendants=False, limit=1).total for code in known}
     ten = sorted(known, key=lambda code: (-used[code], number(code)))[:MOST_USED]
-    unused = min((code for code in reference.concepts if code not in usage.lines), key=number)
+    lines = usage.lines
+    unused = min((code for code in concepts if code not in lines), key=number)
     leaf = min((code for code in known if reference.descendants(code, limit=1).total == 0), key=number)
     found = [Query(worst, True), Query(NEOPLASM, True), *(Query(NEOPLASM, True, frozenset({role})) for role in ROLES)]
     found += [Query(code, below) for code in ten for below in (True, False)]
@@ -191,7 +193,8 @@ async def run(options: argparse.Namespace) -> dict[str, Any]:
         server = await connection.fetchval('select version()')
     finally:
         await connection.close()
-    unknown = {code: lines for code, lines in usage.lines.items() if code not in reference.concepts}
+    concepts = reference.concepts
+    unknown = {code: lines for code, lines in usage.lines.items() if code not in concepts}
     return {
         'machine': {'platform': platform.platform(), 'cpus': os.cpu_count(), 'postgresql': server},
         'states': {state.source: state.version for state in (terminology, registry)},
