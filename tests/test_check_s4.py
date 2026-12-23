@@ -487,11 +487,14 @@ def test_a_state_of_another_table_layout_stops_the_check_naming_the_layout(
 
 
 @pytest.mark.parametrize('option', ['--passes', '--page'])
-def test_a_count_below_one_is_refused_before_anything_runs(tmp_path: Path, option: str) -> None:
+def test_a_count_below_one_is_refused_before_anything_runs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], option: str
+) -> None:
     """`--passes 0` would time nothing and `--page 0` is a page no query answers: argparse refuses both, naming the
     option, before a state is read."""
     with pytest.raises(SystemExit) as refused:
         _ = check_s4.main([str(tmp_path / 'ncit'), str(tmp_path / 'cadsr'), str(tmp_path / 'report.json'), option, '0'])
 
     assert refused.value.code == 2
+    assert f'argument {option}: 0: at least 1' in capsys.readouterr().err
     assert not (tmp_path / 'report.json').exists()
