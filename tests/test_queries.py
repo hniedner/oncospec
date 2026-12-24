@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from oncospec.queries import DescendantsPage
     from oncospec.queries import Hit
     from oncospec.queries import Match
+    from oncospec.queries import RelatedPage
     from oncospec.queries import SearchPage
     from oncospec.store import State
     from tests.store_support import Database
@@ -44,7 +45,7 @@ BIG = 1000
 
 @final
 class Store:
-    """The store's three functions on the loaded fixture, one connection each call, and the reference over the same
+    """The store's functions on the loaded fixture, one connection each call, and the reference over the same
     state's files."""
 
     def __init__(self, database: Database, state: State, reference: Reference) -> None:
@@ -89,6 +90,16 @@ class Store:
             lambda connection: queries.descendants(
                 connection, self._state, code, max_depth=max_depth, after=after, limit=limit
             )
+        )
+
+    def parents(self, code: str, *, after: str | None = None, limit: int = BIG) -> RelatedPage:
+        return self._database.run(
+            lambda connection: queries.parents(connection, self._state, code, after=after, limit=limit)
+        )
+
+    def children(self, code: str, *, after: str | None = None, limit: int = BIG) -> RelatedPage:
+        return self._database.run(
+            lambda connection: queries.children(connection, self._state, code, after=after, limit=limit)
         )
 
 
@@ -482,6 +493,8 @@ def test_a_limit_below_one_is_refused_by_every_query(store: Store, limit: int) -
         lambda: store.complete('ewing', limit),
         lambda: store.search('ewing', match='words', limit=limit),
         lambda: store.descendants('C4835', limit=limit),
+        lambda: store.parents('C4835', limit=limit),
+        lambda: store.children('C4835', limit=limit),
     ):
         with pytest.raises(queries.QueryError, match=f'limit {limit}'):
             _ = ask()
@@ -495,6 +508,8 @@ def test_a_state_of_another_table_layout_is_refused_by_every_query(database: Dat
         lambda connection: queries.complete(connection, old, 'ewing', 10),
         lambda connection: queries.search(connection, old, text='ewing', match='words', limit=10),
         lambda connection: queries.descendants(connection, old, 'C4835', limit=10),
+        lambda connection: queries.parents(connection, old, 'C4835', limit=10),
+        lambda connection: queries.children(connection, old, 'C4835', limit=10),
     ]
     for ask in asks:
         with pytest.raises(queries.QueryError, match='layout 1'):

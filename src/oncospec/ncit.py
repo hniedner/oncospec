@@ -104,7 +104,7 @@ _DECLARING = {
 _R = re.compile(re.escape(NS) + r'(R\d+)')
 _P = re.compile(re.escape(_THESAURUS) + r'(P\d+)')
 _A = re.compile(re.escape(_THESAURUS) + r'A\d+')
-_CONCEPT = re.compile(r'C\d+')
+_CONCEPT = re.compile(r'C[1-9]\d*')  # A4 orders by length, then characters: the number, only without leading zeros
 _CODE = f'{_THESAURUS}NHC0'
 _STATUS = 'P310'
 _SEMANTIC_TYPE = 'P106'
@@ -165,7 +165,7 @@ def _local(uri: str | None) -> str:
 
 
 def _concept_code(iri: str | None) -> str | None:
-    """The code of a concept IRI (the namespace, C and digits), else None."""
+    """The code of a concept IRI (the namespace, C and digits without a leading zero), else None."""
     if iri is None or not iri.startswith(NS):
         return None
     code = iri.removeprefix(NS)

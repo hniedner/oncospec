@@ -1,14 +1,15 @@
 # pyright: reportAny=false, reportExplicitAny=false
-"""A reference evaluation of the read store's three queries, in plain Python over a built state directory's files.
+"""A reference evaluation of the read store's queries, in plain Python over a built state directory's files.
 
 It is written from the definitions in `oncospec.queries` (the docstrings), not from the SQL, so that the store's answer
 and this one are two independent readings: `tests/test_queries.py` compares them on the fixture, and
 `scripts/check_d5.py` on the full release. It returns the dataclasses of `oncospec.queries` and raises its `QueryError`.
 
-`Reference(state_dir)` reads `names.jsonl`, `closure.jsonl`, `associations.jsonl` and `release.json` once, and the
-concepts' codes and statuses from `concepts.jsonl` in the same pass; the annotations of one property are read from
-`concepts.jsonl` the first time a filter names that property (one streaming pass, then kept), so the full release's
-concepts file is never held whole. A search or a completion is one pass over the name rows.
+`Reference(state_dir)` reads `names.jsonl`, `closure.jsonl`, `associations.jsonl`, `parents.jsonl` and `release.json`
+once, and the concepts' codes and statuses from `concepts.jsonl` in the same pass; the annotations of one property are
+read from `concepts.jsonl` the first time a filter names that property (one streaming pass, then kept), and the
+documents of a page of parents or children in one streaming pass of their own, so the full release's concepts file is
+never held whole. A search or a completion is one pass over the name rows.
 """
 
 from collections import defaultdict
@@ -23,6 +24,7 @@ from typing import final
 
 from oncospec.queries import ALL_ROLES
 from oncospec.queries import ANY_VALUE_SET
+from oncospec.queries import EDGES
 from oncospec.queries import MATCHES
 from oncospec.queries import ROLES
 from oncospec.queries import Descendant
@@ -31,6 +33,8 @@ from oncospec.queries import Hit
 from oncospec.queries import Match
 from oncospec.queries import Name
 from oncospec.queries import QueryError
+from oncospec.queries import Related
+from oncospec.queries import RelatedPage
 from oncospec.queries import SearchKey
 from oncospec.queries import SearchPage
 from oncospec.queries import UsageEntry
@@ -41,6 +45,8 @@ from oncospec.words import words
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
+
+    from oncospec.queries import Edge
 
 _STATUS: Final = 'P310'
 _PREFERRED: Final = 'P108'
@@ -115,6 +121,9 @@ class Reference:
         self._subsets: dict[str, set[str]] = self._read_subsets()
         self._closure: dict[str, list[tuple[int, str]]] = self._read_closure()
         self._by_property: dict[str, dict[str, set[str]]] = {}
+        self._parents: dict[str, dict[str, set[Edge]]]
+        self._children: dict[str, dict[str, set[Edge]]]
+        self._parents, self._children = self._read_edges()
 
     @property
     def concepts(self) -> frozenset[str]:
@@ -151,6 +160,28 @@ class Reference:
         for rows in closure.values():
             rows.sort()
         return closure
+
+    def _read_edges(self) -> tuple[dict[str, dict[str, set[Edge]]], dict[str, dict[str, set[Edge]]]]:
+        """Code to parent to the kinds of edge between them, and parent to code to the same."""
+        parents: dict[str, dict[str, set[Edge]]] = {}
+        children: dict[str, dict[str, set[Edge]]] = {}
+        for row in _lines(self._dir / 'parents.jsonl'):
+            kind: Edge = 'defining' if row['defining'] else 'stated'
+            parents.setdefault(row['code'], {}).setdefault(row['parent'], set()).add(kind)
+            children.setdefault(row['parent'], {}).setdefault(row['code'], set()).add(kind)
+        return parents, children
+
+    def _documents(self, codes: set[str]) -> dict[str, dict[str, Any]]:
+        """The parsed lines of `concepts.jsonl` of those of `codes` the state has: one streaming pass, ended once the
+        last is read."""
+        wanted = codes & self._concepts
+        found: dict[str, dict[str, Any]] = {}
+        for concept in _lines(self._dir / 'concepts.jsonl'):
+            if concept['code'] in wanted:
+                found[concept['code']] = concept
+                if len(found) == len(wanted):
+                    break
+        return found
 
     def _values_of(self, prop: str) -> dict[str, set[str]]:
         """Value to the concepts that have an annotation of property `prop` with it; one pass the first time."""
@@ -281,6 +312,34 @@ class Reference:
         page = later[:limit]
         more = len(later) > limit
         return DescendantsPage(len(within), [Descendant(d, depth) for depth, d in page], page[-1] if more else None)
+
+    def parents(self, code: str, *, after: str | None = None, limit: int) -> RelatedPage:
+        """`oncospec.queries.parents`, evaluated over the files: the concepts a row of `parents.jsonl` names as a
+        parent of `code`."""
+        return self._related(code, self._parents, after, limit)
+
+    def children(self, code: str, *, after: str | None = None, limit: int) -> RelatedPage:
+        """`oncospec.queries.children`, evaluated over the files: the concepts a row of `parents.jsonl` gives `code`
+        as a parent."""
+        return self._related(code, self._children, after, limit)
+
+    def _related(self, code: str, links: dict[str, dict[str, set[Edge]]], after: str | None, limit: int) -> RelatedPage:
+        """A page of the concepts `links` relates to `code`, each once with its kinds of edge, by code number."""
+        if code not in self._concepts:
+            message = f'code {code!r} is not a concept of the state'
+            raise QueryError(message)
+        if limit < 1:
+            raise QueryError(f'limit {limit}: a page holds at least one result')
+        linked = links.get(code, {})
+        ordered = sorted(linked, key=number)
+        later = [other for other in ordered if after is None or number(other) > number(after)]
+        page = later[:limit]
+        documents = self._documents(set(page))
+        related = [
+            Related(other, tuple(kind for kind in EDGES if kind in linked[other]), documents.get(other))
+            for other in page
+        ]
+        return RelatedPage(len(ordered), related, page[-1] if len(later) > limit else None)
 
 
 def _numbers(key: tuple[str, str]) -> tuple[int, tuple[int, ...]]:

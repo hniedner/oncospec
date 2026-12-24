@@ -1,6 +1,6 @@
-"""The service's access to the store: the reader role, the time limits (X10, D17), the listing of loaded states, and
-the problems of a state that cannot be read or a store that is away. A2's read of a concept is in `terminology`,
-held to its limit as `listed` is.
+"""The service's access to the store: the reader role, the time limits (X10, D17), one read within an operation's limit
+(`within`), the listing of loaded states, and the problems of a state that cannot be read or a store that is away.
+Every route reads the store through `within`.
 
 User and password come from `ONCOSPEC_READER_USER` and `ONCOSPEC_READER_PASSWORD`, never from `PGUSER`, and the
 service refuses to start as a superuser or in a session that is not read-only (D16). Host, port and database come
@@ -8,6 +8,7 @@ from the libpq variables, which asyncpg reads itself.
 """
 
 import asyncio
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 import os
 from typing import TYPE_CHECKING
@@ -17,17 +18,19 @@ from typing import cast
 import asyncpg
 
 from oncospec import store
-from oncospec.service.middleware import LOG
-from oncospec.service.middleware import TRACE
 from oncospec.service.problems import ProblemError
+from oncospec.service.tracing import LOG
+from oncospec.service.tracing import TRACE
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+
     from asyncpg.pool import PoolConnectionProxy
 
 READABLE_LAYOUTS: Final = frozenset({2})
 """The table layouts this service reads (`store.TERMINOLOGY_LAYOUT`); a state of another layout is answered 501."""
 
-TIME_LIMITS: Final[dict[str, float]] = {'A1': 2.0, 'A2': 2.0, 'P1': 2.0, 'P5': 2.0}
+TIME_LIMITS: Final[dict[str, float]] = {'A1': 2.0, 'A2': 2.0, 'A4': 2.0, 'P1': 2.0, 'P5': 2.0}
 """Each built operation's time limit in seconds (X10), published at `/platform/limits` and held to: one deadline over
 everything a read asks of the store; past it, 503 (D17). P5 reads nothing from the store, so it meets its own."""
 
@@ -83,7 +86,7 @@ class Store:
             self.pool = None
 
 
-def unavailable(error: OSError | asyncpg.PostgresError) -> bool:
+def _unavailable(error: OSError | asyncpg.PostgresError) -> bool:
     """Whether `error` says the store cannot be reached now: the network, or the server's SQLSTATE class 08 (the
     connection), 53 (out of connections or other resources), 57 (shut down or starting) or 55000 (a database that does
     not accept connections). Anything else, an asyncpg client error included, is a fault: 500."""
@@ -93,7 +96,7 @@ def unavailable(error: OSError | asyncpg.PostgresError) -> bool:
     return sqlstate[:2] in {'08', '53', '57'} or sqlstate == '55000'
 
 
-def store_away(error: OSError | asyncpg.PostgresError, limit: float, state: dict[str, str] | None) -> ProblemError:
+def _store_away(error: OSError | asyncpg.PostgresError, limit: float, state: dict[str, str] | None) -> ProblemError:
     """The `store-unavailable` problem of a store that did not answer in time or cannot be reached, logged."""
     if isinstance(error, TimeoutError):
         LOG.warning('the store did not answer within %s s (%s)', limit, TRACE.get())
@@ -126,30 +129,53 @@ def readable(state: store.State | None, terminology: str, version: str) -> store
     return state
 
 
-async def _date(connection: PoolConnectionProxy, state: store.State) -> str | None:
+async def release_date(connection: PoolConnectionProxy, state: store.State) -> str | None:
     """The release's own date, for a state of a layout this service reads; else None (it is not read)."""
     if state.layout not in READABLE_LAYOUTS:
         return None
     return cast('str | None', await connection.fetchval(_DATE.format(schema=state.schema)))
 
 
+@dataclass
+class Read:
+    """One read of the store: its pooled connection, and the state its answer names once the read has resolved one, so
+    that a store away after that names it too."""
+
+    connection: PoolConnectionProxy
+    state: dict[str, str] | None = None
+
+
+@asynccontextmanager
+async def within(reads: Store, operation: str) -> AsyncGenerator[Read]:
+    """A read of the store held to `operation`'s limit: one deadline over the pooled connection and every query on it
+    (D17). Past it, or with the store unreachable, the problem `store-unavailable`, logged; any other fault of the store
+    is raised as it is (500)."""
+    limit = TIME_LIMITS[operation]
+    pool = cast('asyncpg.Pool', reads.pool)
+    read: Read | None = None
+    try:
+        async with asyncio.timeout(limit), pool.acquire() as connection:
+            read = Read(connection)
+            yield read
+    except (OSError, asyncpg.PostgresError) as error:  # a TimeoutError of the limit is an OSError
+        if not _unavailable(error):
+            raise
+        raise _store_away(error, limit, None if read is None else read.state) from error
+
+
 async def listed(
     reads: Store, operation: str, kind: str | None = None, terminology: str | None = None
 ) -> list[tuple[store.Loaded, str | None]]:
     """Every loaded state, or those of `kind`, or of `kind` and `terminology`, with whether `current` names it; for
-    one terminology also its release's date (`_date`), which the list of terminologies does not need. Within
+    one terminology also its release's date (`release_date`), which the list of terminologies does not need. Within
     `operation`'s limit."""
-    limit = TIME_LIMITS[operation]
-    pool = cast('asyncpg.Pool', reads.pool)
-    try:
-        async with asyncio.timeout(limit), pool.acquire() as connection:
-            entries = [
-                entry
-                for entry in await store.loaded(connection)
-                if kind in {None, entry.state.kind} and terminology in {None, entry.state.source}
-            ]
-            return [(entry, None if terminology is None else await _date(connection, entry.state)) for entry in entries]
-    except (OSError, asyncpg.PostgresError) as error:  # a TimeoutError of the limit is an OSError
-        if not unavailable(error):
-            raise
-        raise store_away(error, limit, None) from error
+    async with within(reads, operation) as read:
+        entries = [
+            entry
+            for entry in await store.loaded(read.connection)
+            if kind in {None, entry.state.kind} and terminology in {None, entry.state.source}
+        ]
+        return [
+            (entry, None if terminology is None else await release_date(read.connection, entry.state))
+            for entry in entries
+        ]

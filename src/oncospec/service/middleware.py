@@ -1,12 +1,8 @@
-"""Around the routes (D17): every response carries a W3C `traceparent` (X13); the terminology routes, the contract and
-the platform routes allow cross-origin reads (X14); what a route raises unhandled is the `internal` problem."""
+"""Around the routes (D17): every response carries a W3C `traceparent` (X13, its parsing in `tracing`); the terminology
+routes, the contract and the platform routes allow cross-origin reads (X14); what a route raises unhandled is the
+`internal` problem."""
 
-from contextvars import ContextVar
-from dataclasses import dataclass
 from http import HTTPStatus
-import logging
-import re
-import secrets
 from typing import TYPE_CHECKING
 from typing import Final
 from typing import cast
@@ -17,6 +13,9 @@ from starlette.middleware.cors import CORSMiddleware
 
 from oncospec.service.problems import ProblemError
 from oncospec.service.problems import problem
+from oncospec.service.tracing import LOG
+from oncospec.service.tracing import TRACE
+from oncospec.service.tracing import Trace
 
 if TYPE_CHECKING:
     from fastapi.responses import Response
@@ -27,48 +26,11 @@ if TYPE_CHECKING:
     from starlette.types import Scope
     from starlette.types import Send
 
-LOG: Final = logging.getLogger('oncospec.service')
-"""The service's one logger: its warnings and errors, each with the request's trace."""
-
 # X14 (D17, D19): cross-origin reads on the terminology routes (`/terminology` and every path below it) and on the
 # contract and the two platform routes, by their exact paths.
 _CORS_ROOT: Final = '/terminology'
 _CORS_PATHS: Final = frozenset({'/openapi.json', '/platform/states', '/platform/limits'})
 _BODY_HEADERS: Final = frozenset({'content-length', 'content-type'})
-
-# X13 (D17): W3C Trace Context, Level 1, section 3.2.
-_TRACEPARENT: Final = re.compile(r'([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(-.*)?')
-
-
-@dataclass(frozen=True)
-class _Trace:
-    """The trace context of one request: the trace-id kept or started, this request's span-id, the flags."""
-
-    trace_id: str
-    span_id: str
-    flags: str
-
-    @classmethod
-    def of(cls, values: list[str]) -> _Trace:
-        """The trace of a request whose `traceparent` headers are `values`: a single valid one keeps its trace-id and
-        flags; anything else starts a new trace, never refused (Trace Context, 3.2 and 4.3)."""
-        span = secrets.token_hex(8)
-        if len(values) == 1 and (match := _TRACEPARENT.fullmatch(values[0])):
-            version, trace_id, parent_id, flags, rest = match.groups()
-            if version != 'ff' and not (version == '00' and rest) and int(trace_id, 16) and int(parent_id, 16):
-                return cls(trace_id, span, f'{int(flags, 16) & 1:02x}')  # 3.2.2.5.2: other flags to zero
-        return cls(secrets.token_hex(16), span, '00')
-
-    def header(self) -> str:
-        return f'00-{self.trace_id}-{self.span_id}-{self.flags}'
-
-    @override
-    def __str__(self) -> str:
-        return f'trace {self.trace_id}, span {self.span_id}'
-
-
-TRACE: Final[ContextVar[_Trace]] = ContextVar('trace')
-"""The trace of the request being answered, for the log lines."""
 
 
 def _cross_origin(path: str) -> bool:
@@ -87,7 +49,7 @@ class TraceContext:
             return
         headers = cast('list[tuple[bytes, bytes]]', scope['headers'])
         values = [value.decode('latin-1') for name, value in headers if name == b'traceparent']
-        trace = _Trace.of(values)
+        trace = Trace.of(values)
         _ = TRACE.set(trace)
 
         async def traced(message: Message) -> None:

@@ -23,6 +23,7 @@ from oncospec.cli import main
 from oncospec.service import ServiceError
 from oncospec.service import create_app
 from tests.service_support import Reader
+from tests.service_support import concept_path
 from tests.service_support import made_role
 from tests.service_support import sql
 from tests.store_support import OLD_CATALOGUE
@@ -336,3 +337,15 @@ def test_serve_with_a_port_variable_that_is_no_number_is_refused_on_one_line(
     err = capsys.readouterr().err
     assert len(err.strip().splitlines()) == 1
     assert 'cannot connect' in err
+
+
+def test_a_reader_role_that_may_hold_one_connection_is_enough_to_start_and_answer(
+    database: Database, loaded: State, reader: Reader
+) -> None:
+    """Given a reader role limited to one connection, when the service starts as it and a concept is read, then 200:
+    the service asks for more connections only as reads need them."""
+    del loaded
+    sql(database, f'alter role "{reader.user}" connection limit 1')
+
+    with TestClient(create_app()) as running:
+        assert running.get(concept_path('C12578')).status_code == 200

@@ -4,14 +4,13 @@ A concept answer names its content state (X1) and carries the licence statement 
 request's state is resolved names that state. A2's read of the store has one time limit, past which it is 503.
 """
 
-import asyncio
 import json
+from typing import TYPE_CHECKING
 from typing import Annotated
 from typing import Final
 from typing import Literal
 from typing import cast
 
-import asyncpg
 from fastapi import Path
 from fastapi import Query
 from fastapi import Request
@@ -24,13 +23,14 @@ from oncospec.service.answers import check_query
 from oncospec.service.answers import pattern
 from oncospec.service.answers import tagged
 from oncospec.service.problems import ProblemError
-from oncospec.service.reads import TIME_LIMITS
 from oncospec.service.reads import Store
 from oncospec.service.reads import listed
 from oncospec.service.reads import readable
 from oncospec.service.reads import state_answer
-from oncospec.service.reads import store_away
-from oncospec.service.reads import unavailable
+from oncospec.service.reads import within
+
+if TYPE_CHECKING:
+    import asyncpg
 
 # NCIt's codes for the parts of a concept answer.
 _NAME: Final = 'P108'
@@ -44,7 +44,7 @@ _LICENSE_URL: Final = 'https://creativecommons.org/licenses/by/4.0/'
 _STATED_BY: Final = 'https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/ThesaurusTermsofUse.htm'
 _QUERY: Final = frozenset({'view'})
 
-_TERMINOLOGY: Final = 'terminology'  # the kind of state the terminology routes (A1, A2) read
+TERMINOLOGY: Final = 'terminology'  # the kind of state the terminology routes (A1, A2) read
 
 _CONCEPT: Final = (
     'select (select document->>\'date\' from "{schema}".release),'
@@ -52,7 +52,7 @@ _CONCEPT: Final = (
 )
 
 
-def _license(state: dict[str, str]) -> dict[str, str]:
+def license_of(state: dict[str, str]) -> dict[str, str]:
     when = f' ({state["date"]})' if 'date' in state else ''
     return {
         'spdx': 'CC-BY-4.0',
@@ -62,7 +62,7 @@ def _license(state: dict[str, str]) -> dict[str, str]:
     }
 
 
-def _concept(document: dict[str, object], view: str) -> dict[str, object]:
+def concept_view(document: dict[str, object], view: str) -> dict[str, object]:
     """A2's concept from the stored document: the summary's projections, and in the full view every entry once."""
     entries = cast('list[dict[str, str]]', document['annotations'])
     concept: dict[str, object] = {'code': document['code']}
@@ -107,14 +107,14 @@ class Terminology:
             query = f'?{request.url.query}' if request.url.query else ''
             headers['Content-Location'] = f'/terminology/{t}@{state["version"]}/concepts/{code}{query}'
         headers['Cache-Control'] = CURRENT_CACHE if v == 'current' else PINNED_CACHE
-        body = {'state': state, 'license': _license(state), 'concept': _concept(document, view)}
+        body = {'state': state, 'license': license_of(state), 'concept': concept_view(document, view)}
         return tagged(request, body, headers)
 
     async def list_terminologies(self, request: Request) -> Response:
         """A1: each terminology with a loaded state, by name, with the version its `current` names, if any."""
         check_query(request, frozenset())
         terminologies: dict[str, dict[str, str]] = {}
-        for entry, _date in await listed(self.reads, 'A1', _TERMINOLOGY):
+        for entry, _date in await listed(self.reads, 'A1', TERMINOLOGY):
             terminology = terminologies.setdefault(entry.state.source, {'terminology': entry.state.source})
             if entry.current:
                 terminology['current'] = entry.state.version
@@ -145,25 +145,19 @@ class Terminology:
         return tagged(request, {'terminology': t, 'channels': channels}, {'Cache-Control': CURRENT_CACHE})
 
     async def _states_of(self, terminology: str) -> list[tuple[store.Loaded, str | None]]:
-        states = await listed(self.reads, 'A1', _TERMINOLOGY, terminology)
+        states = await listed(self.reads, 'A1', TERMINOLOGY, terminology)
         if not states:
             raise ProblemError('unknown-state', f'no content state of terminology {terminology} is loaded')
         return states
 
     async def _read(self, terminology: str, version: str, code: str) -> tuple[dict[str, object], dict[str, str]]:
         """The stored document of `code` and the answer's state; a problem when there is none or the store is away."""
-        pool = cast('asyncpg.Pool', self.reads.pool)
-        state: store.State | None = None
-        try:
-            async with asyncio.timeout(TIME_LIMITS['A2']), pool.acquire() as connection:
-                state = readable(
-                    await store.resolve(connection, terminology, version, kind=_TERMINOLOGY), terminology, version
-                )
-                row = cast('asyncpg.Record', await connection.fetchrow(_CONCEPT.format(schema=state.schema), code))
-        except (OSError, asyncpg.PostgresError) as error:  # a TimeoutError of the limit is an OSError
-            if not unavailable(error):
-                raise
-            raise store_away(error, TIME_LIMITS['A2'], None if state is None else state_answer(state)) from error
+        async with within(self.reads, 'A2') as read:
+            state = readable(
+                await store.resolve(read.connection, terminology, version, kind=TERMINOLOGY), terminology, version
+            )
+            read.state = state_answer(state)
+            row = cast('asyncpg.Record', await read.connection.fetchrow(_CONCEPT.format(schema=state.schema), code))
         date, stored = cast('tuple[str | None, str | None]', tuple(row))
         document = _document(stored)
         answer = state_answer(state, date)
