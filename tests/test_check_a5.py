@@ -45,6 +45,7 @@ from tests.relationships_support import MEMBERS
 from tests.relationships_support import OUTY
 from tests.relationships_support import ROLEY
 from tests.relationships_support import load_relationships
+from tests.service_support import cursor_holding
 from tests.service_support import serving
 
 if TYPE_CHECKING:
@@ -387,6 +388,32 @@ def test_a_page_that_differs_from_the_reference_fails_naming_the_concept(
 
     assert planted, 'the page this test changes was never asked for'
     named(report['failures'], walk[0])
+    assert status == 1
+
+
+def test_a_next_on_an_exactly_full_last_page_fails_though_the_page_it_names_is_empty(check: Run) -> None:
+    """Given `BOTHWAYS`'s incoming rows, exactly one full page of 100, answered with a `next` and its cursor after the
+    last item, so that the page it names is empty and ends the list, when the check runs, then it exits 1 naming
+    `BOTHWAYS`."""
+    listed = f'{PREFIX}{BOTHWAYS}/relationships?direction=incoming'
+
+    def plant(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        if url == listed:
+            assert (len(body['relationships']), body['next']) == (PAGE, None)
+            last = body['relationships'][-1]
+            key = ['incoming', 'association', last['kind']['code'], last['concept']['code'], '']
+            parts: list[object] = ['relationships', 'ncit', '26.09d', BOTHWAYS, [None, 'incoming'], key]
+            cursor = cursor_holding(parts)
+            body['nextCursor'] = cursor
+            body['next'] = f'{listed}&cursor={cursor}'
+        return 200, body
+
+    check.front.change = plant
+
+    status, report = check('--passes', '1', '--untimed', bodies={**UNRECORDED, BOTHWAYS: {}})
+
+    assert any(url.startswith(f'{listed}&cursor=') for url in check.front.urls())
+    named(report['failures'], BOTHWAYS)
     assert status == 1
 
 

@@ -22,6 +22,12 @@ way of miscounting choosing another one:
   the most rows over both directions;
 - `ABSENT`, no concept, is the target of 404 more roles and 404 more associations, the most incoming rows of all.
 
+With `deep`, a class whose page boundaries fall between roles that differ only in their `nesting`:
+
+- `DEEP` (C90) holds the role R2 to `NEAR` 250 times: 150 as members of its definition's intersection, then 100 as
+  members of a `unionOf` it is a `subClassOf`. Its first page ends inside the intersection, its second inside the
+  union.
+
 With `crossed`, rows the builder refuses to write are added to the built files (and the manifest sealed again): the
 association `R777` and the role `A777`, each from `HUB` to `NEAR`, codes of the right form in the other table.
 
@@ -67,6 +73,9 @@ ROLEY_RIVAL: Final = 'C420'
 SOURCES: Final = [f'C{number}' for number in range(900000, 900202)]
 TARGETS: Final = [f'C{number}' for number in range(910000, 911300)]
 """Codes the state holds no concept for."""
+DEEP: Final = 'C90'
+_DEFINED_MEMBERS: Final = 150
+_UNION_MEMBERS: Final = 100
 
 
 class Row(NamedTuple):
@@ -79,8 +88,8 @@ class Row(NamedTuple):
     place: dict[str, object] | None
 
 
-def _place(top: str, expression: int, *members: int) -> dict[str, object]:
-    nesting = [{'operator': 'intersectionOf', 'member': member} for member in members]
+def _place(top: str, expression: int, *members: int, operator: str = 'intersectionOf') -> dict[str, object]:
+    nesting = [{'operator': operator, 'member': member} for member in members]
     return {'in': top, 'expression': expression, 'nesting': nesting}
 
 
@@ -132,6 +141,24 @@ CROWD_ROWS: Final = [
 """`CROWD`'s 340 rows in A5's order, as (direction, type, kind, other)."""
 
 
+def _as_nesting_text(count: int) -> list[int]:
+    """Member numbers in A5's order, that of the nesting's JSON text: `10}` sorts before `1}`."""
+    return sorted(range(count), key=lambda member: f'{member}}}')
+
+
+DEEP_ROWS: Final = [
+    *(
+        _role('outgoing', 'R2', NEAR, _place('equivalentClass', 0, member))
+        for member in _as_nesting_text(_DEFINED_MEMBERS)
+    ),
+    *(
+        _role('outgoing', 'R2', NEAR, _place('subClassOf', 1, member, operator='unionOf'))
+        for member in _as_nesting_text(_UNION_MEMBERS)
+    ),
+]
+"""`DEEP`'s 250 rows in A5's order."""
+
+
 def _restriction(role: str, target: str) -> str:
     return (
         f'<owl:Restriction><owl:onProperty rdf:resource="{_NS}{role}"/>'
@@ -143,6 +170,10 @@ def _intersection(*members: str) -> str:
     return (
         f'<owl:Class><owl:intersectionOf rdf:parseType="Collection">{"".join(members)}</owl:intersectionOf></owl:Class>'
     )
+
+
+def _union(*members: str) -> str:
+    return f'<owl:Class><owl:unionOf rdf:parseType="Collection">{"".join(members)}</owl:unionOf></owl:Class>'
 
 
 def _sub(expression: str) -> str:
@@ -225,25 +256,32 @@ def _worst() -> str:
     )
 
 
+def _deep() -> str:
+    held = _restriction('R2', NEAR)
+    return _class(DEEP, _defined(*[held] * _DEFINED_MEMBERS) + _sub(_union(*[held] * _UNION_MEMBERS)))
+
+
 def _add_rows(directory: Path, name: str, row: dict[str, object]) -> None:
     line = (json.dumps(row, ensure_ascii=False, separators=(',', ':')) + '\n').encode()
     replace_file(directory, name, (directory / name).read_bytes() + line)
 
 
 def build_relationships_state(
-    directory: Path, *, version: str = FIXTURE_VERSION, crossed: bool = False, worst: bool = False
+    directory: Path, *, version: str = FIXTURE_VERSION, crossed: bool = False, worst: bool = False, deep: bool = False
 ) -> Path:
     """Build the fixture with the synthetic classes, under `version`, into the state directory `directory`; with
-    `crossed`, add the two rows of the other table; with `worst`, the classes of `check_a5`'s worst cases."""
+    `crossed`, add the two rows of the other table; with `worst`, the classes of `check_a5`'s worst cases; with
+    `deep`, `DEEP`."""
     text = FIXTURE.read_text(encoding='utf-8')
     added = (HUB, NEAR, GONE, CROWD, MIDDLE, ABSENT, FAR, *MEMBERS)
     added += (OUTY, ROLEY, BOTHWAYS, OUTY_RIVAL, ROLEY_RIVAL, *SOURCES, *TARGETS) if worst else ()
+    added += (DEEP,) if deep else ()
     for code in added:
         assert f'#{code}"' not in text, f'the fixture already names {code}'
     assert VERSION_INFO in text
     text = text.replace(VERSION_INFO, VERSION_INFO.replace(FIXTURE_VERSION, version))
     source = directory.parent / f'{directory.name}.owl'
-    classes = _hub() + _others() + _crowd() + (_worst() if worst else '')
+    classes = _hub() + _others() + _crowd() + (_worst() if worst else '') + (_deep() if deep else '')
     _ = source.write_text(text.replace('</rdf:RDF>', classes + '</rdf:RDF>'), encoding='utf-8')
     build(source, directory)
     if crossed:
@@ -257,11 +295,17 @@ CROSSED_ROLE: Final = _role('outgoing', 'A777', NEAR, _place('subClassOf', 9))
 CROSSED_ASSOCIATION: Final = _link('outgoing', 'R777', NEAR)
 
 
-def load_relationships(
-    database: Database, directory: Path, *, second: bool = False, crossed: bool = False, worst: bool = False
+def load_relationships(  # noqa: PLR0913 - one flag for each optional part of the state
+    database: Database,
+    directory: Path,
+    *,
+    second: bool = False,
+    crossed: bool = False,
+    worst: bool = False,
+    deep: bool = False,
 ) -> State:
     """Build the synthetic relationships into `directory / 'relationships'`, load them and make them current; with
     `second`, load them as version `SYNTHETIC_VERSION` too, not current. The current state."""
-    first = build_relationships_state(directory / 'relationships', crossed=crossed, worst=worst)
+    first = build_relationships_state(directory / 'relationships', crossed=crossed, worst=worst, deep=deep)
     others = [build_relationships_state(directory / 'second', version=SYNTHETIC_VERSION)] if second else []
     return load_current(database, first, *others)

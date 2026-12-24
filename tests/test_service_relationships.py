@@ -12,6 +12,7 @@ import json
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
+from typing import cast
 from urllib.parse import parse_qsl
 from urllib.parse import urlsplit
 
@@ -26,6 +27,8 @@ from tests.relationships_support import CROSSED_ASSOCIATION
 from tests.relationships_support import CROSSED_ROLE
 from tests.relationships_support import CROWD
 from tests.relationships_support import CROWD_ROWS
+from tests.relationships_support import DEEP
+from tests.relationships_support import DEEP_ROWS
 from tests.relationships_support import GONE
 from tests.relationships_support import HUB
 from tests.relationships_support import HUB_ROWS
@@ -134,6 +137,34 @@ def test_every_synthetic_concepts_relationships_followed_to_the_end_are_the_refe
     """Given every concept of the synthetic state, when its relationships are read, whole and in each direction, and
     `next` followed to the end, then the items are the reference's, in its order, and every page states its `total`."""
     assert_every_list_is_the_references(synthetic, Reference(tmp_path / 'relationships'))
+
+
+def test_a_walk_whose_pages_end_between_roles_that_differ_only_in_nesting_serves_each_once_in_order(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given C90, whose first page ends on a role inside an `equivalentClass` intersection and whose second ends on one
+    under a `unionOf`, the next row differing from it only in its `nesting`, when `next` is followed to the end, then
+    every row is served exactly once, in A5's order, as the reference reads them."""
+    del reader
+    _ = load_relationships(database, tmp_path, deep=True)
+    for end, top, operator in ((100, 'equivalentClass', 'intersectionOf'), (200, 'subClassOf', 'unionOf')):
+        last, following = (row.place or {} for row in DEEP_ROWS[end - 1 : end + 1])
+        assert (last['in'], last['expression']) == (following['in'], following['expression'])
+        assert last['nesting'] != following['nesting']
+        assert (last['in'], [step['operator'] for step in cast('list[dict[str, Any]]', last['nesting'])]) == (
+            top,
+            [operator],
+        )
+    reference = Reference(tmp_path / 'relationships').relationships(DEEP, limit=len(DEEP_ROWS))
+
+    with TestClient(create_app(), follow_redirects=False) as client:
+        found = walk(client, path(DEEP), 'relationships', len(DEEP_ROWS))
+        summaries: dict[str, dict[str, Any]] = {}
+        assert found == [item(client, summaries, row) for row in DEEP_ROWS]
+
+    assert [(entry['concept']['code'], entry['nesting']) for entry in found] == [
+        (row.other, (row.place or {})['nesting']) for row in reference.relationships
+    ]
 
 
 def test_a_role_carries_its_place_an_association_none_and_each_names_the_other_concept(synthetic: TestClient) -> None:

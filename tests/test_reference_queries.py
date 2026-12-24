@@ -474,6 +474,19 @@ def test_the_reference_inherited_roles_add_the_ancestors_own_roles(reference: Re
     assert reference.own_roles('C12578') == {('R82', 'C45714')}
 
 
+def test_the_reference_inherited_roles_reach_a_grandparents_own_roles(tmp_path: Path) -> None:
+    # Synthetic: C6621, which states no role, is made rdfs:subClassOf C27291, so C3264 is its grandparent.
+    about = '<owl:Class rdf:about="http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C6621">'
+    stated = '<rdfs:subClassOf rdf:resource="http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C27291"/>'
+    reference = Reference(build_state(tmp_path / 'state', replace=(about, f'{about}\n        {stated}')))
+    of_grandparent = {('R103', 'C12950'), ('R104', 'C13054'), ('R137', 'C54105')}
+    parent_own = reference.own_roles('C27291')
+    assert reference.own_roles('C6621') == frozenset()
+    assert not of_grandparent & parent_own
+
+    assert reference.inherited_roles('C6621') == parent_own | of_grandparent
+
+
 @pytest.mark.parametrize('query', ['own_roles', 'inherited_roles'])
 def test_the_reference_refuses_the_roles_of_a_code_without_a_concept(reference: Reference, query: str) -> None:
     with pytest.raises(QueryError):
