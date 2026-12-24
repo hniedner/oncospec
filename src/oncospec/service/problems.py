@@ -21,6 +21,7 @@ _PROBLEMS: Final = {
     'unknown-route': (404, 'Unknown route'),
     'unknown-state': (404, 'Unknown content state'),
     'unknown-concept': (404, 'Unknown concept'),
+    'unknown-value-set': (404, 'Unknown value set'),
     'method-not-allowed': (405, 'Method not allowed'),
     'internal': (500, 'Internal error'),
     'unreadable-layout': (501, 'Unreadable content state'),

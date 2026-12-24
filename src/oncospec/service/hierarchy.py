@@ -279,13 +279,16 @@ def unknown_concept(state: store.State, code: str, answer: dict[str, str]) -> Pr
 class Listed:
     """A list a request reads: the state as the path names it, the concept, the list's name (its path segment and its
     key in the answer) and the filters the request gave, in their order, as the answer echoes them and `next` keeps
-    them."""
+    them; the list hangs under `resource` (a concept's by default, or a value set's), whose code the answer names as
+    `key`."""
 
     terminology: str
     version: str
     code: str
     name: str
     filters: dict[str, object]
+    resource: str = 'concepts'
+    key: str = 'code'
 
 
 def list_answer(  # noqa: PLR0913 - the request, the list, the read, the page, its cursor and what goes beside
@@ -302,12 +305,12 @@ def list_answer(  # noqa: PLR0913 - the request, the list, the read, the page, i
     tagged as every read is."""
     state, answer = read
     items, total = page
-    pinned = f'/terminology/{listed.terminology}@{state.version}/concepts/{listed.code}/{listed.name}'
+    pinned = f'/terminology/{listed.terminology}@{state.version}/{listed.resource}/{listed.code}/{listed.name}'
     kept = ''.join(f'{name}={value}&' for name, value in listed.filters.items())
     body = {
         'state': answer,
         'license': license_of(answer),
-        'code': listed.code,
+        listed.key: listed.code,
         **listed.filters,
         listed.name: items,
         **(beside or {}),
