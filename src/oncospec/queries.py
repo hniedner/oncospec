@@ -549,34 +549,40 @@ with linked as (
 kept as (
     select linked.*, substr(kind, 2)::integer as number, coalesce(place->>'in', '') as place_in,
         coalesce((place->'expression')::integer, 0) as expression,
-        coalesce((
+        case when place is null then '' else coalesce((
             select '[' || string_agg(
                 format('{{"operator":%s,"member":%s}}', to_jsonb(step->>'operator')::text, step->>'member'), ','
                 order by position
             ) || ']'
             from jsonb_array_elements(place->'nesting') with ordinality as steps (step, position)
-        ), case when place is null then '' else '[]' end) as nesting
+        ), '[]') end as nesting
     from linked
     where ($2::text is null or kind = $2) and ($3::text is null or way = case $3 when 'outgoing' then 0 else 1 end)
 )
 select (select count(*) from kept) as total, exists (select from {schema}.concepts where code = $1) as known,
     page.direction, page.kind_type, page.kind, page.other, page.place, page.document
 from (select) as one left join lateral (
-    select case kept.way when 0 then 'outgoing' else 'incoming' end as direction,
-        case kept.type when 0 then 'role' else 'association' end as kind_type, kept.kind, kept.other,
-        kept.place::text as place, concept.document::text as document
-    from kept left join {schema}.concepts concept on concept.code = kept.other
-    where (
-        kept.way, kept.type, kept.number, length(kept.other), kept.other, kept.place_in, kept.expression, kept.nesting
-    ) > ($4, $5, $6, $7, $8, $9, $10, $11)
-    order by kept.way, kept.type, kept.number, length(kept.other), kept.other, kept.place_in, kept.expression,
-        kept.nesting
-    limit $12
+    select case picked.way when 0 then 'outgoing' else 'incoming' end as direction,
+        case picked.type when 0 then 'role' else 'association' end as kind_type, picked.kind, picked.other,
+        picked.place::text as place, concept.document::text as document
+    from (
+        select * from kept
+        where (
+            kept.way, kept.type, kept.number, length(kept.other), kept.other, kept.place_in, kept.expression,
+            kept.nesting
+        ) > ($4, $5, $6, $7, $8, $9, $10, $11)
+        order by kept.way, kept.type, kept.number, length(kept.other), kept.other, kept.place_in, kept.expression,
+            kept.nesting
+        limit $12
+    ) picked left join {schema}.concepts concept on concept.code = picked.other
+    order by picked.way, picked.type, picked.number, length(picked.other), picked.other, picked.place_in,
+        picked.expression, picked.nesting
 ) page on true
 """
 # Relationships of the code $1 within the kind $2 and the direction $3 (null: every one), after the keyset $4 to $11
 # (way, type, kind number, other code's length and text, a role's in, expression and nesting text; `_relationship_key`),
-# the page size plus one $12. An association's place is ('', 0, ''), so only rows of one type ever compare it.
+# the page size plus one $12. An association's place is ('', 0, ''), so only rows of one type ever compare it. The
+# page is picked and ordered first, and only its rows are joined with their concepts.
 # Usage: the code $1, with descendants $2, the roles $3, the keyset $4 and $5 (the id, the version's numbers; null for
 # the first page), the page size plus one $6 and `ROLES` $7. The codes are concepts of the terminology state (so a code
 # the registry marks as NCIt's that is none, such as a compound one, joins nothing and is refused). The data elements
