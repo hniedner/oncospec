@@ -1,0 +1,138 @@
+"""A synthetic hierarchy for the tests of A4's parents and children (#35): the committed fixture with invented classes
+added to its OWL, built through the builder. None of them exists in NCIt.
+
+The fixture has at most two children per concept and no pair held by both kinds of edge, so these are added:
+
+- `TOP` (C7), a root with 205 children: C20 to C30, C100 to C199, C1000 to C1089 and C10000 to C10003, so codes of
+  two to five digits, which order differently as numbers and as text.
+- `HUNDRED` (C9), a root that C100 to C199 are also `subClassOf`: exactly one page of 100 children.
+- `MANY` (C6), a class with 101 parents, C20 and C100 to C199: its parents cross a page boundary.
+- `FEW` (C8), a leaf with four parents, written in text order: C1000, C100 (by both kinds, the definition first),
+  C30 (defining only) and `ABSENT` (C500), a code the state holds no concept for.
+
+`BOTH` (C188), the hundredth child of `TOP`, is its child by both kinds (the definition written first); C21 is its
+child by definition only; every other child by `subClassOf` only. C20 is retired and deprecated, C22 has two statuses
+and C23 has no preferred name (P108).
+
+The expected lists below are worked out from this description, not read from the built state.
+"""
+
+from typing import TYPE_CHECKING
+from typing import Final
+
+from oncospec import store
+from oncospec.ncit import build
+from tests.store_support import FIXTURE
+from tests.store_support import FIXTURE_VERSION
+from tests.store_support import SYNTHETIC_VERSION
+from tests.store_support import VERSION_INFO
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import asyncpg
+
+    from oncospec.store import State
+    from tests.store_support import Database
+
+_NS: Final = 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#'
+_DEPRECATED: Final = '<owl:deprecated rdf:datatype="http://www.w3.org/2001/XMLSchema#boolean">true</owl:deprecated>'
+
+TOP: Final = 'C7'
+HUNDRED: Final = 'C9'
+MANY: Final = 'C6'
+FEW: Final = 'C8'
+BOTH: Final = 'C188'
+ABSENT: Final = 'C500'
+
+CHILDREN: Final = [
+    f'C{number}' for number in (*range(20, 31), *range(100, 200), *range(1000, 1090), *range(10000, 10004))
+]
+"""`TOP`'s 205 children, by code number."""
+
+HUNDRED_CHILDREN: Final = [f'C{number}' for number in range(100, 200)]
+MANY_PARENTS: Final = ['C20', *HUNDRED_CHILDREN]
+"""`MANY`'s 101 parents, by code number."""
+
+FEW_PARENTS: Final[list[tuple[str, tuple[str, ...]]]] = [
+    ('C30', ('defining',)),
+    ('C100', ('stated', 'defining')),
+    (ABSENT, ('stated',)),
+    ('C1000', ('stated',)),
+]
+"""`FEW`'s parents with their edges, by code number."""
+
+
+def child_edges(code: str) -> tuple[str, ...]:
+    """The edges that link `TOP` and its child `code`."""
+    if code == BOTH:
+        return ('stated', 'defining')
+    return ('defining',) if code == 'C21' else ('stated',)
+
+
+def _stated(parent: str) -> str:
+    return f'        <rdfs:subClassOf rdf:resource="{_NS}{parent}"/>\n'
+
+
+def _defining(parent: str) -> str:
+    return (
+        '        <owl:equivalentClass><owl:Class><owl:intersectionOf rdf:parseType="Collection">'
+        f'<rdf:Description rdf:about="{_NS}{parent}"/>'
+        '</owl:intersectionOf></owl:Class></owl:equivalentClass>\n'
+    )
+
+
+def _class(code: str, lines: str) -> str:
+    return f'    <owl:Class rdf:about="{_NS}{code}">\n{lines}        <NHC0>{code}</NHC0>\n    </owl:Class>\n'
+
+
+_STATEMENTS: Final = {
+    'C20': f'        <P310>Retired_Concept</P310>\n        {_DEPRECATED}\n',
+    'C22': '        <P310>Retired_Concept</P310>\n        <P310>Obsolete_Concept</P310>\n',
+}
+
+
+def _child(code: str) -> str:
+    links = {'defining': _defining, 'stated': _stated}
+    lines = ''.join(links[edge](TOP) for edge in reversed(child_edges(code)))  # the definition first
+    lines += _stated(HUNDRED) if code in HUNDRED_CHILDREN else ''
+    lines += '' if code == 'C23' else f'        <P108>Synthetic {code}</P108>\n'
+    return _class(code, lines + _STATEMENTS.get(code, ''))
+
+
+def _classes() -> str:
+    roots = ''.join(_class(code, f'        <P108>Synthetic {code}</P108>\n') for code in (TOP, HUNDRED))
+    many = _class(MANY, ''.join(_stated(parent) for parent in reversed(MANY_PARENTS)))
+    few = _class(FEW, _stated('C1000') + _defining('C100') + _stated('C100') + _defining('C30') + _stated(ABSENT))
+    # Written in text order, so neither the file's order nor the text's is the answer's.
+    return roots + ''.join(_child(code) for code in sorted(CHILDREN)) + many + few
+
+
+def build_hierarchy_state(directory: Path, *, version: str = FIXTURE_VERSION) -> Path:
+    """Build the fixture with the synthetic classes, under `version`, into the state directory `directory`."""
+    text = FIXTURE.read_text(encoding='utf-8')
+    for code in (TOP, HUNDRED, MANY, FEW, ABSENT, *CHILDREN):
+        assert f'#{code}"' not in text, f'the fixture already names {code}'
+    assert VERSION_INFO in text
+    text = text.replace(VERSION_INFO, VERSION_INFO.replace(FIXTURE_VERSION, version))
+    source = directory.parent / f'{directory.name}.owl'
+    _ = source.write_text(text.replace('</rdf:RDF>', _classes() + '</rdf:RDF>'), encoding='utf-8')
+    build(source, directory)
+    return directory
+
+
+def load_hierarchy(database: Database, directory: Path, *, second: bool = False) -> State:
+    """Build the synthetic hierarchy into `directory`, load it and make it current; with `second`, load the same
+    hierarchy as version `SYNTHETIC_VERSION` too, not current. The current state."""
+    first = build_hierarchy_state(directory / 'hierarchy')
+    others = [build_hierarchy_state(directory / 'second', version=SYNTHETIC_VERSION)] if second else []
+
+    async def load(connection: asyncpg.Connection) -> State:
+        for state_dir in (*others, first):
+            await store.load(connection, state_dir)
+        await store.activate(connection, 'ncit', FIXTURE_VERSION)
+        state = await store.resolve(connection, 'ncit', FIXTURE_VERSION, kind='terminology')
+        assert state is not None
+        return state
+
+    return database.run(load)

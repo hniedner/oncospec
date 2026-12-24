@@ -45,15 +45,30 @@ LISTS: Final = {
 PLATFORM: Final = {'states': '/platform/states', 'limits': '/platform/limits', 'contract': '/openapi.json'}
 """P1's and P5's routes (`/openapi.json` is P5's too, issue #23): platform routes, with the same rules as the others,
 cross-origin access included."""
-TERMINOLOGY_ROUTES: Final = {'pinned': C, 'current': CURRENT, **LISTS}
+HIERARCHY: Final = {
+    'parents': f'{concept_path("C4835")}/parents',
+    'children': f'{concept_path("C4835")}/children',
+}
+"""A4's pinned reads."""
+CURRENT_CHILDREN: Final = f'{concept_path("C4835", "current")}/children'
+TERMINOLOGY_ROUTES: Final = {
+    'pinned': C,
+    'current': CURRENT,
+    **LISTS,
+    **HIERARCHY,
+    'current children': CURRENT_CHILDREN,
+}
 """The routes under `/terminology`."""
 CROSS_ORIGIN_ROUTES: Final = TERMINOLOGY_ROUTES | PLATFORM
 """The routes with cross-origin access (X14, owner 2026-12-20) and `Vary: Origin`: the terminology routes and three
 exact paths, not `/platform/` as a prefix."""
 ROUTES: Final = TERMINOLOGY_ROUTES | PLATFORM
-READS: Final = {'pinned': (C, PINNED_CACHE), 'current': (CURRENT, CURRENT_CACHE)} | {
-    name: (path, CURRENT_CACHE) for name, path in (LISTS | PLATFORM).items()
-}
+READS: Final = (
+    {'pinned': (C, PINNED_CACHE), 'current': (CURRENT, CURRENT_CACHE)}
+    | {name: (path, PINNED_CACHE) for name, path in HIERARCHY.items()}
+    | {name: (path, CURRENT_CACHE) for name, path in (LISTS | PLATFORM).items()}
+    | {'current children': (CURRENT_CHILDREN, CURRENT_CACHE)}
+)
 
 
 def words(response: Response, name: str) -> set[str]:

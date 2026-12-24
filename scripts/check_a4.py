@@ -1,0 +1,311 @@
+# pyright: reportAny=false, reportExplicitAny=false
+"""A4's check for parents and children (#35; docs/DECISIONS.md, D5 and D6): the two routes through HTTP on a loaded
+state, against the reference reading and EVS's recordings, timed.
+
+Usage: python -m scripts.check_a4 <state-dir> <cut.json> <report.json> --base-url URL [--passes N] [--untimed]
+
+Against `oncospec serve` at `--base-url`, serving the state `<state-dir>`'s manifest names (its terminology and
+version, read pinned). The set of concepts is fixed by rule, from the files, before anything is timed:
+
+1. the codes of `<cut.json>` (`scripts/cut_recordings.py`) that the state has a concept for;
+2. the ten concepts of the state with the most children, and the ten with the most parents (counted in
+   `parents.jsonl` as distinct related codes; a tie goes to the lower code number).
+
+For each concept, both lists are walked from the first page by `next` to the end: once to warm up and compare,
+untimed, then `--passes` times (default 5), each page timed (`time.perf_counter`) on one kept-alive connection.
+
+A failure is:
+- an answer that is not 200;
+- a page that is not the reference's page after the same code (`reference_queries.Reference.parents`/`children`,
+  limit 100): the items' codes and edges, each item's summary (A2's projection of the reference's document, or `code`
+  and `edges` alone where it has none), the total, and `nextCursor` agreeing with `next`;
+- a walk that repeats a code, does not hold the total, or whose `next` goes on past the pages its total needs;
+- for a recorded concept whose recording holds `parents` or `children`: our parents as (code, defining) pairs, one per
+  edge, that are not the recorded pairs (a recorded pair without `defining` reads as false), or our children's codes
+  that are not the recorded children's;
+- unless `--untimed`, a list (parents or children) whose pages' p95 is over `LIMIT_MS` (D5).
+
+The report gives `lists`, per list (`parents`, `children`), the pages timed (`n`) and their p50, p95, p99 and max in
+milliseconds (the nearest-rank percentile of `scripts.reports`), and `recorded`, the number of recorded concepts
+compared; `most_children` and `most_parents`, rule 2's ten each with their `total` and `pages`; the machine with its
+load averages (1, 5 and 15 minutes) at the start, before the timed passes (every list is warmed up first) and after
+them; and every `failures`, each naming the concept and the list. Exit 1 if there is one. Nothing here changes the set,
+the page size or the limit to pass.
+"""
+
+import argparse
+from collections import Counter
+import http.client
+import json
+import math
+import os
+from pathlib import Path
+import platform
+import sys
+import time
+from typing import TYPE_CHECKING
+from typing import Any
+from typing import Final
+from typing import cast
+from urllib.parse import urlsplit
+
+from oncospec.service.hierarchy import PAGE
+from oncospec.service.terminology import concept_view
+from scripts.reference_queries import Reference
+from scripts.reports import finish
+from scripts.reports import summary
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from collections.abc import Sequence
+
+    from oncospec.queries import RelatedPage
+
+LIMIT_MS: Final = 300.0
+"""D5's limit for an A4 page, at the 95th percentile."""
+
+LISTS: Final = ('parents', 'children')
+_MOST: Final = 10
+
+
+def _number(code: str) -> int:
+    return int(code[1:])
+
+
+def most_linked(state_dir: Path, concepts: frozenset[str]) -> dict[str, list[str]]:
+    """Rule 2: per list, the ten concepts of the state with the most distinct related codes, ties by the lower
+    number."""
+    pairs: set[tuple[str, str]] = set()
+    with (state_dir / 'parents.jsonl').open(encoding='utf-8') as lines:
+        for line in lines:
+            row = json.loads(line)
+            pairs.add((row['code'], row['parent']))
+    counts = {
+        'parents': Counter(code for code, _ in pairs),
+        'children': Counter(parent for _, parent in pairs),
+    }
+    return {
+        name: [
+            code
+            for code, _ in sorted(
+                ((code, total) for code, total in count.items() if code in concepts),
+                key=lambda item: (-item[1], _number(item[0])),
+            )[:_MOST]
+        ]
+        for name, count in counts.items()
+    }
+
+
+class _Client:
+    """GETs on one kept-alive connection, each timed. The server closes it after a few idle seconds (uvicorn: 5), and
+    comparing a list with the reference can take longer: a GET that finds it closed connects again and asks once more,
+    timed from the second asking."""
+
+    def __init__(self, base_url: str) -> None:
+        parts = urlsplit(base_url)
+        self.prefix: Final = parts.path.rstrip('/')
+        self.connection: Final = http.client.HTTPConnection(parts.hostname or '127.0.0.1', parts.port or 80, timeout=10)
+
+    def get(self, path: str) -> tuple[int, Any, float]:
+        try:
+            return self._get(path)
+        except http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError:
+            self.connection.close()  # the next request opens it again
+            return self._get(path)
+
+    def _get(self, path: str) -> tuple[int, Any, float]:
+        started = time.perf_counter()
+        self.connection.request('GET', f'{self.prefix}{path}')
+        response = self.connection.getresponse()
+        body = response.read()
+        seconds = time.perf_counter() - started
+        return response.status, json.loads(body) if response.status == http.HTTPStatus.OK else None, seconds
+
+
+def _expected(page: RelatedPage) -> list[dict[str, Any]]:
+    return [
+        {
+            **(concept_view(item.document, 'summary') if item.document else {'code': item.code}),
+            'edges': list(item.edges),
+        }
+        for item in page.related
+    ]
+
+
+def _walk(client: _Client, first: str, name: str) -> tuple[list[Any] | None, list[float], str | None]:
+    """Every page of one list from `first` by `next`: the answers, their times, or the failure that stopped it. A
+    walk ends after the pages its first answer's total needs, and one more: a `next` that goes on past them fails
+    the walk rather than running for ever."""
+    answers: list[Any] = []
+    times: list[float] = []
+    path: str | None = first
+    pages: int | None = None
+    while path is not None:
+        if pages is not None and len(answers) > pages:
+            return None, times, f'{name}: next goes on past the {pages} pages of its total'
+        status, body, seconds = client.get(path)
+        if status != http.HTTPStatus.OK:
+            return None, times, f'{name}: HTTP {status} for {path}'
+        answers.append(body)
+        times.append(seconds)
+        pages = pages or max(1, math.ceil(body['total'] / PAGE))
+        path = body['next']
+    return answers, times, None
+
+
+def _page_failures(answer: dict[str, Any], page: RelatedPage, name: str, where: str) -> list[str]:
+    """Failures of one page against the reference's page after the same code."""
+    failures: list[str] = []
+    if answer[name] != _expected(page):
+        failures.append(f'{where}: the items differ from the reference')
+    if answer['total'] != page.total:
+        failures.append(f'{where}: total {answer["total"]}, the reference {page.total}')
+    cursor, following = answer['nextCursor'], answer['next']
+    if (cursor is None) != (following is None) or (cursor is not None and not following.endswith(f'?cursor={cursor}')):
+        failures.append(f'{where}: nextCursor does not agree with next')
+    return failures
+
+
+def _compared(answers: list[Any], name: str, code: str, read: Callable[..., RelatedPage]) -> list[str]:
+    """Failures of one walked list against the reference's pages, and of the walk itself."""
+    failures: list[str] = []
+    after: str | None = None
+    for number, answer in enumerate(answers):
+        page = read(code, after=after, limit=PAGE)
+        failures.extend(_page_failures(answer, page, name, f'{name} of {code}, page {number + 1}'))
+        after = page.after
+    served = [item['code'] for answer in answers for item in answer[name]]
+    if len(served) != len(set(served)):
+        failures.append(f'{name} of {code}: a code is served twice')
+    if len(served) != answers[0]['total']:
+        failures.append(f'{name} of {code}: {len(served)} served, total {answers[0]["total"]}')
+    return failures
+
+
+def _recorded(answers: list[Any], name: str, code: str, body: dict[str, Any]) -> list[str]:
+    """Failures of one list against EVS's recording of the concept, where it records that list."""
+    items = [item for answer in answers for item in answer[name]]
+    if name == 'parents':
+        ours = sorted((item['code'], edge == 'defining') for item in items for edge in item['edges'])
+        theirs = sorted((entry['code'], entry.get('defining', False)) for entry in body['parents'])
+    else:
+        ours = sorted(item['code'] for item in items)
+        theirs = sorted(entry['code'] for entry in body['children'])
+    return [] if ours == theirs else [f'{name} of {code}: differs from the recording']
+
+
+class _Check:
+    """The walks of one run: their failures, the recorded concepts compared, the timed pages and each list's size."""
+
+    def __init__(self, client: _Client, root: str, reference: Reference, recordings: dict[str, Any]) -> None:
+        self.client: Final = client
+        self.root: Final = root
+        self.reference: Final = reference
+        self.recordings: Final = recordings
+        self.failures: Final[list[str]] = []
+        self.compared: Final[dict[str, int]] = dict.fromkeys(LISTS, 0)
+        self.times: Final[dict[str, list[float]]] = {name: [] for name in LISTS}
+        self.walked: Final[dict[tuple[str, str], tuple[int, int]]] = {}
+
+    def warm(self, code: str, name: str) -> None:
+        """The untimed walk: compared with the reference and, where recorded, with the recording."""
+        answers, _, failure = _walk(self.client, f'{self.root}/{code}/{name}', name)
+        if answers is None:
+            self.failures.append(f'{code} {failure}')
+            return
+        self.walked[code, name] = (answers[0]['total'], len(answers))
+        self.failures.extend(_compared(answers, name, code, getattr(self.reference, name)))
+        body = self.recordings.get(code, {}).get('body', {})
+        if name in body:
+            self.compared[name] += 1
+            self.failures.extend(_recorded(answers, name, code, body))
+
+    def timed(self, code: str, name: str) -> None:
+        _, times, failure = _walk(self.client, f'{self.root}/{code}/{name}', name)
+        self.times[name].extend(times)
+        if failure is not None:
+            self.failures.append(f'{code} {failure}')
+
+    def lists(self, *, untimed: bool) -> dict[str, dict[str, Any]]:
+        """Per list, the timed pages' summary and the recorded concepts compared; a missed limit is a failure."""
+        parts: dict[str, dict[str, Any]] = {
+            name: {**(summary(times) if (times := self.times[name]) else {'n': 0}), 'recorded': self.compared[name]}
+            for name in LISTS
+        }
+        if not untimed:
+            self.failures.extend(
+                f'{name}: p95 {part["p95"]} ms a page, over the limit of {LIMIT_MS} ms'
+                for name, part in parts.items()
+                if part['n'] and part['p95'] > LIMIT_MS
+            )
+        return parts
+
+    def most(self, name: str, codes: list[str]) -> list[dict[str, Any]]:
+        entries: list[dict[str, Any]] = []
+        for code in codes:
+            total, pages = self.walked.get((code, name), (None, None))
+            entries.append({'code': code, 'total': total, 'pages': pages})
+        return entries
+
+
+def run(options: argparse.Namespace) -> dict[str, Any]:
+    start = os.getloadavg()  # before this script's own work: reading the files, the warm-up walks
+    state_dir = cast('Path', options.state_dir)
+    manifest = json.loads((state_dir / 'manifest.json').read_text(encoding='utf-8'))
+    reference = Reference(state_dir)
+    recordings = json.loads(cast('Path', options.cut).read_text(encoding='utf-8'))['concepts']
+    recorded = sorted((code for code in recordings if code in reference.concepts), key=_number)
+    most = most_linked(state_dir, reference.concepts)
+    codes = list(dict.fromkeys([*recorded, *(code for ten in most.values() for code in ten)]))
+    root = f'/terminology/{manifest["terminology"]}@{manifest["version"]}/concepts'
+    check = _Check(_Client(cast('str', options.base_url)), root, reference, recordings)
+    walks = [(code, name) for code in codes for name in LISTS]
+    try:
+        for code, name in walks:
+            check.warm(code, name)
+        before = os.getloadavg()
+        for _ in range(options.passes):
+            for code, name in walks:
+                check.timed(code, name)
+        after = os.getloadavg()
+    finally:
+        check.client.connection.close()
+    lists = check.lists(untimed=options.untimed)
+    return {
+        'machine': {
+            'platform': platform.platform(),
+            'cpus': os.cpu_count(),
+            'load': {'start': list(start), 'before': list(before), 'after': list(after)},
+        },
+        'state': {'terminology': manifest['terminology'], 'version': manifest['version']},
+        'passes': options.passes,
+        'timed': not options.untimed,
+        'limit_ms': LIMIT_MS,
+        'concepts': len(codes),
+        **{f'most_{name}': check.most(name, most[name]) for name in LISTS},
+        'lists': lists,
+        'failures': check.failures,
+    }
+
+
+def _positive(text: str) -> int:
+    count = int(text)
+    if count < 1:
+        raise argparse.ArgumentTypeError(f'{count}: at least 1')
+    return count
+
+
+def main(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(description="A4's check of parents and children through HTTP (D5).")
+    _ = parser.add_argument('state_dir', type=Path)
+    _ = parser.add_argument('cut', type=Path)
+    _ = parser.add_argument('report', type=Path)
+    _ = parser.add_argument('--base-url', required=True)
+    _ = parser.add_argument('--passes', type=_positive, default=5)
+    _ = parser.add_argument('--untimed', action='store_true')
+    options = parser.parse_args(argv)
+    return finish(cast('Path', options.report), run(options))
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
