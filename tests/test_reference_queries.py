@@ -91,18 +91,22 @@ def test_the_reference_filters_by_status_property_and_value_set(reference: Refer
 
 
 @pytest.mark.parametrize(
-    'arguments',
+    ('arguments', 'named'),
     [
-        {'status': 'Nope'},
-        {'prop': 'P999', 'value': 'x'},
-        {'prop': 'A8', 'value': 'x'},
-        {'prop': 'P363'},
-        {'value': 'x'},
-        {'value_set': 'C116977'},
+        ({'status': 'Nope'}, "status 'Nope'"),
+        ({'prop': 'P999', 'value': 'x'}, "prop 'P999'"),
+        ({'prop': 'A8', 'value': 'x'}, "prop 'A8'"),
+        ({'prop': 'P363'}, "prop 'P363'"),
+        ({'value': 'x'}, "value 'x'"),
+        ({'value_set': 'C116977'}, "value_set 'C116977'"),
     ],
 )
-def test_the_reference_refuses_what_the_state_lacks(reference: Reference, arguments: dict[str, Any]) -> None:
-    with pytest.raises(QueryError):
+def test_the_reference_refuses_what_the_state_lacks_naming_parameter_and_value(
+    reference: Reference, arguments: dict[str, Any], named: str
+) -> None:
+    """`QueryError`'s contract, which the reference raises: the message names the parameter and the value; for a
+    property filter given by half, the half that was given."""
+    with pytest.raises(QueryError, match=named):
         _ = reference.search(text=None, match='exact', limit=BIG, **arguments)
 
 
