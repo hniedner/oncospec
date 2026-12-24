@@ -136,6 +136,12 @@ def _decoded(cursor: str, code: str, answer: dict[str, str]) -> tuple[list[str],
     return cast('list[str]', parts[:4]), issued, key
 
 
+def _walk(filters: tuple[str | None, str | None]) -> str:
+    """A walk of relationships, by its `kind` and `direction`, as a detail names it."""
+    kind, direction = filters
+    return f'a walk of {"every kind" if kind is None else f"kind {kind}"}, {direction or "both directions"}'
+
+
 def _after(
     cursor: str,
     code: str,
@@ -150,7 +156,7 @@ def _after(
     elif (terminology, version) != (state.source, state.version):
         detail = f'the cursor continues {terminology}@{version}, not {state.source}@{state.version}'
     elif issued != filters:
-        detail = f'the cursor continues a walk with kind and direction {issued}, not {filters}'
+        detail = f'the cursor continues {_walk(issued)}, not one {_walk(filters).removeprefix("a walk ")}'
     else:
         return key
     raise ProblemError('invalid-request', detail, answer)
