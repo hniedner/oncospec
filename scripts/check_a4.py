@@ -186,9 +186,10 @@ class Client:
         return response.status, json.loads(body) if response.status == http.HTTPStatus.OK else None, seconds
 
 
-def _item(code: str, document: dict[str, Any] | None) -> dict[str, Any]:
-    """An A4 item's concept, read apart from the service's own: A2's summary of the reference's document with `active`
-    (D23), true exactly when the document holds no `owl:deprecated` true; its `code` alone where the state has none."""
+def reference_item(code: str, document: dict[str, Any] | None) -> dict[str, Any]:
+    """An A4 or A5 item's concept, read apart from the service's own: A2's summary of the reference's document with
+    `active` (D23), true exactly when the document holds no `owl:deprecated` true; its `code` alone where the state has
+    none."""
     if document is None:
         return {'code': code}
     deprecated = any(
@@ -200,8 +201,8 @@ def _item(code: str, document: dict[str, Any] | None) -> dict[str, Any]:
 
 def _expected(page: RelatedPage | ReachedPage) -> list[dict[str, Any]]:
     if isinstance(page, ReachedPage):
-        return [{**_item(item.code, item.document), 'depth': item.depth} for item in page.reached]
-    return [{**_item(item.code, item.document), 'edges': list(item.edges)} for item in page.related]
+        return [{**reference_item(item.code, item.document), 'depth': item.depth} for item in page.reached]
+    return [{**reference_item(item.code, item.document), 'edges': list(item.edges)} for item in page.related]
 
 
 def _path(root: str, walk: _Walk) -> str:
