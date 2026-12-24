@@ -63,9 +63,10 @@ PAGE: Final = 100
 MOST_CHILDREN: Final = {
     'C7': (205, 3),
     'C9': (100, 1),
+    'C3': (2, 1),
     'C100': (2, 1),
     'C4835': (2, 1),
-    **dict.fromkeys(('C20', 'C30', 'C101', 'C102', 'C103', 'C104'), (1, 1)),
+    **dict.fromkeys(('C20', 'C30', 'C101', 'C102', 'C103'), (1, 1)),
 }
 """C7135, a parent of four fixture concepts, is no concept; of the many with one child the lowest numbers are in."""
 MOST_PARENTS: Final = {

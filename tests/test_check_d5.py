@@ -48,7 +48,7 @@ if TYPE_CHECKING:
     from starlette.types import Send
 
     from oncospec.queries import Connection
-    from oncospec.queries import DescendantsPage
+    from oncospec.queries import ReachedPage
     from oncospec.queries import SearchKey
     from oncospec.queries import SearchPage
     from oncospec.store import State
@@ -240,20 +240,20 @@ def test_a_store_answer_that_differs_from_the_reference_in_set_order_or_total_fa
 # --- descendants paged to the end ---
 
 
-def _same(page: DescendantsPage) -> DescendantsPage:
+def _same(page: ReachedPage) -> ReachedPage:
     return page
 
 
-def _total_one_more_than_the_pages(page: DescendantsPage) -> DescendantsPage:
+def _total_one_more_than_the_pages(page: ReachedPage) -> ReachedPage:
     return replace(page, total=page.total + 1)
 
 
-def _first_descendant_twice(page: DescendantsPage) -> DescendantsPage:
-    descendants = [page.descendants[0], *page.descendants]
-    return replace(page, descendants=descendants, total=len(descendants))
+def _first_descendant_twice(page: ReachedPage) -> ReachedPage:
+    reached = [page.reached[0], *page.reached]
+    return replace(page, reached=reached, total=len(reached))
 
 
-type Tamper = Callable[[DescendantsPage], DescendantsPage]
+type Tamper = Callable[[ReachedPage], ReachedPage]
 
 
 STORE_CALLS_AT_MOST: Final = 100
@@ -289,7 +289,7 @@ def descendants_of_the_fixtures_c4835(monkeypatch: pytest.MonkeyPatch) -> Instal
             max_depth: int | None = None,
             after: tuple[int, str] | None = None,
             limit: int,
-        ) -> DescendantsPage:
+        ) -> ReachedPage:
             nonlocal asked
             asked += 1
             if asked > STORE_CALLS_AT_MOST:
@@ -304,7 +304,7 @@ def descendants_of_the_fixtures_c4835(monkeypatch: pytest.MonkeyPatch) -> Instal
             max_depth: int | None = None,
             after: tuple[int, str] | None = None,
             limit: int,
-        ) -> DescendantsPage:
+        ) -> ReachedPage:
             page = referenced(self, mapped(code), max_depth=max_depth, after=after, limit=limit)
             return (reference_tamper or tamper)(page)
 
@@ -332,11 +332,11 @@ def test_descendants_that_do_not_add_up_to_the_total_or_repeat_a_code_fail(
     assert status == 1
 
 
-def _second_page_lost(page: DescendantsPage) -> DescendantsPage:
+def _second_page_lost(page: ReachedPage) -> ReachedPage:
     """The page holding C6622, the second of one a page, comes back empty and last."""
-    if [row.code for row in page.descendants] != ['C6622']:
+    if [row.code for row in page.reached] != ['C6622']:
         return page
-    return replace(page, descendants=[], after=None)
+    return replace(page, reached=[], after=None)
 
 
 def test_descendants_paged_one_a_page_are_walked_to_the_end_and_agree(

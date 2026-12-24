@@ -1,4 +1,5 @@
-"""The hierarchy routes (A4): a concept's parents and children in NCIt's own hierarchy, paged by cursor (X4).
+"""The hierarchy routes (A4): a concept's parents, children, ancestors and descendants in NCIt's own hierarchy, paged
+by cursor (X4).
 
 A list's answer names its content state (X1), carries the licence statement (X8) and its total, and names the next
 page by a path pinned to the release read and by the bare cursor, both null on the last page. A cursor is bound to its
@@ -108,6 +109,27 @@ class Hierarchy:
     ) -> Response:
         """A4: a page of the children of `code` in the state `t@v`."""
         return await self._page(request, 'children', (t, v, code), cursor)
+
+    async def get_ancestors(
+        self, request: Request, t: _Terminology, v: _Version, code: _Code, cursor: _Cursor = None
+    ) -> Response:
+        """A4: a page of the ancestors of `code` in the state `t@v`."""
+        del request, t, v, code, cursor
+        raise NotImplementedError
+
+    async def get_descendants(  # noqa: PLR0913 - the request, the path's three parts and the query's two
+        self,
+        request: Request,
+        t: _Terminology,
+        v: _Version,
+        code: _Code,
+        *,
+        max_depth: Annotated[int | None, Query(alias='maxDepth', ge=1)] = None,
+        cursor: _Cursor = None,
+    ) -> Response:
+        """A4: a page of the descendants of `code` in the state `t@v`, within `max_depth` if given."""
+        del request, t, v, code, max_depth, cursor
+        raise NotImplementedError
 
     async def _page(self, request: Request, name: _List, read_of: tuple[str, str, str], cursor: str | None) -> Response:
         check_query(request, _QUERY)

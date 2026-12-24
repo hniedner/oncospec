@@ -1,5 +1,5 @@
-"""The read store's queries over a loaded layout-2 state: completion (A15), search (A8), parents, children and
-descendants (A4); and S4's join of a layout-3 registry state's concept usage with it (`usage`).
+"""The read store's queries over a loaded layout-2 state: completion (A15), search (A8), parents, children,
+ancestors and descendants (A4); and S4's join of a layout-3 registry state's concept usage with it (`usage`).
 
 Each function refuses a state of another table layout than `store.TERMINOLOGY_LAYOUT` and a limit below one, and is one
 round trip to PostgreSQL (`search` one more to check its filters when it has any). A text is split into words by
@@ -90,18 +90,22 @@ class SearchPage:
 
 
 @dataclass(frozen=True)
-class Descendant:
+class Reached:
+    """A concept an ancestors or descendants list reaches: its code, its depth (the fewest parent edges, over both
+    kinds) and its stored document (None where the state holds no concept of that code)."""
+
     code: str
     depth: int
+    document: dict[str, object] | None
 
 
 @dataclass(frozen=True)
-class DescendantsPage:
-    """A page of descendants, `total` the number within the depth, `after` the (depth, code) to pass for the next page
-    (None on the last)."""
+class ReachedPage:
+    """A page of ancestors or descendants, `total` the number in the whole list (within the depth), `after` the
+    (depth, code) to pass for the next page (None on the last)."""
 
     total: int
-    descendants: list[Descendant]
+    reached: list[Reached]
     after: tuple[int, str] | None
 
 
@@ -327,24 +331,20 @@ async def descendants(  # noqa: PLR0913 - the code, its depth and the page: each
     max_depth: int | None = None,
     after: tuple[int, str] | None = None,
     limit: int,
-) -> DescendantsPage:
-    """A4: the descendants of `code` over both kinds of parent edge, each at its shortest depth, within `max_depth`
-    if given, ordered by depth and then code (as text, the closure's key order). A code the state has no concept for
-    is refused (`QueryError`)."""
-    _readable(state, limit)
-    depth, code_after = after or (0, '')
-    rows = await connection.fetch(
-        _DESCENDANTS.format(schema=_quoted(state)), code, max_depth, depth, code_after, limit + 1
-    )
-    found_rows = [cast('tuple[int, bool, str | None, int | None]', tuple(row)) for row in rows]
-    total, known = found_rows[0][:2]
-    if not known:
-        raise QueryError(f'code {code!r}: the state has no such concept')
-    found = [
-        Descendant(code, depth) for _, _, code, depth in found_rows[:limit] if code is not None and depth is not None
-    ]
-    following = (found[-1].depth, found[-1].code) if len(rows) > limit else None
-    return DescendantsPage(total, found, following)
+) -> ReachedPage:
+    """A4: the descendants of `code` over both kinds of parent edge, each once at its shortest depth, within
+    `max_depth` if given, ordered by depth, then code number (the code's length, then its characters); `after` is the
+    previous page's last (depth, code). A code the state has no concept for is refused (`QueryError`)."""
+    del connection, state, code, max_depth, after, limit
+    raise NotImplementedError
+
+
+async def ancestors(
+    connection: Connection, state: State, code: str, *, after: tuple[int, str] | None = None, limit: int
+) -> ReachedPage:
+    """A4: the ancestors of `code`, as `descendants` orders and pages its descendants."""
+    del connection, state, code, after, limit
+    raise NotImplementedError
 
 
 _COMPLETE = """
@@ -366,15 +366,6 @@ best as (
 select code, kind, position, text from best
 order by unordered, partial, synonym, size, substr(code, 2)::integer
 limit $4
-"""
-_DESCENDANTS = """
-select (select count(*) from {schema}.closure where ancestor = $1 and depth <= coalesce($2, 2147483647)) as total,
-    exists (select from {schema}.concepts where code = $1) as known, page.descendant, page.depth
-from (select) as one left join lateral (
-    select descendant, depth from {schema}.closure
-    where ancestor = $1 and depth <= coalesce($2, 2147483647) and (depth, descendant) > ($3, $4)
-    order by depth, descendant limit $5
-) page on true
 """
 _RELATED = """
 select (select count(distinct {to}) from {schema}.parents where {of} = $1) as total,

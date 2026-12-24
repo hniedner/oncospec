@@ -1,4 +1,4 @@
-"""A synthetic hierarchy for the tests of A4's parents and children (#35): the committed fixture with invented classes
+"""A synthetic hierarchy for the tests of A4's lists (#35, #36): the committed fixture with invented classes
 added to its OWL, built through the builder. None of them exists in NCIt.
 
 The fixture has at most two children per concept and no pair held by both kinds of edge, so these are added:
@@ -13,6 +13,11 @@ The fixture has at most two children per concept and no pair held by both kinds 
 `BOTH` (C188), the hundredth child of `TOP`, is its child by both kinds (the definition written first); C21 is its
 child by definition only; every other child by `subClassOf` only. C20 is retired and deprecated, C22 has two statuses
 and C23 has no preferred name (P108).
+
+A cluster of its own (#36), where two paths of different lengths reach one concept: `STEP` (C21000, deprecated without
+a status) is `subClassOf` the root `APEX` (C3), `MIDDLE` (C300) `subClassOf` `STEP`, and `SHORTCUT` (C2000)
+`subClassOf` `MIDDLE` and also defined under `APEX`, so it is one edge below `APEX` by the definition and three by
+`subClassOf`. `BELOW` (C2001) is `subClassOf` `SHORTCUT`. No edge links the cluster to the classes above.
 
 The expected lists below are worked out from this description, not read from the built state.
 """
@@ -44,6 +49,11 @@ MANY: Final = 'C6'
 FEW: Final = 'C8'
 BOTH: Final = 'C188'
 ABSENT: Final = 'C500'
+APEX: Final = 'C3'
+STEP: Final = 'C21000'
+MIDDLE: Final = 'C300'
+SHORTCUT: Final = 'C2000'
+BELOW: Final = 'C2001'
 
 CHILDREN: Final = [
     f'C{number}' for number in (*range(20, 31), *range(100, 200), *range(1000, 1090), *range(10000, 10004))
@@ -61,6 +71,16 @@ FEW_PARENTS: Final[list[tuple[str, tuple[str, ...]]]] = [
     ('C1000', ('stated',)),
 ]
 """`FEW`'s parents with their edges, by code number."""
+
+type Depths = list[tuple[str, int]]
+
+TOP_DESCENDANTS: Final[Depths] = [*((code, 1) for code in CHILDREN), (MANY, 2), (FEW, 2)]
+"""By depth, then code number, like every list of depths below."""
+HUNDRED_DESCENDANTS: Final[Depths] = [*((code, 1) for code in HUNDRED_CHILDREN), (MANY, 2), (FEW, 2)]
+MANY_ANCESTORS: Final[Depths] = [*((code, 1) for code in MANY_PARENTS), (TOP, 2), (HUNDRED, 2)]
+FEW_ANCESTORS: Final[Depths] = [*((code, 1) for code, _ in FEW_PARENTS), (TOP, 2), (HUNDRED, 2)]
+APEX_DESCENDANTS: Final[Depths] = [(SHORTCUT, 1), (STEP, 1), (MIDDLE, 2), (BELOW, 2)]
+BELOW_ANCESTORS: Final[Depths] = [(SHORTCUT, 1), (APEX, 2), (MIDDLE, 2), (STEP, 3)]
 
 
 def child_edges(code: str) -> tuple[str, ...]:
@@ -89,6 +109,7 @@ def _class(code: str, lines: str) -> str:
 _STATEMENTS: Final = {
     'C20': f'        <P310>Retired_Concept</P310>\n        {_DEPRECATED}\n',
     'C22': '        <P310>Retired_Concept</P310>\n        <P310>Obsolete_Concept</P310>\n',
+    STEP: f'        {_DEPRECATED}\n',
 }
 
 
@@ -100,18 +121,27 @@ def _child(code: str) -> str:
     return _class(code, lines + _STATEMENTS.get(code, ''))
 
 
+def _cluster() -> str:
+    links = {APEX: '', STEP: _stated(APEX), MIDDLE: _stated(STEP), BELOW: _stated(SHORTCUT)}
+    links[SHORTCUT] = _stated(MIDDLE) + _defining(APEX)
+    return ''.join(
+        _class(code, f'{lines}        <P108>Synthetic {code}</P108>\n' + _STATEMENTS.get(code, ''))
+        for code, lines in links.items()
+    )
+
+
 def _classes() -> str:
     roots = ''.join(_class(code, f'        <P108>Synthetic {code}</P108>\n') for code in (TOP, HUNDRED))
     many = _class(MANY, ''.join(_stated(parent) for parent in reversed(MANY_PARENTS)))
     few = _class(FEW, _stated('C1000') + _defining('C100') + _stated('C100') + _defining('C30') + _stated(ABSENT))
     # Written in text order, so neither the file's order nor the text's is the answer's.
-    return roots + ''.join(_child(code) for code in sorted(CHILDREN)) + many + few
+    return roots + ''.join(_child(code) for code in sorted(CHILDREN)) + many + few + _cluster()
 
 
 def build_hierarchy_state(directory: Path, *, version: str = FIXTURE_VERSION) -> Path:
     """Build the fixture with the synthetic classes, under `version`, into the state directory `directory`."""
     text = FIXTURE.read_text(encoding='utf-8')
-    for code in (TOP, HUNDRED, MANY, FEW, ABSENT, *CHILDREN):
+    for code in (TOP, HUNDRED, MANY, FEW, ABSENT, APEX, STEP, MIDDLE, SHORTCUT, BELOW, *CHILDREN):
         assert f'#{code}"' not in text, f'the fixture already names {code}'
     assert VERSION_INFO in text
     text = text.replace(VERSION_INFO, VERSION_INFO.replace(FIXTURE_VERSION, version))
