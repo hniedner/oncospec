@@ -915,6 +915,194 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/problemHead'
+  '/terminology/{t}@{v}/value-sets/{id}':
+    get:
+      operationId: 'getValueSet'
+      x-operation: 'A9'
+      summary: 'A value set of the release: its concept, the number of its direct members and its publish flag.'
+      description: >-
+        A value set of the release: a concept that is the target of at least one `A8` (Concept_In_Subset)
+        association, or that holds `P372` (Publish_Value_Set) `Yes`. Any other code, a concept or not, is
+        `/problems/unknown-value-set`. A concept's own value sets are its outgoing `A8` relationships (A5 with
+        `kind=A8&direction=outgoing`).
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/valueSet'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The value set, in the content state it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValueSetAnswer'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/problem'
+    head:
+      operationId: 'headValueSet'
+      x-operation: 'A9'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/valueSet'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the value set answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/problemHead'
+  '/terminology/{t}@{v}/value-sets/{id}/members':
+    get:
+      operationId: 'getValueSetMembers'
+      x-operation: 'A9'
+      summary: 'A page of the direct members of a value set.'
+      description: >-
+        The direct members of a value set: the codes whose `A8` association targets it; neither descendants nor
+        the members of a value set that is itself a member. Paged as `ChildList`, in code number order.
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/valueSet'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the value sets members, in the content state it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/problem'
+    head:
+      operationId: 'headValueSetMembers'
+      x-operation: 'A9'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/valueSet'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the members answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/problemHead'
   '/openapi.json':
     get:
       operationId: 'getContract'
@@ -1166,6 +1354,14 @@ components:
       description: '`summary` (the default): code, name, status, deprecated. `full`: also every annotation.'
       schema:
         $ref: '#/components/schemas/View'
+    valueSet:
+      name: 'id'
+      in: 'path'
+      required: true
+      description: 'The value set''s concept code, of the form of `code`.'
+      schema:
+        type: 'string'
+        pattern: '^C[1-9][0-9]*$'
     cursor:
       name: 'cursor'
       in: 'query'
@@ -1353,6 +1549,7 @@ components:
         - '/problems/unknown-route'
         - '/problems/unknown-state'
         - '/problems/unknown-concept'
+        - '/problems/unknown-value-set'
         - '/problems/method-not-allowed'
         - '/problems/internal'
         - '/problems/unreadable-layout'
@@ -1938,6 +2135,51 @@ components:
             $ref: '#/components/schemas/Relationship'
         total:
           description: 'The number of relationships in the whole list, within `kind` and `direction`.'
+          type: 'integer'
+          minimum: 0
+        next:
+          $ref: '#/components/schemas/ChildList/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+    ValueSetAnswer:
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'concept', 'members']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        concept:
+          $ref: '#/components/schemas/PathConcept'
+        members:
+          description: 'The number of the value set''s direct members; 0 for a concept marked `P372` `Yes` with none.'
+          type: 'integer'
+          minimum: 0
+        publish:
+          description: 'The concept''s `P372` (Publish_Value_Set) value as the release spells it; absent where it holds none.'
+          type: 'string'
+    MemberList:
+      description: >-
+        A page of the value set's direct members, by code number. Paged as `ChildList`; the route takes only
+        `cursor`, and a cursor continues only a walk of the same value set and release.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'id', 'members', 'total', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        id:
+          type: 'string'
+        members:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/PathConcept'
+        total:
+          description: 'The number of direct members of the value set.'
           type: 'integer'
           minimum: 0
         next:
