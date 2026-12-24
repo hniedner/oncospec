@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 READABLE_LAYOUTS: Final = frozenset({2})
 """The table layouts this service reads (`store.TERMINOLOGY_LAYOUT`); a state of another layout is answered 501."""
 
-TIME_LIMITS: Final[dict[str, float]] = {'A1': 2.0, 'A2': 2.0, 'P1': 2.0, 'P5': 2.0}
+TIME_LIMITS: Final[dict[str, float]] = {'A1': 2.0, 'A2': 2.0, 'A4': 2.0, 'P1': 2.0, 'P5': 2.0}
 """Each built operation's time limit in seconds (X10), published at `/platform/limits` and held to: one deadline over
 everything a read asks of the store; past it, 503 (D17). P5 reads nothing from the store, so it meets its own."""
 
@@ -129,7 +129,7 @@ def readable(state: store.State | None, terminology: str, version: str) -> store
     return state
 
 
-async def _date(connection: PoolConnectionProxy, state: store.State) -> str | None:
+async def release_date(connection: PoolConnectionProxy, state: store.State) -> str | None:
     """The release's own date, for a state of a layout this service reads; else None (it is not read)."""
     if state.layout not in READABLE_LAYOUTS:
         return None
@@ -167,7 +167,7 @@ async def listed(
     reads: Store, operation: str, kind: str | None = None, terminology: str | None = None
 ) -> list[tuple[store.Loaded, str | None]]:
     """Every loaded state, or those of `kind`, or of `kind` and `terminology`, with whether `current` names it; for
-    one terminology also its release's date (`_date`), which the list of terminologies does not need. Within
+    one terminology also its release's date (`release_date`), which the list of terminologies does not need. Within
     `operation`'s limit."""
     async with within(reads, operation) as read:
         entries = [
@@ -176,5 +176,6 @@ async def listed(
             if kind in {None, entry.state.kind} and terminology in {None, entry.state.source}
         ]
         return [
-            (entry, None if terminology is None else await _date(read.connection, entry.state)) for entry in entries
+            (entry, None if terminology is None else await release_date(read.connection, entry.state))
+            for entry in entries
         ]

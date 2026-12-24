@@ -219,18 +219,37 @@ async def parents(
     connection: Connection, state: State, code: str, *, after: str | None = None, limit: int
 ) -> RelatedPage:
     """A4: the concepts `code` has a parent edge to, each once with its edges, by code number (the code's length,
-    then its characters); `after` is the previous page's last code (keyset). A code the state has no concept for is
-    refused (`QueryError`)."""
-    del connection, state, code, after, limit
-    raise NotImplementedError
+    then its characters; the builder refuses a code with a leading zero); `after` is the previous page's last code
+    (keyset). A code the state has no concept for is refused (`QueryError`)."""
+    return await _related(connection, state, code, ('code', 'parent'), after=after, limit=limit)
 
 
 async def children(
     connection: Connection, state: State, code: str, *, after: str | None = None, limit: int
 ) -> RelatedPage:
     """A4: the concepts with a parent edge to `code`, as `parents` orders and pages them."""
-    del connection, state, code, after, limit
-    raise NotImplementedError
+    return await _related(connection, state, code, ('parent', 'code'), after=after, limit=limit)
+
+
+async def _related(  # noqa: PLR0913 - the code, the edge's direction and the page: each a parameter of its own
+    connection: Connection, state: State, code: str, columns: tuple[str, str], *, after: str | None, limit: int
+) -> RelatedPage:
+    """One page of the concepts linked to `code` by a parent edge whose column `columns[0]` is `code`; they are in
+    `columns[1]`."""
+    _readable(state, limit)
+    of, to = columns
+    query = _RELATED.format(schema=_quoted(state), of=of, to=to)
+    rows = await connection.fetch(query, code, after or '', limit + 1)
+    found = [cast('tuple[int, bool, str | None, list[bool] | None, str | None]', tuple(row)) for row in rows]
+    total, known = found[0][:2]
+    if not known:
+        raise QueryError(f'code {code!r}: the state has no such concept')
+    related = [
+        Related(near, tuple(EDGES[int(kind)] for kind in kinds), None if document is None else json.loads(document))
+        for _, _, near, kinds, document in found[:limit]
+        if near is not None and kinds is not None
+    ]
+    return RelatedPage(total, related, related[-1].code if len(rows) > limit else None)
 
 
 async def complete(connection: Connection, state: State, text: str, limit: int) -> list[Hit]:
@@ -357,6 +376,20 @@ from (select) as one left join lateral (
     order by depth, descendant limit $5
 ) page on true
 """
+_RELATED = """
+select (select count(distinct {to}) from {schema}.parents where {of} = $1) as total,
+    exists (select from {schema}.concepts where code = $1) as known, page.near, page.kinds, page.document
+from (select) as one left join lateral (
+    select edge.near, edge.kinds, concept.document from (
+        select {to} as near, array_agg(distinct defining order by defining) as kinds from {schema}.parents
+        where {of} = $1 and (length({to}), {to}) > (length($2), $2)
+        group by {to}
+    ) edge left join {schema}.concepts concept on concept.code = edge.near
+    order by length(edge.near), edge.near limit $3
+) page on true
+"""
+# Parents or children of the code $1 after the code $2 ('' for the first page), the page size plus one $3. The edges
+# of a pair are its rows' `defining` in order, false (stated) first, as `EDGES` lists them.
 # Usage: the code $1, with descendants $2, the roles $3, the keyset $4 and $5 (the id, the version's numbers; null for
 # the first page), the page size plus one $6 and `ROLES` $7. The codes are concepts of the terminology state (so a code
 # the registry marks as NCIt's that is none, such as a compound one, joins nothing and is refused). The data elements

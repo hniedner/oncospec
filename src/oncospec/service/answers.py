@@ -27,9 +27,18 @@ _TAG_LIST: Final = re.compile(rf'[ \t]*(?:,[ \t]*)*{_TAG}(?:[ \t]*,(?:[ \t]*{_TA
 
 
 def pattern(parameter: str) -> str:
-    """The contract's pattern for the path parameter `parameter`, so the routes and the contract cannot differ."""
-    components = cast('dict[str, dict[str, dict[str, dict[str, str]]]]', contract.document()['components'])
-    return components['parameters'][parameter]['schema']['pattern']
+    """The contract's pattern for the parameter `parameter`, so the routes and the contract cannot differ."""
+    return cast('str', _schema(parameter)['pattern'])
+
+
+def max_length(parameter: str) -> int:
+    """The contract's maximum length for the parameter `parameter`."""
+    return cast('int', _schema(parameter)['maxLength'])
+
+
+def _schema(parameter: str) -> dict[str, object]:
+    components = cast('dict[str, dict[str, dict[str, dict[str, object]]]]', contract.document()['components'])
+    return components['parameters'][parameter]['schema']
 
 
 def check_query(request: Request, allowed: frozenset[str]) -> None:
