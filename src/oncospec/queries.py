@@ -1,5 +1,6 @@
 """The read store's queries over a loaded layout-2 state: completion (A15), search (A8), parents, children,
-ancestors and descendants (A4); and S4's join of a layout-3 registry state's concept usage with it (`usage`).
+ancestors and descendants (A4), relationships (A5); and S4's join of a layout-3 registry state's concept usage
+with it (`usage`).
 
 Each function refuses a state of another table layout than `store.TERMINOLOGY_LAYOUT` and a limit below one, and is one
 round trip to PostgreSQL (`search` one more to check its filters when it has any). A text is split into words by
@@ -135,6 +136,38 @@ class RelatedPage:
     after: str | None
 
 
+type Direction = Literal['outgoing', 'incoming']
+DIRECTIONS: tuple[Direction, ...] = ('outgoing', 'incoming')
+"""The directions of a relationship from the concept's side, in the order a list gives them."""
+
+type KindType = Literal['role', 'association']
+
+
+@dataclass(frozen=True)
+class Relationship:
+    """One row of the state's roles or associations that links the concept with `other`: its direction, the kind's
+    code and type (the table it is in), the other concept's stored document (None where the state holds no concept of
+    that code), and for a role its place in the class as stored (`in`, `expression`, `nesting`; None for an
+    association)."""
+
+    direction: Direction
+    kind: str
+    type: KindType
+    other: str
+    document: dict[str, object] | None
+    place: dict[str, object] | None
+
+
+@dataclass(frozen=True)
+class RelationshipPage:
+    """A page of relationships, `total` the number in the whole list (within the filters), `after` the key to pass for
+    the next page (None on the last): the last row's (direction, type, kind, other, place)."""
+
+    total: int
+    relationships: list[Relationship]
+    after: tuple[str, str, str, str, str] | None
+
+
 ROLES = ('object class', 'property', 'representation', 'value meaning')
 """The roles a data element uses a concept in, in the order of an entry's uses."""
 
@@ -254,6 +287,25 @@ async def _related(  # noqa: PLR0913 - the code, the edge's direction and the pa
         if near is not None and kinds is not None
     ]
     return RelatedPage(total, related, related[-1].code if len(rows) > limit else None)
+
+
+async def relationships(  # noqa: PLR0913 - the code, its two filters and the page: each a parameter of its own
+    connection: Connection,
+    state: State,
+    code: str,
+    *,
+    kind: str | None = None,
+    direction: Direction | None = None,
+    after: tuple[str, str, str, str, str] | None = None,
+    limit: int,
+) -> RelationshipPage:
+    """A5: the rows of the state's roles and associations with `code` as subject (outgoing) or target (incoming), within
+    `kind` (an R- or A-code, matched in either table) and `direction` if given, ordered by direction (outgoing first),
+    type (role first), the kind's number, the other concept's number, and for roles `in`, `expression` and `nesting`
+    (as JSON text); `after` is the previous page's last key (keyset). A code the state has no concept for is refused
+    (`QueryError`)."""
+    del connection, state, code, kind, direction, after, limit
+    raise NotImplementedError
 
 
 async def complete(connection: Connection, state: State, text: str, limit: int) -> list[Hit]:

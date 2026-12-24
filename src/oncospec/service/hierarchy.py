@@ -66,10 +66,10 @@ _TEXT_FORMS: Final = (
 )
 _CURSOR_PARTS: Final = 6
 
-_Terminology = Annotated[str, Path(pattern=pattern('terminology'))]
-_Version = Annotated[str, Path(pattern=pattern('version'))]
-_Code = Annotated[str, Path(pattern=pattern('code'))]
-_Cursor = Annotated[str | None, Query(pattern=pattern('cursor'), max_length=max_length('cursor'))]
+TerminologyParam = Annotated[str, Path(pattern=pattern('terminology'))]
+VersionParam = Annotated[str, Path(pattern=pattern('version'))]
+CodeParam = Annotated[str, Path(pattern=pattern('code'))]
+CursorParam = Annotated[str | None, Query(pattern=pattern('cursor'), max_length=max_length('cursor'))]
 _MaxDepth = Annotated[int | None, Query(alias='maxDepth', ge=1)]
 
 
@@ -172,19 +172,19 @@ class Hierarchy:
         self.reads: Final = reads
 
     async def get_parents(
-        self, request: Request, t: _Terminology, v: _Version, code: _Code, cursor: _Cursor = None
+        self, request: Request, t: TerminologyParam, v: VersionParam, code: CodeParam, cursor: CursorParam = None
     ) -> Response:
         """A4: a page of the parents of `code` in the state `t@v`."""
         return await self._answer(request, _Asked('parents', t, v, code), cursor)
 
     async def get_children(
-        self, request: Request, t: _Terminology, v: _Version, code: _Code, cursor: _Cursor = None
+        self, request: Request, t: TerminologyParam, v: VersionParam, code: CodeParam, cursor: CursorParam = None
     ) -> Response:
         """A4: a page of the children of `code` in the state `t@v`."""
         return await self._answer(request, _Asked('children', t, v, code), cursor)
 
     async def get_ancestors(
-        self, request: Request, t: _Terminology, v: _Version, code: _Code, cursor: _Cursor = None
+        self, request: Request, t: TerminologyParam, v: VersionParam, code: CodeParam, cursor: CursorParam = None
     ) -> Response:
         """A4: a page of the ancestors of `code` in the state `t@v`."""
         return await self._answer(request, _Asked('ancestors', t, v, code), cursor)
@@ -192,12 +192,12 @@ class Hierarchy:
     async def get_descendants(  # noqa: PLR0913 - the request, the path's three parts and the query's two
         self,
         request: Request,
-        t: _Terminology,
-        v: _Version,
-        code: _Code,
+        t: TerminologyParam,
+        v: VersionParam,
+        code: CodeParam,
         *,
         max_depth: _MaxDepth = None,
-        cursor: _Cursor = None,
+        cursor: CursorParam = None,
     ) -> Response:
         """A4: a page of the descendants of `code` in the state `t@v`, within `max_depth` if given."""
         return await self._answer(request, _Asked('descendants', t, v, code, max_depth), cursor)
