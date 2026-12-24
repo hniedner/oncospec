@@ -8,6 +8,8 @@ The rules these routes share with the others (tag, 304, lifetime, HEAD, trace co
 in test_service_http.py and test_service_problems.py.
 """
 
+import base64
+import json
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -33,10 +35,10 @@ from tests.hierarchy_support import load_hierarchy
 from tests.service_support import CONTRACT
 from tests.service_support import assert_problem
 from tests.service_support import concept_path
-from tests.service_support import stored_documents
 from tests.store_support import SYNTHETIC_VERSION
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from collections.abc import Iterator
     from pathlib import Path
 
@@ -84,43 +86,14 @@ def tree(database: Database, reader: Reader, tmp_path: Path) -> Iterator[TestCli
 
 
 @pytest.mark.parametrize('route', ROUTES)
-def test_every_fixture_concepts_list_is_an_answer_the_contract_allows_whose_items_are_a2s_summaries(
-    client: TestClient, database: Database, loaded: State, route: str
-) -> None:
-    """Given every concept of the fixture, when its parents or children are read, then 200 as the contract states,
-    with A2's `state` and `license` of that concept, its `code`, and each item its `code` and `edges` and, where the
-    state has the concept, exactly the fields A2's summary view gives it (only `code` and `edges` where it has none)."""
-    codes = sorted(stored_documents(database, loaded))
-    items = 0
-
-    for code in codes:
-        response = client.get(path(code, route))
-        assert response.status_code == 200, code
-        assert_conforms(response, route)
-        body = response.json()
-        concept = answered(client, concept_path(code))
-        assert set(body) == {'state', 'license', 'code', route, 'total', 'next', 'nextCursor'}
-        assert (body['state'], body['license'], body['code']) == (concept['state'], concept['license'], code)
-        assert body['total'] == len(body[route])
-        assert (body['next'], body['nextCursor']) == (None, None)
-        for item in body[route]:
-            related = client.get(concept_path(item['code']))
-            summary = related.json()['concept'] if related.status_code == 200 else {'code': item['code']}
-            assert item == summary | {'edges': item['edges']}, code
-        items += len(body[route])
-
-    assert len(codes) == 31
-    assert items > 0
-
-
-@pytest.mark.parametrize('route', ROUTES)
-def test_following_next_gives_every_fixture_concept_the_references_whole_list(
+def test_every_fixture_concepts_list_is_the_references_answered_as_the_contract_states_with_a2s_summaries(
     client: TestClient, loaded: State, tmp_path: Path, route: str
 ) -> None:
-    """Given every concept of the fixture, when its parents or children are read and `next` is followed to the end,
-    then the items are those `scripts/reference_queries.py` reads from the state's files, in its order and with its
-    edges, each with A2's summary of that concept (its `code` alone where the reference has no document), and every
-    page states the reference's `total`."""
+    """Given every concept of the fixture (no list of which is longer than a page), when its parents or children are
+    read, then 200 as the contract states, with A2's `state` and `license` of that concept and its `code`; the items
+    are those `scripts/reference_queries.py` reads from the state's files, in its order and with its edges, each with
+    A2's summary of that concept (its `code` alone where the reference has no document); `total` is the reference's,
+    and there is no next page."""
     del loaded
     reference = Reference(tmp_path / 'state')
     query = reference.parents if route == 'parents' else reference.children
@@ -128,25 +101,25 @@ def test_following_next_gives_every_fixture_concept_the_references_whole_list(
 
     for code in sorted(reference.concepts):
         expected = query(code, limit=len(reference.concepts) + 100)
-        assert expected.after is None
-        url: str | None = path(code, route)
-        found: list[dict[str, Any]] = []
-        while url is not None:
-            body = answered(client, url)
-            assert body['total'] == expected.total, code
-            found += body[route]
-            assert len(found) <= expected.total, code
-            url = body['next']
-        assert [item['code'] for item in found] == [related.code for related in expected.related], code
-        for item, related in zip(found, expected.related, strict=True):
+        response = client.get(path(code, route))
+        assert response.status_code == 200, code
+        assert_conforms(response, route)
+        body = response.json()
+        concept = answered(client, concept_path(code))
+        assert set(body) == {'state', 'license', 'code', route, 'total', 'next', 'nextCursor'}
+        assert (body['state'], body['license'], body['code']) == (concept['state'], concept['license'], code)
+        assert (body['total'], body['next'], body['nextCursor']) == (expected.total, None, None), code
+        assert [item['code'] for item in body[route]] == [related.code for related in expected.related], code
+        for item, related in zip(body[route], expected.related, strict=True):
             summary = (
                 {'code': related.code}
                 if related.document is None
                 else answered(client, concept_path(related.code))['concept']
             )
             assert item == summary | {'edges': list(related.edges)}, code
-        items += len(found)
+        items += len(body[route])
 
+    assert len(reference.concepts) == 31
     assert items > 0
 
 
@@ -320,7 +293,11 @@ BAD_CURSORS: Final = {
     'padding': 'e30%3D',
     'empty': '',
     'too long': 'A' * 513,
+    'a lone surrogate in the list': 'WyJcdWQ4MDAiLCJuY2l0IiwiMjYuMDlkIiwiQzQ4MzUiLCJDMiJd',
+    'five items that are no strings': 'WzEsMiwzLDQsNV0',
 }
+"""Each decodes to nothing the service issues. The lone surrogate (JSON `"\\ud800"`) cannot be written as UTF-8, so a
+detail that echoed it could not be sent."""
 
 
 @pytest.mark.parametrize('route', ROUTES)
@@ -331,6 +308,54 @@ def test_a_cursor_that_does_not_decode_or_breaks_the_contracts_form_is_an_invali
     """Given a cursor that does not decode to what the service issues, or that breaks the contract's pattern or
     length, then 400 `invalid-request` whose detail names the cursor, never a server error."""
     body = assert_problem(client.get(f'{path("C4835", route)}?cursor={cursor}'), '/problems/invalid-request')
+
+    assert 'cursor' in body['detail']
+
+
+def encoded(text: str) -> str:
+    return base64.urlsafe_b64encode(text.encode()).rstrip(b'=').decode()
+
+
+def parts_of(cursor: str) -> list[str]:
+    """What an issued cursor holds: the list, terminology, version, concept and last code served."""
+    return json.loads(base64.urlsafe_b64decode(cursor + '=' * (-len(cursor) % 4)))
+
+
+OUTSIDE_THE_CONTRACTS_FORM: Final[dict[str, Callable[[str], str]]] = {
+    'a character the decoder would skip': lambda cursor: f'{cursor[:8]}.{cursor[8:]}',
+    'base64 padding': lambda cursor: cursor + '=' * (-len(cursor) % 4 or 4),
+    'longer than 512 characters': lambda cursor: encoded(json.dumps(parts_of(cursor)) + ' ' * 400),
+}
+"""Each rewrites an issued cursor so that it still decodes to what was issued: only the contract's pattern or length
+refuses it."""
+
+
+@pytest.mark.parametrize('rewrite', OUTSIDE_THE_CONTRACTS_FORM.values(), ids=OUTSIDE_THE_CONTRACTS_FORM.keys())
+def test_an_issued_cursor_rewritten_outside_the_contracts_form_is_refused_as_an_invalid_parameter(
+    tree: TestClient, rewrite: Callable[[str], str]
+) -> None:
+    """Given an issued cursor rewritten so that it says the same but breaks the contract's pattern or length, when it
+    is sent, then 400 `invalid-request` naming the query parameter; as issued it is answered."""
+    cursor = cursor_of(tree, path(TOP, 'children'))
+    changed = rewrite(cursor)
+    assert changed != cursor
+
+    body = assert_problem(tree.get(path(TOP, 'children'), params={'cursor': changed}), '/problems/invalid-request')
+
+    assert body['detail'].startswith('query cursor: '), body['detail']
+    assert tree.get(path(TOP, 'children'), params={'cursor': cursor}).status_code == 200
+
+
+@pytest.mark.parametrize('after', ['x', ''], ids=['text', 'empty'])
+def test_a_cursor_of_the_right_list_whose_last_code_is_no_code_is_an_invalid_request(
+    tree: TestClient, after: str
+) -> None:
+    """Given an issued cursor with its list, release and concept kept and its last code served replaced by something
+    that is no code, when it is sent, then 400 `invalid-request` naming the cursor."""
+    parts = parts_of(cursor_of(tree, path(TOP, 'children')))
+    changed = encoded(json.dumps([*parts[:4], after]))
+
+    body = assert_problem(tree.get(path(TOP, 'children'), params={'cursor': changed}), '/problems/invalid-request')
 
     assert 'cursor' in body['detail']
 

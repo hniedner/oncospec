@@ -110,9 +110,9 @@ RECORDED_COMPARED: Final = {'parents': 3, 'children': 2}
 class Front:
     """The service with every request recorded: `seen` the URL and the client's port of each. `change` may replace
     the status and body of an answer (`times` the number of times the same URL was asked before); `seconds` moves the
-    clock `now` by each answer's duration."""
+    clock `now` by each answer's duration; `forward` rewrites the query the service gets."""
 
-    MOST: Final = 3000
+    MOST: Final = 1000
     """More requests than any run here needs: a walk that does not end is refused from then on."""
 
     def __init__(self, app: ASGIApp) -> None:
@@ -124,6 +124,7 @@ class Front:
             body,
         )
         self.seconds: Callable[[str, int], float] = lambda _url, _times: 0.001
+        self.forward: Callable[[str], str] = lambda query: query
 
     def urls(self) -> list[str]:
         return [url for url, _port in self.seen]
@@ -141,7 +142,7 @@ class Front:
         async def keep(message: Message) -> None:
             messages.append(message)
 
-        await self.app(scope, receive, keep)
+        await self.app({**scope, 'query_string': self.forward(query).encode()}, receive, keep)
         status = messages[0]['status']
         content = b''.join(message.get('body', b'') for message in messages[1:])
         if len(self.seen) > self.MOST:
@@ -453,6 +454,49 @@ def test_an_answer_that_is_not_200_fails_whichever_walk_it_is_in(
     status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
 
     named(report['failures'], code, route)
+    assert status == 1
+
+
+type NextOf = Callable[[int, Body], str | None]
+"""The `next` an endless service answers for a page of C7's children, given the requests of that list so far and the
+body."""
+
+FIRST_PAGE: Final = f'{PREFIX}C7/children'
+
+
+def _back_from_the_second(_asked: int, body: Body) -> str | None:
+    return FIRST_PAGE if body['children'][0]['code'] == CHILDREN[PAGE] else body['next']
+
+
+def _new_each_time(asked: int, _body: Body) -> str:
+    return f'{FIRST_PAGE}?again={asked}'
+
+
+@pytest.mark.parametrize(
+    ('next_of', 'from_time'),
+    [(_back_from_the_second, 0), (_new_each_time, 0), (_back_from_the_second, 1)],
+    ids=['back to the first page', 'a new address every time', 'only after the warm-up'],
+)
+def test_a_next_that_never_ends_fails_the_check_after_about_the_lists_pages(
+    check: Run, next_of: NextOf, from_time: int
+) -> None:
+    """Given a service whose `next` for C7's children (three pages) never ends, from the warm-up or only after it,
+    when the check runs, then it asks for that list no more than twice its pages in each walk, exits 1 and its failures
+    name that concept and list."""
+
+    def plant(url: str, times: int, body: Body) -> tuple[int, Body]:
+        if path_of(url) == FIRST_PAGE and times >= from_time:
+            body['next'] = next_of(sum(path_of(seen) == FIRST_PAGE for seen in check.front.urls()), body)
+        return 200, body
+
+    check.front.change = plant
+    check.front.forward = lambda query: '' if query.startswith('again=') else query
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    walks, listed = 2, 3
+    assert sum(path_of(url) == FIRST_PAGE for url in check.front.urls()) <= walks * 2 * listed
+    named(report['failures'], 'C7', 'children')
     assert status == 1
 
 

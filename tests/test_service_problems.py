@@ -58,6 +58,10 @@ INVALID: Final = {
     'the view twice': C + '?view=full&view=summary',
     'a query parameter the contract does not have': C + '?color=blue',
     'a query parameter on the contract document': '/openapi.json?color=blue',
+    'parents of a code that is not a code': concept_path('X1') + '/parents',
+    'children of a code with a leading zero': concept_path('C0123') + '/children',
+    'parents in a version that starts with a hyphen': concept_path('C12578', '-x') + '/parents',
+    'children in a terminology in upper case': '/terminology/NCIT@26.09d/concepts/C12578/children',
 }
 UNKNOWN_ROUTES: Final = {
     'the root': '/',
