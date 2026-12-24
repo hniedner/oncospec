@@ -73,8 +73,8 @@ Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
     in the pull request. It forks each mutant from a fork server (`process_isolation` in
     `pyproject.toml`). Forked instead from mutmut's own process (the default), which has run the
     suite, a mutant that passes every test hangs and is reported as a timeout. A timeout is never read as a kill: it
-    is classified by plain pytest in mutmut's copy (`cd mutants && MUTANT_UNDER_TEST=<name> uv run
-    --env-file ../.env pytest -x -q`).
+    is classified by plain pytest in mutmut's copy (`cd mutants && MUTANT_UNDER_TEST=<name> PYTHONPATH=$PWD/src uv run
+    --env-file ../.env pytest -x -q`; without `PYTHONPATH` the editable install's `src/` is imported, not the mutant's).
   - `uv run oncospec build ncit <Thesaurus.owl> <state-dir>` builds an NCIt content state from
     a release file; `uv run --env-file .env oncospec load <state-dir>` loads it, and
     `uv run --env-file .env oncospec activate ncit@<version>` makes it current.
