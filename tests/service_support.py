@@ -344,6 +344,8 @@ BAD_CURSORS: Final = {
     'text': 'aGVsbG8',
     'a JSON list': 'W10',
     'an object without the fields': 'e30',
+    'an object of six fields': 'eyJhIjowLCJiIjowLCJjIjowLCJkIjowLCJlIjowLCJmIjowfQ',
+    'a JSON number': 'NQ',
     'bytes that are no UTF-8': '_____w',
     'a character outside the alphabet': 'AA%2BA',
     'padding': 'e30%3D',

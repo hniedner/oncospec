@@ -385,7 +385,8 @@ def test_a_current_walk_cannot_continue_on_a_release_made_current_since(
 
 def test_the_detail_says_why_the_cursor_was_refused(synthetic: TestClient) -> None:
     """Given a cursor that does not decode, one of another list, one of another concept, one of another release and one
-    of another `direction`, when each is refused, then the five details differ from one another: each says why."""
+    of another `direction`, when each is refused, then the five details differ from one another: each says why, those
+    of another list or concept naming the concept asked, and each problem names the state read (X1)."""
     cursor = cursor_of(synthetic, path(CROWD))
     children = cursor_of(synthetic, CHILDREN)
     second = cursor_of(synthetic, path(CROWD, version=SYNTHETIC_VERSION))
@@ -397,9 +398,15 @@ def test_the_detail_says_why_the_cursor_was_refused(synthetic: TestClient) -> No
         path(CROWD, f'direction=incoming&cursor={cursor}'),
     ]
 
-    details = [assert_problem(synthetic.get(url), '/problems/invalid-request')['detail'] for url in sent]
+    state = answered(synthetic, path(CROWD))['state']
 
+    bodies = [assert_problem(synthetic.get(url), '/problems/invalid-request') for url in sent]
+
+    details = [body['detail'] for body in bodies]
     assert len(set(details)) == 5, details
+    assert CROWD in details[1].split(), details[1]
+    assert HUB in details[2].split(), details[2]
+    assert [body.get('state') for body in bodies] == [state] * 5
 
 
 @pytest.mark.parametrize('cursor', BAD_CURSORS.values(), ids=BAD_CURSORS.keys())
@@ -466,6 +473,7 @@ BAD_KEYS: Final[dict[str, object]] = {
     'a nesting of another operator': role_key(nesting=[{'operator': 'complementOf', 'member': 0}]),
     'a nesting member below zero': role_key(nesting=[{'operator': 'intersectionOf', 'member': -1}]),
     'a nesting member that is true': role_key(nesting=[{'operator': 'intersectionOf', 'member': True}]),
+    'a nesting step that is no object': role_key(nesting=[1]),
     "an association with a role's place": ['outgoing', 'association', 'A2', 'C41', json.dumps(PLACE)],
 }
 """A key replaced inside: one part, or one field of a role's place, that the service never writes so."""
@@ -487,14 +495,16 @@ def test_a_cursor_with_a_key_or_filters_forged_inside_is_not_one_this_service_is
     synthetic: TestClient, at: int, value: object
 ) -> None:
     """Given an issued cursor whose key or filters are replaced by a value of a form the service never writes there,
-    then 400 `invalid-request` saying the cursor is not one this service issued, never a server error and never an
-    echo of the forged text."""
+    then 400 `invalid-request` saying the cursor is not one this service issued, naming the state read, never a server
+    error and never an echo of the forged text."""
+    state = answered(synthetic, path(CROWD))['state']
     parts = parts_of(cursor_of(synthetic, path(CROWD)))
     parts[at] = value
 
     refused = synthetic.get(path(CROWD, f'cursor={cursor_holding(parts)}'))
 
-    assert assert_problem(refused, '/problems/invalid-request')['detail'] == 'the cursor is not one this service issued'
+    body = assert_problem(refused, '/problems/invalid-request')
+    assert (body['detail'], body.get('state')) == ('the cursor is not one this service issued', state)
 
 
 @pytest.mark.parametrize('rewrite', OUTSIDE_THE_CONTRACTS_FORM.values(), ids=OUTSIDE_THE_CONTRACTS_FORM.keys())

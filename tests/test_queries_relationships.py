@@ -9,6 +9,7 @@ another table layout) are in test_queries.py.
 
 from typing import TYPE_CHECKING
 from typing import Final
+from typing import cast
 
 import pytest
 
@@ -24,6 +25,8 @@ from tests.relationships_support import HUB_INCOMING
 from tests.relationships_support import HUB_OUTGOING
 from tests.relationships_support import HUB_ROWS
 from tests.relationships_support import NEAR
+from tests.relationships_support import NESTED
+from tests.relationships_support import NESTED_ROWS
 from tests.relationships_support import Row
 from tests.relationships_support import load_relationships
 from tests.service_support import load_fixture_state
@@ -36,6 +39,7 @@ if TYPE_CHECKING:
 
     import asyncpg
 
+    from oncospec.queries import Connection
     from oncospec.queries import Direction
     from oncospec.queries import RelationshipPage
     from oncospec.store import State
@@ -228,6 +232,14 @@ def test_a_long_list_is_read_whole_in_pages(database: Database, synthetic: State
     assert [(row.direction, row.type, row.kind, row.other) for row in found] == CROWD_ROWS
 
 
+def test_pages_that_end_between_rows_of_two_step_nestings_lose_none(database: Database, tmp_path: Path) -> None:
+    """Given C91, whose four roles differ only in the second of their two nesting steps and, in pairs, share the first,
+    when they are read one at a time, then every row once in order: the keyset compares a whole nesting."""
+    state = load_relationships(database, tmp_path, deep=True)
+
+    assert walk(ask(database, state), NESTED, 1) == NESTED_ROWS
+
+
 @pytest.mark.parametrize('direction', DIRECTIONS, ids=['both', 'outgoing', 'incoming'])
 def test_a_page_that_is_exactly_full_has_no_after_and_one_short_of_it_has(
     database: Database, synthetic: State, direction: Direction | None
@@ -377,3 +389,43 @@ def test_every_page_of_every_concepts_relationships_equals_the_references(
     assert [listing for listing, size in zip(listings, sizes, strict=True) if size is None] == [
         (no_concept, direction) for direction in DIRECTIONS
     ]
+
+
+class _Counted:
+    """A connection that keeps the number of rows each `fetch` handed back (D26: rows reaching the service)."""
+
+    def __init__(self, connection: asyncpg.Connection) -> None:
+        self._connection: Final = connection
+        self.rows: Final[list[int]] = []
+
+    async def fetch(self, query: str, *arguments: object) -> list[asyncpg.Record]:
+        found = await self._connection.fetch(query, *arguments)
+        self.rows.append(len(found))
+        return found
+
+
+@pytest.mark.parametrize('code', [HUB, CROWD], ids=['the hub', "C50's 340 rows"])
+def test_a_page_hands_the_service_at_most_one_row_past_its_limit_however_long_the_list(
+    database: Database, synthetic: State, code: str
+) -> None:
+    """Given a list far longer than the page, when its first page of 5 and the next are read, then the query hands the
+    service at most 6 rows each, in one round trip (D26; a page cut to 5 in Python would hide a read of the rest)."""
+    handed: list[list[int]] = []
+    after: After | None = None
+    for _ in range(2):
+
+        async def run(connection: asyncpg.Connection, last: After | None = after) -> RelationshipPage:
+            counted = _Counted(connection)
+            page = await queries.relationships(
+                cast('Connection', cast('object', counted)), synthetic, code, after=last, limit=5
+            )
+            handed.append(counted.rows)
+            return page
+
+        work: Callable[[asyncpg.Connection], Awaitable[RelationshipPage]] = run
+        page = database.run(work)
+        assert len(page.relationships) == 5
+        after = page.after
+
+    assert [len(rows) for rows in handed] == [1, 1], handed
+    assert max(max(rows) for rows in handed) <= 6, handed

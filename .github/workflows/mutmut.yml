@@ -1,0 +1,198 @@
+name: Mutation
+
+# Stock mutmut (pyproject.toml, [tool.mutmut]) split over parallel runners, started by hand (AGENTS.md, "Commands").
+# The selected mutants are dealt out by name to the parts (scripts/mutmut_parts.py); each part runs its share against
+# its own PostgreSQL, and `merge` fails unless every selected mutant has a result and every part has at least one.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to test; every job runs the commit it names when the run starts
+        default: main
+        required: true
+      patterns:
+        description: Mutant names or fnmatch patterns as `mutmut run` takes them, space-separated; empty for all
+        default: ''
+        required: false
+      parts:
+        # 16 parts of the ~9,900 mutants: about 620 each, so each part's fixed cost (the setup and mutmut's one run of
+        # the whole suite to map tests to functions) stays a small share of its time; two waves at max-parallel 8.
+        description: Number of parts (1 to 256; fewer if fewer mutants are selected)
+        type: number
+        default: 16
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+# One run at a time; a second one waits rather than doubling the runners taken.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  # The mutants mutmut generates, without running a test, and the selection from them.
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+      count: ${{ steps.select.outputs.count }}
+      parts: ${{ steps.select.outputs.parts }}
+      list: ${{ steps.select.outputs.list }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
+      # A branch that moves during the run would give the parts other mutants than the selection.
+      - id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
+      # The steps of `mutmut run` (3.10, uv.lock) before it collects the tests' stats, which needs the database.
+      - name: Generate the mutants
+        run: |
+          uv run --frozen python - <<'EOF'
+          import os
+
+          from mutmut.__main__ import create_mutants
+          from mutmut.__main__ import store_lines_covered_by_tests
+          from mutmut.configuration import config
+          from mutmut.configuration import get_mutants_dir
+          from mutmut.mutation.trampoline import set_mutant_under_test
+          from mutmut.utils.file_utils import copy_also_copy_files
+          from mutmut.utils.file_utils import copy_src_dir
+          from mutmut.utils.file_utils import setup_source_paths
+
+          set_mutant_under_test('mutant_generation')
+          config()
+          os.makedirs(get_mutants_dir(), exist_ok=True)
+          copy_src_dir()
+          copy_also_copy_files()
+          setup_source_paths()
+          store_lines_covered_by_tests()
+          print(create_mutants(os.cpu_count() or 4))
+          EOF
+      # `read -a` splits on spaces without expanding a pattern against the files.
+      - id: select
+        name: Select the mutants
+        env:
+          PATTERNS: ${{ inputs.patterns }}
+          PARTS: ${{ inputs.parts }}
+        run: |
+          read -r -a patterns <<< "$PATTERNS"
+          uv run --frozen python -m scripts.mutmut_parts select mutants "$PARTS" selected.txt generated.txt -- "${patterns[@]}" \
+            | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutmut-selected
+          # generated.txt: every mutant select generated, which merge holds each part's meta files against.
+          path: |
+            selected.txt
+            generated.txt
+          if-no-files-found: error
+
+  part:
+    needs: select
+    name: part ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    # Other projects' release work has priority on the account's runners: at most 8 parts at once.
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        part: ${{ fromJSON(needs.select.outputs.list) }}
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.select.outputs.sha }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
+      # The read store from compose.yaml, as CI's tests job starts it: same image, initdb arguments and reader role.
+      - name: Start PostgreSQL
+        run: |
+          password="$(openssl rand -hex 24)"
+          reader_password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          echo "::add-mask::$reader_password"
+          {
+            echo PGHOST=127.0.0.1
+            echo PGPORT=5432
+            echo PGUSER=oncospec
+            echo PGDATABASE=oncospec
+            echo "PGPASSWORD=$password"
+            echo ONCOSPEC_READER_USER=oncospec_reader
+            echo "ONCOSPEC_READER_PASSWORD=$reader_password"
+          } >> "$GITHUB_ENV"
+      - run: docker compose up --detach --wait
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mutmut-selected
+      - name: Take the share
+        env:
+          PARTS: ${{ needs.select.outputs.parts }}
+          PART: ${{ matrix.part }}
+        run: uv run --frozen python -m scripts.mutmut_parts share selected.txt "$PARTS" "$PART" > share.txt
+      # The share by name: `mutmut run` tests each named mutant, with the fork server of pyproject.toml.
+      - name: Run mutmut
+        run: |
+          mapfile -t names < share.txt
+          echo "${#names[@]} mutants"
+          uv run --frozen mutmut run "${names[@]}"
+      # Under the part's own directory: download-artifact puts a lone artifact's files at the top.
+      - name: Collect the results
+        if: ${{ !cancelled() }}
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          mkdir -p "out/part-$PART"
+          if [ -d mutants ]; then (cd mutants && find . -name '*.meta' -exec cp --parents -t "../out/part-$PART" {} +); fi
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutmut-part-${{ matrix.part }}
+          path: out/
+          if-no-files-found: error
+          # A re-run of a failed part uploads under the same name.
+          overwrite: true
+
+  # Runs when a part failed too: it reports what came back, and fails if anything is missing.
+  merge:
+    needs: [select, part]
+    if: ${{ !cancelled() && needs.select.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.select.outputs.sha }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mutmut-selected
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutmut-part-*
+          path: results
+          merge-multiple: true
+      - name: Merge and check the count
+        env:
+          PARTS: ${{ needs.select.outputs.parts }}
+        run: uv run --frozen python -m scripts.mutmut_parts merge selected.txt generated.txt "$PARTS" results summary.md
+      - if: ${{ !cancelled() }}
+        run: if [ -f summary.md ]; then cat summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutmut-summary
+          path: summary.md
+          if-no-files-found: error

@@ -20,6 +20,7 @@ by the case's name, each with `code`, `kind`, `direction`, `total`, `pages` and,
 Not seen: the full release and the committed recordings (that run is recorded by hand), and real durations.
 """
 
+import json
 import math
 import os
 import time
@@ -46,6 +47,7 @@ from tests.relationships_support import HUB
 from tests.relationships_support import MEMBERS
 from tests.relationships_support import OUTY
 from tests.relationships_support import ROLEY
+from tests.relationships_support import TWICE
 from tests.relationships_support import load_relationships
 from tests.service_support import cursor_holding
 from tests.service_support import serving
@@ -223,7 +225,7 @@ def test_every_walk_the_rules_give_is_walked_pinned_once_to_warm_up_and_once_a_p
     """Given the walks the rules give (each recorded concept with a concept in the state, whole and in each direction;
     the five worst cases), when the check runs, then every page of exactly those walks is asked of the pinned release
     once to warm up and once a pass, a walk two rules give included, the timed ones on one connection, and the report
-    counts every timed page."""
+    counts every timed page and the walks, and states D5's limit."""
     _, report = check(*options)
 
     urls = check.front.urls()
@@ -233,6 +235,7 @@ def test_every_walk_the_rules_give_is_walked_pinned_once_to_warm_up_and_once_a_p
     one_pass = sum(pages(check.directory, walk) for walk in WALKS)
     assert len(set(urls)) == one_pass
     assert report['all']['n'] == passes * one_pass
+    assert (report['walks'], report['limit_ms']) == (len(WALKS), 300)
     for case, (walk, _, count) in WORST.items():
         assert report['worst'][case]['n'] == passes * count, walk
     assert len({port for _url, port in check.front.seen[one_pass:]}) == 1
@@ -250,6 +253,38 @@ def test_the_report_holds_the_load_at_the_start_before_the_passes_and_after_them
     total = len(check.front.seen)
     load = report['machine']['load']
     assert [load[point] for point in ('start', 'before', 'after')] == [[0.0] * 3, [total / 3] * 3, [float(total)] * 3]
+
+
+def state_rows(directory: Path, roles: list[tuple[str, str, str]], links: list[tuple[str, str, str]]) -> Path:
+    """A state directory of only the two files `worst_walks` reads, of (code, kind, target) rows."""
+    for name, field, held in (('roles', 'role', roles), ('associations', 'association', links)):
+        lines = ''.join(json.dumps({'code': code, field: kind, 'target': target}) + '\n' for code, kind, target in held)
+        _ = (directory / f'{name}.jsonl').write_text(lines, encoding='utf-8')
+    return directory
+
+
+def test_a_roles_worst_case_walks_the_concepts_most_frequent_role_not_its_lowest(tmp_path: Path) -> None:
+    """Given a concept holding R2 once and R9 twice, and another the target of R2 once and R9 twice, when the worst
+    walks are chosen, then the two roles cases walk R9."""
+    outgoing = [('C1', 'R2', 'C2'), ('C1', 'R9', 'C3'), ('C1', 'R9', 'C4')]
+    incoming = [('C6', 'R2', 'C5'), ('C7', 'R9', 'C5'), ('C8', 'R9', 'C5')]
+
+    walks = check_a5.worst_walks(state_rows(tmp_path, outgoing + incoming, []), frozenset({'C1', 'C5'}))
+
+    assert walks['outgoing roles'] == ('C1', 'R9', 'outgoing')
+    assert walks['incoming roles'] == ('C5', 'R9', 'incoming')
+
+
+def test_a_state_without_roles_has_the_three_other_worst_cases(tmp_path: Path) -> None:
+    """Given a state with associations and no role, when the worst walks are chosen, then there is none for the two
+    roles cases and each other case still has one."""
+    walks = check_a5.worst_walks(state_rows(tmp_path, [], [('C1', 'A2', 'C2')]), frozenset({'C1', 'C2'}))
+
+    assert walks == {
+        'incoming': ('C2', None, 'incoming'),
+        'outgoing': ('C1', None, 'outgoing'),
+        'all': ('C1', None, None),
+    }
 
 
 # --- a planted difference ---
@@ -419,6 +454,35 @@ def test_a_next_on_an_exactly_full_last_page_fails_though_the_page_it_names_is_e
     assert status == 1
 
 
+def test_a_restriction_stated_twice_is_two_rows_not_one_served_twice(check: Run) -> None:
+    """Given C95, which states the same restriction in two `subClassOf` elements, so that its two rows differ only in
+    `expression`, when the check walks it, then no failure."""
+    status, report = check('--passes', '1', '--untimed', bodies={TWICE: {}})
+
+    assert f'{PREFIX}{TWICE}/relationships' in check.front.urls()
+    assert (status, report['failures']) == (0, [])
+
+
+def test_a_difference_is_reported_with_the_walks_filters_and_the_pages_number(check: Run) -> None:
+    """Given the second page of `ROLEY`'s incoming R3 walk answered with another total, when the check runs, then a
+    failure names the concept, the walk's `kind` and `direction`, and page 2."""
+
+    def plant(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        if walk_of(url) == ROLEY_R3 and page_numbers(check.front, ROLEY_R3)[url] == 2:
+            _total(body)
+        return 200, body
+
+    check.front.change = plant
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    named(report['failures'], ROLEY)
+    assert status == 1
+    assert any(
+        all(part in failure for part in ('kind=R3', 'direction=incoming', 'page 2')) for failure in report['failures']
+    ), report['failures']
+
+
 def plant_in_reference(
     monkeypatch: pytest.MonkeyPatch, change: Callable[[Reference, RelationshipPage, str], RelationshipPage]
 ) -> None:
@@ -542,6 +606,7 @@ def test_a_next_that_never_ends_fails_the_check_after_about_the_lists_pages(chec
     walks, listed = 2, 4
     assert asked() <= walks * 2 * listed
     named(report['failures'], CROWD)
+    assert all('relationships' in failure for failure in report['failures']), report['failures']
     assert status == 1
 
 
@@ -592,18 +657,20 @@ def test_a_field_that_differs_from_the_recording_fails_naming_the_concept(
 
 SLOW: Final = 0.301
 FAST: Final = 0.299
+AT_LIMIT: Final = 0.3
 
 
-def test_a_page_time_at_the_limit_passes_and_the_report_gives_it_in_milliseconds(check: Run) -> None:
-    """Given every page answered in 299 ms, when the check runs, then no failure, and the p50, p95, p99 and max of all
-    pages and of each worst case are 299 ms."""
-    check.front.seconds = lambda _url, _times: FAST
+@pytest.mark.parametrize('seconds', [FAST, AT_LIMIT], ids=['under the limit', 'at the limit'])
+def test_a_page_time_up_to_the_limit_passes_and_the_report_gives_it_in_milliseconds(check: Run, seconds: float) -> None:
+    """Given every page answered in 299 ms, or in the limit's 300 ms, when the check runs, then no failure, and the p50,
+    p95, p99 and max of all pages and of each worst case are that time."""
+    check.front.seconds = lambda _url, _times: seconds
 
     status, report = check('--passes', '1')
 
     assert (status, report['failures']) == (0, [])
     for part in (report['all'], *(report['worst'][case] for case in WORST)):
-        assert [part[key] for key in ('p50', 'p95', 'p99', 'max')] == [pytest.approx(299.0, abs=0.05)] * 4
+        assert [part[key] for key in ('p50', 'p95', 'p99', 'max')] == [pytest.approx(seconds * 1000, abs=0.05)] * 4
 
 
 @pytest.mark.parametrize(
@@ -655,6 +722,7 @@ def test_the_check_fails_when_the_p95_of_all_timed_pages_is_over_the_limit(check
     assert [report['worst'][case]['p95'] for case in WORST] == pytest.approx([299.0] * len(WORST), abs=0.05)
     assert report['all']['p95'] == pytest.approx(301.0 if over else 299.0, abs=0.05)
     assert (status, bool(report['failures'])) == ((1, True) if over else (0, False)), report['failures']
+    assert all('relationships' in failure for failure in report['failures']), report['failures']
 
 
 @pytest.mark.parametrize('over', [False, True], ids=['at the p95', 'one sample more'])
@@ -678,6 +746,7 @@ def test_a_worst_case_is_judged_apart_so_a_miss_there_is_a_miss_though_all_pages
     assert others == pytest.approx([299.0] * len(others), abs=0.05)
     if over:
         named(report['failures'], walk[0])
+        assert any(f'{case} case' in failure for failure in report['failures']), report['failures']
         assert status == 1
     else:
         assert (status, report['failures']) == (0, [])
