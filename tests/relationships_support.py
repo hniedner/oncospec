@@ -11,6 +11,17 @@ built through the builder. None of them exists in NCIt.
   and an association A2 outgoing; from each of the first 100 a role R10 and from all 120 an association A2 incoming.
   All members are also its children, so it has a list of another route (A4) longer than a page.
 
+With `worst`, classes are added so that each of `check_a5`'s worst cases is a different concept, each tie and each
+way of miscounting choosing another one:
+
+- `SOURCES` (C900000 to C900201), 202 classes, the subjects of the incoming rows below;
+- `ROLEY` (C70) is the target of 202 roles, 101 R3 and 101 R20; `ROLEY_RIVAL` (C420), lower as text, of 202 too;
+- `OUTY` (C60) holds 202 roles, 101 R4 and 101 R12, each pair to one target; `OUTY_RIVAL` (C410), lower as text,
+  holds 202 roles to 202 targets;
+- `BOTHWAYS` (C80) holds 1300 associations, fewer than the fixture's C176985 (1324), and is the target of 100 more:
+  the most rows over both directions;
+- `ABSENT`, no concept, is the target of 404 more roles and 404 more associations, the most incoming rows of all.
+
 With `crossed`, rows the builder refuses to write are added to the built files (and the manifest sealed again): the
 association `R777` and the role `A777`, each from `HUB` to `NEAR`, codes of the right form in the other table.
 
@@ -46,6 +57,16 @@ MIDDLE: Final = 'C200'
 ABSENT: Final = 'C500'
 FAR: Final = 'C1000'
 MEMBERS: Final = [f'C{number}' for number in range(2000, 2120)]
+
+
+OUTY: Final = 'C60'
+ROLEY: Final = 'C70'
+BOTHWAYS: Final = 'C80'
+OUTY_RIVAL: Final = 'C410'
+ROLEY_RIVAL: Final = 'C420'
+SOURCES: Final = [f'C{number}' for number in range(900000, 900202)]
+TARGETS: Final = [f'C{number}' for number in range(910000, 911300)]
+"""Codes the state holds no concept for."""
 
 
 class Row(NamedTuple):
@@ -177,21 +198,53 @@ def _crowd() -> str:
     return _class(CROWD, crowd) + members
 
 
+def _worst() -> str:
+    outy = ''.join(_sub(_restriction(role, code)) for role in ('R12', 'R4') for code in TARGETS[:101])
+    rival = ''.join(_sub(_restriction('R2', code)) for code in TARGETS[:202])
+    sources = ''
+    for index, code in enumerate(SOURCES):
+        lines = _links('A3', ABSENT) + _links('A4', ABSENT)
+        lines += _links('A5', BOTHWAYS) if index < 100 else ''
+        lines += ''.join(
+            _sub(_restriction(role, target))
+            for role, target in (
+                ('R2', ROLEY_RIVAL),
+                ('R3' if index < 101 else 'R20', ROLEY),
+                ('R5', ABSENT),
+                ('R6', ABSENT),
+            )
+        )
+        sources += _class(code, lines)
+    return (
+        _class(OUTY, outy)
+        + _class(OUTY_RIVAL, rival)
+        + _class(ROLEY)
+        + _class(ROLEY_RIVAL)
+        + _class(BOTHWAYS, _links('A2', *TARGETS))
+        + sources
+    )
+
+
 def _add_rows(directory: Path, name: str, row: dict[str, object]) -> None:
     line = (json.dumps(row, ensure_ascii=False, separators=(',', ':')) + '\n').encode()
     replace_file(directory, name, (directory / name).read_bytes() + line)
 
 
-def build_relationships_state(directory: Path, *, version: str = FIXTURE_VERSION, crossed: bool = False) -> Path:
+def build_relationships_state(
+    directory: Path, *, version: str = FIXTURE_VERSION, crossed: bool = False, worst: bool = False
+) -> Path:
     """Build the fixture with the synthetic classes, under `version`, into the state directory `directory`; with
-    `crossed`, add the two rows of the other table."""
+    `crossed`, add the two rows of the other table; with `worst`, the classes of `check_a5`'s worst cases."""
     text = FIXTURE.read_text(encoding='utf-8')
-    for code in (HUB, NEAR, GONE, CROWD, MIDDLE, ABSENT, FAR, *MEMBERS):
+    added = (HUB, NEAR, GONE, CROWD, MIDDLE, ABSENT, FAR, *MEMBERS)
+    added += (OUTY, ROLEY, BOTHWAYS, OUTY_RIVAL, ROLEY_RIVAL, *SOURCES, *TARGETS) if worst else ()
+    for code in added:
         assert f'#{code}"' not in text, f'the fixture already names {code}'
     assert VERSION_INFO in text
     text = text.replace(VERSION_INFO, VERSION_INFO.replace(FIXTURE_VERSION, version))
     source = directory.parent / f'{directory.name}.owl'
-    _ = source.write_text(text.replace('</rdf:RDF>', _hub() + _others() + _crowd() + '</rdf:RDF>'), encoding='utf-8')
+    classes = _hub() + _others() + _crowd() + (_worst() if worst else '')
+    _ = source.write_text(text.replace('</rdf:RDF>', classes + '</rdf:RDF>'), encoding='utf-8')
     build(source, directory)
     if crossed:
         _add_rows(directory, 'associations.jsonl', {'code': HUB, 'association': 'R777', 'target': NEAR})
@@ -204,9 +257,11 @@ CROSSED_ROLE: Final = _role('outgoing', 'A777', NEAR, _place('subClassOf', 9))
 CROSSED_ASSOCIATION: Final = _link('outgoing', 'R777', NEAR)
 
 
-def load_relationships(database: Database, directory: Path, *, second: bool = False, crossed: bool = False) -> State:
+def load_relationships(
+    database: Database, directory: Path, *, second: bool = False, crossed: bool = False, worst: bool = False
+) -> State:
     """Build the synthetic relationships into `directory / 'relationships'`, load them and make them current; with
     `second`, load them as version `SYNTHETIC_VERSION` too, not current. The current state."""
-    first = build_relationships_state(directory / 'relationships', crossed=crossed)
+    first = build_relationships_state(directory / 'relationships', crossed=crossed, worst=worst)
     others = [build_relationships_state(directory / 'second', version=SYNTHETIC_VERSION)] if second else []
     return load_current(database, first, *others)

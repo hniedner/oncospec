@@ -21,14 +21,12 @@ Not seen: the full release and the committed recordings (that run is recorded by
 """
 
 import http.client
-import json
 import math
 import os
 import time
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
-from typing import final
 from urllib.parse import parse_qsl
 from urllib.parse import urlsplit
 
@@ -41,6 +39,8 @@ from oncospec.queries import RelatedPage
 from oncospec.service import create_app
 from scripts import check_a4
 from scripts.reference_queries import Reference
+from tests.check_support import Front
+from tests.check_support import Run
 from tests.hierarchy_support import BOTH
 from tests.hierarchy_support import BOUNDED
 from tests.hierarchy_support import BROAD
@@ -53,12 +53,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from collections.abc import Iterator
     from pathlib import Path
-
-    from starlette.types import ASGIApp
-    from starlette.types import Message
-    from starlette.types import Receive
-    from starlette.types import Scope
-    from starlette.types import Send
 
     from tests.service_support import Reader
     from tests.store_support import Database
@@ -137,80 +131,6 @@ UNRECORDED: Final[dict[str, dict[str, Any]]] = {code: {} for code in CUT_ONLY}
 RECORDED_COMPARED: Final = {'parents': 3, 'children': 2}
 
 
-@final
-class Front:
-    """The service with every request recorded: `seen` the URL and the client's port of each. `change` may replace
-    the status and body of an answer (`times` the number of times the same URL was asked before); `seconds` moves the
-    clock `now` by each answer's duration; `forward` rewrites the query the service gets."""
-
-    MOST: Final = 3000
-    """More requests than any run here needs: a walk that does not end is refused from then on."""
-
-    def __init__(self, app: ASGIApp) -> None:
-        self.app: ASGIApp = app
-        self.seen: list[tuple[str, int]] = []
-        self.now: float = 0.0
-        self.change: Callable[[str, int, dict[str, Any]], tuple[int, dict[str, Any]]] = lambda _url, _times, body: (
-            200,
-            body,
-        )
-        self.seconds: Callable[[str, int], float] = lambda _url, _times: 0.001
-        self.forward: Callable[[str], str] = lambda query: query
-
-    def urls(self) -> list[str]:
-        return [url for url, _port in self.seen]
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope['type'] != 'http':
-            await self.app(scope, receive, send)
-            return
-        query = scope['query_string'].decode()
-        url = scope['path'] + (f'?{query}' if query else '')
-        times = self.urls().count(url)
-        self.seen.append((url, scope['client'][1]))
-        messages: list[Message] = []
-
-        async def keep(message: Message) -> None:
-            messages.append(message)
-
-        await self.app({**scope, 'query_string': self.forward(query).encode()}, receive, keep)
-        status = messages[0]['status']
-        content = b''.join(message.get('body', b'') for message in messages[1:])
-        if len(self.seen) > self.MOST:
-            status, content = 500, b'{}'
-        elif status == 200:
-            status, body = self.change(url, times, json.loads(content))
-            content = json.dumps(body).encode()
-        self.now += self.seconds(url, times)
-        headers = [(name, value) for name, value in messages[0]['headers'] if name.lower() != b'content-length']
-        headers.append((b'content-length', str(len(content)).encode()))
-        await send({'type': 'http.response.start', 'status': status, 'headers': headers})
-        await send({'type': 'http.response.body', 'body': content})
-
-
-@final
-class Run:
-    """The loaded state's directory, the service in front of it, and the script run against them."""
-
-    def __init__(self, directory: Path, front: Front, port: int) -> None:
-        self.directory: Path = directory
-        self.front: Front = front
-        self.url: str = f'http://127.0.0.1:{port}'
-
-    def __call__(self, *extra: str, bodies: dict[str, dict[str, Any]] | None = None) -> tuple[int, dict[str, Any]]:
-        """The script's exit status and its report."""
-        cut = self.directory / 'cut.json'
-        concepts = {
-            code: {'recorded_on': '2026-10-02', 'path': f'/c/{code}', 'body': {'code': code, **body}}
-            for code, body in (recorded() if bodies is None else bodies).items()
-        }
-        _ = cut.write_text(json.dumps({'source': {}, 'conceptStatuses': [], 'concepts': concepts}), encoding='utf-8')
-        report = self.directory / 'report.json'
-        state = str(self.directory / 'hierarchy')
-        status = check_a4.main([state, str(cut), str(report), '--base-url', self.url, *extra])
-        return status, json.loads(report.read_text(encoding='utf-8'))
-
-
 @pytest.fixture
 def check(
     database: Database,
@@ -226,7 +146,7 @@ def check(
     front = Front(create_app())
     monkeypatch.setattr(time, 'perf_counter', lambda: front.now)
     with serving(front) as port:
-        yield Run(tmp_path, front, port)
+        yield Run(check_a4.main, tmp_path / 'hierarchy', front, port, recorded)
 
 
 def path_of(url: str) -> str:
