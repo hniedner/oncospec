@@ -206,16 +206,21 @@ def _state(release: rr.Release) -> Item:
     return state
 
 
+def _kind(body: object) -> str:
+    return 'a JSON object' if isinstance(body, dict) else type(body).__name__
+
+
 def check_concept_view(release: rr.Release, client: Client, base: str, code: str) -> list[Observation]:
     """A2's full view of one concept against the file."""
     at = At('concept', code, f'{base}/concepts/{code}?view=full')
     status, body = client.get(at.request)
-    if status != 200 or not isinstance(body, dict):  # noqa: PLR2004 - HTTP OK
-        return [_scalar(at, 'status', [200, 'a JSON object'], [status, type(body).__name__])]
+    response = _scalar(at, 'response', [200, 'a JSON object'], [status, _kind(body)])
+    if response.difference is not None:
+        return [response]
     answer = cast('Item', body)
     served = cast('Item', answer.get('concept', {}))
     expected = rr.concept_view(release, code)
-    out = [_scalar(at, 'state', _state(release), answer.get('state', ABSENT))]
+    out = [response, _scalar(at, 'state', _state(release), answer.get('state', ABSENT))]
     out += [_scalar(at, name, expected.get(name, ABSENT), served.get(name, ABSENT)) for name in SCALARS]
     entries = [cast('Item', entry) for entry in _list_of(served.get('properties'))]
     associations = [entry for entry in entries if entry.get('code') in release.association_codes]
@@ -287,11 +292,13 @@ def check_list(release: rr.Release, client: Client, base: str, code: str, route:
     expected = route.expected(release, code)
     result = walk(client, f'{base}/concepts/{code}/{route.name}', len(expected) // rr.PAGE + 2)
     at = At(route.name, code, result.request)
-    if result.stopped is not None:
-        return [_scalar(at, 'status', [200, None], [result.status, result.stopped])]
+    response = _scalar(at, 'response', [200, None], [result.status, result.stopped])
+    if response.difference is not None:
+        return [response]
     pages = result.pages
     served = [cast('Item', i) for page in pages for i in _page_items(page, route.name)]
     out = [
+        response,
         _scalar(at, 'paging', [], _paging_problems(pages, route.name, code)),
         _scalar(at, 'total', len(expected), pages[0].get('total')),
         _scalar(at, 'state', [_state(release)] * len(pages), [p.get('state') for p in pages]),

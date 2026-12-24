@@ -471,6 +471,7 @@ def test_a_service_that_answers_as_the_file_reads_passes(tmp_path: Path, server:
     routes = cast('dict[str, dict[str, dict[str, int]]]', document['routes'])
     assert routes['parents']['edges'] == {'compared': 5, 'equal': 5}
     assert routes['concept']['unknown'] == {'compared': 3, 'equal': 3}
+    assert routes['paths']['response'] == {'compared': 5, 'equal': 5}
     assert set(routes) == {'concept', 'parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships'}
     assert document['sample'] is None
     assert document['notCompared']
@@ -565,10 +566,10 @@ MUTATIONS = [
         'relationships', 'paging', 'C4', lambda: answer(f'{BASE}/concepts/C4/relationships').update(next='elsewhere')
     ),
     Mutation(
-        'relationships', 'status', 'C3', lambda: Stub.answers.update({f'{BASE}/concepts/C3/relationships': (503, {})})
+        'relationships', 'response', 'C3', lambda: Stub.answers.update({f'{BASE}/concepts/C3/relationships': (503, {})})
     ),
-    Mutation('concept', 'status', 'C5', lambda: Stub.answers.pop(f'{BASE}/concepts/C5?view=full')),
-    Mutation('concept', 'status', 'C4', lambda: Stub.answers.update({f'{BASE}/concepts/C4?view=full': (200, b'')})),
+    Mutation('concept', 'response', 'C5', lambda: Stub.answers.pop(f'{BASE}/concepts/C5?view=full')),
+    Mutation('concept', 'response', 'C4', lambda: Stub.answers.update({f'{BASE}/concepts/C4?view=full': (200, b'')})),
     Mutation('concept', 'unknown', 'C9', lambda: Stub.answers.update({f'{BASE}/concepts/C9': (200, {})})),
 ]
 
@@ -632,7 +633,7 @@ def test_a_failed_request_names_its_status_and_what_it_answered(
     Stub.answers[f'{BASE}/concepts/C2/children'] = (503, {})
     _, document = compare(tmp_path, server)
     found = {(d['route'], d['code']): d['difference'] for d in cast('list[rr.Item]', document['differences'])}
-    assert found[('concept', 'C1')] == {'expected': [200, 'a JSON object'], 'served': [404, 'dict']}
+    assert found[('concept', 'C1')] == {'expected': [200, 'a JSON object'], 'served': [404, 'a JSON object']}
     request = f'{BASE}/concepts/C2/children'
     assert found[('children', 'C2')] == {'expected': [200, None], 'served': [503, request]}
 
