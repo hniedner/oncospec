@@ -696,6 +696,24 @@ decision above.
   - **The first run missed,** at 513 ms over every page and 522 and 625 ms for C61410. The query joined the concepts
     before it picked the page; e6b4bb8 picks the page first, and the run above was made on it. No index was added.
   - **Conditions:** the load average was 24 to 31, from other sessions' work. So `TIME_LIMITS['A5']` is 2 s.
+- **A4's paths through HTTP keep D5's limit on 26.09d (#37).** `check_a4` walked the paths of a set fixed by rule
+  on `ncit@26.09d` (`docs/evidence/m1.1-a4-paths-26.09d.json`), in the same run as A4's four other lists, which
+  passed again:
+  - **The walks:** the ten concepts with the most paths to a root (C162272 has the most, 2,061 paths on 21 pages; the
+    tenth, C226506, has 1,182), the concept with the longest path (C36209, 24 concepts, the lowest of the concepts
+    whose longest path is that long), and the recorded concepts.
+  - **No failure.** Every page equalled the reference reading, with its paths, its concepts, its total and its cursor,
+    and every walk held its total, each path once.
+  - **Timing,** p95 a page: 115.9 ms over 1,600 timed paths pages (max 236). C162272's pages, judged on a line of
+    their own against the same limit (the advisor's pass rule on #37): 178.5 ms over 105.
+  - **The cost** is the number of partial paths, the sum of the paths' lengths; C162272's is also the largest,
+    28,481. Each page builds all of a concept's paths, so its last page costs what its first does.
+  - **The cursor holds an offset,** the number of paths served: a content state never changes and the cursor is bound
+    to its release. A keyset would carry a whole path, up to 24 codes. An offset is accepted only as a positive
+    multiple of 100 below the total.
+  - **Cycles:** the builder refuses a cyclic parent graph (`ncit._closure`), so every path ends.
+  - **Conditions:** the load average was 20 to 99, from other sessions' work. So `TIME_LIMITS['A4']` stays 2 s for
+    paths too.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
