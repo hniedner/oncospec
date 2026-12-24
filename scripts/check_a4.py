@@ -96,7 +96,9 @@ def most_linked(state_dir: Path, concepts: frozenset[str]) -> dict[str, list[str
 
 
 class _Client:
-    """GETs on one kept-alive connection, each timed."""
+    """GETs on one kept-alive connection, each timed. The server closes it after a few idle seconds (uvicorn: 5), and
+    comparing a list with the reference can take longer: a GET that finds it closed connects again and asks once more,
+    timed from the second asking."""
 
     def __init__(self, base_url: str) -> None:
         parts = urlsplit(base_url)
@@ -104,6 +106,13 @@ class _Client:
         self.connection: Final = http.client.HTTPConnection(parts.hostname or '127.0.0.1', parts.port or 80, timeout=10)
 
     def get(self, path: str) -> tuple[int, Any, float]:
+        try:
+            return self._get(path)
+        except http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError:
+            self.connection.close()  # the next request opens it again
+            return self._get(path)
+
+    def _get(self, path: str) -> tuple[int, Any, float]:
         started = time.perf_counter()
         self.connection.request('GET', f'{self.prefix}{path}')
         response = self.connection.getresponse()
