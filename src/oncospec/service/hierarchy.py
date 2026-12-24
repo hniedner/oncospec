@@ -124,7 +124,12 @@ def _key(name: _List, part: object) -> _Key | None:
     if not isinstance(part, list) or len(cast('list[object]', part)) != 2:  # noqa: PLR2004 - (depth, code)
         return None
     depth, code = cast('list[object]', part)
-    if type(depth) is not int or depth < 1 or not isinstance(code, str) or not _CODE.fullmatch(code):
+    if (
+        type(depth) is not int
+        or not 1 <= depth <= queries.DEEPEST
+        or not isinstance(code, str)
+        or not _CODE.fullmatch(code)
+    ):
         return None
     return depth, code
 
@@ -142,6 +147,11 @@ def _decoded(cursor: str, name: _List) -> tuple[list[str], int | None, _Key] | N
     return None if key is None else (cast('list[str]', parts[:4]), cast('int | None', depth), key)
 
 
+def _walk(max_depth: int | None) -> str:
+    """A descendants walk, as a detail names it."""
+    return 'a walk without maxDepth' if max_depth is None else f'a walk within maxDepth {max_depth}'
+
+
 def _after(cursor: str, asked: _Asked, state: store.State, answer: dict[str, str]) -> _Key:
     """The last key served before, from a cursor of this list, concept, release and depth; else the problem saying
     why."""
@@ -154,7 +164,7 @@ def _after(cursor: str, asked: _Asked, state: store.State, answer: dict[str, str
     elif (terminology, version) != (state.source, state.version):
         detail = f'the cursor continues {terminology}@{version}, not {state.source}@{state.version}'
     elif depth != asked.max_depth:
-        detail = f'the cursor continues a walk with maxDepth {depth}, not {asked.max_depth}'
+        detail = f'the cursor continues {_walk(depth)}, not one {_walk(asked.max_depth).removeprefix("a walk ")}'
     else:
         return key
     raise ProblemError('invalid-request', detail, answer)

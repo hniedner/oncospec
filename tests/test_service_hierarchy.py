@@ -285,6 +285,8 @@ REACHED_LISTS: Final[dict[str, tuple[str, str, int | None, Depths]]] = {
     '102 descendants': (HUNDRED, 'descendants', None, HUNDRED_DESCENDANTS),
     'exactly one page within depth 1': (HUNDRED, 'descendants', 1, HUNDRED_DESCENDANTS[:100]),
     'a depth no column holds': (TOP, 'descendants', 2**63, TOP_DESCENDANTS),
+    "the deepest PostgreSQL's integer holds": (TOP, 'descendants', 2**31 - 1, TOP_DESCENDANTS),
+    "one past PostgreSQL's integer": (TOP, 'descendants', 2**31, TOP_DESCENDANTS),
     '103 ancestors': (MANY, 'ancestors', None, MANY_ANCESTORS),
     'ancestors with one that is no concept': (FEW, 'ancestors', None, FEW_ANCESTORS),
     'descendants by paths of two lengths': (APEX, 'descendants', None, APEX_DESCENDANTS),
@@ -421,6 +423,26 @@ def test_a_cursor_issued_for_another_list_concept_or_release_is_an_invalid_reque
     assert tree.get(with_query(issued, f'cursor={cursor}')).status_code == 200
 
 
+@pytest.mark.parametrize(
+    ('issued', 'sent', 'said'),
+    [
+        ('?maxDepth=2', '', 'the cursor continues a walk within maxDepth 2, not one without maxDepth'),
+        ('', '?maxDepth=2', 'the cursor continues a walk without maxDepth, not one within maxDepth 2'),
+    ],
+    ids=['issued within a maxDepth, sent without one', 'issued without a maxDepth, sent with one'],
+)
+def test_a_cursor_sent_with_another_max_depth_says_in_words_which_walk_it_continues(
+    tree: TestClient, issued: str, sent: str, said: str
+) -> None:
+    """Given a descendants cursor issued with or without `maxDepth`, when it is sent the other way, then the detail
+    says in words which walk the cursor continues and which was asked."""
+    cursor = cursor_of(tree, path(TOP, 'descendants') + issued)
+
+    refused = tree.get(with_query(path(TOP, 'descendants') + sent, f'cursor={cursor}'))
+
+    assert assert_problem(refused, '/problems/invalid-request')['detail'] == said
+
+
 def test_a_current_walk_cannot_continue_on_a_release_made_current_since(tree: TestClient, database: Database) -> None:
     """Given the cursor of a `current` read of 26.09d, when another release is made current and the cursor is sent to
     `current`, then 400 `invalid-request`; on 26.09d, which `next` names, the walk goes on."""
@@ -433,9 +455,10 @@ def test_a_current_walk_cannot_continue_on_a_release_made_current_since(tree: Te
     assert answered(tree, first['next'])['state']['version'] == '26.09d'
 
 
-def test_the_detail_says_why_the_cursor_was_refused(tree: TestClient) -> None:
+def test_a_refused_cursor_says_why_and_names_the_state_it_was_sent_to(tree: TestClient) -> None:
     """Given a cursor that does not decode, one of another list, one of another concept, one of another release and
-    one of another `maxDepth`, when each is refused, then the five details differ from one another: each says why."""
+    one of another `maxDepth`, when each is refused, then the five details differ from one another (each says why),
+    and each problem names the state that was resolved, with its release's date."""
     deep = cursor_of(tree, path(TOP, 'descendants') + '?maxDepth=2')
     children = cursor_of(tree, path(TOP, 'children'))
     second = cursor_of(tree, path(TOP, 'children', SYNTHETIC_VERSION))
@@ -447,9 +470,11 @@ def test_the_detail_says_why_the_cursor_was_refused(tree: TestClient) -> None:
         path(TOP, 'descendants') + f'?maxDepth=1&cursor={deep}',
     ]
 
-    details = [assert_problem(tree.get(url), '/problems/invalid-request')['detail'] for url in sent]
+    bodies = [assert_problem(tree.get(url), '/problems/invalid-request') for url in sent]
 
-    assert len(set(details)) == 5, details
+    assert len({body['detail'] for body in bodies}) == 5, bodies
+    state = {'terminology': 'ncit', 'version': '26.09d', 'date': 'September 28, 2026'}
+    assert [body.get('state') for body in bodies] == [state] * 5
 
 
 @pytest.mark.parametrize('route', ROUTES)
@@ -482,6 +507,7 @@ FORGED_PARTS: Final[dict[str, tuple[int, object]]] = {
     'a lone surrogate as the maxDepth': (4, SURROGATE),
     'a maxDepth that is text': (4, '2'),
     'a maxDepth that is true': (4, True),
+    'a maxDepth where the list was asked without one': (4, 5),
 }
 """A part replaced, and what by. A lone surrogate cannot be written as UTF-8, so a detail that echoed it could not be
 sent."""
@@ -500,6 +526,20 @@ def test_a_cursor_with_a_part_that_has_not_its_form_is_an_invalid_request(
     refused = client.get(path('C4835', route), params={'cursor': cursor_holding(parts)})
 
     assert 'cursor' in assert_problem(refused, '/problems/invalid-request')['detail']
+
+
+@pytest.mark.parametrize('route', ROUTES)
+def test_a_cursor_whose_list_is_a_lists_name_and_more_is_not_one_this_service_issued(
+    client: TestClient, route: str
+) -> None:
+    """Given a cursor in the service's six parts, its list this list's name followed by other text, then 400
+    `invalid-request` saying the cursor is not one this service issued: the name begins the part, but is not all of
+    it."""
+    parts: list[object] = [f'{route} and more', 'ncit', '26.09d', 'C4835', None, key_for(route)]
+
+    refused = client.get(path('C4835', route), params={'cursor': cursor_holding(parts)})
+
+    assert assert_problem(refused, '/problems/invalid-request')['detail'] == 'the cursor is not one this service issued'
 
 
 @pytest.mark.parametrize('route', ROUTES)
@@ -535,6 +575,7 @@ BAD_KEYS: Final[dict[str, tuple[str, object]]] = {
     **{f'{route}: a code without a depth': (route, 'C2') for route in REACHED},
     **{f'{route}: depth 0': (route, [0, 'C2']) for route in REACHED},
     **{f'{route}: a depth that is text': (route, ['1', 'C2']) for route in REACHED},
+    **{f"{route}: a depth past PostgreSQL's integer": (route, [2**31, 'C2']) for route in REACHED},
 }
 """A list and what stands where its last key served belongs."""
 

@@ -472,7 +472,7 @@ async def _reached(  # noqa: PLR0913 - the code, the closure's direction, the de
     depth, code_after = after or (0, '')
     query = _REACHED.format(schema=_quoted(state), of=of, to=to)
     # A depth past the closure's deepest row bounds nothing, so one beyond PostgreSQL's integer is the same as none.
-    bound = None if max_depth is None or max_depth > _DEEPEST else max_depth
+    bound = None if max_depth is None or max_depth > DEEPEST else max_depth
     rows = await connection.fetch(query, code, bound, depth, code_after, limit + 1)
     found = [cast('tuple[int, bool, str | None, int | None, str | None]', tuple(row)) for row in rows]
     total, known = found[0][:2]
@@ -521,7 +521,7 @@ from (select) as one left join lateral (
 """
 # Parents or children of the code $1 after the code $2 ('' for the first page), the page size plus one $3. The edges
 # of a pair are its rows' `defining` in order, false (stated) first, as `EDGES` lists them.
-_DEEPEST = 2**31 - 1
+DEEPEST = 2**31 - 1
 """The largest depth PostgreSQL's `integer` holds; the closure's depths are integers."""
 _REACHED = """
 select (select count(*) from {schema}.closure where {of} = $1 and depth <= coalesce($2, 2147483647)) as total,

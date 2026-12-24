@@ -21,7 +21,8 @@ a status) is `subClassOf` the root `APEX` (C3), `MIDDLE` (C300) `subClassOf` `ST
 
 For `check_a4`'s rules, which name them, `declared` adds two concepts the fixture names only as parents: `BROAD`
 (C3262, the parent of C3263) and `BOUNDED` (C4817, the parent of C4835; deprecated, with the status `Obsolete_Concept`
-and so without `Retired_Concept`).
+and so without `Retired_Concept`). It also adds `DEEP` (C700000), `subClassOf` C6621, three edges below `BOUNDED`, so
+a walk of `BOUNDED` within depth 2 leaves a descendant out.
 
 With `grandchildren`, that many leaves (C500000 on) are `subClassOf` C20, and one more (C600000) `subClassOf` the first
 of them: `TOP`'s descendants then reach depth 3 and are widest at depth 1 or 2, by the number asked.
@@ -61,6 +62,7 @@ SHORTCUT: Final = 'C2000'
 BELOW: Final = 'C2001'
 BROAD: Final = 'C3262'
 BOUNDED: Final = 'C4817'
+DEEP: Final = 'C700000'
 
 CHILDREN: Final = [
     f'C{number}' for number in (*range(20, 31), *range(100, 200), *range(1000, 1090), *range(10000, 10004))
@@ -146,11 +148,11 @@ def _classes() -> str:
 
 
 def _declared() -> str:
-    """The two classes `declared` adds."""
+    """The three classes `declared` adds."""
     bounded = f'        <P310>Obsolete_Concept</P310>\n        {_DEPRECATED}\n'
     return ''.join(
         _class(code, f'        <P108>Synthetic {code}</P108>\n{lines}')
-        for code, lines in ((BROAD, ''), (BOUNDED, bounded))
+        for code, lines in ((BROAD, ''), (BOUNDED, bounded), (DEEP, _stated('C6621')))
     )
 
 
@@ -169,9 +171,10 @@ def build_hierarchy_state(
     directory: Path, *, version: str = FIXTURE_VERSION, declared: bool = False, grandchildren: int = 0
 ) -> Path:
     """Build the fixture with the synthetic classes, under `version`, into the state directory `directory`; with
-    `declared`, `BROAD` and `BOUNDED` are concepts of it too; with `grandchildren`, C20 has that many children."""
+    `declared`, `BROAD`, `BOUNDED` and `DEEP` are concepts of it too; with `grandchildren`, C20 has that many
+    children."""
     text = FIXTURE.read_text(encoding='utf-8')
-    for code in (TOP, HUNDRED, MANY, FEW, ABSENT, APEX, STEP, MIDDLE, SHORTCUT, BELOW, *CHILDREN):
+    for code in (TOP, HUNDRED, MANY, FEW, ABSENT, APEX, STEP, MIDDLE, SHORTCUT, BELOW, DEEP, *CHILDREN):
         assert f'#{code}"' not in text, f'the fixture already names {code}'
     assert VERSION_INFO in text
     text = text.replace(VERSION_INFO, VERSION_INFO.replace(FIXTURE_VERSION, version))

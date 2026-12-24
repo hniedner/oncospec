@@ -26,7 +26,8 @@ if TYPE_CHECKING:
 class Front:
     """The service with every request recorded: `seen` the URL and the client's port of each. `change` may replace
     the status and body of an answer (`times` the number of times the same URL was asked before); `seconds` moves the
-    clock `now` by each answer's duration; `forward` rewrites the query the service gets."""
+    clock `now` by each answer's duration; `forward` rewrites the query the service gets. The service is served below
+    the path `mount` (a request outside it is a 404), and a URL `gateway` picks is answered 502 with an HTML page."""
 
     MOST: Final = 3000
     """More requests than any run here needs: a walk that does not end is refused from then on."""
@@ -41,6 +42,8 @@ class Front:
         )
         self.seconds: Callable[[str, int], float] = lambda _url, _times: 0.001
         self.forward: Callable[[str], str] = lambda query: query
+        self.mount: str = ''
+        self.gateway: Callable[[str], bool] = lambda _url: False
 
     def urls(self) -> list[str]:
         return [url for url, _port in self.seen]
@@ -50,7 +53,8 @@ class Front:
             await self.app(scope, receive, send)
             return
         query = scope['query_string'].decode()
-        url = scope['path'] + (f'?{query}' if query else '')
+        path = scope['path'].removeprefix(self.mount) if scope['path'].startswith(f'{self.mount}/') else '/outside'
+        url = path + (f'?{query}' if query else '')
         times = self.urls().count(url)
         self.seen.append((url, scope['client'][1]))
         messages: list[Message] = []
@@ -58,19 +62,25 @@ class Front:
         async def keep(message: Message) -> None:
             messages.append(message)
 
-        await self.app({**scope, 'query_string': self.forward(query).encode()}, receive, keep)
-        status = messages[0]['status']
+        await self.app({**scope, 'path': path, 'query_string': self.forward(query).encode()}, receive, keep)
         content = b''.join(message.get('body', b'') for message in messages[1:])
-        if len(self.seen) > self.MOST:
-            status, content = 500, b'{}'
-        elif status == 200:
-            status, body = self.change(url, times, json.loads(content))
-            content = json.dumps(body).encode()
+        status, content = self._answer(url, times, messages[0]['status'], content)
         self.now += self.seconds(url, times)
         headers = [(name, value) for name, value in messages[0]['headers'] if name.lower() != b'content-length']
         headers.append((b'content-length', str(len(content)).encode()))
         await send({'type': 'http.response.start', 'status': status, 'headers': headers})
         await send({'type': 'http.response.body', 'body': content})
+
+    def _answer(self, url: str, times: int, status: int, content: bytes) -> tuple[int, bytes]:
+        """The status and body sent for the service's."""
+        if len(self.seen) > self.MOST:
+            return 500, b'{}'
+        if self.gateway(url):
+            return 502, b'<html>Bad gateway</html>'
+        if status == 200:
+            status, body = self.change(url, times, json.loads(content))
+            content = json.dumps(body).encode()
+        return status, content
 
 
 @final

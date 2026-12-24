@@ -5,7 +5,8 @@
 A4's parents and children (#35), and ancestors and descendants (#36), through HTTP on a loaded state, against the
 reference reading and recordings, timed.
 
-The state is the synthetic hierarchy with C3262 and C4817 declared (`tests/hierarchy_support.py`), served by the
+The state is the synthetic hierarchy with C3262 and C4817 declared, and C700000 at depth 3 below C4817
+(`tests/hierarchy_support.py`), served by the
 real service on a port; in front of it stands `Front`, which records every request and can change an answer, so each
 failure the script must find is planted where the script reads it. The cut of recordings is the test's own. Times come
 from a clock the test makes, which moves only when `Front` answers: no real time is asserted.
@@ -23,6 +24,8 @@ Not seen: the full release and the committed recordings (that run is recorded by
 import http.client
 import math
 import os
+import platform
+import socket
 import time
 from typing import TYPE_CHECKING
 from typing import Any
@@ -32,11 +35,13 @@ from urllib.parse import urlsplit
 
 import pytest
 
+from oncospec import queries
 from oncospec.queries import QueryError
 from oncospec.queries import ReachedPage
 from oncospec.queries import Related
 from oncospec.queries import RelatedPage
 from oncospec.service import create_app
+from oncospec.service import hierarchy
 from scripts import check_a4
 from scripts.reference_queries import Reference
 from tests.check_support import Front
@@ -45,6 +50,7 @@ from tests.hierarchy_support import BOTH
 from tests.hierarchy_support import BOUNDED
 from tests.hierarchy_support import BROAD
 from tests.hierarchy_support import CHILDREN
+from tests.hierarchy_support import DEEP
 from tests.hierarchy_support import STEP
 from tests.hierarchy_support import load_hierarchy
 from tests.service_support import serving
@@ -54,6 +60,9 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
+    from asyncpg.pool import PoolConnectionProxy
+
+    from oncospec.store import State
     from tests.service_support import Reader
     from tests.store_support import Database
 
@@ -87,12 +96,11 @@ type Walk = tuple[str, str, int | None]
 
 MOST_ANCESTORS: Final = {
     'C6': (103, 2),
+    DEEP: (7, 1),
     **dict.fromkeys(('C8', 'C6621', 'C6622'), (6, 1)),
     'C2001': (4, 1),
     **dict.fromkeys(('C2000', 'C3810', 'C4835', 'C8801'), (3, 1)),
-    'C100': (2, 1),
 }
-"""Of the many with two ancestors the lowest number is in."""
 RECORDED_CONCEPTS: Final = (BOTH, 'C3810', 'C7', 'C2991', 'C4835')
 """The codes of `recorded()` the state has a concept for."""
 ANCESTOR_WALKS: Final[set[Walk]] = {(code, 'ancestors', None) for code in (*MOST_ANCESTORS, *RECORDED_CONCEPTS)}
@@ -318,6 +326,132 @@ def test_the_report_holds_the_load_at_the_start_before_the_passes_and_after_them
     }
 
 
+@pytest.mark.parametrize(
+    ('options', 'passes', 'timed'),
+    [(('--passes', '2'), 2, True), (('--passes', '1', '--untimed'), 1, False)],
+    ids=['timed', 'untimed'],
+)
+def test_the_report_says_what_was_run_and_on_which_machine(
+    check: Run, monkeypatch: pytest.MonkeyPatch, options: tuple[str, ...], passes: int, timed: bool
+) -> None:
+    """Given a run, then the report names the state read, the passes, whether they were held to the limit, the limit,
+    the number of concepts walked, and the machine's platform and processors."""
+    monkeypatch.setattr(platform, 'platform', lambda: 'a test platform')
+    monkeypatch.setattr(os, 'cpu_count', lambda: 3)
+
+    _, report = check(*options)
+
+    assert {key: report[key] for key in ('state', 'passes', 'timed', 'limit_ms', 'concepts')} == {
+        'state': {'terminology': 'ncit', 'version': '26.09d'},
+        'passes': passes,
+        'timed': timed,
+        'limit_ms': 300.0,
+        'concepts': len({code for code, _, _ in WALKS}),
+    }
+    assert (report['machine']['platform'], report['machine']['cpus']) == ('a test platform', 3)
+
+
+@pytest.mark.parametrize('suffix', ['/', '/APEX', '/APEX/'], ids=['a slash', 'a prefix', 'a prefix and a slash'])
+def test_a_base_url_with_a_path_is_asked_below_that_path(check: Run, suffix: str) -> None:
+    """Given a service served below a path (or at the root), when `--base-url` names it, with or without a trailing
+    slash, then every page is asked for below that path and the run is clean."""
+    check.front.mount = suffix.rstrip('/')
+    check.url += suffix
+
+    status, report = check('--passes', '1', '--untimed')
+
+    assert report['failures'] == []
+    assert status == 0
+
+
+@pytest.mark.parametrize(
+    ('base_url', 'host', 'port'),
+    [
+        ('http://127.0.0.1', '127.0.0.1', 80),
+        ('http://:{port}', '127.0.0.1', None),
+        ('http://localhost:{port}', 'localhost', None),
+    ],
+    ids=['no port: 80', 'no host: this machine', 'the host named'],
+)
+def test_the_pages_are_asked_of_the_host_and_port_the_base_url_names(
+    check: Run, monkeypatch: pytest.MonkeyPatch, base_url: str, host: str, port: int | None
+) -> None:
+    """Given a `--base-url` that leaves out its port or its host, or names a host, when the check runs, then it
+    connects to that host and port, to port 80 or to 127.0.0.1 where they are left out. A connection to port 80 is led
+    to the test's service, so nothing has to listen there."""
+    served = int(check.url.rsplit(':', 1)[1])
+    original = socket.create_connection
+    asked: set[tuple[str, int]] = set()
+
+    def connect(
+        address: tuple[str, int], timeout: float | None, source: tuple[str, int] | None = None
+    ) -> socket.socket:
+        asked.add(address)
+        return original((address[0], served if address[1] == 80 else address[1]), timeout, source)
+
+    monkeypatch.setattr(socket, 'create_connection', connect)
+    check.url = base_url.format(port=served)
+
+    status, _ = check('--passes', '1', '--untimed')
+
+    assert status == 0
+    assert asked == {(host, served if port is None else port)}
+
+
+def test_every_page_is_waited_for_only_so_long(check: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given the check's requests, when each answer is awaited, then the socket has a time limit, so a server that
+    stops answering ends the run instead of holding it for ever. The bound itself is not asserted."""
+    original = http.client.HTTPConnection.getresponse
+    limits: list[float | None] = []
+
+    def limited(self: http.client.HTTPConnection) -> http.client.HTTPResponse:
+        limits.append(self.sock.gettimeout())
+        return original(self)
+
+    monkeypatch.setattr(http.client.HTTPConnection, 'getresponse', limited)
+
+    status, _ = check('--passes', '1', '--untimed')
+
+    assert status == 0
+    assert limits
+    assert None not in limits
+
+
+def test_a_gateways_error_page_on_every_request_of_a_list_is_a_failure_and_the_report_is_written(check: Run) -> None:
+    """Given every request for parents answered 502 with an HTML page, when the check runs timed, then it exits 1 with
+    failures naming that list, and the report says that no page of it was timed or compared."""
+    check.front.gateway = lambda url: path_of(url).endswith('/parents')
+
+    status, report = check('--passes', '1', bodies=UNRECORDED)
+
+    assert status == 1
+    assert report['lists']['parents'] == {'n': 0, 'recorded': 0}
+    assert report['failures']
+    assert all('parents' in failure and '502' in failure for failure in report['failures'])
+
+
+@pytest.mark.parametrize(
+    ('arguments', 'code', 'said'),
+    [
+        (('state', 'cut', 'report', '--base-url', 'http://127.0.0.1', '--passes', '0'), 2, '0: at least 1'),
+        (('state', 'cut', 'report'), 2, '--base-url'),
+        (('--help',), 0, 'its four lists'),
+    ],
+    ids=['no pass at all', 'no base URL', 'help'],
+)
+def test_the_command_line_refuses_what_it_cannot_run_and_says_what_it_does(
+    capsys: pytest.CaptureFixture[str], arguments: tuple[str, ...], code: int, said: str
+) -> None:
+    """Given `--passes 0` or no `--base-url`, then a usage error that says why, before any file is read; given
+    `--help`, then what the script checks."""
+    with pytest.raises(SystemExit) as stopped:
+        _ = check_a4.main(list(arguments))
+
+    assert stopped.value.code == code
+    output = capsys.readouterr()
+    assert said in ' '.join((output.out + output.err).split())
+
+
 # --- a planted difference ---
 
 type Body = dict[str, Any]
@@ -390,6 +524,23 @@ def test_a_page_that_differs_from_the_reference_fails_naming_the_concept_and_the
     assert planted, 'the page this test changes was never asked for'
     named(report['failures'], code, route)
     assert status == 1
+
+
+def test_a_failure_of_one_page_names_that_page_by_its_number(check: Run) -> None:
+    """Given the third page of C7's children answered with another total, when the check runs, then every failure names
+    page 3."""
+
+    def plant(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        if path_of(url) == f'{PREFIX}C7/children' and body['children'][0]['code'] == CHILDREN[200]:
+            _total(body)
+        return 200, body
+
+    check.front.change = plant
+
+    _, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    assert report['failures']
+    assert all('page 3:' in failure for failure in report['failures']), report['failures']
 
 
 def test_a_total_that_the_walk_does_not_hold_fails_though_every_page_agrees(
@@ -708,9 +859,9 @@ FAST: Final = 0.299
 
 
 def test_a_page_time_at_the_limit_passes_and_the_report_gives_it_in_milliseconds(check: Run) -> None:
-    """Given every page answered in 299 ms, when the check runs, then no failure, and each list's p50, p95, p99 and
-    max are 299 ms."""
-    check.front.seconds = lambda _url, _times: FAST
+    """Given every page answered in 300 ms, D5's limit, when the check runs, then no failure, and each list's p50,
+    p95, p99 and max are 300 ms."""
+    check.front.seconds = lambda _url, _times: 0.3
 
     status, report = check('--passes', '1')
 
@@ -718,7 +869,7 @@ def test_a_page_time_at_the_limit_passes_and_the_report_gives_it_in_milliseconds
     assert status == 0
     for route in (*ROUTES, *REACHED_PAGES):
         times = report['lists'][route]
-        assert [times[key] for key in ('p50', 'p95', 'p99', 'max')] == [pytest.approx(299.0, abs=0.05)] * 4
+        assert [times[key] for key in ('p50', 'p95', 'p99', 'max')] == [pytest.approx(300.0, abs=0.005)] * 4
 
 
 def slow_samples(front: Front, route: str, count: int) -> list[str]:
@@ -902,3 +1053,77 @@ def test_a_slow_page_that_holds_nothing_of_the_widest_depth_is_judged_with_the_l
     assert (most['widest']['n'], most['rest']['n']) == (15, 10)
     assert most['widest']['max'] == pytest.approx(299.0, abs=0.05)
     assert most['rest']['max'] == pytest.approx(301.0, abs=0.05)
+
+
+def test_a_service_that_ignores_max_depth_fails_naming_the_walk_it_left_unbounded(
+    check: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given C4817 with a descendant at depth 3 and a service whose descendants read drops `maxDepth`, when the check
+    runs, then it exits 1 and its failures name C4817's descendants: the walk within depth 2 is held to the reference
+    read within depth 2. (C7's walk within its deepest depth leaves nothing out, so it cannot show this.)"""
+    reference = Reference(check.directory / 'hierarchy')
+    assert [code for depth, code in reference.below(BOUNDED) if depth > 2] == [DEEP]
+    original = queries.descendants
+
+    async def unbounded(  # noqa: PLR0913 - the signature of `queries.descendants`
+        connection: PoolConnectionProxy,
+        state: State,
+        code: str,
+        *,
+        max_depth: int | None = None,
+        after: tuple[int, str] | None = None,
+        limit: int,
+    ) -> ReachedPage:
+        del max_depth
+        return await original(connection, state, code, after=after, limit=limit)
+
+    monkeypatch.setattr(queries, 'descendants', unbounded)
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    named(report['failures'], BOUNDED, 'descendants')
+    assert status == 1
+
+
+type Summary = Callable[[str, dict[str, object] | None], dict[str, object]]
+
+
+def _all_active(summary: Summary) -> Summary:
+    return lambda code, document: {**summary(code, document), **({} if document is None else {'active': True})}
+
+
+def _none_active(summary: Summary) -> Summary:
+    return lambda code, document: {**summary(code, document), **({} if document is None else {'active': False})}
+
+
+def _active_without_a_concept(summary: Summary) -> Summary:
+    return lambda code, document: {**summary(code, document), **({'active': True} if document is None else {})}
+
+
+EVERY_LIST: Final = ('parents of C6', 'children of C7', 'ancestors of C6', 'descendants of C7')
+"""A walk of each list whose first page holds both a deprecated concept and one that is not."""
+WRONG_FLAGS: Final[dict[str, tuple[Callable[[Summary], Summary], tuple[str, ...]]]] = {
+    'a deprecated concept shown active': (_all_active, EVERY_LIST),
+    'a concept not deprecated shown inactive': (_none_active, EVERY_LIST),
+    # C8's parent C500 is no concept; a child or descendant always is one.
+    'a flag on a code without a concept': (_active_without_a_concept, ('parents of C8', 'ancestors of C8')),
+}
+
+
+@pytest.mark.parametrize(('wrong', 'walks'), WRONG_FLAGS.values(), ids=WRONG_FLAGS.keys())
+def test_an_active_flag_that_disagrees_with_the_release_fails_though_the_services_own_summary_says_so(
+    check: Run, monkeypatch: pytest.MonkeyPatch, wrong: Callable[[Summary], Summary], walks: tuple[str, ...]
+) -> None:
+    """Given the service's item summary giving `active` otherwise than D23 reads it from the release (true exactly
+    without `owl:deprecated`, and no flag where the state holds no concept), for every code that imports it, when the
+    check runs, then it exits 1 with failures naming the lists and pages that hold such an item: the check's expected
+    flag is its own reading, not the service's."""
+    broken = wrong(hierarchy.item_summary)
+    for module in (hierarchy, check_a4):
+        monkeypatch.setattr(module, 'item_summary', broken, raising=False)
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    named_pages = {failure.split(':', maxsplit=1)[0] for failure in report['failures']}
+    assert {f'{walk}, page 1' for walk in walks} <= named_pages, report['failures']
+    assert status == 1
