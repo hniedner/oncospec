@@ -1,4 +1,4 @@
-"""A synthetic hierarchy for the tests of A4's parents and children (#35): the committed fixture with invented classes
+"""A synthetic hierarchy for the tests of A4's lists (#35, #36): the committed fixture with invented classes
 added to its OWL, built through the builder. None of them exists in NCIt.
 
 The fixture has at most two children per concept and no pair held by both kinds of edge, so these are added:
@@ -11,8 +11,21 @@ The fixture has at most two children per concept and no pair held by both kinds 
   C30 (defining only) and `ABSENT` (C500), a code the state holds no concept for.
 
 `BOTH` (C188), the hundredth child of `TOP`, is its child by both kinds (the definition written first); C21 is its
-child by definition only; every other child by `subClassOf` only. C20 is retired and deprecated, C22 has two statuses
-and C23 has no preferred name (P108).
+child by definition only; every other child by `subClassOf` only. C20 is retired and deprecated, C22 has two statuses,
+C23 has no preferred name (P108) and C24 has an annotation valued `true` (P363) that is not `owl:deprecated`.
+
+A cluster of its own (#36), where two paths of different lengths reach one concept: `STEP` (C21000, deprecated without
+a status) is `subClassOf` the root `APEX` (C3), `MIDDLE` (C300) `subClassOf` `STEP`, and `SHORTCUT` (C2000)
+`subClassOf` `MIDDLE` and also defined under `APEX`, so it is one edge below `APEX` by the definition and three by
+`subClassOf`. `BELOW` (C2001) is `subClassOf` `SHORTCUT`. No edge links the cluster to the classes above.
+
+For `check_a4`'s rules, which name them, `declared` adds two concepts the fixture names only as parents: `BROAD`
+(C3262, the parent of C3263) and `BOUNDED` (C4817, the parent of C4835; deprecated, with the status `Obsolete_Concept`
+and so without `Retired_Concept`). It also adds `DEEP` (C700000), `subClassOf` C6621, three edges below `BOUNDED`, so
+a walk of `BOUNDED` within depth 2 leaves a descendant out.
+
+With `grandchildren`, that many leaves (C500000 on) are `subClassOf` C20, and one more (C600000) `subClassOf` the first
+of them: `TOP`'s descendants then reach depth 3 and are widest at depth 1 or 2, by the number asked.
 
 The expected lists below are worked out from this description, not read from the built state.
 """
@@ -44,6 +57,14 @@ MANY: Final = 'C6'
 FEW: Final = 'C8'
 BOTH: Final = 'C188'
 ABSENT: Final = 'C500'
+APEX: Final = 'C3'
+STEP: Final = 'C21000'
+MIDDLE: Final = 'C300'
+SHORTCUT: Final = 'C2000'
+BELOW: Final = 'C2001'
+BROAD: Final = 'C3262'
+BOUNDED: Final = 'C4817'
+DEEP: Final = 'C700000'
 
 CHILDREN: Final = [
     f'C{number}' for number in (*range(20, 31), *range(100, 200), *range(1000, 1090), *range(10000, 10004))
@@ -61,6 +82,16 @@ FEW_PARENTS: Final[list[tuple[str, tuple[str, ...]]]] = [
     ('C1000', ('stated',)),
 ]
 """`FEW`'s parents with their edges, by code number."""
+
+type Depths = list[tuple[str, int]]
+
+TOP_DESCENDANTS: Final[Depths] = [*((code, 1) for code in CHILDREN), (MANY, 2), (FEW, 2)]
+"""By depth, then code number, like every list of depths below."""
+HUNDRED_DESCENDANTS: Final[Depths] = [*((code, 1) for code in HUNDRED_CHILDREN), (MANY, 2), (FEW, 2)]
+MANY_ANCESTORS: Final[Depths] = [*((code, 1) for code in MANY_PARENTS), (TOP, 2), (HUNDRED, 2)]
+FEW_ANCESTORS: Final[Depths] = [*((code, 1) for code, _ in FEW_PARENTS), (TOP, 2), (HUNDRED, 2)]
+APEX_DESCENDANTS: Final[Depths] = [(SHORTCUT, 1), (STEP, 1), (MIDDLE, 2), (BELOW, 2)]
+BELOW_ANCESTORS: Final[Depths] = [(SHORTCUT, 1), (APEX, 2), (MIDDLE, 2), (STEP, 3)]
 
 
 def child_edges(code: str) -> tuple[str, ...]:
@@ -89,6 +120,8 @@ def _class(code: str, lines: str) -> str:
 _STATEMENTS: Final = {
     'C20': f'        <P310>Retired_Concept</P310>\n        {_DEPRECATED}\n',
     'C22': '        <P310>Retired_Concept</P310>\n        <P310>Obsolete_Concept</P310>\n',
+    'C24': '        <P363>true</P363>\n',
+    STEP: f'        {_DEPRECATED}\n',
 }
 
 
@@ -100,31 +133,68 @@ def _child(code: str) -> str:
     return _class(code, lines + _STATEMENTS.get(code, ''))
 
 
+def _cluster() -> str:
+    links = {APEX: '', STEP: _stated(APEX), MIDDLE: _stated(STEP), BELOW: _stated(SHORTCUT)}
+    links[SHORTCUT] = _stated(MIDDLE) + _defining(APEX)
+    return ''.join(
+        _class(code, f'{lines}        <P108>Synthetic {code}</P108>\n' + _STATEMENTS.get(code, ''))
+        for code, lines in links.items()
+    )
+
+
 def _classes() -> str:
     roots = ''.join(_class(code, f'        <P108>Synthetic {code}</P108>\n') for code in (TOP, HUNDRED))
     many = _class(MANY, ''.join(_stated(parent) for parent in reversed(MANY_PARENTS)))
     few = _class(FEW, _stated('C1000') + _defining('C100') + _stated('C100') + _defining('C30') + _stated(ABSENT))
     # Written in text order, so neither the file's order nor the text's is the answer's.
-    return roots + ''.join(_child(code) for code in sorted(CHILDREN)) + many + few
+    return roots + ''.join(_child(code) for code in sorted(CHILDREN)) + many + few + _cluster()
 
 
-def build_hierarchy_state(directory: Path, *, version: str = FIXTURE_VERSION) -> Path:
-    """Build the fixture with the synthetic classes, under `version`, into the state directory `directory`."""
+def _declared() -> str:
+    """The three classes `declared` adds."""
+    bounded = f'        <P310>Obsolete_Concept</P310>\n        {_DEPRECATED}\n'
+    return ''.join(
+        _class(code, f'        <P108>Synthetic {code}</P108>\n{lines}')
+        for code, lines in ((BROAD, ''), (BOUNDED, bounded), (DEEP, _stated('C6621')))
+    )
+
+
+def _grandchildren(count: int, text: str) -> str:
+    """The classes `grandchildren` adds, none named by the fixture's `text`; nothing for none."""
+    if not count:
+        return ''
+    leaves = [f'C{500000 + index}' for index in range(count)]
+    links = [*((code, 'C20') for code in leaves), ('C600000', leaves[0])]
+    for code, _ in links:
+        assert f'#{code}"' not in text, f'the fixture already names {code}'
+    return ''.join(_class(code, f'{_stated(parent)}        <P108>Synthetic {code}</P108>\n') for code, parent in links)
+
+
+def build_hierarchy_state(
+    directory: Path, *, version: str = FIXTURE_VERSION, declared: bool = False, grandchildren: int = 0
+) -> Path:
+    """Build the fixture with the synthetic classes, under `version`, into the state directory `directory`; with
+    `declared`, `BROAD`, `BOUNDED` and `DEEP` are concepts of it too; with `grandchildren`, C20 has that many
+    children."""
     text = FIXTURE.read_text(encoding='utf-8')
-    for code in (TOP, HUNDRED, MANY, FEW, ABSENT, *CHILDREN):
+    for code in (TOP, HUNDRED, MANY, FEW, ABSENT, APEX, STEP, MIDDLE, SHORTCUT, BELOW, DEEP, *CHILDREN):
         assert f'#{code}"' not in text, f'the fixture already names {code}'
     assert VERSION_INFO in text
     text = text.replace(VERSION_INFO, VERSION_INFO.replace(FIXTURE_VERSION, version))
     source = directory.parent / f'{directory.name}.owl'
-    _ = source.write_text(text.replace('</rdf:RDF>', _classes() + '</rdf:RDF>'), encoding='utf-8')
+    classes = _classes() + (_declared() if declared else '') + _grandchildren(grandchildren, text)
+    _ = source.write_text(text.replace('</rdf:RDF>', classes + '</rdf:RDF>'), encoding='utf-8')
     build(source, directory)
     return directory
 
 
-def load_hierarchy(database: Database, directory: Path, *, second: bool = False) -> State:
+def load_hierarchy(
+    database: Database, directory: Path, *, second: bool = False, declared: bool = False, grandchildren: int = 0
+) -> State:
     """Build the synthetic hierarchy into `directory`, load it and make it current; with `second`, load the same
-    hierarchy as version `SYNTHETIC_VERSION` too, not current. The current state."""
-    first = build_hierarchy_state(directory / 'hierarchy')
+    hierarchy as version `SYNTHETIC_VERSION` too, not current; with `declared`, the current one declares `BROAD` and
+    `BOUNDED`, and it has the `grandchildren` asked. The current state."""
+    first = build_hierarchy_state(directory / 'hierarchy', declared=declared, grandchildren=grandchildren)
     others = [build_hierarchy_state(directory / 'second', version=SYNTHETIC_VERSION)] if second else []
 
     async def load(connection: asyncpg.Connection) -> State:

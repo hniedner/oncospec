@@ -1,8 +1,8 @@
 # pyright: reportAny=false, reportExplicitAny=false
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
 # (the answers are JSON and schemathesis's loader is untyped)
-"""Behaviour of `GET|HEAD /terminology/{t}@{v}/concepts/{code}/parents` and `/children` (A4, #35), through the
-service: the answer's shape, the walk over its pages, the cursor and the query.
+"""Behaviour of `GET|HEAD /terminology/{t}@{v}/concepts/{code}/parents` and `/children` (A4, #35), `/ancestors` and
+`/descendants` (#36), through the service: the answer's shape, the walk over its pages, the cursor and the query.
 
 The rules these routes share with the others (tag, 304, lifetime, HEAD, trace context, CORS, 405, 404, 501, 503) are
 in test_service_http.py and test_service_problems.py.
@@ -21,16 +21,28 @@ import pytest
 import schemathesis
 
 from oncospec import store
+from oncospec.queries import ReachedPage
+from oncospec.queries import RelatedPage
 from oncospec.service import create_app
 from scripts.reference_queries import Reference
+from tests.hierarchy_support import ABSENT
+from tests.hierarchy_support import APEX
+from tests.hierarchy_support import APEX_DESCENDANTS
+from tests.hierarchy_support import BELOW
+from tests.hierarchy_support import BELOW_ANCESTORS
 from tests.hierarchy_support import BOTH
 from tests.hierarchy_support import CHILDREN
 from tests.hierarchy_support import FEW
+from tests.hierarchy_support import FEW_ANCESTORS
 from tests.hierarchy_support import HUNDRED
 from tests.hierarchy_support import HUNDRED_CHILDREN
+from tests.hierarchy_support import HUNDRED_DESCENDANTS
 from tests.hierarchy_support import MANY
+from tests.hierarchy_support import MANY_ANCESTORS
 from tests.hierarchy_support import MANY_PARENTS
+from tests.hierarchy_support import STEP
 from tests.hierarchy_support import TOP
+from tests.hierarchy_support import TOP_DESCENDANTS
 from tests.hierarchy_support import load_hierarchy
 from tests.service_support import CONTRACT
 from tests.service_support import assert_problem
@@ -45,10 +57,13 @@ if TYPE_CHECKING:
     from httpx2 import Response
 
     from oncospec.store import State
+    from tests.hierarchy_support import Depths
     from tests.service_support import Reader
     from tests.store_support import Database
 
-ROUTES: Final = ('parents', 'children')
+NEAR: Final = ('parents', 'children')
+REACHED: Final = ('ancestors', 'descendants')
+ROUTES: Final = (*NEAR, *REACHED)
 
 
 def path(code: str, route: str, version: str = '26.09d') -> str:
@@ -75,6 +90,35 @@ def cursor_of(client: TestClient, url: str) -> str:
     return cursor
 
 
+def with_query(url: str, query: str) -> str:
+    return f'{url}{"&" if "?" in url else "?"}{query}'
+
+
+def item_of(client: TestClient, code: str, extra: dict[str, object]) -> dict[str, Any]:
+    """The item a list holds for `code`: A2's summary of the concept, `extra` (its edges or depth) and `active`, true
+    unless the summary says `deprecated`; `code` and `extra` alone where the state has no concept of the code."""
+    response = client.get(concept_path(code))
+    if response.status_code == 404:
+        return {'code': code} | extra
+    assert response.status_code == 200, response.text
+    summary = response.json()['concept']
+    return summary | extra | {'active': summary.get('deprecated') is not True}
+
+
+def walk(client: TestClient, url: str, route: str, total: int) -> list[dict[str, Any]]:
+    """Every item of the list at `url`, `next` followed to the end, each page stating `total`."""
+    following: str | None = url
+    found: list[dict[str, Any]] = []
+    while following is not None:
+        body = answered(client, following)
+        assert body['total'] == total, following
+        found += body[route]
+        assert len(found) <= total, following
+        following = body['next']
+        assert following is None or body[route], 'an empty page names a next one'
+    return found
+
+
 @pytest.fixture
 def tree(database: Database, reader: Reader, tmp_path: Path) -> Iterator[TestClient]:
     """The service over the synthetic hierarchy (26.09d, current), with the same hierarchy loaded as a second version
@@ -89,18 +133,32 @@ def tree(database: Database, reader: Reader, tmp_path: Path) -> Iterator[TestCli
 def test_every_fixture_concepts_list_is_the_references_answered_as_the_contract_states_with_a2s_summaries(
     client: TestClient, loaded: State, tmp_path: Path, route: str
 ) -> None:
-    """Given every concept of the fixture (no list of which is longer than a page), when its parents or children are
-    read, then 200 as the contract states, with A2's `state` and `license` of that concept and its `code`; the items
-    are those `scripts/reference_queries.py` reads from the state's files, in its order and with its edges, each with
-    A2's summary of that concept (its `code` alone where the reference has no document); `total` is the reference's,
-    and there is no next page."""
+    """Given every concept of the fixture (no list of which is longer than a page), when one of its lists is read, then
+    200 as the contract states, with A2's `state` and `license` of that concept and its `code`; the items are those
+    `scripts/reference_queries.py` reads from the state's files, in its order and with its edges or depths, each with
+    A2's summary of that concept and `active` (its `code` alone beside them where the reference has no document);
+    `total` is the reference's, and there is no next page."""
     del loaded
     reference = Reference(tmp_path / 'state')
-    query = reference.parents if route == 'parents' else reference.children
+    queried = {
+        'parents': reference.parents,
+        'children': reference.children,
+        'ancestors': reference.ancestors,
+        'descendants': reference.descendants,
+    }
     items = 0
 
     for code in sorted(reference.concepts):
-        expected = query(code, limit=len(reference.concepts) + 100)
+        limit = len(reference.concepts) + 100
+        expected: list[tuple[str, dict[str, object], object]]
+        if route in NEAR:
+            page = queried[route](code, limit=limit)
+            assert isinstance(page, RelatedPage)
+            expected = [(entry.code, {'edges': list(entry.edges)}, entry.document) for entry in page.related]
+        else:
+            page = queried[route](code, limit=limit)
+            assert isinstance(page, ReachedPage)
+            expected = [(entry.code, {'depth': entry.depth}, entry.document) for entry in page.reached]
         response = client.get(path(code, route))
         assert response.status_code == 200, code
         assert_conforms(response, route)
@@ -108,43 +166,111 @@ def test_every_fixture_concepts_list_is_the_references_answered_as_the_contract_
         concept = answered(client, concept_path(code))
         assert set(body) == {'state', 'license', 'code', route, 'total', 'next', 'nextCursor'}
         assert (body['state'], body['license'], body['code']) == (concept['state'], concept['license'], code)
-        assert (body['total'], body['next'], body['nextCursor']) == (expected.total, None, None), code
-        assert [item['code'] for item in body[route]] == [related.code for related in expected.related], code
-        for item, related in zip(body[route], expected.related, strict=True):
-            summary = (
-                {'code': related.code}
-                if related.document is None
-                else answered(client, concept_path(related.code))['concept']
-            )
-            assert item == summary | {'edges': list(related.edges)}, code
+        assert (body['total'], body['next'], body['nextCursor']) == (page.total, None, None), code
+        assert [item['code'] for item in body[route]] == [related for related, _, _ in expected], code
+        for item, (related, extra, document) in zip(body[route], expected, strict=True):
+            summary = {'code': related} | extra if document is None else item_of(client, related, extra)
+            assert item == summary, code
         items += len(body[route])
 
     assert len(reference.concepts) == 31
     assert items > 0
 
 
+def test_following_next_gives_every_concept_the_references_ancestors_and_descendants(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given every concept of the synthetic state (the fixture's among them), when its ancestors and its descendants
+    (whole and to depth 1) are read and `next` is followed to the end, then the items are those
+    `scripts/reference_queries.py` reads from the state's files, in its order and at its depths, each with A2's summary
+    and `active` (`code` and `depth` alone where the state has no such concept), and every page states the reference's
+    `total`."""
+    del reader
+    _ = load_hierarchy(database, tmp_path)
+    reference = Reference(tmp_path / 'hierarchy')
+    everything = 2 * len(reference.concepts) + 100
+    summaries: dict[str, dict[str, Any]] = {}
+    items = 0
+
+    with TestClient(create_app(), follow_redirects=False) as client:
+        for code in sorted(reference.concepts):
+            lists = {
+                path(code, 'ancestors'): reference.ancestors(code, limit=everything),
+                path(code, 'descendants'): reference.descendants(code, limit=everything),
+                path(code, 'descendants') + '?maxDepth=1': reference.descendants(code, max_depth=1, limit=everything),
+            }
+            for url, expected in lists.items():
+                assert expected.after is None
+                route = urlsplit(url).path.rsplit('/', 1)[1]
+                found = walk(client, url, route, expected.total)
+                assert [(item['code'], item['depth']) for item in found] == [
+                    (entry.code, entry.depth) for entry in expected.reached
+                ], url
+                for item in found:
+                    if item['code'] not in summaries:
+                        summaries[item['code']] = item_of(client, item['code'], {})
+                    assert item == summaries[item['code']] | {'depth': item['depth']}, url
+                items += len(found)
+
+    assert items > 0
+
+
 def test_a_list_names_each_related_concept_with_its_edges(client: TestClient) -> None:
     """Given C3810, whose definition names C3263 (a concept of the fixture, with a status) and C27574 (none), when its
-    parents are read, then exactly those two, by code number."""
+    parents are read, then exactly those two, by code number, and only C3263 says whether it is active."""
     body = answered(client, path('C3810', 'parents'))
 
     assert body['parents'] == [
-        {'code': 'C3263', 'name': 'Neoplasm by Site', 'status': ['Header_Concept'], 'edges': ['defining']},
+        {
+            'code': 'C3263',
+            'name': 'Neoplasm by Site',
+            'status': ['Header_Concept'],
+            'active': True,
+            'edges': ['defining'],
+        },
         {'code': 'C27574', 'edges': ['defining']},
     ]
     assert body['total'] == 2
 
 
+ACTIVE: Final[dict[str, tuple[str, str, str, bool | None]]] = {
+    'deprecated child': (TOP, 'children', 'C20', False),
+    'deprecated descendant': (TOP, 'descendants', 'C20', False),
+    'deprecated parent': (MANY, 'parents', 'C20', False),
+    'deprecated ancestor': (MANY, 'ancestors', 'C20', False),
+    'deprecated without a status, descendant': (APEX, 'descendants', STEP, False),
+    'deprecated without a status, ancestor': (BELOW, 'ancestors', STEP, False),
+    'retired by status but not deprecated, child': (TOP, 'children', 'C22', True),
+    'retired by status but not deprecated, descendant': (TOP, 'descendants', 'C22', True),
+    'no concept, parent': (FEW, 'parents', ABSENT, None),
+    'no concept, ancestor': (FEW, 'ancestors', ABSENT, None),
+}
+"""A list, one item of its first page, and that item's `active` (None: the item has none)."""
+
+
+@pytest.mark.parametrize(('code', 'route', 'item', 'active'), ACTIVE.values(), ids=ACTIVE.keys())
+def test_active_is_false_exactly_on_a_deprecated_concept_and_absent_where_there_is_no_concept(
+    tree: TestClient, code: str, route: str, item: str, active: bool | None
+) -> None:
+    """Given an item of a list, then `active` is false where the release marks the concept `owl:deprecated`, true where
+    it does not (whatever its status), and absent, with `deprecated`, where the state has no such concept."""
+    [found] = [entry for entry in answered(tree, path(code, route))[route] if entry['code'] == item]
+
+    assert found.get('active') is active
+    if active is None:
+        assert not {'active', 'deprecated'} & set(found)
+
+
 def test_retired_deprecated_unnamed_and_twice_linked_children_are_shown_as_a2_shows_them(tree: TestClient) -> None:
     """Given C7's children with a retired and deprecated one (C20), one with two statuses (C22), one without a
-    preferred name (C23) and one linked by both kinds (C188), then each item is A2's summary of it plus its edges, and
+    preferred name (C23) and one linked by both kinds (C188), then each item is A2's summary of it plus its edges and
+    `active`, and
     C188 comes once."""
     children = answered(tree, path(TOP, 'children'))['children']
     by_code = {item['code']: item for item in children}
 
     for code in ('C20', 'C22', 'C23'):
-        summary = answered(tree, concept_path(code))['concept']
-        assert by_code[code] == summary | {'edges': ['stated']}
+        assert by_code[code] == item_of(tree, code, {'edges': ['stated']})
     assert by_code['C20']['deprecated'] is True
     assert 'name' not in by_code['C23']
     assert [item['edges'] for item in children if item['code'] == BOTH] == [['stated', 'defining']]
@@ -197,10 +323,68 @@ def test_a_list_of_exactly_one_page_has_no_next(tree: TestClient) -> None:
     assert (body['total'], body['next'], body['nextCursor']) == (100, None, None)
 
 
-@pytest.mark.parametrize(('code', 'route'), [(TOP, 'parents'), (FEW, 'children')], ids=['a root', 'a leaf'])
-def test_a_roots_parents_and_a_leafs_children_are_an_empty_list(tree: TestClient, code: str, route: str) -> None:
-    """Given a root's parents or a leaf's children, then 200 with `[]`, `total` 0, and `next` and `nextCursor`
-    null."""
+REACHED_LISTS: Final[dict[str, tuple[str, str, int | None, Depths]]] = {
+    '207 descendants': (TOP, 'descendants', None, TOP_DESCENDANTS),
+    '205 descendants within depth 1': (TOP, 'descendants', 1, TOP_DESCENDANTS[:-2]),
+    '207 descendants within depth 2': (TOP, 'descendants', 2, TOP_DESCENDANTS),
+    '102 descendants': (HUNDRED, 'descendants', None, HUNDRED_DESCENDANTS),
+    'exactly one page within depth 1': (HUNDRED, 'descendants', 1, HUNDRED_DESCENDANTS[:100]),
+    'a depth no column holds': (TOP, 'descendants', 2**63, TOP_DESCENDANTS),
+    "the deepest PostgreSQL's integer holds": (TOP, 'descendants', 2**31 - 1, TOP_DESCENDANTS),
+    "one past PostgreSQL's integer": (TOP, 'descendants', 2**31, TOP_DESCENDANTS),
+    '103 ancestors': (MANY, 'ancestors', None, MANY_ANCESTORS),
+    'ancestors with one that is no concept': (FEW, 'ancestors', None, FEW_ANCESTORS),
+    'descendants by paths of two lengths': (APEX, 'descendants', None, APEX_DESCENDANTS),
+    'ancestors by paths of two lengths': (BELOW, 'ancestors', None, BELOW_ANCESTORS),
+}
+
+
+@pytest.mark.parametrize(('code', 'route', 'max_depth', 'expected'), REACHED_LISTS.values(), ids=REACHED_LISTS.keys())
+@pytest.mark.parametrize('version', ['26.09d', 'current'])
+def test_following_next_walks_the_reached_concepts_by_depth_keeping_max_depth(  # noqa: PLR0913, PLR0917 - the case
+    tree: TestClient, code: str, route: str, max_depth: int | None, expected: Depths, version: str
+) -> None:
+    """Given a list of ancestors or descendants, pinned or as `current`, when it is read and `next` is followed to the
+    end, then pages of 100 but the last, every item once by depth then code number; each page states the whole `total`
+    and echoes `maxDepth` exactly where the request gave one; `next` is the same list of 26.09d with `nextCursor` and,
+    where given, `maxDepth`; both are null on the last page."""
+    query = [] if max_depth is None else [('maxDepth', str(max_depth))]
+    url: str | None = path(code, route, version) + ('' if max_depth is None else f'?maxDepth={max_depth}')
+    sizes: list[int] = []
+    seen: Depths = []
+
+    while url is not None and len(sizes) < len(expected):
+        response = tree.get(url)
+        assert response.status_code == 200, response.text
+        assert_conforms(response, route)
+        body = response.json()
+        assert body['total'] == len(expected)
+        assert body['state']['version'] == '26.09d'
+        assert body.get('maxDepth') == max_depth
+        assert ('maxDepth' in body) is (max_depth is not None)
+        sizes.append(len(body[route]))
+        seen += [(item['code'], item['depth']) for item in body[route]]
+        url = body['next']
+        if url is None:
+            assert body['nextCursor'] is None
+        else:
+            split = urlsplit(url)
+            assert (split.scheme, split.netloc, split.path) == ('', '', path(code, route))
+            assert sorted(parse_qsl(split.query)) == [('cursor', body['nextCursor']), *query]
+
+    assert seen == expected
+    full, rest = divmod(len(expected), 100)
+    assert sizes == [100] * full + ([rest] if rest else [])
+
+
+@pytest.mark.parametrize(
+    ('code', 'route'),
+    [(TOP, 'parents'), (FEW, 'children'), (TOP, 'ancestors'), (BELOW, 'descendants')],
+    ids=['a root', 'a leaf', "a root's ancestors", "a leaf's descendants"],
+)
+def test_a_roots_upward_and_a_leafs_downward_lists_are_empty(tree: TestClient, code: str, route: str) -> None:
+    """Given a root's parents or ancestors, or a leaf's children or descendants, then 200 with `[]`, `total` 0, and
+    `next` and `nextCursor` null."""
     body = answered(tree, path(code, route))
 
     assert (body[route], body['total'], body['next'], body['nextCursor']) == ([], 0, None, None)
@@ -220,9 +404,28 @@ def test_a_current_read_names_the_pinned_url_of_the_page_it_answered(tree: TestC
     assert 'content-location' not in tree.get(path(TOP, 'children')).headers
 
 
-def test_a_head_of_a_next_page_answers_the_gets_headers(tree: TestClient) -> None:
-    """Given the second page of C7's children, when it is requested by HEAD, then 200 with the GET's `ETag`."""
-    url = path(TOP, 'children') + f'?cursor={cursor_of(tree, path(TOP, "children"))}'
+def test_a_current_read_of_descendants_names_the_pinned_url_with_its_max_depth_and_cursor(tree: TestClient) -> None:
+    """Given `current`, when the second page of C7's descendants within depth 2 is read, then `Content-Location` is the
+    pinned URL of the same read, `maxDepth` and cursor included."""
+    url = path(TOP, 'descendants', 'current') + '?maxDepth=2'
+    cursor = cursor_of(tree, url)
+
+    response = tree.get(f'{url}&cursor={cursor}')
+
+    assert response.status_code == 200, response.text
+    location = urlsplit(response.headers['content-location'])
+    assert location.path == path(TOP, 'descendants')
+    assert sorted(parse_qsl(location.query)) == [('cursor', cursor), ('maxDepth', '2')]
+
+
+@pytest.mark.parametrize(
+    'listed',
+    [path(TOP, 'children'), path(MANY, 'ancestors'), path(TOP, 'descendants') + '?maxDepth=2'],
+    ids=['children', 'ancestors', 'descendants within a depth'],
+)
+def test_a_head_of_a_next_page_answers_the_gets_headers(tree: TestClient, listed: str) -> None:
+    """Given the second page of a list, when it is requested by HEAD, then 200 with the GET's `ETag`."""
+    url = with_query(listed, f'cursor={cursor_of(tree, listed)}')
 
     response = tree.head(url)
 
@@ -235,6 +438,18 @@ FOREIGN_CURSORS: Final = {
     "the other list's (parents', on children)": (path(MANY, 'parents'), path(MANY, 'children')),
     "another concept's": (path(TOP, 'children'), path(HUNDRED, 'children')),
     "another release's": (path(TOP, 'children', SYNTHETIC_VERSION), path(TOP, 'children')),
+    "the ancestors', on descendants": (path(MANY, 'ancestors'), path(MANY, 'descendants')),
+    "the descendants', on ancestors": (path(TOP, 'descendants'), path(TOP, 'ancestors')),
+    "the children's, on descendants": (path(TOP, 'children'), path(TOP, 'descendants')),
+    "the descendants', on children": (path(TOP, 'descendants'), path(TOP, 'children')),
+    "the parents', on ancestors": (path(MANY, 'parents'), path(MANY, 'ancestors')),
+    "another concept's ancestors": (path(MANY, 'ancestors'), path(FEW, 'ancestors')),
+    "another concept's descendants": (path(TOP, 'descendants'), path(HUNDRED, 'descendants')),
+    "another release's ancestors": (path(MANY, 'ancestors', SYNTHETIC_VERSION), path(MANY, 'ancestors')),
+    "another release's descendants": (path(TOP, 'descendants', SYNTHETIC_VERSION), path(TOP, 'descendants')),
+    'one of another maxDepth': (path(TOP, 'descendants') + '?maxDepth=2', path(TOP, 'descendants') + '?maxDepth=1'),
+    'one of no maxDepth, under one': (path(TOP, 'descendants'), path(TOP, 'descendants') + '?maxDepth=2'),
+    'one of a maxDepth, without one': (path(TOP, 'descendants') + '?maxDepth=2', path(TOP, 'descendants')),
 }
 """Where each cursor was issued, and where it is sent."""
 
@@ -243,14 +458,34 @@ FOREIGN_CURSORS: Final = {
 def test_a_cursor_issued_for_another_list_concept_or_release_is_an_invalid_request(
     tree: TestClient, issued: str, sent: str
 ) -> None:
-    """Given a cursor that continues one list, when it is sent to another list, concept or release, then 400
+    """Given a cursor that continues one list, when it is sent to another list, concept, release or `maxDepth`, then 400
     `invalid-request` whose detail names the cursor; where it was issued it is still answered."""
     cursor = cursor_of(tree, issued)
 
-    body = assert_problem(tree.get(f'{sent}?cursor={cursor}'), '/problems/invalid-request')
+    body = assert_problem(tree.get(with_query(sent, f'cursor={cursor}')), '/problems/invalid-request')
 
     assert 'cursor' in body['detail']
-    assert tree.get(f'{issued}?cursor={cursor}').status_code == 200
+    assert tree.get(with_query(issued, f'cursor={cursor}')).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ('issued', 'sent', 'said'),
+    [
+        ('?maxDepth=2', '', 'the cursor continues a walk within maxDepth 2, not one without maxDepth'),
+        ('', '?maxDepth=2', 'the cursor continues a walk without maxDepth, not one within maxDepth 2'),
+    ],
+    ids=['issued within a maxDepth, sent without one', 'issued without a maxDepth, sent with one'],
+)
+def test_a_cursor_sent_with_another_max_depth_says_in_words_which_walk_it_continues(
+    tree: TestClient, issued: str, sent: str, said: str
+) -> None:
+    """Given a descendants cursor issued with or without `maxDepth`, when it is sent the other way, then the detail
+    says in words which walk the cursor continues and which was asked."""
+    cursor = cursor_of(tree, path(TOP, 'descendants') + issued)
+
+    refused = tree.get(with_query(path(TOP, 'descendants') + sent, f'cursor={cursor}'))
+
+    assert assert_problem(refused, '/problems/invalid-request')['detail'] == said
 
 
 def test_a_current_walk_cannot_continue_on_a_release_made_current_since(tree: TestClient, database: Database) -> None:
@@ -266,9 +501,10 @@ def test_a_current_walk_cannot_continue_on_a_release_made_current_since(tree: Te
 
 
 def test_a_refused_cursor_says_why_and_names_the_state_it_was_sent_to(tree: TestClient) -> None:
-    """Given a cursor that does not decode, one of another list, one of another concept and one of another release,
-    when each is refused, then the four details differ from one another (each says why), and each problem names the
-    state that was resolved, with its release's date."""
+    """Given a cursor that does not decode, one of another list, one of another concept, one of another release and
+    one of another `maxDepth`, when each is refused, then the five details differ from one another (each says why),
+    and each problem names the state that was resolved, with its release's date."""
+    deep = cursor_of(tree, path(TOP, 'descendants') + '?maxDepth=2')
     children = cursor_of(tree, path(TOP, 'children'))
     second = cursor_of(tree, path(TOP, 'children', SYNTHETIC_VERSION))
     sent = [
@@ -276,13 +512,14 @@ def test_a_refused_cursor_says_why_and_names_the_state_it_was_sent_to(tree: Test
         path(TOP, 'parents') + f'?cursor={children}',
         path(HUNDRED, 'children') + f'?cursor={children}',
         path(TOP, 'children') + f'?cursor={second}',
+        path(TOP, 'descendants') + f'?maxDepth=1&cursor={deep}',
     ]
 
     bodies = [assert_problem(tree.get(url), '/problems/invalid-request') for url in sent]
 
-    assert len({body['detail'] for body in bodies}) == 4, bodies
+    assert len({body['detail'] for body in bodies}) == 5, bodies
     state = {'terminology': 'ncit', 'version': '26.09d', 'date': 'September 28, 2026'}
-    assert [body.get('state') for body in bodies] == [state] * 4
+    assert [body.get('state') for body in bodies] == [state] * 5
 
 
 BAD_CURSORS: Final = {
@@ -291,16 +528,15 @@ BAD_CURSORS: Final = {
     'text': 'aGVsbG8',
     'a JSON list': 'W10',
     'an object without the fields': 'e30',
+    'an object of six fields': 'eyJhIjowLCJiIjowLCJjIjowLCJkIjowLCJlIjowLCJmIjowfQ',
+    'a JSON number': 'NQ',
     'bytes that are no UTF-8': '_____w',
     'a character outside the alphabet': 'AA%2BA',
     'padding': 'e30%3D',
     'empty': '',
     'too long': 'A' * 513,
-    'a lone surrogate in the list': 'WyJcdWQ4MDAiLCJuY2l0IiwiMjYuMDlkIiwiQzQ4MzUiLCJDMiJd',
-    'five items that are no strings': 'WzEsMiwzLDQsNV0',
 }
-"""Each decodes to nothing the service issues. The lone surrogate (JSON `"\\ud800"`) cannot be written as UTF-8, so a
-detail that echoed it could not be sent."""
+"""Each decodes to nothing the service issues."""
 
 
 @pytest.mark.parametrize('route', ROUTES)
@@ -319,9 +555,76 @@ def encoded(text: str) -> str:
     return base64.urlsafe_b64encode(text.encode()).rstrip(b'=').decode()
 
 
-def parts_of(cursor: str) -> list[str]:
-    """What an issued cursor holds: the list, terminology, version, concept and last code served."""
+def cursor_holding(parts: list[object]) -> str:
+    """A cursor that decodes to `parts`, written as the service writes its own."""
+    return encoded(json.dumps(parts, separators=(',', ':')))
+
+
+def parts_of(cursor: str) -> list[object]:
+    """What an issued cursor holds: the list, terminology, version, concept, `maxDepth` or null, and the last key
+    served."""
     return json.loads(base64.urlsafe_b64decode(cursor + '=' * (-len(cursor) % 4)))
+
+
+ISSUED: Final = {'parents': MANY, 'children': TOP, 'ancestors': MANY, 'descendants': TOP}
+"""For each list, a concept of the synthetic state whose list is longer than a page."""
+
+
+def key_for(route: str, code: str = 'C2') -> object:
+    """A key of the form the list's cursors hold."""
+    return code if route in NEAR else [1, code]
+
+
+SURROGATE: Final = '\ud800'
+FORGED_PARTS: Final[dict[str, tuple[int, object]]] = {
+    'a lone surrogate as the list': (0, SURROGATE),
+    'a lone surrogate as the terminology': (1, SURROGATE),
+    'a lone surrogate as the version': (2, SURROGATE),
+    'a lone surrogate as the concept': (3, SURROGATE),
+    'a lone surrogate as the maxDepth': (4, SURROGATE),
+    'a maxDepth that is text': (4, '2'),
+    'a maxDepth that is true': (4, True),
+    'a maxDepth where the list was asked without one': (4, 5),
+}
+"""A part replaced, and what by. A lone surrogate cannot be written as UTF-8, so a detail that echoed it could not be
+sent."""
+
+
+@pytest.mark.parametrize('route', ROUTES)
+@pytest.mark.parametrize(('index', 'value'), FORGED_PARTS.values(), ids=FORGED_PARTS.keys())
+def test_a_cursor_with_a_part_that_has_not_its_form_is_an_invalid_request(
+    client: TestClient, route: str, index: int, value: object
+) -> None:
+    """Given a cursor in the service's six parts, all of them this list's but one, which has not that part's form, then
+    400 `invalid-request` whose detail names the cursor, never a server error."""
+    parts: list[object] = [route, 'ncit', '26.09d', 'C4835', None, key_for(route)]
+    parts[index] = value
+
+    refused = client.get(path('C4835', route), params={'cursor': cursor_holding(parts)})
+
+    assert 'cursor' in assert_problem(refused, '/problems/invalid-request')['detail']
+
+
+@pytest.mark.parametrize('route', ROUTES)
+def test_a_cursor_whose_list_is_a_lists_name_and_more_is_not_one_this_service_issued(
+    client: TestClient, route: str
+) -> None:
+    """Given a cursor in the service's six parts, its list this list's name followed by other text, then 400
+    `invalid-request` saying the cursor is not one this service issued: the name begins the part, but is not all of
+    it."""
+    parts: list[object] = [f'{route} and more', 'ncit', '26.09d', 'C4835', None, key_for(route)]
+
+    refused = client.get(path('C4835', route), params={'cursor': cursor_holding(parts)})
+
+    assert assert_problem(refused, '/problems/invalid-request')['detail'] == 'the cursor is not one this service issued'
+
+
+@pytest.mark.parametrize('route', ROUTES)
+def test_a_cursor_of_six_parts_that_are_no_strings_is_an_invalid_request(client: TestClient, route: str) -> None:
+    """Given six numbers, then 400 `invalid-request` whose detail names the cursor."""
+    refused = client.get(path('C4835', route), params={'cursor': cursor_holding([1, 2, 3, 4, 5, 6])})
+
+    assert 'cursor' in assert_problem(refused, '/problems/invalid-request')['detail']
 
 
 OUTSIDE_THE_CONTRACTS_FORM: Final[dict[str, Callable[[str], str]]] = {
@@ -333,41 +636,91 @@ OUTSIDE_THE_CONTRACTS_FORM: Final[dict[str, Callable[[str], str]]] = {
 refuses it."""
 
 
+@pytest.mark.parametrize('route', ROUTES)
 @pytest.mark.parametrize('rewrite', OUTSIDE_THE_CONTRACTS_FORM.values(), ids=OUTSIDE_THE_CONTRACTS_FORM.keys())
 def test_an_issued_cursor_rewritten_outside_the_contracts_form_is_refused_as_an_invalid_parameter(
-    tree: TestClient, rewrite: Callable[[str], str]
+    tree: TestClient, rewrite: Callable[[str], str], route: str
 ) -> None:
     """Given an issued cursor rewritten so that it says the same but breaks the contract's pattern or length, when it
     is sent, then 400 `invalid-request` naming the query parameter; as issued it is answered."""
-    cursor = cursor_of(tree, path(TOP, 'children'))
+    listed = path(ISSUED[route], route)
+    cursor = cursor_of(tree, listed)
     changed = rewrite(cursor)
     assert changed != cursor
 
-    body = assert_problem(tree.get(path(TOP, 'children'), params={'cursor': changed}), '/problems/invalid-request')
+    body = assert_problem(tree.get(listed, params={'cursor': changed}), '/problems/invalid-request')
 
     assert body['detail'].startswith('query cursor: '), body['detail']
-    assert tree.get(path(TOP, 'children'), params={'cursor': cursor}).status_code == 200
+    assert tree.get(listed, params={'cursor': cursor}).status_code == 200
 
 
-@pytest.mark.parametrize('after', ['x', ''], ids=['text', 'empty'])
-def test_a_cursor_of_the_right_list_whose_last_code_is_no_code_is_an_invalid_request(
-    tree: TestClient, after: str
+BAD_KEYS: Final[dict[str, tuple[str, object]]] = {
+    **{f'{route}: text for a code': (route, key_for(route, 'x')) for route in ROUTES},
+    **{f'{route}: an empty code': (route, key_for(route, '')) for route in ROUTES},
+    **{f'{route}: a depth and a code': (route, [1, 'C2']) for route in NEAR},
+    **{f'{route}: a code without a depth': (route, 'C2') for route in REACHED},
+    **{f'{route}: depth 0': (route, [0, 'C2']) for route in REACHED},
+    **{f'{route}: a number': (route, 5) for route in REACHED},
+    **{f'{route}: a depth, a code and more': (route, [1, 'C2', 3]) for route in REACHED},
+    **{f'{route}: a depth that is text': (route, ['1', 'C2']) for route in REACHED},
+    **{f"{route}: a depth past PostgreSQL's integer": (route, [2**31, 'C2']) for route in REACHED},
+}
+"""A list and what stands where its last key served belongs."""
+
+
+@pytest.mark.parametrize(('route', 'key'), BAD_KEYS.values(), ids=BAD_KEYS.keys())
+def test_a_cursor_of_the_right_list_whose_last_key_has_not_its_form_is_an_invalid_request(
+    tree: TestClient, route: str, key: object
 ) -> None:
-    """Given an issued cursor with its list, release and concept kept and its last code served replaced by something
-    that is no code, when it is sent, then 400 `invalid-request` naming the cursor."""
-    parts = parts_of(cursor_of(tree, path(TOP, 'children')))
-    changed = encoded(json.dumps([*parts[:4], after]))
+    """Given an issued cursor with its list, release, concept and `maxDepth` kept and its last key served replaced by
+    something of another form, when it is sent, then 400 `invalid-request` naming the cursor; rewritten with the key it
+    held, it is answered."""
+    listed = path(ISSUED[route], route)
+    parts = parts_of(cursor_of(tree, listed))
+    assert tree.get(listed, params={'cursor': cursor_holding(parts)}).status_code == 200
 
-    body = assert_problem(tree.get(path(TOP, 'children'), params={'cursor': changed}), '/problems/invalid-request')
+    refused = tree.get(listed, params={'cursor': cursor_holding([*parts[:5], key])})
 
-    assert 'cursor' in body['detail']
+    assert 'cursor' in assert_problem(refused, '/problems/invalid-request')['detail']
 
 
+@pytest.mark.parametrize(('code', 'route'), [(TOP, 'children'), (MANY, 'ancestors'), (TOP, 'descendants')])
 @pytest.mark.parametrize('query', ['limit=10', 'view=summary', 'cursor={c}&cursor={c}', 'cursor={c}&color=blue'])
-def test_a_query_other_than_one_cursor_is_an_invalid_request(tree: TestClient, query: str) -> None:
-    """Given a query parameter other than `cursor`, or a good cursor given twice, then 400 `invalid-request`; the good
-    cursor alone is answered."""
-    cursor = cursor_of(tree, path(TOP, 'children'))
+def test_a_query_parameter_the_route_does_not_take_is_an_invalid_request(
+    tree: TestClient, code: str, route: str, query: str
+) -> None:
+    """Given a query parameter the route does not take, or a good cursor given twice, then 400 `invalid-request`; the
+    good cursor alone is answered."""
+    cursor = cursor_of(tree, path(code, route))
 
-    _ = assert_problem(tree.get(f'{path(TOP, "children")}?{query.format(c=cursor)}'), '/problems/invalid-request')
-    assert tree.get(f'{path(TOP, "children")}?cursor={cursor}').status_code == 200
+    refused = tree.get(f'{path(code, route)}?{query.format(c=cursor)}')
+
+    _ = assert_problem(refused, '/problems/invalid-request')
+    assert tree.get(f'{path(code, route)}?cursor={cursor}').status_code == 200
+
+
+@pytest.mark.parametrize('route', ['parents', 'children', 'ancestors'])
+def test_max_depth_on_a_list_other_than_descendants_is_an_invalid_request(tree: TestClient, route: str) -> None:
+    """Given `maxDepth` on parents, children or ancestors, then 400 `invalid-request`; without it, 200."""
+    _ = assert_problem(tree.get(path(MANY, route) + '?maxDepth=1'), '/problems/invalid-request')
+    assert tree.get(path(MANY, route)).status_code == 200
+
+
+BAD_DEPTHS: Final = {
+    'zero': 'maxDepth=0',
+    'negative': 'maxDepth=-1',
+    'a fraction': 'maxDepth=1.5',
+    'a word': 'maxDepth=all',
+    'empty': 'maxDepth=',
+    'twice': 'maxDepth=1&maxDepth=2',
+    'another parameter beside it': 'maxDepth=1&limit=10',
+    'another spelling': 'maxdepth=1',
+}
+
+
+@pytest.mark.parametrize('query', BAD_DEPTHS.values(), ids=BAD_DEPTHS.keys())
+def test_a_max_depth_that_is_no_integer_of_at_least_one_is_an_invalid_request(tree: TestClient, query: str) -> None:
+    """Given a `maxDepth` that is not one integer of at least 1, or a parameter beside it, then 400 `invalid-request`;
+    `maxDepth=1` is answered."""
+    _ = assert_problem(tree.get(f'{path(APEX, "descendants")}?{query}'), '/problems/invalid-request')
+    assert answered(tree, path(APEX, 'descendants') + '?maxDepth=1')['total'] == 2

@@ -1,12 +1,18 @@
-"""The hierarchy routes (A4): a concept's parents and children in NCIt's own hierarchy, paged by cursor (X4).
+"""The hierarchy routes (A4): a concept's parents, children, ancestors and descendants in NCIt's own hierarchy, paged
+by cursor (X4).
 
 A list's answer names its content state (X1), carries the licence statement (X8) and its total, and names the next
-page by a path pinned to the release read and by the bare cursor, both null on the last page. A cursor is bound to its
-list, its concept and the release read: the base64url, without padding, of the JSON array [list, terminology,
-version, code, the last code served].
+page by a path pinned to the release read and by the bare cursor, both null on the last page. An item is A2's summary
+of its concept with `active` (true exactly when the release does not mark it `owl:deprecated`, D23), or its code alone
+where the state holds no concept of it; parents and children add their edges, ancestors and descendants their depth.
+
+A cursor is bound to its list, its concept, the release read and the `maxDepth` asked: the base64url, without
+padding, of the JSON array [list, terminology, version, code, maxDepth or null, the last key served], the key being
+a code for parents and children and [depth, code] for ancestors and descendants.
 """
 
 import base64
+from dataclasses import dataclass
 import json
 import re
 from typing import TYPE_CHECKING
@@ -39,60 +45,134 @@ from oncospec.service.terminology import concept_view
 from oncospec.service.terminology import license_of
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable
-    from collections.abc import Callable
+    from asyncpg.pool import PoolConnectionProxy
 
 PAGE: Final = 100
 """The fixed page size of every A4 list."""
 
-type _List = Literal['parents', 'children']
-_READS: Final[dict[_List, Callable[..., Awaitable[queries.RelatedPage]]]] = {
-    'parents': queries.parents,
-    'children': queries.children,
-}
-_QUERY: Final = frozenset({'cursor'})
+type _List = Literal['parents', 'children', 'ancestors', 'descendants']
+type _Key = str | tuple[int, str]
+"""A list's keyset: the last code for parents and children, the last (depth, code) for ancestors and descendants."""
+
+_RELATED: Final = frozenset({'parents', 'children'})
 _CODE: Final = re.compile(pattern('code'))
 # A cursor's parts are checked by form before any is echoed in a problem's detail: one this service did not issue may
 # hold any text, a lone surrogate among it, which no answer can carry.
-_LIST: Final = re.compile('parents|children')
-_TERMINOLOGY_FORM: Final = re.compile(pattern('terminology'))
-_VERSION_FORM: Final = re.compile(pattern('version'))
+_TEXT_FORMS: Final = (
+    re.compile('parents|children|ancestors|descendants'),
+    re.compile(pattern('terminology')),
+    re.compile(pattern('version')),
+    _CODE,
+)
+_CURSOR_PARTS: Final = 6
 
 _Terminology = Annotated[str, Path(pattern=pattern('terminology'))]
 _Version = Annotated[str, Path(pattern=pattern('version'))]
 _Code = Annotated[str, Path(pattern=pattern('code'))]
 _Cursor = Annotated[str | None, Query(pattern=pattern('cursor'), max_length=max_length('cursor'))]
+_MaxDepth = Annotated[int | None, Query(alias='maxDepth', ge=1)]
 
 
-def _cursor(name: _List, state: store.State, code: str, after: str) -> str:
-    text = json.dumps([name, state.source, state.version, code, after], separators=(',', ':'))
+@dataclass(frozen=True)
+class _Asked:
+    """What a request asks for: the list, the state as the path names it, the concept and the depth."""
+
+    name: _List
+    terminology: str
+    version: str
+    code: str
+    max_depth: int | None = None
+
+
+def item_summary(code: str, document: dict[str, object] | None) -> dict[str, object]:
+    """An A4 item's concept: A2's summary with `active`, or its code alone where the state holds no concept of it."""
+    if document is None:
+        return {'code': code}
+    view = concept_view(document, 'summary')
+    return {**view, 'active': 'deprecated' not in view}
+
+
+async def _page(
+    connection: PoolConnectionProxy, state: store.State, asked: _Asked, after: _Key | None
+) -> tuple[list[dict[str, object]], int, _Key | None]:
+    """One page of the list asked for: its items, the list's total and the key of the next page."""
+    if asked.name in _RELATED:
+        read = queries.parents if asked.name == 'parents' else queries.children
+        related = await read(connection, state, asked.code, after=cast('str | None', after), limit=PAGE)
+        items = [{**item_summary(item.code, item.document), 'edges': list(item.edges)} for item in related.related]
+        return items, related.total, related.after
+    key = cast('tuple[int, str] | None', after)
+    if asked.name == 'ancestors':
+        reached = await queries.ancestors(connection, state, asked.code, after=key, limit=PAGE)
+    else:
+        reached = await queries.descendants(
+            connection, state, asked.code, max_depth=asked.max_depth, after=key, limit=PAGE
+        )
+    items = [{**item_summary(item.code, item.document), 'depth': item.depth} for item in reached.reached]
+    return items, reached.total, reached.after
+
+
+def _cursor(asked: _Asked, state: store.State, after: _Key) -> str:
+    parts = [asked.name, state.source, state.version, asked.code, asked.max_depth, after]
+    text = json.dumps(parts, separators=(',', ':'))
     return base64.urlsafe_b64encode(text.encode()).rstrip(b'=').decode()
 
 
-def _after(cursor: str, name: _List, state: store.State, code: str, answer: dict[str, str]) -> str:
-    """The last code served before, from a cursor of this list, concept and release; else the problem saying why."""
+def _key(name: _List, part: object) -> _Key | None:
+    """The keyset a cursor holds for the list `name`, if it has that list's form."""
+    if name in _RELATED:
+        return part if isinstance(part, str) and _CODE.fullmatch(part) else None
+    if not isinstance(part, list) or len(cast('list[object]', part)) != 2:  # noqa: PLR2004 - (depth, code)
+        return None
+    depth, code = cast('list[object]', part)
+    if (
+        type(depth) is not int
+        or not 1 <= depth <= queries.DEEPEST
+        or not isinstance(code, str)
+        or not _CODE.fullmatch(code)
+    ):
+        return None
+    return depth, code
+
+
+def _decoded(cursor: str, name: _List) -> tuple[list[str], int | None, _Key] | None:
+    """A cursor's list, terminology, version and code, its maxDepth and its key, if it has the form this service
+    issues for the list `name`."""
     try:
         decoded = cast('object', json.loads(base64.urlsafe_b64decode(cursor + '=' * (-len(cursor) % 4))))
     except ValueError:  # not base64 (binascii.Error), not UTF-8 or not JSON: each a ValueError
-        decoded = None
+        return None
     parts = cast('list[object]', decoded) if isinstance(decoded, list) else []
-    forms = (_LIST, _TERMINOLOGY_FORM, _VERSION_FORM, _CODE, _CODE)
-    if len(parts) != len(forms) or not all(
-        isinstance(part, str) and form.fullmatch(part) for part, form in zip(parts, forms, strict=True)
+    if len(parts) != _CURSOR_PARTS or not all(
+        isinstance(part, str) and form.fullmatch(part) for part, form in zip(parts[:4], _TEXT_FORMS, strict=True)
     ):
+        return None
+    depth = parts[4]
+    key = _key(name, parts[5]) if depth is None or type(depth) is int else None
+    return None if key is None else (cast('list[str]', parts[:4]), cast('int | None', depth), key)
+
+
+def _walk(max_depth: int | None) -> str:
+    """A descendants walk, as a detail names it."""
+    return 'a walk without maxDepth' if max_depth is None else f'a walk within maxDepth {max_depth}'
+
+
+def _after(cursor: str, asked: _Asked, state: store.State, answer: dict[str, str]) -> _Key:
+    """The last key served before, from a cursor of this list, concept, release and depth; else the problem saying
+    why."""
+    decoded = _decoded(cursor, asked.name)
+    if decoded is None:
         raise ProblemError('invalid-request', 'the cursor is not one this service issued', answer)
-    issued, terminology, version, of, after = cast('list[str]', parts)
-    if (issued, of) != (name, code):
-        raise ProblemError(
-            'invalid-request', f'the cursor continues the {issued} of {of}, not the {name} of {code}', answer
-        )
-    if (terminology, version) != (state.source, state.version):
-        raise ProblemError(
-            'invalid-request',
-            f'the cursor continues {terminology}@{version}, not {state.source}@{state.version}',
-            answer,
-        )
-    return after
+    (issued, terminology, version, of), depth, key = decoded
+    if (issued, of) != (asked.name, asked.code):
+        detail = f'the cursor continues the {issued} of {of}, not the {asked.name} of {asked.code}'
+    elif (terminology, version) != (state.source, state.version):
+        detail = f'the cursor continues {terminology}@{version}, not {state.source}@{state.version}'
+    elif depth != asked.max_depth:
+        detail = f'the cursor continues {_walk(depth)}, not one {_walk(asked.max_depth).removeprefix("a walk ")}'
+    else:
+        return key
+    raise ProblemError('invalid-request', detail, answer)
 
 
 class Hierarchy:
@@ -105,50 +185,66 @@ class Hierarchy:
         self, request: Request, t: _Terminology, v: _Version, code: _Code, cursor: _Cursor = None
     ) -> Response:
         """A4: a page of the parents of `code` in the state `t@v`."""
-        return await self._page(request, 'parents', (t, v, code), cursor)
+        return await self._answer(request, _Asked('parents', t, v, code), cursor)
 
     async def get_children(
         self, request: Request, t: _Terminology, v: _Version, code: _Code, cursor: _Cursor = None
     ) -> Response:
         """A4: a page of the children of `code` in the state `t@v`."""
-        return await self._page(request, 'children', (t, v, code), cursor)
+        return await self._answer(request, _Asked('children', t, v, code), cursor)
 
-    async def _page(self, request: Request, name: _List, read_of: tuple[str, str, str], cursor: str | None) -> Response:
-        check_query(request, _QUERY)
-        terminology, version, code = read_of
+    async def get_ancestors(
+        self, request: Request, t: _Terminology, v: _Version, code: _Code, cursor: _Cursor = None
+    ) -> Response:
+        """A4: a page of the ancestors of `code` in the state `t@v`."""
+        return await self._answer(request, _Asked('ancestors', t, v, code), cursor)
+
+    async def get_descendants(  # noqa: PLR0913 - the request, the path's three parts and the query's two
+        self,
+        request: Request,
+        t: _Terminology,
+        v: _Version,
+        code: _Code,
+        *,
+        max_depth: _MaxDepth = None,
+        cursor: _Cursor = None,
+    ) -> Response:
+        """A4: a page of the descendants of `code` in the state `t@v`, within `max_depth` if given."""
+        return await self._answer(request, _Asked('descendants', t, v, code, max_depth), cursor)
+
+    async def _answer(self, request: Request, asked: _Asked, cursor: str | None) -> Response:
+        check_query(request, frozenset({'cursor', 'maxDepth'} if asked.name == 'descendants' else {'cursor'}))
         async with within(self.reads, 'A4') as read:
             state = readable(
-                await store.resolve(read.connection, terminology, version, kind=TERMINOLOGY), terminology, version
+                await store.resolve(read.connection, asked.terminology, asked.version, kind=TERMINOLOGY),
+                asked.terminology,
+                asked.version,
             )
             read.state = state_answer(state)
             answer = state_answer(state, await release_date(read.connection, state))
-            after = None if cursor is None else _after(cursor, name, state, code, answer)
+            after = None if cursor is None else _after(cursor, asked, state, answer)
             try:
-                page = await _READS[name](read.connection, state, code, after=after, limit=PAGE)
+                items, total, following = await _page(read.connection, state, asked, after)
             except queries.QueryError as error:
-                raise ProblemError(
-                    'unknown-concept', f'{state.source}@{state.version} holds no concept {code}', answer
-                ) from error
-        following = None if page.after is None else _cursor(name, state, code, page.after)
-        pinned = f'/terminology/{terminology}@{state.version}/concepts/{code}/{name}'
+                detail = f'{state.source}@{state.version} holds no concept {asked.code}'
+                raise ProblemError('unknown-concept', detail, answer) from error
+        depth = {} if asked.max_depth is None else {'maxDepth': asked.max_depth}
+        next_cursor = None if following is None else _cursor(asked, state, following)
+        pinned = f'/terminology/{asked.terminology}@{state.version}/concepts/{asked.code}/{asked.name}'
+        depth_query = '' if asked.max_depth is None else f'maxDepth={asked.max_depth}&'
         body = {
             'state': answer,
             'license': license_of(answer),
-            'code': code,
-            name: [
-                {
-                    **(concept_view(item.document, 'summary') if item.document else {'code': item.code}),
-                    'edges': list(item.edges),
-                }
-                for item in page.related
-            ],
-            'total': page.total,
-            'next': None if following is None else f'{pinned}?cursor={following}',
-            'nextCursor': following,
+            'code': asked.code,
+            **depth,
+            asked.name: items,
+            'total': total,
+            'next': None if next_cursor is None else f'{pinned}?{depth_query}cursor={next_cursor}',
+            'nextCursor': next_cursor,
         }
         headers: dict[str, str] = {}
-        if version == 'current':
+        if asked.version == 'current':
             query = f'?{request.url.query}' if request.url.query else ''
             headers['Content-Location'] = f'{pinned}{query}'
-        headers['Cache-Control'] = CURRENT_CACHE if version == 'current' else PINNED_CACHE
+        headers['Cache-Control'] = CURRENT_CACHE if asked.version == 'current' else PINNED_CACHE
         return tagged(request, body, headers)

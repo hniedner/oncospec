@@ -48,6 +48,8 @@ cross-origin access included."""
 HIERARCHY: Final = {
     'parents': f'{concept_path("C4835")}/parents',
     'children': f'{concept_path("C4835")}/children',
+    'ancestors': f'{concept_path("C4835")}/ancestors',
+    'descendants': f'{concept_path("C4835")}/descendants',
 }
 """A4's pinned reads."""
 CURRENT_CHILDREN: Final = f'{concept_path("C4835", "current")}/children'

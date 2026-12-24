@@ -47,6 +47,8 @@ STATES: Final = '/platform/states'
 LIMITS: Final = '/platform/limits'
 PARENTS: Final = C + '/parents'
 CHILDREN: Final = C + '/children'
+ANCESTORS: Final = C + '/ancestors'
+DESCENDANTS: Final = C + '/descendants'
 INVALID: Final = {
     'a code that is not a code (X1)': concept_path('X1'),
     'a code with a leading zero': concept_path('C0123'),
@@ -58,10 +60,15 @@ INVALID: Final = {
     'the view twice': C + '?view=full&view=summary',
     'a query parameter the contract does not have': C + '?color=blue',
     'a query parameter on the contract document': '/openapi.json?color=blue',
-    'parents of a code that is not a code': concept_path('X1') + '/parents',
-    'children of a code with a leading zero': concept_path('C0123') + '/children',
-    'parents in a version that starts with a hyphen': concept_path('C12578', '-x') + '/parents',
-    'children in a terminology in upper case': '/terminology/NCIT@26.09d/concepts/C12578/children',
+} | {
+    f'{route} {case}': f'{bad}/{route}'
+    for route in ('parents', 'children', 'ancestors', 'descendants')
+    for case, bad in (
+        ('of a code that is not a code', concept_path('X1')),
+        ('of a code with a leading zero', concept_path('C0123')),
+        ('in a version that starts with a hyphen', concept_path('C12578', '-x')),
+        ('in a terminology in upper case', '/terminology/NCIT@26.09d/concepts/C12578'),
+    )
 }
 UNKNOWN_ROUTES: Final = {
     'the root': '/',
@@ -92,6 +99,8 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         (concept_path('C12578', 'Current'), 'ncit@Current'),
         (concept_path('C12578', '99.99z') + '/parents', 'ncit@99.99z'),
         (concept_path('C12578', '99.99z') + '/children', 'ncit@99.99z'),
+        (concept_path('C12578', '99.99z') + '/ancestors', 'ncit@99.99z'),
+        (concept_path('C12578', '99.99z') + '/descendants', 'ncit@99.99z'),
     ],
     ids=[
         'a version never loaded',
@@ -99,6 +108,8 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         'Current: the alias is case-sensitive',
         'parents of a version never loaded',
         'children of a version never loaded',
+        'ancestors of a version never loaded',
+        'descendants of a version never loaded',
     ],
 )
 def test_a_state_that_is_not_loaded_is_an_unknown_state_with_no_state_in_the_body(
@@ -136,14 +147,30 @@ def test_a_database_where_nothing_was_ever_loaded_is_an_unknown_state() -> None:
 
 @pytest.mark.parametrize(
     ('code', 'below'),
-    [('C999999999', ''), ('C999999999', '/parents'), ('C999999999', '/children'), ('C12508', '/children')],
-    ids=['A2', 'parents', 'children', 'children of a code that is only a parent'],
+    [
+        ('C999999999', ''),
+        ('C999999999', '/parents'),
+        ('C999999999', '/children'),
+        ('C12508', '/children'),
+        ('C999999999', '/ancestors'),
+        ('C999999999', '/descendants'),
+        ('C12508', '/descendants'),
+    ],
+    ids=[
+        'A2',
+        'parents',
+        'children',
+        'children of a code that is only a parent',
+        'ancestors',
+        'descendants',
+        'descendants of a code that is only a parent',
+    ],
 )
 def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(
     client: TestClient, code: str, below: str
 ) -> None:
     """Given a well-formed code that is not a concept of the loaded state (C12508 is named as C12578's parent all the
-    same), when it, its parents or its children are read, then 404 `unknown-concept`, the body names the state that
+    same), when it or one of its lists is read, then 404 `unknown-concept`, the body names the state that
     was resolved, and its detail names the code and the state."""
     body = assert_problem(client.get(concept_path(code) + below), '/problems/unknown-concept')
 
@@ -152,7 +179,11 @@ def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(
     assert 'ncit@26.09d' in body['detail']
 
 
-@pytest.mark.parametrize('path', [C, PARENTS, CHILDREN, STATES], ids=['A2', 'parents', 'children', 'P1'])
+@pytest.mark.parametrize(
+    'path',
+    [C, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS, STATES],
+    ids=['A2', 'parents', 'children', 'ancestors', 'descendants', 'P1'],
+)
 @pytest.mark.parametrize('method', ['POST', 'PUT', 'DELETE'])
 def test_a_method_the_route_does_not_offer_is_not_allowed(client: TestClient, method: str, path: str) -> None:
     """Given the concept route or the states route, when it is requested by POST, PUT or DELETE, then 405
@@ -205,7 +236,11 @@ def test_an_unexpected_failure_keeps_the_trace_and_the_origin_grant_and_is_logge
     assert record.getMessage().startswith('internal error (')
 
 
-@pytest.mark.parametrize('path', [C, PARENTS, CHILDREN], ids=['A2', 'parents', 'children'])
+@pytest.mark.parametrize(
+    'path',
+    [C, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS],
+    ids=['A2', 'parents', 'children', 'ancestors', 'descendants'],
+)
 def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
     database: Database, loaded: State, path: str
 ) -> None:
@@ -222,7 +257,9 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
 
 
 @pytest.mark.parametrize(
-    'path', [C, VERSIONS, STATES, PARENTS, CHILDREN], ids=['A2', 'A1', 'P1', 'parents', 'children']
+    'path',
+    [C, VERSIONS, STATES, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS],
+    ids=['A2', 'A1', 'P1', 'parents', 'children', 'ancestors', 'descendants'],
 )
 def test_a_store_that_goes_away_is_an_unavailable_problem_that_names_nothing_of_it(
     database: Database, reader: Reader, client: TestClient, path: str
@@ -433,7 +470,9 @@ def locked_concepts(database: Database, state: State) -> Generator[Callable[[], 
 
 
 @pytest.mark.parametrize(
-    ('operation', 'path'), [('A2', C), ('A4', PARENTS), ('A4', CHILDREN)], ids=['A2', 'parents', 'children']
+    ('operation', 'path'),
+    [('A2', C), ('A4', PARENTS), ('A4', CHILDREN), ('A4', ANCESTORS), ('A4', DESCENDANTS)],
+    ids=['A2', 'parents', 'children', 'ancestors', 'descendants'],
 )
 def test_a_read_that_outlasts_the_time_limit_is_unavailable_with_its_state_and_the_next_is_answered(  # noqa: PLR0913, PLR0917 - fixtures and the case
     database: Database,
@@ -550,6 +589,8 @@ READS: Final = {
     'P1': ('P1', STATES),
     'A4 parents': ('A4', PARENTS),
     'A4 children': ('A4', CHILDREN),
+    'A4 ancestors': ('A4', ANCESTORS),
+    'A4 descendants': ('A4', DESCENDANTS),
 }
 """The reads that ask the store, each with its operation id."""
 
