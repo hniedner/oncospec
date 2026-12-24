@@ -51,16 +51,17 @@ if TYPE_CHECKING:
 PAGE: Final = 100
 """The fixed page size of every A4 list."""
 
-type _List = Literal['parents', 'children', 'ancestors', 'descendants']
-type _Key = str | tuple[int, str]
-"""A list's keyset: the last code for parents and children, the last (depth, code) for ancestors and descendants."""
+type _List = Literal['parents', 'children', 'ancestors', 'descendants', 'paths']
+type _Key = str | tuple[int, str] | int
+"""A list's keyset: the last code for parents and children, the last (depth, code) for ancestors and descendants;
+for paths, the number of paths served (an offset: a content state never changes, and a cursor is bound to its)."""
 
 _RELATED: Final = frozenset({'parents', 'children'})
 _CODE: Final = re.compile(pattern('code'))
 # A cursor's parts are checked by form before any is echoed in a problem's detail: one this service did not issue may
 # hold any text, a lone surrogate among it, which no answer can carry.
 _TEXT_FORMS: Final = (
-    re.compile('parents|children|ancestors|descendants'),
+    re.compile('parents|children|ancestors|descendants|paths'),
     re.compile(pattern('terminology')),
     re.compile(pattern('version')),
     _CODE,
@@ -113,6 +114,11 @@ async def _page(
     return items, reached.total, reached.after
 
 
+def _number(code: str) -> tuple[int, str]:
+    """A code's place in code-number order: its length, then its characters (the builder refuses leading zeros)."""
+    return len(code), code
+
+
 def _cursor(asked: _Asked, state: store.State, after: _Key) -> str:
     return cursor_text([asked.name, state.source, state.version, asked.code, asked.max_depth, after])
 
@@ -121,6 +127,8 @@ def _key(name: _List, part: object) -> _Key | None:
     """The keyset a cursor holds for the list `name`, if it has that list's form."""
     if name in _RELATED:
         return part if isinstance(part, str) and _CODE.fullmatch(part) else None
+    if name == 'paths':  # a positive multiple of the page; that it is below the total is checked once that is read
+        return part if type(part) is int and 0 < part <= queries.DEEPEST and part % PAGE == 0 else None
     if not isinstance(part, list) or len(cast('list[object]', part)) != 2:  # noqa: PLR2004 - (depth, code)
         return None
     depth, code = cast('list[object]', part)
@@ -210,9 +218,29 @@ class Hierarchy:
     async def get_paths(
         self, request: Request, t: TerminologyParam, v: VersionParam, code: CodeParam, cursor: CursorParam = None
     ) -> Response:
-        """A4: a page of the paths from `code` up to a root in the state `t@v`."""
-        del request, t, v, code, cursor
-        raise NotImplementedError
+        """A4: a page of the paths from `code` up to a root in the state `t@v`: each path's codes, and every concept on
+        the page once, by code number."""
+        check_query(request, frozenset({'cursor'}))
+        asked = _Asked('paths', t, v, code)
+        async with within(self.reads, 'A4') as read:
+            state, answer = await resolved(read, t, v)
+            offset = 0 if cursor is None else cast('int', _after(cursor, asked, state, answer))
+            try:
+                page = await queries.paths(read.connection, state, code, offset=offset, limit=PAGE)
+            except queries.QueryError as error:
+                raise unknown_concept(state, code, answer) from error
+        if offset >= page.total:
+            raise ProblemError('invalid-request', 'the cursor is not one this service issued', answer)
+        paths: list[dict[str, object]] = [{'codes': list(codes)} for codes in page.paths]
+        concepts = [item_summary(near, page.documents[near]) for near in sorted(page.documents, key=_number)]
+        return list_answer(
+            request,
+            Listed(t, v, code, 'paths', {}),
+            (state, answer),
+            (paths, page.total),
+            cursor_text_of(asked, state, page.after),
+            beside={'concepts': concepts},
+        )
 
     async def _answer(self, request: Request, asked: _Asked, cursor: str | None) -> Response:
         check_query(request, frozenset({'cursor', 'maxDepth'} if asked.name == 'descendants' else {'cursor'}))
@@ -257,14 +285,17 @@ class Listed:
     filters: dict[str, object]
 
 
-def list_answer(
+def list_answer(  # noqa: PLR0913 - the request, the list, the read, the page, its cursor and what goes beside
     request: Request,
     listed: Listed,
     read: tuple[store.State, dict[str, str]],
     page: tuple[list[dict[str, object]], int],
     next_cursor: str | None,
+    *,
+    beside: dict[str, object] | None = None,
 ) -> Response:
-    """A page's answer (X4): its state and licence, the concept, the filters, the items and the total, with `next`
+    """A page's answer (X4): its state and licence, the concept, the filters, the items (and what goes `beside` them)
+    and the total, with `next`
     pinned to the release read and keeping the filters, and `nextCursor`; cached and tagged as every read is."""
     state, answer = read
     items, total = page
@@ -276,6 +307,7 @@ def list_answer(
         'code': listed.code,
         **listed.filters,
         listed.name: items,
+        **(beside or {}),
         'total': total,
         'next': None if next_cursor is None else f'{pinned}?{kept}cursor={next_cursor}',
         'nextCursor': next_cursor,
