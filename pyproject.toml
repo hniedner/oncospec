@@ -81,9 +81,10 @@ failOnWarnings = true
 paths = ["src", "scripts", "tests"]
 min_confidence = 60
 # Used without a reference vulture can see: pytest passes fixtures by parameter name, schemathesis calls its hooks,
-# uvicorn reads `should_exit` on the server a test stops.
+# uvicorn reads `should_exit` on the server a test stops, and http.server calls a stub handler's `do_GET` and
+# `log_message` and reads its `protocol_version` and `close_connection`.
 ignore_decorators = ["@pytest.fixture", "@schema.hook"]
-ignore_names = ["should_exit"]
+ignore_names = ["should_exit", "do_GET", "log_message", "protocol_version", "close_connection"]
 
 [tool.pylint.main]
 # pylint runs two checks only; ruff and basedpyright do the rest.

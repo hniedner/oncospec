@@ -1,0 +1,424 @@
+"""Compare the service's M1.1 answers with the NCIt release file itself (#85, row 6, correctness).
+
+Usage: uv run python -m scripts.compare_release <Thesaurus.owl> <base-url> <report.json> [--sample N --seed S]
+       [--workers W]
+
+The release is read by `scripts/release_reader.py`, which shares no code with the service or the builder. Each
+concept's A2 full view, its A4 lists (parents, children, ancestors, descendants, paths) and its A5 relationships
+are read through HTTP from `<base-url>/terminology/ncit@<version>/...`, every page, and compared field by field.
+The report counts, per route and field, what was compared and what was equal, and lists every difference with its
+code and request. The exit code is 1 on any difference.
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+import dataclasses
+import functools
+import http.client
+import json
+from pathlib import Path
+import random
+import sys
+import threading
+from typing import TYPE_CHECKING
+from typing import cast
+import urllib.parse
+
+from scripts import release_reader as rr
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from collections.abc import Sequence
+
+type Item = rr.Item
+ABSENT = '<absent>'
+SCALARS = ('code', 'name', 'status', 'deprecated')
+NOT_COMPARED = (
+    "A2's summary view: only the full view is read; the summary fields are compared inside it and in A4's items.",
+    '`license`: the release file states none (D16).',
+    'The filters `maxDepth` (descendants), `kind` and `direction` (relationships): only the unfiltered walks.',
+    'The order of the entries of `synonyms`, `definitions` and `properties`, and of the axioms on one: the contract '
+    + 'states none, so they are compared as multisets; the qualifiers of an axiom are compared in file order.',
+    'The `current` alias, `Content-Location`, HEAD, `ETag`, `Cache-Control`, CORS and `traceparent`: not content.',
+    '`owl:disjointWith`: no M1.1 route serves it.',
+    'Roles a concept inherits from its ancestors: A5 serves own roles only (the owner, 2026-12-24).',
+)
+
+ASSUMPTIONS = (
+    'A concept is an `owl:Class` with `rdf:about` under `rdf:RDF`; what an `rdf:Description` annotates is the '
+    + "class's where one is declared, else no concept's, and A2 answers `unknown-concept` for its code.",
+    "An entry's `code` is the property's local name in NCIt's namespace, else `prefix:local` by the file's "
+    + "prefixes; its `type` is the property's `rdfs:label`, else its local name (`owl:deprecated`).",
+    'An IRI-valued annotation (an association) is an annotation, so A2 lists it among `properties` too '
+    + '(`associations-in-properties`); A5 lists it as an association.',
+    'An empty `synonyms`, `definitions` or `properties` may be absent or `[]`.',
+    '`name` is the first P108, `status` every P310 in file order, `deprecated` an `owl:deprecated` of `true`.',
+    'A `defining` parent is a named class directly in the intersection of an `owl:equivalentClass`; one inside a '
+    + 'union is no parent.',
+    "A role's `expression` numbers the class's `rdfs:subClassOf` and `owl:equivalentClass` elements together, in "
+    + 'file order, from 0; `nesting` names each intersection and union on the way, with the member number from 0. An '
+    + 'incoming role carries the place in its subject.',
+)
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class ListRoute:
+    """An A4 or A5 list: its path's last part (also the key of its items), the fields compared, the items."""
+
+    name: str
+    fields: tuple[str, ...]
+    expected: Callable[[rr.Release, str], list[Item]]
+
+
+SUMMARY_FIELDS = ('name', 'status', 'deprecated', 'active')
+LIST_ROUTES = (
+    ListRoute('parents', ('code', 'edges', *SUMMARY_FIELDS), lambda r, c: rr.related(r, rr.parents(r, c))),
+    ListRoute('children', ('code', 'edges', *SUMMARY_FIELDS), lambda r, c: rr.related(r, r.children.get(c, {}))),
+    ListRoute('ancestors', ('code', 'depth', *SUMMARY_FIELDS), lambda r, c: rr.reached(r, c, None)),
+    ListRoute('descendants', ('code', 'depth', *SUMMARY_FIELDS), lambda r, c: rr.reached(r, c, r.children)),
+    ListRoute('paths', ('codes',), lambda r, c: [{'codes': path} for path in rr.paths(r, c)]),
+    ListRoute(
+        'relationships',
+        ('direction', 'kind', 'concept', 'in', 'expression', 'nesting'),
+        rr.relationships,
+    ),
+)
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class At:
+    """Where an observation is made: the route, the concept and the request."""
+
+    route: str
+    code: str
+    request: str
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class Observation:
+    """One field of one route of one concept: equal (no difference), or the difference."""
+
+    at: At
+    field: str
+    difference: object = None
+
+
+def _same(expected: object, served: object) -> bool:
+    """Equal as JSON: `true` is not `1`, and the order of an object's keys does not count."""
+    return json.dumps(expected, sort_keys=True) == json.dumps(served, sort_keys=True)
+
+
+def _scalar(at: At, field: str, expected: object, served: object) -> Observation:
+    return Observation(at, field, None if _same(expected, served) else {'expected': expected, 'served': served})
+
+
+def _listed(at: At, field: str, expected: list[object], served: list[object]) -> Observation:
+    return Observation(at, field, None if _same(expected, served) else _first_difference(expected, served))
+
+
+def _multiset(at: At, field: str, expected: list[object], served: list[object]) -> Observation:
+    return Observation(at, field, _multiset_difference(expected, served))
+
+
+class Client:
+    """GET through HTTP/1.1 with one kept-alive connection per thread."""
+
+    def __init__(self, base_url: str, timeout: float = 120.0) -> None:
+        parts = urllib.parse.urlsplit(base_url)
+        self._host: str = parts.hostname or '127.0.0.1'
+        self._port: int | None = parts.port
+        self._prefix: str = parts.path.rstrip('/')
+        self._timeout: float = timeout
+        self._local: threading.local = threading.local()
+
+    def _connection(self) -> http.client.HTTPConnection:
+        connection = cast('http.client.HTTPConnection | None', getattr(self._local, 'connection', None))
+        if connection is None:
+            connection = http.client.HTTPConnection(self._host, self._port, timeout=self._timeout)
+            self._local.connection = connection
+        return connection
+
+    def get(self, path: str) -> tuple[int, object]:
+        """The status and the decoded JSON body; one retry on a dropped connection."""
+        for attempt in (1, 2):
+            try:
+                return self._get(path)
+            except http.client.HTTPException, OSError:
+                self._connection().close()
+                self._local.connection = None
+                if attempt == 2:  # noqa: PLR2004 - the second try
+                    raise
+        raise AssertionError  # pragma: no cover - the loop returns or raises
+
+    def _get(self, path: str) -> tuple[int, object]:
+        connection = self._connection()
+        connection.request('GET', self._prefix + path, headers={'Accept': 'application/json'})
+        response = connection.getresponse()
+        body = response.read()
+        return response.status, json.loads(body) if body else None
+
+
+def _field(items: Sequence[Item], field: str) -> list[object]:
+    return [item.get(field, ABSENT) for item in items]
+
+
+def _first_difference(expected: list[object], served: list[object]) -> dict[str, object]:
+    index = next((i for i, (a, b) in enumerate(zip(expected, served, strict=False)) if not _same(a, b)), None)
+    index = min(len(expected), len(served)) if index is None else index
+    return {
+        'index': index,
+        'expected': expected[index] if index < len(expected) else ABSENT,
+        'served': served[index] if index < len(served) else ABSENT,
+        'expectedLength': len(expected),
+        'servedLength': len(served),
+    }
+
+
+def _canonical(values: Sequence[object]) -> Counter[str]:
+    """Entries as a multiset of canonical JSON; an entry's axioms are a multiset too."""
+    texts: list[str] = []
+    for value in values:
+        entry = dict(cast('Item', value)) if isinstance(value, dict) else {'value': value}
+        axioms = entry.get('axioms')
+        if isinstance(axioms, list):
+            entry['axioms'] = sorted(json.dumps(axiom, sort_keys=True) for axiom in cast('list[object]', axioms))
+        texts.append(json.dumps(entry, sort_keys=True))
+    return Counter(texts)
+
+
+def _multiset_difference(expected: Sequence[object], served: Sequence[object]) -> dict[str, object] | None:
+    wanted, got = _canonical(expected), _canonical(served)
+    if wanted == got:
+        return None
+    return {'missing': sorted((wanted - got).elements()), 'extra': sorted((got - wanted).elements())}
+
+
+def _list_of(value: object) -> list[object]:
+    return cast('list[object]', value) if isinstance(value, list) else []
+
+
+def _state(release: rr.Release) -> Item:
+    state: Item = {'terminology': 'ncit', 'version': release.version}
+    if release.date is not None:
+        state['date'] = release.date
+    return state
+
+
+def check_concept_view(release: rr.Release, client: Client, base: str, code: str) -> list[Observation]:
+    """A2's full view of one concept against the file."""
+    at = At('concept', code, f'{base}/concepts/{code}?view=full')
+    status, body = client.get(at.request)
+    if status != 200 or not isinstance(body, dict):  # noqa: PLR2004 - HTTP OK
+        return [_scalar(at, 'status', [200, 'a JSON object'], [status, type(body).__name__])]
+    answer = cast('Item', body)
+    served = cast('Item', answer.get('concept', {}))
+    expected = rr.concept_view(release, code)
+    out = [_scalar(at, 'state', _state(release), answer.get('state', ABSENT))]
+    out += [_scalar(at, name, expected.get(name, ABSENT), served.get(name, ABSENT)) for name in SCALARS]
+    entries = [cast('Item', entry) for entry in _list_of(served.get('properties'))]
+    associations = [entry for entry in entries if entry.get('code') in release.association_codes]
+    served_lists: dict[str, list[object]] = {
+        'synonyms': _list_of(served.get('synonyms')),
+        'definitions': _list_of(served.get('definitions')),
+        'properties': [entry for entry in entries if entry.get('code') not in release.association_codes],
+    }
+    out += [_multiset(at, name, _list_of(expected[name]), values) for name, values in served_lists.items()]
+    pairs: list[object] = [[entry.get('code'), rr.local(str(entry.get('value', '')))] for entry in associations]
+    wanted: list[object] = [list(pair) for pair in rr.association_entries(release, code)]
+    out.append(_multiset(at, 'associations-in-properties', wanted, pairs))
+    return out
+
+
+@dataclasses.dataclass(slots=True)
+class Walk:
+    """Every page of one list, or the status that stopped the walk."""
+
+    request: str
+    pages: list[Item] = dataclasses.field(default_factory=list)
+    status: int = 200
+    stopped: str | None = None
+
+
+def walk(client: Client, request: str, limit: int) -> Walk:
+    """Follow `nextCursor` to the last page, at most `limit` pages."""
+    result = Walk(request)
+    url = request
+    while True:
+        status, body = client.get(url)
+        if status != 200 or not isinstance(body, dict):  # noqa: PLR2004 - HTTP OK
+            result.status, result.stopped = status, url
+            return result
+        result.pages.append(cast('Item', body))
+        cursor = cast('Item', body).get('nextCursor')
+        if not isinstance(cursor, str) or len(result.pages) >= limit:
+            return result
+        url = f'{request}?cursor={urllib.parse.quote(cursor)}'
+
+
+def _page_items(page: Item, key: str) -> list[object]:
+    return _list_of(page.get(key))
+
+
+def _paging_problems(pages: list[Item], key: str, code: str) -> list[str]:
+    """What the pages break of X4: the page size, `next` and `nextCursor`, one `total`, the concept, the end."""
+    problems = [
+        f'page {i}: {len(_page_items(p, key))} items'
+        for i, p in enumerate(pages[:-1])
+        if len(_page_items(p, key)) != rr.PAGE
+    ]
+    problems += [f'page {i}: `next` lacks the cursor' for i, p in enumerate(pages[:-1]) if not _carries_cursor(p)]
+    last = pages[-1]
+    if len(_page_items(last, key)) > rr.PAGE or last.get('next') is not None or last.get('nextCursor') is not None:
+        problems.append('the last page read holds more than a page, or names a next one')
+    if len({json.dumps(p.get('total')) for p in pages}) != 1 or any(p.get('code') != code for p in pages):
+        problems.append('the pages differ in `total` or `code`')
+    return problems
+
+
+def _carries_cursor(page: Item) -> bool:
+    nxt, cursor = page.get('next'), page.get('nextCursor')
+    return isinstance(nxt, str) and isinstance(cursor, str) and f'cursor={cursor}' in nxt
+
+
+def check_list(release: rr.Release, client: Client, base: str, code: str, route: ListRoute) -> list[Observation]:
+    """One list of one concept, every page, against the file."""
+    expected = route.expected(release, code)
+    result = walk(client, f'{base}/concepts/{code}/{route.name}', len(expected) // rr.PAGE + 2)
+    at = At(route.name, code, result.request)
+    if result.stopped is not None:
+        return [_scalar(at, 'status', [200, None], [result.status, result.stopped])]
+    pages = result.pages
+    served = [cast('Item', i) for page in pages for i in _page_items(page, route.name)]
+    out = [
+        _scalar(at, 'paging', [], _paging_problems(pages, route.name, code)),
+        _scalar(at, 'total', len(expected), pages[0].get('total')),
+        _scalar(at, 'state', [_state(release)] * len(pages), [p.get('state') for p in pages]),
+    ]
+    out += [_listed(at, field, _field(expected, field), _field(served, field)) for field in route.fields]
+    if route.name == 'paths':
+        out.append(_path_concepts(release, at, expected, pages))
+    return out
+
+
+def _path_concepts(release: rr.Release, at: At, expected: list[Item], pages: list[Item]) -> Observation:
+    """Each paths page's `concepts`, page by page, against the concepts its expected paths hold."""
+    codes = [cast('list[str]', path['codes']) for path in expected]
+    wanted: list[object] = []
+    for start in range(0, len(codes), rr.PAGE):
+        wanted.extend(rr.path_concepts(release, codes[start : start + rr.PAGE]))
+    served = [concept for page in pages for concept in _page_items(page, 'concepts')]
+    return _listed(at, 'concepts', wanted, served)
+
+
+def check_concept(release: rr.Release, client: Client, code: str) -> list[Observation]:
+    """Every route of M1.1 for one concept."""
+    base = f'/terminology/ncit@{release.version}'
+    out = check_concept_view(release, client, base, code)
+    for route in LIST_ROUTES:
+        out += check_list(release, client, base, code, route)
+    return out
+
+
+def check_unknown(release: rr.Release, client: Client, code: str) -> Observation:
+    """A code the file names without declaring a class of it: A2 answers `unknown-concept`."""
+    at = At('concept', code, f'/terminology/ncit@{release.version}/concepts/{code}')
+    status, body = client.get(at.request)
+    kind = cast('Item', body).get('type') if isinstance(body, dict) else None
+    return _scalar(at, 'unknown', [404, '/problems/unknown-concept'], [status, kind])
+
+
+@dataclasses.dataclass(slots=True)
+class Report:
+    """The counts per route and field, and every difference."""
+
+    counts: dict[str, dict[str, list[int]]] = dataclasses.field(default_factory=dict)
+    differences: list[Item] = dataclasses.field(default_factory=list)
+
+    def add(self, observations: list[Observation]) -> None:
+        for seen in observations:
+            count = self.counts.setdefault(seen.at.route, {}).setdefault(seen.field, [0, 0])
+            count[0] += 1
+            if seen.difference is None:
+                count[1] += 1
+                continue
+            at = dataclasses.asdict(seen.at)
+            self.differences.append({**at, 'field': seen.field, 'difference': seen.difference})
+
+    def document(self, header: Item) -> Item:
+        routes = {
+            route: {field: {'compared': c[0], 'equal': c[1]} for field, c in sorted(fields.items())}
+            for route, fields in sorted(self.counts.items())
+        }
+        lists = {'assumptions': list(ASSUMPTIONS), 'notCompared': list(NOT_COMPARED)}
+        return {**header, 'routes': routes, 'differences': self.differences, **lists}
+
+
+def draw(release: rr.Release, size: int | None, seed: int) -> list[str]:
+    """Every concept by code number, or a seeded random draw of `size` of them."""
+    codes = sorted(release.concepts, key=rr.order)
+    if size is None:
+        return codes
+    chosen = random.Random(seed).sample(codes, min(size, len(codes)))  # noqa: S311 - a reproducible draw, not a secret
+    return sorted(chosen, key=rr.order)
+
+
+@dataclasses.dataclass
+class Arguments:
+    """The command line."""
+
+    owl: Path = Path()
+    base_url: str = ''
+    report: Path = Path()
+    sample: int | None = None
+    seed: int = 0
+    workers: int = 8
+
+
+def _arguments(argv: Sequence[str] | None) -> Arguments:
+    parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
+    _ = parser.add_argument('owl', type=Path, help='the release file, Thesaurus.owl')
+    _ = parser.add_argument('base_url', help='the service, e.g. http://127.0.0.1:8085')
+    _ = parser.add_argument('report', type=Path, help='where the JSON report is written')
+    _ = parser.add_argument('--sample', type=int, help='check a seeded random draw of this many concepts')
+    _ = parser.add_argument('--seed', type=int, default=0, help='the seed of the draw')
+    _ = parser.add_argument('--workers', type=int, default=8, help='concepts checked at a time')
+    return parser.parse_args(argv, namespace=Arguments())
+
+
+def run(release: rr.Release, client: Client, codes: list[str], workers: int) -> Report:
+    """Check every code, `workers` at a time, and the codes the file names without a class."""
+    report = Report()
+    with ThreadPoolExecutor(workers) as pool:
+        for done, observations in enumerate(pool.map(functools.partial(check_concept, release, client), codes), 1):
+            report.add(observations)
+            if done % 1000 == 0:
+                _ = sys.stderr.write(f'{done} of {len(codes)} concepts, {len(report.differences)} differences\n')
+        report.add(list(pool.map(functools.partial(check_unknown, release, client), rr.unknown_codes(release))))
+    return report
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = _arguments(argv)
+    release = rr.read_release(args.owl)
+    codes = draw(release, args.sample, args.seed)
+    report = run(release, Client(args.base_url), codes, args.workers)
+    sample = None if args.sample is None else {'size': len(codes), 'seed': args.seed, 'draw': codes}
+    header: Item = {
+        'release': {'file': str(args.owl), 'version': release.version, 'date': release.date},
+        'service': args.base_url,
+        'concepts': len(release.concepts),
+        'checked': len(codes),
+        'sample': sample,
+        'skipped': release.skipped,
+    }
+    text = json.dumps(report.document(header), indent=2, ensure_ascii=False)
+    _ = args.report.write_text(text + '\n', encoding='utf-8')
+    _ = sys.stdout.write(f'{len(codes)} concepts checked, {len(report.differences)} differences: {args.report}\n')
+    return 1 if report.differences else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
