@@ -26,7 +26,8 @@ A failure is:
 - an answer that is not 200;
 - a page that is not the reference's page after the same key (`reference_queries.Reference.relationships` with the
   walk's filters, limit 100): each item's direction, kind code and type, the other end's summary
-  (`hierarchy.item_summary` of the reference's document), a role's `in`, `expression` and `nesting`; the total; and
+  (`check_a4.reference_item` of the reference's document, with `active` read apart from the service's), a role's
+  `in`, `expression` and `nesting`; the total; and
   `nextCursor` agreeing with `next`, which keeps the walk's filters (`?kind=...&direction=...&cursor=...`, each only
   where given);
 - a walk that repeats a row or does not hold the total;
@@ -66,9 +67,9 @@ from typing import Final
 from typing import cast
 
 from oncospec.service.hierarchy import PAGE
-from oncospec.service.hierarchy import item_summary
 from scripts.check_a4 import Client
 from scripts.check_a4 import command
+from scripts.check_a4 import reference_item
 from scripts.check_a4 import report_head
 from scripts.check_a4 import timed_summary
 from scripts.check_a4 import walk_all
@@ -162,7 +163,7 @@ def _expected(page: RelationshipPage) -> list[dict[str, Any]]:
         {
             'direction': row.direction,
             'kind': {'code': row.kind, 'type': row.type},
-            'concept': item_summary(row.other, row.document),
+            'concept': reference_item(row.other, row.document),
             **(row.place or {}),
         }
         for row in page.relationships

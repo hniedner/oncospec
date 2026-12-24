@@ -33,6 +33,8 @@ import pytest
 
 from oncospec.queries import RelationshipPage
 from oncospec.service import create_app
+from oncospec.service import hierarchy
+from oncospec.service import relationships
 from scripts import check_a5
 from scripts.reference_queries import Reference
 from tests.check_support import Front
@@ -679,3 +681,43 @@ def test_a_worst_case_is_judged_apart_so_a_miss_there_is_a_miss_though_all_pages
         assert status == 1
     else:
         assert (status, report['failures']) == (0, [])
+
+
+type Summary = Callable[[str, dict[str, object] | None], dict[str, object]]
+
+
+def _all_active(summary: Summary) -> Summary:
+    return lambda code, document: {**summary(code, document), **({} if document is None else {'active': True})}
+
+
+def _none_active(summary: Summary) -> Summary:
+    return lambda code, document: {**summary(code, document), **({} if document is None else {'active': False})}
+
+
+def _active_without_a_concept(summary: Summary) -> Summary:
+    return lambda code, document: {**summary(code, document), **({'active': True} if document is None else {})}
+
+
+WRONG_FLAGS: Final[dict[str, Callable[[Summary], Summary]]] = {
+    'a deprecated concept shown active': _all_active,
+    'a concept not deprecated shown inactive': _none_active,
+    'a flag on a code without a concept': _active_without_a_concept,
+}
+
+
+@pytest.mark.parametrize('wrong', WRONG_FLAGS.values(), ids=WRONG_FLAGS.keys())
+def test_an_active_flag_that_disagrees_with_the_release_fails_though_the_services_own_summary_says_so(
+    check: Run, monkeypatch: pytest.MonkeyPatch, wrong: Callable[[Summary], Summary]
+) -> None:
+    """Given the service's item summary giving `active` otherwise than D23 reads it from the release (true exactly
+    without `owl:deprecated`, and no flag where the state holds no concept), for every code that imports it, when the
+    check runs, then it exits 1 with failures: the check's expected flag is its own reading, not the service's. The
+    state's other ends include the deprecated GONE and the code ABSENT without a concept."""
+    broken = wrong(hierarchy.item_summary)
+    for module in (hierarchy, relationships, check_a5):
+        monkeypatch.setattr(module, 'item_summary', broken, raising=False)
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    assert report['failures']
+    assert status == 1
