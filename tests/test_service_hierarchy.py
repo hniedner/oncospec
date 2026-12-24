@@ -265,9 +265,10 @@ def test_a_current_walk_cannot_continue_on_a_release_made_current_since(tree: Te
     assert answered(tree, first['next'])['state']['version'] == '26.09d'
 
 
-def test_the_detail_says_why_the_cursor_was_refused(tree: TestClient) -> None:
+def test_a_refused_cursor_says_why_and_names_the_state_it_was_sent_to(tree: TestClient) -> None:
     """Given a cursor that does not decode, one of another list, one of another concept and one of another release,
-    when each is refused, then the four details differ from one another: each says why."""
+    when each is refused, then the four details differ from one another (each says why), and each problem names the
+    state that was resolved, with its release's date."""
     children = cursor_of(tree, path(TOP, 'children'))
     second = cursor_of(tree, path(TOP, 'children', SYNTHETIC_VERSION))
     sent = [
@@ -277,9 +278,11 @@ def test_the_detail_says_why_the_cursor_was_refused(tree: TestClient) -> None:
         path(TOP, 'children') + f'?cursor={second}',
     ]
 
-    details = [assert_problem(tree.get(url), '/problems/invalid-request')['detail'] for url in sent]
+    bodies = [assert_problem(tree.get(url), '/problems/invalid-request') for url in sent]
 
-    assert len(set(details)) == 4, details
+    assert len({body['detail'] for body in bodies}) == 4, bodies
+    state = {'terminology': 'ncit', 'version': '26.09d', 'date': 'September 28, 2026'}
+    assert [body.get('state') for body in bodies] == [state] * 4
 
 
 BAD_CURSORS: Final = {

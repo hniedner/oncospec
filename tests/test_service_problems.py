@@ -284,13 +284,23 @@ def test_an_invalid_request_that_breaks_two_parameters_names_each_in_turn(client
     assert [part.split(': ', 1)[0] for part in parts] == ['path code', 'query view']
 
 
-@pytest.mark.parametrize('query', ['?color=blue', '?view=full&view=summary'], ids=['unknown', 'repeated'])
-def test_a_query_outside_the_contract_is_refused_naming_what_the_query_takes(client: TestClient, query: str) -> None:
-    """Given a query parameter the contract does not have, or `view` twice, when the concept is read, then the
-    `invalid-request` problem's detail says what the query takes."""
-    body = assert_problem(client.get(C + query), '/problems/invalid-request')
+@pytest.mark.parametrize(
+    ('path', 'takes'),
+    [
+        (C + '?color=blue', 'only view, each at most once'),
+        (C + '?view=full&view=summary', 'only view, each at most once'),
+        (LIMITS + '?color=blue', 'no parameters'),
+    ],
+    ids=['unknown', 'repeated', 'a route that takes none'],
+)
+def test_a_query_outside_the_contract_is_refused_naming_what_the_query_takes(
+    client: TestClient, path: str, takes: str
+) -> None:
+    """Given a query parameter the contract does not have, `view` twice, or any parameter on a route that takes none,
+    when it is requested, then the `invalid-request` problem's detail says what the query takes."""
+    body = assert_problem(client.get(path), '/problems/invalid-request')
 
-    assert body['detail'] == 'the query takes only view, each at most once'
+    assert body['detail'] == f'the query takes {takes}'
 
 
 def test_a_store_out_of_connections_is_unavailable(
@@ -341,6 +351,29 @@ def test_a_server_that_goes_away_is_unavailable_for_the_open_connection_and_the_
     for response in answers:
         _ = assert_problem(response, '/problems/store-unavailable')
     assert caplog.text.count('the store cannot be reached') == 2
+
+
+@pytest.mark.parametrize(
+    'sqlstate', ['08006', '57P01'], ids=['class 08, connection failure', 'class 57, administrator shutdown']
+)
+def test_a_server_error_that_says_the_store_cannot_be_reached_is_unavailable(
+    database: Database, loaded: State, reader: Reader, sqlstate: str
+) -> None:
+    """Given a server that answers the read of a concept with an error of SQLSTATE class 08 (the connection) or 57
+    (shutting down), raised here by a view that stands in for the state's `concepts` table, when the concept is read,
+    then 503 `store-unavailable`, not 500."""
+    schema = f'"{loaded.schema}"'
+    sql(database, f'alter table {schema}.concepts rename to concepts_kept')
+    sql(
+        database,
+        f'create function {schema}.refuse() returns boolean language plpgsql'
+        + f" as $$ begin raise exception using errcode = '{sqlstate}'; end $$",
+    )
+    sql(database, f'create view {schema}.concepts as select * from {schema}.concepts_kept where {schema}.refuse()')  # noqa: S608
+    sql(database, f'grant select on {schema}.concepts to "{reader.user}"')
+
+    with TestClient(create_app(), raise_server_exceptions=False, follow_redirects=False) as running:
+        _ = assert_problem(running.get(C), '/problems/store-unavailable')
 
 
 BACKSTOP: Final = 10.0

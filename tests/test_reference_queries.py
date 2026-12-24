@@ -173,12 +173,17 @@ def test_the_reference_lists_a_pair_with_both_kinds_of_edge_once(tmp_path: Path)
 
 
 @pytest.mark.parametrize(
-    ('relation', 'code', 'limit'),
-    [('parents', 'C3262', BIG), ('children', 'C7135', BIG), ('parents', 'C4835', 0), ('children', 'C4835', 0)],
+    ('relation', 'code', 'limit', 'named'),
+    [
+        ('parents', 'C3262', BIG, 'C3262'),
+        ('children', 'C7135', BIG, 'C7135'),
+        ('parents', 'C4835', 0, 'limit 0'),
+        ('children', 'C4835', 0, 'limit 0'),
+    ],
 )
-def test_the_reference_refuses_a_code_without_a_concept_and_an_empty_page(
-    reference: Reference, relation: str, code: str, limit: int
+def test_the_reference_refuses_a_code_without_a_concept_and_an_empty_page_naming_it(
+    reference: Reference, relation: str, code: str, limit: int, named: str
 ) -> None:
     query = reference.parents if relation == 'parents' else reference.children
-    with pytest.raises(QueryError):
+    with pytest.raises(QueryError, match=named):
         _ = query(code, limit=limit)
