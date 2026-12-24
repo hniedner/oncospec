@@ -648,8 +648,10 @@ decision above.
     All are `C<digits>` codes the release lacks, and `usage` refuses them, as A4 does. Before #69 there were 100
     codes on 785 lines. The other 90 were structured concepts' codes that the builder marked `ncit` without D4's
     standalone-code test: 81 compound, 6 NCIt codes with a trailing space, and 3 free texts.
-  - **For the owner:** whether D5's limit must hold for a root concept on a loaded machine, or the route bounds such
-    a query (by role or depth, or by a total it does not count), is your decision. Nothing was changed to pass.
+  - **No decision for the owner now** (advisor, 2026-12-23). The limit is met with room at a load of 5 to 8. The
+    question whether D5's limit holds for a root concept on a loaded machine, or the route bounds such a query (by
+    role or depth, or by a total it does not count), comes back when the route is built and timed through HTTP.
+    Nothing was changed to pass.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
