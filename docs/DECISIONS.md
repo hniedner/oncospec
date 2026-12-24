@@ -1187,3 +1187,22 @@ This narrows D2's "cloud second" to AWS.
   a managed service may not offer. Naming it is not refusing it; the decision is weighed with the cost known.
 - **Open from before this entry:** D21's speed half used pgvector 1.0.0 on PostgreSQL 18, `pg_prewarm` and tuned
   memory settings, none checked against a managed PostgreSQL.
+
+## D25 · MedDRA-coded rows of caDSR's public export may be shown, served and committed (owner, 2026-12-24)
+
+The owner's words were typed in oncospec-advisor's session on Thursday 24 December 2026 and relayed by the advisor.
+- At about 11:15 PST, on whether the interface shows MedDRA-coded items from caDSR's public export: "the Medra coded
+  items as long as they are in the caDSR or NCIt record can be public".
+- Between about 11:15 and 11:20 PST, the advisor asked: "Should that rule [licensed content is never committed] also
+  be lifted for MedDRA-coded rows that come from the public caDSR export?" The owner's words: "yes, that rule should
+  be lifted for MedDRA-coded rows that come from the public caDSR export".
+
+**What follows (the advisor's reading of the scope, accepted by the coordinator):**
+- **Served and shown:** what a caDSR or NCIt record itself holds may be served and shown publicly, MedDRA-coded rows
+  included. Nothing is added from MedDRA itself. This settles, for MedDRA, the licence proposal left open in D4
+  ("serve such identifiers as the public file publishes them, with their source label, and serve nothing else of a
+  licensed code system").
+- **Committed:** AGENTS.md's hard rule now has one exception, for MedDRA-coded rows that come from caDSR's public
+  export. MedDRA content from any other source, and ICD-O, stay under the rule.
+- **Not done here:** fixtures are unchanged by this entry. The three MedDRA code elements that D13 names as kept out
+  of the caDSR fixture (3292830@1, 4337066@1.1, 4337095@1.1) may now be fixtured. That is on the theme list (#51).
