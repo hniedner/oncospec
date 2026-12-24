@@ -31,6 +31,42 @@ compared; `most_children` and `most_parents`, rule 2's ten each with their `tota
 load averages (1, 5 and 15 minutes) at the start, before the timed passes (every list is warmed up first) and after
 them; and every `failures`, each naming the concept and the list. Exit 1 if there is one. Nothing here changes the set,
 the page size or the limit to pass.
+
+A4's ancestors and descendants (#36): the contract of this part, written before its code (tests/test_check_a4.py).
+Everything above still holds for parents and children. The same run also walks these lists, each walk being a concept,
+`ancestors` or `descendants`, and a `maxDepth` or none, fixed by rule before anything is timed; a walk the rules give
+twice is walked once:
+
+3. the descendants of C3262, whole, and of C4817 with `maxDepth=2`; a state without one of the two is a failure;
+4. the descendants, whole, of the concept of the state with the most (distinct descendants in `closure.jsonl`; a tie
+   goes to the lower code number), and once more with `maxDepth` at the deepest depth that concept's list reaches, the
+   bound that filters nothing and still has to be applied to every row;
+5. the ancestors of the ten concepts of the state with the most (counted and tied alike), and of the codes of
+   `<cut.json>` that the state has a concept for (no recording holds them, so only the reference is compared).
+
+Each walk is warmed up, compared and timed as above, by `next` from the first page, against
+`Reference.ancestors`/`descendants` (with the walk's `max_depth`; limit 100): an item is A2's summary of the
+reference's document with `active`, true exactly when it holds no `owl:deprecated` true (D23, read here apart from
+the service's own), or its `code` alone, and its `depth`; `next` is None with `nextCursor`, and else holds that cursor
+and the walk's `maxDepth` (`?cursor=...` or `?maxDepth=N&cursor=...`). The other failures of a walk are those
+above. Unless `--untimed`, these are failures too, each over `LIMIT_MS` at p95:
+
+- the pages of all ancestors walks, and of all descendants walks (the failure names the list);
+- apart, for rule 4's concept: its whole walk's pages that hold an item of the widest depth, the depth with the most
+  rows in that concept's list, a tie going to the lower depth (`widest`, the worst pages: a miss there is a miss
+  although the list passes), and all pages of its `maxDepth` walk (`bounded`). Each such failure names the concept
+  and `descendants`.
+
+The report adds:
+- `lists.ancestors` and `lists.descendants`: `n`, `p50`, `p95`, `p99`, `max` over their walks' timed pages;
+- `fixed`: rule 3's two, in that order, each `code`, `max_depth` (None for none), `total` and `pages`;
+- `most_descendants`: `code`, `total`, `pages`, `depth` (the deepest); `widest_depth` and `widest_rows` (the widest
+  depth and its rows); `widest` and `rest`, the timed summary of the whole walk's pages with and without an item of the
+  widest depth (`{'n': 0}` where there is none); and `bounded`, the `maxDepth` walk's `max_depth`, `total`, `pages`
+  and timed summary;
+- `most_ancestors`: rule 5's ten, each `code`, `total`, `pages`;
+- `deprecated_without_retired`: the codes, by number, of the state's concepts that are `owl:deprecated` without the
+  concept status (P310) `Retired_Concept`. Information, not a failure.
 """
 
 import argparse
@@ -49,6 +85,7 @@ from typing import Final
 from typing import cast
 from urllib.parse import urlsplit
 
+from oncospec.queries import ReachedPage
 from oncospec.service.hierarchy import PAGE
 from oncospec.service.terminology import concept_view
 from scripts.reference_queries import Reference
@@ -65,38 +102,65 @@ LIMIT_MS: Final = 300.0
 """D5's limit for an A4 page, at the 95th percentile."""
 
 LISTS: Final = ('parents', 'children')
+REACHED: Final = ('ancestors', 'descendants')
+FIXED: Final = (('C3262', None), ('C4817', 2))
+"""Rule 3: the descendants walks every state has, with their `maxDepth`."""
 _MOST: Final = 10
+_RETIRED: Final = 'Retired_Concept'
+
+type _Walk = tuple[str, str, int | None]
+"""A walk: the concept, the list and its `maxDepth` (None for none)."""
 
 
 def _number(code: str) -> int:
     return int(code[1:])
 
 
+def _ten(count: Counter[str], concepts: frozenset[str], size: int = _MOST) -> list[str]:
+    """The concepts of the state with the highest counts, ties by the lower number."""
+    ranked = sorted(
+        ((code, total) for code, total in count.items() if code in concepts),
+        key=lambda item: (-item[1], _number(item[0])),
+    )
+    return [code for code, _ in ranked[:size]]
+
+
 def most_linked(state_dir: Path, concepts: frozenset[str]) -> dict[str, list[str]]:
-    """Rule 2: per list, the ten concepts of the state with the most distinct related codes, ties by the lower
-    number."""
+    """Rule 2, and the counts of rules 4 and 5: per list, the concepts of the state with the most distinct related
+    codes (ten each; one for descendants), ties by the lower number."""
     pairs: set[tuple[str, str]] = set()
     with (state_dir / 'parents.jsonl').open(encoding='utf-8') as lines:
         for line in lines:
             row = json.loads(line)
             pairs.add((row['code'], row['parent']))
-    counts = {
-        'parents': Counter(code for code, _ in pairs),
-        'children': Counter(parent for _, parent in pairs),
-    }
+    above: Counter[str] = Counter()
+    below: Counter[str] = Counter()
+    with (state_dir / 'closure.jsonl').open(encoding='utf-8') as lines:
+        for line in lines:
+            row = json.loads(line)
+            above[row['descendant']] += 1
+            below[row['ancestor']] += 1
     return {
-        name: [
-            code
-            for code, _ in sorted(
-                ((code, total) for code, total in count.items() if code in concepts),
-                key=lambda item: (-item[1], _number(item[0])),
-            )[:_MOST]
-        ]
-        for name, count in counts.items()
+        'parents': _ten(Counter(code for code, _ in pairs), concepts),
+        'children': _ten(Counter(parent for _, parent in pairs), concepts),
+        'ancestors': _ten(above, concepts),
+        'descendants': _ten(below, concepts, 1),
     }
 
 
-class _Client:
+def deprecated_without_retired(state_dir: Path) -> list[str]:
+    """The concepts marked `owl:deprecated` without the status `Retired_Concept`, by number."""
+    found: list[str] = []
+    with (state_dir / 'concepts.jsonl').open(encoding='utf-8') as lines:
+        for line in lines:
+            concept = json.loads(line)
+            codes = {(entry['code'], entry['value']) for entry in concept['annotations']}
+            if any(code == 'owl:deprecated' for code, _ in codes) and ('P310', _RETIRED) not in codes:
+                found.append(concept['code'])
+    return sorted(found, key=_number)
+
+
+class Client:
     """GETs on one kept-alive connection, each timed. The server closes it after a few idle seconds (uvicorn: 5), and
     comparing a list with the reference can take longer: a GET that finds it closed connects again and asks once more,
     timed from the second asking."""
@@ -122,57 +186,76 @@ class _Client:
         return response.status, json.loads(body) if response.status == http.HTTPStatus.OK else None, seconds
 
 
-def _expected(page: RelatedPage) -> list[dict[str, Any]]:
-    return [
-        {
-            **(concept_view(item.document, 'summary') if item.document else {'code': item.code}),
-            'edges': list(item.edges),
-        }
-        for item in page.related
-    ]
+def _item(code: str, document: dict[str, Any] | None) -> dict[str, Any]:
+    """An A4 item's concept, read apart from the service's own: A2's summary of the reference's document with `active`
+    (D23), true exactly when the document holds no `owl:deprecated` true; its `code` alone where the state has none."""
+    if document is None:
+        return {'code': code}
+    deprecated = any(
+        annotation['code'] == 'owl:deprecated' and annotation['value'] == 'true'
+        for annotation in document['annotations']
+    )
+    return {**concept_view(document, 'summary'), 'active': not deprecated}
 
 
-def _walk(client: _Client, first: str, name: str) -> tuple[list[Any] | None, list[float], str | None]:
-    """Every page of one list from `first` by `next`: the answers, their times, or the failure that stopped it. A
-    walk ends after the pages its first answer's total needs, and one more: a `next` that goes on past them fails
+def _expected(page: RelatedPage | ReachedPage) -> list[dict[str, Any]]:
+    if isinstance(page, ReachedPage):
+        return [{**_item(item.code, item.document), 'depth': item.depth} for item in page.reached]
+    return [{**_item(item.code, item.document), 'edges': list(item.edges)} for item in page.related]
+
+
+def _path(root: str, walk: _Walk) -> str:
+    code, name, depth = walk
+    return f'{root}/{code}/{name}' + ('' if depth is None else f'?maxDepth={depth}')
+
+
+def walk_list(client: Client, first: str, name: str) -> tuple[list[Any] | None, list[tuple[float, Any]], str | None]:
+    """Every page of one list from `first` by `next`: the answers, each with its time, or the failure that stopped it.
+    A walk ends after the pages its first answer's total needs, and one more: a `next` that goes on past them fails
     the walk rather than running for ever."""
     answers: list[Any] = []
-    times: list[float] = []
+    timed: list[tuple[float, Any]] = []
     path: str | None = first
     pages: int | None = None
     while path is not None:
         if pages is not None and len(answers) > pages:
-            return None, times, f'{name}: next goes on past the {pages} pages of its total'
+            return None, timed, f'{name}: next goes on past the {pages} pages of its total'
         status, body, seconds = client.get(path)
         if status != http.HTTPStatus.OK:
-            return None, times, f'{name}: HTTP {status} for {path}'
+            return None, timed, f'{name}: HTTP {status} for {path}'
         answers.append(body)
-        times.append(seconds)
+        timed.append((seconds, body))
         pages = pages or max(1, math.ceil(body['total'] / PAGE))
         path = body['next']
-    return answers, times, None
+    return answers, timed, None
 
 
-def _page_failures(answer: dict[str, Any], page: RelatedPage, name: str, where: str) -> list[str]:
-    """Failures of one page against the reference's page after the same code."""
+def _page_failures(answer: dict[str, Any], page: RelatedPage | ReachedPage, walk: _Walk, where: str) -> list[str]:
+    """Failures of one page against the reference's page after the same key."""
+    _, name, depth = walk
     failures: list[str] = []
     if answer[name] != _expected(page):
         failures.append(f'{where}: the items differ from the reference')
     if answer['total'] != page.total:
         failures.append(f'{where}: total {answer["total"]}, the reference {page.total}')
     cursor, following = answer['nextCursor'], answer['next']
-    if (cursor is None) != (following is None) or (cursor is not None and not following.endswith(f'?cursor={cursor}')):
+    query = '?' if depth is None else f'?maxDepth={depth}&'
+    if (cursor is None) != (following is None) or (
+        cursor is not None and not following.endswith(f'{query}cursor={cursor}')
+    ):
         failures.append(f'{where}: nextCursor does not agree with next')
     return failures
 
 
-def _compared(answers: list[Any], name: str, code: str, read: Callable[..., RelatedPage]) -> list[str]:
+def _compared(answers: list[Any], walk: _Walk, read: Callable[..., RelatedPage | ReachedPage]) -> list[str]:
     """Failures of one walked list against the reference's pages, and of the walk itself."""
+    code, name, depth = walk
     failures: list[str] = []
-    after: str | None = None
+    after: str | tuple[int, str] | None = None
+    extra = {} if name in LISTS or name == 'ancestors' else {'max_depth': depth}
     for number, answer in enumerate(answers):
-        page = read(code, after=after, limit=PAGE)
-        failures.extend(_page_failures(answer, page, name, f'{name} of {code}, page {number + 1}'))
+        page = read(code, after=after, limit=PAGE, **extra)
+        failures.extend(_page_failures(answer, page, walk, f'{name} of {code}, page {number + 1}'))
         after = page.after
     served = [item['code'] for answer in answers for item in answer[name]]
     if len(served) != len(set(served)):
@@ -194,58 +277,107 @@ def _recorded(answers: list[Any], name: str, code: str, body: dict[str, Any]) ->
     return [] if ours == theirs else [f'{name} of {code}: differs from the recording']
 
 
-class _Check:
-    """The walks of one run: their failures, the recorded concepts compared, the timed pages and each list's size."""
+def timed_summary(times: list[float]) -> dict[str, Any]:
+    return summary(times) if times else {'n': 0}
 
-    def __init__(self, client: _Client, root: str, reference: Reference, recordings: dict[str, Any]) -> None:
+
+class _Check:
+    """The walks of one run: their failures, the recorded concepts compared, the timed pages and each walk's size."""
+
+    def __init__(self, client: Client, root: str, reference: Reference, recordings: dict[str, Any]) -> None:
         self.client: Final = client
         self.root: Final = root
         self.reference: Final = reference
         self.recordings: Final = recordings
         self.failures: Final[list[str]] = []
         self.compared: Final[dict[str, int]] = dict.fromkeys(LISTS, 0)
-        self.times: Final[dict[str, list[float]]] = {name: [] for name in LISTS}
-        self.walked: Final[dict[tuple[str, str], tuple[int, int]]] = {}
+        self.times: Final[dict[str, list[float]]] = {name: [] for name in (*LISTS, *REACHED)}
+        self.pages: Final[dict[_Walk, list[tuple[float, Any]]]] = {}
+        self.walked: Final[dict[_Walk, tuple[int, int]]] = {}
 
-    def warm(self, code: str, name: str) -> None:
+    def warm(self, walk: _Walk) -> None:
         """The untimed walk: compared with the reference and, where recorded, with the recording."""
-        answers, _, failure = _walk(self.client, f'{self.root}/{code}/{name}', name)
+        code, name, _ = walk
+        answers, _, failure = walk_list(self.client, _path(self.root, walk), name)
         if answers is None:
             self.failures.append(f'{code} {failure}')
             return
-        self.walked[code, name] = (answers[0]['total'], len(answers))
-        self.failures.extend(_compared(answers, name, code, getattr(self.reference, name)))
+        self.walked[walk] = (answers[0]['total'], len(answers))
+        self.failures.extend(_compared(answers, walk, getattr(self.reference, name)))
         body = self.recordings.get(code, {}).get('body', {})
-        if name in body:
+        if name in LISTS and name in body:
             self.compared[name] += 1
             self.failures.extend(_recorded(answers, name, code, body))
 
-    def timed(self, code: str, name: str) -> None:
-        _, times, failure = _walk(self.client, f'{self.root}/{code}/{name}', name)
-        self.times[name].extend(times)
+    def timed(self, walk: _Walk) -> None:
+        code, name, _ = walk
+        _, timed, failure = walk_list(self.client, _path(self.root, walk), name)
+        self.times[name].extend(seconds for seconds, _ in timed)
+        self.pages.setdefault(walk, []).extend(timed)
         if failure is not None:
             self.failures.append(f'{code} {failure}')
 
+    def judged(self, label: str, part: dict[str, Any], *, untimed: bool) -> dict[str, Any]:
+        """`part`, a timed summary; a p95 over the limit is a failure named by `label`."""
+        if not untimed and part['n'] and part['p95'] > LIMIT_MS:
+            self.failures.append(f'{label}: p95 {part["p95"]} ms a page, over the limit of {LIMIT_MS} ms')
+        return part
+
     def lists(self, *, untimed: bool) -> dict[str, dict[str, Any]]:
-        """Per list, the timed pages' summary and the recorded concepts compared; a missed limit is a failure."""
-        parts: dict[str, dict[str, Any]] = {
-            name: {**(summary(times) if (times := self.times[name]) else {'n': 0}), 'recorded': self.compared[name]}
-            for name in LISTS
+        """Per list, the timed pages' summary (with the recorded concepts compared for parents and children); a missed
+        limit is a failure."""
+        parts = {
+            name: self.judged(name, timed_summary(self.times[name]), untimed=untimed) for name in (*LISTS, *REACHED)
         }
-        if not untimed:
-            self.failures.extend(
-                f'{name}: p95 {part["p95"]} ms a page, over the limit of {LIMIT_MS} ms'
-                for name, part in parts.items()
-                if part['n'] and part['p95'] > LIMIT_MS
-            )
+        for name in LISTS:
+            parts[name]['recorded'] = self.compared[name]
         return parts
 
-    def most(self, name: str, codes: list[str]) -> list[dict[str, Any]]:
-        entries: list[dict[str, Any]] = []
-        for code in codes:
-            total, pages = self.walked.get((code, name), (None, None))
-            entries.append({'code': code, 'total': total, 'pages': pages})
-        return entries
+    def entry(self, walk: _Walk) -> dict[str, Any]:
+        total, pages = self.walked.get(walk, (None, None))
+        return {'code': walk[0], 'total': total, 'pages': pages}
+
+    def most_descendants(self, code: str, depths: Counter[int], *, untimed: bool) -> dict[str, Any]:
+        """Rule 4's report: the whole walk, its pages with and without an item of the widest depth (the one with the
+        most rows, a tie to the lower), and the walk within the deepest depth, each part judged."""
+        deepest = max(depths, default=1)
+        widest, rows = min(depths.items(), key=lambda item: (-item[1], item[0]), default=(1, 0))
+        whole: _Walk = (code, 'descendants', None)
+        bounded: _Walk = (code, 'descendants', deepest)
+        pages = self.pages.get(whole, [])
+        holds = [seconds for seconds, body in pages if any(item['depth'] == widest for item in body['descendants'])]
+        rest = [seconds for seconds, body in pages if all(item['depth'] != widest for item in body['descendants'])]
+        label = f'descendants of {code}'
+        within = [seconds for seconds, _ in self.pages.get(bounded, [])]
+        return {
+            **self.entry(whole),
+            'depth': deepest,
+            'widest_depth': widest,
+            'widest_rows': rows,
+            'widest': self.judged(f'{label}, pages of depth {widest}', timed_summary(holds), untimed=untimed),
+            'rest': timed_summary(rest),
+            'bounded': {
+                'max_depth': deepest,
+                **{key: value for key, value in self.entry(bounded).items() if key != 'code'},
+                **self.judged(f'{label} within depth {deepest}', timed_summary(within), untimed=untimed),
+            },
+        }
+
+
+def _walks(reference: Reference, recorded: list[str], most: dict[str, list[str]]) -> tuple[list[_Walk], list[str]]:
+    """Every walk the rules give, each once, and the failures of rule 3's codes the state lacks."""
+    near = list(dict.fromkeys([*recorded, *most['parents'], *most['children']]))
+    walks: list[_Walk] = [(code, name, None) for code in near for name in LISTS]
+    missing = [f'{code} descendants: no concept of the state' for code, _ in FIXED if code not in reference.concepts]
+    walks += [(code, 'descendants', depth) for code, depth in FIXED if code in reference.concepts]
+    for code in most['descendants']:
+        walks += [(code, 'descendants', None), (code, 'descendants', _deepest(reference, code))]
+    walks += [(code, 'ancestors', None) for code in dict.fromkeys([*most['ancestors'], *recorded])]
+    return list(dict.fromkeys(walks)), missing
+
+
+def _deepest(reference: Reference, code: str) -> int:
+    return max((depth for depth, _ in reference.below(code)), default=1)
 
 
 def run(options: argparse.Namespace) -> dict[str, Any]:
@@ -256,21 +388,22 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     recordings = json.loads(cast('Path', options.cut).read_text(encoding='utf-8'))['concepts']
     recorded = sorted((code for code in recordings if code in reference.concepts), key=_number)
     most = most_linked(state_dir, reference.concepts)
-    codes = list(dict.fromkeys([*recorded, *(code for ten in most.values() for code in ten)]))
+    walks, missing = _walks(reference, recorded, most)
     root = f'/terminology/{manifest["terminology"]}@{manifest["version"]}/concepts'
-    check = _Check(_Client(cast('str', options.base_url)), root, reference, recordings)
-    walks = [(code, name) for code in codes for name in LISTS]
+    check = _Check(Client(cast('str', options.base_url)), root, reference, recordings)
+    check.failures.extend(missing)
     try:
-        for code, name in walks:
-            check.warm(code, name)
+        for walk in walks:
+            check.warm(walk)
         before = os.getloadavg()
         for _ in range(options.passes):
-            for code, name in walks:
-                check.timed(code, name)
+            for walk in walks:
+                check.timed(walk)
         after = os.getloadavg()
     finally:
         check.client.connection.close()
     lists = check.lists(untimed=options.untimed)
+    top = most['descendants'][0] if most['descendants'] else None
     return {
         'machine': {
             'platform': platform.platform(),
@@ -281,8 +414,18 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
         'passes': options.passes,
         'timed': not options.untimed,
         'limit_ms': LIMIT_MS,
-        'concepts': len(codes),
-        **{f'most_{name}': check.most(name, most[name]) for name in LISTS},
+        'concepts': len({walk[0] for walk in walks}),
+        **{f'most_{name}': [check.entry((code, name, None)) for code in most[name]] for name in LISTS},
+        'fixed': [
+            {**check.entry((code, 'descendants', depth)), 'max_depth': depth}
+            for code, depth in FIXED
+            if code in reference.concepts
+        ],
+        'most_descendants': None
+        if top is None
+        else check.most_descendants(top, Counter(depth for depth, _ in reference.below(top)), untimed=options.untimed),
+        'most_ancestors': [check.entry((code, 'ancestors', None)) for code in most['ancestors']],
+        'deprecated_without_retired': deprecated_without_retired(state_dir),
         'lists': lists,
         'failures': check.failures,
     }
@@ -296,7 +439,7 @@ def _positive(text: str) -> int:
 
 
 def main(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser(description="A4's check of parents and children through HTTP (D5).")
+    parser = argparse.ArgumentParser(description="A4's check of its four lists through HTTP (D5).")
     _ = parser.add_argument('state_dir', type=Path)
     _ = parser.add_argument('cut', type=Path)
     _ = parser.add_argument('report', type=Path)

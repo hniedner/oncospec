@@ -2,23 +2,26 @@
 # pyright: reportUnknownArgumentType=false, reportUnknownMemberType=false, reportUnknownVariableType=false
 # (the answers and the report are JSON)
 """`python -m scripts.check_a4 <state-dir> <cut.json> <report.json> --base-url URL [--passes N] [--untimed]` (#35):
-A4's parents and children through HTTP on a loaded state, against the reference reading and recordings, timed.
+A4's parents and children (#35), and ancestors and descendants (#36), through HTTP on a loaded state, against the
+reference reading and recordings, timed.
 
-The state is the synthetic hierarchy (`tests/hierarchy_support.py`), served by the real service on a port; in front of
-it stands `Front`, which records every request and can change an answer, so each failure the script must find is
-planted where the script reads it. The cut of recordings is the test's own. Times come from a clock the test makes,
-which moves only when `Front` answers: no real time is asserted.
+The state is the synthetic hierarchy with C3262 and C4817 declared, and C700000 at depth 3 below C4817
+(`tests/hierarchy_support.py`), served by the
+real service on a port; in front of it stands `Front`, which records every request and can change an answer, so each
+failure the script must find is planted where the script reads it. The cut of recordings is the test's own. Times come
+from a clock the test makes, which moves only when `Front` answers: no real time is asserted.
 
 Contract with the script: `main(argv) -> int`; it times a page with `time.perf_counter`, reads the load with
-`os.getloadavg`, warms every list up before the first timed pass, and calls `Reference.parents` and `.children`
-through the class. The report (`reports.finish`) holds `failures`; `machine.load` with `start`, `before` and
-`after`; `lists.parents` and `lists.children`, each with `n`, `p50`, `p95`, `p99`, `max` (milliseconds) and
-`recorded` (recorded concepts compared); and `most_children` and `most_parents`, ten entries each of `code`, `total`
-and `pages`.
+`os.getloadavg`, warms every list up before the first timed pass, and calls `Reference.parents`, `.children`,
+`.ancestors` and `.descendants` through the class. The report (`reports.finish`) holds `failures`; `machine.load` with
+`start`, `before` and `after`; `lists.parents` and `lists.children`, each with `n`, `p50`, `p95`, `p99`, `max`
+(milliseconds) and `recorded` (recorded concepts compared); and `most_children` and `most_parents`, ten entries each of
+`code`, `total` and `pages`. What ancestors and descendants add is stated in the script's docstring.
 
 Not seen: the full release and the committed recordings (that run is recorded by hand), and real durations.
 """
 
+import base64
 import http.client
 import json
 import math
@@ -30,16 +33,26 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
 from typing import final
+from urllib.parse import parse_qsl
+from urllib.parse import urlsplit
 
 import pytest
 
+from oncospec import queries
+from oncospec.queries import QueryError
+from oncospec.queries import ReachedPage
 from oncospec.queries import Related
 from oncospec.queries import RelatedPage
 from oncospec.service import create_app
+from oncospec.service import hierarchy
 from scripts import check_a4
 from scripts.reference_queries import Reference
 from tests.hierarchy_support import BOTH
+from tests.hierarchy_support import BOUNDED
+from tests.hierarchy_support import BROAD
 from tests.hierarchy_support import CHILDREN
+from tests.hierarchy_support import DEEP
+from tests.hierarchy_support import STEP
 from tests.hierarchy_support import load_hierarchy
 from tests.service_support import serving
 
@@ -48,12 +61,14 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
+    from asyncpg.pool import PoolConnectionProxy
     from starlette.types import ASGIApp
     from starlette.types import Message
     from starlette.types import Receive
     from starlette.types import Scope
     from starlette.types import Send
 
+    from oncospec.store import State
     from tests.service_support import Reader
     from tests.store_support import Database
 
@@ -65,9 +80,10 @@ PAGE: Final = 100
 MOST_CHILDREN: Final = {
     'C7': (205, 3),
     'C9': (100, 1),
+    'C3': (2, 1),
     'C100': (2, 1),
     'C4835': (2, 1),
-    **dict.fromkeys(('C20', 'C30', 'C101', 'C102', 'C103', 'C104'), (1, 1)),
+    **dict.fromkeys(('C20', 'C30', 'C101', 'C102', 'C103'), (1, 1)),
 }
 """C7135, a parent of four fixture concepts, is no concept; of the many with one child the lowest numbers are in."""
 MOST_PARENTS: Final = {
@@ -80,6 +96,27 @@ MOST_PARENTS: Final = {
 CUT_ONLY: Final = ('C2991', 'C3810', BOTH)
 """The cut's concepts that neither ten holds."""
 CHOSEN: Final = set(MOST_CHILDREN) | set(MOST_PARENTS) | set(CUT_ONLY)
+
+type Walk = tuple[str, str, int | None]
+"""A list walked: its concept, its name and its `maxDepth`."""
+
+MOST_ANCESTORS: Final = {
+    'C6': (103, 2),
+    DEEP: (7, 1),
+    **dict.fromkeys(('C8', 'C6621', 'C6622'), (6, 1)),
+    'C2001': (4, 1),
+    **dict.fromkeys(('C2000', 'C3810', 'C4835', 'C8801'), (3, 1)),
+}
+RECORDED_CONCEPTS: Final = (BOTH, 'C3810', 'C7', 'C2991', 'C4835')
+"""The codes of `recorded()` the state has a concept for."""
+ANCESTOR_WALKS: Final[set[Walk]] = {(code, 'ancestors', None) for code in (*MOST_ANCESTORS, *RECORDED_CONCEPTS)}
+TOP_WHOLE: Final[Walk] = ('C7', 'descendants', None)
+TOP_BOUNDED: Final[Walk] = ('C7', 'descendants', 2)
+"""C7 has the most descendants, 207, the deepest at depth 2."""
+DESCENDANT_WALKS: Final[set[Walk]] = {(BROAD, 'descendants', None), (BOUNDED, 'descendants', 2), TOP_WHOLE, TOP_BOUNDED}
+WALKS: Final = {(code, route, None) for code in CHOSEN for route in ROUTES} | ANCESTOR_WALKS | DESCENDANT_WALKS
+REACHED_PAGES: Final = {'ancestors': 14, 'descendants': 8}
+"""The pages of one pass: 13 ancestors walks, C6's of two pages; C3262 1, C4817 1, C7 3 and 3 within depth 2."""
 
 
 def _pairs(*pairs: tuple[str, bool]) -> list[dict[str, object]]:
@@ -115,7 +152,7 @@ class Front:
     clock `now` by each answer's duration; `forward` rewrites the query the service gets. The service is served below
     the path `mount` (a request outside it is a 404), and a URL `gateway` picks is answered 502 with an HTML page."""
 
-    MOST: Final = 1000
+    MOST: Final = 3000
     """More requests than any run here needs: a walk that does not end is refused from then on."""
 
     def __init__(self, app: ASGIApp) -> None:
@@ -193,9 +230,17 @@ class Run:
 
 
 @pytest.fixture
-def check(database: Database, reader: Reader, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Run]:
+def check(
+    database: Database,
+    reader: Reader,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
+) -> Iterator[Run]:
+    """The check against the served synthetic state; parametrized indirectly, with that many grandchildren of C7
+    under C20 (`hierarchy_support`), which decides the widest depth."""
     del reader
-    _ = load_hierarchy(database, tmp_path)
+    _ = load_hierarchy(database, tmp_path, declared=True, grandchildren=getattr(request, 'param', 0))
     front = Front(create_app())
     monkeypatch.setattr(time, 'perf_counter', lambda: front.now)
     with serving(front) as port:
@@ -204,6 +249,14 @@ def check(database: Database, reader: Reader, tmp_path: Path, monkeypatch: pytes
 
 def path_of(url: str) -> str:
     return url.split('?', maxsplit=1)[0]
+
+
+def walk_of(url: str) -> Walk:
+    """The walk a requested URL is a page of."""
+    split = urlsplit(url)
+    code, route = split.path.removeprefix(PREFIX).split('/')
+    depth = dict(parse_qsl(split.query)).get('maxDepth')
+    return code, route, None if depth is None else int(depth)
 
 
 def pages(directory: Path, route: str) -> int:
@@ -228,7 +281,13 @@ def test_a_run_on_a_state_that_agrees_passes_and_reports_the_twenty_and_the_reco
     """Given a service, reference and recordings that agree, when the check runs, then it exits 0 with no failure and
     the report names the ten concepts with the most children and the ten with the most parents, each with its total
     and pages (ties by the lower number, related codes counted once, concepts only), and counts the recorded concepts
-    compared per list (none for a recording without that list, or a code the state has no concept for)."""
+    compared per list (none for a recording without that list, or a code the state has no concept for). C24, a child of
+    C7 with an annotation valued `true` that is not `owl:deprecated`, is active to both (D23)."""
+    lines = (check.directory / 'hierarchy' / 'concepts.jsonl').read_text(encoding='utf-8').splitlines()
+    [annotated] = [concept for concept in map(json.loads, lines) if concept['code'] == 'C24']
+    flags = [(a['code'], a['value']) for a in annotated['annotations'] if a['value'] == 'true']
+    assert flags == [('P363', 'true')]
+
     status, report = check('--passes', '1')
 
     assert report['failures'] == []
@@ -239,24 +298,85 @@ def test_a_run_on_a_state_that_agrees_passes_and_reports_the_twenty_and_the_reco
     assert {route: report['lists'][route]['recorded'] for route in ROUTES} == RECORDED_COMPARED
 
 
+def test_the_report_of_a_clean_run_states_the_ancestors_and_descendants_it_walked(check: Run) -> None:
+    """Given the same, when the check runs, then the report holds the two fixed walks, the concept with the most
+    descendants (its whole walk, its pages that hold the widest depth apart from the rest, and its walk within the
+    deepest depth),
+    the ten with the most ancestors, and, by code number, the concepts deprecated without the status
+    `Retired_Concept` (not C20, which has it, nor C22, which has it and is not deprecated)."""
+    status, report = check('--passes', '1')
+
+    assert (status, report['failures']) == (0, [])
+    assert [(e['code'], e['max_depth'], e['total'], e['pages']) for e in report['fixed']] == [
+        (BROAD, None, 2, 1),
+        (BOUNDED, 2, 3, 1),
+    ]
+    most = report['most_descendants']
+    assert (most['code'], most['total'], most['pages'], most['depth']) == ('C7', 207, 3, 2)
+    assert (most['widest_depth'], most['widest_rows']) == (1, 205)
+    assert (most['widest']['n'], most['rest']) == (3, {'n': 0})
+    bounded = most['bounded']
+    assert set(bounded) == {'max_depth', 'total', 'pages', 'n', 'p50', 'p95', 'p99', 'max'}
+    assert (bounded['max_depth'], bounded['total'], bounded['pages'], bounded['n']) == (2, 207, 3, 3)
+    assert len(report['most_ancestors']) == 10
+    assert {e['code']: (e['total'], e['pages']) for e in report['most_ancestors']} == MOST_ANCESTORS
+    assert report['deprecated_without_retired'] == [BOUNDED, STEP]
+
+
+ALL_CONCEPTS: Final = Reference.concepts.fget
+assert ALL_CONCEPTS is not None
+
+
+@pytest.mark.parametrize('missing', [BROAD, BOUNDED])
+def test_a_state_without_a_concept_the_rules_name_fails_naming_it(
+    check: Run, monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    """Given a state and a reference that lack C3262 or C4817 alike, when the check runs, then it ends, exits 1 and a
+    failure names the code."""
+    original = Reference.descendants
+
+    def lacking(
+        self: Reference, code: str, *, max_depth: int | None = None, after: tuple[int, str] | None = None, limit: int
+    ) -> ReachedPage:
+        if code == missing:
+            raise QueryError(f'code {code!r} is not a concept of the state')
+        return original(self, code, max_depth=max_depth, after=after, limit=limit)
+
+    def refused(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        return (404, {}) if walk_of(url)[:2] == (missing, 'descendants') else (200, body)
+
+    monkeypatch.setattr(Reference, 'descendants', lacking)
+    monkeypatch.setattr(Reference, 'concepts', property(lambda self: ALL_CONCEPTS(self) - {missing}))
+    check.front.change = refused
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    assert any(missing in failure for failure in report['failures']), report['failures']
+    assert status == 1
+
+
 @pytest.mark.parametrize(('options', 'passes'), [((), 5), (('--passes', '2'), 2)], ids=['default', 'two'])
-def test_both_lists_of_every_chosen_concept_are_walked_pinned_once_to_warm_up_and_once_a_pass(
+def test_every_list_the_rules_give_is_walked_pinned_once_to_warm_up_and_once_a_pass(
     check: Run, options: tuple[str, ...], passes: int
 ) -> None:
-    """Given the chosen set (the cut's concepts and the twenty), when the check runs, then every page of both lists of
-    exactly those concepts is asked of the pinned release once to warm up and once a pass, the timed ones on one
+    """Given the sets the rules give (parents and children of the cut's concepts and the twenty; descendants of C3262,
+    of C4817 within depth 2 and of the concept with the most, whole and within its deepest depth; ancestors of the ten
+    with the most and of the recorded concepts), when the check runs, then every page of exactly those walks is asked
+    of the pinned release once to warm up and once a pass, also where two rules give the walk, the timed ones on one
     connection, and the report counts the timed pages per list."""
     _, report = check(*options)
 
     urls = check.front.urls()
     assert all(url.startswith(PREFIX) for url in urls)
-    asked = {tuple(url.removeprefix(PREFIX).split('?')[0].split('/')) for url in urls}
-    assert asked == {(code, route) for code in CHOSEN for route in ROUTES}
+    assert {walk_of(url) for url in urls} == WALKS
     assert {urls.count(url) for url in urls} == {passes + 1}
     for route in ROUTES:
         expected = pages(check.directory, route)
         assert len({url for url in urls if path_of(url).endswith(f'/{route}')}) == expected
         assert report['lists'][route]['n'] == passes * expected
+    for route, one_pass in REACHED_PAGES.items():
+        assert len({url for url in urls if walk_of(url)[1] == route}) == one_pass
+        assert report['lists'][route]['n'] == passes * one_pass
     warm = len(set(urls))
     assert len({port for _url, port in check.front.seen[warm:]}) == 1
 
@@ -323,7 +443,7 @@ def test_the_report_says_what_was_run_and_on_which_machine(
         'passes': passes,
         'timed': timed,
         'limit_ms': 300.0,
-        'concepts': len(CHOSEN),
+        'concepts': len({code for code, _, _ in WALKS}),
     }
     assert (report['machine']['platform'], report['machine']['cpus']) == ('a test platform', 3)
 
@@ -412,7 +532,7 @@ def test_a_gateways_error_page_on_every_request_of_a_list_is_a_failure_and_the_r
     [
         (('state', 'cut', 'report', '--base-url', 'http://127.0.0.1', '--passes', '0'), 2, '0: at least 1'),
         (('state', 'cut', 'report'), 2, '--base-url'),
-        (('--help',), 0, 'parents and children'),
+        (('--help',), 0, 'its four lists'),
     ],
     ids=['no pass at all', 'no base URL', 'help'],
 )
@@ -500,6 +620,27 @@ def test_a_page_that_differs_from_the_reference_fails_naming_the_concept_and_the
 
     assert planted, 'the page this test changes was never asked for'
     named(report['failures'], code, route)
+    assert status == 1
+
+
+def test_a_next_on_an_exactly_full_last_page_fails_though_the_page_it_names_is_empty(check: Run) -> None:
+    """Given C9's children, exactly one full page of 100, answered with a `next` and its cursor after the last item, so
+    that the page it names is empty and ends the list, when the check runs, then it exits 1 naming C9's children."""
+
+    def plant(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        if url == f'{PREFIX}C9/children':
+            parts = ['children', 'ncit', '26.09d', 'C9', None, body['children'][-1]['code']]
+            cursor = base64.urlsafe_b64encode(json.dumps(parts, separators=(',', ':')).encode()).rstrip(b'=').decode()
+            body['nextCursor'] = cursor
+            body['next'] = f'{PREFIX}C9/children?cursor={cursor}'
+        return 200, body
+
+    check.front.change = plant
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    assert any(path_of(url) == f'{PREFIX}C9/children' and 'cursor=' in url for url in check.front.urls())
+    named(report['failures'], 'C9', 'children')
     assert status == 1
 
 
@@ -612,6 +753,148 @@ def test_an_answer_that_is_not_200_fails_whichever_walk_it_is_in(
     assert status == 1
 
 
+def _depth(body: Body) -> None:
+    body['descendants'][-1]['depth'] = 1
+
+
+def _now_active(body: Body) -> None:
+    body['ancestors'][0]['active'] = True
+
+
+def _no_active(body: Body) -> None:
+    del body['descendants'][0]['active']
+
+
+def _renamed_ancestor(body: Body) -> None:
+    body['ancestors'][0]['name'] = 'Something else'
+
+
+def _swapped(body: Body) -> None:
+    items = body['ancestors']
+    items[1], items[2] = items[2], items[1]
+
+
+def _item_lost(body: Body) -> None:
+    del body['descendants'][1]
+
+
+def _depth_left_out_of_next(body: Body) -> None:
+    body['next'] = body['next'].replace('maxDepth=2&', '')
+
+
+REACHED_DIFFERENCES: Final[dict[str, tuple[Walk, str, Callable[[Body], None]]]] = {
+    'a descendant of the second page dropped': (TOP_WHOLE, CHILDREN[100], _item_lost),
+    'a depth changed on the last page': (TOP_WHOLE, CHILDREN[200], _depth),
+    'a deprecated ancestor shown as active': (('C6', 'ancestors', None), 'C20', _now_active),
+    'active left out': ((BROAD, 'descendants', None), 'C3263', _no_active),
+    'a name changed': (('C3810', 'ancestors', None), 'C3263', _renamed_ancestor),
+    'two ancestors of one depth swapped': (('C2001', 'ancestors', None), 'C2000', _swapped),
+    "C4817's bounded list short of an item": ((BOUNDED, 'descendants', 2), 'C4835', _item_lost),
+    'the total off by one within a depth': (TOP_BOUNDED, CHILDREN[100], _total),
+    'nextCursor not the cursor of next': (TOP_WHOLE, 'C20', _cursor),
+    'next without the maxDepth of the walk': (TOP_BOUNDED, 'C20', _depth_left_out_of_next),
+    'ancestors ending silently after a page': (('C6', 'ancestors', None), 'C20', _cut_short),
+}
+"""The walk, the first code of the page changed, and the change."""
+
+
+@pytest.mark.parametrize(('walk', 'first', 'change'), REACHED_DIFFERENCES.values(), ids=REACHED_DIFFERENCES.keys())
+def test_a_page_of_ancestors_or_descendants_that_differs_from_the_reference_fails_naming_the_walk(
+    check: Run, walk: Walk, first: str, change: Callable[[Body], None]
+) -> None:
+    """Given one page of one walk answered otherwise than the reference reads it, when the check runs, then it exits 1
+    and its failures name that concept and list, and nothing else."""
+    planted: list[str] = []
+
+    def plant(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        if walk_of(url) == walk and body[walk[1]][0]['code'] == first:
+            change(body)
+            planted.append(url)
+        return 200, body
+
+    check.front.change = plant
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    assert planted, 'the page this test changes was never asked for'
+    named(report['failures'], walk[0], walk[1])
+    assert status == 1
+
+
+def test_a_total_of_descendants_that_the_walk_does_not_hold_fails_though_every_page_agrees(
+    check: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given service and reference alike saying C3262 has 3 descendants while the page holds 2, when the check runs,
+    then it exits 1 naming C3262's descendants."""
+    original = Reference.descendants
+
+    def one_more(
+        self: Reference, code: str, *, max_depth: int | None = None, after: tuple[int, str] | None = None, limit: int
+    ) -> ReachedPage:
+        page = original(self, code, max_depth=max_depth, after=after, limit=limit)
+        return ReachedPage(page.total + 1, page.reached, page.after) if code == BROAD else page
+
+    def plant(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        if walk_of(url) == (BROAD, 'descendants', None):
+            _total(body)
+        return 200, body
+
+    monkeypatch.setattr(Reference, 'descendants', one_more)
+    check.front.change = plant
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    named(report['failures'], BROAD, 'descendants')
+    assert status == 1
+
+
+@pytest.mark.parametrize(
+    ('walk', 'from_time'),
+    [((BROAD, 'descendants', None), 0), (('C6', 'ancestors', None), 1), (TOP_BOUNDED, 1)],
+    ids=['a warm-up walk', 'a timed pass of ancestors', 'a timed pass within a depth'],
+)
+def test_an_ancestors_or_descendants_answer_that_is_not_200_fails_the_check(
+    check: Run, walk: Walk, from_time: int
+) -> None:
+    """Given one walk answered 503, from the first request or only after its warm-up, when the check runs, then it
+    ends, exits 1 and its failures name that concept and list."""
+
+    def plant(url: str, times: int, body: Body) -> tuple[int, Body]:
+        refused = walk_of(url) == walk and times >= from_time
+        return (503, {'type': '/problems/store-unavailable'}) if refused else (200, body)
+
+    check.front.change = plant
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    named(report['failures'], walk[0], walk[1])
+    assert status == 1
+
+
+@pytest.mark.parametrize('from_time', [0, 1], ids=['from the warm-up', 'only after the warm-up'])
+def test_a_next_of_ancestors_that_never_ends_fails_the_check_after_about_the_lists_pages(
+    check: Run, from_time: int
+) -> None:
+    """Given a service whose `next` for C6's ancestors (two pages) is a new address every time, when the check runs,
+    then it asks for that list no more than twice its pages in each walk, exits 1 and names the concept and list."""
+    first = f'{PREFIX}C6/ancestors'
+
+    def plant(url: str, times: int, body: Body) -> tuple[int, Body]:
+        if path_of(url) == first and times >= from_time:
+            body['next'] = f'{first}?again={len(check.front.seen)}'
+        return 200, body
+
+    check.front.change = plant
+    check.front.forward = lambda query: '' if query.startswith('again=') else query
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    walks, listed = 2, 2
+    assert sum(path_of(url) == first for url in check.front.urls()) <= walks * 2 * listed
+    named(report['failures'], 'C6', 'ancestors')
+    assert status == 1
+
+
 type NextOf = Callable[[int, Body], str | None]
 """The `next` an endless service answers for a page of C7's children, given the requests of that list so far and the
 body."""
@@ -652,6 +935,29 @@ def test_a_next_that_never_ends_fails_the_check_after_about_the_lists_pages(
     walks, listed = 2, 3
     assert sum(path_of(url) == FIRST_PAGE for url in check.front.urls()) <= walks * 2 * listed
     named(report['failures'], 'C7', 'children')
+    assert status == 1
+
+
+def test_a_next_of_a_one_page_list_that_goes_on_twice_fails_though_it_ends_in_a_timed_pass(check: Run) -> None:
+    """Given C188's parents, one page, answered after the warm-up with a `next` to a further page, that one with a
+    `next` to a third, which ends, when the check runs, then it exits 1 naming C188's parents: a `next` that goes on
+    past the pages the total needs is a failure also where it ends by itself and no page is compared."""
+    first = f'{PREFIX}{BOTH}/parents'
+
+    def plant(url: str, times: int, body: Body) -> tuple[int, Body]:
+        if url == first and times:
+            body['next'] = f'{first}?again=1'
+        elif url == f'{first}?again=1':
+            body['next'] = f'{first}?again=2'
+        return 200, body
+
+    check.front.change = plant
+    check.front.forward = lambda query: '' if query.startswith('again=') else query
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    assert f'{first}?again=1' in check.front.urls()
+    named(report['failures'], BOTH, 'parents')
     assert status == 1
 
 
@@ -702,7 +1008,7 @@ def test_a_page_time_at_the_limit_passes_and_the_report_gives_it_in_milliseconds
 
     assert report['failures'] == []
     assert status == 0
-    for route in ROUTES:
+    for route in (*ROUTES, *REACHED_PAGES):
         times = report['lists'][route]
         assert [times[key] for key in ('p50', 'p95', 'p99', 'max')] == [pytest.approx(300.0, abs=0.005)] * 4
 
@@ -757,3 +1063,208 @@ def test_slow_pages_do_not_fail_in_the_warm_up_or_with_untimed(
 
     assert report['failures'] == []
     assert status == 0
+
+
+def slow_requests(front: Front, walk: Walk, first: str, count: int) -> list[str]:
+    """Make `count` timed requests of the walk's page that begins with `first` slow; the URLs that were."""
+    firsts: dict[str, str] = {}
+    slowed: list[str] = []
+
+    def note(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        items = body[walk_of(url)[1]]
+        firsts[url] = items[0]['code'] if items else ''
+        return 200, body
+
+    def seconds(url: str, times: int) -> float:
+        if times and walk_of(url) == walk and firsts[url] == first and len(slowed) < count:
+            slowed.append(url)
+            return SLOW
+        return FAST
+
+    front.change = note
+    front.seconds = seconds
+    return slowed
+
+
+@pytest.mark.parametrize(
+    ('route', 'walk', 'first', 'allowed'),
+    [
+        ('ancestors', ('C6', 'ancestors', None), 'C20', 2),
+        ('descendants', (BROAD, 'descendants', None), 'C3263', 1),
+    ],
+    ids=['ancestors', 'descendants'],
+)
+@pytest.mark.parametrize('over', [False, True], ids=['at the p95', 'one sample more'])
+def test_ancestors_and_descendants_each_fail_when_the_p95_of_their_timed_pages_is_over_the_limit(  # noqa: PLR0913, PLR0917 - the case
+    check: Run, route: str, walk: Walk, first: str, allowed: int, over: bool
+) -> None:
+    """Given as many slow timed pages of one list as leave its nearest-rank p95 at a fast one (2 of 42 ancestors
+    pages, 1 of 24 descendants pages), then no failure; given one more, then the check exits 1 with failures naming
+    that list and not the other."""
+    slowed = slow_requests(check.front, walk, first, allowed + over)
+
+    status, report = check('--passes', '3')
+
+    assert len(slowed) == allowed + over
+    if not over:
+        assert (status, report['failures']) == (0, [])
+        return
+    assert status == 1
+    assert report['failures']
+    other = 'descendants' if route == 'ancestors' else 'ancestors'
+    assert all(route in failure and other not in failure for failure in report['failures']), report['failures']
+
+
+WIDE: Final = 210
+"""Grandchildren that make depth 2 C7's widest (212 rows: MANY, FEW and these) between depth 1 (205) and depth 3 (1):
+418 descendants on five pages, the first two of depth 1 alone, the third of both, the fourth of depth 2 alone."""
+TIED: Final = 203
+"""Grandchildren that leave depths 1 and 2 with 205 rows each."""
+FOURTH_PAGE: Final = 'C500093'
+"""The first code of the fourth page under `WIDE`: the 96th of depth 2, C6 and C8 being the first two."""
+
+
+@pytest.mark.parametrize(
+    ('check', 'depth', 'rows', 'total'),
+    [(WIDE, 2, 212, 418), (TIED, 1, 205, 411)],
+    ids=['the second depth is widest', 'a tie goes to the lower depth'],
+    indirect=['check'],
+)
+def test_the_widest_depth_is_the_one_with_the_most_rows_and_its_pages_are_reported_apart(
+    check: Run, depth: int, rows: int, total: int
+) -> None:
+    """Given C7's descendants of three depths, when the check runs, then `widest_depth` is the depth with the most rows
+    (the lower of two alike), `widest_rows` its rows and `depth` still the deepest; three of the five pages hold the
+    widest depth and two do not."""
+    status, report = check('--passes', '1')
+
+    assert (status, report['failures']) == (0, [])
+    most = report['most_descendants']
+    assert (most['code'], most['total'], most['pages'], most['depth']) == ('C7', total, 5, 3)
+    assert (most['widest_depth'], most['widest_rows']) == (depth, rows)
+    assert (most['widest']['n'], most['rest']['n']) == (3, 2)
+    assert (most['bounded']['max_depth'], most['bounded']['total']) == (3, total)
+
+
+@pytest.mark.parametrize(
+    ('check', 'walk', 'first', 'part'),
+    [
+        (WIDE, TOP_WHOLE, CHILDREN[200], 'widest'),
+        (WIDE, TOP_WHOLE, FOURTH_PAGE, 'widest'),
+        (0, TOP_BOUNDED, CHILDREN[100], 'bounded'),
+    ],
+    ids=[
+        'a page where the widest depth begins',
+        'a widest page that holds nothing of the deepest depth',
+        'a page within the deepest depth',
+    ],
+    indirect=['check'],
+)
+def test_the_worst_pages_are_judged_apart_so_a_miss_there_is_a_miss_though_the_list_passes(
+    check: Run, walk: Walk, first: str, part: str
+) -> None:
+    """Given one slow timed request of a page of C7's descendants that holds the widest depth, or of a page of its walk
+    within the deepest depth: one page among at least 40, which leaves the list's p95 fast. When the check runs, then
+    that part's p95 is over the limit, the other pages' is not, and it exits 1 naming C7's descendants."""
+    slowed = slow_requests(check.front, walk, first, 1)
+
+    status, report = check('--passes', '5')
+
+    assert len(slowed) == 1
+    named(report['failures'], 'C7', 'descendants')
+    assert status == 1
+    assert report['lists']['descendants']['p95'] == pytest.approx(299.0, abs=0.05)
+    most = report['most_descendants']
+    times = {name: most[name]['p95'] for name in ('widest', 'rest', 'bounded') if most[name]['n']}
+    assert times == pytest.approx({name: 301.0 if name == part else 299.0 for name in times}, abs=0.05)
+    assert part in times
+
+
+@pytest.mark.parametrize('check', [WIDE], indirect=True)
+def test_a_slow_page_that_holds_nothing_of_the_widest_depth_is_judged_with_the_list_alone(check: Run) -> None:
+    """Given one slow timed request of the first page of C7's descendants, all of depth 1 where depth 2 is widest, when
+    the check runs, then no failure: it is in `rest`, not in `widest`."""
+    slowed = slow_requests(check.front, TOP_WHOLE, 'C20', 1)
+
+    status, report = check('--passes', '5')
+
+    assert len(slowed) == 1
+    assert (status, report['failures']) == (0, [])
+    most = report['most_descendants']
+    assert (most['widest']['n'], most['rest']['n']) == (15, 10)
+    assert most['widest']['max'] == pytest.approx(299.0, abs=0.05)
+    assert most['rest']['max'] == pytest.approx(301.0, abs=0.05)
+
+
+def test_a_service_that_ignores_max_depth_fails_naming_the_walk_it_left_unbounded(
+    check: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given C4817 with a descendant at depth 3 and a service whose descendants read drops `maxDepth`, when the check
+    runs, then it exits 1 and its failures name C4817's descendants: the walk within depth 2 is held to the reference
+    read within depth 2. (C7's walk within its deepest depth leaves nothing out, so it cannot show this.)"""
+    reference = Reference(check.directory / 'hierarchy')
+    assert [code for depth, code in reference.below(BOUNDED) if depth > 2] == [DEEP]
+    original = queries.descendants
+
+    async def unbounded(  # noqa: PLR0913 - the signature of `queries.descendants`
+        connection: PoolConnectionProxy,
+        state: State,
+        code: str,
+        *,
+        max_depth: int | None = None,
+        after: tuple[int, str] | None = None,
+        limit: int,
+    ) -> ReachedPage:
+        del max_depth
+        return await original(connection, state, code, after=after, limit=limit)
+
+    monkeypatch.setattr(queries, 'descendants', unbounded)
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    named(report['failures'], BOUNDED, 'descendants')
+    assert status == 1
+
+
+type Summary = Callable[[str, dict[str, object] | None], dict[str, object]]
+
+
+def _all_active(summary: Summary) -> Summary:
+    return lambda code, document: {**summary(code, document), **({} if document is None else {'active': True})}
+
+
+def _none_active(summary: Summary) -> Summary:
+    return lambda code, document: {**summary(code, document), **({} if document is None else {'active': False})}
+
+
+def _active_without_a_concept(summary: Summary) -> Summary:
+    return lambda code, document: {**summary(code, document), **({'active': True} if document is None else {})}
+
+
+EVERY_LIST: Final = ('parents of C6', 'children of C7', 'ancestors of C6', 'descendants of C7')
+"""A walk of each list whose first page holds both a deprecated concept and one that is not."""
+WRONG_FLAGS: Final[dict[str, tuple[Callable[[Summary], Summary], tuple[str, ...]]]] = {
+    'a deprecated concept shown active': (_all_active, EVERY_LIST),
+    'a concept not deprecated shown inactive': (_none_active, EVERY_LIST),
+    # C8's parent C500 is no concept; a child or descendant always is one.
+    'a flag on a code without a concept': (_active_without_a_concept, ('parents of C8', 'ancestors of C8')),
+}
+
+
+@pytest.mark.parametrize(('wrong', 'walks'), WRONG_FLAGS.values(), ids=WRONG_FLAGS.keys())
+def test_an_active_flag_that_disagrees_with_the_release_fails_though_the_services_own_summary_says_so(
+    check: Run, monkeypatch: pytest.MonkeyPatch, wrong: Callable[[Summary], Summary], walks: tuple[str, ...]
+) -> None:
+    """Given the service's item summary giving `active` otherwise than D23 reads it from the release (true exactly
+    without `owl:deprecated`, and no flag where the state holds no concept), for every code that imports it, when the
+    check runs, then it exits 1 with failures naming the lists and pages that hold such an item: the check's expected
+    flag is its own reading, not the service's."""
+    broken = wrong(hierarchy.item_summary)
+    for module in (hierarchy, check_a4):
+        monkeypatch.setattr(module, 'item_summary', broken, raising=False)
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    named_pages = {failure.split(':', maxsplit=1)[0] for failure in report['failures']}
+    assert {f'{walk}, page 1' for walk in walks} <= named_pages, report['failures']
+    assert status == 1

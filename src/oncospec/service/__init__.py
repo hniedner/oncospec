@@ -1,4 +1,4 @@
-"""The HTTP service: the built operations of `spec/operations.yaml` (A1, A2, A4's parents and children, P1, P5), as
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1, A2, A4 but its paths, P1, P5), as
 `spec/openapi.yaml` states them.
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, CORS, internal errors,
@@ -78,8 +78,14 @@ def create_app() -> FastAPI:
     app.add_api_route('/terminology/{t}/channels', terminology.list_channels, methods=['GET', 'HEAD'])
     app.add_api_route('/terminology/{t}@{v}/concepts/{code}', terminology.get_concept, methods=['GET', 'HEAD'])
     concepts = '/terminology/{t}@{v}/concepts/{code}'
-    app.add_api_route(f'{concepts}/parents', hierarchy.get_parents, methods=['GET', 'HEAD'])
-    app.add_api_route(f'{concepts}/children', hierarchy.get_children, methods=['GET', 'HEAD'])
+    lists = {
+        'parents': hierarchy.get_parents,
+        'children': hierarchy.get_children,
+        'ancestors': hierarchy.get_ancestors,
+        'descendants': hierarchy.get_descendants,
+    }
+    for name, route in lists.items():
+        app.add_api_route(f'{concepts}/{name}', route, methods=['GET', 'HEAD'])
     return app
 
 

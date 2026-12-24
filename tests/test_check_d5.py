@@ -27,6 +27,8 @@ import pytest
 from oncospec import queries
 from oncospec.queries import Hit
 from oncospec.queries import QueryError
+from oncospec.queries import Reached
+from oncospec.queries import ReachedPage
 from oncospec.service import create_app
 from scripts import check_d5
 from scripts import reports
@@ -48,7 +50,6 @@ if TYPE_CHECKING:
     from starlette.types import Send
 
     from oncospec.queries import Connection
-    from oncospec.queries import DescendantsPage
     from oncospec.queries import SearchKey
     from oncospec.queries import SearchPage
     from oncospec.store import State
@@ -240,20 +241,20 @@ def test_a_store_answer_that_differs_from_the_reference_in_set_order_or_total_fa
 # --- descendants paged to the end ---
 
 
-def _same(page: DescendantsPage) -> DescendantsPage:
+def _same(page: ReachedPage) -> ReachedPage:
     return page
 
 
-def _total_one_more_than_the_pages(page: DescendantsPage) -> DescendantsPage:
+def _total_one_more_than_the_pages(page: ReachedPage) -> ReachedPage:
     return replace(page, total=page.total + 1)
 
 
-def _first_descendant_twice(page: DescendantsPage) -> DescendantsPage:
-    descendants = [page.descendants[0], *page.descendants]
-    return replace(page, descendants=descendants, total=len(descendants))
+def _first_descendant_twice(page: ReachedPage) -> ReachedPage:
+    reached = [page.reached[0], *page.reached]
+    return replace(page, reached=reached, total=len(reached))
 
 
-type Tamper = Callable[[DescendantsPage], DescendantsPage]
+type Tamper = Callable[[ReachedPage], ReachedPage]
 
 
 STORE_CALLS_AT_MOST: Final = 100
@@ -289,7 +290,7 @@ def descendants_of_the_fixtures_c4835(monkeypatch: pytest.MonkeyPatch) -> Instal
             max_depth: int | None = None,
             after: tuple[int, str] | None = None,
             limit: int,
-        ) -> DescendantsPage:
+        ) -> ReachedPage:
             nonlocal asked
             asked += 1
             if asked > STORE_CALLS_AT_MOST:
@@ -304,7 +305,7 @@ def descendants_of_the_fixtures_c4835(monkeypatch: pytest.MonkeyPatch) -> Instal
             max_depth: int | None = None,
             after: tuple[int, str] | None = None,
             limit: int,
-        ) -> DescendantsPage:
+        ) -> ReachedPage:
             page = referenced(self, mapped(code), max_depth=max_depth, after=after, limit=limit)
             return (reference_tamper or tamper)(page)
 
@@ -332,11 +333,11 @@ def test_descendants_that_do_not_add_up_to_the_total_or_repeat_a_code_fail(
     assert status == 1
 
 
-def _second_page_lost(page: DescendantsPage) -> DescendantsPage:
+def _second_page_lost(page: ReachedPage) -> ReachedPage:
     """The page holding C6622, the second of one a page, comes back empty and last."""
-    if [row.code for row in page.descendants] != ['C6622']:
+    if [row.code for row in page.reached] != ['C6622']:
         return page
-    return replace(page, descendants=[], after=None)
+    return replace(page, reached=[], after=None)
 
 
 def test_descendants_paged_one_a_page_are_walked_to_the_end_and_agree(
@@ -372,6 +373,42 @@ def test_a_store_that_skips_a_page_of_descendants_fails_naming_the_page(
     descendants_of_the_fixtures_c4835(_second_page_lost, _same)
     status, report = run(tmp_path, recordings)
     assert any('A4 C3262 page 2' in failure for failure in report['failures']), report['failures']
+    assert status == 1
+
+
+LONG: Final = 70
+"""Pages of the long list below, one descendant each."""
+
+
+def _long_page(after: tuple[int, str] | None) -> ReachedPage:
+    """The page after `after` of `LONG` descendants at depth 1, C1 on, one a page."""
+    number = 1 if after is None else int(after[1][1:]) + 1
+    following = (1, f'C{number}') if number < LONG else None
+    return ReachedPage(LONG, [Reached(f'C{number}', 1, None)], following)
+
+
+def test_the_last_page_of_a_long_list_of_descendants_is_compared_like_the_first(
+    loaded: State, tmp_path: Path, recordings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given descendants of 70 pages, store and reference alike but for the code on the 70th, when the check runs, then
+    it walks to the end, exits 1 and a failure names that page."""
+    del loaded
+
+    async def stored(*_args: object, after: tuple[int, str] | None = None, **_kwargs: object) -> ReachedPage:
+        page = _long_page(after)
+        return replace(page, reached=[Reached('C999', 1, None)]) if page.after is None else page
+
+    def referenced(*_args: object, after: tuple[int, str] | None = None, **_kwargs: object) -> ReachedPage:
+        return _long_page(after)
+
+    monkeypatch.setattr(check_d5, 'A4_PAGE', 1)
+    monkeypatch.setattr(queries, 'descendants', stored)
+    monkeypatch.setattr(Reference, 'descendants', referenced)
+
+    status, report = run(tmp_path, recordings)
+
+    assert any(f'A4 C3262 page {LONG}' in failure for failure in report['failures']), report['failures']
+    assert all(f'page {LONG}' in failure for failure in report['failures']), report['failures']
     assert status == 1
 
 

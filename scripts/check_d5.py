@@ -339,7 +339,7 @@ class _Check:
             self.expect(f'A4 {code} page {number}', page, reference)
             if isinstance(page, str):
                 return
-            seen.extend(row.code for row in page.descendants)
+            seen.extend(row.code for row in page.reached)
             if page.after is None:
                 if len(seen) != page.total or len(set(seen)) != len(seen):
                     self.failures.append(

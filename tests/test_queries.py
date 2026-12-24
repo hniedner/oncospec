@@ -32,9 +32,9 @@ if TYPE_CHECKING:
 
     import asyncpg
 
-    from oncospec.queries import DescendantsPage
     from oncospec.queries import Hit
     from oncospec.queries import Match
+    from oncospec.queries import ReachedPage
     from oncospec.queries import RelatedPage
     from oncospec.queries import SearchPage
     from oncospec.store import State
@@ -85,11 +85,16 @@ class Store:
 
     def descendants(
         self, code: str, *, max_depth: int | None = None, after: tuple[int, str] | None = None, limit: int = BIG
-    ) -> DescendantsPage:
+    ) -> ReachedPage:
         return self._database.run(
             lambda connection: queries.descendants(
                 connection, self._state, code, max_depth=max_depth, after=after, limit=limit
             )
+        )
+
+    def ancestors(self, code: str, *, after: tuple[int, str] | None = None, limit: int = BIG) -> ReachedPage:
+        return self._database.run(
+            lambda connection: queries.ancestors(connection, self._state, code, after=after, limit=limit)
         )
 
     def parents(self, code: str, *, after: str | None = None, limit: int = BIG) -> RelatedPage:
@@ -346,10 +351,10 @@ def test_pages_of_a_search_without_text_join_to_the_whole_with_no_code_twice(sto
 
 def test_descendants_pages_joined_by_after_are_the_one_large_page(store: Store) -> None:
     first = store.descendants('C4835', limit=1)
-    assert [(d.code, d.depth) for d in first.descendants] == [('C6621', 1)]
+    assert [(d.code, d.depth) for d in first.reached] == [('C6621', 1)]
     assert first.after == (1, 'C6621')
     second = store.descendants('C4835', limit=1, after=first.after)
-    assert [(d.code, d.depth) for d in second.descendants] == [('C6622', 1)]
+    assert [(d.code, d.depth) for d in second.reached] == [('C6622', 1)]
     assert second.after is None
     assert (first.total, second.total) == (2, 2)
 
@@ -359,21 +364,21 @@ def test_descendants_pages_joined_by_after_are_the_one_large_page(store: Store) 
 
 def test_descendants_are_the_closure_rows_below_the_code_without_the_code_itself(store: Store) -> None:
     page = store.descendants('C4835')
-    assert [(d.code, d.depth) for d in page.descendants] == [('C6621', 1), ('C6622', 1)]
+    assert [(d.code, d.depth) for d in page.reached] == [('C6621', 1), ('C6622', 1)]
     assert (page.total, page.after) == (2, None)
     below = store.descendants('C3263')
-    assert [(d.code, d.depth) for d in below.descendants] == [('C3810', 1)]
+    assert [(d.code, d.depth) for d in below.reached] == [('C3810', 1)]
 
 
 def test_a_leaf_has_no_descendants(store: Store) -> None:
     page = store.descendants('C3810')
-    assert (page.total, page.descendants, page.after) == (0, [], None)
+    assert (page.total, page.reached, page.after) == (0, [], None)
 
 
 def test_max_depth_bounds_the_depth_and_the_total(store: Store) -> None:
     assert store.descendants('C4835', max_depth=1).total == 2
     page = store.descendants('C4835', max_depth=0)
-    assert (page.total, page.descendants) == (0, [])
+    assert (page.total, page.reached) == (0, [])
 
 
 @pytest.mark.parametrize('code', ['C3262', 'C999999999', 'not-a-code'])
@@ -493,6 +498,7 @@ def test_a_limit_below_one_is_refused_by_every_query(store: Store, limit: int) -
         lambda: store.complete('ewing', limit),
         lambda: store.search('ewing', match='words', limit=limit),
         lambda: store.descendants('C4835', limit=limit),
+        lambda: store.ancestors('C4835', limit=limit),
         lambda: store.parents('C4835', limit=limit),
         lambda: store.children('C4835', limit=limit),
     ):
@@ -508,6 +514,7 @@ def test_a_state_of_another_table_layout_is_refused_by_every_query(database: Dat
         lambda connection: queries.complete(connection, old, 'ewing', 10),
         lambda connection: queries.search(connection, old, text='ewing', match='words', limit=10),
         lambda connection: queries.descendants(connection, old, 'C4835', limit=10),
+        lambda connection: queries.ancestors(connection, old, 'C4835', limit=10),
         lambda connection: queries.parents(connection, old, 'C4835', limit=10),
         lambda connection: queries.children(connection, old, 'C4835', limit=10),
     ]

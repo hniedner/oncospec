@@ -1,5 +1,5 @@
-"""The read store's queries over a loaded layout-2 state: completion (A15), search (A8), parents, children and
-descendants (A4); and S4's join of a layout-3 registry state's concept usage with it (`usage`).
+"""The read store's queries over a loaded layout-2 state: completion (A15), search (A8), parents, children,
+ancestors and descendants (A4); and S4's join of a layout-3 registry state's concept usage with it (`usage`).
 
 Each function refuses a state of another table layout than `store.TERMINOLOGY_LAYOUT` and a limit below one, and is one
 round trip to PostgreSQL (`search` one more to check its filters when it has any). A text is split into words by
@@ -90,18 +90,22 @@ class SearchPage:
 
 
 @dataclass(frozen=True)
-class Descendant:
+class Reached:
+    """A concept an ancestors or descendants list reaches: its code, its depth (the fewest parent edges, over both
+    kinds) and its stored document (None where the state holds no concept of that code)."""
+
     code: str
     depth: int
+    document: dict[str, object] | None
 
 
 @dataclass(frozen=True)
-class DescendantsPage:
-    """A page of descendants, `total` the number within the depth, `after` the (depth, code) to pass for the next page
-    (None on the last)."""
+class ReachedPage:
+    """A page of ancestors or descendants, `total` the number in the whole list (within the depth), `after` the
+    (depth, code) to pass for the next page (None on the last)."""
 
     total: int
-    descendants: list[Descendant]
+    reached: list[Reached]
     after: tuple[int, str] | None
 
 
@@ -327,24 +331,49 @@ async def descendants(  # noqa: PLR0913 - the code, its depth and the page: each
     max_depth: int | None = None,
     after: tuple[int, str] | None = None,
     limit: int,
-) -> DescendantsPage:
-    """A4: the descendants of `code` over both kinds of parent edge, each at its shortest depth, within `max_depth`
-    if given, ordered by depth and then code (as text, the closure's key order). A code the state has no concept for
-    is refused (`QueryError`)."""
+) -> ReachedPage:
+    """A4: the descendants of `code` over both kinds of parent edge, each once at its shortest depth, within
+    `max_depth` if given, ordered by depth, then code number (the code's length, then its characters); `after` is the
+    previous page's last (depth, code). A code the state has no concept for is refused (`QueryError`)."""
+    return await _reached(connection, state, code, ('ancestor', 'descendant'), max_depth, after=after, limit=limit)
+
+
+async def ancestors(
+    connection: Connection, state: State, code: str, *, after: tuple[int, str] | None = None, limit: int
+) -> ReachedPage:
+    """A4: the ancestors of `code`, as `descendants` orders and pages its descendants."""
+    return await _reached(connection, state, code, ('descendant', 'ancestor'), None, after=after, limit=limit)
+
+
+async def _reached(  # noqa: PLR0913 - the code, the closure's direction, the depth and the page
+    connection: Connection,
+    state: State,
+    code: str,
+    columns: tuple[str, str],
+    max_depth: int | None,
+    *,
+    after: tuple[int, str] | None,
+    limit: int,
+) -> ReachedPage:
+    """One page of the closure's rows whose column `columns[0]` is `code`; the concepts reached are in `columns[1]`."""
     _readable(state, limit)
+    of, to = columns
     depth, code_after = after or (0, '')
-    rows = await connection.fetch(
-        _DESCENDANTS.format(schema=_quoted(state)), code, max_depth, depth, code_after, limit + 1
-    )
-    found_rows = [cast('tuple[int, bool, str | None, int | None]', tuple(row)) for row in rows]
-    total, known = found_rows[0][:2]
+    query = _REACHED.format(schema=_quoted(state), of=of, to=to)
+    # A depth past the closure's deepest row bounds nothing, so one beyond PostgreSQL's integer is the same as none.
+    bound = None if max_depth is None or max_depth > DEEPEST else max_depth
+    rows = await connection.fetch(query, code, bound, depth, code_after, limit + 1)
+    found = [cast('tuple[int, bool, str | None, int | None, str | None]', tuple(row)) for row in rows]
+    total, known = found[0][:2]
     if not known:
         raise QueryError(f'code {code!r}: the state has no such concept')
-    found = [
-        Descendant(code, depth) for _, _, code, depth in found_rows[:limit] if code is not None and depth is not None
+    reached = [
+        Reached(near, near_depth, None if document is None else json.loads(document))
+        for _, _, near, near_depth, document in found[:limit]
+        if near is not None and near_depth is not None
     ]
-    following = (found[-1].depth, found[-1].code) if len(rows) > limit else None
-    return DescendantsPage(total, found, following)
+    following = (reached[-1].depth, reached[-1].code) if len(rows) > limit else None
+    return ReachedPage(total, reached, following)
 
 
 _COMPLETE = """
@@ -367,15 +396,6 @@ select code, kind, position, text from best
 order by unordered, partial, synonym, size, substr(code, 2)::integer
 limit $4
 """
-_DESCENDANTS = """
-select (select count(*) from {schema}.closure where ancestor = $1 and depth <= coalesce($2, 2147483647)) as total,
-    exists (select from {schema}.concepts where code = $1) as known, page.descendant, page.depth
-from (select) as one left join lateral (
-    select descendant, depth from {schema}.closure
-    where ancestor = $1 and depth <= coalesce($2, 2147483647) and (depth, descendant) > ($3, $4)
-    order by depth, descendant limit $5
-) page on true
-"""
 _RELATED = """
 select (select count(distinct {to}) from {schema}.parents where {of} = $1) as total,
     exists (select from {schema}.concepts where code = $1) as known, page.near, page.kinds, page.document
@@ -390,6 +410,21 @@ from (select) as one left join lateral (
 """
 # Parents or children of the code $1 after the code $2 ('' for the first page), the page size plus one $3. The edges
 # of a pair are its rows' `defining` in order, false (stated) first, as `EDGES` lists them.
+DEEPEST = 2**31 - 1
+"""The largest depth PostgreSQL's `integer` holds; the closure's depths are integers."""
+_REACHED = """
+select (select count(*) from {schema}.closure where {of} = $1 and depth <= coalesce($2, 2147483647)) as total,
+    exists (select from {schema}.concepts where code = $1) as known, page.near, page.depth, page.document
+from (select) as one left join lateral (
+    select edge.{to} as near, edge.depth, concept.document from {schema}.closure edge
+    left join {schema}.concepts concept on concept.code = edge.{to}
+    where edge.{of} = $1 and edge.depth <= coalesce($2, 2147483647)
+        and (edge.depth, length(edge.{to}), edge.{to}) > ($3, length($4), $4)
+    order by edge.depth, length(edge.{to}), edge.{to} limit $5
+) page on true
+"""
+# Ancestors or descendants of the code $1 within the depth $2 (null: every depth), after the (depth, code) $3, $4
+# ((0, '') for the first page), the page size plus one $5. The closure holds one row per pair, at the fewest edges.
 # Usage: the code $1, with descendants $2, the roles $3, the keyset $4 and $5 (the id, the version's numbers; null for
 # the first page), the page size plus one $6 and `ROLES` $7. The codes are concepts of the terminology state (so a code
 # the registry marks as NCIt's that is none, such as a compound one, joins nothing and is refused). The data elements

@@ -8,14 +8,13 @@ and this one are two independent readings: `tests/test_queries.py` compares them
 `Reference(state_dir)` reads `names.jsonl`, `closure.jsonl`, `associations.jsonl`, `parents.jsonl` and `release.json`
 once, and the concepts' codes and statuses from `concepts.jsonl` in the same pass; the annotations of one property are
 read from `concepts.jsonl` the first time a filter names that property (one streaming pass, then kept), and the
-documents of a page of parents or children in one streaming pass of their own, so the full release's concepts file is
-never held whole. A search or a completion is one pass over the name rows.
+documents of a page of parents, children, ancestors or descendants in one streaming pass of their own, so the full
+release's concepts file is never held whole. A search or a completion is one pass over the name rows.
 """
 
 from collections import defaultdict
 from dataclasses import astuple
 import json
-import sys
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -27,12 +26,12 @@ from oncospec.queries import ANY_VALUE_SET
 from oncospec.queries import EDGES
 from oncospec.queries import MATCHES
 from oncospec.queries import ROLES
-from oncospec.queries import Descendant
-from oncospec.queries import DescendantsPage
 from oncospec.queries import Hit
 from oncospec.queries import Match
 from oncospec.queries import Name
 from oncospec.queries import QueryError
+from oncospec.queries import Reached
+from oncospec.queries import ReachedPage
 from oncospec.queries import Related
 from oncospec.queries import RelatedPage
 from oncospec.queries import SearchKey
@@ -119,7 +118,9 @@ class Reference:
         self._status_of: dict[str, set[str]]
         self._concepts, self._status_of = self._read_concepts()
         self._subsets: dict[str, set[str]] = self._read_subsets()
-        self._closure: dict[str, list[tuple[int, str]]] = self._read_closure()
+        self._down: dict[str, list[tuple[int, str]]]
+        self._up: dict[str, list[tuple[int, str]]]
+        self._down, self._up = self._read_closure()
         self._by_property: dict[str, dict[str, set[str]]] = {}
         self._parents: dict[str, dict[str, set[Edge]]]
         self._children: dict[str, dict[str, set[Edge]]]
@@ -133,8 +134,7 @@ class Reference:
     @property
     def roots(self) -> frozenset[str]:
         """The concepts that are no concept's descendant: those without a parent."""
-        below = {descendant for rows in self._closure.values() for _, descendant in rows}
-        return frozenset(self._concepts - below)
+        return frozenset(self._concepts - self._up.keys())
 
     def _read_concepts(self) -> tuple[set[str], dict[str, set[str]]]:
         concepts: set[str] = set()
@@ -153,13 +153,17 @@ class Reference:
                 subsets[row['target']].add(row['code'])
         return subsets
 
-    def _read_closure(self) -> dict[str, list[tuple[int, str]]]:
-        closure: dict[str, list[tuple[int, str]]] = defaultdict(list)
+    def _read_closure(self) -> tuple[dict[str, list[tuple[int, str]]], dict[str, list[tuple[int, str]]]]:
+        """Ancestor to its (depth, descendant) rows, and descendant to its (depth, ancestor) rows, each list by depth,
+        then code number."""
+        down: dict[str, list[tuple[int, str]]] = defaultdict(list)
+        up: dict[str, list[tuple[int, str]]] = defaultdict(list)
         for row in _lines(self._dir / 'closure.jsonl'):
-            closure[row['ancestor']].append((row['depth'], row['descendant']))
-        for rows in closure.values():
-            rows.sort()
-        return closure
+            down[row['ancestor']].append((row['depth'], row['descendant']))
+            up[row['descendant']].append((row['depth'], row['ancestor']))
+        for rows in (*down.values(), *up.values()):
+            rows.sort(key=_reach_order)
+        return down, up
 
     def _read_edges(self) -> tuple[dict[str, dict[str, set[Edge]]], dict[str, dict[str, set[Edge]]]]:
         """Code to parent to the kinds of edge between them, and parent to code to the same."""
@@ -176,6 +180,8 @@ class Reference:
         last is read."""
         wanted = codes & self._concepts
         found: dict[str, dict[str, Any]] = {}
+        if not wanted:
+            return found
         for concept in _lines(self._dir / 'concepts.jsonl'):
             if concept['code'] in wanted:
                 found[concept['code']] = concept
@@ -302,16 +308,31 @@ class Reference:
 
     def descendants(
         self, code: str, *, max_depth: int | None = None, after: tuple[int, str] | None = None, limit: int
-    ) -> DescendantsPage:
-        """`oncospec.queries.descendants`, evaluated over the files."""
-        if code not in self._concepts:
-            message = f'code {code!r} is not a concept of the state'
-            raise QueryError(message)
-        within = [row for row in self._closure.get(code, []) if max_depth is None or row[0] <= max_depth]
-        later = [row for row in within if after is None or row > after]
+    ) -> ReachedPage:
+        """`oncospec.queries.descendants`, evaluated over the files: the rows of `closure.jsonl` with `code` as
+        ancestor, within `max_depth` if given."""
+        self._check(code, limit)
+        return self._reached(self.below(code, max_depth), after, limit)
+
+    def ancestors(self, code: str, *, after: tuple[int, str] | None = None, limit: int) -> ReachedPage:
+        """`oncospec.queries.ancestors`, evaluated over the files: the rows of `closure.jsonl` with `code` as
+        descendant."""
+        self._check(code, limit)
+        return self._reached(self._up.get(code, []), after, limit)
+
+    def below(self, code: str, max_depth: int | None = None) -> list[tuple[int, str]]:
+        """The (depth, descendant) rows of `code`, within `max_depth` if given, by depth, then code number; no
+        documents are read. A code the state has no concept for is refused."""
+        self._known(code)
+        return [row for row in self._down.get(code, []) if max_depth is None or row[0] <= max_depth]
+
+    def _reached(self, rows: list[tuple[int, str]], after: tuple[int, str] | None, limit: int) -> ReachedPage:
+        """A page of `rows` (in `_reach_order`) after the (depth, code) `after`, each with its document."""
+        later = [row for row in rows if after is None or _reach_order(row) > _reach_order(after)]
         page = later[:limit]
-        more = len(later) > limit
-        return DescendantsPage(len(within), [Descendant(d, depth) for depth, d in page], page[-1] if more else None)
+        documents = self._documents({other for _, other in page})
+        reached = [Reached(other, depth, documents.get(other)) for depth, other in page]
+        return ReachedPage(len(rows), reached, page[-1] if len(later) > limit else None)
 
     def parents(self, code: str, *, after: str | None = None, limit: int) -> RelatedPage:
         """`oncospec.queries.parents`, evaluated over the files: the concepts a row of `parents.jsonl` names as a
@@ -325,11 +346,7 @@ class Reference:
 
     def _related(self, code: str, links: dict[str, dict[str, set[Edge]]], after: str | None, limit: int) -> RelatedPage:
         """A page of the concepts `links` relates to `code`, each once with its kinds of edge, by code number."""
-        if code not in self._concepts:
-            message = f'code {code!r} is not a concept of the state'
-            raise QueryError(message)
-        if limit < 1:
-            raise QueryError(f'limit {limit}: a page holds at least one result')
+        self._check(code, limit)
         linked = links.get(code, {})
         ordered = sorted(linked, key=number)
         later = [other for other in ordered if after is None or number(other) > number(after)]
@@ -340,6 +357,23 @@ class Reference:
             for other in page
         ]
         return RelatedPage(len(ordered), related, page[-1] if len(later) > limit else None)
+
+    def _known(self, code: str) -> None:
+        """Refuse a code the state has no concept for."""
+        if code not in self._concepts:
+            message = f'code {code!r} is not a concept of the state'
+            raise QueryError(message)
+
+    def _check(self, code: str, limit: int) -> None:
+        """Refuse a code the state has no concept for, and a page of fewer than one result."""
+        self._known(code)
+        if limit < 1:
+            raise QueryError(f'limit {limit}: a page holds at least one result')
+
+
+def _reach_order(row: tuple[int, str]) -> tuple[int, int]:
+    """A (depth, code) row's place in an ancestors or descendants list: by depth, then code number."""
+    return row[0], number(row[1])
 
 
 def _numbers(key: tuple[str, str]) -> tuple[int, tuple[int, ...]]:
@@ -376,8 +410,8 @@ class UsageReference:
     ) -> UsagePage:
         """`oncospec.queries.usage`, evaluated over the files."""
         _check_usage(roles, limit)
-        below = self._terminology.descendants(code, limit=sys.maxsize).descendants  # refuses a code with no concept
-        codes = [code, *(descendant.code for descendant in below)] if descendants else [code]
+        below = self._terminology.below(code)  # refuses a code with no concept
+        codes = [code, *(other for _, other in below)] if descendants else [code]
         entries: dict[tuple[str, str], set[Use]] = defaultdict(set)
         for element, use in (found for used in codes for found in self._uses.get(used, [])):
             if use.role in roles:

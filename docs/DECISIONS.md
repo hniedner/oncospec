@@ -667,6 +667,22 @@ decision above.
     so the margin to 300 ms is wide even under load.
   - **The time limit:** `TIME_LIMITS['A4']` is 2 s for these two lists. #36 and #37 confirm it or split it once
     their worst cases are measured.
+- **A4's ancestors and descendants through HTTP keep D5's limit too (#36).** `check_a4` walked the four lists by rule
+  on `ncit@26.09d` (`docs/evidence/m1.1-a4-ancestors-descendants-26.09d.json`):
+  - **The walks:** the parents and children above; C3262's descendants to their end (15,808, 159 pages); C4817's to
+    depth 2; C7057, which has the most descendants (51,038, 511 pages, 21 deep), whole and within depth 21; and the
+    ancestors of the ten concepts with the most (C187393 has 83) and of the recorded concepts.
+  - **No failure.** Every page equalled the reference reading, and the pages held each total once.
+  - **Timing,** p95 a page: parents 24.0 ms, children 34.0, ancestors 22.3, descendants 62.4 (5,910 pages, max 184).
+  - **The worst pages, judged apart** (the advisor's ruling on #36): C7057's pages that hold its widest depth, depth 9
+    with 10,396 rows, had a p95 of 74.3 ms over 525 timed pages. Its walk within depth 21 had 66.7 ms. No index was
+    added to the closure.
+  - **Conditions:** the load average was 44 to 62, from other sessions' work. So `TIME_LIMITS['A4']` stays 2 s for
+    these four lists; #37 confirms it for paths.
+  - **The order changed with #36:** A4's lists are ordered by depth, then code number, where descendants were by code
+    as text. The M0.3 evidence (`m0.3-d5-26.09d-run-*.json`) keeps the text order it was run with, and `check_d5`
+    now pages by the new order.
+  - **15 concepts are deprecated without the status `Retired_Concept`** (D23), listed in the evidence.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
@@ -1173,6 +1189,25 @@ so it is set by the owner here, keyed by stable code (#39). The owner chose on 2
 - **Read by code, never by label.** A label is never read to decide the mark. A release that lacks one of these codes
   or labels it differently is reported, and the list is not extended until the owner decides. The answer says the
   classification is this project's, set by D22.
+
+## D23 · A4 states whether a concept is active, by one rule (advisor's ruling, 2026-12-23; the owner may overrule)
+
+D16 said: "`deprecated` is served as the file writes `owl:deprecated`, and whether a concept is active is the
+reader's conclusion from it". This entry replaces the part after "and" for A4's lists. Catalogue A4 asks for an
+active flag on each descendant (CRh-EVS-13, "Out of scope: guessing activity from names, treating active as
+current"), and a reader walking a list should not need a read per concept for it. The advisor ruled on it with
+#36's design, and the owner may overrule it; the owner has not decided it.
+
+- **The rule:** every A4 item whose concept the state holds carries `active`. It is true exactly when the release
+  does not mark the concept `owl:deprecated` true. It projects that one entry: no status and no name is read, and
+  `deprecated` is still served beside it, so a reader can check one against the other.
+- **No concept, no flag:** an item whose code the state holds no concept of (a parent the release names but does not
+  declare) carries neither `active` nor `deprecated`. The flag is never true by default.
+- **What it rests on, in 26.09d** (counted from the built state for #36's design; the evidence lists the 15):
+  - 5,638 concepts are deprecated, and 5,623 of them have the status `Retired_Concept`.
+  - 15 are deprecated without that status.
+  - No concept has `Retired_Concept` without being deprecated.
+- **A2 is unchanged.** A2's concept answer has no `active`; D16 stands there.
 
 ## D24 · The local install now; a deployment for AWS after the features (owner, 2026-12-24)
 
