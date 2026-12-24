@@ -19,6 +19,7 @@ and `pages`.
 Not seen: the full release and the committed recordings (that run is recorded by hand), and real durations.
 """
 
+import http.client
 import json
 import math
 import os
@@ -245,6 +246,30 @@ def test_both_lists_of_every_chosen_concept_are_walked_pinned_once_to_warm_up_an
         assert report['lists'][route]['n'] == passes * expected
     warm = len(set(urls))
     assert len({port for _url, port in check.front.seen[warm:]}) == 1
+
+
+def test_a_kept_alive_connection_the_server_closed_while_the_check_compared_is_opened_again(
+    check: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a server that closes the kept-alive connection while the check compares a list with the reference (as
+    uvicorn does after five idle seconds, and reading the full release's documents takes longer), when the next list
+    is asked for, then the check connects again and asks once more: the run is clean, as if nothing had closed."""
+    original = http.client.HTTPConnection.getresponse
+    calls: list[int] = []
+
+    def closed_once(self: http.client.HTTPConnection) -> http.client.HTTPResponse:
+        calls.append(1)
+        if len(calls) == 3:  # the warm-up of the second list, after the first one was compared
+            self.close()
+            raise http.client.RemoteDisconnected('Remote end closed connection without response')
+        return original(self)
+
+    monkeypatch.setattr(http.client.HTTPConnection, 'getresponse', closed_once)
+
+    status, report = check('--passes', '1')
+
+    assert report['failures'] == []
+    assert status == 0
 
 
 def test_the_report_holds_the_load_at_the_start_before_the_passes_and_after_them(
