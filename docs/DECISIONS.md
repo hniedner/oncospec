@@ -652,6 +652,21 @@ decision above.
     question whether D5's limit holds for a root concept on a loaded machine, or the route bounds such a query (by
     role or depth, or by a total it does not count), comes back when the route is built and timed through HTTP.
     Nothing was changed to pass.
+- **A4's parents and children through HTTP keep D5's limit (#35).** `scripts/check_a4.py` walked both lists of 185
+  concepts on `ncit@26.09d` through `oncospec serve` (`docs/evidence/m1.1-a4-parents-children-26.09d.json`):
+  - **The set** was fixed by rule: the 165 recorded concepts, plus the ten with the most children (C107687 the most,
+    3,234 in 33 pages) and the ten with the most parents (C160108 the most, 40).
+  - **No failure.** Every page equalled the reference reading of the state files: codes, edges, summaries, total
+    and cursors. The parents of the 135 recorded concepts that record parents, and the children of the 75 that
+    record children, equal EVS's recordings.
+  - **Timing:** 5 timed passes after one untimed walk, on one kept-alive connection.
+    - parents: 925 pages, p50 8.4 ms, p95 22.6 ms, max 108 ms;
+    - children: 1,700 pages, p50 13.5 ms, p95 34.0 ms, max 131 ms.
+  - **Conditions:** the run took 28 min, most of it the reference reading the 336 MB concepts file per page, on the
+    workstation while other sessions' work ran. The load average was 40 at the start and 57 to 71 during the passes,
+    so the margin to 300 ms is wide even under load.
+  - **The time limit:** `TIME_LIMITS['A4']` is 2 s for these two lists. #36 and #37 confirm it or split it once
+    their worst cases are measured.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
