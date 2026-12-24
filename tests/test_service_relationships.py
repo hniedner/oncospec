@@ -8,6 +8,7 @@ The rules this route shares with the others (tag, 304, lifetime, HEAD, trace con
 in test_service_http.py and test_service_problems.py.
 """
 
+import json
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -406,6 +407,63 @@ def test_an_issued_cursor_with_any_one_part_replaced_is_an_invalid_request(
         refused = synthetic.get(with_query(listed, f'cursor={cursor_holding(changed)}'))
 
         assert 'cursor' in assert_problem(refused, '/problems/invalid-request')['detail'], changed
+
+
+PLACE: Final = {'in': 'subClassOf', 'expression': 0, 'nesting': []}
+"""A role's place, as a key holds it in JSON text."""
+
+
+def role_key(**changed: object) -> list[object]:
+    """A role's key (direction, type, kind, other, place) of the form the service issues, with the `changed` place
+    fields."""
+    return ['outgoing', 'role', 'R2', 'C41', json.dumps(PLACE | changed)]
+
+
+BAD_KEYS: Final[dict[str, object]] = {
+    "a kind past PostgreSQL's integer": ['outgoing', 'role', 'R2147483648', 'C41', json.dumps(PLACE)],
+    "an expression past PostgreSQL's integer": role_key(expression=2**31),
+    'a direction the service does not write': ['sideways', 'role', 'R2', 'C41', json.dumps(PLACE)],
+    'a type the service does not write': ['outgoing', 'roles', 'R2', 'C41', json.dumps(PLACE)],
+    'a kind of another form': ['outgoing', 'role', 'X1', 'C41', json.dumps(PLACE)],
+    'a code of another form': ['outgoing', 'role', 'R2', 'C0', json.dumps(PLACE)],
+    'an empty place for a role': ['outgoing', 'role', 'R2', 'C41', ''],
+    'a place without its fields': ['outgoing', 'role', 'R2', 'C41', '{}'],
+    'a place that is no JSON': ['outgoing', 'role', 'R2', 'C41', 'not json'],
+    'a place that is a list': ['outgoing', 'role', 'R2', 'C41', '[]'],
+    'a place in neither subClassOf nor equivalentClass': role_key(**{'in': 'disjointWith'}),
+    'an expression that is true': role_key(expression=True),
+    'a nesting of another operator': role_key(nesting=[{'operator': 'complementOf', 'member': 0}]),
+    'a nesting member below zero': role_key(nesting=[{'operator': 'intersectionOf', 'member': -1}]),
+    'a nesting member that is true': role_key(nesting=[{'operator': 'intersectionOf', 'member': True}]),
+    "an association with a role's place": ['outgoing', 'association', 'A2', 'C41', json.dumps(PLACE)],
+}
+"""A key replaced inside: one part, or one field of a role's place, that the service never writes so."""
+
+BAD_FILTERS: Final[dict[str, object]] = {
+    'a kind of another form': ['X1', None],
+    'a direction the service does not write': [None, 'sideways'],
+    'a lone surrogate as the kind': ['\ud800', None],
+}
+"""The filters part replaced inside: (kind, direction) of a form the service never writes."""
+
+
+@pytest.mark.parametrize(
+    ('at', 'value'),
+    [*((5, key) for key in BAD_KEYS.values()), *((4, filters) for filters in BAD_FILTERS.values())],
+    ids=[*(f'key: {name}' for name in BAD_KEYS), *(f'filters: {name}' for name in BAD_FILTERS)],
+)
+def test_a_cursor_with_a_key_or_filters_forged_inside_is_not_one_this_service_issued(
+    synthetic: TestClient, at: int, value: object
+) -> None:
+    """Given an issued cursor whose key or filters are replaced by a value of a form the service never writes there,
+    then 400 `invalid-request` saying the cursor is not one this service issued, never a server error and never an
+    echo of the forged text."""
+    parts = parts_of(cursor_of(synthetic, path(CROWD)))
+    parts[at] = value
+
+    refused = synthetic.get(path(CROWD, f'cursor={cursor_holding(parts)}'))
+
+    assert assert_problem(refused, '/problems/invalid-request')['detail'] == 'the cursor is not one this service issued'
 
 
 @pytest.mark.parametrize('rewrite', OUTSIDE_THE_CONTRACTS_FORM.values(), ids=OUTSIDE_THE_CONTRACTS_FORM.keys())
