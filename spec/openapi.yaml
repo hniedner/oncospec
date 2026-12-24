@@ -35,8 +35,9 @@ info:
 
 
     Cross-origin access (X14), on the terminology routes and on /openapi.json, /platform/states and /platform/limits
-    (D19): any origin, without credentials; methods GET and HEAD; request headers `If-None-Match`, `traceparent` and
-    `tracestate` besides the safelisted ones; exposed headers `ETag`, `Content-Location` and `traceparent`; a
+    (D19): any origin, without credentials; methods GET and HEAD, and POST with the request header `Content-Type` on
+    the routes that read by POST (A3); request headers `If-None-Match`, `traceparent` and `tracestate` besides the
+    safelisted ones; exposed headers `ETag`, `Content-Location` and `traceparent`; a
     preflight is valid for 600 seconds. Every response on these routes
     carries `Vary: Origin`. A refused preflight is the problem `/problems/invalid-request`.
   license:
@@ -725,6 +726,73 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/problemHead'
+  '/terminology/{t}@{v}/concepts:batchGet':
+    post:
+      operationId: 'batchGetConcepts'
+      x-operation: 'A3'
+      x-maxBodyBytes: 65536
+      summary: 'Concepts by code, many at once, with one result for every key sent, in the order sent.'
+      description: >-
+        One result per key of `codes`, at the key's position: a key sent twice is answered twice, and duplicates count
+        toward the bound. A key of A2's code form is `found` (with the concept in the asked view, a retired one
+        included, as A2 serves it) or `not-found`; a key of printable text in another form is `malformed`. Nothing
+        is cut: more keys than `maxItems` is `/problems/invalid-request` naming the bound, and a body of more bytes
+        than `x-maxBodyBytes` (as sent) is `/problems/payload-too-large`, refused on its `Content-Length` before it is
+        read, or, without one, once reading passes the limit; both bounds are also published at /platform/limits. A
+        key that is not printable (any character Python's `str.isprintable` refuses: a control or format character, a
+        lone surrogate, a separator other than the space, an unassigned code point) or is longer than its `maxLength`
+        refuses the whole batch with `/problems/invalid-request` naming the key's position (from 0), never echoing it;
+        the empty key is `malformed`. A member given twice in the body is `/problems/invalid-request`. The checks run in
+        this order and the first that fails answers: the media type (`/problems/unsupported-media-type` for a body
+        not said to be `application/json`), the body's size, the body's form and keys, the query, then the state. A
+        POST answer carries no `ETag` and no `Content-Location` (its `state` names the release read), and is never
+        stored (X11 names validators for GET). Cross-origin access: the preflight grants POST with `Content-Type` on
+        this route only.
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/view'
+        - $ref: '#/components/parameters/traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchRequest'
+      responses:
+        '200':
+          description: 'One result per key, in the content state they were read from.'
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ProblemCacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchAnswer'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '413':
+          $ref: '#/components/responses/problem'
+        '415':
+          $ref: '#/components/responses/problem'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/problem'
   '/openapi.json':
     get:
       operationId: 'getContract'
@@ -1148,6 +1216,8 @@ components:
         - '/problems/internal'
         - '/problems/unreadable-layout'
         - '/problems/store-unavailable'
+        - '/problems/payload-too-large'
+        - '/problems/unsupported-media-type'
     State:
       description: 'The content state an answer was read from; for a request that said `current`, the release it named.'
       type: 'object'
@@ -1393,6 +1463,14 @@ components:
               timeLimitSeconds:
                 type: 'number'
                 exclusiveMinimum: 0
+              maxItems:
+                description: 'Where the operation takes a batch: the most keys one request may send.'
+                type: 'integer'
+                minimum: 1
+              maxBodyBytes:
+                description: 'Where the operation takes a body: the most bytes it may have.'
+                type: 'integer'
+                minimum: 1
     Edge:
       description: >-
         A kind of parent edge in NCIt's own hierarchy, the two that ancestors and descendants are walked over:
@@ -1568,6 +1646,54 @@ components:
           $ref: '#/components/schemas/ChildList/properties/next'
         nextCursor:
           $ref: '#/components/schemas/ChildList/properties/nextCursor'
+    BatchRequest:
+      type: 'object'
+      additionalProperties: false
+      required: ['codes']
+      properties:
+        codes:
+          type: 'array'
+          minItems: 1
+          maxItems: 100
+          items:
+            type: 'string'
+            maxLength: 64
+    BatchAnswer:
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'view', 'results']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        view:
+          $ref: '#/components/schemas/View'
+        results:
+          description: 'One per key of the request, at the same position.'
+          type: 'array'
+          items:
+            $ref: '#/components/schemas/BatchResult'
+    BatchResult:
+      oneOf:
+        - type: 'object'
+          additionalProperties: false
+          required: ['key', 'outcome', 'concept']
+          properties:
+            key:
+              type: 'string'
+            outcome:
+              const: 'found'
+            concept:
+              $ref: '#/components/schemas/Concept'
+        - type: 'object'
+          additionalProperties: false
+          required: ['key', 'outcome']
+          properties:
+            key:
+              type: 'string'
+            outcome:
+              enum: ['not-found', 'malformed']
     Problem:
       description: >-
         RFC 9457 problem details, with `state` where the request's content state was resolved, except for
