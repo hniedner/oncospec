@@ -46,9 +46,10 @@ twice is walked once:
 
 Each walk is warmed up, compared and timed as above, by `next` from the first page, against
 `Reference.ancestors`/`descendants` (with the walk's `max_depth`; limit 100): an item is A2's summary of the
-reference's document with `active` (`hierarchy.item_summary`), or its `code` alone, and its `depth`; `next` is None with
-`nextCursor`, and else holds that cursor and the walk's `maxDepth` (`?cursor=...` or `?maxDepth=N&cursor=...`). The
-other failures of a walk are those above. Unless `--untimed`, these are failures too, each over `LIMIT_MS` at p95:
+reference's document with `active`, true exactly when it holds no `owl:deprecated` true (D23, read here apart from
+the service's own), or its `code` alone, and its `depth`; `next` is None with `nextCursor`, and else holds that cursor
+and the walk's `maxDepth` (`?cursor=...` or `?maxDepth=N&cursor=...`). The other failures of a walk are those
+above. Unless `--untimed`, these are failures too, each over `LIMIT_MS` at p95:
 
 - the pages of all ancestors walks, and of all descendants walks (the failure names the list);
 - apart, for rule 4's concept: its whole walk's pages that hold an item of the widest depth, the depth with the most
@@ -86,7 +87,7 @@ from urllib.parse import urlsplit
 
 from oncospec.queries import ReachedPage
 from oncospec.service.hierarchy import PAGE
-from oncospec.service.hierarchy import item_summary
+from oncospec.service.terminology import concept_view
 from scripts.reference_queries import Reference
 from scripts.reports import finish
 from scripts.reports import summary
@@ -185,10 +186,22 @@ class Client:
         return response.status, json.loads(body) if response.status == http.HTTPStatus.OK else None, seconds
 
 
+def _item(code: str, document: dict[str, Any] | None) -> dict[str, Any]:
+    """An A4 item's concept, read apart from the service's own: A2's summary of the reference's document with `active`
+    (D23), true exactly when the document holds no `owl:deprecated` true; its `code` alone where the state has none."""
+    if document is None:
+        return {'code': code}
+    deprecated = any(
+        annotation['code'] == 'owl:deprecated' and annotation['value'] == 'true'
+        for annotation in document['annotations']
+    )
+    return {**concept_view(document, 'summary'), 'active': not deprecated}
+
+
 def _expected(page: RelatedPage | ReachedPage) -> list[dict[str, Any]]:
     if isinstance(page, ReachedPage):
-        return [{**item_summary(item.code, item.document), 'depth': item.depth} for item in page.reached]
-    return [{**item_summary(item.code, item.document), 'edges': list(item.edges)} for item in page.related]
+        return [{**_item(item.code, item.document), 'depth': item.depth} for item in page.reached]
+    return [{**_item(item.code, item.document), 'edges': list(item.edges)} for item in page.related]
 
 
 def _path(root: str, walk: _Walk) -> str:
