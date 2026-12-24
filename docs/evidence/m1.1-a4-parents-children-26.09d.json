@@ -1,0 +1,154 @@
+{
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpus": 16,
+    "load": {
+      "start": [
+        40.33740234375,
+        35.298828125,
+        30.6396484375
+      ],
+      "before": [
+        57.30078125,
+        70.52978515625,
+        62.55126953125
+      ],
+      "after": [
+        50.13671875,
+        67.24072265625,
+        61.6708984375
+      ]
+    }
+  },
+  "state": {
+    "terminology": "ncit",
+    "version": "26.09d"
+  },
+  "passes": 5,
+  "timed": true,
+  "limit_ms": 300.0,
+  "concepts": 185,
+  "most_parents": [
+    {
+      "code": "C160108",
+      "total": 40,
+      "pages": 1
+    },
+    {
+      "code": "C222544",
+      "total": 31,
+      "pages": 1
+    },
+    {
+      "code": "C213204",
+      "total": 29,
+      "pages": 1
+    },
+    {
+      "code": "C160093",
+      "total": 26,
+      "pages": 1
+    },
+    {
+      "code": "C160074",
+      "total": 23,
+      "pages": 1
+    },
+    {
+      "code": "C186508",
+      "total": 23,
+      "pages": 1
+    },
+    {
+      "code": "C160043",
+      "total": 22,
+      "pages": 1
+    },
+    {
+      "code": "C160102",
+      "total": 22,
+      "pages": 1
+    },
+    {
+      "code": "C63402",
+      "total": 21,
+      "pages": 1
+    },
+    {
+      "code": "C154272",
+      "total": 21,
+      "pages": 1
+    }
+  ],
+  "most_children": [
+    {
+      "code": "C107687",
+      "total": 3234,
+      "pages": 33
+    },
+    {
+      "code": "C192882",
+      "total": 2848,
+      "pages": 29
+    },
+    {
+      "code": "C61063",
+      "total": 2446,
+      "pages": 25
+    },
+    {
+      "code": "C83480",
+      "total": 2307,
+      "pages": 24
+    },
+    {
+      "code": "C13432",
+      "total": 1049,
+      "pages": 11
+    },
+    {
+      "code": "C192881",
+      "total": 928,
+      "pages": 10
+    },
+    {
+      "code": "C20401",
+      "total": 923,
+      "pages": 10
+    },
+    {
+      "code": "C129822",
+      "total": 759,
+      "pages": 8
+    },
+    {
+      "code": "C27993",
+      "total": 709,
+      "pages": 8
+    },
+    {
+      "code": "C183554",
+      "total": 674,
+      "pages": 7
+    }
+  ],
+  "lists": {
+    "parents": {
+      "n": 925,
+      "p50": 8.43,
+      "p95": 22.63,
+      "p99": 39.62,
+      "max": 107.7,
+      "recorded": 135
+    },
+    "children": {
+      "n": 1700,
+      "p50": 13.54,
+      "p95": 34.04,
+      "p99": 55.18,
+      "max": 131.38,
+      "recorded": 75
+    }
+  },
+  "failures": []
+}

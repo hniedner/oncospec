@@ -56,6 +56,14 @@ type _Key = str | tuple[int, str]
 
 _RELATED: Final = frozenset({'parents', 'children'})
 _CODE: Final = re.compile(pattern('code'))
+# A cursor's parts are checked by form before any is echoed in a problem's detail: one this service did not issue may
+# hold any text, a lone surrogate among it, which no answer can carry.
+_TEXT_FORMS: Final = (
+    re.compile('parents|children|ancestors|descendants'),
+    re.compile(pattern('terminology')),
+    re.compile(pattern('version')),
+    _CODE,
+)
 _CURSOR_PARTS: Final = 6
 
 _Terminology = Annotated[str, Path(pattern=pattern('terminology'))]
@@ -130,7 +138,9 @@ def _decoded(cursor: str, name: _List) -> tuple[list[str], int | None, _Key] | N
     except ValueError:  # not base64 (binascii.Error), not UTF-8 or not JSON: each a ValueError
         return None
     parts = cast('list[object]', decoded) if isinstance(decoded, list) else []
-    if len(parts) != _CURSOR_PARTS or not all(isinstance(part, str) for part in parts[:4]):
+    if len(parts) != _CURSOR_PARTS or not all(
+        isinstance(part, str) and form.fullmatch(part) for part, form in zip(parts[:4], _TEXT_FORMS, strict=True)
+    ):
         return None
     depth = parts[4]
     key = _key(name, parts[5]) if depth is None or type(depth) is int else None

@@ -19,7 +19,7 @@ A failure is:
 - a page that is not the reference's page after the same code (`reference_queries.Reference.parents`/`children`,
   limit 100): the items' codes and edges, each item's summary (A2's projection of the reference's document, or `code`
   and `edges` alone where it has none), the total, and `nextCursor` agreeing with `next`;
-- a walk that repeats a code or does not hold the total;
+- a walk that repeats a code, does not hold the total, or whose `next` goes on past the pages its total needs;
 - for a recorded concept whose recording holds `parents` or `children`: our parents as (code, defining) pairs, one per
   edge, that are not the recorded pairs (a recorded pair without `defining` reads as false), or our children's codes
   that are not the recorded children's;
@@ -37,6 +37,7 @@ import argparse
 from collections import Counter
 import http.client
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -126,16 +127,22 @@ def _expected(page: RelatedPage) -> list[dict[str, Any]]:
 
 
 def _walk(client: _Client, first: str, name: str) -> tuple[list[Any] | None, list[float], str | None]:
-    """Every page of one list from `first` by `next`: the answers, their times, or the failure that stopped it."""
+    """Every page of one list from `first` by `next`: the answers, their times, or the failure that stopped it. A
+    walk ends after the pages its first answer's total needs, and one more: a `next` that goes on past them fails
+    the walk rather than running for ever."""
     answers: list[Any] = []
     times: list[float] = []
     path: str | None = first
+    pages: int | None = None
     while path is not None:
+        if pages is not None and len(answers) > pages:
+            return None, times, f'{name}: next goes on past the {pages} pages of its total'
         status, body, seconds = client.get(path)
         if status != http.HTTPStatus.OK:
             return None, times, f'{name}: HTTP {status} for {path}'
         answers.append(body)
         times.append(seconds)
+        pages = pages or max(1, math.ceil(body['total'] / PAGE))
         path = body['next']
     return answers, times, None
 
