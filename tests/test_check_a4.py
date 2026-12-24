@@ -21,6 +21,7 @@ Contract with the script: `main(argv) -> int`; it times a page with `time.perf_c
 Not seen: the full release and the committed recordings (that run is recorded by hand), and real durations.
 """
 
+import base64
 import http.client
 import math
 import os
@@ -523,6 +524,27 @@ def test_a_page_that_differs_from_the_reference_fails_naming_the_concept_and_the
 
     assert planted, 'the page this test changes was never asked for'
     named(report['failures'], code, route)
+    assert status == 1
+
+
+def test_a_next_on_an_exactly_full_last_page_fails_though_the_page_it_names_is_empty(check: Run) -> None:
+    """Given C9's children, exactly one full page of 100, answered with a `next` and its cursor after the last item, so
+    that the page it names is empty and ends the list, when the check runs, then it exits 1 naming C9's children."""
+
+    def plant(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        if url == f'{PREFIX}C9/children':
+            parts = ['children', 'ncit', '26.09d', 'C9', None, body['children'][-1]['code']]
+            cursor = base64.urlsafe_b64encode(json.dumps(parts, separators=(',', ':')).encode()).rstrip(b'=').decode()
+            body['nextCursor'] = cursor
+            body['next'] = f'{PREFIX}C9/children?cursor={cursor}'
+        return 200, body
+
+    check.front.change = plant
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    assert any(path_of(url) == f'{PREFIX}C9/children' and 'cursor=' in url for url in check.front.urls())
+    named(report['failures'], 'C9', 'children')
     assert status == 1
 
 
