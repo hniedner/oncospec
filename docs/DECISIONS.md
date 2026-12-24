@@ -950,6 +950,8 @@ so it is set by the owner here, keyed by stable code (#39). The owner chose on 2
   - CBIIT/nci-sip-mcp #1210 (CRh-EVS-14), which asks EVS to publish such a classification.
   - ontoprism's D75 (2026-08-17), which keys exclusion by code and lists R135 to R142 as candidates awaiting an
     expert's decision.
+  - Not read: OntylogSemantics.pdf, KindDefinitions.doc and Tbox.vsd, and the papers' full text. EVS Explore's
+    documentation page did not render; only search snippets of it were read.
   - The record of the search is on #39.
 - **Excluding:**
   - R135 to R142, the eight `Disease_Excludes_*` roles. Each is defined (P97) as overriding a `Disease_Has_*` role.
@@ -960,6 +962,12 @@ so it is set by the owner here, keyed by stable code (#39). The owner chose on 2
     `Has_CTCAE_5_Parent`, A16 `Has_INC_Parent`, A53 `Has_PRO-CTCAE_Parent` and A54 `Has_Ped-PRO-CTCAE_Parent`, each
     defined as the hierarchy of one source's terms;
   - A3 `Role_Has_Parent`, the hierarchy between role concepts.
+- **Three hierarchies, told apart.** The answer names which of them a hierarchical link belongs to:
+  - the terminology's own (the stated parents);
+  - a source's (A10, A11, A15, A16, A53, A54), with the source it names;
+  - the role hierarchy (A3).
+  A single flag for all three would let a consumer such as `expand_cohort` walk a CTCAE parent as if it were is-a.
+  The owner's list is unchanged by this; #40 carries the field.
 - **Every other role and association** is an ordinary relationship.
 - **Read by code, never by label.** A label is never read to decide the mark. A release that lacks one of these codes
   or labels it differently is reported, and the list is not extended until the owner decides. The answer says the
