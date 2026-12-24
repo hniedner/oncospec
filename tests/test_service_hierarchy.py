@@ -581,6 +581,20 @@ def test_a_cursor_with_a_part_that_has_not_its_form_is_an_invalid_request(
 
 
 @pytest.mark.parametrize('route', ROUTES)
+def test_a_cursor_whose_list_is_a_lists_name_and_more_is_not_one_this_service_issued(
+    client: TestClient, route: str
+) -> None:
+    """Given a cursor in the service's six parts, its list this list's name followed by other text, then 400
+    `invalid-request` saying the cursor is not one this service issued: the name begins the part, but is not all of
+    it."""
+    parts: list[object] = [f'{route} and more', 'ncit', '26.09d', 'C4835', None, key_for(route)]
+
+    refused = client.get(path('C4835', route), params={'cursor': cursor_holding(parts)})
+
+    assert assert_problem(refused, '/problems/invalid-request')['detail'] == 'the cursor is not one this service issued'
+
+
+@pytest.mark.parametrize('route', ROUTES)
 def test_a_cursor_of_six_parts_that_are_no_strings_is_an_invalid_request(client: TestClient, route: str) -> None:
     """Given six numbers, then 400 `invalid-request` whose detail names the cursor."""
     refused = client.get(path('C4835', route), params={'cursor': cursor_holding([1, 2, 3, 4, 5, 6])})
