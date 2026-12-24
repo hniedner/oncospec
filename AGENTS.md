@@ -42,7 +42,8 @@ Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
 
 - Content comes from published files only. No test and no build calls the live EVS or caDSR
   APIs. A live call for any other purpose needs the owner's approval first.
-- Licensed content (ICD-O, MedDRA) and secrets are never committed.
+- Licensed content (ICD-O, MedDRA) and secrets are never committed. The one exception: MedDRA-coded rows that come
+  from caDSR's public export may be (owner, 2026-12-24; `docs/DECISIONS.md`, D25).
 - A published content state is never changed. A correction is a new build.
 - Never signal a process you did not start.
 
