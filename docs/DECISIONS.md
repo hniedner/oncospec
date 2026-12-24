@@ -1088,3 +1088,22 @@ so it is set by the owner here, keyed by stable code (#39). The owner chose on 2
 - **Read by code, never by label.** A label is never read to decide the mark. A release that lacks one of these codes
   or labels it differently is reported, and the list is not extended until the owner decides. The answer says the
   classification is this project's, set by D22.
+
+## D23 · A4 states whether a concept is active, by one rule (advisor's ruling, 2026-12-23; the owner may overrule)
+
+D16 said: "`deprecated` is served as the file writes `owl:deprecated`, and whether a concept is active is the
+reader's conclusion from it". This entry replaces the part after "and" for A4's lists. Catalogue A4 asks for an
+active flag on each descendant (CRh-EVS-13, "Out of scope: guessing activity from names, treating active as
+current"), and a reader walking a list should not need a read per concept for it. The advisor ruled on it with
+#36's design, and the owner may overrule it; the owner has not decided it.
+
+- **The rule:** every A4 item whose concept the state holds carries `active`. It is true exactly when the release
+  does not mark the concept `owl:deprecated` true. It projects that one entry: no status and no name is read, and
+  `deprecated` is still served beside it, so a reader can check one against the other.
+- **No concept, no flag:** an item whose code the state holds no concept of (a parent the release names but does not
+  declare) carries neither `active` nor `deprecated`. The flag is never true by default.
+- **What it rests on, in 26.09d:**
+  - 5,638 concepts are deprecated, and 5,623 of them have the status `Retired_Concept`.
+  - 15 are deprecated without that status.
+  - No concept has `Retired_Concept` without being deprecated.
+- **A2 is unchanged.** A2's concept answer has no `active`; D16 stands there.

@@ -49,7 +49,7 @@ from typing import cast
 from urllib.parse import urlsplit
 
 from oncospec.service.hierarchy import PAGE
-from oncospec.service.terminology import concept_view
+from oncospec.service.hierarchy import item_summary
 from scripts.reference_queries import Reference
 from scripts.reports import finish
 from scripts.reports import summary
@@ -122,13 +122,7 @@ class _Client:
 
 
 def _expected(page: RelatedPage) -> list[dict[str, Any]]:
-    return [
-        {
-            **(concept_view(item.document, 'summary') if item.document else {'code': item.code}),
-            'edges': list(item.edges),
-        }
-        for item in page.related
-    ]
+    return [{**item_summary(item.code, item.document), 'edges': list(item.edges)} for item in page.related]
 
 
 def _walk(client: _Client, first: str, name: str) -> tuple[list[Any] | None, list[float], str | None]:

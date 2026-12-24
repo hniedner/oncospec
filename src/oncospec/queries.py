@@ -335,16 +335,45 @@ async def descendants(  # noqa: PLR0913 - the code, its depth and the page: each
     """A4: the descendants of `code` over both kinds of parent edge, each once at its shortest depth, within
     `max_depth` if given, ordered by depth, then code number (the code's length, then its characters); `after` is the
     previous page's last (depth, code). A code the state has no concept for is refused (`QueryError`)."""
-    del connection, state, code, max_depth, after, limit
-    raise NotImplementedError
+    return await _reached(connection, state, code, ('ancestor', 'descendant'), max_depth, after=after, limit=limit)
 
 
 async def ancestors(
     connection: Connection, state: State, code: str, *, after: tuple[int, str] | None = None, limit: int
 ) -> ReachedPage:
     """A4: the ancestors of `code`, as `descendants` orders and pages its descendants."""
-    del connection, state, code, after, limit
-    raise NotImplementedError
+    return await _reached(connection, state, code, ('descendant', 'ancestor'), None, after=after, limit=limit)
+
+
+async def _reached(  # noqa: PLR0913 - the code, the closure's direction, the depth and the page
+    connection: Connection,
+    state: State,
+    code: str,
+    columns: tuple[str, str],
+    max_depth: int | None,
+    *,
+    after: tuple[int, str] | None,
+    limit: int,
+) -> ReachedPage:
+    """One page of the closure's rows whose column `columns[0]` is `code`; the concepts reached are in `columns[1]`."""
+    _readable(state, limit)
+    of, to = columns
+    depth, code_after = after or (0, '')
+    query = _REACHED.format(schema=_quoted(state), of=of, to=to)
+    # A depth past the closure's deepest row bounds nothing, so one beyond PostgreSQL's integer is the same as none.
+    bound = None if max_depth is None or max_depth > _DEEPEST else max_depth
+    rows = await connection.fetch(query, code, bound, depth, code_after, limit + 1)
+    found = [cast('tuple[int, bool, str | None, int | None, str | None]', tuple(row)) for row in rows]
+    total, known = found[0][:2]
+    if not known:
+        raise QueryError(f'code {code!r}: the state has no such concept')
+    reached = [
+        Reached(near, near_depth, None if document is None else json.loads(document))
+        for _, _, near, near_depth, document in found[:limit]
+        if near is not None and near_depth is not None
+    ]
+    following = (reached[-1].depth, reached[-1].code) if len(rows) > limit else None
+    return ReachedPage(total, reached, following)
 
 
 _COMPLETE = """
@@ -381,6 +410,21 @@ from (select) as one left join lateral (
 """
 # Parents or children of the code $1 after the code $2 ('' for the first page), the page size plus one $3. The edges
 # of a pair are its rows' `defining` in order, false (stated) first, as `EDGES` lists them.
+_DEEPEST = 2**31 - 1
+"""The largest depth PostgreSQL's `integer` holds; the closure's depths are integers."""
+_REACHED = """
+select (select count(*) from {schema}.closure where {of} = $1 and depth <= coalesce($2, 2147483647)) as total,
+    exists (select from {schema}.concepts where code = $1) as known, page.near, page.depth, page.document
+from (select) as one left join lateral (
+    select edge.{to} as near, edge.depth, concept.document from {schema}.closure edge
+    left join {schema}.concepts concept on concept.code = edge.{to}
+    where edge.{of} = $1 and edge.depth <= coalesce($2, 2147483647)
+        and (edge.depth, length(edge.{to}), edge.{to}) > ($3, length($4), $4)
+    order by edge.depth, length(edge.{to}), edge.{to} limit $5
+) page on true
+"""
+# Ancestors or descendants of the code $1 within the depth $2 (null: every depth), after the (depth, code) $3, $4
+# ((0, '') for the first page), the page size plus one $5. The closure holds one row per pair, at the fewest edges.
 # Usage: the code $1, with descendants $2, the roles $3, the keyset $4 and $5 (the id, the version's numbers; null for
 # the first page), the page size plus one $6 and `ROLES` $7. The codes are concepts of the terminology state (so a code
 # the registry marks as NCIt's that is none, such as a compound one, joins nothing and is refused). The data elements
