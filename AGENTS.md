@@ -79,7 +79,8 @@ Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
     runners (`.github/workflows/mutmut.yml`): the selected mutants (empty patterns: all) are dealt out by name to the
     parts by `scripts/mutmut_parts.py`, at most 8 at once, each with its own PostgreSQL. Its summary counts each status
     and lists every survived, timeout and suspicious mutant (a mutant that breaks a fixture shows as suspicious, to be
-    classified by plain pytest as above); it fails unless every selected mutant has a result and every part has one.
+    classified by plain pytest as above). It fails unless every selected mutant has a result, every part has one, and
+    each part generated exactly the mutants the selection was drawn from.
   - `uv run oncospec build ncit <Thesaurus.owl> <state-dir>` builds an NCIt content state from
     a release file; `uv run --env-file .env oncospec load <state-dir>` loads it, and
     `uv run --env-file .env oncospec activate ncit@<version>` makes it current.
