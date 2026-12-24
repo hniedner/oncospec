@@ -212,9 +212,17 @@ class Run:
 
 
 @pytest.fixture
-def check(database: Database, reader: Reader, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Run]:
+def check(
+    database: Database,
+    reader: Reader,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
+) -> Iterator[Run]:
+    """The check against the served synthetic state; parametrized indirectly, with that many grandchildren of C7
+    under C20 (`hierarchy_support`), which decides the widest depth."""
     del reader
-    _ = load_hierarchy(database, tmp_path, declared=True)
+    _ = load_hierarchy(database, tmp_path, declared=True, grandchildren=getattr(request, 'param', 0))
     front = Front(create_app())
     monkeypatch.setattr(time, 'perf_counter', lambda: front.now)
     with serving(front) as port:
@@ -268,7 +276,8 @@ def test_a_run_on_a_state_that_agrees_passes_and_reports_the_twenty_and_the_reco
 
 def test_the_report_of_a_clean_run_states_the_ancestors_and_descendants_it_walked(check: Run) -> None:
     """Given the same, when the check runs, then the report holds the two fixed walks, the concept with the most
-    descendants (its whole walk, its pages at the deepest depth apart from the rest, and its walk within that depth),
+    descendants (its whole walk, its pages that hold the widest depth apart from the rest, and its walk within the
+    deepest depth),
     the ten with the most ancestors, and, by code number, the concepts deprecated without the status
     `Retired_Concept` (not C20, which has it, nor C22, which has it and is not deprecated)."""
     status, report = check('--passes', '1')
@@ -280,7 +289,8 @@ def test_the_report_of_a_clean_run_states_the_ancestors_and_descendants_it_walke
     ]
     most = report['most_descendants']
     assert (most['code'], most['total'], most['pages'], most['depth']) == ('C7', 207, 3, 2)
-    assert (most['deepest']['n'], most['rest']['n']) == (1, 2)
+    assert (most['widest_depth'], most['widest_rows']) == (1, 205)
+    assert (most['widest']['n'], most['rest']) == (3, {'n': 0})
     bounded = most['bounded']
     assert (bounded['max_depth'], bounded['total'], bounded['pages'], bounded['n']) == (2, 207, 3, 3)
     assert len(report['most_ancestors']) == 10
@@ -893,16 +903,56 @@ def test_ancestors_and_descendants_each_fail_when_the_p95_of_their_timed_pages_i
     assert all(route in failure and other not in failure for failure in report['failures']), report['failures']
 
 
+WIDE: Final = 210
+"""Grandchildren that make depth 2 C7's widest (212 rows: MANY, FEW and these) between depth 1 (205) and depth 3 (1):
+418 descendants on five pages, the first two of depth 1 alone, the third of both, the fourth of depth 2 alone."""
+TIED: Final = 203
+"""Grandchildren that leave depths 1 and 2 with 205 rows each."""
+FOURTH_PAGE: Final = 'C500093'
+"""The first code of the fourth page under `WIDE`: the 96th of depth 2, C6 and C8 being the first two."""
+
+
 @pytest.mark.parametrize(
-    ('walk', 'first', 'part'),
-    [(TOP_WHOLE, CHILDREN[200], 'deepest'), (TOP_BOUNDED, CHILDREN[100], 'bounded')],
-    ids=['a page of the deepest depth', 'a page within the deepest depth'],
+    ('check', 'depth', 'rows', 'total'),
+    [(WIDE, 2, 212, 418), (TIED, 1, 205, 411)],
+    ids=['the second depth is widest', 'a tie goes to the lower depth'],
+    indirect=['check'],
+)
+def test_the_widest_depth_is_the_one_with_the_most_rows_and_its_pages_are_reported_apart(
+    check: Run, depth: int, rows: int, total: int
+) -> None:
+    """Given C7's descendants of three depths, when the check runs, then `widest_depth` is the depth with the most rows
+    (the lower of two alike), `widest_rows` its rows and `depth` still the deepest; three of the five pages hold the
+    widest depth and two do not."""
+    status, report = check('--passes', '1')
+
+    assert (status, report['failures']) == (0, [])
+    most = report['most_descendants']
+    assert (most['code'], most['total'], most['pages'], most['depth']) == ('C7', total, 5, 3)
+    assert (most['widest_depth'], most['widest_rows']) == (depth, rows)
+    assert (most['widest']['n'], most['rest']['n']) == (3, 2)
+    assert (most['bounded']['max_depth'], most['bounded']['total']) == (3, total)
+
+
+@pytest.mark.parametrize(
+    ('check', 'walk', 'first', 'part'),
+    [
+        (WIDE, TOP_WHOLE, CHILDREN[200], 'widest'),
+        (WIDE, TOP_WHOLE, FOURTH_PAGE, 'widest'),
+        (0, TOP_BOUNDED, CHILDREN[100], 'bounded'),
+    ],
+    ids=[
+        'a page where the widest depth begins',
+        'a widest page that holds nothing of the deepest depth',
+        'a page within the deepest depth',
+    ],
+    indirect=['check'],
 )
 def test_the_worst_pages_are_judged_apart_so_a_miss_there_is_a_miss_though_the_list_passes(
     check: Run, walk: Walk, first: str, part: str
 ) -> None:
-    """Given one slow timed request of the last page of C7's descendants (the one that holds depth 2), or of a page of
-    its walk within depth 2: 1 of 40 descendants pages, which leaves the list's p95 fast. When the check runs, then
+    """Given one slow timed request of a page of C7's descendants that holds the widest depth, or of a page of its walk
+    within the deepest depth: one page among at least 40, which leaves the list's p95 fast. When the check runs, then
     that part's p95 is over the limit, the other pages' is not, and it exits 1 naming C7's descendants."""
     slowed = slow_requests(check.front, walk, first, 1)
 
@@ -913,13 +963,15 @@ def test_the_worst_pages_are_judged_apart_so_a_miss_there_is_a_miss_though_the_l
     assert status == 1
     assert report['lists']['descendants']['p95'] == pytest.approx(299.0, abs=0.05)
     most = report['most_descendants']
-    times = {name: most[name]['p95'] for name in ('deepest', 'rest', 'bounded')}
-    assert times == pytest.approx({'deepest': 299.0, 'rest': 299.0, 'bounded': 299.0} | {part: 301.0}, abs=0.05)
+    times = {name: most[name]['p95'] for name in ('widest', 'rest', 'bounded') if most[name]['n']}
+    assert times == pytest.approx({name: 301.0 if name == part else 299.0 for name in times}, abs=0.05)
+    assert part in times
 
 
-def test_a_slow_page_that_holds_nothing_of_the_deepest_depth_is_judged_with_the_list_alone(check: Run) -> None:
-    """Given one slow timed request of the first page of C7's descendants, all of depth 1, when the check runs, then no
-    failure: it is in `rest`, not in `deepest`."""
+@pytest.mark.parametrize('check', [WIDE], indirect=True)
+def test_a_slow_page_that_holds_nothing_of_the_widest_depth_is_judged_with_the_list_alone(check: Run) -> None:
+    """Given one slow timed request of the first page of C7's descendants, all of depth 1 where depth 2 is widest, when
+    the check runs, then no failure: it is in `rest`, not in `widest`."""
     slowed = slow_requests(check.front, TOP_WHOLE, 'C20', 1)
 
     status, report = check('--passes', '5')
@@ -927,6 +979,6 @@ def test_a_slow_page_that_holds_nothing_of_the_deepest_depth_is_judged_with_the_
     assert len(slowed) == 1
     assert (status, report['failures']) == (0, [])
     most = report['most_descendants']
-    assert (most['deepest']['n'], most['rest']['n']) == (5, 10)
-    assert most['deepest']['max'] == pytest.approx(299.0, abs=0.05)
+    assert (most['widest']['n'], most['rest']['n']) == (15, 10)
+    assert most['widest']['max'] == pytest.approx(299.0, abs=0.05)
     assert most['rest']['max'] == pytest.approx(301.0, abs=0.05)

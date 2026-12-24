@@ -51,16 +51,18 @@ reference's document with `active` (`hierarchy.item_summary`), or its `code` alo
 other failures of a walk are those above. Unless `--untimed`, these are failures too, each over `LIMIT_MS` at p95:
 
 - the pages of all ancestors walks, and of all descendants walks (the failure names the list);
-- apart, for rule 4's concept: its whole walk's pages that hold an item of the deepest depth (`deepest`, the worst
-  pages: a miss there is a miss although the list passes), and all pages of its `maxDepth` walk (`bounded`). Each
-  such failure names the concept and `descendants`.
+- apart, for rule 4's concept: its whole walk's pages that hold an item of the widest depth, the depth with the most
+  rows in that concept's list, a tie going to the lower depth (`widest`, the worst pages: a miss there is a miss
+  although the list passes), and all pages of its `maxDepth` walk (`bounded`). Each such failure names the concept
+  and `descendants`.
 
 The report adds:
 - `lists.ancestors` and `lists.descendants`: `n`, `p50`, `p95`, `p99`, `max` over their walks' timed pages;
 - `fixed`: rule 3's two, in that order, each `code`, `max_depth` (None for none), `total` and `pages`;
-- `most_descendants`: `code`, `total`, `pages`, `depth` (the deepest); `deepest` and `rest`, the timed summary of the
-  whole walk's pages with and without an item of that depth (`{'n': 0}` where there is none); and `bounded`, the
-  `maxDepth` walk's `max_depth`, `total`, `pages` and timed summary;
+- `most_descendants`: `code`, `total`, `pages`, `depth` (the deepest); `widest_depth` and `widest_rows` (the widest
+  depth and its rows); `widest` and `rest`, the timed summary of the whole walk's pages with and without an item of the
+  widest depth (`{'n': 0}` where there is none); and `bounded`, the `maxDepth` walk's `max_depth`, `total`, `pages`
+  and timed summary;
 - `most_ancestors`: rule 5's ten, each `code`, `total`, `pages`;
 - `deprecated_without_retired`: the codes, by number, of the state's concepts that are `owl:deprecated` without the
   concept status (P310) `Retired_Concept`. Information, not a failure.
@@ -157,7 +159,7 @@ def deprecated_without_retired(state_dir: Path) -> list[str]:
     return sorted(found, key=_number)
 
 
-class _Client:
+class Client:
     """GETs on one kept-alive connection, each timed. The server closes it after a few idle seconds (uvicorn: 5), and
     comparing a list with the reference can take longer: a GET that finds it closed connects again and asks once more,
     timed from the second asking."""
@@ -194,7 +196,7 @@ def _path(root: str, walk: _Walk) -> str:
     return f'{root}/{code}/{name}' + ('' if depth is None else f'?maxDepth={depth}')
 
 
-def _walk(client: _Client, first: str, name: str) -> tuple[list[Any] | None, list[tuple[float, Any]], str | None]:
+def walk_list(client: Client, first: str, name: str) -> tuple[list[Any] | None, list[tuple[float, Any]], str | None]:
     """Every page of one list from `first` by `next`: the answers, each with its time, or the failure that stopped it.
     A walk ends after the pages its first answer's total needs, and one more: a `next` that goes on past them fails
     the walk rather than running for ever."""
@@ -262,14 +264,14 @@ def _recorded(answers: list[Any], name: str, code: str, body: dict[str, Any]) ->
     return [] if ours == theirs else [f'{name} of {code}: differs from the recording']
 
 
-def _timed(times: list[float]) -> dict[str, Any]:
+def timed_summary(times: list[float]) -> dict[str, Any]:
     return summary(times) if times else {'n': 0}
 
 
 class _Check:
     """The walks of one run: their failures, the recorded concepts compared, the timed pages and each walk's size."""
 
-    def __init__(self, client: _Client, root: str, reference: Reference, recordings: dict[str, Any]) -> None:
+    def __init__(self, client: Client, root: str, reference: Reference, recordings: dict[str, Any]) -> None:
         self.client: Final = client
         self.root: Final = root
         self.reference: Final = reference
@@ -283,7 +285,7 @@ class _Check:
     def warm(self, walk: _Walk) -> None:
         """The untimed walk: compared with the reference and, where recorded, with the recording."""
         code, name, _ = walk
-        answers, _, failure = _walk(self.client, _path(self.root, walk), name)
+        answers, _, failure = walk_list(self.client, _path(self.root, walk), name)
         if answers is None:
             self.failures.append(f'{code} {failure}')
             return
@@ -296,7 +298,7 @@ class _Check:
 
     def timed(self, walk: _Walk) -> None:
         code, name, _ = walk
-        _, timed, failure = _walk(self.client, _path(self.root, walk), name)
+        _, timed, failure = walk_list(self.client, _path(self.root, walk), name)
         self.times[name].extend(seconds for seconds, _ in timed)
         self.pages.setdefault(walk, []).extend(timed)
         if failure is not None:
@@ -311,7 +313,9 @@ class _Check:
     def lists(self, *, untimed: bool) -> dict[str, dict[str, Any]]:
         """Per list, the timed pages' summary (with the recorded concepts compared for parents and children); a missed
         limit is a failure."""
-        parts = {name: self.judged(name, _timed(self.times[name]), untimed=untimed) for name in (*LISTS, *REACHED)}
+        parts = {
+            name: self.judged(name, timed_summary(self.times[name]), untimed=untimed) for name in (*LISTS, *REACHED)
+        }
         for name in LISTS:
             parts[name]['recorded'] = self.compared[name]
         return parts
@@ -320,25 +324,29 @@ class _Check:
         total, pages = self.walked.get(walk, (None, None))
         return {'code': walk[0], 'total': total, 'pages': pages}
 
-    def most_descendants(self, code: str, deepest: int, *, untimed: bool) -> dict[str, Any]:
-        """Rule 4's report: the whole walk, its pages with and without an item of the deepest depth, and the walk
-        within that depth, each part judged."""
+    def most_descendants(self, code: str, depths: Counter[int], *, untimed: bool) -> dict[str, Any]:
+        """Rule 4's report: the whole walk, its pages with and without an item of the widest depth (the one with the
+        most rows, a tie to the lower), and the walk within the deepest depth, each part judged."""
+        deepest = max(depths, default=1)
+        widest, rows = min(depths.items(), key=lambda item: (-item[1], item[0]), default=(1, 0))
         whole: _Walk = (code, 'descendants', None)
         bounded: _Walk = (code, 'descendants', deepest)
         pages = self.pages.get(whole, [])
-        holds = [seconds for seconds, body in pages if any(item['depth'] == deepest for item in body['descendants'])]
-        rest = [seconds for seconds, body in pages if all(item['depth'] != deepest for item in body['descendants'])]
+        holds = [seconds for seconds, body in pages if any(item['depth'] == widest for item in body['descendants'])]
+        rest = [seconds for seconds, body in pages if all(item['depth'] != widest for item in body['descendants'])]
         label = f'descendants of {code}'
         within = [seconds for seconds, _ in self.pages.get(bounded, [])]
         return {
             **self.entry(whole),
             'depth': deepest,
-            'deepest': self.judged(f'{label}, pages of depth {deepest}', _timed(holds), untimed=untimed),
-            'rest': _timed(rest),
+            'widest_depth': widest,
+            'widest_rows': rows,
+            'widest': self.judged(f'{label}, pages of depth {widest}', timed_summary(holds), untimed=untimed),
+            'rest': timed_summary(rest),
             'bounded': {
                 'max_depth': deepest,
                 **{key: value for key, value in self.entry(bounded).items() if key != 'code'},
-                **self.judged(f'{label} within depth {deepest}', _timed(within), untimed=untimed),
+                **self.judged(f'{label} within depth {deepest}', timed_summary(within), untimed=untimed),
             },
         }
 
@@ -369,7 +377,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     most = most_linked(state_dir, reference.concepts)
     walks, missing = _walks(reference, recorded, most)
     root = f'/terminology/{manifest["terminology"]}@{manifest["version"]}/concepts'
-    check = _Check(_Client(cast('str', options.base_url)), root, reference, recordings)
+    check = _Check(Client(cast('str', options.base_url)), root, reference, recordings)
     check.failures.extend(missing)
     try:
         for walk in walks:
@@ -402,7 +410,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
         ],
         'most_descendants': None
         if top is None
-        else check.most_descendants(top, _deepest(reference, top), untimed=options.untimed),
+        else check.most_descendants(top, Counter(depth for depth, _ in reference.below(top)), untimed=options.untimed),
         'most_ancestors': [check.entry((code, 'ancestors', None)) for code in most['ancestors']],
         'deprecated_without_retired': deprecated_without_retired(state_dir),
         'lists': lists,

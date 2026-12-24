@@ -23,6 +23,9 @@ For `check_a4`'s rules, which name them, `declared` adds two concepts the fixtur
 (C3262, the parent of C3263) and `BOUNDED` (C4817, the parent of C4835; deprecated, with the status `Obsolete_Concept`
 and so without `Retired_Concept`).
 
+With `grandchildren`, that many leaves (C500000 on) are `subClassOf` C20, and one more (C600000) `subClassOf` the first
+of them: `TOP`'s descendants then reach depth 3 and are widest at depth 1 or 2, by the number asked.
+
 The expected lists below are worked out from this description, not read from the built state.
 """
 
@@ -151,25 +154,40 @@ def _declared() -> str:
     )
 
 
-def build_hierarchy_state(directory: Path, *, version: str = FIXTURE_VERSION, declared: bool = False) -> Path:
+def _grandchildren(count: int, text: str) -> str:
+    """The classes `grandchildren` adds, none named by the fixture's `text`; nothing for none."""
+    if not count:
+        return ''
+    leaves = [f'C{500000 + index}' for index in range(count)]
+    links = [*((code, 'C20') for code in leaves), ('C600000', leaves[0])]
+    for code, _ in links:
+        assert f'#{code}"' not in text, f'the fixture already names {code}'
+    return ''.join(_class(code, f'{_stated(parent)}        <P108>Synthetic {code}</P108>\n') for code, parent in links)
+
+
+def build_hierarchy_state(
+    directory: Path, *, version: str = FIXTURE_VERSION, declared: bool = False, grandchildren: int = 0
+) -> Path:
     """Build the fixture with the synthetic classes, under `version`, into the state directory `directory`; with
-    `declared`, `BROAD` and `BOUNDED` are concepts of it too."""
+    `declared`, `BROAD` and `BOUNDED` are concepts of it too; with `grandchildren`, C20 has that many children."""
     text = FIXTURE.read_text(encoding='utf-8')
     for code in (TOP, HUNDRED, MANY, FEW, ABSENT, APEX, STEP, MIDDLE, SHORTCUT, BELOW, *CHILDREN):
         assert f'#{code}"' not in text, f'the fixture already names {code}'
     assert VERSION_INFO in text
     text = text.replace(VERSION_INFO, VERSION_INFO.replace(FIXTURE_VERSION, version))
     source = directory.parent / f'{directory.name}.owl'
-    classes = _classes() + (_declared() if declared else '')
+    classes = _classes() + (_declared() if declared else '') + _grandchildren(grandchildren, text)
     _ = source.write_text(text.replace('</rdf:RDF>', classes + '</rdf:RDF>'), encoding='utf-8')
     build(source, directory)
     return directory
 
 
-def load_hierarchy(database: Database, directory: Path, *, second: bool = False, declared: bool = False) -> State:
+def load_hierarchy(
+    database: Database, directory: Path, *, second: bool = False, declared: bool = False, grandchildren: int = 0
+) -> State:
     """Build the synthetic hierarchy into `directory`, load it and make it current; with `second`, load the same
     hierarchy as version `SYNTHETIC_VERSION` too, not current; with `declared`, the current one declares `BROAD` and
-    `BOUNDED`. The current state."""
-    first = build_hierarchy_state(directory / 'hierarchy', declared=declared)
+    `BOUNDED`, and it has the `grandchildren` asked. The current state."""
+    first = build_hierarchy_state(directory / 'hierarchy', declared=declared, grandchildren=grandchildren)
     others = [build_hierarchy_state(directory / 'second', version=SYNTHETIC_VERSION)] if second else []
     return load_current(database, first, *others)
