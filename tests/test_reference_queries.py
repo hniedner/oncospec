@@ -19,6 +19,7 @@ from oncospec.queries import Related
 from oncospec.queries import RelatedPage
 from oncospec.queries import SearchKey
 from scripts.reference_queries import Reference
+from scripts.reference_queries import number
 from tests.queries_support import CASES
 from tests.queries_support import COMPLETIONS
 from tests.queries_support import EWING_SARC
@@ -60,6 +61,17 @@ def test_the_reference_names_the_best_row_and_pages_by_key(reference: Reference)
     assert (codes_of(first.hits), first.after) == (EWING_SARC[:4], SearchKey(3, 0, 4, 6621))
     last = reference.search(text='ewing sarc', match='prefix', limit=4, after=SearchKey(3, 0, 6, 27291))
     assert (codes_of(last.hits), last.after, last.total) == (EWING_SARC[8:], None, 9)
+
+
+def test_the_reference_search_without_a_text_or_a_filter_lists_every_concept_by_code_number(
+    reference: Reference, tmp_path: Path
+) -> None:
+    lines = (tmp_path / 'state' / 'concepts.jsonl').read_text(encoding='utf-8').splitlines()
+    every = sorted((json.loads(line)['code'] for line in lines), key=number)
+
+    page = reference.search(text=None, match='exact', limit=BIG)
+
+    assert (codes_of(page.hits), page.total, page.after) == (every, len(every), None)
 
 
 def test_the_reference_filters_by_status_property_and_value_set(reference: Reference) -> None:

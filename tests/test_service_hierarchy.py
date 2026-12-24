@@ -528,6 +528,8 @@ BAD_CURSORS: Final = {
     'text': 'aGVsbG8',
     'a JSON list': 'W10',
     'an object without the fields': 'e30',
+    'an object of six fields': 'eyJhIjowLCJiIjowLCJjIjowLCJkIjowLCJlIjowLCJmIjowfQ',
+    'a JSON number': 'NQ',
     'bytes that are no UTF-8': '_____w',
     'a character outside the alphabet': 'AA%2BA',
     'padding': 'e30%3D',
@@ -658,6 +660,8 @@ BAD_KEYS: Final[dict[str, tuple[str, object]]] = {
     **{f'{route}: a depth and a code': (route, [1, 'C2']) for route in NEAR},
     **{f'{route}: a code without a depth': (route, 'C2') for route in REACHED},
     **{f'{route}: depth 0': (route, [0, 'C2']) for route in REACHED},
+    **{f'{route}: a number': (route, 5) for route in REACHED},
+    **{f'{route}: a depth, a code and more': (route, [1, 'C2', 3]) for route in REACHED},
     **{f'{route}: a depth that is text': (route, ['1', 'C2']) for route in REACHED},
     **{f"{route}: a depth past PostgreSQL's integer": (route, [2**31, 'C2']) for route in REACHED},
 }

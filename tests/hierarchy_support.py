@@ -11,8 +11,8 @@ The fixture has at most two children per concept and no pair held by both kinds 
   C30 (defining only) and `ABSENT` (C500), a code the state holds no concept for.
 
 `BOTH` (C188), the hundredth child of `TOP`, is its child by both kinds (the definition written first); C21 is its
-child by definition only; every other child by `subClassOf` only. C20 is retired and deprecated, C22 has two statuses
-and C23 has no preferred name (P108).
+child by definition only; every other child by `subClassOf` only. C20 is retired and deprecated, C22 has two statuses,
+C23 has no preferred name (P108) and C24 has an annotation valued `true` (P363) that is not `owl:deprecated`.
 
 A cluster of its own (#36), where two paths of different lengths reach one concept: `STEP` (C21000, deprecated without
 a status) is `subClassOf` the root `APEX` (C3), `MIDDLE` (C300) `subClassOf` `STEP`, and `SHORTCUT` (C2000)
@@ -120,6 +120,7 @@ def _class(code: str, lines: str) -> str:
 _STATEMENTS: Final = {
     'C20': f'        <P310>Retired_Concept</P310>\n        {_DEPRECATED}\n',
     'C22': '        <P310>Retired_Concept</P310>\n        <P310>Obsolete_Concept</P310>\n',
+    'C24': '        <P363>true</P363>\n',
     STEP: f'        {_DEPRECATED}\n',
 }
 
