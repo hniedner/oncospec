@@ -1224,6 +1224,7 @@ def test_two_classes_with_one_code_are_refused(tmp_path: Path) -> None:
         (synthetic_class('Cabc', '        <P108>Odd</P108>\n'), ('Cabc',)),
         (synthetic_class('C900001x', '        <P108>Odd</P108>\n'), ('C900001x',)),
         (synthetic_class('C', '        <P108>Odd</P108>\n'), ('C',)),
+        (synthetic_class('C0900001', '        <P108>Odd</P108>\n'), ('C0900001',)),
         (GOOD_CLASS.replace(f'rdf:about="{NS}C900001"', 'rdf:about="C900001"'), ('C900001',)),
         (GOOD_CLASS.replace(f'rdf:about="{NS}C900001"', 'rdf:about="http://example.org/ns#C900001"'), ('C900001',)),
         (GOOD_CLASS.replace(f' rdf:about="{NS}C900001"', ''), ('C900001',)),
@@ -1236,6 +1237,7 @@ def test_two_classes_with_one_code_are_refused(tmp_path: Path) -> None:
         'letters-after-C',
         'letters-after-the-digits',
         'C-alone',
+        'leading-zero',
         'relative-iri',
         'another-namespace',
         'no-about',
@@ -1244,7 +1246,8 @@ def test_two_classes_with_one_code_are_refused(tmp_path: Path) -> None:
 def test_a_class_that_is_not_exactly_one_concept_code_is_refused(
     tmp_path: Path, class_text: str, fragments: Sequence[str]
 ) -> None:
-    """The IRI is the namespace plus C and digits, and the one NHC0 says the same; otherwise the build stops."""
+    """The IRI is the namespace plus C and digits without a leading zero, and the one NHC0 says the same; otherwise
+    the build stops. A4 orders its lists by the code's length, then its characters, which is its number only so."""
     assert_refused(tmp_path, synthetic(class_text), *fragments)
 
 
@@ -1783,6 +1786,7 @@ ALL_VALUES: Final = R1.replace('someValuesFrom', 'allValuesFrom')
         (in_eq(f'<owl:Class><owl:complementOf rdf:resource="{NS}C900002"/></owl:Class>'), 'complementOf'),
         (in_sub(restriction('P108', 'C900002')), 'P108'),
         (f'<rdfs:subClassOf rdf:resource="{FOREIGN}"/>', FOREIGN),
+        (f'<rdfs:subClassOf rdf:resource="{NS}C0900002"/>', 'C0900002'),
         (in_eq(operator('intersection', f'<rdf:Description rdf:about="{FOREIGN}"/>')), FOREIGN),
         (in_sub(restriction('R1', '', iri=FOREIGN)), FOREIGN),
         (in_sub(R1.replace('<owl:Restriction>', '<owl:Restriction xml:lang="en">')), 'lang'),
@@ -1812,6 +1816,7 @@ ALL_VALUES: Final = R1.replace('someValuesFrom', 'allValuesFrom')
         'complementOf',
         'a restriction on a P-code',
         'a parent that is not a concept IRI',
+        'a parent whose code has a leading zero',
         'a named class that is not a concept IRI',
         'a restriction target that is not a concept IRI',
         'an attribute on a Restriction',
