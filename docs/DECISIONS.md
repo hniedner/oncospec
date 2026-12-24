@@ -667,6 +667,22 @@ decision above.
     so the margin to 300 ms is wide even under load.
   - **The time limit:** `TIME_LIMITS['A4']` is 2 s for these two lists. #36 and #37 confirm it or split it once
     their worst cases are measured.
+- **A4's ancestors and descendants through HTTP keep D5's limit too (#36).** `check_a4` walked the four lists by rule
+  on `ncit@26.09d` (`docs/evidence/m1.1-a4-ancestors-descendants-26.09d.json`):
+  - **The walks:** the parents and children above; C3262's descendants to their end (15,808, 159 pages); C4817's to
+    depth 2; C7057, which has the most descendants (51,038, 511 pages, 21 deep), whole and within depth 21; and the
+    ancestors of the ten concepts with the most (C187393 has 83) and of the recorded concepts.
+  - **No failure.** Every page equalled the reference reading, and the pages held each total once.
+  - **Timing,** p95 a page: parents 24.0 ms, children 34.0, ancestors 22.3, descendants 62.4 (5,910 pages, max 184).
+  - **The worst pages, judged apart** (the advisor's ruling on #36): C7057's pages that hold its widest depth, depth 9
+    with 10,396 rows, had a p95 of 74.3 ms over 525 timed pages. Its walk within depth 21 had 66.7 ms. No index was
+    added to the closure.
+  - **Conditions:** the load average was 44 to 62, from other sessions' work. So `TIME_LIMITS['A4']` stays 2 s for
+    these four lists; #37 confirms it for paths.
+  - **The order changed with #36:** A4's lists are ordered by depth, then code number, where descendants were by code
+    as text. The M0.3 evidence (`m0.3-d5-26.09d-run-*.json`) keeps the text order it was run with, and `check_d5`
+    now pages by the new order.
+  - **15 concepts are deprecated without the status `Retired_Concept`** (D23), listed in the evidence.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
