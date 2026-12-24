@@ -1128,6 +1128,16 @@ clients both miss.**
   its length, so a length rule would remove D5's row without fixing other common words, which were not measured. It
   is not built and is not counted as a pass. Embedding the query is not in any figure, since the artefacts hold no query vectors.
   D21's adoption spike on 26.09d, with quality, is still owed.
+- **Not checked against a managed PostgreSQL** (open, not a finding): pgvector 1.0.0 on PostgreSQL 18,
+  `pg_prewarm` and the tuned settings were run only in a local container. Whether a managed PostgreSQL offers them
+  (D24) is not known.
+
+**The owner's rule for adoption** (2026-12-24, shortly after 08:05 PST, given to executive-project-supervisor and
+relayed through `oncospec-advisor`): "yes, four users within 1 second, measured on tsi 1.1 in oncospec-advisor -
+however this is for a local install. once the features are complete we will build deployment for aws". So tsi is
+adopted for S1 only if four searches at once stay within 1 s at p95 a page on a local install, measured on tsi 1.1.
+The words do not name the mode; the supervisor and the advisor read them as vector and hybrid both, and that reading
+is theirs, not the owner's. The AWS deployment the words name is D24's.
 
 ## D22 · Which NCIt relationships exclude and which build a hierarchy (owner, 2026-12-23)
 
@@ -1163,3 +1173,17 @@ so it is set by the owner here, keyed by stable code (#39). The owner chose on 2
 - **Read by code, never by label.** A label is never read to decide the mark. A release that lacks one of these codes
   or labels it differently is reported, and the list is not extended until the owner decides. The answer says the
   classification is this project's, set by D22.
+
+## D24 · The local install now; a deployment for AWS after the features (owner, 2026-12-24)
+
+The owner's words (2026-12-24, shortly after 08:05 PST, given to executive-project-supervisor and relayed through
+`oncospec-advisor`): "this is for a local install. once the features are complete we will build deployment for aws".
+This narrows D2's "cloud second" to AWS.
+
+- **A plan, not work now.** After the features are complete, a deployment for AWS is built, with its own targets for
+  users, speed and cost. Local figures, such as D5's and D21's, are no promise for it. Nothing is built for AWS yet.
+- **Named in every pull request from now on:** any decision that would be expensive to undo on AWS. That includes a
+  tie to one machine, content read from local files at run time, and a PostgreSQL extension, version or setting that
+  a managed service may not offer. Naming it is not refusing it; the decision is weighed with the cost known.
+- **Open from before this entry:** D21's speed half used pgvector 1.0.0 on PostgreSQL 18, `pg_prewarm` and tuned
+  memory settings, none checked against a managed PostgreSQL.
