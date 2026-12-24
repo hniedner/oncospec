@@ -4,14 +4,13 @@ A concept answer names its content state (X1) and carries the licence statement 
 request's state is resolved names that state. A2's read of the store has one time limit, past which it is 503.
 """
 
-import asyncio
 import json
+from typing import TYPE_CHECKING
 from typing import Annotated
 from typing import Final
 from typing import Literal
 from typing import cast
 
-import asyncpg
 from fastapi import Path
 from fastapi import Query
 from fastapi import Request
@@ -24,13 +23,14 @@ from oncospec.service.answers import check_query
 from oncospec.service.answers import pattern
 from oncospec.service.answers import tagged
 from oncospec.service.problems import ProblemError
-from oncospec.service.reads import TIME_LIMITS
 from oncospec.service.reads import Store
 from oncospec.service.reads import listed
 from oncospec.service.reads import readable
 from oncospec.service.reads import state_answer
-from oncospec.service.reads import store_away
-from oncospec.service.reads import unavailable
+from oncospec.service.reads import within
+
+if TYPE_CHECKING:
+    import asyncpg
 
 # NCIt's codes for the parts of a concept answer.
 _NAME: Final = 'P108'
@@ -152,18 +152,12 @@ class Terminology:
 
     async def _read(self, terminology: str, version: str, code: str) -> tuple[dict[str, object], dict[str, str]]:
         """The stored document of `code` and the answer's state; a problem when there is none or the store is away."""
-        pool = cast('asyncpg.Pool', self.reads.pool)
-        state: store.State | None = None
-        try:
-            async with asyncio.timeout(TIME_LIMITS['A2']), pool.acquire() as connection:
-                state = readable(
-                    await store.resolve(connection, terminology, version, kind=_TERMINOLOGY), terminology, version
-                )
-                row = cast('asyncpg.Record', await connection.fetchrow(_CONCEPT.format(schema=state.schema), code))
-        except (OSError, asyncpg.PostgresError) as error:  # a TimeoutError of the limit is an OSError
-            if not unavailable(error):
-                raise
-            raise store_away(error, TIME_LIMITS['A2'], None if state is None else state_answer(state)) from error
+        async with within(self.reads, 'A2') as read:
+            state = readable(
+                await store.resolve(read.connection, terminology, version, kind=_TERMINOLOGY), terminology, version
+            )
+            read.state = state_answer(state)
+            row = cast('asyncpg.Record', await read.connection.fetchrow(_CONCEPT.format(schema=state.schema), code))
         date, stored = cast('tuple[str | None, str | None]', tuple(row))
         document = _document(stored)
         answer = state_answer(state, date)
