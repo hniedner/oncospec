@@ -1,5 +1,5 @@
-"""The read store's queries over a loaded layout-2 state: completion (A15), search (A8) and descendants (A4); and S4's
-join of a layout-3 registry state's concept usage with it (`usage`).
+"""The read store's queries over a loaded layout-2 state: completion (A15), search (A8), parents, children and
+descendants (A4); and S4's join of a layout-3 registry state's concept usage with it (`usage`).
 
 Each function refuses a state of another table layout than `store.TERMINOLOGY_LAYOUT` and a limit below one, and is one
 round trip to PostgreSQL (`search` one more to check its filters when it has any). A text is split into words by
@@ -105,6 +105,32 @@ class DescendantsPage:
     after: tuple[int, str] | None
 
 
+type Edge = Literal['stated', 'defining']
+EDGES: tuple[Edge, ...] = ('stated', 'defining')
+"""The kinds of parent edge, in the order a related concept lists them: `rdfs:subClassOf` a named class, and a named
+class in the `owl:equivalentClass` intersection (the builder's `defining`)."""
+
+
+@dataclass(frozen=True)
+class Related:
+    """A concept a parent edge links to: its code, the kinds of edge in `EDGES` order, and its stored document (None
+    where the state holds no concept of that code)."""
+
+    code: str
+    edges: tuple[Edge, ...]
+    document: dict[str, object] | None
+
+
+@dataclass(frozen=True)
+class RelatedPage:
+    """A page of parents or children, `total` the number of related concepts, `after` the last code to pass for the
+    next page (None on the last)."""
+
+    total: int
+    related: list[Related]
+    after: str | None
+
+
 ROLES = ('object class', 'property', 'representation', 'value meaning')
 """The roles a data element uses a concept in, in the order of an entry's uses."""
 
@@ -187,6 +213,24 @@ def _check_roles(roles: frozenset[str]) -> None:
         raise QueryError('roles: none given; a usage query names at least one of ' + ', '.join(ROLES))
     if unknown := sorted(roles - ALL_ROLES):
         raise QueryError(f'role {unknown[0]!r}: not one of ' + ', '.join(ROLES))
+
+
+async def parents(
+    connection: Connection, state: State, code: str, *, after: str | None = None, limit: int
+) -> RelatedPage:
+    """A4: the concepts `code` has a parent edge to, each once with its edges, by code number (the code's length,
+    then its characters); `after` is the previous page's last code (keyset). A code the state has no concept for is
+    refused (`QueryError`)."""
+    del connection, state, code, after, limit
+    raise NotImplementedError
+
+
+async def children(
+    connection: Connection, state: State, code: str, *, after: str | None = None, limit: int
+) -> RelatedPage:
+    """A4: the concepts with a parent edge to `code`, as `parents` orders and pages them."""
+    del connection, state, code, after, limit
+    raise NotImplementedError
 
 
 async def complete(connection: Connection, state: State, text: str, limit: int) -> list[Hit]:

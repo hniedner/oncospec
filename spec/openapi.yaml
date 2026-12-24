@@ -14,6 +14,12 @@ info:
     stay in `properties`. Nothing is defaulted: what the release does not hold is absent, never null.
 
 
+    Paging (X4). A list of A4 is read in pages of 100 by an opaque cursor, ordered by code number, and states its
+    `total`. Its `next` and `nextCursor` name the next page and are null on the last one, so a list never ends
+    silently. A cursor is bound to its list, its concept and the release read, so a walk that began on `current`
+    stays on that release.
+
+
     Caching (X11). Every answer that is not a problem carries a strong `ETag`, the SHA-256 of its body; a read whose
     `If-None-Match` matches it (weak comparison, RFC 9110, 13.1.2) is 304 without a body. A concept read that names its
     release may be cached for a day; a `current` concept read, the lists and the platform routes for a minute; a
@@ -352,6 +358,188 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/problemHead'
+  '/terminology/{t}@{v}/concepts/{code}/parents':
+    get:
+      operationId: 'getParents'
+      x-operation: 'A4'
+      summary: 'A page of the parents of a concept (NCIts own hierarchy), by code number.'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the concepts parents, in the content state it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParentList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/problem'
+    head:
+      operationId: 'headParents'
+      x-operation: 'A4'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the parents answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/problemHead'
+  '/terminology/{t}@{v}/concepts/{code}/children':
+    get:
+      operationId: 'getChildren'
+      x-operation: 'A4'
+      summary: 'A page of the children of a concept (NCIts own hierarchy), by code number.'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the concepts children, in the content state it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChildList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/problem'
+    head:
+      operationId: 'headChildren'
+      x-operation: 'A4'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the children answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/problemHead'
   '/openapi.json':
     get:
       operationId: 'getContract'
@@ -590,7 +778,9 @@ components:
       name: 'code'
       in: 'path'
       required: true
-      description: 'The concept code (NCIt: `C` and digits, no leading zero).'
+      description: >-
+        The concept code (NCIt: `C` and digits, no leading zero). The builder refuses a release with a concept code
+        of another form, so a code's number orders as its length, then its characters.
       schema:
         type: 'string'
         pattern: '^C[1-9][0-9]*$'
@@ -601,6 +791,18 @@ components:
       description: '`summary` (the default): code, name, status, deprecated. `full`: also every annotation.'
       schema:
         $ref: '#/components/schemas/View'
+    cursor:
+      name: 'cursor'
+      in: 'query'
+      required: false
+      description: >-
+        The `nextCursor` of the page before, as given; without it, the first page. A cursor continues only the list,
+        concept and release it was issued for; any other, or one that does not decode, is
+        `/problems/invalid-request`.
+      schema:
+        type: 'string'
+        pattern: '^[A-Za-z0-9_-]+$'
+        maxLength: 512
     ifNoneMatch:
       name: 'If-None-Match'
       in: 'header'
@@ -996,6 +1198,95 @@ components:
               timeLimitSeconds:
                 type: 'number'
                 exclusiveMinimum: 0
+    Edge:
+      description: >-
+        A kind of parent edge in NCIt's own hierarchy, the two that ancestors and descendants are walked over:
+        `stated`, the class is `rdfs:subClassOf` the named parent; `defining`, the parent is a named class in the
+        class's `owl:equivalentClass` intersection.
+      type: 'string'
+      enum: ['stated', 'defining']
+    Related:
+      description: >-
+        A concept a hierarchy list reaches, once however many edges link it: its summary as A2 projects it (absent
+        fields as there, and only `code` where the release holds no concept of that code) and the edges, in the order
+        of `Edge`.
+      type: 'object'
+      additionalProperties: false
+      required: ['code', 'edges']
+      properties:
+        code:
+          type: 'string'
+        name:
+          $ref: '#/components/schemas/Concept/properties/name'
+        status:
+          $ref: '#/components/schemas/Concept/properties/status'
+        deprecated:
+          $ref: '#/components/schemas/Concept/properties/deprecated'
+        edges:
+          type: 'array'
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Edge'
+    ParentList:
+      description: >-
+        A page of the concepts the concept has a parent edge to. See `ChildList` for paging.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'code', 'parents', 'total', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        code:
+          type: 'string'
+        parents:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Related'
+        total:
+          $ref: '#/components/schemas/ChildList/properties/total'
+        next:
+          $ref: '#/components/schemas/ChildList/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+    ChildList:
+      description: >-
+        A page of the concepts that have a parent edge to the concept. Paged (X4) by a fixed size of 100, in the order
+        of A4's lists: by code number. An empty list (a root's parents, a leaf's children) is `[]` with `total` 0. The
+        route takes only `cursor`; any other query parameter, or one given twice, is `/problems/invalid-request`.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'code', 'children', 'total', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        code:
+          description: 'The concept the list is of.'
+          type: 'string'
+        children:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Related'
+        total:
+          description: 'The number of concepts in the whole list, every page together.'
+          type: 'integer'
+          minimum: 0
+        next:
+          description: >-
+            The next page's path and query, naming the release read (also where the request said `current`); null on
+            the last page.
+          type: ['string', 'null']
+        nextCursor:
+          description: 'The `cursor` of the next page, the same as in `next`; null on the last page.'
+          type: ['string', 'null']
+          pattern: '^[A-Za-z0-9_-]+$'
+          maxLength: 512
     Problem:
       description: >-
         RFC 9457 problem details, with `state` where the request's content state was resolved, except for

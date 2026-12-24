@@ -45,6 +45,8 @@ C: Final = concept_path('C12578')
 VERSIONS: Final = '/terminology/ncit/versions'
 STATES: Final = '/platform/states'
 LIMITS: Final = '/platform/limits'
+PARENTS: Final = C + '/parents'
+CHILDREN: Final = C + '/children'
 INVALID: Final = {
     'a code that is not a code (X1)': concept_path('X1'),
     'a code with a leading zero': concept_path('C0123'),
@@ -84,8 +86,16 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         (concept_path('C12578', '99.99z'), 'ncit@99.99z'),
         (concept_path('C12578', '26.09d', 'nope'), 'nope@26.09d'),
         (concept_path('C12578', 'Current'), 'ncit@Current'),
+        (concept_path('C12578', '99.99z') + '/parents', 'ncit@99.99z'),
+        (concept_path('C12578', '99.99z') + '/children', 'ncit@99.99z'),
     ],
-    ids=['a version never loaded', 'a terminology never loaded', 'Current: the alias is case-sensitive'],
+    ids=[
+        'a version never loaded',
+        'a terminology never loaded',
+        'Current: the alias is case-sensitive',
+        'parents of a version never loaded',
+        'children of a version never loaded',
+    ],
 )
 def test_a_state_that_is_not_loaded_is_an_unknown_state_with_no_state_in_the_body(
     client: TestClient, path: str, asked: str
@@ -120,17 +130,25 @@ def test_a_database_where_nothing_was_ever_loaded_is_an_unknown_state() -> None:
     assert 'state' not in body
 
 
-def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(client: TestClient) -> None:
-    """Given a well-formed code that is not in the loaded state, when it is read, then 404 `unknown-concept`, the
-    body names the state that was resolved, and its detail names the code and the state."""
-    body = assert_problem(client.get(concept_path('C999999999')), '/problems/unknown-concept')
+@pytest.mark.parametrize(
+    ('code', 'below'),
+    [('C999999999', ''), ('C999999999', '/parents'), ('C999999999', '/children'), ('C12508', '/children')],
+    ids=['A2', 'parents', 'children', 'children of a code that is only a parent'],
+)
+def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(
+    client: TestClient, code: str, below: str
+) -> None:
+    """Given a well-formed code that is not a concept of the loaded state (C12508 is named as C12578's parent all the
+    same), when it, its parents or its children are read, then 404 `unknown-concept`, the body names the state that
+    was resolved, and its detail names the code and the state."""
+    body = assert_problem(client.get(concept_path(code) + below), '/problems/unknown-concept')
 
     assert body['state'] == {'terminology': 'ncit', 'version': '26.09d', 'date': 'September 28, 2026'}
-    assert 'C999999999' in body['detail']
+    assert code in body['detail']
     assert 'ncit@26.09d' in body['detail']
 
 
-@pytest.mark.parametrize('path', [C, STATES], ids=['A2', 'P1'])
+@pytest.mark.parametrize('path', [C, PARENTS, CHILDREN, STATES], ids=['A2', 'parents', 'children', 'P1'])
 @pytest.mark.parametrize('method', ['POST', 'PUT', 'DELETE'])
 def test_a_method_the_route_does_not_offer_is_not_allowed(client: TestClient, method: str, path: str) -> None:
     """Given the concept route or the states route, when it is requested by POST, PUT or DELETE, then 405
@@ -183,20 +201,25 @@ def test_an_unexpected_failure_keeps_the_trace_and_the_origin_grant_and_is_logge
     assert record.getMessage().startswith('internal error (')
 
 
-def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(database: Database, loaded: State) -> None:
+@pytest.mark.parametrize('path', [C, PARENTS, CHILDREN], ids=['A2', 'parents', 'children'])
+def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
+    database: Database, loaded: State, path: str
+) -> None:
     """Given a catalogue row whose layout is 1 (the service reads layout 2), when a concept of it is read, then 501
     `unreadable-layout`, and the body names the state and both layouts."""
     sql(database, 'update oncospec.states set layout = 1')
 
     with TestClient(create_app(), follow_redirects=False) as running:
-        body = assert_problem(running.get(C), '/problems/unreadable-layout')
+        body = assert_problem(running.get(path), '/problems/unreadable-layout')
 
     assert body['state']['terminology'] == loaded.source
     assert body['state']['version'] == loaded.version
     assert body['detail'] == 'ncit@26.09d has table layout 1; this service reads 2'
 
 
-@pytest.mark.parametrize('path', [C, VERSIONS, STATES], ids=['A2', 'A1', 'P1'])
+@pytest.mark.parametrize(
+    'path', [C, VERSIONS, STATES, PARENTS, CHILDREN], ids=['A2', 'A1', 'P1', 'parents', 'children']
+)
 def test_a_store_that_goes_away_is_an_unavailable_problem_that_names_nothing_of_it(
     database: Database, reader: Reader, client: TestClient, path: str
 ) -> None:
@@ -372,8 +395,17 @@ def locked_concepts(database: Database, state: State) -> Generator[Callable[[], 
         yield release
 
 
-def test_a_read_that_outlasts_the_time_limit_is_unavailable_with_its_state_and_the_next_is_answered(
-    database: Database, loaded: State, reader: Reader, client: TestClient, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ('operation', 'path'), [('A2', C), ('A4', PARENTS), ('A4', CHILDREN)], ids=['A2', 'parents', 'children']
+)
+def test_a_read_that_outlasts_the_time_limit_is_unavailable_with_its_state_and_the_next_is_answered(  # noqa: PLR0913, PLR0917 - fixtures and the case
+    database: Database,
+    loaded: State,
+    reader: Reader,
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    operation: str,
+    path: str,
 ) -> None:
     """Given a state whose `concepts` table another session holds locked, when a concept is read with the limit
     lowered to half a second, then 503 `store-unavailable` naming the loaded state, and while the lock is still held
@@ -381,8 +413,8 @@ def test_a_read_that_outlasts_the_time_limit_is_unavailable_with_its_state_and_t
     let go, the next read on the same client, under the limit it had, is 200."""
     with locked_concepts(database, loaded) as release:
         with monkeypatch.context() as patch:
-            patch.setitem(service.TIME_LIMITS, 'A2', 0.5)
-            response = client.get(C)
+            patch.setitem(service.TIME_LIMITS, operation, 0.5)
+            response = client.get(path)
         left_waiting = lock_waiters(database, reader)
         release()
 
@@ -390,7 +422,7 @@ def test_a_read_that_outlasts_the_time_limit_is_unavailable_with_its_state_and_t
 
         body = assert_problem(response, '/problems/store-unavailable')
         assert body['state']['version'] == loaded.version
-    assert client.get(C).status_code == 200
+    assert client.get(path).status_code == 200
 
 
 def test_a_read_past_the_limit_is_logged_as_late_naming_the_limit(
@@ -479,6 +511,8 @@ READS: Final = {
     'A1 versions': ('A1', '/terminology/ncit/versions'),
     'A2': ('A2', C),
     'P1': ('P1', STATES),
+    'A4 parents': ('A4', PARENTS),
+    'A4 children': ('A4', CHILDREN),
 }
 """The reads that ask the store, each with its operation id."""
 
@@ -491,12 +525,13 @@ def test_a_read_is_held_to_its_own_operations_limit(
     caplog: pytest.LogCaptureFixture,
     read: tuple[str, str],
 ) -> None:
-    """Given the catalogue's table (and, for A2, the state's `concepts` table) held locked, every limit but this
+    """Given the catalogue's table (and, for A2 and A4, the state's `concepts` table) held locked, every limit but this
     operation's set far past the lock's end and this operation's to half a second, when the operation is read, then
     503 `store-unavailable` and the warning names half a second: the read runs under its own limit, not another's
     (under another's it would wait for the lock to end and be 200)."""
     operation, path = read
-    tables = {'A1': 'oncospec.states', 'A2': f'"{loaded.schema}".concepts', 'P1': 'oncospec.states'}
+    concepts = f'"{loaded.schema}".concepts'
+    tables = {'A1': 'oncospec.states', 'A2': concepts, 'A4': concepts, 'P1': 'oncospec.states'}
     for other in service.TIME_LIMITS:
         monkeypatch.setitem(service.TIME_LIMITS, other, BACKSTOP * 6)
     monkeypatch.setitem(service.TIME_LIMITS, operation, 0.5)
