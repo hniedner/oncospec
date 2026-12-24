@@ -15,9 +15,10 @@ info:
 
 
     Paging (X4). A list of A4 is read in pages of 100 by an opaque cursor, and states its `total`. Parents and
-    children are ordered by code number; ancestors and descendants by depth, then code number. Its `next` and `nextCursor` name the next page and are null on the last one, so a list never ends
-    silently. A cursor is bound to its list, its concept and the release read, so a walk that began on `current`
-    stays on that release.
+    children are ordered by code number; ancestors and descendants by depth, then code number. Its `next` and
+    `nextCursor` name the next page and are null on the last one, so a list never ends silently. A cursor is bound
+    to its list, its concept, the release read and, for descendants, its `maxDepth`, so a walk that began on
+    `current` stays on that release.
 
 
     Caching (X11). Every answer that is not a problem carries a strong `ETag`, the SHA-256 of its body; a read whose
