@@ -159,7 +159,7 @@ def deprecated_without_retired(state_dir: Path) -> list[str]:
     return sorted(found, key=_number)
 
 
-class _Client:
+class Client:
     """GETs on one kept-alive connection, each timed. The server closes it after a few idle seconds (uvicorn: 5), and
     comparing a list with the reference can take longer: a GET that finds it closed connects again and asks once more,
     timed from the second asking."""
@@ -196,7 +196,7 @@ def _path(root: str, walk: _Walk) -> str:
     return f'{root}/{code}/{name}' + ('' if depth is None else f'?maxDepth={depth}')
 
 
-def _walk(client: _Client, first: str, name: str) -> tuple[list[Any] | None, list[tuple[float, Any]], str | None]:
+def walk_list(client: Client, first: str, name: str) -> tuple[list[Any] | None, list[tuple[float, Any]], str | None]:
     """Every page of one list from `first` by `next`: the answers, each with its time, or the failure that stopped it.
     A walk ends after the pages its first answer's total needs, and one more: a `next` that goes on past them fails
     the walk rather than running for ever."""
@@ -264,14 +264,14 @@ def _recorded(answers: list[Any], name: str, code: str, body: dict[str, Any]) ->
     return [] if ours == theirs else [f'{name} of {code}: differs from the recording']
 
 
-def _timed(times: list[float]) -> dict[str, Any]:
+def timed_summary(times: list[float]) -> dict[str, Any]:
     return summary(times) if times else {'n': 0}
 
 
 class _Check:
     """The walks of one run: their failures, the recorded concepts compared, the timed pages and each walk's size."""
 
-    def __init__(self, client: _Client, root: str, reference: Reference, recordings: dict[str, Any]) -> None:
+    def __init__(self, client: Client, root: str, reference: Reference, recordings: dict[str, Any]) -> None:
         self.client: Final = client
         self.root: Final = root
         self.reference: Final = reference
@@ -285,7 +285,7 @@ class _Check:
     def warm(self, walk: _Walk) -> None:
         """The untimed walk: compared with the reference and, where recorded, with the recording."""
         code, name, _ = walk
-        answers, _, failure = _walk(self.client, _path(self.root, walk), name)
+        answers, _, failure = walk_list(self.client, _path(self.root, walk), name)
         if answers is None:
             self.failures.append(f'{code} {failure}')
             return
@@ -298,7 +298,7 @@ class _Check:
 
     def timed(self, walk: _Walk) -> None:
         code, name, _ = walk
-        _, timed, failure = _walk(self.client, _path(self.root, walk), name)
+        _, timed, failure = walk_list(self.client, _path(self.root, walk), name)
         self.times[name].extend(seconds for seconds, _ in timed)
         self.pages.setdefault(walk, []).extend(timed)
         if failure is not None:
@@ -313,7 +313,9 @@ class _Check:
     def lists(self, *, untimed: bool) -> dict[str, dict[str, Any]]:
         """Per list, the timed pages' summary (with the recorded concepts compared for parents and children); a missed
         limit is a failure."""
-        parts = {name: self.judged(name, _timed(self.times[name]), untimed=untimed) for name in (*LISTS, *REACHED)}
+        parts = {
+            name: self.judged(name, timed_summary(self.times[name]), untimed=untimed) for name in (*LISTS, *REACHED)
+        }
         for name in LISTS:
             parts[name]['recorded'] = self.compared[name]
         return parts
@@ -339,12 +341,12 @@ class _Check:
             'depth': deepest,
             'widest_depth': widest,
             'widest_rows': rows,
-            'widest': self.judged(f'{label}, pages of depth {widest}', _timed(holds), untimed=untimed),
-            'rest': _timed(rest),
+            'widest': self.judged(f'{label}, pages of depth {widest}', timed_summary(holds), untimed=untimed),
+            'rest': timed_summary(rest),
             'bounded': {
                 'max_depth': deepest,
                 **{key: value for key, value in self.entry(bounded).items() if key != 'code'},
-                **self.judged(f'{label} within depth {deepest}', _timed(within), untimed=untimed),
+                **self.judged(f'{label} within depth {deepest}', timed_summary(within), untimed=untimed),
             },
         }
 
@@ -375,7 +377,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     most = most_linked(state_dir, reference.concepts)
     walks, missing = _walks(reference, recorded, most)
     root = f'/terminology/{manifest["terminology"]}@{manifest["version"]}/concepts'
-    check = _Check(_Client(cast('str', options.base_url)), root, reference, recordings)
+    check = _Check(Client(cast('str', options.base_url)), root, reference, recordings)
     check.failures.extend(missing)
     try:
         for walk in walks:
