@@ -1069,6 +1069,59 @@ withdrawn only on adoption.
 **Nothing is built on this before the spike.** It changes nothing in M0.5. The catalogue's S1 note ("search by
 meaning that datatables-backend provides") changes only with the owner's decision on adoption, after the spike.
 
+**The speed half of the spike (#75, 2026-12-24, 07:03 to 07:31 PST).** Measured on tsi's NCIt **26.11e** vectors,
+not 26.09d (`docs/evidence/s1-tsi-speed-26.11e.json`). Against D5's 1 s at p95 a page, with the tables in memory:
+**vector search passes with one client; hybrid search misses; with four clients both miss.**
+
+- **What was loaded.** tsi's artefacts of run 51432893487 hold 879,553 distinct texts. Built as tsi builds them,
+  they are 213,992 records and 931,725 fields, each field with its vector (the 931,725 noted before the run is that
+  field count). The build took 295 s and passed tsi's evaluation on its 12 questions. The vectors table is 3.8 GB.
+- **Where.** PostgreSQL 18.7 with pgvector 1.0.0, in a scratch container on `oncospec-vm`, raised to 8 CPUs and
+  24 GiB for the run and restored to 4 and 8 afterwards. Every table and index was prewarmed. Load (1 minute) 4.1 to
+  8.6 throughout, on 16 cores, with macOS's indexing busy on one to two.
+- **The figures** (ms, p95 over 240 pages a mode, 20 passes of 12 rows; each with the worst row's p95):
+
+  | Setting, driver | Vector | Worst row | Hybrid | Worst row |
+  |---|---|---|---|---|
+  | defaults, pg8000 | 782 | 798 | **1,465** | 1,499 |
+  | defaults, psycopg | 554 | 572 | **1,212** | 1,252 |
+  | tuned, pg8000 | 657 | 672 | **1,300** | 1,310 |
+  | tuned, psycopg | 417 | 424 | **1,075** | 1,105 |
+  | tuned, pg8000, 4 clients | **2,254** | 2,861 | **3,223** | 3,701 |
+  | tuned, psycopg, 4 clients | **1,262** | 1,309 | **2,036** | 2,164 |
+
+  Tuned is `shared_buffers` 8 GB, `effective_cache_size` 16 GB, `work_mem` 64 MB, 4 parallel workers a query and no
+  JIT. pg8000 is the driver this design names (psycopg is LGPL-3.0).
+- **Hybrid's miss with one client is one query.** D5's `a` (the rows `search-subset-page-1` and `-page-2`, so two of
+  the twelve rows) takes 1,304 and 1,310 ms on tuned pg8000. Every other hybrid row is at most 671 ms (446 on psycopg).
+- **The miss with four clients is wider.** On pg8000 every row of both modes is above 1 s except the three filtered
+  to Retired concepts (5,631 records). On psycopg three vector rows (up to 1,309 ms) and four hybrid rows (up to
+  2,164 ms) are above it. D5 and D6 name no number of searches at once:
+  D6's limits are "measured locally on one process", and the brief's load model "is not reproduced here". So whether
+  four clients count against D21 is a question for `oncospec-advisor` before D21 is judged; it is not read as a pass.
+- **The time limit works as the design needs it.** With a `statement_timeout` of 20 ms every search is cancelled,
+  and tsi raises `IndexStorageError` (its message names the driver's error: pg8000's `DatabaseError`, psycopg's
+  `QueryCanceled`, "canceling statement due to statement timeout"). At 1 s nothing is cancelled.
+- **Why it is slow**, from `EXPLAIN (ANALYZE, BUFFERS)` and tsi's `postgres_scan.py`:
+  1. tsi's scan sends the score of every field to Python (931,725 rows, about 13 MB a search) and ranks there. On
+     the server the exact vector scan takes 141 ms at p50 (tuned, 4 workers, all in shared buffers); the client sees
+     417 to 657 ms. Ranking on the server (`ORDER BY ... LIMIT`, with the minimum and maximum that hybrid's scaling
+     needs) changes the query, not PostgreSQL format 1.
+  2. Hybrid's word side for a common word: `a` is in 142,113 fields, and its BM25 runs a subplan for each of them,
+     683 ms on the server (tuned). A set-based score changes the query; stored per-field weights would add to the
+     format.
+  3. For several clients, each search reads the whole vectors table; an approximate index would be another ranking,
+     which tsi said 1.x may add and has not planned.
+- **Which tsi.** The figures belong to tsi `e51d020`; the candidate is `ecd6523` (1.0.0rc1). Between the two, the
+  search code is the same: `postgres_scan.py` is unchanged, and the changes in `src/` are the version, the build id's
+  check moved to `decoding.read_build_id`, a comment in `postgres_store.py`, and SQLite's errors.
+- **What D21 means now.** tsi stays the candidate for S1. Vector search passes for one client. Hybrid search, and
+  search by several clients at once, wait for tsi's 1.1. The causes were passed to tsi-coordinator through
+  executive-project-supervisor on 2026-12-24, and nothing was written to tsi from here. Not sending a one-letter query
+  to hybrid search would bring one client's hybrid under 1 s. It is an option for `oncospec-advisor`, is not built,
+  and is not counted as a pass. Embedding the query is not in any figure, since the artefacts hold no query vectors.
+  D21's adoption spike on 26.09d, with quality, is still owed.
+
 ## D22 · Which NCIt relationships exclude and which build a hierarchy (owner, 2026-12-23)
 
 Catalogue A6 marks each relationship kind as excluding or hierarchical. NCIt does not publish this classification,
