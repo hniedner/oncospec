@@ -61,7 +61,8 @@ _KEY_PARTS: Final = 5
 
 
 def _whole(value: object) -> bool:
-    return type(value) is int and value >= 0
+    """Whether `value` is a whole number PostgreSQL's `integer` holds."""
+    return type(value) is int and 0 <= value <= queries.DEEPEST
 
 
 def _step(step: object) -> bool:
@@ -100,7 +101,9 @@ def _key(part: object) -> _Key | None:
     texts = all(isinstance(value, str) for value in (way, kind_type, kind, other, place))
     if not texts or way not in queries.DIRECTIONS or kind_type not in _TYPES:
         return None
-    if not _KIND.fullmatch(cast('str', kind)) or not _CODE.fullmatch(cast('str', other)):
+    if not _KIND.fullmatch(cast('str', kind)) or int(cast('str', kind)[1:]) > queries.DEEPEST:
+        return None
+    if not _CODE.fullmatch(cast('str', other)):
         return None
     return cast('_Key', tuple(cast('list[str]', part))) if _place(cast('str', place), cast('str', kind_type)) else None
 
