@@ -51,16 +51,18 @@ reference's document with `active` (`hierarchy.item_summary`), or its `code` alo
 other failures of a walk are those above. Unless `--untimed`, these are failures too, each over `LIMIT_MS` at p95:
 
 - the pages of all ancestors walks, and of all descendants walks (the failure names the list);
-- apart, for rule 4's concept: its whole walk's pages that hold an item of the deepest depth (`deepest`, the worst
-  pages: a miss there is a miss although the list passes), and all pages of its `maxDepth` walk (`bounded`). Each
-  such failure names the concept and `descendants`.
+- apart, for rule 4's concept: its whole walk's pages that hold an item of the widest depth, the depth with the most
+  rows in that concept's list, a tie going to the lower depth (`widest`, the worst pages: a miss there is a miss
+  although the list passes), and all pages of its `maxDepth` walk (`bounded`). Each such failure names the concept
+  and `descendants`.
 
 The report adds:
 - `lists.ancestors` and `lists.descendants`: `n`, `p50`, `p95`, `p99`, `max` over their walks' timed pages;
 - `fixed`: rule 3's two, in that order, each `code`, `max_depth` (None for none), `total` and `pages`;
-- `most_descendants`: `code`, `total`, `pages`, `depth` (the deepest); `deepest` and `rest`, the timed summary of the
-  whole walk's pages with and without an item of that depth (`{'n': 0}` where there is none); and `bounded`, the
-  `maxDepth` walk's `max_depth`, `total`, `pages` and timed summary;
+- `most_descendants`: `code`, `total`, `pages`, `depth` (the deepest); `widest_depth` and `widest_rows` (the widest
+  depth and its rows); `widest` and `rest`, the timed summary of the whole walk's pages with and without an item of the
+  widest depth (`{'n': 0}` where there is none); and `bounded`, the `maxDepth` walk's `max_depth`, `total`, `pages`
+  and timed summary;
 - `most_ancestors`: rule 5's ten, each `code`, `total`, `pages`;
 - `deprecated_without_retired`: the codes, by number, of the state's concepts that are `owl:deprecated` without the
   concept status (P310) `Retired_Concept`. Information, not a failure.
