@@ -1048,8 +1048,8 @@ Whether `Hit` will name the matched text and its position can wait: JSON only ga
 
 **What it does to `datatables-backend`.** D14 records the owner's "option A" there, and that project's #553 spike
 counts OncoSpec as the consumer of its vector query side. If adopted, this withdraws that consumer.
-`dt-backend-advisor` and tsi-coordinator were told on 2026-12-23 after the owner's answer: tsi is the candidate, and
-the consumer is withdrawn only on adoption.
+`dt-backend-advisor` was told on 2026-12-23 after the owner's answer: tsi is the candidate, and the consumer is
+withdrawn only on adoption.
 
 **Nothing is built on this before the spike.** It changes nothing in M0.5. The catalogue's S1 note ("search by
 meaning that datatables-backend provides") changes only with the owner's decision on adoption, after the spike.
