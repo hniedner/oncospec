@@ -309,6 +309,34 @@ def test_a_cursor_issued_for_another_list_concept_release_or_filter_is_an_invali
     assert synthetic.get(with_query(issued, f'cursor={cursor}')).status_code == 200
 
 
+@pytest.mark.parametrize(
+    ('issued', 'sent', 'said'),
+    [
+        (
+            'kind=A2&direction=incoming',
+            'kind=A2',
+            'the cursor continues a walk of kind A2, incoming, not one of kind A2, both directions',
+        ),
+        (
+            '',
+            'direction=outgoing',
+            'the cursor continues a walk of every kind, both directions, not one of every kind, outgoing',
+        ),
+    ],
+    ids=['a kind and direction, sent without the direction', 'no filter, sent with a direction'],
+)
+def test_a_cursor_sent_with_other_filters_says_in_words_which_walk_it_continues(
+    synthetic: TestClient, issued: str, sent: str, said: str
+) -> None:
+    """Given a cursor issued with or without `kind` and `direction`, when it is sent with other filters, then the
+    detail says in words which walk the cursor continues and which was asked, never a Python value."""
+    cursor = cursor_of(synthetic, path(CROWD, issued))
+
+    refused = synthetic.get(with_query(path(CROWD, sent), f'cursor={cursor}'))
+
+    assert assert_problem(refused, '/problems/invalid-request')['detail'] == said
+
+
 def test_a_current_walk_cannot_continue_on_a_release_made_current_since(
     synthetic: TestClient, database: Database
 ) -> None:
