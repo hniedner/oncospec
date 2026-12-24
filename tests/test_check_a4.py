@@ -5,7 +5,8 @@
 A4's parents and children (#35), and ancestors and descendants (#36), through HTTP on a loaded state, against the
 reference reading and recordings, timed.
 
-The state is the synthetic hierarchy with C3262 and C4817 declared (`tests/hierarchy_support.py`), served by the
+The state is the synthetic hierarchy with C3262 and C4817 declared, and C700000 at depth 3 below C4817
+(`tests/hierarchy_support.py`), served by the
 real service on a port; in front of it stands `Front`, which records every request and can change an answer, so each
 failure the script must find is planted where the script reads it. The cut of recordings is the test's own. Times come
 from a clock the test makes, which moves only when `Front` answers: no real time is asserted.
@@ -36,17 +37,20 @@ from urllib.parse import urlsplit
 
 import pytest
 
+from oncospec import queries
 from oncospec.queries import QueryError
 from oncospec.queries import ReachedPage
 from oncospec.queries import Related
 from oncospec.queries import RelatedPage
 from oncospec.service import create_app
+from oncospec.service import hierarchy
 from scripts import check_a4
 from scripts.reference_queries import Reference
 from tests.hierarchy_support import BOTH
 from tests.hierarchy_support import BOUNDED
 from tests.hierarchy_support import BROAD
 from tests.hierarchy_support import CHILDREN
+from tests.hierarchy_support import DEEP
 from tests.hierarchy_support import STEP
 from tests.hierarchy_support import load_hierarchy
 from tests.service_support import serving
@@ -56,12 +60,14 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
+    from asyncpg.pool import PoolConnectionProxy
     from starlette.types import ASGIApp
     from starlette.types import Message
     from starlette.types import Receive
     from starlette.types import Scope
     from starlette.types import Send
 
+    from oncospec.store import State
     from tests.service_support import Reader
     from tests.store_support import Database
 
@@ -95,12 +101,11 @@ type Walk = tuple[str, str, int | None]
 
 MOST_ANCESTORS: Final = {
     'C6': (103, 2),
+    DEEP: (7, 1),
     **dict.fromkeys(('C8', 'C6621', 'C6622'), (6, 1)),
     'C2001': (4, 1),
     **dict.fromkeys(('C2000', 'C3810', 'C4835', 'C8801'), (3, 1)),
-    'C100': (2, 1),
 }
-"""Of the many with two ancestors the lowest number is in."""
 RECORDED_CONCEPTS: Final = (BOTH, 'C3810', 'C7', 'C2991', 'C4835')
 """The codes of `recorded()` the state has a concept for."""
 ANCESTOR_WALKS: Final[set[Walk]] = {(code, 'ancestors', None) for code in (*MOST_ANCESTORS, *RECORDED_CONCEPTS)}
@@ -1137,3 +1142,77 @@ def test_a_slow_page_that_holds_nothing_of_the_widest_depth_is_judged_with_the_l
     assert (most['widest']['n'], most['rest']['n']) == (15, 10)
     assert most['widest']['max'] == pytest.approx(299.0, abs=0.05)
     assert most['rest']['max'] == pytest.approx(301.0, abs=0.05)
+
+
+def test_a_service_that_ignores_max_depth_fails_naming_the_walk_it_left_unbounded(
+    check: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given C4817 with a descendant at depth 3 and a service whose descendants read drops `maxDepth`, when the check
+    runs, then it exits 1 and its failures name C4817's descendants: the walk within depth 2 is held to the reference
+    read within depth 2. (C7's walk within its deepest depth leaves nothing out, so it cannot show this.)"""
+    reference = Reference(check.directory / 'hierarchy')
+    assert [code for depth, code in reference.below(BOUNDED) if depth > 2] == [DEEP]
+    original = queries.descendants
+
+    async def unbounded(  # noqa: PLR0913 - the signature of `queries.descendants`
+        connection: PoolConnectionProxy,
+        state: State,
+        code: str,
+        *,
+        max_depth: int | None = None,
+        after: tuple[int, str] | None = None,
+        limit: int,
+    ) -> ReachedPage:
+        del max_depth
+        return await original(connection, state, code, after=after, limit=limit)
+
+    monkeypatch.setattr(queries, 'descendants', unbounded)
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    named(report['failures'], BOUNDED, 'descendants')
+    assert status == 1
+
+
+type Summary = Callable[[str, dict[str, object] | None], dict[str, object]]
+
+
+def _all_active(summary: Summary) -> Summary:
+    return lambda code, document: {**summary(code, document), **({} if document is None else {'active': True})}
+
+
+def _none_active(summary: Summary) -> Summary:
+    return lambda code, document: {**summary(code, document), **({} if document is None else {'active': False})}
+
+
+def _active_without_a_concept(summary: Summary) -> Summary:
+    return lambda code, document: {**summary(code, document), **({'active': True} if document is None else {})}
+
+
+EVERY_LIST: Final = ('parents of C6', 'children of C7', 'ancestors of C6', 'descendants of C7')
+"""A walk of each list whose first page holds both a deprecated concept and one that is not."""
+WRONG_FLAGS: Final[dict[str, tuple[Callable[[Summary], Summary], tuple[str, ...]]]] = {
+    'a deprecated concept shown active': (_all_active, EVERY_LIST),
+    'a concept not deprecated shown inactive': (_none_active, EVERY_LIST),
+    # C8's parent C500 is no concept; a child or descendant always is one.
+    'a flag on a code without a concept': (_active_without_a_concept, ('parents of C8', 'ancestors of C8')),
+}
+
+
+@pytest.mark.parametrize(('wrong', 'walks'), WRONG_FLAGS.values(), ids=WRONG_FLAGS.keys())
+def test_an_active_flag_that_disagrees_with_the_release_fails_though_the_services_own_summary_says_so(
+    check: Run, monkeypatch: pytest.MonkeyPatch, wrong: Callable[[Summary], Summary], walks: tuple[str, ...]
+) -> None:
+    """Given the service's item summary giving `active` otherwise than D23 reads it from the release (true exactly
+    without `owl:deprecated`, and no flag where the state holds no concept), for every code that imports it, when the
+    check runs, then it exits 1 with failures naming the lists and pages that hold such an item: the check's expected
+    flag is its own reading, not the service's."""
+    broken = wrong(hierarchy.item_summary)
+    for module in (hierarchy, check_a4):
+        monkeypatch.setattr(module, 'item_summary', broken, raising=False)
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    named_pages = {failure.split(':', maxsplit=1)[0] for failure in report['failures']}
+    assert {f'{walk}, page 1' for walk in walks} <= named_pages, report['failures']
+    assert status == 1
