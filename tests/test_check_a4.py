@@ -1194,6 +1194,20 @@ PAGE_3: Final = 'C6/C199/C9'
 """The first path of each of C6's three pages."""
 
 
+def test_rule_6_breaks_a_tie_of_the_longest_path_to_the_lower_code_number(tmp_path: Path) -> None:
+    """Given two chains of three concepts to the root C7, C9 -> C30 -> C7 and C100 -> C20 -> C7, when rule 6 picks
+    the concept with the longest path, then C9 (the lower number; by text C100 would come first), of length 3, and the
+    ten with the most paths, one each, by number."""
+    rows = [('C9', 'C30'), ('C30', 'C7'), ('C100', 'C20'), ('C20', 'C7')]
+    lines = (json.dumps({'code': code, 'parent': parent, 'defining': False}) for code, parent in rows)
+    _ = (tmp_path / 'parents.jsonl').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+    most, longest, length = check_a4.path_counts(tmp_path, frozenset({'C7', 'C9', 'C20', 'C30', 'C100'}))
+
+    assert (longest, length) == ('C9', 3)
+    assert most == ['C7', 'C9', 'C20', 'C30', 'C100']
+
+
 def test_the_report_of_a_clean_run_states_the_paths_it_walked(check: Run) -> None:
     """Given a service and reference that agree, when the check runs, then it exits 0 and the report holds the ten
     concepts with the most paths, each with its total and pages, the concept with the longest path with its length,
