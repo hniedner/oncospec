@@ -98,6 +98,10 @@ def recorded() -> dict[str, dict[str, Any]]:
     }
 
 
+UNRECORDED: Final[dict[str, dict[str, Any]]] = {code: {} for code in CUT_ONLY}
+"""A cut that chooses the same concepts and records no list, so only the reference can fail a page."""
+
+
 RECORDED_COMPARED: Final = {'parents': 3, 'children': 2}
 
 
@@ -328,7 +332,7 @@ def test_a_page_that_differs_from_the_reference_fails_naming_the_concept_and_the
 
     check.front.change = plant
 
-    status, report = check('--passes', '1', '--untimed', bodies={})
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
 
     assert planted, 'the page this test changes was never asked for'
     named(report['failures'], code, route)
@@ -354,7 +358,7 @@ def test_a_total_that_the_walk_does_not_hold_fails_though_every_page_agrees(
     monkeypatch.setattr(Reference, 'children', one_more)
     check.front.change = plant
 
-    status, report = check('--passes', '1', '--untimed', bodies={})
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
 
     named(report['failures'], 'C7', 'children')
     assert status == 1
@@ -398,7 +402,7 @@ def test_a_code_repeated_across_pages_fails_though_every_page_agrees(
     repeat_in_reference(monkeypatch)
     repeat_in_service(check.front)
 
-    status, report = check('--passes', '1', '--untimed', bodies={})
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
 
     named(report['failures'], 'C7', 'children')
     assert status == 1
@@ -421,7 +425,7 @@ def test_an_answer_that_is_not_200_fails_whichever_walk_it_is_in(
 
     check.front.change = plant
 
-    status, report = check('--passes', '1', '--untimed', bodies={})
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
 
     named(report['failures'], code, route)
     assert status == 1
