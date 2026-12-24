@@ -110,6 +110,18 @@ class ReachedPage:
     after: tuple[int, str] | None
 
 
+@dataclass(frozen=True)
+class PathPage:
+    """A page of the paths from a concept up to a root: `total` the number of paths, `paths` each path's codes from
+    the concept up, `documents` every code on the page with its stored document (None where the state holds no
+    concept of it), `after` the number of paths served through this page, for the next page (None on the last)."""
+
+    total: int
+    paths: list[tuple[str, ...]]
+    documents: dict[str, dict[str, object] | None]
+    after: int | None
+
+
 type Edge = Literal['stated', 'defining']
 EDGES: tuple[Edge, ...] = ('stated', 'defining')
 """The kinds of parent edge, in the order a related concept lists them: `rdfs:subClassOf` a named class, and a named
@@ -454,6 +466,15 @@ async def ancestors(
 ) -> ReachedPage:
     """A4: the ancestors of `code`, as `descendants` orders and pages its descendants."""
     return await _reached(connection, state, code, ('descendant', 'ancestor'), None, after=after, limit=limit)
+
+
+async def paths(connection: Connection, state: State, code: str, *, offset: int = 0, limit: int) -> PathPage:
+    """A4: the paths from `code` up to a root, over both kinds of parent edge (a pair held by both is one step),
+    ordered step by step by code number from `code` up; `offset` paths are skipped. A path ends at a concept without
+    parents or at a parent the state holds no concept of. A code the state has no concept for is refused
+    (`QueryError`); an offset at or past the total gives a page without paths."""
+    del connection, state, code, offset, limit
+    raise NotImplementedError
 
 
 async def _reached(  # noqa: PLR0913 - the code, the closure's direction, the depth and the page

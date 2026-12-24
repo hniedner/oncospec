@@ -18,6 +18,17 @@ Contract with the script: `main(argv) -> int`; it times a page with `time.perf_c
 (milliseconds) and `recorded` (recorded concepts compared); and `most_children` and `most_parents`, ten entries each of
 `code`, `total` and `pages`. What ancestors and descendants add is stated in the script's docstring.
 
+A4's paths (#37), the contract of this part, written before its code. The same run also walks these lists, each walk a
+concept and `paths`, against `Reference.paths(code, offset=, limit=100)`: the concepts of the state with the most paths
+to a root (the first whole, and the ten with the most; counted as paths over the distinct parent pairs of
+`parents.jsonl`, a tie to the lower code number), the concept with the longest path (tied alike), and the codes of
+`<cut.json>` that the state has. A page agrees when `paths` (each `{"codes": [...]}`), `concepts` (every code on the
+page once, by number, A4's item), `total` and `next`/`nextCursor` are the reference's; a path is served once and the
+walk holds `total`. Unless `--untimed`, the p95 of all paths pages and, on a line of its own, of the pages of the
+concept with the most paths are each held to `LIMIT_MS`. The report adds `lists.paths`; `most_paths`, ten entries of
+`code`, `total`, `pages`; `longest_path`, its `code`, `length` (concepts on the longest path), `total`, `pages`; and
+`worst_paths`, the most-paths concept's `code`, `total`, `pages` and timed summary (`n`, `p50`, `p95`, `p99`, `max`).
+
 Not seen: the full release and the committed recordings (that run is recorded by hand), and real durations.
 """
 
@@ -38,6 +49,7 @@ from urllib.parse import urlsplit
 import pytest
 
 from oncospec import queries
+from oncospec.queries import PathPage
 from oncospec.queries import QueryError
 from oncospec.queries import ReachedPage
 from oncospec.queries import Related
@@ -110,9 +122,22 @@ TOP_WHOLE: Final[Walk] = ('C7', 'descendants', None)
 TOP_BOUNDED: Final[Walk] = ('C7', 'descendants', 2)
 """C7 has the most descendants, 207, the deepest at depth 2."""
 DESCENDANT_WALKS: Final[set[Walk]] = {(BROAD, 'descendants', None), (BOUNDED, 'descendants', 2), TOP_WHOLE, TOP_BOUNDED}
-WALKS: Final = {(code, route, None) for code in CHOSEN for route in ROUTES} | ANCESTOR_WALKS | DESCENDANT_WALKS
-REACHED_PAGES: Final = {'ancestors': 14, 'descendants': 8}
-"""The pages of one pass: 13 ancestors walks, C6's of two pages; C3262 1, C4817 1, C7 3 and 3 within depth 2."""
+MOST_PATHS: Final = {
+    'C6': (201, 3),
+    **dict.fromkeys(('C8', 'C6621', 'C6622', DEEP), (5, 1)),
+    **dict.fromkeys(('C4835', 'C8801'), (3, 1)),
+    **dict.fromkeys(('C100', 'C101', 'C102'), (2, 1)),
+}
+"""Paths to a root, not parents: C6621 has three parents and five paths. Of the many with two, the lowest numbers."""
+LONGEST: Final = 'C2001'
+"""Its longer path holds five concepts, more than any other concept's; it is not among the ten."""
+PATH_WALKS: Final[set[Walk]] = {(code, 'paths', None) for code in (*MOST_PATHS, LONGEST, *RECORDED_CONCEPTS)}
+WALKS: Final = (
+    {(code, route, None) for code in CHOSEN for route in ROUTES} | ANCESTOR_WALKS | DESCENDANT_WALKS | PATH_WALKS
+)
+REACHED_PAGES: Final = {'ancestors': 14, 'descendants': 8, 'paths': 17}
+"""The pages of one pass: 13 ancestors walks, C6's of two pages; C3262 1, C4817 1, C7 3 and 3 within depth 2; 15
+paths walks, C6's of three pages."""
 
 
 def _pairs(*pairs: tuple[str, bool]) -> list[dict[str, object]]:
@@ -266,7 +291,8 @@ def test_every_list_the_rules_give_is_walked_pinned_once_to_warm_up_and_once_a_p
 ) -> None:
     """Given the sets the rules give (parents and children of the cut's concepts and the twenty; descendants of C3262,
     of C4817 within depth 2 and of the concept with the most, whole and within its deepest depth; ancestors of the ten
-    with the most and of the recorded concepts), when the check runs, then every page of exactly those walks is asked
+    with the most and of the recorded concepts; paths of the ten with the most, of the one with the longest and of the
+    recorded concepts), when the check runs, then every page of exactly those walks is asked
     of the pinned release once to warm up and once a pass, also where two rules give the walk, the timed ones on one
     connection, and the report counts the timed pages per list."""
     _, report = check(*options)
@@ -437,7 +463,7 @@ def test_a_gateways_error_page_on_every_request_of_a_list_is_a_failure_and_the_r
     [
         (('state', 'cut', 'report', '--base-url', 'http://127.0.0.1', '--passes', '0'), 2, '0: at least 1'),
         (('state', 'cut', 'report'), 2, '--base-url'),
-        (('--help',), 0, 'its four lists'),
+        (('--help',), 0, 'lists through HTTP'),
     ],
     ids=['no pass at all', 'no base URL', 'help'],
 )
@@ -947,6 +973,11 @@ def test_slow_pages_do_not_fail_in_the_warm_up_or_with_untimed(
     assert status == 0
 
 
+def first_of(item: Body) -> str:
+    """What names a page's first item: its code, or a path's codes."""
+    return '/'.join(item['codes']) if 'codes' in item else item['code']
+
+
 def slow_requests(front: Front, walk: Walk, first: str, count: int) -> list[str]:
     """Make `count` timed requests of the walk's page that begins with `first` slow; the URLs that were."""
     firsts: dict[str, str] = {}
@@ -954,7 +985,7 @@ def slow_requests(front: Front, walk: Walk, first: str, count: int) -> list[str]
 
     def note(url: str, _times: int, body: Body) -> tuple[int, Body]:
         items = body[walk_of(url)[1]]
-        firsts[url] = items[0]['code'] if items else ''
+        firsts[url] = first_of(items[0]) if items else ''
         return 200, body
 
     def seconds(url: str, times: int) -> float:
@@ -1123,13 +1154,16 @@ def _active_without_a_concept(summary: Summary) -> Summary:
     return lambda code, document: {**summary(code, document), **({'active': True} if document is None else {})}
 
 
-EVERY_LIST: Final = ('parents of C6', 'children of C7', 'ancestors of C6', 'descendants of C7')
+EVERY_LIST: Final = ('parents of C6', 'children of C7', 'ancestors of C6', 'descendants of C7', 'paths of C6')
 """A walk of each list whose first page holds both a deprecated concept and one that is not."""
 WRONG_FLAGS: Final[dict[str, tuple[Callable[[Summary], Summary], tuple[str, ...]]]] = {
     'a deprecated concept shown active': (_all_active, EVERY_LIST),
     'a concept not deprecated shown inactive': (_none_active, EVERY_LIST),
     # C8's parent C500 is no concept; a child or descendant always is one.
-    'a flag on a code without a concept': (_active_without_a_concept, ('parents of C8', 'ancestors of C8')),
+    'a flag on a code without a concept': (
+        _active_without_a_concept,
+        ('parents of C8', 'ancestors of C8', 'paths of C8'),
+    ),
 }
 
 
@@ -1150,3 +1184,228 @@ def test_an_active_flag_that_disagrees_with_the_release_fails_though_the_service
     named_pages = {failure.split(':', maxsplit=1)[0] for failure in report['failures']}
     assert {f'{walk}, page 1' for walk in walks} <= named_pages, report['failures']
     assert status == 1
+
+
+# --- paths (#37) ---
+
+PAGE_1: Final = 'C6/C20/C7'
+PAGE_2: Final = 'C6/C149/C9'
+PAGE_3: Final = 'C6/C199/C9'
+"""The first path of each of C6's three pages."""
+
+
+def test_the_report_of_a_clean_run_states_the_paths_it_walked(check: Run) -> None:
+    """Given a service and reference that agree, when the check runs, then it exits 0 and the report holds the ten
+    concepts with the most paths, each with its total and pages, the concept with the longest path with its length,
+    the worst concept's pages on a line of their own, and the timed pages of all paths walks."""
+    status, report = check('--passes', '2')
+
+    assert (status, report['failures']) == (0, [])
+    assert len(report['most_paths']) == 10
+    assert report['most_paths'][0]['code'] == 'C6'
+    assert {e['code']: (e['total'], e['pages']) for e in report['most_paths']} == MOST_PATHS
+    longest = report['longest_path']
+    assert (longest['code'], longest['length'], longest['total'], longest['pages']) == (LONGEST, 5, 2, 1)
+    worst = report['worst_paths']
+    assert (worst['code'], worst['total'], worst['pages'], worst['n']) == ('C6', 201, 3, 6)
+    assert report['lists']['paths']['n'] == 2 * REACHED_PAGES['paths']
+
+
+def _path_lost(body: Body) -> None:
+    del body['paths'][1]
+
+
+def _paths_swapped(body: Body) -> None:
+    body['paths'][1], body['paths'][2] = body['paths'][2], body['paths'][1]
+
+
+def _step_changed(body: Body) -> None:
+    body['paths'][0]['codes'][-1] = 'C9'
+
+
+def _concept_lost(body: Body) -> None:
+    del body['concepts'][1]
+
+
+def _concept_twice(body: Body) -> None:
+    body['concepts'].append(body['concepts'][-1])
+
+
+def _concepts_swapped(body: Body) -> None:
+    items = body['concepts']
+    items[0], items[1] = items[1], items[0]
+
+
+def _concept_renamed(body: Body) -> None:
+    body['concepts'][0]['name'] = 'Something else'
+
+
+def _concept_invented(body: Body) -> None:
+    [found] = [item for item in body['concepts'] if item['code'] == 'C27574']
+    found['name'] = 'Invented'
+
+
+PATH_DIFFERENCES: Final[dict[str, tuple[str, str, Callable[[Body], None]]]] = {
+    'a path of the second page dropped': ('C6', PAGE_2, _path_lost),
+    'two paths swapped': ('C6', PAGE_1, _paths_swapped),
+    'a step changed': ('C8', 'C8/C30/C7', _step_changed),
+    'a concept left out of concepts': ('C6', PAGE_2, _concept_lost),
+    'a concept twice in concepts': ('C6', PAGE_3, _concept_twice),
+    'concepts out of order': ('C6', PAGE_1, _concepts_swapped),
+    'a name changed on the longest path': (LONGEST, 'C2001/C2000/C3', _concept_renamed),
+    'a name for a code without a concept, on a recorded concept': ('C3810', 'C3810/C3263/C3262', _concept_invented),
+    'the total off by one on the third page': ('C6', PAGE_3, _total),
+    'nextCursor not the cursor of next': ('C6', PAGE_1, _cursor),
+    'a nextCursor on the last page': ('C6', PAGE_3, _cursor),
+    'the list ends silently after a page': ('C6', PAGE_1, _cut_short),
+}
+"""The concept, the first path of the page changed, and the change."""
+
+
+@pytest.mark.parametrize(('code', 'first', 'change'), PATH_DIFFERENCES.values(), ids=PATH_DIFFERENCES.keys())
+def test_a_page_of_paths_that_differs_from_the_reference_fails_naming_the_concept_and_paths(
+    check: Run, code: str, first: str, change: Callable[[Body], None]
+) -> None:
+    """Given one page of one concept's paths answered otherwise than the reference reads it, when the check runs, then
+    it exits 1 and its failures name that concept and `paths`, and nothing else."""
+    planted: list[str] = []
+
+    def plant(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        if walk_of(url) == (code, 'paths', None) and first_of(body['paths'][0]) == first:
+            change(body)
+            planted.append(url)
+        return 200, body
+
+    check.front.change = plant
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    assert planted, 'the page this test changes was never asked for'
+    named(report['failures'], code, 'paths')
+    assert status == 1
+
+
+def repeat_path_in_reference(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The reference's second page of C6's paths begins with its first path again."""
+    original = Reference.paths
+
+    def again(self: Reference, code: str, *, offset: int = 0, limit: int) -> PathPage:
+        page = original(self, code, offset=offset, limit=limit)
+        if code != 'C6' or offset != PAGE:
+            return page
+        repeated = original(self, code, limit=1)
+        paths = [*repeated.paths, *page.paths[1:]]
+        documents = {**page.documents, **repeated.documents}
+        return PathPage(page.total, paths, {step: documents[step] for path in paths for step in path}, page.after)
+
+    monkeypatch.setattr(Reference, 'paths', again)
+
+
+def repeat_path_in_service(front: Front) -> None:
+    """The service's second page of C6's paths begins with the first page's first path again, its concepts those of
+    the paths it then holds."""
+    first: Body = {}
+
+    def plant(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        if walk_of(url) != ('C6', 'paths', None):
+            return 200, body
+        if first_of(body['paths'][0]) == PAGE_1:
+            first.update(body)
+        elif first_of(body['paths'][0]) == PAGE_2:
+            body['paths'][0] = first['paths'][0]
+            held = {item['code']: item for item in (*first['concepts'], *body['concepts'])}
+            on = {step for entry in body['paths'] for step in entry['codes']}
+            body['concepts'] = [held[step] for step in sorted(on, key=lambda step: int(step[1:]))]
+        return 200, body
+
+    front.change = plant
+
+
+def test_a_path_repeated_across_pages_fails_though_every_page_agrees(
+    check: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given service and reference alike putting C6's first path again at the head of the second page, when the check
+    runs, then it exits 1 naming C6's paths, and no page is said to differ."""
+    repeat_path_in_reference(monkeypatch)
+    repeat_path_in_service(check.front)
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    named(report['failures'], 'C6', 'paths')
+    assert not any('differ' in failure for failure in report['failures']), report['failures']
+    assert status == 1
+
+
+def test_a_total_of_paths_that_the_walk_does_not_hold_fails_though_every_page_agrees(
+    check: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given service and reference alike saying C8 has 6 paths while the page holds 5, when the check runs, then it
+    exits 1 naming C8's paths."""
+    original = Reference.paths
+
+    def one_more(self: Reference, code: str, *, offset: int = 0, limit: int) -> PathPage:
+        page = original(self, code, offset=offset, limit=limit)
+        return PathPage(page.total + 1, page.paths, page.documents, page.after) if code == 'C8' else page
+
+    def plant(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        if walk_of(url) == ('C8', 'paths', None):
+            _total(body)
+        return 200, body
+
+    monkeypatch.setattr(Reference, 'paths', one_more)
+    check.front.change = plant
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    named(report['failures'], 'C8', 'paths')
+    assert status == 1
+
+
+@pytest.mark.parametrize(
+    ('code', 'from_time'), [('C6', 0), (LONGEST, 1)], ids=['a warm-up walk', 'a timed pass of the longest path']
+)
+def test_a_paths_answer_that_is_not_200_fails_the_check(check: Run, code: str, from_time: int) -> None:
+    """Given one concept's paths answered 503, from the first request or only after its warm-up, when the check runs,
+    then it ends, exits 1 and its failures name that concept and `paths`."""
+
+    def plant(url: str, times: int, body: Body) -> tuple[int, Body]:
+        refused = walk_of(url) == (code, 'paths', None) and times >= from_time
+        return (503, {'type': '/problems/store-unavailable'}) if refused else (200, body)
+
+    check.front.change = plant
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    named(report['failures'], code, 'paths')
+    assert status == 1
+
+
+@pytest.mark.parametrize('over', [False, True], ids=['at the p95', 'one sample more'])
+def test_paths_fail_when_the_p95_of_their_timed_pages_is_over_the_limit(check: Run, over: bool) -> None:
+    """Given as many slow timed paths pages as leave the nearest-rank p95 of all of them at a fast one (2 of 51), then
+    no failure; given one more, then the check exits 1 with failures naming `paths`."""
+    slowed = slow_requests(check.front, ('C8', 'paths', None), 'C8/C30/C7', 2 + over)
+
+    status, report = check('--passes', '3')
+
+    assert len(slowed) == 2 + over
+    if not over:
+        assert (status, report['failures']) == (0, [])
+        return
+    assert status == 1
+    assert report['failures']
+    assert all('paths' in failure for failure in report['failures']), report['failures']
+
+
+def test_the_most_paths_concepts_pages_are_judged_on_their_own_line_too(check: Run) -> None:
+    """Given one slow timed request of the third page of C6's paths, which leaves the p95 of all paths pages fast, when
+    the check runs, then the worst concept's line is over the limit and it exits 1 naming C6's paths."""
+    slowed = slow_requests(check.front, ('C6', 'paths', None), PAGE_3, 1)
+
+    status, report = check('--passes', '5')
+
+    assert len(slowed) == 1
+    named(report['failures'], 'C6', 'paths')
+    assert status == 1
+    assert report['lists']['paths']['p95'] == pytest.approx(299.0, abs=0.05)
+    assert report['worst_paths']['p95'] == pytest.approx(301.0, abs=0.05)

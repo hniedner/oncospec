@@ -15,10 +15,10 @@ info:
 
 
     Paging (X4). A list of A4 is read in pages of 100 by an opaque cursor, and states its `total`. Parents and
-    children are ordered by code number; ancestors and descendants by depth, then code number. Its `next` and
-    `nextCursor` name the next page and are null on the last one, so a list never ends silently. A cursor is bound
-    to its list, its concept, the release read and, for descendants, its `maxDepth`, so a walk that began on
-    `current` stays on that release.
+    children are ordered by code number; ancestors and descendants by depth, then code number; paths step by step
+    by code number from the concept up. Its `next` and `nextCursor` name the next page and are null on the last
+    one, so a list never ends silently. A cursor is bound to its list, its concept, the release read and, for
+    descendants, its `maxDepth`, so a walk that began on `current` stays on that release.
 
 
     Caching (X11). Every answer that is not a problem carries a strong `ETag`, the SHA-256 of its body; a read whose
@@ -696,6 +696,97 @@ paths:
       responses:
         '200':
           description: 'The headers of the descendants answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/problemHead'
+  '/terminology/{t}@{v}/concepts/{code}/paths':
+    get:
+      operationId: 'getPaths'
+      x-operation: 'A4'
+      summary: 'A page of the paths from a concept up to a root of NCIt''s own hierarchy, in a stated order.'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the concept''s paths, in the content state it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PathList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/problem'
+    head:
+      operationId: 'headPaths'
+      x-operation: 'A4'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the paths answer, without its body.'
           headers:
             ETag:
               $ref: '#/components/headers/ETag'
@@ -1678,6 +1769,70 @@ components:
           description: 'The number of concepts in the whole list, within `maxDepth`.'
           type: 'integer'
           minimum: 0
+        next:
+          $ref: '#/components/schemas/ChildList/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+    PathConcept:
+      description: >-
+        A concept on a page of paths, once however many of the page's paths hold it: its summary as A2 projects it
+        and whether it is active. Only `code` where the release holds no concept of that code.
+      type: 'object'
+      additionalProperties: false
+      required: ['code']
+      properties:
+        code:
+          type: 'string'
+        name:
+          $ref: '#/components/schemas/Concept/properties/name'
+        status:
+          $ref: '#/components/schemas/Concept/properties/status'
+        deprecated:
+          $ref: '#/components/schemas/Concept/properties/deprecated'
+        active:
+          $ref: '#/components/schemas/Reached/properties/active'
+    Path:
+      description: >-
+        One path from the concept up to a root: the concept's code first, then each step's parent, of either kind of
+        `Edge` (the parents list tells the kinds apart). A path ends at a concept without parents, or at a parent the
+        release names but holds no concept of.
+      type: 'object'
+      additionalProperties: false
+      required: ['codes']
+      properties:
+        codes:
+          type: 'array'
+          minItems: 1
+          items:
+            type: 'string'
+    PathList:
+      description: >-
+        A page of the paths from the concept up to a root, ordered step by step by code number from the concept up,
+        with every concept they hold once in `concepts`, by code number. Paged as `ChildList`; a concept without
+        parents has one path, itself.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'code', 'paths', 'concepts', 'total', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        code:
+          type: 'string'
+        paths:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Path'
+        concepts:
+          type: 'array'
+          items:
+            $ref: '#/components/schemas/PathConcept'
+        total:
+          description: 'The number of paths from the concept up to a root.'
+          type: 'integer'
+          minimum: 1
         next:
           $ref: '#/components/schemas/ChildList/properties/next'
         nextCursor:

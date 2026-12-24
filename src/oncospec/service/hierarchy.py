@@ -207,6 +207,13 @@ class Hierarchy:
         """A4: a page of the descendants of `code` in the state `t@v`, within `max_depth` if given."""
         return await self._answer(request, _Asked('descendants', t, v, code, max_depth), cursor)
 
+    async def get_paths(
+        self, request: Request, t: TerminologyParam, v: VersionParam, code: CodeParam, cursor: CursorParam = None
+    ) -> Response:
+        """A4: a page of the paths from `code` up to a root in the state `t@v`."""
+        del request, t, v, code, cursor
+        raise NotImplementedError
+
     async def _answer(self, request: Request, asked: _Asked, cursor: str | None) -> Response:
         check_query(request, frozenset({'cursor', 'maxDepth'} if asked.name == 'descendants' else {'cursor'}))
         async with within(self.reads, 'A4') as read:

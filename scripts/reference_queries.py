@@ -12,6 +12,10 @@ and the documents of a page of parents, children, ancestors, descendants or rela
 their own, so the full release's concepts file is never held whole. A search or a completion is one pass over the name
 rows.
 
+The paths of a concept (A4) are walked over `parents.jsonl`'s parents, each code's in number order, so they come in the
+order of their codes' numbers as tuples; the number of paths up from each code is counted once and kept, and a page's
+walk skips whole branches by it.
+
 The relationships of a concept (A5) are the rows of `roles.jsonl` and `associations.jsonl` with it as subject
 (outgoing) or as target (incoming), one item per row. Their order is a total order: direction (`DIRECTIONS`), type
 (role, then association), the kind's number, the other concept's number, and for a role its `in`, its `expression`,
@@ -23,6 +27,7 @@ separators=(',', ':'))` for a role and `''` for an association; it is compared i
 
 from collections import defaultdict
 from dataclasses import astuple
+from itertools import islice
 import json
 from typing import TYPE_CHECKING
 from typing import Any
@@ -39,6 +44,7 @@ from oncospec.queries import ROLES
 from oncospec.queries import Hit
 from oncospec.queries import Match
 from oncospec.queries import Name
+from oncospec.queries import PathPage
 from oncospec.queries import QueryError
 from oncospec.queries import Reached
 from oncospec.queries import ReachedPage
@@ -180,6 +186,7 @@ class Reference:
         self._parents: dict[str, dict[str, set[Edge]]]
         self._children: dict[str, dict[str, set[Edge]]]
         self._parents, self._children = self._read_edges()
+        self._path_counts: dict[str, int] = {}
 
     @property
     def concepts(self) -> frozenset[str]:
@@ -424,6 +431,44 @@ class Reference:
             for other in page
         ]
         return RelatedPage(len(ordered), related, page[-1] if len(later) > limit else None)
+
+    def paths(self, code: str, *, offset: int = 0, limit: int) -> PathPage:
+        """`oncospec.queries.paths`, evaluated over the files: the paths from `code` up `parents.jsonl`'s parents (a
+        pair held by both kinds of edge is one step) to a concept without parents or a parent the state holds no
+        concept of, in the order of their codes' numbers; the `limit` paths after `offset`, each code's document."""
+        self._check(code, limit)
+        total = self._path_count(code)
+        page = list(islice(self._walk(code, offset), limit)) if offset < total else []
+        codes = dict.fromkeys(step for path in page for step in path)
+        documents = self._documents(set(codes))
+        after = offset + limit if offset + limit < total else None
+        return PathPage(total, page, {step: documents.get(step) for step in codes}, after)
+
+    def _steps(self, code: str) -> list[str]:
+        """The parents a path goes on to from `code`, by number. `parents.jsonl` has rows only of the state's concepts,
+        so a parent the state holds no concept of has none and ends its path."""
+        return sorted(self._parents.get(code, {}), key=number)
+
+    def _path_count(self, code: str) -> int:
+        """The number of paths from `code` up; counted once."""
+        if code not in self._path_counts:
+            steps = self._steps(code)
+            self._path_counts[code] = sum(self._path_count(parent) for parent in steps) if steps else 1
+        return self._path_counts[code]
+
+    def _walk(self, code: str, skip: int) -> Iterator[tuple[str, ...]]:
+        """The paths from `code` up, in order, after the first `skip` (fewer than the paths of `code`): a parent's
+        whole branch is skipped by its count."""
+        steps = self._steps(code)
+        if not steps:
+            yield (code,)
+            return
+        for parent in steps:
+            count = self._path_count(parent)
+            if skip < count:
+                for rest in self._walk(parent, skip):
+                    yield (code, *rest)
+            skip = max(skip - count, 0)
 
     def relationships(
         self,

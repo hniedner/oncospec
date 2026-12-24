@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from oncospec.queries import PathPage
 from oncospec.queries import QueryError
 from oncospec.queries import Reached
 from oncospec.queries import ReachedPage
@@ -243,6 +244,75 @@ def test_the_reference_pages_ancestors_after_a_depth_and_code_by_number(referenc
     assert reference.ancestors('C6621', after=(2, 'C35871'), limit=2) == ReachedPage(6, [], None)
 
 
+C6621_PATHS = [
+    ('C6621', 'C4835', 'C4817'),
+    ('C6621', 'C4835', 'C9312'),
+    ('C6621', 'C4835', 'C35871'),
+    ('C6621', 'C7807'),
+    ('C6621', 'C153073'),
+]
+"""C6621's parents C4835, C7807 and C153073, and C4835's C4817, C9312 and C35871; only C6621 and C4835 are concepts of
+the fixture, so each other parent ends a path. By text C153073 would lead the first step and C35871 the second."""
+
+
+def test_the_reference_paths_go_up_by_code_number_to_a_parent_without_a_concept(
+    reference: Reference, tmp_path: Path
+) -> None:
+    state = tmp_path / 'state'
+    absent = dict.fromkeys(('C4817', 'C9312', 'C35871', 'C7807', 'C153073'))
+    assert reference.paths('C6621', limit=BIG) == PathPage(
+        5, C6621_PATHS, {'C6621': _document(state, 'C6621'), 'C4835': _document(state, 'C4835'), **absent}, None
+    )
+    # C3810's parents C3263 (a concept, whose parent C3262 is not) and C27574.
+    assert reference.paths('C3810', limit=BIG) == PathPage(
+        2,
+        [('C3810', 'C3263', 'C3262'), ('C3810', 'C27574')],
+        {'C3810': _document(state, 'C3810'), 'C3263': _document(state, 'C3263'), 'C3262': None, 'C27574': None},
+        None,
+    )
+
+
+def test_the_reference_paths_of_a_root_are_the_root_alone_and_a_path_ends_at_one(tmp_path: Path) -> None:
+    # Synthetic: C3263's one parent, C3262, is taken away, so C3263 is a root.
+    stated = '<rdfs:subClassOf rdf:resource="http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C3262"/>'
+    state = build_state(tmp_path / 'state', replace=(stated, ''))
+    reference = Reference(state)
+    assert 'C3263' in reference.roots
+    assert reference.paths('C3263', limit=BIG) == PathPage(1, [('C3263',)], {'C3263': _document(state, 'C3263')}, None)
+    assert reference.paths('C3263', offset=1, limit=BIG) == PathPage(1, [], {}, None)
+    assert reference.paths('C3810', limit=BIG).paths == [('C3810', 'C3263'), ('C3810', 'C27574')]
+
+
+def test_the_reference_paths_take_a_pair_with_both_kinds_of_edge_as_one_step(tmp_path: Path) -> None:
+    # Synthetic: C27291, whose equivalentClass intersection names C3264, is also made rdfs:subClassOf C3264.
+    about = '<owl:Class rdf:about="http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C27291">'
+    stated = '<rdfs:subClassOf rdf:resource="http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C3264"/>'
+    state = build_state(tmp_path / 'state', replace=(about, f'{about}\n        {stated}'))
+    assert Reference(state).paths('C27291', limit=BIG) == PathPage(
+        1,
+        [('C27291', 'C3264', 'C7062')],
+        {'C27291': _document(state, 'C27291'), 'C3264': _document(state, 'C3264'), 'C7062': None},
+        None,
+    )
+
+
+def test_the_reference_pages_paths_by_offset(reference: Reference, tmp_path: Path) -> None:
+    first = reference.paths('C6621', limit=2)
+    assert (first.paths, first.after, first.total) == (C6621_PATHS[:2], 2, 5)
+    middle = reference.paths('C6621', offset=2, limit=2)
+    assert (middle.paths, middle.after) == (C6621_PATHS[2:4], 4)
+    within = reference.paths('C6621', offset=1, limit=1)
+    assert (within.paths, within.after) == ([C6621_PATHS[1]], 2)
+    # Past C4835's three paths: the page holds only its own codes' documents, and a full last page has no after.
+    last = reference.paths('C6621', offset=3, limit=2)
+    assert last == PathPage(
+        5, C6621_PATHS[3:], {'C6621': _document(tmp_path / 'state', 'C6621'), 'C7807': None, 'C153073': None}, None
+    )
+    assert reference.paths('C6621', offset=4, limit=2).paths == C6621_PATHS[4:]
+    assert reference.paths('C6621', offset=5, limit=2) == PathPage(5, [], {}, None)
+    assert reference.paths('C6621', offset=9, limit=2) == PathPage(5, [], {}, None)
+
+
 @pytest.mark.parametrize(
     ('relation', 'code', 'limit', 'named'),
     [
@@ -256,6 +326,8 @@ def test_the_reference_pages_ancestors_after_a_depth_and_code_by_number(referenc
         ('descendants', 'C4835', 0, 'limit 0'),
         ('relationships', 'C3262', BIG, 'C3262'),
         ('relationships', 'C186676', 0, 'limit 0'),
+        ('paths', 'C3262', BIG, 'C3262'),
+        ('paths', 'C6621', 0, 'limit 0'),
     ],
 )
 def test_the_reference_refuses_a_code_without_a_concept_and_an_empty_page_naming_it(
