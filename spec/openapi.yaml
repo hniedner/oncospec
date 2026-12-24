@@ -362,7 +362,7 @@ paths:
     get:
       operationId: 'getParents'
       x-operation: 'A4'
-      summary: 'A page of the parents of a concept (NCIts own hierarchy), by code number.'
+      summary: 'A page of the parents of a concept (NCIt''s own hierarchy), by code number.'
       parameters:
         - $ref: '#/components/parameters/terminology'
         - $ref: '#/components/parameters/version'
@@ -372,7 +372,7 @@ paths:
         - $ref: '#/components/parameters/traceparent'
       responses:
         '200':
-          description: 'A page of the concepts parents, in the content state it was read from.'
+          description: 'A page of the concept''s parents, in the content state it was read from.'
           headers:
             ETag:
               $ref: '#/components/headers/ETag'
@@ -453,7 +453,7 @@ paths:
     get:
       operationId: 'getChildren'
       x-operation: 'A4'
-      summary: 'A page of the children of a concept (NCIts own hierarchy), by code number.'
+      summary: 'A page of the children of a concept (NCIt''s own hierarchy), by code number.'
       parameters:
         - $ref: '#/components/parameters/terminology'
         - $ref: '#/components/parameters/version'
@@ -463,7 +463,7 @@ paths:
         - $ref: '#/components/parameters/traceparent'
       responses:
         '200':
-          description: 'A page of the concepts children, in the content state it was read from.'
+          description: 'A page of the concept''s children, in the content state it was read from.'
           headers:
             ETag:
               $ref: '#/components/headers/ETag'
