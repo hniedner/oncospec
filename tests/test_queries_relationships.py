@@ -24,6 +24,8 @@ from tests.relationships_support import HUB_INCOMING
 from tests.relationships_support import HUB_OUTGOING
 from tests.relationships_support import HUB_ROWS
 from tests.relationships_support import NEAR
+from tests.relationships_support import NESTED
+from tests.relationships_support import NESTED_ROWS
 from tests.relationships_support import Row
 from tests.relationships_support import load_relationships
 from tests.service_support import load_fixture_state
@@ -226,6 +228,14 @@ def test_a_long_list_is_read_whole_in_pages(database: Database, synthetic: State
     found = walk(ask(database, synthetic), CROWD, limit)
 
     assert [(row.direction, row.type, row.kind, row.other) for row in found] == CROWD_ROWS
+
+
+def test_pages_that_end_between_rows_of_two_step_nestings_lose_none(database: Database, tmp_path: Path) -> None:
+    """Given C91, whose four roles differ only in the second of their two nesting steps and, in pairs, share the first,
+    when they are read one at a time, then every row once in order: the keyset compares a whole nesting."""
+    state = load_relationships(database, tmp_path, deep=True)
+
+    assert walk(ask(database, state), NESTED, 1) == NESTED_ROWS
 
 
 @pytest.mark.parametrize('direction', DIRECTIONS, ids=['both', 'outgoing', 'incoming'])
