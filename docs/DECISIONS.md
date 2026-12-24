@@ -1274,3 +1274,42 @@ The owner's words were typed in oncospec-advisor's session on Thursday 24 Decemb
   export. MedDRA content from any other source, and ICD-O, stay under the rule.
 - **Not done here:** fixtures are unchanged by this entry. The three MedDRA code elements that D13 names as kept out
   of the caDSR fixture (3292830@1, 4337066@1.1, 4337095@1.1) may now be fixtured. That is on the theme list (#51).
+
+## D26 · Five rules for every project: attack before a release, cost at N and 4N, a refusal for an unclear limit (owner, 2026-12-24)
+
+The owner's words, Thursday 24 December 2026 at about 11:55 PST, given to executive-project-supervisor and relayed by
+it to the coordinator: "yes, make these five rules binding for all projects now". The rules as the supervisor had put
+them to the owner:
+1. Two fresh testers, with only the package and its docs, try to break every release before it goes out.
+2. New features at most once a week, first as a release candidate that stands for 48 hours.
+3. Permanent tests for the three patterns behind the faults so far: an unclear or badly combined limit shows too
+   much; two data sources share one cache entry; a small request causes huge work. Every example in the docs is
+   tested.
+4. An unclear limit gives an error, never more rows.
+5. (Concerns datatables-backend only.)
+
+**The supervisor's reading for OncoSpec**, which has no release yet: rules 3 and 4 apply to every route from now on,
+as the cost at N and 4N of each parameter a caller controls and a refusal instead of a guess. When a milestone closes,
+two fresh attackers read only the contract and the running service, M1.1 first. One page says who can send what, what
+must never happen and which test holds it; the AWS deployment (D24) adds to it. No table with a limit per user depends
+on a datatables-backend before 2.8.2.
+
+**What follows (the coordinator's and the advisor's reading):**
+- **Rules 1 and 2** bind from OncoSpec's first release on. There is none yet. Until then the attackers of a milestone's
+  close stand in for rule 1.
+- **Every route's plan names each parameter a caller controls**, and for each its refusal and its cost at N and 4N.
+  A pull request that builds or changes a route gives the measured cost and the tests that hold each refusal. Merged
+  routes are not exempt: A1, A2 and A4's four lists get the same before M1.1's attackers start.
+- **Cases settled in writing:**
+  - A filter given with an empty value is refused, never read as no filter.
+  - A `limit` or a batch size over its maximum is refused, never clamped.
+  - A `maxDepth` beyond any depth is a clear limit and is honoured: every row served lies within it.
+  - A filter of the right form that no row matches is a clear filter: an empty list with `total` 0.
+  - A4's paths cost by the sum of the paths' lengths, and every page costs the whole list. The bound is the largest
+    sum in the published release (C162272's 28,481 in 26.09d), which no caller can change.
+- **The cache pattern** covers `current` against a pinned release: after an activation, the same path under `current`
+  is never answered from the entry of the earlier state, by `ETag` or by `Cache-Control`. A test holds it.
+- **The permanent tests count work, not time.** A timing test would be flaky (AGENTS.md). A test of "a small request
+  causes huge work" holds the rows the store reads, or the rows a page returns, at N and 4N on a synthetic state. The
+  measured times on the full release go into the pull request.
+- **Every example in the docs is tested**: the README's commands, and any example the contract gains.
