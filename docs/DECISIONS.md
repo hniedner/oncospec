@@ -1071,7 +1071,8 @@ meaning that datatables-backend provides") changes only with the owner's decisio
 
 **The speed half of the spike (#75, 2026-12-24, 07:03 to 07:31 PST).** Measured on tsi's NCIt **26.11e** vectors,
 not 26.09d (`docs/evidence/s1-tsi-speed-26.11e.json`). Against D5's 1 s at p95 a page, with the tables in memory:
-**vector search passes with one client; hybrid search misses; with four clients both miss.**
+**vector search passes with one client; hybrid search misses, so the speed half is not passed as a whole; with four
+clients both miss.**
 
 - **What was loaded.** tsi's artefacts of run 51432893487 hold 879,553 distinct texts. Built as tsi builds them,
   they are 213,992 records and 931,725 fields, each field with its vector (the 931,725 noted before the run is that
@@ -1096,12 +1097,17 @@ not 26.09d (`docs/evidence/s1-tsi-speed-26.11e.json`). Against D5's 1 s at p95 a
   the twelve rows) takes 1,304 and 1,310 ms on tuned pg8000. Every other hybrid row is at most 671 ms (446 on psycopg).
 - **The miss with four clients is wider.** On pg8000 every row of both modes is above 1 s except the three filtered
   to Retired concepts (5,631 records). On psycopg three vector rows (up to 1,309 ms) and four hybrid rows (up to
-  2,164 ms) are above it. D5 and D6 name no number of searches at once:
-  D6's limits are "measured locally on one process", and the brief's load model "is not reproduced here". So whether
-  four clients count against D21 is a question for `oncospec-advisor` before D21 is judged; it is not read as a pass.
-- **The time limit works as the design needs it.** With a `statement_timeout` of 20 ms every search is cancelled,
-  and tsi raises `IndexStorageError` (its message names the driver's error: pg8000's `DatabaseError`, psycopg's
-  `QueryCanceled`, "canceling statement due to statement timeout"). At 1 s nothing is cancelled.
+  2,164 ms) are above it. D5 and D6 name no number of searches at once (D6's limits are "measured locally on one
+  process"), and the pass rule was fixed before the run as one client on the tuned setting. The advisor ruled on
+  2026-12-24 that the rule is not moved afterwards in either direction, so four clients do not count against it;
+  this miss is a finding of its own. Before adoption, the adoption spike sets a rule for several searches at once.
+  The number is the owner's; the advisor recommends four clients within 1 s at p95, measured again on tsi 1.1.
+- **The time limit cancels as the design needs it, but it does not bound the page.** With a `statement_timeout` of
+  20 ms every search is cancelled, and tsi raises `IndexStorageError` (its message names the driver's error:
+  pg8000's `DatabaseError`, psycopg's `QueryCanceled`, "canceling statement due to statement timeout"). At 1,000 ms
+  nothing is cancelled, yet the hybrid search for `a` returned after 1,313 ms (pg8000) and 1,100 ms (psycopg): the
+  timeout bounds each statement on the server, and tsi ranks in Python afterwards. If tsi is adopted as it is, a
+  bound on the page is still owed.
 - **Why it is slow**, from `EXPLAIN (ANALYZE, BUFFERS)` and tsi's `postgres_scan.py`:
   1. tsi's scan sends the score of every field to Python (931,725 rows, about 13 MB a search) and ranks there. On
      the server the exact vector scan takes 141 ms at p50 (tuned, 4 workers, all in shared buffers); the client sees
@@ -1118,8 +1124,9 @@ not 26.09d (`docs/evidence/s1-tsi-speed-26.11e.json`). Against D5's 1 s at p95 a
 - **What D21 means now.** tsi stays the candidate for S1. Vector search passes for one client. Hybrid search, and
   search by several clients at once, wait for tsi's 1.1. The causes were passed to tsi-coordinator through
   executive-project-supervisor on 2026-12-24, and nothing was written to tsi from here. Not sending a one-letter query
-  to hybrid search would bring one client's hybrid under 1 s. It is an option for `oncospec-advisor`, is not built,
-  and is not counted as a pass. Embedding the query is not in any figure, since the artefacts hold no query vectors.
+  to hybrid search was declined by the advisor: the measured cause is how common the word is (142,113 fields), not
+  its length, so a length rule would remove D5's row without fixing other common words, which were not measured. It
+  is not built and is not counted as a pass. Embedding the query is not in any figure, since the artefacts hold no query vectors.
   D21's adoption spike on 26.09d, with quality, is still owed.
 
 ## D22 · Which NCIt relationships exclude and which build a hierarchy (owner, 2026-12-23)
