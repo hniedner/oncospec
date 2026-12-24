@@ -31,6 +31,39 @@ compared; `most_children` and `most_parents`, rule 2's ten each with their `tota
 load averages (1, 5 and 15 minutes) at the start, before the timed passes (every list is warmed up first) and after
 them; and every `failures`, each naming the concept and the list. Exit 1 if there is one. Nothing here changes the set,
 the page size or the limit to pass.
+
+A4's ancestors and descendants (#36): the contract of this part, written before its code (tests/test_check_a4.py).
+Everything above still holds for parents and children. The same run also walks these lists, each walk being a concept,
+`ancestors` or `descendants`, and a `maxDepth` or none, fixed by rule before anything is timed; a walk the rules give
+twice is walked once:
+
+3. the descendants of C3262, whole, and of C4817 with `maxDepth=2`; a state without one of the two is a failure;
+4. the descendants, whole, of the concept of the state with the most (distinct descendants in `closure.jsonl`; a tie
+   goes to the lower code number), and once more with `maxDepth` at the deepest depth that concept's list reaches, the
+   bound that filters nothing and still has to be applied to every row;
+5. the ancestors of the ten concepts of the state with the most (counted and tied alike), and of the codes of
+   `<cut.json>` that the state has a concept for (no recording holds them, so only the reference is compared).
+
+Each walk is warmed up, compared and timed as above, by `next` from the first page, against
+`Reference.ancestors`/`descendants` (with the walk's `max_depth`; limit 100): an item is A2's summary of the
+reference's document with `active` (`hierarchy.item_summary`), or its `code` alone, and its `depth`; `next` is None with
+`nextCursor`, and else holds that cursor and the walk's `maxDepth` (`?cursor=...` or `?maxDepth=N&cursor=...`). The
+other failures of a walk are those above. Unless `--untimed`, these are failures too, each over `LIMIT_MS` at p95:
+
+- the pages of all ancestors walks, and of all descendants walks (the failure names the list);
+- apart, for rule 4's concept: its whole walk's pages that hold an item of the deepest depth (`deepest`, the worst
+  pages: a miss there is a miss although the list passes), and all pages of its `maxDepth` walk (`bounded`). Each
+  such failure names the concept and `descendants`.
+
+The report adds:
+- `lists.ancestors` and `lists.descendants`: `n`, `p50`, `p95`, `p99`, `max` over their walks' timed pages;
+- `fixed`: rule 3's two, in that order, each `code`, `max_depth` (None for none), `total` and `pages`;
+- `most_descendants`: `code`, `total`, `pages`, `depth` (the deepest); `deepest` and `rest`, the timed summary of the
+  whole walk's pages with and without an item of that depth (`{'n': 0}` where there is none); and `bounded`, the
+  `maxDepth` walk's `max_depth`, `total`, `pages` and timed summary;
+- `most_ancestors`: rule 5's ten, each `code`, `total`, `pages`;
+- `deprecated_without_retired`: the codes, by number, of the state's concepts that are `owl:deprecated` without the
+  concept status (P310) `Retired_Concept`. Information, not a failure.
 """
 
 import argparse

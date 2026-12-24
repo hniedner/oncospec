@@ -19,6 +19,10 @@ a status) is `subClassOf` the root `APEX` (C3), `MIDDLE` (C300) `subClassOf` `ST
 `subClassOf` `MIDDLE` and also defined under `APEX`, so it is one edge below `APEX` by the definition and three by
 `subClassOf`. `BELOW` (C2001) is `subClassOf` `SHORTCUT`. No edge links the cluster to the classes above.
 
+For `check_a4`'s rules, which name them, `declared` adds two concepts the fixture names only as parents: `BROAD`
+(C3262, the parent of C3263) and `BOUNDED` (C4817, the parent of C4835; deprecated, with the status `Obsolete_Concept`
+and so without `Retired_Concept`).
+
 The expected lists below are worked out from this description, not read from the built state.
 """
 
@@ -54,6 +58,8 @@ STEP: Final = 'C21000'
 MIDDLE: Final = 'C300'
 SHORTCUT: Final = 'C2000'
 BELOW: Final = 'C2001'
+BROAD: Final = 'C3262'
+BOUNDED: Final = 'C4817'
 
 CHILDREN: Final = [
     f'C{number}' for number in (*range(20, 31), *range(100, 200), *range(1000, 1090), *range(10000, 10004))
@@ -138,23 +144,35 @@ def _classes() -> str:
     return roots + ''.join(_child(code) for code in sorted(CHILDREN)) + many + few + _cluster()
 
 
-def build_hierarchy_state(directory: Path, *, version: str = FIXTURE_VERSION) -> Path:
-    """Build the fixture with the synthetic classes, under `version`, into the state directory `directory`."""
+def _declared() -> str:
+    """The two classes `declared` adds."""
+    bounded = f'        <P310>Obsolete_Concept</P310>\n        {_DEPRECATED}\n'
+    return ''.join(
+        _class(code, f'        <P108>Synthetic {code}</P108>\n{lines}')
+        for code, lines in ((BROAD, ''), (BOUNDED, bounded))
+    )
+
+
+def build_hierarchy_state(directory: Path, *, version: str = FIXTURE_VERSION, declared: bool = False) -> Path:
+    """Build the fixture with the synthetic classes, under `version`, into the state directory `directory`; with
+    `declared`, `BROAD` and `BOUNDED` are concepts of it too."""
     text = FIXTURE.read_text(encoding='utf-8')
     for code in (TOP, HUNDRED, MANY, FEW, ABSENT, APEX, STEP, MIDDLE, SHORTCUT, BELOW, *CHILDREN):
         assert f'#{code}"' not in text, f'the fixture already names {code}'
     assert VERSION_INFO in text
     text = text.replace(VERSION_INFO, VERSION_INFO.replace(FIXTURE_VERSION, version))
     source = directory.parent / f'{directory.name}.owl'
-    _ = source.write_text(text.replace('</rdf:RDF>', _classes() + '</rdf:RDF>'), encoding='utf-8')
+    classes = _classes() + (_declared() if declared else '')
+    _ = source.write_text(text.replace('</rdf:RDF>', classes + '</rdf:RDF>'), encoding='utf-8')
     build(source, directory)
     return directory
 
 
-def load_hierarchy(database: Database, directory: Path, *, second: bool = False) -> State:
+def load_hierarchy(database: Database, directory: Path, *, second: bool = False, declared: bool = False) -> State:
     """Build the synthetic hierarchy into `directory`, load it and make it current; with `second`, load the same
-    hierarchy as version `SYNTHETIC_VERSION` too, not current. The current state."""
-    first = build_hierarchy_state(directory / 'hierarchy')
+    hierarchy as version `SYNTHETIC_VERSION` too, not current; with `declared`, the current one declares `BROAD` and
+    `BOUNDED`. The current state."""
+    first = build_hierarchy_state(directory / 'hierarchy', declared=declared)
     others = [build_hierarchy_state(directory / 'second', version=SYNTHETIC_VERSION)] if second else []
 
     async def load(connection: asyncpg.Connection) -> State:
