@@ -1,0 +1,1355 @@
+{
+  "issue": 75,
+  "labelled": "NCIt 26.11e (tsi artefacts of GitHub run 51432893487), not 26.09d",
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpus": 16,
+    "vm": {
+      "before": [
+        "4",
+        "8192"
+      ],
+      "run": [
+        "8",
+        "24576"
+      ],
+      "restored": [
+        "4",
+        "8192"
+      ],
+      "unit": "CPUs, MiB"
+    },
+    "load": {
+      "build": {
+        "start": [
+          6.234375,
+          35.25732421875,
+          69.82275390625
+        ],
+        "end": [
+          5.572265625,
+          15.859375,
+          49.73681640625
+        ]
+      },
+      "defaults": [
+        "7:09  up 9 days, 13:22, 18 users, load averages: 5.00 15.23 48.92",
+        " 7:18  up 9 days, 13:31, 17 users, load averages: 5.24 6.72 27.80"
+      ],
+      "tuned": [
+        "7:18  up 9 days, 13:32, 17 users, load averages: 5.48 6.70 27.43",
+        " 7:31  up 9 days, 13:45, 17 users, load averages: 6.39 6.21 14.38"
+      ]
+    }
+  },
+  "tsi": {
+    "measured": "e51d020",
+    "candidate": "ecd6523",
+    "search_code": "unchanged between them: postgres_scan.py and the search path are identical; the diff in src/ is the version, build-id validation moved to decoding.read_build_id, a comment in postgres_store.py and SQLite errors"
+  },
+  "server": {
+    "image": "docker.io/pgvector/pgvector:1.0.0-pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d",
+    "settings": {
+      "defaults": {
+        "effective_cache_size": "524288 8kB",
+        "jit": "on",
+        "max_parallel_workers": "8",
+        "max_parallel_workers_per_gather": "2",
+        "max_worker_processes": "8",
+        "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
+        "shared_buffers": "16384 8kB",
+        "work_mem": "4096 kB"
+      },
+      "tuned": {
+        "effective_cache_size": "2097152 8kB",
+        "jit": "off",
+        "max_parallel_workers": "8",
+        "max_parallel_workers_per_gather": "4",
+        "max_worker_processes": "8",
+        "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
+        "shared_buffers": "1048576 8kB",
+        "work_mem": "65536 kB"
+      }
+    },
+    "prewarmed": "every table and index of the schema, by pg_prewarm, before each setting"
+  },
+  "drivers": {
+    "pg8000": "1.31.8",
+    "psycopg": "3.3.11 (binary)"
+  },
+  "sizes_bytes": {
+    "vectors_3e4a3e24799143f593ed1d62e2e6539d": 3838386176,
+    "fields_3e4a3e24799143f593ed1d62e2e6539d": 310214656,
+    "records_3e4a3e24799143f593ed1d62e2e6539d": 300572672,
+    "fields_3e4a3e24799143f593ed1d62e2e6539d_words_idx": 34185216,
+    "fields_3e4a3e24799143f593ed1d62e2e6539d_name_idx": 25182208,
+    "vectors_3e4a3e24799143f593ed1d62e2e6539d_pkey": 20963328,
+    "fields_3e4a3e24799143f593ed1d62e2e6539d_pkey": 20963328,
+    "words_3e4a3e24799143f593ed1d62e2e6539d": 13238272,
+    "records_3e4a3e24799143f593ed1d62e2e6539d_key_source_key": 6832128,
+    "words_3e4a3e24799143f593ed1d62e2e6539d_pkey": 4841472,
+    "records_3e4a3e24799143f593ed1d62e2e6539d_pkey": 4825088,
+    "builds": 65536,
+    "catalog": 65536,
+    "builds_pkey": 16384
+  },
+  "build": {
+    "build_id": "3e4a3e24799143f593ed1d62e2e6539d",
+    "records": 213992,
+    "fields": 931725,
+    "seconds": 295,
+    "distinct_texts_in_the_artefacts": 879553,
+    "vectors_stored": 931725,
+    "evaluation_passed": true
+  },
+  "query_rule": "issuecomment-8031771181: each D5 A8 text gets the vector of its nearest stored text; the search is sent with D5's own text",
+  "mapping": {
+    "ewing sarcoma": "Ewing Sarcoma",
+    "ewing": "Ewing tumor",
+    "qqxyzzyqq": null,
+    "asp": "ASP",
+    "transgender identity": "Transgender Identity",
+    "transgender": "Transgender",
+    "acetylation": "Acetylation",
+    "a": "A",
+    "acet": "ACETAL"
+  },
+  "limit_ms": 1000.0,
+  "runs": {
+    "defaults-pg8000": {
+      "driver": "pg8000",
+      "clients": 1,
+      "passes": 20,
+      "load": {
+        "start": [
+          4.9951171875,
+          15.228515625,
+          48.91943359375
+        ],
+        "end": [
+          5.2822265625,
+          8.580078125,
+          35.32763671875
+        ]
+      },
+      "modes": {
+        "vector": {
+          "all": {
+            "n": 240,
+            "p50": 757.5,
+            "p95": 782.0,
+            "max": 800.6
+          },
+          "rows": {
+            "search-contains": {
+              "n": 20,
+              "p50": 768.1,
+              "p95": 782.0,
+              "max": 789.2
+            },
+            "search-contains-page-2": {
+              "n": 20,
+              "p50": 760.9,
+              "p95": 769.1,
+              "max": 773.5
+            },
+            "search-starts-with": {
+              "n": 20,
+              "p50": 762.8,
+              "p95": 797.6,
+              "max": 800.6
+            },
+            "search-property-typeahead": {
+              "n": 20,
+              "p50": 758.6,
+              "p95": 782.2,
+              "max": 786.5
+            },
+            "search-retired-default": {
+              "n": 20,
+              "p50": 762.0,
+              "p95": 777.5,
+              "max": 782.8
+            },
+            "search-retired-only": {
+              "n": 20,
+              "p50": 62.7,
+              "p95": 68.3,
+              "max": 68.9
+            },
+            "search-retired-only-page-2": {
+              "n": 20,
+              "p50": 60.3,
+              "p95": 64.5,
+              "max": 66.6
+            },
+            "search-retired-typeahead": {
+              "n": 20,
+              "p50": 60.5,
+              "p95": 64.2,
+              "max": 67.8
+            },
+            "search-subset-any": {
+              "n": 20,
+              "p50": 762.0,
+              "p95": 786.2,
+              "max": 799.4
+            },
+            "search-subset-page-1": {
+              "n": 20,
+              "p50": 757.3,
+              "p95": 778.8,
+              "max": 791.1
+            },
+            "search-subset-page-2": {
+              "n": 20,
+              "p50": 762.1,
+              "p95": 774.6,
+              "max": 799.7
+            },
+            "search-subset-typeahead": {
+              "n": 20,
+              "p50": 762.2,
+              "p95": 774.4,
+              "max": 783.9
+            }
+          }
+        },
+        "hybrid": {
+          "all": {
+            "n": 240,
+            "p50": 756.9,
+            "p95": 1464.7,
+            "max": 1728.6
+          },
+          "rows": {
+            "search-contains": {
+              "n": 20,
+              "p50": 776.0,
+              "p95": 803.0,
+              "max": 805.0
+            },
+            "search-contains-page-2": {
+              "n": 20,
+              "p50": 765.2,
+              "p95": 808.8,
+              "max": 815.6
+            },
+            "search-starts-with": {
+              "n": 20,
+              "p50": 758.0,
+              "p95": 810.9,
+              "max": 819.8
+            },
+            "search-property-typeahead": {
+              "n": 20,
+              "p50": 763.5,
+              "p95": 802.2,
+              "max": 876.1
+            },
+            "search-retired-default": {
+              "n": 20,
+              "p50": 753.7,
+              "p95": 784.6,
+              "max": 812.6
+            },
+            "search-retired-only": {
+              "n": 20,
+              "p50": 75.9,
+              "p95": 80.7,
+              "max": 82.3
+            },
+            "search-retired-only-page-2": {
+              "n": 20,
+              "p50": 69.3,
+              "p95": 73.7,
+              "max": 77.4
+            },
+            "search-retired-typeahead": {
+              "n": 20,
+              "p50": 59.9,
+              "p95": 64.2,
+              "max": 67.8
+            },
+            "search-subset-any": {
+              "n": 20,
+              "p50": 759.7,
+              "p95": 772.6,
+              "max": 781.0
+            },
+            "search-subset-page-1": {
+              "n": 20,
+              "p50": 1461.6,
+              "p95": 1497.2,
+              "max": 1553.3
+            },
+            "search-subset-page-2": {
+              "n": 20,
+              "p50": 1442.0,
+              "p95": 1499.1,
+              "max": 1728.6
+            },
+            "search-subset-typeahead": {
+              "n": 20,
+              "p50": 746.0,
+              "p95": 769.8,
+              "max": 774.1
+            }
+          }
+        }
+      }
+    },
+    "defaults-psycopg": {
+      "driver": "psycopg",
+      "clients": 1,
+      "passes": 20,
+      "load": {
+        "start": [
+          5.2822265625,
+          8.580078125,
+          35.32763671875
+        ],
+        "end": [
+          4.8525390625,
+          6.7353515625,
+          28.30908203125
+        ]
+      },
+      "modes": {
+        "vector": {
+          "all": {
+            "n": 240,
+            "p50": 519.2,
+            "p95": 553.6,
+            "max": 592.0
+          },
+          "rows": {
+            "search-contains": {
+              "n": 20,
+              "p50": 531.9,
+              "p95": 549.6,
+              "max": 551.3
+            },
+            "search-contains-page-2": {
+              "n": 20,
+              "p50": 528.7,
+              "p95": 551.7,
+              "max": 568.8
+            },
+            "search-starts-with": {
+              "n": 20,
+              "p50": 524.2,
+              "p95": 571.5,
+              "max": 582.5
+            },
+            "search-property-typeahead": {
+              "n": 20,
+              "p50": 521.2,
+              "p95": 548.7,
+              "max": 554.3
+            },
+            "search-retired-default": {
+              "n": 20,
+              "p50": 523.8,
+              "p95": 552.3,
+              "max": 565.3
+            },
+            "search-retired-only": {
+              "n": 20,
+              "p50": 52.5,
+              "p95": 56.1,
+              "max": 63.5
+            },
+            "search-retired-only-page-2": {
+              "n": 20,
+              "p50": 49.1,
+              "p95": 52.7,
+              "max": 58.0
+            },
+            "search-retired-typeahead": {
+              "n": 20,
+              "p50": 48.5,
+              "p95": 54.2,
+              "max": 63.5
+            },
+            "search-subset-any": {
+              "n": 20,
+              "p50": 523.3,
+              "p95": 558.7,
+              "max": 592.0
+            },
+            "search-subset-page-1": {
+              "n": 20,
+              "p50": 523.9,
+              "p95": 554.5,
+              "max": 560.0
+            },
+            "search-subset-page-2": {
+              "n": 20,
+              "p50": 522.0,
+              "p95": 554.4,
+              "max": 560.0
+            },
+            "search-subset-typeahead": {
+              "n": 20,
+              "p50": 525.1,
+              "p95": 553.6,
+              "max": 564.2
+            }
+          }
+        },
+        "hybrid": {
+          "all": {
+            "n": 240,
+            "p50": 512.1,
+            "p95": 1212.4,
+            "max": 1256.1
+          },
+          "rows": {
+            "search-contains": {
+              "n": 20,
+              "p50": 524.6,
+              "p95": 565.9,
+              "max": 569.3
+            },
+            "search-contains-page-2": {
+              "n": 20,
+              "p50": 526.2,
+              "p95": 548.4,
+              "max": 550.3
+            },
+            "search-starts-with": {
+              "n": 20,
+              "p50": 514.2,
+              "p95": 555.3,
+              "max": 560.7
+            },
+            "search-property-typeahead": {
+              "n": 20,
+              "p50": 512.1,
+              "p95": 544.6,
+              "max": 554.2
+            },
+            "search-retired-default": {
+              "n": 20,
+              "p50": 511.9,
+              "p95": 543.5,
+              "max": 544.5
+            },
+            "search-retired-only": {
+              "n": 20,
+              "p50": 61.7,
+              "p95": 65.4,
+              "max": 66.5
+            },
+            "search-retired-only-page-2": {
+              "n": 20,
+              "p50": 54.8,
+              "p95": 59.9,
+              "max": 60.3
+            },
+            "search-retired-typeahead": {
+              "n": 20,
+              "p50": 45.8,
+              "p95": 52.8,
+              "max": 53.5
+            },
+            "search-subset-any": {
+              "n": 20,
+              "p50": 510.7,
+              "p95": 532.9,
+              "max": 550.0
+            },
+            "search-subset-page-1": {
+              "n": 20,
+              "p50": 1203.7,
+              "p95": 1252.3,
+              "max": 1256.1
+            },
+            "search-subset-page-2": {
+              "n": 20,
+              "p50": 1198.2,
+              "p95": 1239.4,
+              "max": 1246.0
+            },
+            "search-subset-typeahead": {
+              "n": 20,
+              "p50": 505.8,
+              "p95": 532.4,
+              "max": 535.4
+            }
+          }
+        }
+      }
+    },
+    "tuned-pg8000-4clients": {
+      "driver": "pg8000",
+      "clients": 4,
+      "passes": 20,
+      "load": {
+        "start": [
+          6.9306640625,
+          5.63916015625,
+          18.17138671875
+        ],
+        "end": [
+          5.7822265625,
+          5.66015625,
+          15.6650390625
+        ]
+      },
+      "modes": {
+        "vector": {
+          "all": {
+            "n": 240,
+            "p50": 1950.0,
+            "p95": 2253.5,
+            "max": 2980.6
+          },
+          "rows": {
+            "search-contains": {
+              "n": 20,
+              "p50": 2103.0,
+              "p95": 2535.6,
+              "max": 2540.8
+            },
+            "search-contains-page-2": {
+              "n": 20,
+              "p50": 2081.8,
+              "p95": 2492.6,
+              "max": 2528.6
+            },
+            "search-starts-with": {
+              "n": 20,
+              "p50": 1928.2,
+              "p95": 2068.0,
+              "max": 2533.5
+            },
+            "search-property-typeahead": {
+              "n": 20,
+              "p50": 1278.6,
+              "p95": 1947.9,
+              "max": 2152.2
+            },
+            "search-retired-default": {
+              "n": 20,
+              "p50": 1897.4,
+              "p95": 2146.2,
+              "max": 2384.3
+            },
+            "search-retired-only": {
+              "n": 20,
+              "p50": 510.1,
+              "p95": 614.7,
+              "max": 972.4
+            },
+            "search-retired-only-page-2": {
+              "n": 20,
+              "p50": 88.7,
+              "p95": 505.6,
+              "max": 507.9
+            },
+            "search-retired-typeahead": {
+              "n": 20,
+              "p50": 109.6,
+              "p95": 943.3,
+              "max": 946.9
+            },
+            "search-subset-any": {
+              "n": 20,
+              "p50": 1993.5,
+              "p95": 2089.5,
+              "max": 2125.2
+            },
+            "search-subset-page-1": {
+              "n": 20,
+              "p50": 1985.7,
+              "p95": 2063.4,
+              "max": 2089.2
+            },
+            "search-subset-page-2": {
+              "n": 20,
+              "p50": 1989.7,
+              "p95": 2860.7,
+              "max": 2980.6
+            },
+            "search-subset-typeahead": {
+              "n": 20,
+              "p50": 2062.9,
+              "p95": 2189.5,
+              "max": 2235.6
+            }
+          }
+        },
+        "hybrid": {
+          "all": {
+            "n": 240,
+            "p50": 1720.1,
+            "p95": 3223.4,
+            "max": 3946.5
+          },
+          "rows": {
+            "search-contains": {
+              "n": 20,
+              "p50": 1548.1,
+              "p95": 1837.5,
+              "max": 2050.1
+            },
+            "search-contains-page-2": {
+              "n": 20,
+              "p50": 2015.7,
+              "p95": 2218.6,
+              "max": 2515.4
+            },
+            "search-starts-with": {
+              "n": 20,
+              "p50": 1886.0,
+              "p95": 2096.1,
+              "max": 2203.2
+            },
+            "search-property-typeahead": {
+              "n": 20,
+              "p50": 1746.5,
+              "p95": 2473.9,
+              "max": 2549.7
+            },
+            "search-retired-default": {
+              "n": 20,
+              "p50": 1734.9,
+              "p95": 2128.1,
+              "max": 2630.5
+            },
+            "search-retired-only": {
+              "n": 20,
+              "p50": 224.6,
+              "p95": 906.9,
+              "max": 942.8
+            },
+            "search-retired-only-page-2": {
+              "n": 20,
+              "p50": 124.5,
+              "p95": 208.4,
+              "max": 217.5
+            },
+            "search-retired-typeahead": {
+              "n": 20,
+              "p50": 102.2,
+              "p95": 802.8,
+              "max": 936.4
+            },
+            "search-subset-any": {
+              "n": 20,
+              "p50": 1930.2,
+              "p95": 2051.0,
+              "max": 2096.6
+            },
+            "search-subset-page-1": {
+              "n": 20,
+              "p50": 2629.0,
+              "p95": 3700.7,
+              "max": 3946.5
+            },
+            "search-subset-page-2": {
+              "n": 20,
+              "p50": 3223.4,
+              "p95": 3579.1,
+              "max": 3603.8
+            },
+            "search-subset-typeahead": {
+              "n": 20,
+              "p50": 1683.2,
+              "p95": 2000.8,
+              "max": 2020.9
+            }
+          }
+        }
+      }
+    },
+    "tuned-pg8000": {
+      "driver": "pg8000",
+      "clients": 1,
+      "passes": 20,
+      "load": {
+        "start": [
+          5.4814453125,
+          6.69580078125,
+          27.42578125
+        ],
+        "end": [
+          4.076171875,
+          5.2236328125,
+          21.13134765625
+        ]
+      },
+      "modes": {
+        "vector": {
+          "all": {
+            "n": 240,
+            "p50": 636.9,
+            "p95": 657.4,
+            "max": 689.7
+          },
+          "rows": {
+            "search-contains": {
+              "n": 20,
+              "p50": 642.6,
+              "p95": 671.9,
+              "max": 689.7
+            },
+            "search-contains-page-2": {
+              "n": 20,
+              "p50": 639.5,
+              "p95": 654.7,
+              "max": 656.3
+            },
+            "search-starts-with": {
+              "n": 20,
+              "p50": 643.6,
+              "p95": 661.2,
+              "max": 665.8
+            },
+            "search-property-typeahead": {
+              "n": 20,
+              "p50": 642.4,
+              "p95": 650.2,
+              "max": 651.2
+            },
+            "search-retired-default": {
+              "n": 20,
+              "p50": 644.3,
+              "p95": 657.7,
+              "max": 657.7
+            },
+            "search-retired-only": {
+              "n": 20,
+              "p50": 50.1,
+              "p95": 52.2,
+              "max": 53.3
+            },
+            "search-retired-only-page-2": {
+              "n": 20,
+              "p50": 49.7,
+              "p95": 52.1,
+              "max": 56.9
+            },
+            "search-retired-typeahead": {
+              "n": 20,
+              "p50": 49.7,
+              "p95": 50.7,
+              "max": 57.5
+            },
+            "search-subset-any": {
+              "n": 20,
+              "p50": 642.4,
+              "p95": 656.5,
+              "max": 685.0
+            },
+            "search-subset-page-1": {
+              "n": 20,
+              "p50": 638.9,
+              "p95": 660.0,
+              "max": 670.6
+            },
+            "search-subset-page-2": {
+              "n": 20,
+              "p50": 641.7,
+              "p95": 656.4,
+              "max": 670.8
+            },
+            "search-subset-typeahead": {
+              "n": 20,
+              "p50": 642.3,
+              "p95": 655.1,
+              "max": 659.8
+            }
+          }
+        },
+        "hybrid": {
+          "all": {
+            "n": 240,
+            "p50": 644.1,
+            "p95": 1299.7,
+            "max": 1326.1
+          },
+          "rows": {
+            "search-contains": {
+              "n": 20,
+              "p50": 653.2,
+              "p95": 670.9,
+              "max": 694.1
+            },
+            "search-contains-page-2": {
+              "n": 20,
+              "p50": 655.6,
+              "p95": 663.1,
+              "max": 669.2
+            },
+            "search-starts-with": {
+              "n": 20,
+              "p50": 644.1,
+              "p95": 659.5,
+              "max": 664.0
+            },
+            "search-property-typeahead": {
+              "n": 20,
+              "p50": 642.2,
+              "p95": 653.8,
+              "max": 655.3
+            },
+            "search-retired-default": {
+              "n": 20,
+              "p50": 646.7,
+              "p95": 665.0,
+              "max": 668.9
+            },
+            "search-retired-only": {
+              "n": 20,
+              "p50": 54.2,
+              "p95": 56.4,
+              "max": 62.6
+            },
+            "search-retired-only-page-2": {
+              "n": 20,
+              "p50": 54.0,
+              "p95": 59.5,
+              "max": 60.5
+            },
+            "search-retired-typeahead": {
+              "n": 20,
+              "p50": 50.5,
+              "p95": 54.8,
+              "max": 59.3
+            },
+            "search-subset-any": {
+              "n": 20,
+              "p50": 643.4,
+              "p95": 658.3,
+              "max": 666.3
+            },
+            "search-subset-page-1": {
+              "n": 20,
+              "p50": 1293.2,
+              "p95": 1304.3,
+              "max": 1326.1
+            },
+            "search-subset-page-2": {
+              "n": 20,
+              "p50": 1294.6,
+              "p95": 1310.0,
+              "max": 1320.9
+            },
+            "search-subset-typeahead": {
+              "n": 20,
+              "p50": 640.4,
+              "p95": 655.2,
+              "max": 663.6
+            }
+          }
+        }
+      }
+    },
+    "tuned-psycopg-4clients": {
+      "driver": "psycopg",
+      "clients": 4,
+      "passes": 20,
+      "load": {
+        "start": [
+          5.55908203125,
+          5.61572265625,
+          15.5908203125
+        ],
+        "end": [
+          8.5869140625,
+          6.49755859375,
+          14.92138671875
+        ]
+      },
+      "modes": {
+        "vector": {
+          "all": {
+            "n": 240,
+            "p50": 835.8,
+            "p95": 1262.4,
+            "max": 1351.8
+          },
+          "rows": {
+            "search-contains": {
+              "n": 20,
+              "p50": 878.8,
+              "p95": 956.2,
+              "max": 1351.8
+            },
+            "search-contains-page-2": {
+              "n": 20,
+              "p50": 870.4,
+              "p95": 929.8,
+              "max": 947.4
+            },
+            "search-starts-with": {
+              "n": 20,
+              "p50": 808.8,
+              "p95": 911.8,
+              "max": 931.1
+            },
+            "search-property-typeahead": {
+              "n": 20,
+              "p50": 765.1,
+              "p95": 835.8,
+              "max": 855.5
+            },
+            "search-retired-default": {
+              "n": 20,
+              "p50": 875.5,
+              "p95": 957.3,
+              "max": 971.4
+            },
+            "search-retired-only": {
+              "n": 20,
+              "p50": 114.5,
+              "p95": 291.9,
+              "max": 306.7
+            },
+            "search-retired-only-page-2": {
+              "n": 20,
+              "p50": 87.0,
+              "p95": 197.7,
+              "max": 206.0
+            },
+            "search-retired-typeahead": {
+              "n": 20,
+              "p50": 72.4,
+              "p95": 107.4,
+              "max": 109.9
+            },
+            "search-subset-any": {
+              "n": 20,
+              "p50": 867.4,
+              "p95": 1308.4,
+              "max": 1314.5
+            },
+            "search-subset-page-1": {
+              "n": 20,
+              "p50": 894.6,
+              "p95": 1305.6,
+              "max": 1337.0
+            },
+            "search-subset-page-2": {
+              "n": 20,
+              "p50": 1202.3,
+              "p95": 1308.5,
+              "max": 1315.6
+            },
+            "search-subset-typeahead": {
+              "n": 20,
+              "p50": 743.9,
+              "p95": 859.7,
+              "max": 894.5
+            }
+          }
+        },
+        "hybrid": {
+          "all": {
+            "n": 240,
+            "p50": 698.2,
+            "p95": 2035.9,
+            "max": 2189.2
+          },
+          "rows": {
+            "search-contains": {
+              "n": 20,
+              "p50": 640.5,
+              "p95": 778.1,
+              "max": 784.7
+            },
+            "search-contains-page-2": {
+              "n": 20,
+              "p50": 660.6,
+              "p95": 809.2,
+              "max": 874.6
+            },
+            "search-starts-with": {
+              "n": 20,
+              "p50": 782.6,
+              "p95": 835.1,
+              "max": 1024.8
+            },
+            "search-property-typeahead": {
+              "n": 20,
+              "p50": 723.1,
+              "p95": 1049.9,
+              "max": 1075.4
+            },
+            "search-retired-default": {
+              "n": 20,
+              "p50": 868.2,
+              "p95": 1052.7,
+              "max": 1056.9
+            },
+            "search-retired-only": {
+              "n": 20,
+              "p50": 139.5,
+              "p95": 193.2,
+              "max": 203.8
+            },
+            "search-retired-only-page-2": {
+              "n": 20,
+              "p50": 102.1,
+              "p95": 143.6,
+              "max": 187.7
+            },
+            "search-retired-typeahead": {
+              "n": 20,
+              "p50": 56.1,
+              "p95": 86.5,
+              "max": 112.6
+            },
+            "search-subset-any": {
+              "n": 20,
+              "p50": 789.1,
+              "p95": 865.2,
+              "max": 894.0
+            },
+            "search-subset-page-1": {
+              "n": 20,
+              "p50": 1689.5,
+              "p95": 2164.4,
+              "max": 2189.2
+            },
+            "search-subset-page-2": {
+              "n": 20,
+              "p50": 1990.5,
+              "p95": 2138.2,
+              "max": 2161.4
+            },
+            "search-subset-typeahead": {
+              "n": 20,
+              "p50": 640.4,
+              "p95": 829.3,
+              "max": 1003.8
+            }
+          }
+        }
+      }
+    },
+    "tuned-psycopg": {
+      "driver": "psycopg",
+      "clients": 1,
+      "passes": 20,
+      "load": {
+        "start": [
+          4.076171875,
+          5.2236328125,
+          21.13134765625
+        ],
+        "end": [
+          7.01220703125,
+          5.63330078125,
+          18.2431640625
+        ]
+      },
+      "modes": {
+        "vector": {
+          "all": {
+            "n": 240,
+            "p50": 406.3,
+            "p95": 417.3,
+            "max": 433.9
+          },
+          "rows": {
+            "search-contains": {
+              "n": 20,
+              "p50": 408.4,
+              "p95": 423.7,
+              "max": 433.9
+            },
+            "search-contains-page-2": {
+              "n": 20,
+              "p50": 409.2,
+              "p95": 417.3,
+              "max": 426.9
+            },
+            "search-starts-with": {
+              "n": 20,
+              "p50": 410.6,
+              "p95": 416.3,
+              "max": 416.7
+            },
+            "search-property-typeahead": {
+              "n": 20,
+              "p50": 409.3,
+              "p95": 415.4,
+              "max": 418.4
+            },
+            "search-retired-default": {
+              "n": 20,
+              "p50": 408.6,
+              "p95": 417.3,
+              "max": 419.0
+            },
+            "search-retired-only": {
+              "n": 20,
+              "p50": 38.0,
+              "p95": 40.8,
+              "max": 44.8
+            },
+            "search-retired-only-page-2": {
+              "n": 20,
+              "p50": 38.1,
+              "p95": 38.8,
+              "max": 40.2
+            },
+            "search-retired-typeahead": {
+              "n": 20,
+              "p50": 38.0,
+              "p95": 39.5,
+              "max": 48.3
+            },
+            "search-subset-any": {
+              "n": 20,
+              "p50": 408.9,
+              "p95": 424.4,
+              "max": 424.9
+            },
+            "search-subset-page-1": {
+              "n": 20,
+              "p50": 406.4,
+              "p95": 414.8,
+              "max": 416.7
+            },
+            "search-subset-page-2": {
+              "n": 20,
+              "p50": 407.6,
+              "p95": 417.6,
+              "max": 419.4
+            },
+            "search-subset-typeahead": {
+              "n": 20,
+              "p50": 407.5,
+              "p95": 412.6,
+              "max": 423.0
+            }
+          }
+        },
+        "hybrid": {
+          "all": {
+            "n": 240,
+            "p50": 416.9,
+            "p95": 1075.0,
+            "max": 1105.3
+          },
+          "rows": {
+            "search-contains": {
+              "n": 20,
+              "p50": 425.1,
+              "p95": 442.3,
+              "max": 442.4
+            },
+            "search-contains-page-2": {
+              "n": 20,
+              "p50": 425.5,
+              "p95": 445.5,
+              "max": 452.9
+            },
+            "search-starts-with": {
+              "n": 20,
+              "p50": 418.0,
+              "p95": 427.7,
+              "max": 544.5
+            },
+            "search-property-typeahead": {
+              "n": 20,
+              "p50": 413.8,
+              "p95": 424.6,
+              "max": 428.5
+            },
+            "search-retired-default": {
+              "n": 20,
+              "p50": 418.9,
+              "p95": 426.9,
+              "max": 434.9
+            },
+            "search-retired-only": {
+              "n": 20,
+              "p50": 42.5,
+              "p95": 43.9,
+              "max": 44.0
+            },
+            "search-retired-only-page-2": {
+              "n": 20,
+              "p50": 41.6,
+              "p95": 42.8,
+              "max": 48.4
+            },
+            "search-retired-typeahead": {
+              "n": 20,
+              "p50": 38.5,
+              "p95": 45.1,
+              "max": 45.7
+            },
+            "search-subset-any": {
+              "n": 20,
+              "p50": 416.0,
+              "p95": 425.3,
+              "max": 447.7
+            },
+            "search-subset-page-1": {
+              "n": 20,
+              "p50": 1069.2,
+              "p95": 1105.1,
+              "max": 1105.3
+            },
+            "search-subset-page-2": {
+              "n": 20,
+              "p50": 1061.4,
+              "p95": 1088.2,
+              "max": 1088.3
+            },
+            "search-subset-typeahead": {
+              "n": 20,
+              "p50": 411.3,
+              "p95": 422.0,
+              "max": 423.9
+            }
+          }
+        }
+      }
+    }
+  },
+  "timeouts": [
+    {
+      "driver": "pg8000",
+      "timeout_ms": 1000,
+      "outcomes": {
+        "vector": [
+          "1",
+          "10"
+        ],
+        "hybrid": [
+          "1",
+          "10"
+        ]
+      },
+      "all": {
+        "vector": {
+          "n": 12,
+          "p50": 645.2,
+          "p95": 680.1,
+          "max": 680.1
+        },
+        "hybrid": {
+          "n": 12,
+          "p50": 643.9,
+          "p95": 1313.1,
+          "max": 1313.1
+        }
+      }
+    },
+    {
+      "driver": "psycopg",
+      "timeout_ms": 1000,
+      "outcomes": {
+        "vector": [
+          "1",
+          "10"
+        ],
+        "hybrid": [
+          "1",
+          "10"
+        ]
+      },
+      "all": {
+        "vector": {
+          "n": 12,
+          "p50": 417.9,
+          "p95": 466.6,
+          "max": 466.6
+        },
+        "hybrid": {
+          "n": 12,
+          "p50": 422.3,
+          "p95": 1100.2,
+          "max": 1100.2
+        }
+      }
+    },
+    {
+      "driver": "pg8000",
+      "timeout_ms": 20,
+      "outcomes": {
+        "vector": [
+          "IndexStorageError: PostgreSQL schema measured failed: DatabaseError - canceling statement due to statement timeout"
+        ],
+        "hybrid": [
+          "IndexStorageError: PostgreSQL schema measured failed: DatabaseError - canceling statement due to statement timeout"
+        ]
+      },
+      "all": {
+        "vector": {
+          "n": 12,
+          "p50": 36.7,
+          "p95": 43.0,
+          "max": 43.0
+        },
+        "hybrid": {
+          "n": 12,
+          "p50": 36.4,
+          "p95": 40.6,
+          "max": 40.6
+        }
+      }
+    },
+    {
+      "driver": "psycopg",
+      "timeout_ms": 20,
+      "outcomes": {
+        "vector": [
+          "IndexStorageError: PostgreSQL schema measured failed: QueryCanceled - canceling statement due to statement timeout"
+        ],
+        "hybrid": [
+          "IndexStorageError: PostgreSQL schema measured failed: QueryCanceled - canceling statement due to statement timeout"
+        ]
+      },
+      "all": {
+        "vector": {
+          "n": 12,
+          "p50": 31.3,
+          "p95": 37.7,
+          "max": 37.7
+        },
+        "hybrid": {
+          "n": 12,
+          "p50": 31.6,
+          "p95": 36.6,
+          "max": 36.6
+        }
+      }
+    }
+  ],
+  "server_time_ms": {
+    "how": "auto_explain with ANALYZE and BUFFERS, one psycopg pass of both modes",
+    "defaults": {
+      "vectors": {
+        "n": 28,
+        "p50": 257.9,
+        "max": 295.0
+      },
+      "words": {
+        "n": 13,
+        "p50": 9.2,
+        "max": 740.5
+      }
+    },
+    "tuned": {
+      "vectors": {
+        "n": 28,
+        "p50": 140.9,
+        "max": 145.9
+      },
+      "words": {
+        "n": 13,
+        "p50": 2.7,
+        "max": 682.9
+      }
+    }
+  }
+}

@@ -27,6 +27,8 @@ import pytest
 from oncospec import queries
 from oncospec.queries import Hit
 from oncospec.queries import QueryError
+from oncospec.queries import Reached
+from oncospec.queries import ReachedPage
 from oncospec.service import create_app
 from scripts import check_d5
 from scripts import reports
@@ -48,7 +50,6 @@ if TYPE_CHECKING:
     from starlette.types import Send
 
     from oncospec.queries import Connection
-    from oncospec.queries import ReachedPage
     from oncospec.queries import SearchKey
     from oncospec.queries import SearchPage
     from oncospec.store import State
@@ -372,6 +373,42 @@ def test_a_store_that_skips_a_page_of_descendants_fails_naming_the_page(
     descendants_of_the_fixtures_c4835(_second_page_lost, _same)
     status, report = run(tmp_path, recordings)
     assert any('A4 C3262 page 2' in failure for failure in report['failures']), report['failures']
+    assert status == 1
+
+
+LONG: Final = 70
+"""Pages of the long list below, one descendant each."""
+
+
+def _long_page(after: tuple[int, str] | None) -> ReachedPage:
+    """The page after `after` of `LONG` descendants at depth 1, C1 on, one a page."""
+    number = 1 if after is None else int(after[1][1:]) + 1
+    following = (1, f'C{number}') if number < LONG else None
+    return ReachedPage(LONG, [Reached(f'C{number}', 1, None)], following)
+
+
+def test_the_last_page_of_a_long_list_of_descendants_is_compared_like_the_first(
+    loaded: State, tmp_path: Path, recordings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given descendants of 70 pages, store and reference alike but for the code on the 70th, when the check runs, then
+    it walks to the end, exits 1 and a failure names that page."""
+    del loaded
+
+    async def stored(*_args: object, after: tuple[int, str] | None = None, **_kwargs: object) -> ReachedPage:
+        page = _long_page(after)
+        return replace(page, reached=[Reached('C999', 1, None)]) if page.after is None else page
+
+    def referenced(*_args: object, after: tuple[int, str] | None = None, **_kwargs: object) -> ReachedPage:
+        return _long_page(after)
+
+    monkeypatch.setattr(check_d5, 'A4_PAGE', 1)
+    monkeypatch.setattr(queries, 'descendants', stored)
+    monkeypatch.setattr(Reference, 'descendants', referenced)
+
+    status, report = run(tmp_path, recordings)
+
+    assert any(f'A4 C3262 page {LONG}' in failure for failure in report['failures']), report['failures']
+    assert all(f'page {LONG}' in failure for failure in report['failures']), report['failures']
     assert status == 1
 
 

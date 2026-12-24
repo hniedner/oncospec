@@ -193,7 +193,13 @@ def test_a_run_on_a_state_that_agrees_passes_and_reports_the_twenty_and_the_reco
     """Given a service, reference and recordings that agree, when the check runs, then it exits 0 with no failure and
     the report names the ten concepts with the most children and the ten with the most parents, each with its total
     and pages (ties by the lower number, related codes counted once, concepts only), and counts the recorded concepts
-    compared per list (none for a recording without that list, or a code the state has no concept for)."""
+    compared per list (none for a recording without that list, or a code the state has no concept for). C24, a child of
+    C7 with an annotation valued `true` that is not `owl:deprecated`, is active to both (D23)."""
+    lines = (check.directory / 'hierarchy' / 'concepts.jsonl').read_text(encoding='utf-8').splitlines()
+    [annotated] = [concept for concept in map(json.loads, lines) if concept['code'] == 'C24']
+    flags = [(a['code'], a['value']) for a in annotated['annotations'] if a['value'] == 'true']
+    assert flags == [('P363', 'true')]
+
     status, report = check('--passes', '1')
 
     assert report['failures'] == []
@@ -222,6 +228,7 @@ def test_the_report_of_a_clean_run_states_the_ancestors_and_descendants_it_walke
     assert (most['widest_depth'], most['widest_rows']) == (1, 205)
     assert (most['widest']['n'], most['rest']) == (3, {'n': 0})
     bounded = most['bounded']
+    assert set(bounded) == {'max_depth', 'total', 'pages', 'n', 'p50', 'p95', 'p99', 'max'}
     assert (bounded['max_depth'], bounded['total'], bounded['pages'], bounded['n']) == (2, 207, 3, 3)
     assert len(report['most_ancestors']) == 10
     assert {e['code']: (e['total'], e['pages']) for e in report['most_ancestors']} == MOST_ANCESTORS
@@ -840,6 +847,29 @@ def test_a_next_that_never_ends_fails_the_check_after_about_the_lists_pages(
     walks, listed = 2, 3
     assert sum(path_of(url) == FIRST_PAGE for url in check.front.urls()) <= walks * 2 * listed
     named(report['failures'], 'C7', 'children')
+    assert status == 1
+
+
+def test_a_next_of_a_one_page_list_that_goes_on_twice_fails_though_it_ends_in_a_timed_pass(check: Run) -> None:
+    """Given C188's parents, one page, answered after the warm-up with a `next` to a further page, that one with a
+    `next` to a third, which ends, when the check runs, then it exits 1 naming C188's parents: a `next` that goes on
+    past the pages the total needs is a failure also where it ends by itself and no page is compared."""
+    first = f'{PREFIX}{BOTH}/parents'
+
+    def plant(url: str, times: int, body: Body) -> tuple[int, Body]:
+        if url == first and times:
+            body['next'] = f'{first}?again=1'
+        elif url == f'{first}?again=1':
+            body['next'] = f'{first}?again=2'
+        return 200, body
+
+    check.front.change = plant
+    check.front.forward = lambda query: '' if query.startswith('again=') else query
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    assert f'{first}?again=1' in check.front.urls()
+    named(report['failures'], BOTH, 'parents')
     assert status == 1
 
 
