@@ -596,7 +596,9 @@ def test_the_order_of_entries_axioms_and_keys_is_not_compared_but_their_content_
     synonyms = [
         dict(reversed(cast('rr.Item', entry).items())) for entry in reversed(cast('list[object]', view['synonyms']))
     ]
-    cast('list[object]', synonyms[1]['axioms']).reverse()
+    axioms = cast('list[list[rr.Item]]', synonyms[1]['axioms'])
+    axioms.reverse()
+    axioms[1] = [dict(reversed(qualifier.items())) for qualifier in axioms[1]]
     view['synonyms'] = synonyms
     assert compare(tmp_path, server)[0] == 0
     cast('list[list[rr.Item]]', synonyms[1]['axioms'])[0][0]['value'] = 'PT'
@@ -631,9 +633,11 @@ def test_a_failed_request_names_its_status_and_what_it_answered(
     serve(release)
     _ = Stub.answers.pop(f'{BASE}/concepts/C1?view=full')
     Stub.answers[f'{BASE}/concepts/C2/children'] = (503, {})
+    Stub.answers[f'{BASE}/concepts/C3?view=full'] = (200, [])
     _, document = compare(tmp_path, server)
     found = {(d['route'], d['code']): d['difference'] for d in cast('list[rr.Item]', document['differences'])}
     assert found[('concept', 'C1')] == {'expected': [200, 'a JSON object'], 'served': [404, 'a JSON object']}
+    assert found[('concept', 'C3')] == {'expected': [200, 'a JSON object'], 'served': [200, 'list']}
     request = f'{BASE}/concepts/C2/children'
     assert found[('children', 'C2')] == {'expected': [200, None], 'served': [503, request]}
 
