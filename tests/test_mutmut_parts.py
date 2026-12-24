@@ -54,6 +54,13 @@ def selected(tmp_path: Path, names: list[str]) -> Path:
     return path
 
 
+def every(tmp_path: Path) -> Path:
+    """The list of every generated mutant that `select` writes beside the selection."""
+    path = tmp_path / 'generated.txt'
+    _ = path.write_text(''.join(f'{name}\n' for name in sorted(STORE + CUT)), encoding='utf-8')
+    return path
+
+
 def shares(capsys: pytest.CaptureFixture[str], path: Path, parts: int) -> list[list[str]]:
     """Each part's share, as `share` prints it."""
     printed = [run(capsys, 'share', path, parts, part) for part in range(parts)]
@@ -64,7 +71,9 @@ def shares(capsys: pytest.CaptureFixture[str], path: Path, parts: int) -> list[l
 def test_select_without_a_pattern_writes_every_mutant_sorted_and_prints_the_parts(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    status, out, _ = run(capsys, 'select', generated(tmp_path), 16, tmp_path / 'selected.txt')
+    status, out, _ = run(
+        capsys, 'select', generated(tmp_path), 16, tmp_path / 'selected.txt', tmp_path / 'generated.txt'
+    )
 
     assert status == 0
     assert (tmp_path / 'selected.txt').read_text(encoding='utf-8').splitlines() == sorted(STORE + CUT)
@@ -76,7 +85,9 @@ def test_select_takes_names_and_fnmatch_patterns_as_mutmut_run_does(
 ) -> None:
     patterns = ['scripts.cut_fixture.*', STORE[3], 'oncospec.store.x_load__mutmut_[12]']
 
-    status, out, _ = run(capsys, 'select', generated(tmp_path), 2, tmp_path / 'selected.txt', '--', *patterns)
+    status, out, _ = run(
+        capsys, 'select', generated(tmp_path), 2, tmp_path / 'selected.txt', tmp_path / 'generated.txt', '--', *patterns
+    )
 
     assert status == 0
     assert (tmp_path / 'selected.txt').read_text(encoding='utf-8').splitlines() == sorted([*CUT, *STORE[:2], STORE[3]])
@@ -84,7 +95,15 @@ def test_select_takes_names_and_fnmatch_patterns_as_mutmut_run_does(
 
 
 def test_select_fails_when_no_mutant_matches(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    status, out, err = run(capsys, 'select', generated(tmp_path), 16, tmp_path / 'selected.txt', 'oncospec.cli.*')
+    status, out, err = run(
+        capsys,
+        'select',
+        generated(tmp_path),
+        16,
+        tmp_path / 'selected.txt',
+        tmp_path / 'generated.txt',
+        'oncospec.cli.*',
+    )
 
     assert (status, out) == (1, '')
     assert 'no mutant' in err
@@ -95,7 +114,9 @@ def test_select_fails_when_no_mutant_matches(tmp_path: Path, capsys: pytest.Capt
 def test_select_accepts_the_fewest_and_the_most_parts(
     parts: int, used: int, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    status, out, _ = run(capsys, 'select', generated(tmp_path), parts, tmp_path / 'selected.txt')
+    status, out, _ = run(
+        capsys, 'select', generated(tmp_path), parts, tmp_path / 'selected.txt', tmp_path / 'generated.txt'
+    )
 
     assert status == 0
     assert f'parts={used}\n' in out
@@ -112,7 +133,7 @@ def test_a_call_without_a_command_is_refused_with_the_usage(capsys: pytest.Captu
 @pytest.mark.parametrize('parts', [0, 257])
 def test_the_number_of_parts_is_from_1_to_256(parts: int, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as refused:
-        _ = run(capsys, 'select', generated(tmp_path), parts, tmp_path / 'selected.txt')
+        _ = run(capsys, 'select', generated(tmp_path), parts, tmp_path / 'selected.txt', tmp_path / 'generated.txt')
 
     assert refused.value.code == 2
     assert 'from 1 to 256' in capsys.readouterr().err
@@ -200,7 +221,9 @@ def test_merge_counts_each_status_and_lists_the_mutants_to_classify(
     codes = dict.fromkeys(names, 1) | {STORE[0]: 0, STORE[1]: 36, CUT[0]: 35, CUT[1]: 33}
     summary = tmp_path / 'summary.md'
 
-    status, out, err = run(capsys, 'merge', selected(tmp_path, names), 3, finished(tmp_path, names, 3, codes), summary)
+    status, out, err = run(
+        capsys, 'merge', selected(tmp_path, names), every(tmp_path), 3, finished(tmp_path, names, 3, codes), summary
+    )
 
     assert (status, err) == (0, '')
     assert out == summary.read_text(encoding='utf-8')
@@ -228,7 +251,13 @@ def test_merge_fails_when_a_part_reports_fewer_mutants_than_it_was_given(
     codes = dict.fromkeys(names, 1) | {names[1]: None}
 
     status, out, err = run(
-        capsys, 'merge', selected(tmp_path, names), 3, finished(tmp_path, names, 3, codes), tmp_path / 'summary.md'
+        capsys,
+        'merge',
+        selected(tmp_path, names),
+        every(tmp_path),
+        3,
+        finished(tmp_path, names, 3, codes),
+        tmp_path / 'summary.md',
     )
 
     assert status == 1
@@ -244,7 +273,9 @@ def test_merge_fails_when_a_part_tried_none_of_its_mutants(tmp_path: Path, capsy
     for meta in (results / 'part-2').rglob('*.meta'):
         meta.unlink()  # the part left nothing, as when it failed before mutmut wrote a result
 
-    status, _, err = run(capsys, 'merge', selected(tmp_path, names), 3, results, tmp_path / 'summary.md')
+    status, _, err = run(
+        capsys, 'merge', selected(tmp_path, names), every(tmp_path), 3, results, tmp_path / 'summary.md'
+    )
 
     assert status == 1
     assert err == '6 of 8 selected mutants have a result\npart 2 has no result for any of its 2 mutants\n'
@@ -260,7 +291,57 @@ def test_merge_counts_a_result_only_from_the_part_the_mutant_was_dealt_to(
     body['exit_code_by_key'][names[0]] = 1  # part 1 has a result for a mutant of part 0
     _ = meta.write_text(json.dumps(body), encoding='utf-8')
 
-    status, _, err = run(capsys, 'merge', selected(tmp_path, names), 2, results, tmp_path / 'summary.md')
+    status, _, err = run(
+        capsys, 'merge', selected(tmp_path, names), every(tmp_path), 2, results, tmp_path / 'summary.md'
+    )
 
     assert status == 1
     assert err == '7 of 8 selected mutants have a result\n'
+
+
+def test_select_also_writes_every_generated_mutant_whatever_the_patterns_select(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    status, _, _ = run(
+        capsys, 'select', generated(tmp_path), 2, tmp_path / 'selected.txt', tmp_path / 'generated.txt', 'oncospec.*'
+    )
+
+    assert status == 0
+    assert (tmp_path / 'selected.txt').read_text(encoding='utf-8').splitlines() == STORE
+    assert (tmp_path / 'generated.txt').read_text(encoding='utf-8').splitlines() == sorted(STORE + CUT)
+
+
+EXTRA: Final = 'oncospec.store.x_load__mutmut_6'
+
+
+@pytest.mark.parametrize(
+    ('change', 'reason'),
+    [
+        ('more', f'part 1 generated 1 mutant that select did not: {EXTRA}'),
+        ('fewer', f'part 1 did not generate 1 mutant that select did: {CUT[2]}'),
+    ],
+    ids=['a part generates a mutant select did not', 'a part lacks a mutant select generated'],
+)
+def test_merge_fails_when_a_part_generated_other_mutants_than_select(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], change: str, reason: str
+) -> None:
+    """Given a selection of only the store's mutants, so that every selected one has a result, when a part's meta
+    files hold a mutant that `select` never generated, or lack one it did, then merge fails naming the part and the
+    mutant: a mutant outside the generated list would never be selected, and the run would pass without it."""
+    names = sorted(STORE)
+    results = finished(tmp_path, names, 2, dict.fromkeys(names, 1))
+    meta = results / 'part-1' / ('src/oncospec/store.py.meta' if change == 'more' else 'scripts/cut_fixture.py.meta')
+    body = json.loads(meta.read_text(encoding='utf-8'))
+    if change == 'more':
+        body['exit_code_by_key'][EXTRA] = None
+    else:
+        del body['exit_code_by_key'][CUT[2]]
+    _ = meta.write_text(json.dumps(body), encoding='utf-8')
+
+    status, out, err = run(
+        capsys, 'merge', selected(tmp_path, names), every(tmp_path), 2, results, tmp_path / 'summary.md'
+    )
+
+    assert status == 1
+    assert err == f'{reason}\n'
+    assert f'- Failed: {reason}' in out
