@@ -11,8 +11,9 @@
 - `permissible_values.jsonl`: each value domain's permissible values, without their value meanings' fields, with
   `value_domain`, sorted by value domain and within one in the export's order;
 - `concept_usage.jsonl`, precomputed: one line per distinct use of a concept by a data element, through its object
-  class, property, representation or a value meaning of its value domain, with `ncit` true only for a reference this
-  project checks against NCIt;
+  class, property, representation or a value meaning of its value domain, its code trimmed, with `ncit` true only
+  for a reference this project checks against NCIt (D4: a standalone code, `C` and digits, labelled NCI Thesaurus;
+  for a structured concept also from `NCI_CONCEPT_CODE`) and the limit `compound` for a compound code;
 - `export.json`: the members' names, unpacked sizes and SHA-256, and the builder's own counts;
 - `manifest.json`: its format, the registry and version, the source zip's name, size and SHA-256, and the SHA-256
   of each file above.
@@ -66,6 +67,7 @@ type Use = dict[str, object]  # a line of concept usage
 
 _MEMBER = re.compile(r'cde_xml_(?P<year>[0-9]{4})(?P<month>[0-9]{2})(?P<day>[0-9]{2})[0-9]{6}_[0-9]+\.xml')
 _ID = re.compile(r'[0-9]+')
+_STANDALONE = re.compile(r'C[0-9]+')  # D4: a standalone code, the only form an NCIt reference has
 _VERSION = re.compile(r'[0-9]+(?:\.[0-9]+)*')
 _ROOT = 'DataElementsList'
 _IN_ROOT = 1  # the depth of an ended row: inside the root
@@ -410,9 +412,13 @@ def _part(items: _Items, kind: str, reference: Json | None) -> tuple[tuple[str, 
 
 def _structured(role: str, pair: tuple[str, str], part: dict[str, Json], element: tuple[str, str]) -> Iterator[Use]:
     for concept in _concepts_of(role, pair, part, role):
-        use: Use = {'code': concept[_CODE], 'role': role, 'item': list(pair), 'data_element': list(element)}
+        code = cast('str', concept[_CODE]).strip()  # trimmed, as a value meaning's tokens are; the item keeps its text
+        use: Use = {'code': code, 'role': role, 'item': list(pair), 'data_element': list(element)}
         use.update({name: concept[tag] for name, tag in _STRUCTURED.items() if tag in concept})
-        use['ncit'] = concept.get('EVS_SOURCE') == 'NCI_CONCEPT_CODE' and concept.get('ORIGIN') == _NCIT
+        source = concept.get('EVS_SOURCE') == 'NCI_CONCEPT_CODE' and concept.get('ORIGIN') == _NCIT
+        use['ncit'] = source and _STANDALONE.fullmatch(code) is not None
+        if ':' in code:
+            use['limits'] = ['compound']
         yield use
 
 
@@ -422,7 +428,7 @@ def _meant(pair: tuple[str, str], reading: _Reading, element: tuple[str, str]) -
         use.update(
             {name: value for name, value in (('origin', concept.origin), ('display_order', concept.order)) if value}
         )
-        use['ncit'] = concept.origin == _NCIT and ':' not in concept.code
+        use['ncit'] = concept.origin == _NCIT and _STANDALONE.fullmatch(concept.code) is not None
         limits = [*concept.limits, *(['unequal-lists'] if reading.unequal else [])]
         if limits:
             use['limits'] = limits
@@ -485,12 +491,21 @@ def _permissible_values(items: _Items) -> Iterator[bytes]:
             yield json_line({'value_domain': reference, **value})
 
 
-def _limits(readings: Readings) -> dict[str, int]:
+def _limits(items: _Items, readings: Readings) -> dict[str, int]:
+    """The limits counted: of value meanings, per reading or token; `compound` also once per concept item of each
+    distinct object class, property and representation."""
     concepts = [concept for reading in readings.values() for concept in reading.concepts]
+    structured = [
+        cast('str', concept[_CODE])
+        for role in _CONCEPT_ROLES
+        for pair, (item, _) in items.found[role].items()
+        for concept in _concepts_of(role, pair, item, role)
+    ]
     return {
         'unequal-lists': sum(1 for reading in readings.values() if reading.unequal),
         'no-origin': sum(1 for concept in concepts if 'no-origin' in concept.limits),
-        'compound': sum(1 for concept in concepts if 'compound' in concept.limits),
+        'compound': sum(1 for concept in concepts if 'compound' in concept.limits)
+        + sum(1 for code in structured if ':' in code),
     }
 
 
@@ -511,7 +526,7 @@ def build(source: Path, state_dir: Path) -> None:
         'items': {name: len(items.found[kind]) for kind, name in _FILES.items()}
         | {_VALUES_FILE: sum(len(_values_of(item)) for item, _ in items.found['value domain'].values())},
         'concept_usage': len(usage),
-        'limits': _limits(readings),
+        'limits': _limits(items, readings),
     }
     export = {'members': members, 'counted_by_builder': counts}
     with publishing(state_dir) as temporary:
