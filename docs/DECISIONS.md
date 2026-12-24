@@ -1053,6 +1053,7 @@ withdrawn only on adoption.
 
 **Nothing is built on this before the spike.** It changes nothing in M0.5. The catalogue's S1 note ("search by
 meaning that datatables-backend provides") changes only with the owner's decision on adoption, after the spike.
+
 ## D22 · Which NCIt relationships exclude and which build a hierarchy (owner, 2026-12-23)
 
 Catalogue A6 marks each relationship kind as excluding or hierarchical. NCIt does not publish this classification,
