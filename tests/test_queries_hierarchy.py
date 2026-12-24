@@ -12,6 +12,7 @@ from typing import Final
 import pytest
 
 from oncospec import queries
+from scripts.reference_queries import Reference
 from tests.hierarchy_support import ABSENT
 from tests.hierarchy_support import BOTH
 from tests.hierarchy_support import CHILDREN
@@ -38,6 +39,7 @@ if TYPE_CHECKING:
     type Ask = Callable[..., RelatedPage]
 
 BIG: Final = 1000
+ROUTES: Final = ('parents', 'children')
 
 FIXTURE_LISTS: Final[dict[str, tuple[str, str, list[tuple[str, str]]]]] = {
     'parents by number, not as text': ('parents', 'C4835', [('C4817', 'd'), ('C9312', 'd'), ('C35871', 'd')]),
@@ -223,3 +225,71 @@ def test_a_concept_is_a_child_of_another_exactly_when_that_other_is_its_parent_b
     assert (TOP, BOTH, ('stated', 'defining')) in upward
     assert ('C4835', 'C6621', ('defining',)) in upward
     assert downward == upward
+
+
+async def outcome(page: Awaitable[RelatedPage]) -> RelatedPage | None:
+    """The store's page, or None where it refuses with `QueryError`."""
+    try:
+        return await page
+    except queries.QueryError:
+        return None
+
+
+def referred(reference: Reference, route: str, code: str, after: str | None, limit: int) -> RelatedPage | None:
+    """The reference's page, or None where it refuses."""
+    query = reference.parents if route == 'parents' else reference.children
+    try:
+        return query(code, after=after, limit=limit)
+    except queries.QueryError:
+        return None
+
+
+async def walked(
+    connection: asyncpg.Connection, state: State, reference: Reference, listing: tuple[str, str], limit: int
+) -> int | None:
+    """Walk one list, `listing` its route and code, holding each of the store's pages to the reference's: the number
+    of its items, or None where both refuse the code."""
+    route, code = listing
+    query = queries.parents if route == 'parents' else queries.children
+    items, after = 0, None
+    while True:
+        found = await outcome(query(connection, state, code, after=after, limit=limit))
+        expected = referred(reference, route, code, after, limit)
+        assert found == expected, f'{route} of {code} after {after}'
+        if expected is None:
+            return None
+        items, after = items + len(expected.related), expected.after
+        if after is None:
+            return items
+
+
+ORACLE_STATES: Final[dict[str, tuple[Callable[[Database, Path], State], str, str]]] = {
+    'fixture': (load_fixture_state, 'state', 'C12508'),
+    'synthetic': (load_hierarchy, 'hierarchy', ABSENT),
+}
+"""How each state is loaded, the directory it is built into, and a code it only names as a parent."""
+
+
+@pytest.mark.parametrize('limit', [1, 3])
+@pytest.mark.parametrize('case', ORACLE_STATES.values(), ids=ORACLE_STATES.keys())
+def test_every_page_of_every_concepts_parents_and_children_equals_the_references(
+    database: Database, tmp_path: Path, case: tuple[Callable[[Database, Path], State], str, str], limit: int
+) -> None:
+    """Given every concept of the state, and one code that is only named as a parent, when its parents and its
+    children are walked `limit` at a time, then each page (`total`, items, edges, documents, `after`) equals the one
+    `scripts/reference_queries.py` reads from the state's files, and where one refuses the code the other does."""
+    load, directory, no_concept = case
+    state = load(database, tmp_path)
+    reference = Reference(tmp_path / directory)
+    listings = [(route, code) for code in (*sorted(reference.concepts), no_concept) for route in ROUTES]
+
+    async def walk(connection: asyncpg.Connection) -> list[int | None]:
+        return [await walked(connection, state, reference, listing, limit) for listing in listings]
+
+    sizes = database.run(walk)
+
+    assert sum(size for size in sizes if size is not None) > 0
+    assert [listing for listing, size in zip(listings, sizes, strict=True) if size is None] == [
+        ('parents', no_concept),
+        ('children', no_concept),
+    ]

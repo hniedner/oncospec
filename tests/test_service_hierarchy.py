@@ -20,6 +20,7 @@ import schemathesis
 
 from oncospec import store
 from oncospec.service import create_app
+from scripts.reference_queries import Reference
 from tests.hierarchy_support import BOTH
 from tests.hierarchy_support import CHILDREN
 from tests.hierarchy_support import FEW
@@ -109,6 +110,43 @@ def test_every_fixture_concepts_list_is_an_answer_the_contract_allows_whose_item
         items += len(body[route])
 
     assert len(codes) == 31
+    assert items > 0
+
+
+@pytest.mark.parametrize('route', ROUTES)
+def test_following_next_gives_every_fixture_concept_the_references_whole_list(
+    client: TestClient, loaded: State, tmp_path: Path, route: str
+) -> None:
+    """Given every concept of the fixture, when its parents or children are read and `next` is followed to the end,
+    then the items are those `scripts/reference_queries.py` reads from the state's files, in its order and with its
+    edges, each with A2's summary of that concept (its `code` alone where the reference has no document), and every
+    page states the reference's `total`."""
+    del loaded
+    reference = Reference(tmp_path / 'state')
+    query = reference.parents if route == 'parents' else reference.children
+    items = 0
+
+    for code in sorted(reference.concepts):
+        expected = query(code, limit=len(reference.concepts) + 100)
+        assert expected.after is None
+        url: str | None = path(code, route)
+        found: list[dict[str, Any]] = []
+        while url is not None:
+            body = answered(client, url)
+            assert body['total'] == expected.total, code
+            found += body[route]
+            assert len(found) <= expected.total, code
+            url = body['next']
+        assert [item['code'] for item in found] == [related.code for related in expected.related], code
+        for item, related in zip(found, expected.related, strict=True):
+            summary = (
+                {'code': related.code}
+                if related.document is None
+                else answered(client, concept_path(related.code))['concept']
+            )
+            assert item == summary | {'edges': list(related.edges)}, code
+        items += len(found)
+
     assert items > 0
 
 
