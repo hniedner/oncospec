@@ -8,6 +8,7 @@ The tests write meta files in the layout mutmut 3.10 leaves under `mutants/` (`<
 """
 
 import json
+import re
 from typing import TYPE_CHECKING
 from typing import Final
 
@@ -90,6 +91,24 @@ def test_select_fails_when_no_mutant_matches(tmp_path: Path, capsys: pytest.Capt
     assert not (tmp_path / 'selected.txt').exists()
 
 
+@pytest.mark.parametrize(('parts', 'used'), [(1, 1), (256, 8)])
+def test_select_accepts_the_fewest_and_the_most_parts(
+    parts: int, used: int, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    status, out, _ = run(capsys, 'select', generated(tmp_path), parts, tmp_path / 'selected.txt')
+
+    assert status == 0
+    assert f'parts={used}\n' in out
+
+
+def test_a_call_without_a_command_is_refused_with_the_usage(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as refused:
+        _ = run(capsys)
+
+    assert refused.value.code == 2
+    assert 'usage:' in capsys.readouterr().err
+
+
 @pytest.mark.parametrize('parts', [0, 257])
 def test_the_number_of_parts_is_from_1_to_256(parts: int, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as refused:
@@ -159,6 +178,21 @@ def finished(tmp_path: Path, names: list[str], parts: int, codes: Mapping[str, i
     return results
 
 
+def tables(markdown: str) -> list[list[list[str]]]:
+    """The body rows, as cells, of each table that Markdown renders from `markdown`: a header row, a delimiter row
+    with as many cells, then every line up to a blank line or a heading. It knows only what the summary uses (no
+    escaped pipes, no lists or code blocks around a table)."""
+    lines = [*markdown.splitlines(), '']
+    cells = [line.strip().removeprefix('|').removesuffix('|').split('|') for line in lines]
+    found: list[list[list[str]]] = []
+    for at in range(1, len(lines)):
+        if len(cells[at - 1]) != len(cells[at]) or not all(re.fullmatch(r' *:?-+:? *', each) for each in cells[at]):
+            continue
+        end = next(n for n in range(at + 1, len(lines)) if not lines[n] or lines[n].startswith('#'))
+        found.append([[cell.strip() for cell in row] for row in cells[at + 1 : end]])
+    return found
+
+
 def test_merge_counts_each_status_and_lists_the_mutants_to_classify(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -171,11 +205,17 @@ def test_merge_counts_each_status_and_lists_the_mutants_to_classify(
     assert (status, err) == (0, '')
     assert out == summary.read_text(encoding='utf-8')
     assert 'Selected: 8. With a result: 8.' in out
-    assert '| 0 | 3 | 3 |\n| 1 | 3 | 3 |\n| 2 | 2 | 2 |' in out
-    for row in ['| killed | 4 |', '| survived | 1 |', '| no tests | 1 |', '| timeout | 1 |', '| suspicious | 1 |']:
-        assert row in out
-    for row in ['| skipped | 0 |', '| not checked | 0 |']:
-        assert row in out
+    parts, statuses = tables(out)  # GitHub renders the summary: both tables, and no stray row in either
+    assert parts == [['0', '3', '3'], ['1', '3', '3'], ['2', '2', '2']]
+    counted = {status: int(count) for status, count in statuses}
+    assert {status: count for status, count in counted.items() if count} == {
+        'killed': 4,
+        'survived': 1,
+        'no tests': 1,
+        'timeout': 1,
+        'suspicious': 1,
+    }
+    assert (counted['skipped'], counted['not checked']) == (0, 0)
     assert f'## Survived (1)\n\n- `{STORE[0]}`\n' in out
     assert f'## Timeout (1)\n\n- `{STORE[1]}`\n' in out
     assert f'## Suspicious (1)\n\n- `{CUT[0]}`\n' in out
