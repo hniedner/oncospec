@@ -1,5 +1,6 @@
 """The service's failures: every one is an RFC 9457 problem of one of the contract's types, with
-`Cache-Control: no-store` (X2, `docs/DECISIONS.md`, D16)."""
+`Cache-Control: no-store` (X2, `docs/DECISIONS.md`, D16). A problem raised once the request's state is resolved names
+that state, except `internal`, which says nothing beyond its type."""
 
 from typing import TYPE_CHECKING
 from typing import Final

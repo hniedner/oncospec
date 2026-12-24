@@ -1,4 +1,6 @@
-"""The service's reads of the store: as the reader role only, each within its operation's time limit (X10, D17).
+"""The service's access to the store: the reader role, the time limits (X10, D17), the listing of loaded states, and
+the problems of a state that cannot be read or a store that is away. A2's read of a concept is in `terminology`,
+held to its limit as `listed` is.
 
 User and password come from `ONCOSPEC_READER_USER` and `ONCOSPEC_READER_PASSWORD`, never from `PGUSER`, and the
 service refuses to start as a superuser or in a session that is not read-only (D16). Host, port and database come

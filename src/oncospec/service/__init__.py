@@ -2,8 +2,8 @@
 them.
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, CORS, internal errors,
-D17), `reads` (the reader role, the time limits and the store's reads), `answers` (the query check, caching and tags),
-and the routes by area, `terminology` (A1, A2) and `platform` (P1, P5).
+D17), `reads` (the reader role, the time limits and the listing of states), `answers` (the query check, caching and
+tags), and the routes by area, `terminology` (A1, A2) and `platform` (P1, P5).
 """
 
 import asyncio
