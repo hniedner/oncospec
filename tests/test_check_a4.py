@@ -24,6 +24,8 @@ import http.client
 import json
 import math
 import os
+import platform
+import socket
 import time
 from typing import TYPE_CHECKING
 from typing import Any
@@ -141,7 +143,8 @@ RECORDED_COMPARED: Final = {'parents': 3, 'children': 2}
 class Front:
     """The service with every request recorded: `seen` the URL and the client's port of each. `change` may replace
     the status and body of an answer (`times` the number of times the same URL was asked before); `seconds` moves the
-    clock `now` by each answer's duration; `forward` rewrites the query the service gets."""
+    clock `now` by each answer's duration; `forward` rewrites the query the service gets. The service is served below
+    the path `mount` (a request outside it is a 404), and a URL `gateway` picks is answered 502 with an HTML page."""
 
     MOST: Final = 3000
     """More requests than any run here needs: a walk that does not end is refused from then on."""
@@ -156,6 +159,8 @@ class Front:
         )
         self.seconds: Callable[[str, int], float] = lambda _url, _times: 0.001
         self.forward: Callable[[str], str] = lambda query: query
+        self.mount: str = ''
+        self.gateway: Callable[[str], bool] = lambda _url: False
 
     def urls(self) -> list[str]:
         return [url for url, _port in self.seen]
@@ -165,7 +170,8 @@ class Front:
             await self.app(scope, receive, send)
             return
         query = scope['query_string'].decode()
-        url = scope['path'] + (f'?{query}' if query else '')
+        path = scope['path'].removeprefix(self.mount) if scope['path'].startswith(f'{self.mount}/') else '/outside'
+        url = path + (f'?{query}' if query else '')
         times = self.urls().count(url)
         self.seen.append((url, scope['client'][1]))
         messages: list[Message] = []
@@ -173,19 +179,25 @@ class Front:
         async def keep(message: Message) -> None:
             messages.append(message)
 
-        await self.app({**scope, 'query_string': self.forward(query).encode()}, receive, keep)
-        status = messages[0]['status']
+        await self.app({**scope, 'path': path, 'query_string': self.forward(query).encode()}, receive, keep)
         content = b''.join(message.get('body', b'') for message in messages[1:])
-        if len(self.seen) > self.MOST:
-            status, content = 500, b'{}'
-        elif status == 200:
-            status, body = self.change(url, times, json.loads(content))
-            content = json.dumps(body).encode()
+        status, content = self._answer(url, times, messages[0]['status'], content)
         self.now += self.seconds(url, times)
         headers = [(name, value) for name, value in messages[0]['headers'] if name.lower() != b'content-length']
         headers.append((b'content-length', str(len(content)).encode()))
         await send({'type': 'http.response.start', 'status': status, 'headers': headers})
         await send({'type': 'http.response.body', 'body': content})
+
+    def _answer(self, url: str, times: int, status: int, content: bytes) -> tuple[int, bytes]:
+        """The status and body sent for the service's."""
+        if len(self.seen) > self.MOST:
+            return 500, b'{}'
+        if self.gateway(url):
+            return 502, b'<html>Bad gateway</html>'
+        if status == 200:
+            status, body = self.change(url, times, json.loads(content))
+            content = json.dumps(body).encode()
+        return status, content
 
 
 @final
@@ -398,6 +410,132 @@ def test_the_report_holds_the_load_at_the_start_before_the_passes_and_after_them
     }
 
 
+@pytest.mark.parametrize(
+    ('options', 'passes', 'timed'),
+    [(('--passes', '2'), 2, True), (('--passes', '1', '--untimed'), 1, False)],
+    ids=['timed', 'untimed'],
+)
+def test_the_report_says_what_was_run_and_on_which_machine(
+    check: Run, monkeypatch: pytest.MonkeyPatch, options: tuple[str, ...], passes: int, timed: bool
+) -> None:
+    """Given a run, then the report names the state read, the passes, whether they were held to the limit, the limit,
+    the number of concepts walked, and the machine's platform and processors."""
+    monkeypatch.setattr(platform, 'platform', lambda: 'a test platform')
+    monkeypatch.setattr(os, 'cpu_count', lambda: 3)
+
+    _, report = check(*options)
+
+    assert {key: report[key] for key in ('state', 'passes', 'timed', 'limit_ms', 'concepts')} == {
+        'state': {'terminology': 'ncit', 'version': '26.09d'},
+        'passes': passes,
+        'timed': timed,
+        'limit_ms': 300.0,
+        'concepts': len({code for code, _, _ in WALKS}),
+    }
+    assert (report['machine']['platform'], report['machine']['cpus']) == ('a test platform', 3)
+
+
+@pytest.mark.parametrize('suffix', ['/', '/APEX', '/APEX/'], ids=['a slash', 'a prefix', 'a prefix and a slash'])
+def test_a_base_url_with_a_path_is_asked_below_that_path(check: Run, suffix: str) -> None:
+    """Given a service served below a path (or at the root), when `--base-url` names it, with or without a trailing
+    slash, then every page is asked for below that path and the run is clean."""
+    check.front.mount = suffix.rstrip('/')
+    check.url += suffix
+
+    status, report = check('--passes', '1', '--untimed')
+
+    assert report['failures'] == []
+    assert status == 0
+
+
+@pytest.mark.parametrize(
+    ('base_url', 'host', 'port'),
+    [
+        ('http://127.0.0.1', '127.0.0.1', 80),
+        ('http://:{port}', '127.0.0.1', None),
+        ('http://localhost:{port}', 'localhost', None),
+    ],
+    ids=['no port: 80', 'no host: this machine', 'the host named'],
+)
+def test_the_pages_are_asked_of_the_host_and_port_the_base_url_names(
+    check: Run, monkeypatch: pytest.MonkeyPatch, base_url: str, host: str, port: int | None
+) -> None:
+    """Given a `--base-url` that leaves out its port or its host, or names a host, when the check runs, then it
+    connects to that host and port, to port 80 or to 127.0.0.1 where they are left out. A connection to port 80 is led
+    to the test's service, so nothing has to listen there."""
+    served = int(check.url.rsplit(':', 1)[1])
+    original = socket.create_connection
+    asked: set[tuple[str, int]] = set()
+
+    def connect(
+        address: tuple[str, int], timeout: float | None, source: tuple[str, int] | None = None
+    ) -> socket.socket:
+        asked.add(address)
+        return original((address[0], served if address[1] == 80 else address[1]), timeout, source)
+
+    monkeypatch.setattr(socket, 'create_connection', connect)
+    check.url = base_url.format(port=served)
+
+    status, _ = check('--passes', '1', '--untimed')
+
+    assert status == 0
+    assert asked == {(host, served if port is None else port)}
+
+
+def test_every_page_is_waited_for_only_so_long(check: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given the check's requests, when each answer is awaited, then the socket has a time limit, so a server that
+    stops answering ends the run instead of holding it for ever. The bound itself is not asserted."""
+    original = http.client.HTTPConnection.getresponse
+    limits: list[float | None] = []
+
+    def limited(self: http.client.HTTPConnection) -> http.client.HTTPResponse:
+        limits.append(self.sock.gettimeout())
+        return original(self)
+
+    monkeypatch.setattr(http.client.HTTPConnection, 'getresponse', limited)
+
+    status, _ = check('--passes', '1', '--untimed')
+
+    assert status == 0
+    assert limits
+    assert None not in limits
+
+
+def test_a_gateways_error_page_on_every_request_of_a_list_is_a_failure_and_the_report_is_written(check: Run) -> None:
+    """Given every request for parents answered 502 with an HTML page, when the check runs timed, then it exits 1 with
+    failures naming that list, and the report says that no page of it was timed or compared."""
+    check.front.gateway = lambda url: path_of(url).endswith('/parents')
+
+    status, report = check('--passes', '1', bodies=UNRECORDED)
+
+    assert status == 1
+    assert report['lists']['parents'] == {'n': 0, 'recorded': 0}
+    assert report['failures']
+    assert all('parents' in failure and '502' in failure for failure in report['failures'])
+
+
+@pytest.mark.parametrize(
+    ('arguments', 'code', 'said'),
+    [
+        (('state', 'cut', 'report', '--base-url', 'http://127.0.0.1', '--passes', '0'), 2, '0: at least 1'),
+        (('state', 'cut', 'report'), 2, '--base-url'),
+        (('--help',), 0, 'its four lists'),
+    ],
+    ids=['no pass at all', 'no base URL', 'help'],
+)
+def test_the_command_line_refuses_what_it_cannot_run_and_says_what_it_does(
+    capsys: pytest.CaptureFixture[str], arguments: tuple[str, ...], code: int, said: str
+) -> None:
+    """Given `--passes 0` or no `--base-url`, then a usage error that says why, before any file is read; given
+    `--help`, then what the script checks."""
+    with pytest.raises(SystemExit) as stopped:
+        _ = check_a4.main(list(arguments))
+
+    assert stopped.value.code == code
+    output = capsys.readouterr()
+    assert said in ' '.join((output.out + output.err).split())
+
+
 # --- a planted difference ---
 
 type Body = dict[str, Any]
@@ -470,6 +608,23 @@ def test_a_page_that_differs_from_the_reference_fails_naming_the_concept_and_the
     assert planted, 'the page this test changes was never asked for'
     named(report['failures'], code, route)
     assert status == 1
+
+
+def test_a_failure_of_one_page_names_that_page_by_its_number(check: Run) -> None:
+    """Given the third page of C7's children answered with another total, when the check runs, then every failure names
+    page 3."""
+
+    def plant(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        if path_of(url) == f'{PREFIX}C7/children' and body['children'][0]['code'] == CHILDREN[200]:
+            _total(body)
+        return 200, body
+
+    check.front.change = plant
+
+    _, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    assert report['failures']
+    assert all('page 3:' in failure for failure in report['failures']), report['failures']
 
 
 def test_a_total_that_the_walk_does_not_hold_fails_though_every_page_agrees(
@@ -788,9 +943,9 @@ FAST: Final = 0.299
 
 
 def test_a_page_time_at_the_limit_passes_and_the_report_gives_it_in_milliseconds(check: Run) -> None:
-    """Given every page answered in 299 ms, when the check runs, then no failure, and each list's p50, p95, p99 and
-    max are 299 ms."""
-    check.front.seconds = lambda _url, _times: FAST
+    """Given every page answered in 300 ms, D5's limit, when the check runs, then no failure, and each list's p50,
+    p95, p99 and max are 300 ms."""
+    check.front.seconds = lambda _url, _times: 0.3
 
     status, report = check('--passes', '1')
 
@@ -798,7 +953,7 @@ def test_a_page_time_at_the_limit_passes_and_the_report_gives_it_in_milliseconds
     assert status == 0
     for route in (*ROUTES, *REACHED_PAGES):
         times = report['lists'][route]
-        assert [times[key] for key in ('p50', 'p95', 'p99', 'max')] == [pytest.approx(299.0, abs=0.05)] * 4
+        assert [times[key] for key in ('p50', 'p95', 'p99', 'max')] == [pytest.approx(300.0, abs=0.005)] * 4
 
 
 def slow_samples(front: Front, route: str, count: int) -> list[str]:
