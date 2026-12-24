@@ -35,6 +35,7 @@ from oncospec.service.answers import max_length
 from oncospec.service.answers import pattern
 from oncospec.service.answers import tagged
 from oncospec.service.problems import ProblemError
+from oncospec.service.reads import Read
 from oncospec.service.reads import Store
 from oncospec.service.reads import readable
 from oncospec.service.reads import release_date
@@ -113,9 +114,7 @@ async def _page(
 
 
 def _cursor(asked: _Asked, state: store.State, after: _Key) -> str:
-    parts = [asked.name, state.source, state.version, asked.code, asked.max_depth, after]
-    text = json.dumps(parts, separators=(',', ':'))
-    return base64.urlsafe_b64encode(text.encode()).rstrip(b'=').decode()
+    return cursor_text([asked.name, state.source, state.version, asked.code, asked.max_depth, after])
 
 
 def _key(name: _List, part: object) -> _Key | None:
@@ -133,11 +132,7 @@ def _key(name: _List, part: object) -> _Key | None:
 def _decoded(cursor: str, name: _List) -> tuple[list[str], int | None, _Key] | None:
     """A cursor's list, terminology, version and code, its maxDepth and its key, if it has the form this service
     issues for the list `name`."""
-    try:
-        decoded = cast('object', json.loads(base64.urlsafe_b64decode(cursor + '=' * (-len(cursor) % 4))))
-    except ValueError:  # not base64 (binascii.Error), not UTF-8 or not JSON: each a ValueError
-        return None
-    parts = cast('list[object]', decoded) if isinstance(decoded, list) else []
+    parts = cursor_parts(cursor) or []
     if len(parts) != _CURSOR_PARTS or not all(
         isinstance(part, str) and form.fullmatch(part) for part, form in zip(parts[:4], _TEXT_FORMS, strict=True)
     ):
@@ -205,36 +200,86 @@ class Hierarchy:
     async def _answer(self, request: Request, asked: _Asked, cursor: str | None) -> Response:
         check_query(request, frozenset({'cursor', 'maxDepth'} if asked.name == 'descendants' else {'cursor'}))
         async with within(self.reads, 'A4') as read:
-            state = readable(
-                await store.resolve(read.connection, asked.terminology, asked.version, kind=TERMINOLOGY),
-                asked.terminology,
-                asked.version,
-            )
-            read.state = state_answer(state)
-            answer = state_answer(state, await release_date(read.connection, state))
+            state, answer = await resolved(read, asked.terminology, asked.version)
             after = None if cursor is None else _after(cursor, asked, state, answer)
             try:
                 items, total, following = await _page(read.connection, state, asked, after)
             except queries.QueryError as error:
-                detail = f'{state.source}@{state.version} holds no concept {asked.code}'
-                raise ProblemError('unknown-concept', detail, answer) from error
-        depth = {} if asked.max_depth is None else {'maxDepth': asked.max_depth}
-        next_cursor = None if following is None else _cursor(asked, state, following)
-        pinned = f'/terminology/{asked.terminology}@{state.version}/concepts/{asked.code}/{asked.name}'
-        depth_query = '' if asked.max_depth is None else f'maxDepth={asked.max_depth}&'
-        body = {
-            'state': answer,
-            'license': license_of(answer),
-            'code': asked.code,
-            **depth,
-            asked.name: items,
-            'total': total,
-            'next': None if next_cursor is None else f'{pinned}?{depth_query}cursor={next_cursor}',
-            'nextCursor': next_cursor,
-        }
-        headers: dict[str, str] = {}
-        if asked.version == 'current':
-            query = f'?{request.url.query}' if request.url.query else ''
-            headers['Content-Location'] = f'{pinned}{query}'
-        headers['Cache-Control'] = CURRENT_CACHE if asked.version == 'current' else PINNED_CACHE
-        return tagged(request, body, headers)
+                raise unknown_concept(state, asked.code, answer) from error
+        depth: dict[str, object] = {} if asked.max_depth is None else {'maxDepth': asked.max_depth}
+        listed = Listed(asked.terminology, asked.version, asked.code, asked.name, depth)
+        return list_answer(request, listed, (state, answer), (items, total), cursor_text_of(asked, state, following))
+
+
+def cursor_text_of(asked: _Asked, state: store.State, following: _Key | None) -> str | None:
+    return None if following is None else _cursor(asked, state, following)
+
+
+async def resolved(read: Read, terminology: str, version: str) -> tuple[store.State, dict[str, str]]:
+    """The terminology state `terminology@version` names, readable, and the state its answer names; a problem when
+    there is none. The read's problems name the state from then on."""
+    state = readable(await store.resolve(read.connection, terminology, version, kind=TERMINOLOGY), terminology, version)
+    read.state = state_answer(state)
+    return state, state_answer(state, await release_date(read.connection, state))
+
+
+def unknown_concept(state: store.State, code: str, answer: dict[str, str]) -> ProblemError:
+    return ProblemError('unknown-concept', f'{state.source}@{state.version} holds no concept {code}', answer)
+
+
+@dataclass(frozen=True)
+class Listed:
+    """A list a request reads: the state as the path names it, the concept, the list's name (its path segment and its
+    key in the answer) and the filters the request gave, in their order, as the answer echoes them and `next` keeps
+    them."""
+
+    terminology: str
+    version: str
+    code: str
+    name: str
+    filters: dict[str, object]
+
+
+def list_answer(
+    request: Request,
+    listed: Listed,
+    read: tuple[store.State, dict[str, str]],
+    page: tuple[list[dict[str, object]], int],
+    next_cursor: str | None,
+) -> Response:
+    """A page's answer (X4): its state and licence, the concept, the filters, the items and the total, with `next`
+    pinned to the release read and keeping the filters, and `nextCursor`; cached and tagged as every read is."""
+    state, answer = read
+    items, total = page
+    pinned = f'/terminology/{listed.terminology}@{state.version}/concepts/{listed.code}/{listed.name}'
+    kept = ''.join(f'{name}={value}&' for name, value in listed.filters.items())
+    body = {
+        'state': answer,
+        'license': license_of(answer),
+        'code': listed.code,
+        **listed.filters,
+        listed.name: items,
+        'total': total,
+        'next': None if next_cursor is None else f'{pinned}?{kept}cursor={next_cursor}',
+        'nextCursor': next_cursor,
+    }
+    headers: dict[str, str] = {}
+    if listed.version == 'current':
+        query = f'?{request.url.query}' if request.url.query else ''
+        headers['Content-Location'] = f'{pinned}{query}'
+    headers['Cache-Control'] = CURRENT_CACHE if listed.version == 'current' else PINNED_CACHE
+    return tagged(request, body, headers)
+
+
+def cursor_text(parts: list[object]) -> str:
+    """A cursor: the base64url, without padding, of `parts` as compact JSON."""
+    return base64.urlsafe_b64encode(json.dumps(parts, separators=(',', ':')).encode()).rstrip(b'=').decode()
+
+
+def cursor_parts(cursor: str) -> list[object] | None:
+    """The JSON list a cursor encodes, if it encodes one."""
+    try:
+        decoded = cast('object', json.loads(base64.urlsafe_b64decode(cursor + '=' * (-len(cursor) % 4))))
+    except ValueError:  # not base64 (binascii.Error), not UTF-8 or not JSON: each a ValueError
+        return None
+    return cast('list[object]', decoded) if isinstance(decoded, list) else None
