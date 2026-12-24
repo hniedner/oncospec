@@ -4,6 +4,9 @@ name: Mutation
 # The selected mutants are dealt out by name to the parts (scripts/mutmut_parts.py); each part runs its share against
 # its own PostgreSQL, and `merge` fails unless every selected mutant has a result and every part has at least one.
 on:
+  # TRIAL ONLY (removed before merge): a push to this branch runs the helper's own mutants in 2 parts.
+  push:
+    branches: [ci/mutmut-parts]
   workflow_dispatch:
     inputs:
       ref:
@@ -48,7 +51,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.ref || github.sha }}
       # A branch that moves during the run would give the parts other mutants than the selection.
       - id: sha
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -82,8 +85,8 @@ jobs:
       - id: select
         name: Select the mutants
         env:
-          PATTERNS: ${{ inputs.patterns }}
-          PARTS: ${{ inputs.parts }}
+          PATTERNS: ${{ github.event_name == 'push' && 'scripts.mutmut_parts.*' || inputs.patterns }}
+          PARTS: ${{ inputs.parts || 2 }}
         run: |
           read -r -a patterns <<< "$PATTERNS"
           uv run --frozen python -m scripts.mutmut_parts select mutants "$PARTS" selected.txt -- "${patterns[@]}" \
