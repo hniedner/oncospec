@@ -160,6 +160,14 @@ uv run python -m scripts.check_a4 data/states/ncit-26.09d data/recordings/evs-26
   --base-url http://127.0.0.1:8000
 ```
 
+A5's check walks the relationships of the recorded concepts and of the worst case of each kind of walk the same way,
+against the reading of the state files and EVS's recordings:
+
+```bash
+uv run python -m scripts.check_a5 data/states/ncit-26.09d data/recordings/evs-26.09d-165.json a5.json \
+  --base-url http://127.0.0.1:8000
+```
+
 ## Sources of the specification
 
 - "EVS and caDSR APIs: target state, gaps and serving architecture", NCI Semantic
