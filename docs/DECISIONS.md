@@ -935,3 +935,30 @@ What it adds to D7, and how it is read until the interface milestone's plan says
   sveltedt and sveltekg pull in is theirs to keep small; if their bundles are the bulk, that is said to their
   sessions and not worked around here.
 - Nothing changes in milestone 0.5.
+
+## D22 · Which NCIt relationships exclude and which build a hierarchy (owner, 2026-12-23)
+
+Catalogue A6 marks each relationship kind as excluding or hierarchical. NCIt does not publish this classification,
+so it is set by the owner here, keyed by stable code (#39). The owner chose on 2026-12-23 at about 17:20 PST.
+
+- **Searched, with nothing found:**
+  - Thesaurus.owl 26.09d: its property declarations carry no polarity, and there is no `owl:complementOf`,
+    `NegativePropertyAssertion` or `propertyDisjointWith`.
+  - The EVS file server's ReadMe and ThesaurusSemantics documents, EVS Explore's documentation and the literature.
+  - CBIIT/nci-sip-mcp #1210 (CRh-EVS-14), which asks EVS to publish such a classification.
+  - ontoprism's D75 (2026-08-17), which keys exclusion by code and lists R135 to R142 as candidates awaiting an
+    expert's decision.
+  - The record of the search is on #39.
+- **Excluding:**
+  - R135 to R142, the eight `Disease_Excludes_*` roles. Each is defined (P97) as overriding a `Disease_Has_*` role.
+  - R156 `Allele_Absent_From_Wild-type_Chromosomal_Location`, defined as negating an inherited role.
+- **Hierarchical:**
+  - the stated parents (`rdfs:subClassOf`);
+  - the source-specific parent associations A10 `Has_CDRH_Parent`, A11 `Has_NICHD_Parent`, A15
+    `Has_CTCAE_5_Parent`, A16 `Has_INC_Parent`, A53 `Has_PRO-CTCAE_Parent` and A54 `Has_Ped-PRO-CTCAE_Parent`, each
+    defined as the hierarchy of one source's terms;
+  - A3 `Role_Has_Parent`, the hierarchy between role concepts.
+- **Every other role and association** is an ordinary relationship.
+- **Read by code, never by label.** A label is never read to decide the mark. A release that lacks one of these codes
+  or labels it differently is reported, and the list is not extended until the owner decides. The answer says the
+  classification is this project's, set by D22.
