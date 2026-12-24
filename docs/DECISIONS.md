@@ -127,6 +127,16 @@ XML export. The live EVS and caDSR APIs are not harvested.
 - Only the item versions the export contains can be served.
 - Only a standalone code whose origin is NCI Thesaurus is checked against NCIt. Everything
   else is passed through with its source label, or as `unknown`.
+  - A standalone code is `C` followed by digits and nothing else, after the text is trimmed. A compound code
+    (`C45255::22`) is not one, and neither is free text.
+  - The rule is the same for structured concepts (of an object class, property or representation) and value meaning
+    tokens. A structured concept is an NCIt reference only when its `EVS_SOURCE` is `NCI_CONCEPT_CODE`, its `ORIGIN`
+    is NCI Thesaurus and its code is standalone.
+  - A structured concept's code in concept usage is trimmed, as a value meaning's tokens are. Its item keeps the
+    export's text. A compound structured code has the limit `compound`, as a value meaning's has. The build's count
+    of `compound` counts it once per distinct item's concept, beside the value meanings' tokens.
+  - Added 2026-12-23 (#69, advisor's ruling): the builder had marked 81 compound, 6 untrimmed and 3 free-text
+    structured codes as NCIt references.
 - The live caDSR API supplies what the export lacks (permissible-value ids, a source and a
   primary flag per concept). Using it as a second source is the owner's decision, and caDSR
   will require authentication (tracker D-4).
@@ -592,50 +602,56 @@ decision above.
   P1 lists every state with its kind and source. `activate cadsr@<version>` makes an export current, as for NCIt.
 - **The full export** (`cadsr@2026-07-01`, 79,835 data elements, 1,172,448 concept usage lines) builds in 47.6 s
   (1.48 GB at its peak) and loads in 8.3 s, with its indexes and statistics (one run on the workstation of
-  2026-12-22, into the local PostgreSQL 18 beside the full NCIt 26.09d, which loaded in 14.2 s).
-- **The loaded export equals the export (D6, #33).** `scripts/compare_registry.py` reads the export with its own
-  parser and finds no difference (`docs/evidence/m0.5-registry-2026-07-01.json`). The loaded state was built from
+  2026-12-22, into the local PostgreSQL 18 beside the full NCIt 26.09d, which loaded in 14.2 s). Rebuilt after #69
+  on 2026-12-23 it took 73 s (1.49 GB) and loaded in 10.7 s into a new database, which then replaced the old one.
+  The workstation was under other sessions' load.
+- **The loaded export equals the export (D6, #33; re-run for #69).** `scripts/compare_registry.py` reads the export
+  with its own parser and finds no difference (`docs/evidence/m0.5-registry-2026-07-01.json`). The run is of the
+  export built again after #69, into a new database. That build changed the content, so the state loaded before was
+  not changed. The loaded state was built from
   this zip and holds every item key of every kind. Its counts are the builder's (81,209 rows, 79,835 pairs, 589
-  repeated, 195,987 permissible values, 1,172,448 concept usage lines, and the limits 702, 1,066 and 1,700), and so
+  repeated, 195,987 permissible values, 1,172,448 concept usage lines, and the limits 702, 1,066 and 2,259), and so
   are all concept usage lines and every value meaning's parsed concept lists. The 533 data elements sampled (the
   fixture's 33 limit cases and the 500 of lowest SHA-256) agree leaf by leaf, and each limit case of the issue is
   shown by at least one of them, but a code in UMLS CUI form labelled NCI Thesaurus. Paired by place, the export has
   that only in three MedDRA code elements (3292830@1, 4337066@1.1, 4337095@1.1), which the licensed-content rule
-  keeps out of the fixture; their concept usage lines are among those compared. One run on 2026-12-23 took 64 s
-  (50 s for the export, 14 s for the store) at 543 MB, on the workstation (Apple M4 Max, 16 cores, 128 GB) with
-  PostgreSQL 18.7.
-- **S4's join misses D5's limit only for the broadest root (#34; for the owner).** `scripts/check_s4.py` ran
-  `queries.usage` on `ncit@26.09d` and `cadsr@2026-07-01`. Its query set was fixed by rule, every page equalled the
-  reading of the state files, and it timed 5 passes in pages of 100. It ran twice, with the same verdicts:
-  - at the PR's code, fed8916 (`docs/evidence/m0.5-s4-26.09d-2026-07-01.json`);
-  - before the review's fixes, 9bb3751 (`docs/evidence/m0.5-s4-26.09d-2026-07-01-at-9bb3751.json`). The fixes
-    change no answer to these queries: every total and largest entry is the same.
-  - **The one failure:** C20189 Property or Attribute, the root whose code and descendants the most data elements
-    use: 67,582 of 79,835. Over its 676 pages, p95 was 690 ms (p50 322 ms, max 1,434 ms), and 357 ms in the earlier
-    run (p50 204 ms, max 1,990 ms).
-  - **Within the limit:**
-    - C3262 Neoplasm (7,476 data elements): p95 211 ms (earlier 89 ms); per role at most 171 ms (earlier 112 ms);
-    - the ten codes used directly by the most data elements (6,608 to 18,999 each): p95 at most 132 ms (earlier
-      25 ms);
-    - both rule-4 codes.
-    - Over all 15,095 pages, p95 was 379 ms (earlier 258 ms).
-  - **The spread between the runs** was not measured apart. Other sessions ran work on the workstation that day
-    (load average 12 to 17 just after the first run). The review's change adds one concept lookup to each query, and
-    some queries were faster the second time. So the figures show the shape, not the cost on an idle machine.
+  keeps out of the fixture; their concept usage lines are among those compared. The run on 2026-12-23 after #69
+  took 89 s (71 s for the export, 18 s for the store) at 547 MB, on the workstation (Apple M4 Max, 16 cores,
+  128 GB) with PostgreSQL 18.7, while other sessions' work ran (load average 13 to 16). The first, before #69, took
+  64 s.
+- **S4's join keeps D5's limit on an unloaded run, and misses it for the broadest root under load (#34, re-run for
+  #69).** `scripts/check_s4.py` ran `queries.usage` on `ncit@26.09d` and `cadsr@2026-07-01`. Its query set was fixed
+  by rule, every page equalled the reading of the state files, and it timed 5 passes in pages of 100.
+  - **The run after #69** (`docs/evidence/m0.5-s4-26.09d-2026-07-01.json`) found no failure. It used the export
+    built again after #69, in a new database. Over all 15,095 pages p95 was 155 ms (p50 11 ms, max 481 ms).
+    - **C20189 Property or Attribute** is the root whose code and descendants the most data elements use: 67,585
+      of 79,835. Over its 676 pages, p95 was 162 ms (p50 150 ms, max 481 ms).
+    - **C3262 Neoplasm** (7,476 data elements): p95 79 ms; per role at most 85 ms.
+    - **The ten codes used directly by the most data elements** (6,608 to 18,999 each): p95 at most 17 ms.
+    - **Both rule-4 codes** were within the limit too.
+  - **The two runs before #69** missed the limit for C20189 alone: p95 690 ms (at fed8916) and 357 ms (at
+    9bb3751). Other sessions' work loaded the workstation then: the load average was 12 to 17 just after the first
+    run. This run started at a 1-minute load average of 7.7, which fell to 5.4 by its end. Two sessions had paused
+    their work for it, but Time Machine and Spotlight still ran.
+  - **What #69 changed in the answers:** C20189's total rose by 3 data elements. The structured concepts' NCIt
+    codes with a trailing space are now trimmed, so they now count. The spread between the runs was not measured
+    apart from the load, so C20189's margin on a loaded machine is not known.
   - **The cost:** each page counts and orders every data element of the query again, which for C20189 means about
     400,000 usage lines.
   - **No index added:** a covering index on `concept_usage` (code, `ncit`, role, with the data element's key),
     measured in a scratch database, gained nothing, so layout 3 is unchanged.
-  - **Conditions:** the runs took 27 and 39 min at 1.75 GB on the workstation (Apple M4 Max, 16 cores, 128 GB),
-    with PostgreSQL 18.7.
+  - **Conditions:** the run took 16 min at 1.76 GB on the workstation (Apple M4 Max, 16 cores, 128 GB), with
+    PostgreSQL 18.7. The runs before #69 took 27 and 39 min.
   - **Unbounded entries:** an entry's uses have no upper limit. The largest is a data element with 1,204 uses below
     C20189 (78,222 bytes as JSON); C3262's largest has 1,014, all through its value meanings.
-  - **Uses that cannot be read:** 100 codes marked as NCIt references, on 785 usage lines, have no concept in 26.09d,
-    and `usage` refuses them, as A4 does. Only 10 of them (36 lines) are `C<digits>` codes the release lacks. The
-    rest are structured concepts' codes that the builder marks `ncit` without D4's standalone-code test: 81
-    compound, 6 NCIt codes with a trailing space, and 3 free texts. Issue #69 corrects the builder.
-  - **For the owner:** whether D5's limit holds for a root concept, or the route bounds such a query (by role or
-    depth, or by a total it does not count), is your decision. Nothing was changed to pass.
+  - **Uses that cannot be read:** 10 codes marked as NCIt references, on 36 usage lines, have no concept in 26.09d.
+    All are `C<digits>` codes the release lacks, and `usage` refuses them, as A4 does. Before #69 there were 100
+    codes on 785 lines. The other 90 were structured concepts' codes that the builder marked `ncit` without D4's
+    standalone-code test: 81 compound, 6 NCIt codes with a trailing space, and 3 free texts.
+  - **No decision for the owner now** (advisor, 2026-12-23). The limit is met with room at a load of 5 to 8. The
+    question whether D5's limit holds for a root concept on a loaded machine, or the route bounds such a query (by
+    role or depth, or by a total it does not count), comes back when the route is built and timed through HTTP.
+    Nothing was changed to pass.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
@@ -922,7 +938,7 @@ What it adds to D7, and how it is read until the interface milestone's plan says
   sessions and not worked around here.
 - Nothing changes in milestone 0.5.
 
-## D21 · tsi is the candidate for search by meaning; adoption waits for a measurement (proposed by the coordinator, advisor agreeing, 2026-12-23; for the owner)
+## D21 · tsi is the candidate for search by meaning; adoption waits for a measurement (owner, 2026-12-23)
 
 A proposal on D14's build side. It was asked for by the multi-project supervisor session, which said the owner
 approved sending the request at about 11:45 PST on 2026-12-23; neither the coordinator nor the advisor heard that
@@ -930,7 +946,12 @@ from the owner. D14's own condition for revisiting has been met: "Nothing is sha
 if a second consumer of the build side appears". Since 2026-12-21 `hniedner/terminology-semantic-index` (tsi) does
 that build side, and nci-sip-mcp already runs on a pinned commit of it.
 
-**What is asked of the owner now:** that tsi is the preferred candidate for S1's `semantic` and `hybrid` modes, and
+**The owner's answer** (2026-12-23, about 20:05 PST, in the coordinator's session): "PR #72: tsi as the candidate for
+semantic search, pending a speed test - approved". So tsi is the preferred candidate for S1's `semantic` and `hybrid`
+modes, D14's build side is not started, and adoption waits for the measured spike below. The rest of this entry is
+the proposal as the owner approved it; it was written by the coordinator, with the advisor agreeing.
+
+**What was asked of the owner:** that tsi is the preferred candidate for S1's `semantic` and `hybrid` modes, and
 that D14's build side is not started. S1's `semantic` mode is not in the first version, so nothing else is urgent.
 Only tsi's 1.0 freeze, expected on 29 to 30 December, has a date. For that reason three questions were sent to
 tsi-coordinator on 2026-12-23 at 13:44 PST, on the advisor's go-ahead, marked "no decision yet" (below).
@@ -1027,7 +1048,42 @@ Whether `Hit` will name the matched text and its position can wait: JSON only ga
 
 **What it does to `datatables-backend`.** D14 records the owner's "option A" there, and that project's #553 spike
 counts OncoSpec as the consumer of its vector query side. If adopted, this withdraws that consumer.
-`dt-backend-advisor` is told when the owner decides, not before.
+`dt-backend-advisor` and tsi-coordinator were told on 2026-12-23 after the owner's answer: tsi is the candidate, and
+the consumer is withdrawn only on adoption.
 
-**Nothing is built on this before the owner decides.** It changes nothing in M0.5. The catalogue's S1 note
-("search by meaning that datatables-backend provides") changes only with the owner's decision on adoption.
+**Nothing is built on this before the spike.** It changes nothing in M0.5. The catalogue's S1 note ("search by
+meaning that datatables-backend provides") changes only with the owner's decision on adoption, after the spike.
+## D22 · Which NCIt relationships exclude and which build a hierarchy (owner, 2026-12-23)
+
+Catalogue A6 marks each relationship kind as excluding or hierarchical. NCIt does not publish this classification,
+so it is set by the owner here, keyed by stable code (#39). The owner chose on 2026-12-23 at about 17:20 PST.
+
+- **Searched, with nothing found:**
+  - Thesaurus.owl 26.09d: its property declarations carry no polarity, and there is no `owl:complementOf`,
+    `NegativePropertyAssertion` or `propertyDisjointWith`.
+  - The EVS file server's ReadMe and ThesaurusSemantics documents, EVS Explore's documentation and the literature.
+  - CBIIT/nci-sip-mcp #1210 (CRh-EVS-14), which asks EVS to publish such a classification.
+  - ontoprism's D75 (2026-08-17), which keys exclusion by code and lists R135 to R142 as candidates awaiting an
+    expert's decision.
+  - Not read: OntylogSemantics.pdf, KindDefinitions.doc and Tbox.vsd, and the papers' full text. EVS Explore's
+    documentation page did not render; only search snippets of it were read.
+  - The record of the search is on #39.
+- **Excluding:**
+  - R135 to R142, the eight `Disease_Excludes_*` roles. Each is defined (P97) as overriding a `Disease_Has_*` role.
+  - R156 `Allele_Absent_From_Wild-type_Chromosomal_Location`, defined as negating an inherited role.
+- **Hierarchical:**
+  - the stated parents (`rdfs:subClassOf`);
+  - the source-specific parent associations A10 `Has_CDRH_Parent`, A11 `Has_NICHD_Parent`, A15
+    `Has_CTCAE_5_Parent`, A16 `Has_INC_Parent`, A53 `Has_PRO-CTCAE_Parent` and A54 `Has_Ped-PRO-CTCAE_Parent`, each
+    defined as the hierarchy of one source's terms;
+  - A3 `Role_Has_Parent`, the hierarchy between role concepts.
+- **Three hierarchies, told apart.** The answer names which of them a hierarchical link belongs to:
+  - the terminology's own (the stated parents);
+  - a source's (A10, A11, A15, A16, A53, A54), with the source it names;
+  - the role hierarchy (A3).
+  A single flag for all three would let a consumer such as `expand_cohort` walk a CTCAE parent as if it were is-a.
+  The owner's list is unchanged by this; #40 carries the field.
+- **Every other role and association** is an ordinary relationship.
+- **Read by code, never by label.** A label is never read to decide the mark. A release that lacks one of these codes
+  or labels it differently is reported, and the list is not extended until the owner decides. The answer says the
+  classification is this project's, set by D22.

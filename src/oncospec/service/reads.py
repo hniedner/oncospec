@@ -1,0 +1,155 @@
+"""The service's access to the store: the reader role, the time limits (X10, D17), the listing of loaded states, and
+the problems of a state that cannot be read or a store that is away. A2's read of a concept is in `terminology`,
+held to its limit as `listed` is.
+
+User and password come from `ONCOSPEC_READER_USER` and `ONCOSPEC_READER_PASSWORD`, never from `PGUSER`, and the
+service refuses to start as a superuser or in a session that is not read-only (D16). Host, port and database come
+from the libpq variables, which asyncpg reads itself.
+"""
+
+import asyncio
+from dataclasses import dataclass
+import os
+from typing import TYPE_CHECKING
+from typing import Final
+from typing import cast
+
+import asyncpg
+
+from oncospec import store
+from oncospec.service.middleware import LOG
+from oncospec.service.middleware import TRACE
+from oncospec.service.problems import ProblemError
+
+if TYPE_CHECKING:
+    from asyncpg.pool import PoolConnectionProxy
+
+READABLE_LAYOUTS: Final = frozenset({2})
+"""The table layouts this service reads (`store.TERMINOLOGY_LAYOUT`); a state of another layout is answered 501."""
+
+TIME_LIMITS: Final[dict[str, float]] = {'A1': 2.0, 'A2': 2.0, 'P1': 2.0, 'P5': 2.0}
+"""Each built operation's time limit in seconds (X10), published at `/platform/limits` and held to: one deadline over
+everything a read asks of the store; past it, 503 (D17). P5 reads nothing from the store, so it meets its own."""
+
+USER: Final = 'ONCOSPEC_READER_USER'
+PASSWORD: Final = 'ONCOSPEC_READER_PASSWORD'  # noqa: S105 (the variable's name, not a password)
+
+_ROLE: Final = (
+    "select rolsuper, current_setting('transaction_read_only') = 'on' from pg_roles where rolname = current_user"
+)
+_DATE: Final = 'select document->>\'date\' from "{schema}".release'
+
+
+class ServiceError(Exception):
+    """The service refuses to start; the message says why."""
+
+
+def reader_credentials() -> tuple[str, str]:
+    """The reader's user and password; ServiceError naming the variable that is missing."""
+    values = {name: os.environ.get(name) for name in (USER, PASSWORD)}
+    missing = [name for name, value in values.items() if not value]
+    if missing:
+        raise ServiceError(f'{", ".join(missing)} not set: the service connects only as the reader role')
+    return cast('str', values[USER]), cast('str', values[PASSWORD])
+
+
+@dataclass
+class Store:
+    pool: asyncpg.Pool | None = None
+
+    async def open(self) -> None:
+        """Open the reader's pool and check its role; ServiceError if it cannot. The caller closes it, also then."""
+        user, password = reader_credentials()
+        try:
+            # A statement's timeout bounds the cancellation that a read's limit starts, so a server that stops
+            # answering cannot hold a read past about twice its limit (D17); the longest limit bounds them all.
+            timeout = max(TIME_LIMITS.values())
+            self.pool = await asyncpg.create_pool(user=user, password=password, min_size=1, command_timeout=timeout)
+            async with self.pool.acquire() as connection:
+                row = await connection.fetchrow(_ROLE)
+                fault = await store.catalogue_fault(connection)
+        except (OSError, ValueError, asyncpg.PostgresError, asyncpg.InterfaceError) as error:  # ValueError: a PG* value
+            raise ServiceError(f'cannot connect to PostgreSQL as {user}: {error}') from error
+        superuser, read_only = cast('tuple[bool, bool]', tuple(cast('asyncpg.Record', row)))
+        if superuser or not read_only:
+            reason = 'is a superuser' if superuser else 'has a session that is not read-only'
+            raise ServiceError(f'the role {user} {reason}; the service reads only as the reader role')
+        if fault:
+            raise ServiceError(fault)
+
+    async def close(self) -> None:
+        if self.pool is not None:
+            await self.pool.close()
+            self.pool = None
+
+
+def unavailable(error: OSError | asyncpg.PostgresError) -> bool:
+    """Whether `error` says the store cannot be reached now: the network, or the server's SQLSTATE class 08 (the
+    connection), 53 (out of connections or other resources), 57 (shut down or starting) or 55000 (a database that does
+    not accept connections). Anything else, an asyncpg client error included, is a fault: 500."""
+    if isinstance(error, OSError):
+        return True
+    sqlstate = error.sqlstate or ''
+    return sqlstate[:2] in {'08', '53', '57'} or sqlstate == '55000'
+
+
+def store_away(error: OSError | asyncpg.PostgresError, limit: float, state: dict[str, str] | None) -> ProblemError:
+    """The `store-unavailable` problem of a store that did not answer in time or cannot be reached, logged."""
+    if isinstance(error, TimeoutError):
+        LOG.warning('the store did not answer within %s s (%s)', limit, TRACE.get())
+        detail = 'the content store did not answer in time; try again later'
+    else:
+        LOG.warning('the store cannot be reached (%s): %s: %s', TRACE.get(), type(error).__name__, error)
+        detail = 'the content store cannot be reached; try again later'
+    return ProblemError('store-unavailable', detail, state)
+
+
+def state_answer(state: store.State, date: str | None = None) -> dict[str, str]:
+    """The state an answer names (X1): its terminology and version, and its release's date where it is read."""
+    answer = {'terminology': state.source, 'version': state.version}
+    if date is not None:
+        answer['date'] = date
+    return answer
+
+
+def readable(state: store.State | None, terminology: str, version: str) -> store.State:
+    """`state`, if there is one and its layout is one this service reads; else the problem that says which."""
+    if state is None:
+        raise ProblemError('unknown-state', f'no content state {terminology}@{version} is loaded')
+    if state.layout not in READABLE_LAYOUTS:
+        readable_layouts = ', '.join(map(str, sorted(READABLE_LAYOUTS)))
+        raise ProblemError(
+            'unreadable-layout',
+            f'{state.source}@{state.version} has table layout {state.layout}; this service reads {readable_layouts}',
+            state_answer(state),
+        )
+    return state
+
+
+async def _date(connection: PoolConnectionProxy, state: store.State) -> str | None:
+    """The release's own date, for a state of a layout this service reads; else None (it is not read)."""
+    if state.layout not in READABLE_LAYOUTS:
+        return None
+    return cast('str | None', await connection.fetchval(_DATE.format(schema=state.schema)))
+
+
+async def listed(
+    reads: Store, operation: str, kind: str | None = None, terminology: str | None = None
+) -> list[tuple[store.Loaded, str | None]]:
+    """Every loaded state, or those of `kind`, or of `kind` and `terminology`, with whether `current` names it; for
+    one terminology also its release's date (`_date`), which the list of terminologies does not need. Within
+    `operation`'s limit."""
+    limit = TIME_LIMITS[operation]
+    pool = cast('asyncpg.Pool', reads.pool)
+    try:
+        async with asyncio.timeout(limit), pool.acquire() as connection:
+            entries = [
+                entry
+                for entry in await store.loaded(connection)
+                if kind in {None, entry.state.kind} and terminology in {None, entry.state.source}
+            ]
+            return [(entry, None if terminology is None else await _date(connection, entry.state)) for entry in entries]
+    except (OSError, asyncpg.PostgresError) as error:  # a TimeoutError of the limit is an OSError
+        if not unavailable(error):
+            raise
+        raise store_away(error, limit, None) from error

@@ -1,0 +1,101 @@
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1, A2, P1, P5), as `spec/openapi.yaml` states
+them.
+
+Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, CORS, internal errors,
+D17), `reads` (the reader role, the time limits and the listing of states), `answers` (the query check, caching and
+tags), and the routes by area, `terminology` (A1, A2) and `platform` (P1, P5).
+"""
+
+import asyncio
+from contextlib import asynccontextmanager
+import copy
+from typing import TYPE_CHECKING
+from typing import cast
+
+from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException
+import uvicorn
+from uvicorn.config import LOGGING_CONFIG
+
+from oncospec.service.middleware import InternalErrors
+from oncospec.service.middleware import PublicCORS
+from oncospec.service.middleware import TraceContext
+from oncospec.service.platform import Platform
+from oncospec.service.platform import served_contract
+from oncospec.service.problems import ProblemError
+from oncospec.service.problems import on_invalid
+from oncospec.service.problems import on_problem
+from oncospec.service.problems import on_routing
+from oncospec.service.reads import TIME_LIMITS
+from oncospec.service.reads import ServiceError
+from oncospec.service.reads import Store
+from oncospec.service.terminology import Terminology
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+
+__all__ = ['TIME_LIMITS', 'ServiceError', 'create_app', 'serve']
+
+
+def create_app() -> FastAPI:
+    """The service as an ASGI app; its lifespan opens the reader's connection pool and checks the role."""
+    reads = Store()
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+        try:
+            await reads.open()
+            yield
+        finally:
+            await reads.close()
+
+    terminology = Terminology(reads)
+    platform = Platform(reads)
+    app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False, lifespan=lifespan)
+    app.add_exception_handler(ProblemError, on_problem)
+    app.add_exception_handler(RequestValidationError, on_invalid)
+    app.add_exception_handler(HTTPException, on_routing)
+    # Added innermost first: a request passes TraceContext, then PublicCORS, then InternalErrors.
+    app.add_middleware(InternalErrors)
+    app.add_middleware(
+        PublicCORS,
+        allow_origins=['*'],
+        allow_methods=['GET', 'HEAD'],
+        allow_headers=['If-None-Match', 'traceparent', 'tracestate'],
+        expose_headers=['ETag', 'Content-Location', 'traceparent'],
+        max_age=600,
+    )
+    app.add_middleware(TraceContext)
+    app.add_api_route('/openapi.json', served_contract, methods=['GET', 'HEAD'])
+    app.add_api_route('/platform/limits', platform.list_limits, methods=['GET', 'HEAD'])
+    app.add_api_route('/platform/states', platform.list_states, methods=['GET', 'HEAD'])
+    app.add_api_route('/terminology', terminology.list_terminologies, methods=['GET', 'HEAD'])
+    app.add_api_route('/terminology/{t}/versions', terminology.list_versions, methods=['GET', 'HEAD'])
+    app.add_api_route('/terminology/{t}/channels', terminology.list_channels, methods=['GET', 'HEAD'])
+    app.add_api_route('/terminology/{t}@{v}/concepts/{code}', terminology.get_concept, methods=['GET', 'HEAD'])
+    return app
+
+
+async def _check() -> None:
+    reads = Store()
+    try:
+        await reads.open()
+    finally:
+        await reads.close()
+
+
+def serve(host: str, port: int) -> None:
+    """Run the service with uvicorn until it is stopped. Before anything starts, the reader's connection is opened and
+    checked once, so a refusal is a ServiceError to the caller and not a failed startup inside uvicorn."""
+    asyncio.run(_check())
+    uvicorn.run(create_app(), host=host, port=port, log_config=_log_config())
+
+
+def _log_config() -> dict[str, object]:
+    """uvicorn's logging, with the service's logger on uvicorn's handler, so its lines carry their level as uvicorn's
+    own do."""
+    config = copy.deepcopy(LOGGING_CONFIG)
+    loggers = cast('dict[str, object]', config['loggers'])
+    loggers['oncospec'] = {'handlers': ['default']}  # its lines are warnings and errors
+    return config
