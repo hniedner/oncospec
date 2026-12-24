@@ -52,6 +52,11 @@ _READS: Final[dict[_List, Callable[..., Awaitable[queries.RelatedPage]]]] = {
 }
 _QUERY: Final = frozenset({'cursor'})
 _CODE: Final = re.compile(pattern('code'))
+# A cursor's parts are checked by form before any is echoed in a problem's detail: one this service did not issue may
+# hold any text, a lone surrogate among it, which no answer can carry.
+_LIST: Final = re.compile('parents|children')
+_TERMINOLOGY_FORM: Final = re.compile(pattern('terminology'))
+_VERSION_FORM: Final = re.compile(pattern('version'))
 
 _Terminology = Annotated[str, Path(pattern=pattern('terminology'))]
 _Version = Annotated[str, Path(pattern=pattern('version'))]
@@ -71,10 +76,9 @@ def _after(cursor: str, name: _List, state: store.State, code: str, answer: dict
     except ValueError:  # not base64 (binascii.Error), not UTF-8 or not JSON: each a ValueError
         decoded = None
     parts = cast('list[object]', decoded) if isinstance(decoded, list) else []
-    if not (
-        len(parts) == 5  # noqa: PLR2004 - the cursor's five parts
-        and all(isinstance(part, str) for part in parts)
-        and _CODE.fullmatch(cast('str', parts[4]))
+    forms = (_LIST, _TERMINOLOGY_FORM, _VERSION_FORM, _CODE, _CODE)
+    if len(parts) != len(forms) or not all(
+        isinstance(part, str) and form.fullmatch(part) for part, form in zip(parts, forms, strict=True)
     ):
         raise ProblemError('invalid-request', 'the cursor is not one this service issued', answer)
     issued, terminology, version, of, after = cast('list[str]', parts)
