@@ -322,20 +322,24 @@ class _Check:
         total, pages = self.walked.get(walk, (None, None))
         return {'code': walk[0], 'total': total, 'pages': pages}
 
-    def most_descendants(self, code: str, deepest: int, *, untimed: bool) -> dict[str, Any]:
-        """Rule 4's report: the whole walk, its pages with and without an item of the deepest depth, and the walk
-        within that depth, each part judged."""
+    def most_descendants(self, code: str, depths: Counter[int], *, untimed: bool) -> dict[str, Any]:
+        """Rule 4's report: the whole walk, its pages with and without an item of the widest depth (the one with the
+        most rows, a tie to the lower), and the walk within the deepest depth, each part judged."""
+        deepest = max(depths, default=1)
+        widest, rows = min(depths.items(), key=lambda item: (-item[1], item[0]), default=(1, 0))
         whole: _Walk = (code, 'descendants', None)
         bounded: _Walk = (code, 'descendants', deepest)
         pages = self.pages.get(whole, [])
-        holds = [seconds for seconds, body in pages if any(item['depth'] == deepest for item in body['descendants'])]
-        rest = [seconds for seconds, body in pages if all(item['depth'] != deepest for item in body['descendants'])]
+        holds = [seconds for seconds, body in pages if any(item['depth'] == widest for item in body['descendants'])]
+        rest = [seconds for seconds, body in pages if all(item['depth'] != widest for item in body['descendants'])]
         label = f'descendants of {code}'
         within = [seconds for seconds, _ in self.pages.get(bounded, [])]
         return {
             **self.entry(whole),
             'depth': deepest,
-            'deepest': self.judged(f'{label}, pages of depth {deepest}', _timed(holds), untimed=untimed),
+            'widest_depth': widest,
+            'widest_rows': rows,
+            'widest': self.judged(f'{label}, pages of depth {widest}', _timed(holds), untimed=untimed),
             'rest': _timed(rest),
             'bounded': {
                 'max_depth': deepest,
@@ -404,7 +408,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
         ],
         'most_descendants': None
         if top is None
-        else check.most_descendants(top, _deepest(reference, top), untimed=options.untimed),
+        else check.most_descendants(top, Counter(depth for depth, _ in reference.below(top)), untimed=options.untimed),
         'most_ancestors': [check.entry((code, 'ancestors', None)) for code in most['ancestors']],
         'deprecated_without_retired': deprecated_without_retired(state_dir),
         'lists': lists,
