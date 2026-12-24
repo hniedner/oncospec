@@ -8,8 +8,6 @@ The rules these routes share with the others (tag, 304, lifetime, HEAD, trace co
 in test_service_http.py and test_service_problems.py.
 """
 
-import base64
-import json
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -18,7 +16,6 @@ from urllib.parse import urlsplit
 
 from fastapi.testclient import TestClient
 import pytest
-import schemathesis
 
 from oncospec import store
 from oncospec.queries import ReachedPage
@@ -44,17 +41,24 @@ from tests.hierarchy_support import STEP
 from tests.hierarchy_support import TOP
 from tests.hierarchy_support import TOP_DESCENDANTS
 from tests.hierarchy_support import load_hierarchy
-from tests.service_support import CONTRACT
+from tests.service_support import BAD_CURSORS
+from tests.service_support import OUTSIDE_THE_CONTRACTS_FORM
+from tests.service_support import answered
+from tests.service_support import assert_conforms
 from tests.service_support import assert_problem
 from tests.service_support import concept_path
+from tests.service_support import cursor_holding
+from tests.service_support import cursor_of
+from tests.service_support import item_of
+from tests.service_support import parts_of
+from tests.service_support import walk
+from tests.service_support import with_query
 from tests.store_support import SYNTHETIC_VERSION
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from collections.abc import Iterator
     from pathlib import Path
-
-    from httpx2 import Response
 
     from oncospec.store import State
     from tests.hierarchy_support import Depths
@@ -68,55 +72,6 @@ ROUTES: Final = (*NEAR, *REACHED)
 
 def path(code: str, route: str, version: str = '26.09d') -> str:
     return f'{concept_path(code, version)}/{route}'
-
-
-def answered(client: TestClient, url: str) -> dict[str, Any]:
-    """The 200 answer's body."""
-    response = client.get(url)
-    assert response.status_code == 200, response.text
-    return response.json()
-
-
-def assert_conforms(response: Response, route: str) -> None:
-    """The response is one the contract allows for the route: its status, headers and body schema."""
-    contract = schemathesis.openapi.from_path(CONTRACT)
-    _ = contract[f'/terminology/{{t}}@{{v}}/concepts/{{code}}/{route}']['GET'].validate_response(response)
-
-
-def cursor_of(client: TestClient, url: str) -> str:
-    """The `nextCursor` of the page at `url`, which must have a next page."""
-    cursor = answered(client, url)['nextCursor']
-    assert isinstance(cursor, str)
-    return cursor
-
-
-def with_query(url: str, query: str) -> str:
-    return f'{url}{"&" if "?" in url else "?"}{query}'
-
-
-def item_of(client: TestClient, code: str, extra: dict[str, object]) -> dict[str, Any]:
-    """The item a list holds for `code`: A2's summary of the concept, `extra` (its edges or depth) and `active`, true
-    unless the summary says `deprecated`; `code` and `extra` alone where the state has no concept of the code."""
-    response = client.get(concept_path(code))
-    if response.status_code == 404:
-        return {'code': code} | extra
-    assert response.status_code == 200, response.text
-    summary = response.json()['concept']
-    return summary | extra | {'active': summary.get('deprecated') is not True}
-
-
-def walk(client: TestClient, url: str, route: str, total: int) -> list[dict[str, Any]]:
-    """Every item of the list at `url`, `next` followed to the end, each page stating `total`."""
-    following: str | None = url
-    found: list[dict[str, Any]] = []
-    while following is not None:
-        body = answered(client, following)
-        assert body['total'] == total, following
-        found += body[route]
-        assert len(found) <= total, following
-        following = body['next']
-        assert following is None or body[route], 'an empty page names a next one'
-    return found
 
 
 @pytest.fixture
@@ -522,23 +477,6 @@ def test_a_refused_cursor_says_why_and_names_the_state_it_was_sent_to(tree: Test
     assert [body.get('state') for body in bodies] == [state] * 5
 
 
-BAD_CURSORS: Final = {
-    'a length no base64 has': 'A',
-    'no JSON': 'AAAA',
-    'text': 'aGVsbG8',
-    'a JSON list': 'W10',
-    'an object without the fields': 'e30',
-    'an object of six fields': 'eyJhIjowLCJiIjowLCJjIjowLCJkIjowLCJlIjowLCJmIjowfQ',
-    'a JSON number': 'NQ',
-    'bytes that are no UTF-8': '_____w',
-    'a character outside the alphabet': 'AA%2BA',
-    'padding': 'e30%3D',
-    'empty': '',
-    'too long': 'A' * 513,
-}
-"""Each decodes to nothing the service issues."""
-
-
 @pytest.mark.parametrize('route', ROUTES)
 @pytest.mark.parametrize('cursor', BAD_CURSORS.values(), ids=BAD_CURSORS.keys())
 def test_a_cursor_that_does_not_decode_or_breaks_the_contracts_form_is_an_invalid_request(
@@ -549,21 +487,6 @@ def test_a_cursor_that_does_not_decode_or_breaks_the_contracts_form_is_an_invali
     body = assert_problem(client.get(f'{path("C4835", route)}?cursor={cursor}'), '/problems/invalid-request')
 
     assert 'cursor' in body['detail']
-
-
-def encoded(text: str) -> str:
-    return base64.urlsafe_b64encode(text.encode()).rstrip(b'=').decode()
-
-
-def cursor_holding(parts: list[object]) -> str:
-    """A cursor that decodes to `parts`, written as the service writes its own."""
-    return encoded(json.dumps(parts, separators=(',', ':')))
-
-
-def parts_of(cursor: str) -> list[object]:
-    """What an issued cursor holds: the list, terminology, version, concept, `maxDepth` or null, and the last key
-    served."""
-    return json.loads(base64.urlsafe_b64decode(cursor + '=' * (-len(cursor) % 4)))
 
 
 ISSUED: Final = {'parents': MANY, 'children': TOP, 'ancestors': MANY, 'descendants': TOP}
@@ -625,15 +548,6 @@ def test_a_cursor_of_six_parts_that_are_no_strings_is_an_invalid_request(client:
     refused = client.get(path('C4835', route), params={'cursor': cursor_holding([1, 2, 3, 4, 5, 6])})
 
     assert 'cursor' in assert_problem(refused, '/problems/invalid-request')['detail']
-
-
-OUTSIDE_THE_CONTRACTS_FORM: Final[dict[str, Callable[[str], str]]] = {
-    'a character the decoder would skip': lambda cursor: f'{cursor[:8]}.{cursor[8:]}',
-    'base64 padding': lambda cursor: cursor + '=' * (-len(cursor) % 4 or 4),
-    'longer than 512 characters': lambda cursor: encoded(json.dumps(parts_of(cursor)) + ' ' * 400),
-}
-"""Each rewrites an issued cursor so that it still decodes to what was issued: only the contract's pattern or length
-refuses it."""
 
 
 @pytest.mark.parametrize('route', ROUTES)

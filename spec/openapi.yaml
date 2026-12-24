@@ -725,6 +725,105 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/problemHead'
+  '/terminology/{t}@{v}/concepts/{code}/relationships':
+    get:
+      operationId: 'getRelationships'
+      x-operation: 'A5'
+      summary: 'A page of the roles and associations of a concept, outgoing and incoming.'
+      description: >-
+        Only the roles stated on the concept itself are served; roles it inherits from its ancestors are not
+        (owner, 2026-12-24). A role that is absent here may still hold for the concept through an ancestor: its
+        ancestors (A4) and their relationships give those. EVS shows own and inherited roles together.
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/kind'
+        - $ref: '#/components/parameters/direction'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the concept''s relationships, in the content state it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RelationshipList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/problem'
+    head:
+      operationId: 'headRelationships'
+      x-operation: 'A5'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/kind'
+        - $ref: '#/components/parameters/direction'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the relationships answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/problemHead'
   '/openapi.json':
     get:
       operationId: 'getContract'
@@ -998,6 +1097,25 @@ components:
       schema:
         type: 'integer'
         minimum: 1
+    kind:
+      name: 'kind'
+      in: 'query'
+      required: false
+      description: >-
+        One relationship kind, by its code: in this source an R-code is a role and an A-code an association, each
+        as the state's roles and associations hold it. Without it, every kind. A kind of the right form that no row of
+        the state uses answers an empty list; once the kinds are listed (A6, #40), an undeclared kind is
+        `/problems/invalid-request`.
+      schema:
+        type: 'string'
+        pattern: '^[RA][1-9][0-9]*$'
+    direction:
+      name: 'direction'
+      in: 'query'
+      required: false
+      description: '`outgoing` (the concept is the subject) or `incoming` (it is the target); without it, both.'
+      schema:
+        $ref: '#/components/schemas/Direction'
     ifNoneMatch:
       name: 'If-None-Match'
       in: 'header'
@@ -1562,6 +1680,109 @@ components:
             $ref: '#/components/schemas/Reached'
         total:
           description: 'The number of concepts in the whole list, within `maxDepth`.'
+          type: 'integer'
+          minimum: 0
+        next:
+          $ref: '#/components/schemas/ChildList/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+    Direction:
+      type: 'string'
+      enum: ['outgoing', 'incoming']
+    Relationship:
+      description: >-
+        One row of the state's roles or associations that links the concept with another, from the concept's side.
+        Roles are those stated on the subject itself, in `rdfs:subClassOf` or `owl:equivalentClass`; inherited roles
+        are not included, so a role missing from the list is not a statement that the concept lacks it (EVS shows
+        own and inherited). For a role, what the state holds of its place in the class is
+        served as stored: `in`, `expression` and `nesting`.
+      type: 'object'
+      additionalProperties: false
+      required: ['direction', 'kind', 'concept']
+      properties:
+        direction:
+          $ref: '#/components/schemas/Direction'
+        kind:
+          type: 'object'
+          additionalProperties: false
+          required: ['code', 'type']
+          properties:
+            code:
+              type: 'string'
+            type:
+              description: 'From the table the row is in: `role` (an R-code in this source) or `association` (an A-code).'
+              type: 'string'
+              enum: ['role', 'association']
+        concept:
+          description: >-
+            The concept at the other end, as an A4 item holds it: A2's summary with `active`, or only `code` where the
+            release holds no concept of that code.
+          type: 'object'
+          additionalProperties: false
+          required: ['code']
+          properties:
+            code:
+              type: 'string'
+            name:
+              $ref: '#/components/schemas/Concept/properties/name'
+            status:
+              $ref: '#/components/schemas/Concept/properties/status'
+            deprecated:
+              $ref: '#/components/schemas/Concept/properties/deprecated'
+            active:
+              $ref: '#/components/schemas/Reached/properties/active'
+        in:
+          description: 'A role: the top element it stands in.'
+          type: 'string'
+          enum: ['subClassOf', 'equivalentClass']
+        expression:
+          description: 'A role: the number of that element among the class''s top elements, from 0.'
+          type: 'integer'
+          minimum: 0
+        nesting:
+          description: 'A role: the intersections and unions it stands in, outermost first, each with its member number.'
+          type: 'array'
+          items:
+            type: 'object'
+            additionalProperties: false
+            required: ['operator', 'member']
+            properties:
+              operator:
+                type: 'string'
+                enum: ['intersectionOf', 'unionOf']
+              member:
+                type: 'integer'
+                minimum: 0
+    RelationshipList:
+      description: >-
+        A page of the concept's relationships, within `kind` and `direction` where the request gives them, by
+        direction (outgoing, incoming), then type (role, association), then the kind's number, then the other
+        concept's number, and for roles then `in`, `expression` (as a
+        number) and `nesting` (as compact JSON text). Paged as `ChildList`; the route takes
+        only `kind`, `direction` and `cursor`, and a cursor continues only a walk with the same `kind` and
+        `direction`.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'code', 'relationships', 'total', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        code:
+          type: 'string'
+        kind:
+          description: 'The `kind` of the request, where it gives one.'
+          type: 'string'
+        direction:
+          $ref: '#/components/schemas/Direction'
+        relationships:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Relationship'
+        total:
+          description: 'The number of relationships in the whole list, within `kind` and `direction`.'
           type: 'integer'
           minimum: 0
         next:

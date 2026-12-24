@@ -1,5 +1,6 @@
 """The read store's queries over a loaded layout-2 state: completion (A15), search (A8), parents, children,
-ancestors and descendants (A4); and S4's join of a layout-3 registry state's concept usage with it (`usage`).
+ancestors and descendants (A4), relationships (A5); and S4's join of a layout-3 registry state's concept usage
+with it (`usage`).
 
 Each function refuses a state of another table layout than `store.TERMINOLOGY_LAYOUT` and a limit below one, and is one
 round trip to PostgreSQL (`search` one more to check its filters when it has any). A text is split into words by
@@ -135,6 +136,38 @@ class RelatedPage:
     after: str | None
 
 
+type Direction = Literal['outgoing', 'incoming']
+DIRECTIONS: tuple[Direction, ...] = ('outgoing', 'incoming')
+"""The directions of a relationship from the concept's side, in the order a list gives them."""
+
+type KindType = Literal['role', 'association']
+
+
+@dataclass(frozen=True)
+class Relationship:
+    """One row of the state's roles or associations that links the concept with `other`: its direction, the kind's
+    code and type (the table it is in), the other concept's stored document (None where the state holds no concept of
+    that code), and for a role its place in the class as stored (`in`, `expression`, `nesting`; None for an
+    association)."""
+
+    direction: Direction
+    kind: str
+    type: KindType
+    other: str
+    document: dict[str, object] | None
+    place: dict[str, object] | None
+
+
+@dataclass(frozen=True)
+class RelationshipPage:
+    """A page of relationships, `total` the number in the whole list (within the filters), `after` the key to pass for
+    the next page (None on the last): the last row's (direction, type, kind, other, place)."""
+
+    total: int
+    relationships: list[Relationship]
+    after: tuple[str, str, str, str, str] | None
+
+
 ROLES = ('object class', 'property', 'representation', 'value meaning')
 """The roles a data element uses a concept in, in the order of an entry's uses."""
 
@@ -254,6 +287,84 @@ async def _related(  # noqa: PLR0913 - the code, the edge's direction and the pa
         if near is not None and kinds is not None
     ]
     return RelatedPage(total, related, related[-1].code if len(rows) > limit else None)
+
+
+async def relationships(  # noqa: PLR0913 - the code, its two filters and the page: each a parameter of its own
+    connection: Connection,
+    state: State,
+    code: str,
+    *,
+    kind: str | None = None,
+    direction: Direction | None = None,
+    after: tuple[str, str, str, str, str] | None = None,
+    limit: int,
+) -> RelationshipPage:
+    """A5: the rows of the state's roles and associations with `code` as subject (outgoing) or target (incoming), within
+    `kind` (an R- or A-code, matched in either table) and `direction` if given, ordered by direction (outgoing first),
+    type (role first), the kind's number, the other concept's number, and for roles `in`, `expression` and `nesting`
+    (as JSON text, each step's `operator` before its `member`); `after` is the previous page's last key (keyset): its
+    direction, type, kind, other code and place (a role's `{in, expression, nesting}` as JSON with sorted keys, '' for
+    an association). A code the state has no concept for is refused (`QueryError`)."""
+    _readable(state, limit)
+    key = _relationship_key(after)
+    rows = await connection.fetch(_RELATIONSHIPS.format(schema=_quoted(state)), code, kind, direction, *key, limit + 1)
+    found = [
+        cast('tuple[int, bool, Direction | None, KindType, str, str, str | None, str | None]', tuple(row))
+        for row in rows
+    ]
+    total, known = found[0][:2]
+    if not known:
+        raise QueryError(f'code {code!r}: the state has no such concept')
+    listed = [
+        Relationship(
+            way, kind_code, kind_type, other, None if document is None else json.loads(document), _place(place)
+        )
+        for _, _, way, kind_type, kind_code, other, place, document in found[:limit]
+        if way is not None
+    ]
+    last = listed[-1] if len(rows) > limit else None
+    following = None if last is None else (last.direction, last.type, last.kind, last.other, _place_text(last.place))
+    return RelationshipPage(total, listed, following)
+
+
+def _place(document: str | None) -> dict[str, object] | None:
+    """A role's place as the state stores it, `{in, expression, nesting}`; None for an association."""
+    if document is None:
+        return None
+    stored = cast('dict[str, object]', json.loads(document))
+    return {name: stored[name] for name in ('in', 'expression', 'nesting')}
+
+
+def _place_text(place: dict[str, object] | None) -> str:
+    return '' if place is None else json.dumps(place, sort_keys=True, separators=(',', ':'))
+
+
+def _relationship_key(after: tuple[str, str, str, str, str] | None) -> tuple[object, ...]:
+    """The keyset's columns of `after`, as `_RELATIONSHIPS` orders by them; before every row for None."""
+    if after is None:
+        return (-1, 0, 0, 0, '', '', 0, '')
+    way, kind_type, kind, other, place_text = after
+    place_in, expression, nesting = '', 0, ''
+    if place_text:
+        place = cast('dict[str, object]', json.loads(place_text))
+        place_in, expression = cast('str', place['in']), cast('int', place['expression'])
+        nesting = _nesting_text(cast('list[dict[str, object]]', place['nesting']))
+    return (
+        DIRECTIONS.index(cast('Direction', way)),
+        0 if kind_type == 'role' else 1,
+        int(kind[1:]),
+        len(other),
+        other,
+        place_in,
+        expression,
+        nesting,
+    )
+
+
+def _nesting_text(nesting: list[dict[str, object]]) -> str:
+    """A role's nesting as the order compares it: compact JSON, each step's `operator` before its `member`."""
+    steps = (f'{{"operator":{json.dumps(step["operator"])},"member":{step["member"]}}}' for step in nesting)
+    return f'[{",".join(steps)}]'
 
 
 async def complete(connection: Connection, state: State, text: str, limit: int) -> list[Hit]:
@@ -425,6 +536,53 @@ from (select) as one left join lateral (
 """
 # Ancestors or descendants of the code $1 within the depth $2 (null: every depth), after the (depth, code) $3, $4
 # ((0, '') for the first page), the page size plus one $5. The closure holds one row per pair, at the fewest edges.
+_RELATIONSHIPS = """
+with linked as (
+    select 0 as way, 0 as type, role as kind, target as other, document as place from {schema}.roles where code = $1
+    union all
+    select 1, 0, role, code, document from {schema}.roles where target = $1
+    union all
+    select 0, 1, association, target, null from {schema}.associations where code = $1
+    union all
+    select 1, 1, association, code, null from {schema}.associations where target = $1
+),
+kept as (
+    select linked.*, substr(kind, 2)::integer as number, coalesce(place->>'in', '') as place_in,
+        coalesce((place->'expression')::integer, 0) as expression,
+        case when place is null then '' else coalesce((
+            select '[' || string_agg(
+                format('{{"operator":%s,"member":%s}}', to_jsonb(step->>'operator')::text, step->>'member'), ','
+                order by position
+            ) || ']'
+            from jsonb_array_elements(place->'nesting') with ordinality as steps (step, position)
+        ), '[]') end as nesting
+    from linked
+    where ($2::text is null or kind = $2) and ($3::text is null or way = case $3 when 'outgoing' then 0 else 1 end)
+)
+select (select count(*) from kept) as total, exists (select from {schema}.concepts where code = $1) as known,
+    page.direction, page.kind_type, page.kind, page.other, page.place, page.document
+from (select) as one left join lateral (
+    select case picked.way when 0 then 'outgoing' else 'incoming' end as direction,
+        case picked.type when 0 then 'role' else 'association' end as kind_type, picked.kind, picked.other,
+        picked.place::text as place, concept.document::text as document
+    from (
+        select * from kept
+        where (
+            kept.way, kept.type, kept.number, length(kept.other), kept.other, kept.place_in, kept.expression,
+            kept.nesting
+        ) > ($4, $5, $6, $7, $8, $9, $10, $11)
+        order by kept.way, kept.type, kept.number, length(kept.other), kept.other, kept.place_in, kept.expression,
+            kept.nesting
+        limit $12
+    ) picked left join {schema}.concepts concept on concept.code = picked.other
+    order by picked.way, picked.type, picked.number, length(picked.other), picked.other, picked.place_in,
+        picked.expression, picked.nesting
+) page on true
+"""
+# Relationships of the code $1 within the kind $2 and the direction $3 (null: every one), after the keyset $4 to $11
+# (way, type, kind number, other code's length and text, a role's in, expression and nesting text; `_relationship_key`),
+# the page size plus one $12. An association's place is ('', 0, ''), so only rows of one type ever compare it. The
+# page is picked and ordered first, and only its rows are joined with their concepts.
 # Usage: the code $1, with descendants $2, the roles $3, the keyset $4 and $5 (the id, the version's numbers; null for
 # the first page), the page size plus one $6 and `ROLES` $7. The codes are concepts of the terminology state (so a code
 # the registry marks as NCIt's that is none, such as a compound one, joins nothing and is refused). The data elements

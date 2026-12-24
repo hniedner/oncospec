@@ -5,11 +5,20 @@ It is written from the definitions in `oncospec.queries` (the docstrings), not f
 and this one are two independent readings: `tests/test_queries.py` compares them on the fixture, and
 `scripts/check_d5.py` on the full release. It returns the dataclasses of `oncospec.queries` and raises its `QueryError`.
 
-`Reference(state_dir)` reads `names.jsonl`, `closure.jsonl`, `associations.jsonl`, `parents.jsonl` and `release.json`
-once, and the concepts' codes and statuses from `concepts.jsonl` in the same pass; the annotations of one property are
-read from `concepts.jsonl` the first time a filter names that property (one streaming pass, then kept), and the
-documents of a page of parents, children, ancestors or descendants in one streaming pass of their own, so the full
-release's concepts file is never held whole. A search or a completion is one pass over the name rows.
+`Reference(state_dir)` reads `names.jsonl`, `closure.jsonl`, `roles.jsonl`, `associations.jsonl`, `parents.jsonl` and
+`release.json` once, and the concepts' codes and statuses from `concepts.jsonl` in the same pass; the annotations of one
+property are read from `concepts.jsonl` the first time a filter names that property (one streaming pass, then kept),
+and the documents of a page of parents, children, ancestors, descendants or relationships in one streaming pass of
+their own, so the full release's concepts file is never held whole. A search or a completion is one pass over the name
+rows.
+
+The relationships of a concept (A5) are the rows of `roles.jsonl` and `associations.jsonl` with it as subject
+(outgoing) or as target (incoming), one item per row. Their order is a total order: direction (`DIRECTIONS`), type
+(role, then association), the kind's number, the other concept's number, and for a role its `in`, its `expression`,
+and its `nesting` as the text `json.dumps(nesting, separators=(',', ':'))`, each step's keys `operator`, `member` in
+that order. The keyset, and so the cursor key the store must use alike, is the last item's (direction, type, kind,
+other, place text), the place text being `json.dumps({'in': ..., 'expression': ..., 'nesting': ...}, sort_keys=True,
+separators=(',', ':'))` for a role and `''` for an association; it is compared in the order above, not as text.
 """
 
 from collections import defaultdict
@@ -23,6 +32,7 @@ from typing import final
 
 from oncospec.queries import ALL_ROLES
 from oncospec.queries import ANY_VALUE_SET
+from oncospec.queries import DIRECTIONS
 from oncospec.queries import EDGES
 from oncospec.queries import MATCHES
 from oncospec.queries import ROLES
@@ -34,6 +44,8 @@ from oncospec.queries import Reached
 from oncospec.queries import ReachedPage
 from oncospec.queries import Related
 from oncospec.queries import RelatedPage
+from oncospec.queries import Relationship
+from oncospec.queries import RelationshipPage
 from oncospec.queries import SearchKey
 from oncospec.queries import SearchPage
 from oncospec.queries import UsageEntry
@@ -45,7 +57,9 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
+    from oncospec.queries import Direction
     from oncospec.queries import Edge
+    from oncospec.queries import KindType
 
 _STATUS: Final = 'P310'
 _PREFERRED: Final = 'P108'
@@ -99,6 +113,44 @@ def _kind(row: _Row) -> int:
     return 0 if row.kind == _PREFERRED else 1
 
 
+_TYPES: Final[tuple[KindType, ...]] = ('role', 'association')
+
+type _Place = tuple[str, int, str]
+type _LinkKey = tuple[int, int, int, int, _Place]
+
+
+class _Link(NamedTuple):
+    """One row of `roles.jsonl` or `associations.jsonl`: its subject, type, kind, target and place text."""
+
+    code: str
+    type: KindType
+    kind: str
+    target: str
+    place: str
+
+
+def _place_text(row: dict[str, Any]) -> str:
+    """A role row's place as the cursor holds it: `in`, `expression` and `nesting`, keys sorted, compact."""
+    place = {'in': row['in'], 'expression': row['expression'], 'nesting': row['nesting']}
+    return json.dumps(place, sort_keys=True, separators=(',', ':'))
+
+
+def _place_order(place: str) -> _Place:
+    """A place text's part of the order: `in`, `expression`, then the nesting's compact text; empty for an
+    association."""
+    if not place:
+        return '', 0, ''
+    parsed = json.loads(place)
+    steps = [{'operator': step['operator'], 'member': step['member']} for step in parsed['nesting']]
+    return parsed['in'], parsed['expression'], json.dumps(steps, separators=(',', ':'))
+
+
+def _link_order(key: tuple[str, str, str, str, str]) -> _LinkKey:
+    """A (direction, type, kind, other, place text) key's place in a relationships list."""
+    direction, kind_type, kind, other, place = key
+    return DIRECTIONS.index(direction), _TYPES.index(kind_type), number(kind), number(other), _place_order(place)
+
+
 @final
 class Reference:
     """The files of one built state, read once."""
@@ -117,7 +169,10 @@ class Reference:
         self._concepts: set[str]
         self._status_of: dict[str, set[str]]
         self._concepts, self._status_of = self._read_concepts()
-        self._subsets: dict[str, set[str]] = self._read_subsets()
+        self._outgoing: dict[str, list[_Link]]
+        self._incoming: dict[str, list[_Link]]
+        self._subsets: dict[str, set[str]]
+        self._outgoing, self._incoming, self._subsets = self._read_links()
         self._down: dict[str, list[tuple[int, str]]]
         self._up: dict[str, list[tuple[int, str]]]
         self._down, self._up = self._read_closure()
@@ -146,12 +201,24 @@ class Reference:
                     status[annotation['value']].add(concept['code'])
         return concepts, status
 
-    def _read_subsets(self) -> dict[str, set[str]]:
+    def _read_links(self) -> tuple[dict[str, list[_Link]], dict[str, list[_Link]], dict[str, set[str]]]:
+        """Subject to its rows of roles and associations, target to the same rows, and each A8 target (a subset) to
+        its members."""
+        outgoing: dict[str, list[_Link]] = defaultdict(list)
+        incoming: dict[str, list[_Link]] = defaultdict(list)
         subsets: dict[str, set[str]] = defaultdict(set)
+        links = [
+            _Link(row['code'], 'role', row['role'], row['target'], _place_text(row))
+            for row in _lines(self._dir / 'roles.jsonl')
+        ]
         for row in _lines(self._dir / 'associations.jsonl'):
+            links.append(_Link(row['code'], 'association', row['association'], row['target'], ''))
             if row['association'] == 'A8':
                 subsets[row['target']].add(row['code'])
-        return subsets
+        for link in links:
+            outgoing[link.code].append(link)
+            incoming[link.target].append(link)
+        return outgoing, incoming, subsets
 
     def _read_closure(self) -> tuple[dict[str, list[tuple[int, str]]], dict[str, list[tuple[int, str]]]]:
         """Ancestor to its (depth, descendant) rows, and descendant to its (depth, ancestor) rows, each list by depth,
@@ -357,6 +424,60 @@ class Reference:
             for other in page
         ]
         return RelatedPage(len(ordered), related, page[-1] if len(later) > limit else None)
+
+    def relationships(
+        self,
+        code: str,
+        *,
+        kind: str | None = None,
+        direction: Direction | None = None,
+        after: tuple[str, str, str, str, str] | None = None,
+        limit: int,
+    ) -> RelationshipPage:
+        """`oncospec.queries.relationships`, evaluated over the files: the rows of `roles.jsonl` and
+        `associations.jsonl` with `code` as subject (outgoing) or target (incoming), of `kind` and in `direction` if
+        given, in the order and by the keyset of the module's docstring."""
+        self._check(code, limit)
+        ways: tuple[tuple[Direction, dict[str, list[_Link]]], ...] = (
+            ('outgoing', self._outgoing),
+            ('incoming', self._incoming),
+        )
+        keyed: list[tuple[tuple[Direction, KindType, str, str, str], _Link]] = [
+            ((way, link.type, link.kind, link.target if way == 'outgoing' else link.code, link.place), link)
+            for way, links in ways
+            if direction in {None, way}
+            for link in links.get(code, [])
+            if kind in {None, link.kind}
+        ]
+        keyed.sort(key=lambda item: _link_order(item[0]))
+        later = [item for item in keyed if after is None or _link_order(item[0]) > _link_order(after)]
+        page = later[:limit]
+        documents = self._documents({key[3] for key, _ in page})
+        items = [
+            Relationship(
+                key[0],
+                link.kind,
+                link.type,
+                key[3],
+                documents.get(key[3]),
+                json.loads(link.place) if link.place else None,
+            )
+            for key, link in page
+        ]
+        return RelationshipPage(len(keyed), items, page[-1][0] if len(later) > limit else None)
+
+    def own_roles(self, code: str) -> frozenset[tuple[str, str]]:
+        """The (role, target) pairs of the rows of `roles.jsonl` with `code` as subject."""
+        self._known(code)
+        return frozenset((link.kind, link.target) for link in self._outgoing.get(code, []) if link.type == 'role')
+
+    def inherited_roles(self, code: str) -> frozenset[tuple[str, str]]:
+        """The (role, target) pairs of the own roles of `code` and of each of its ancestors in `closure.jsonl`: what
+        EVS lists as a concept's roles, own and inherited."""
+        found = set(self.own_roles(code))
+        for _, ancestor in self._up.get(code, []):
+            found.update((link.kind, link.target) for link in self._outgoing.get(ancestor, []) if link.type == 'role')
+        return frozenset(found)
 
     def _known(self, code: str) -> None:
         """Refuse a code the state has no concept for."""

@@ -33,17 +33,15 @@ The expected lists below are worked out from this description, not read from the
 from typing import TYPE_CHECKING
 from typing import Final
 
-from oncospec import store
 from oncospec.ncit import build
 from tests.store_support import FIXTURE
 from tests.store_support import FIXTURE_VERSION
 from tests.store_support import SYNTHETIC_VERSION
 from tests.store_support import VERSION_INFO
+from tests.store_support import load_current
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import asyncpg
 
     from oncospec.store import State
     from tests.store_support import Database
@@ -196,13 +194,4 @@ def load_hierarchy(
     `BOUNDED`, and it has the `grandchildren` asked. The current state."""
     first = build_hierarchy_state(directory / 'hierarchy', declared=declared, grandchildren=grandchildren)
     others = [build_hierarchy_state(directory / 'second', version=SYNTHETIC_VERSION)] if second else []
-
-    async def load(connection: asyncpg.Connection) -> State:
-        for state_dir in (*others, first):
-            await store.load(connection, state_dir)
-        await store.activate(connection, 'ncit', FIXTURE_VERSION)
-        state = await store.resolve(connection, 'ncit', FIXTURE_VERSION, kind='terminology')
-        assert state is not None
-        return state
-
-    return database.run(load)
+    return load_current(database, first, *others)

@@ -52,12 +52,15 @@ HIERARCHY: Final = {
     'descendants': f'{concept_path("C4835")}/descendants',
 }
 """A4's pinned reads."""
+RELATIONSHIPS: Final = {'relationships': f'{concept_path("C4835")}/relationships'}
+"""A5's pinned read."""
 CURRENT_CHILDREN: Final = f'{concept_path("C4835", "current")}/children'
 TERMINOLOGY_ROUTES: Final = {
     'pinned': C,
     'current': CURRENT,
     **LISTS,
     **HIERARCHY,
+    **RELATIONSHIPS,
     'current children': CURRENT_CHILDREN,
 }
 """The routes under `/terminology`."""
@@ -67,7 +70,7 @@ exact paths, not `/platform/` as a prefix."""
 ROUTES: Final = TERMINOLOGY_ROUTES | PLATFORM
 READS: Final = (
     {'pinned': (C, PINNED_CACHE), 'current': (CURRENT, CURRENT_CACHE)}
-    | {name: (path, PINNED_CACHE) for name, path in HIERARCHY.items()}
+    | {name: (path, PINNED_CACHE) for name, path in (HIERARCHY | RELATIONSHIPS).items()}
     | {name: (path, CURRENT_CACHE) for name, path in (LISTS | PLATFORM).items()}
     | {'current children': (CURRENT_CHILDREN, CURRENT_CACHE)}
 )
