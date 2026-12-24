@@ -76,6 +76,12 @@ Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
     suite, a mutant that passes every test hangs and is reported as a timeout. A timeout is never read as a kill: it
     is classified by plain pytest in mutmut's copy (`cd mutants && MUTANT_UNDER_TEST=<name> PYTHONPATH=$PWD/src uv run
     --env-file ../.env pytest -x -q`; without `PYTHONPATH` the editable install's `src/` is imported, not the mutant's).
+  - `gh workflow run mutmut.yml -f ref=<ref> -f patterns='<pattern> ...' -f parts=16` runs the same on GitHub's
+    runners (`.github/workflows/mutmut.yml`): the selected mutants (empty patterns: all) are dealt out by name to the
+    parts by `scripts/mutmut_parts.py`, at most 8 at once, each with its own PostgreSQL. Its summary counts each status
+    and lists every survived, timeout and suspicious mutant (a mutant that breaks a fixture shows as suspicious, to be
+    classified by plain pytest as above). It fails unless every selected mutant has a result, every part has one, and
+    each part generated exactly the mutants the selection was drawn from.
   - `uv run oncospec build ncit <Thesaurus.owl> <state-dir>` builds an NCIt content state from
     a release file; `uv run --env-file .env oncospec load <state-dir>` loads it, and
     `uv run --env-file .env oncospec activate ncit@<version>` makes it current.
