@@ -688,15 +688,13 @@ def test_a_list_of_exactly_one_page_passes_and_concepts_are_drawn_by_number(tmp_
     )
     release = rr.read_release(owl(tmp_path, f'<owl:Class rdf:about="#C1"/>{hundred}'))
     serve(release)
-    assert compare(tmp_path, server, '--sample', '3')[0] == 0
+    exit_code, document = compare(tmp_path, server)
+    routes = cast('dict[str, dict[str, dict[str, int]]]', document['routes'])
+    assert (exit_code, routes['children']['paging']) == (0, {'compared': 101, 'equal': 101})
     codes = [f'C{n}' for n in range(1, 102)]
     assert cr.draw(release, None, 0) == codes
-    assert cr.draw(release, 5, 3) == sorted(random.Random(3).sample(codes, 5), key=rr.order)  # noqa: S311 - the draw
-    assert compare(tmp_path, server, '--sample', '3')[1]['sample'] == {
-        'size': 3,
-        'seed': 0,
-        'draw': sorted(random.Random(0).sample(codes, 3), key=rr.order),  # noqa: S311 - the draw
-    }
+    draw = sorted(random.Random(0).sample(codes, 50), key=rr.order)  # noqa: S311 - the draw
+    assert compare(tmp_path, server, '--sample', '50')[1]['sample'] == {'size': 50, 'seed': 0, 'draw': draw}
 
 
 def test_a_page_of_the_wrong_size_or_without_its_cursor_breaks_the_paging(tmp_path: Path, server: str) -> None:
