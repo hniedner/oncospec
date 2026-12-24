@@ -1133,7 +1133,7 @@ current"), and a reader walking a list should not need a read per concept for it
   `deprecated` is still served beside it, so a reader can check one against the other.
 - **No concept, no flag:** an item whose code the state holds no concept of (a parent the release names but does not
   declare) carries neither `active` nor `deprecated`. The flag is never true by default.
-- **What it rests on, in 26.09d:**
+- **What it rests on, in 26.09d** (counted from the built state for #36's design; the evidence lists the 15):
   - 5,638 concepts are deprecated, and 5,623 of them have the status `Retired_Concept`.
   - 15 are deprecated without that status.
   - No concept has `Retired_Concept` without being deprecated.
