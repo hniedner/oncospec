@@ -688,8 +688,10 @@ decision above.
   outgoing and incoming, and the worst case of each kind of walk.
   - **No failure.** Every page equalled the reference reading, and the pages held each total once. EVS's recordings
     agree on every field they hold: associations (79 concepts), inverse associations (4), inverse roles (1) and roles
-    (84). EVS's roles are the concept's own and its ancestors' (`roles_exact` 84 of 84); A5 serves the own ones, and
-    whether it serves the inherited too is open with the owner.
+    (84). EVS's roles are the concept's own and its ancestors' (`roles_exact` 84 of 84); A5 serves the own ones. The
+    owner decided on 2026-12-24 that the first version serves only those, said in the docs and in the contract
+    (`getRelationships`); inherited roles, if wanted later, would come from the published inferred file
+    (`ThesaurusInf_*.OWL.zip`).
   - **Timing,** p95 a page: 104.7 ms over 15,590 timed pages (max 328). The worst cases: C61410's incoming
     relationships (33,183, 332 pages) 109.3 ms, and all of them 115.9; C1909's outgoing (4,262) 58.2; C14225's
     incoming R41 (1,423) 63.9; C97735's outgoing R131 (123) 92.8.

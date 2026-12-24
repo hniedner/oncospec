@@ -730,6 +730,10 @@ paths:
       operationId: 'getRelationships'
       x-operation: 'A5'
       summary: 'A page of the roles and associations of a concept, outgoing and incoming.'
+      description: >-
+        Only the roles stated on the concept itself are served; roles it inherits from its ancestors are not
+        (owner, 2026-12-24). A role that is absent here may still hold for the concept through an ancestor: its
+        ancestors (A4) and their relationships give those. EVS shows own and inherited roles together.
       parameters:
         - $ref: '#/components/parameters/terminology'
         - $ref: '#/components/parameters/version'
@@ -1689,7 +1693,8 @@ components:
       description: >-
         One row of the state's roles or associations that links the concept with another, from the concept's side.
         Roles are those stated on the subject itself, in `rdfs:subClassOf` or `owl:equivalentClass`; inherited roles
-        are not included (EVS shows own and inherited). For a role, what the state holds of its place in the class is
+        are not included, so a role missing from the list is not a statement that the concept lacks it (EVS shows
+        own and inherited). For a role, what the state holds of its place in the class is
         served as stored: `in`, `expression` and `nesting`.
       type: 'object'
       additionalProperties: false
