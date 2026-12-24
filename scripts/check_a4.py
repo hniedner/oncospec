@@ -379,28 +379,11 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     root = f'/terminology/{manifest["terminology"]}@{manifest["version"]}/concepts'
     check = _Check(Client(cast('str', options.base_url)), root, reference, recordings)
     check.failures.extend(missing)
-    try:
-        for walk in walks:
-            check.warm(walk)
-        before = os.getloadavg()
-        for _ in range(options.passes):
-            for walk in walks:
-                check.timed(walk)
-        after = os.getloadavg()
-    finally:
-        check.client.connection.close()
+    loads = walk_all(check.client, walks, (check.warm, check.timed), options.passes)
     lists = check.lists(untimed=options.untimed)
     top = most['descendants'][0] if most['descendants'] else None
     return {
-        'machine': {
-            'platform': platform.platform(),
-            'cpus': os.cpu_count(),
-            'load': {'start': list(start), 'before': list(before), 'after': list(after)},
-        },
-        'state': {'terminology': manifest['terminology'], 'version': manifest['version']},
-        'passes': options.passes,
-        'timed': not options.untimed,
-        'limit_ms': LIMIT_MS,
+        **report_head(manifest, options, (start, *loads), LIMIT_MS),
         'concepts': len({walk[0] for walk in walks}),
         **{f'most_{name}': [check.entry((code, name, None)) for code in most[name]] for name in LISTS},
         'fixed': [
@@ -418,6 +401,44 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+def walk_all[W](
+    client: Client, walks: list[W], steps: tuple[Callable[[W], None], Callable[[W], None]], passes: int
+) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+    """Every walk warmed up once, then `passes` timed passes over them all; the load averages before the passes and
+    after them. The client's connection is closed at the end, also on a failure."""
+    warm, timed = steps
+    try:
+        for walk in walks:
+            warm(walk)
+        before = os.getloadavg()
+        for _ in range(passes):
+            for walk in walks:
+                timed(walk)
+        after = os.getloadavg()
+    finally:
+        client.connection.close()
+    return before, after
+
+
+def report_head(
+    manifest: dict[str, Any], options: argparse.Namespace, loads: tuple[tuple[float, ...], ...], limit_ms: float
+) -> dict[str, Any]:
+    """What a check's report begins with: the machine and its load averages at the start, before the timed passes and
+    after them; the state; the passes; whether it was timed; and the limit."""
+    start, before, after = loads
+    return {
+        'machine': {
+            'platform': platform.platform(),
+            'cpus': os.cpu_count(),
+            'load': {'start': list(start), 'before': list(before), 'after': list(after)},
+        },
+        'state': {'terminology': manifest['terminology'], 'version': manifest['version']},
+        'passes': options.passes,
+        'timed': not options.untimed,
+        'limit_ms': limit_ms,
+    }
+
+
 def _positive(text: str) -> int:
     count = int(text)
     if count < 1:
@@ -425,8 +446,10 @@ def _positive(text: str) -> int:
     return count
 
 
-def main(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser(description="A4's check of its four lists through HTTP (D5).")
+def command(description: str, argv: Sequence[str], run_with: Callable[[argparse.Namespace], dict[str, Any]]) -> int:
+    """A check's command line: `<state-dir> <cut.json> <report.json> --base-url URL [--passes N] [--untimed]`, its
+    report written by `reports.finish`."""
+    parser = argparse.ArgumentParser(description=description)
     _ = parser.add_argument('state_dir', type=Path)
     _ = parser.add_argument('cut', type=Path)
     _ = parser.add_argument('report', type=Path)
@@ -434,7 +457,11 @@ def main(argv: Sequence[str]) -> int:
     _ = parser.add_argument('--passes', type=_positive, default=5)
     _ = parser.add_argument('--untimed', action='store_true')
     options = parser.parse_args(argv)
-    return finish(cast('Path', options.report), run(options))
+    return finish(cast('Path', options.report), run_with(options))
+
+
+def main(argv: Sequence[str]) -> int:
+    return command("A4's check of its four lists through HTTP (D5).", argv, run)
 
 
 if __name__ == '__main__':
