@@ -134,11 +134,11 @@ def _annotation(element: ET.Element) -> Annotation:
 
 
 def _restriction(element: ET.Element, place: str, expression: int, nesting: tuple[tuple[str, int], ...]) -> Role:
-    on_property = element.find(f'{{{OWL}}}onProperty')
-    filler = element.find(f'{{{OWL}}}someValuesFrom')
-    if on_property is None or filler is None or filler.get(RESOURCE) is None:
+    kind = element.find(f'{{{OWL}}}onProperty[@{{{RDF}}}resource]')
+    target = element.find(f'{{{OWL}}}someValuesFrom[@{{{RDF}}}resource]')
+    if kind is None or target is None:
         raise ValueError('a restriction other than someValuesFrom a named class is not read')
-    return Role(local(on_property.get(RESOURCE, '')), local(filler.get(RESOURCE, '')), place, expression, nesting)
+    return Role(local(kind.attrib[RESOURCE]), local(target.attrib[RESOURCE]), place, expression, nesting)
 
 
 def _roles(element: ET.Element, place: str, expression: int, nesting: tuple[tuple[str, int], ...]) -> Iterator[Role]:
@@ -159,7 +159,7 @@ def _defining(element: ET.Element) -> list[str]:
     members = element.find(f'{{{OWL}}}Class/{{{OWL}}}intersectionOf')
     if members is None:
         return []
-    return [local(member.get(ABOUT, '')) for member in members if member.get(ABOUT) is not None]
+    return [local(member.attrib[ABOUT]) for member in members if ABOUT in member.attrib]
 
 
 def _add_parent(concept: Concept, parent: str, edge: str) -> None:
@@ -220,14 +220,13 @@ def _read_axiom(release: Release, element: ET.Element) -> None:
         else:
             resource = child.get(RESOURCE)
             key[name] = child.text or '' if resource is None else urllib.parse.urljoin(release.base, resource)
-    source = (local(key.get('Source', '')), key.get('Property', ''), key.get('Target', ''))
+    source = (local(key['Source']), key['Property'], key['Target'])
     release.axioms.setdefault(source, []).append(qualifiers)
 
 
 def _read_top(release: Release, element: ET.Element) -> None:
     """One element under `rdf:RDF`."""
     about = element.get(ABOUT)
-    about = None if about is None else urllib.parse.urljoin(release.base, about)
     if element.tag == f'{{{OWL}}}Axiom':
         _read_axiom(release, element)
     elif element.tag == f'{{{OWL}}}Ontology':
@@ -237,7 +236,8 @@ def _read_top(release: Release, element: ET.Element) -> None:
         _read_named(release, element, about)
 
 
-def _read_named(release: Release, element: ET.Element, about: str) -> None:
+def _read_named(release: Release, element: ET.Element, reference: str) -> None:
+    about = urllib.parse.urljoin(release.base, reference)
     label = element.findtext(f'{{{RDFS}}}label')
     if label is not None:
         release.labels[about] = label

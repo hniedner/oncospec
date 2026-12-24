@@ -128,8 +128,7 @@ class Client:
 
     def __init__(self, base_url: str, timeout: float = 120.0) -> None:
         parts = urllib.parse.urlsplit(base_url)
-        self._host: str = parts.hostname or '127.0.0.1'
-        self._port: int | None = parts.port
+        self._netloc: str = parts.netloc
         self._prefix: str = parts.path.rstrip('/')
         self._timeout: float = timeout
         self._local: threading.local = threading.local()
@@ -137,7 +136,7 @@ class Client:
     def _connection(self) -> http.client.HTTPConnection:
         connection = cast('http.client.HTTPConnection | None', getattr(self._local, 'connection', None))
         if connection is None:
-            connection = http.client.HTTPConnection(self._host, self._port, timeout=self._timeout)
+            connection = http.client.HTTPConnection(self._netloc, timeout=self._timeout)
             self._local.connection = connection
         return connection
 
@@ -155,7 +154,7 @@ class Client:
 
     def _get(self, path: str) -> tuple[int, object]:
         connection = self._connection()
-        connection.request('GET', self._prefix + path, headers={'Accept': 'application/json'})
+        connection.request('GET', self._prefix + path)
         response = connection.getresponse()
         body = response.read()
         return response.status, json.loads(body) if body else None
@@ -181,7 +180,7 @@ def _canonical(values: Sequence[object]) -> Counter[str]:
     """Entries as a multiset of canonical JSON; an entry's axioms are a multiset too."""
     texts: list[str] = []
     for value in values:
-        entry = dict(cast('Item', value)) if isinstance(value, dict) else {'value': value}
+        entry = dict(cast('Item', value)) if isinstance(value, dict) else {'notAnObject': value}
         axioms = entry.get('axioms')
         if isinstance(axioms, list):
             entry['axioms'] = sorted(json.dumps(axiom, sort_keys=True) for axiom in cast('list[object]', axioms))
@@ -226,8 +225,8 @@ def check_concept_view(release: rr.Release, client: Client, base: str, code: str
         'properties': [entry for entry in entries if entry.get('code') not in release.association_codes],
     }
     out += [_multiset(at, name, _list_of(expected[name]), values) for name, values in served_lists.items()]
-    pairs: list[object] = [[entry.get('code'), rr.local(str(entry.get('value', '')))] for entry in associations]
-    wanted: list[object] = [list(pair) for pair in rr.association_entries(release, code)]
+    pairs: list[object] = [{'code': e.get('code'), 'target': rr.local(str(e.get('value')))} for e in associations]
+    wanted: list[object] = [{'code': c, 'target': t} for c, t in rr.association_entries(release, code)]
     out.append(_multiset(at, 'associations-in-properties', wanted, pairs))
     return out
 
@@ -383,8 +382,8 @@ def _arguments(argv: Sequence[str] | None) -> Arguments:
     _ = parser.add_argument('base_url', help='the service, e.g. http://127.0.0.1:8085')
     _ = parser.add_argument('report', type=Path, help='where the JSON report is written')
     _ = parser.add_argument('--sample', type=int, help='check a seeded random draw of this many concepts')
-    _ = parser.add_argument('--seed', type=int, default=0, help='the seed of the draw')
-    _ = parser.add_argument('--workers', type=int, default=8, help='concepts checked at a time')
+    _ = parser.add_argument('--seed', type=int, help='the seed of the draw (0 by default)')
+    _ = parser.add_argument('--workers', type=int, help='concepts checked at a time (8 by default)')
     return parser.parse_args(argv, namespace=Arguments())
 
 

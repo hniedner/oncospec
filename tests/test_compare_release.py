@@ -67,15 +67,23 @@ DECLARATIONS = """
     <owl:ObjectProperty rdf:about="#R100"><rdfs:label>Has_Site</rdfs:label></owl:ObjectProperty>
 """
 
-# C1 a root; C2 a child of C1 with a qualified synonym; C3 deprecated, in the subset C2; C4 with both parent edges
-# to C2, a stated one to C1 and to C9 (named, never declared), and roles directly, in an intersection and in a union
-# inside it; C5 without a name below C4; C8 annotated by an rdf:Description but never declared.
+# C1 a root with an empty, qualified annotation; C2 a child of C1 with a qualified synonym; C3 deprecated, in the
+# subset C2; C4 with both parent edges to C2, stated ones to C1, C9 and C10 (named, never declared), and roles
+# directly, in an intersection and in a union inside it (with C7, named nowhere else); C5 without a name below C4,
+# with an intersection in its rdfs:subClassOf; C8 annotated by an rdf:Description but never declared.
 CLASSES = """
     <owl:Class rdf:about="#C1">
         <NHC0>C1</NHC0>
         <P108>Root</P108>
+        <P363/>
         <rdfs:label>Root</rdfs:label>
     </owl:Class>
+    <owl:Axiom>
+        <owl:annotatedSource rdf:resource="#C1"/>
+        <owl:annotatedProperty rdf:resource="#P363"/>
+        <owl:annotatedTarget></owl:annotatedTarget>
+        <P383>X</P383>
+    </owl:Axiom>
     <owl:Class rdf:about="#C2">
         <rdfs:subClassOf rdf:resource="#C1"/>
         <NHC0>C2</NHC0>
@@ -102,6 +110,7 @@ CLASSES = """
     <owl:Class rdf:about="#C3">
         <rdfs:subClassOf rdf:resource="#C1"/>
         <owl:disjointWith rdf:resource="#C2"/>
+        <owl:disjointWith rdf:resource="#C4"/>
         <A8 rdf:resource="#C2"/>
         <P108>Gone</P108>
         <P310>Retired_Concept</P310>
@@ -120,7 +129,7 @@ CLASSES = """
                     </owl:Restriction>
                     <owl:Class>
                         <owl:unionOf rdf:parseType="Collection">
-                            <rdf:Description rdf:about="#C9"/>
+                            <rdf:Description rdf:about="#C7"/>
                             <owl:Restriction>
                                 <owl:onProperty rdf:resource="#R100"/>
                                 <owl:someValuesFrom rdf:resource="#C1"/>
@@ -138,10 +147,22 @@ CLASSES = """
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf rdf:resource="#C9"/>
+        <rdfs:subClassOf rdf:resource="#C10"/>
         <P108>Defined</P108>
     </owl:Class>
     <owl:Class rdf:about="#C5">
         <rdfs:subClassOf rdf:resource="#C4"/>
+        <rdfs:subClassOf>
+            <owl:Class>
+                <owl:intersectionOf rdf:parseType="Collection">
+                    <rdf:Description rdf:about="#C3"/>
+                    <owl:Restriction>
+                        <owl:onProperty rdf:resource="#R100"/>
+                        <owl:someValuesFrom rdf:resource="#C1"/>
+                    </owl:Restriction>
+                </owl:intersectionOf>
+            </owl:Class>
+        </rdfs:subClassOf>
         <P90>Nameless</P90>
     </owl:Class>
     <rdf:Description rdf:about="#C8"><P90>Described only</P90></rdf:Description>
@@ -197,6 +218,12 @@ def test_every_other_annotation_is_a_property_named_by_its_code_and_label(releas
     }
 
 
+def test_an_empty_annotation_has_an_empty_value_and_keeps_its_axiom(release: rr.Release) -> None:
+    properties = cast('list[object]', rr.concept_view(release, 'C1')['properties'])
+    qualifier = {'code': 'P383', 'type': 'term-group', 'value': 'X'}
+    assert {'code': 'P363', 'type': 'P363', 'value': '', 'axioms': [[qualifier]]} in properties
+
+
 def test_a_deprecated_class_is_deprecated_and_not_active_and_keeps_the_entry(release: rr.Release) -> None:
     view = rr.concept_view(release, 'C3')
     assert view['deprecated'] is True
@@ -226,28 +253,35 @@ def test_parents_carry_the_stated_and_the_defining_edge_by_code_number(release: 
         {'code': 'C1', 'name': 'Root', 'active': True, 'edges': ['stated']},
         {'code': 'C2', 'name': 'Child', 'status': ['Header_Concept'], 'active': True, 'edges': ['stated', 'defining']},
         {'code': 'C9', 'edges': ['stated']},
+        {'code': 'C10', 'edges': ['stated']},
     ]
     children = rr.related(release, release.children['C2'])
     assert [(child['code'], child['edges']) for child in children] == [('C4', ['stated', 'defining'])]
 
 
-def test_a_named_class_inside_a_union_is_no_parent(release: rr.Release) -> None:
-    assert 'C9' not in [code for code, edges in rr.parents(release, 'C4').items() if 'defining' in edges]
+def test_a_named_class_inside_a_union_or_a_subclass_intersection_is_no_parent(release: rr.Release) -> None:
+    assert 'C7' not in rr.parents(release, 'C4')
+    assert rr.parents(release, 'C5') == {'C4': ['stated']}
 
 
 def test_ancestors_and_descendants_stand_at_the_fewest_edges(release: rr.Release) -> None:
     ancestors = rr.reached(release, 'C5', None)
-    assert [(a['code'], a['depth']) for a in ancestors] == [('C4', 1), ('C1', 2), ('C2', 2), ('C9', 2)]
+    assert [(a['code'], a['depth']) for a in ancestors] == [('C4', 1), ('C1', 2), ('C2', 2), ('C9', 2), ('C10', 2)]
     assert ancestors[3] == {'code': 'C9', 'depth': 2}
     descendants = rr.reached(release, 'C1', release.children)
     assert [(d['code'], d['depth']) for d in descendants] == [('C2', 1), ('C3', 1), ('C4', 1), ('C5', 2)]
 
 
 def test_paths_reach_every_root_step_by_step_by_code_number(release: rr.Release) -> None:
-    assert rr.paths(release, 'C5') == [['C5', 'C4', 'C1'], ['C5', 'C4', 'C2', 'C1'], ['C5', 'C4', 'C9']]
+    assert rr.paths(release, 'C5') == [
+        ['C5', 'C4', 'C1'],
+        ['C5', 'C4', 'C2', 'C1'],
+        ['C5', 'C4', 'C9'],
+        ['C5', 'C4', 'C10'],
+    ]
     assert rr.paths(release, 'C1') == [['C1']]
-    page = rr.path_concepts(release, [['C5', 'C4', 'C9']])
-    assert [concept['code'] for concept in page] == ['C4', 'C5', 'C9']
+    page = rr.path_concepts(release, [['C5', 'C4', 'C10']])
+    assert [concept['code'] for concept in page] == ['C4', 'C5', 'C10']
 
 
 def test_a_role_states_its_place_inside_an_intersection_and_a_union(release: rr.Release) -> None:
@@ -283,8 +317,23 @@ def test_relationships_list_outgoing_before_incoming_then_roles_before_associati
 
 
 def test_codes_named_without_a_class_are_unknown_and_skipped_axioms_counted(release: rr.Release) -> None:
-    assert rr.unknown_codes(release) == ['C8', 'C9']
-    assert release.skipped == {'owl:disjointWith': 1}
+    assert rr.unknown_codes(release) == ['C8', 'C9', 'C10']
+    assert release.skipped == {'owl:disjointWith': 2}
+
+
+def test_roles_that_differ_only_in_nesting_follow_its_compact_json_text(tmp_path: Path) -> None:
+    role = (
+        '<owl:Restriction><owl:onProperty rdf:resource="#R100"/>'
+        + '<owl:someValuesFrom rdf:resource="#C2"/></owl:Restriction>'
+    )
+    members = '<rdf:Description rdf:about="#C2"/>' + role * 11
+    body = (
+        '<owl:Class rdf:about="#C1"><owl:equivalentClass><owl:Class><owl:intersectionOf rdf:parseType="Collection">'
+        + f'{members}</owl:intersectionOf></owl:Class></owl:equivalentClass></owl:Class><owl:Class rdf:about="#C2"/>'
+    )
+    rows = rr.relationships(rr.read_release(owl(tmp_path, body)), 'C1')
+    members_served = [cast('list[rr.Item]', row['nesting'])[0]['member'] for row in rows]
+    assert members_served == [10, 11, 1, 2, 3, 4, 5, 6, 7, 8, 9]  # `}` sorts after `0`
 
 
 def test_an_external_entity_is_refused_and_never_fetched(tmp_path: Path) -> None:
@@ -386,21 +435,22 @@ def path_pages(release: rr.Release, paths: list[rr.Item]) -> list[object]:
     return [rr.path_concepts(release, [cast('list[str]', path['codes']) for path in chunk]) for chunk in chunks]
 
 
-def serve(release: rr.Release) -> None:
+def serve(release: rr.Release, prefix: str = '') -> None:
     """What a correct service answers for the release, built from the reader (the reader's own tests hold it)."""
+    base = prefix + BASE
     for code, concept in release.concepts.items():
         view = rr.concept_view(release, code)
         associations = [
             {'code': kind, 'type': 'Concept_In_Subset', 'value': N + target} for kind, target in concept.associations
         ]
         view['properties'] = [*cast('list[object]', view['properties']), *associations]
-        Stub.answers[f'{BASE}/concepts/{code}?view=full'] = (200, {'state': STATE, 'license': {}, 'concept': view})
+        Stub.answers[f'{base}/concepts/{code}?view=full'] = (200, {'state': STATE, 'license': {}, 'concept': view})
         for route in cr.LIST_ROUTES:
             items = route.expected(release, code)
             extra = {'concepts': path_pages(release, items)} if route.name == 'paths' else None
-            paged(f'{BASE}/concepts/{code}/{route.name}', route.name, items, extra)
+            paged(f'{base}/concepts/{code}/{route.name}', route.name, items, extra)
     for code in rr.unknown_codes(release):
-        Stub.answers[f'{BASE}/concepts/{code}'] = (404, {'type': '/problems/unknown-concept'})
+        Stub.answers[f'{base}/concepts/{code}'] = (404, {'type': '/problems/unknown-concept'})
 
 
 def compare(tmp_path: Path, server: str, *options: str) -> tuple[int, rr.Item]:
@@ -420,7 +470,7 @@ def test_a_service_that_answers_as_the_file_reads_passes(tmp_path: Path, server:
     assert (exit_code, differences(document)) == (0, [])
     routes = cast('dict[str, dict[str, dict[str, int]]]', document['routes'])
     assert routes['parents']['edges'] == {'compared': 5, 'equal': 5}
-    assert routes['concept']['unknown'] == {'compared': 2, 'equal': 2}
+    assert routes['concept']['unknown'] == {'compared': 3, 'equal': 3}
     assert set(routes) == {'concept', 'parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships'}
     assert document['sample'] is None
     assert document['notCompared']
@@ -494,6 +544,11 @@ MUTATIONS = [
         'children', 'active', 'C1', lambda: first(f'{BASE}/concepts/C1/children', 'children').update(active=False)
     ),
     Mutation('parents', 'active', 'C2', lambda: first(f'{BASE}/concepts/C2/parents', 'parents').update(active=1)),
+    Mutation('children', 'name', 'C4', lambda: first(f'{BASE}/concepts/C4/children', 'children').update(name=None)),
+    Mutation('concept', 'name', 'C5', lambda: _concept('C5').update(name=None)),
+    Mutation('parents', 'state', 'C2', lambda: answer(f'{BASE}/concepts/C2/parents').update(state={})),
+    Mutation('concept', 'synonyms', 'C5', lambda: _concept('C5').update(synonyms=['Nameless'])),
+    Mutation('concept', 'unknown', 'C10', lambda: Stub.answers.update({f'{BASE}/concepts/C10': (404, b'')})),
     Mutation('ancestors', 'depth', 'C5', lambda: first(f'{BASE}/concepts/C5/ancestors', 'ancestors').update(depth=2)),
     Mutation('descendants', 'total', 'C1', lambda: answer(f'{BASE}/concepts/C1/descendants').update(total=3)),
     Mutation('paths', 'codes', 'C5', lambda: first(f'{BASE}/concepts/C5/paths', 'paths').update(codes=['C5'])),
@@ -526,23 +581,90 @@ def test_each_field_that_differs_is_reported_with_its_code_and_request(
     _ = case.mutate()
     exit_code, document = compare(tmp_path, server)
     assert (exit_code, differences(document)) == (1, [(case.route, case.field, case.code)])
+    count = cast('dict[str, dict[str, dict[str, int]]]', document['routes'])[case.route][case.field]
+    assert count['compared'] - count['equal'] == 1
     found = cast('list[rr.Item]', document['differences'])[0]
     assert str(found['request']).startswith(f'{BASE}/concepts/{case.code}')
 
 
-def test_the_order_of_entries_is_not_compared_but_their_content_is(
+def test_the_order_of_entries_axioms_and_keys_is_not_compared_but_their_content_is(
     tmp_path: Path, server: str, release: rr.Release
 ) -> None:
     serve(release)
-    synonyms = cast('list[object]', _concept('C2')['synonyms'])
-    synonyms.reverse()
+    view = _concept('C2')
+    synonyms = [
+        dict(reversed(cast('rr.Item', entry).items())) for entry in reversed(cast('list[object]', view['synonyms']))
+    ]
+    cast('list[object]', synonyms[1]['axioms']).reverse()
+    view['synonyms'] = synonyms
     assert compare(tmp_path, server)[0] == 0
-    cast('list[rr.Item]', synonyms)[1]['value'] = 'Kind'
+    cast('list[list[rr.Item]]', synonyms[1]['axioms'])[0][0]['value'] = 'PT'
     exit_code, document = compare(tmp_path, server)
     difference = cast('dict[str, list[str]]', cast('list[rr.Item]', document['differences'])[0]['difference'])
-    assert exit_code == 1
+    assert (exit_code, differences(document)) == (1, [('concept', 'synonyms', 'C2')])
     assert [cast('rr.Item', json.loads(entry))['value'] for entry in difference['missing']] == ['Child']
-    assert [cast('rr.Item', json.loads(entry))['value'] for entry in difference['extra']] == ['Kind']
+    assert [cast('rr.Item', json.loads(entry))['value'] for entry in difference['extra']] == ['Child']
+
+
+def test_an_empty_list_of_entries_may_be_absent(tmp_path: Path, server: str, release: rr.Release) -> None:
+    serve(release)
+    assert _concept('C1').pop('synonyms') == []
+    assert compare(tmp_path, server)[0] == 0
+
+
+def test_an_answer_without_its_concept_and_state_is_reported_not_fatal(
+    tmp_path: Path, server: str, release: rr.Release
+) -> None:
+    serve(release)
+    Stub.answers[f'{BASE}/concepts/C1?view=full'] = (200, {})
+    exit_code, document = compare(tmp_path, server)
+    found = {(d['field'], json.dumps(d['difference'])) for d in cast('list[rr.Item]', document['differences'])}
+    assert exit_code == 1
+    assert ('state', json.dumps({'expected': STATE, 'served': cr.ABSENT})) in found
+    assert ('code', json.dumps({'expected': 'C1', 'served': cr.ABSENT})) in found
+
+
+def test_a_failed_request_names_its_status_and_what_it_answered(
+    tmp_path: Path, server: str, release: rr.Release
+) -> None:
+    serve(release)
+    _ = Stub.answers.pop(f'{BASE}/concepts/C1?view=full')
+    Stub.answers[f'{BASE}/concepts/C2/children'] = (503, {})
+    _, document = compare(tmp_path, server)
+    found = {(d['route'], d['code']): d['difference'] for d in cast('list[rr.Item]', document['differences'])}
+    assert found[('concept', 'C1')] == {'expected': [200, 'a JSON object'], 'served': [404, 'dict']}
+    request = f'{BASE}/concepts/C2/children'
+    assert found[('children', 'C2')] == {'expected': [200, None], 'served': [503, request]}
+
+
+def test_a_list_difference_names_the_first_item_that_differs(tmp_path: Path, server: str, release: rr.Release) -> None:
+    serve(release)
+    parents = cast('list[rr.Item]', answer(f'{BASE}/concepts/C4/parents')['parents'])
+    parents[1]['edges'] = ['stated']
+    _ = parents.pop()
+    _, document = compare(tmp_path, server)
+    found = {d['field']: d['difference'] for d in cast('list[rr.Item]', document['differences'])}
+    lengths = {'expectedLength': 4, 'servedLength': 3}
+    assert found['edges'] == {'index': 1, 'expected': ['stated', 'defining'], 'served': ['stated'], **lengths}
+    assert found['code'] == {'index': 3, 'expected': 'C10', 'served': cr.ABSENT, **lengths}
+
+
+def test_the_report_names_the_release_the_service_and_the_counts(
+    tmp_path: Path, server: str, release: rr.Release, capsys: pytest.CaptureFixture[str]
+) -> None:
+    serve(release)
+    exit_code, document = compare(tmp_path, server, '--workers', '2')
+    path = str(tmp_path / 'Thesaurus.owl')
+    assert document['release'] == {'file': path, 'version': '26.09d', 'date': 'September 28, 2026'}
+    assert (document['service'], document['concepts'], document['checked']) == (server, 5, 5)
+    assert document['skipped'] == {'owl:disjointWith': 2}
+    assert capsys.readouterr().out == f'5 concepts checked, 0 differences: {tmp_path / "report.json"}\n'
+    assert exit_code == 0
+
+
+def test_a_base_url_with_a_path_prefixes_every_request(tmp_path: Path, server: str, release: rr.Release) -> None:
+    serve(release, '/x')
+    assert compare(tmp_path, f'{server}/x/')[0] == 0
 
 
 WIDE = '\n'.join(
@@ -557,6 +679,23 @@ def test_a_list_is_walked_to_its_last_page(tmp_path: Path, server: str) -> None:
     routes = cast('dict[str, dict[str, dict[str, int]]]', document['routes'])
     assert (exit_code, routes['children']['code']) == (0, {'compared': 103, 'equal': 103})
     assert answer(f'{BASE}/concepts/C1/children')['total'] == 102
+
+
+def test_a_list_of_exactly_one_page_passes_and_concepts_are_drawn_by_number(tmp_path: Path, server: str) -> None:
+    hundred = '\n'.join(
+        f'<owl:Class rdf:about="#C{n}"><rdfs:subClassOf rdf:resource="#C1"/></owl:Class>' for n in range(2, 102)
+    )
+    release = rr.read_release(owl(tmp_path, f'<owl:Class rdf:about="#C1"/>{hundred}'))
+    serve(release)
+    assert compare(tmp_path, server, '--sample', '3')[0] == 0
+    codes = [f'C{n}' for n in range(1, 102)]
+    assert cr.draw(release, None, 0) == codes
+    assert cr.draw(release, 5, 3) == sorted(random.Random(3).sample(codes, 5), key=rr.order)  # noqa: S311 - the draw
+    assert compare(tmp_path, server, '--sample', '3')[1]['sample'] == {
+        'size': 3,
+        'seed': 0,
+        'draw': sorted(random.Random(0).sample(codes, 3), key=rr.order),  # noqa: S311 - the draw
+    }
 
 
 def test_a_page_of_the_wrong_size_or_without_its_cursor_breaks_the_paging(tmp_path: Path, server: str) -> None:
@@ -581,12 +720,17 @@ def test_a_page_of_the_wrong_size_or_without_its_cursor_breaks_the_paging(tmp_pa
 def test_a_walk_that_does_not_end_stops_and_is_reported(tmp_path: Path, server: str, release: rr.Release) -> None:
     serve(release)
     path = f'{BASE}/concepts/C2/parents'
-    looping = copy.deepcopy(answer(path)) | {'next': f'{path}?cursor=again', 'nextCursor': 'again'}
+    looping = copy.deepcopy(answer(path)) | {'nextCursor': 'again'}
     Stub.answers[path] = Stub.answers[f'{path}?cursor=again'] = (200, looping)
     exit_code, document = compare(tmp_path, server)
+    found = {d['field']: d['difference'] for d in cast('list[rr.Item]', document['differences'])}
     assert exit_code == 1
-    assert ('parents', 'paging', 'C2') in differences(document)
-    assert ('parents', 'code', 'C2') in differences(document)
+    assert cast('rr.Item', found['paging'])['served'] == [
+        'page 0: 1 items',
+        'page 0: `next` lacks the cursor',
+        'the last page read holds more than a page, or names a next one',
+    ]
+    assert cast('rr.Item', found['code'])['servedLength'] == 2
 
 
 def test_a_dropped_connection_is_tried_once_more(server: str, release: rr.Release) -> None:
