@@ -112,6 +112,14 @@ _NAMES = frozenset({'P108', 'P90'})  # the preferred name and the synonyms: one 
 _BOOLEAN = 'http://www.w3.org/2001/XMLSchema#boolean'
 FORMAT = 2
 """The manifest format this builder writes; a loader names the formats it reads."""
+MAX_KINDS = 1000
+"""The most kinds (roles and associations) a release may declare; past it the build fails, so A6 never cuts its list."""
+MAX_CODE_LENGTH = 10
+"""The longest concept, role or association code a build accepts, so no A5 cursor passes the contract's maxLength."""
+MAX_PLACE_NUMBER = 9999
+"""The largest `expression` and `member` number of a role's place a build accepts, for the same reason."""
+MAX_VERSION_LENGTH = 32
+"""The longest release version a build accepts, for the same reason."""
 
 
 @dataclass
@@ -172,8 +180,11 @@ def _concept_code(iri: str | None) -> str | None:
     return code if _CONCEPT.fullmatch(code) else None
 
 
-def build(source: Path, state_dir: Path) -> None:
-    """Build the content state of `source` into `state_dir`, which must not exist or be an empty directory."""
+def build(source: Path, state_dir: Path, *, history: Path | None = None) -> None:
+    """Build the content state of `source` into `state_dir`, which must not exist or be an empty directory.
+
+    `history` (not read yet): the release's `subset_cumulative_history_<v>.zip`, or None for a release without one."""
+    del history
     check_target(state_dir)
     release, read = _read_source(source)
     if not (release.version or '').strip():

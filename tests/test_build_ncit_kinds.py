@@ -1,0 +1,302 @@
+# pyright: reportAny=false, reportExplicitAny=false
+"""Behaviour of `oncospec.ncit.build` in format 3 (#40): the declared kinds in `kinds.jsonl`, the roles and
+associations held to them, and the bounds that keep an A5 cursor within the contract. Every document is synthetic."""
+
+import hashlib
+import json
+import re
+from typing import TYPE_CHECKING
+from typing import Any
+from typing import Final
+from typing import cast
+
+import pytest
+
+from oncospec import contract
+from oncospec import ncit
+from oncospec import queries
+from oncospec.ncit import build
+from oncospec.service import relationships
+from oncospec.service.hierarchy import cursor_text
+from oncospec.states import BuildError
+from tests.ncit_support import NS
+from tests.ncit_support import association
+from tests.ncit_support import build_document
+from tests.ncit_support import document
+from tests.ncit_support import klass
+from tests.ncit_support import link
+from tests.ncit_support import parent
+from tests.ncit_support import restriction
+from tests.ncit_support import role
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
+CONCEPT: Final = 'C900001'
+TARGET: Final = 'C900002'
+
+
+def _rows(state: Path, name: str) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in (state / name).read_text(encoding='utf-8').splitlines()]
+
+
+def _kinds(state: Path) -> list[dict[str, Any]]:
+    assert (state / 'kinds.jsonl').is_file(), 'the state has no kinds.jsonl'
+    return _rows(state, 'kinds.jsonl')
+
+
+def _refused(tmp_path: Path, text: str, *fragments: str) -> None:
+    source = tmp_path / 'source.owl'
+    _ = source.write_text(text, encoding='utf-8')
+    with pytest.raises(BuildError) as refusal:
+        build(source, tmp_path / 'state', history=None)
+    for fragment in fragments:
+        assert fragment in str(refusal.value)
+    assert not (tmp_path / 'state').exists()
+
+
+def test_kinds_are_the_declared_roles_then_associations_each_by_code_number(tmp_path: Path) -> None:
+    """Given associations A10 and A8 and roles R100 and R23 declared in that order (a role with a domain, a range and
+    a super-property, and an annotation property that is no A-code), when built, then kinds.jsonl holds R23, R100, A8
+    and A10, each with exactly its code, type and label as written, and the manifest holds the file's checksum."""
+    extra = f'<rdfs:domain rdf:resource="{NS}{CONCEPT}"/><rdfs:subPropertyOf rdf:resource="{NS}R23"/>'
+    body = (
+        association('A10', 'Has_CDRH_Parent')
+        + association('A8', 'Concept_In_Subset')
+        + association('P90', 'FULL_SYN')
+        + role('R100', 'Disease_Has_Associated_Anatomic_Site', extra=extra)
+        + role('R23', 'Zuñi &amp; role')
+        + klass(CONCEPT, f'<rdfs:subClassOf>{restriction("R100", TARGET)}</rdfs:subClassOf>', link('A8', TARGET))
+    )
+
+    state = build_document(tmp_path, document(body))
+
+    assert _kinds(state) == [
+        {'code': 'R23', 'type': 'role', 'label': 'Zuñi & role'},
+        {'code': 'R100', 'type': 'role', 'label': 'Disease_Has_Associated_Anatomic_Site'},
+        {'code': 'A8', 'type': 'association', 'label': 'Concept_In_Subset'},
+        {'code': 'A10', 'type': 'association', 'label': 'Has_CDRH_Parent'},
+    ]
+    manifest = json.loads((state / 'manifest.json').read_text(encoding='utf-8'))
+    assert manifest['files']['kinds.jsonl'] == hashlib.sha256((state / 'kinds.jsonl').read_bytes()).hexdigest()
+    assert [row['role'] for row in _rows(state, 'roles.jsonl')] == ['R100']
+    assert [row['association'] for row in _rows(state, 'associations.jsonl')] == ['A8']
+
+
+def test_a_declaration_without_a_label_is_a_row_without_one(tmp_path: Path) -> None:
+    """Given a role and an association declared without rdfs:label, when built, then their rows have no `label`."""
+    state = build_document(tmp_path, document(role('R100') + association('A8') + klass(CONCEPT)))
+
+    assert _kinds(state) == [{'code': 'R100', 'type': 'role'}, {'code': 'A8', 'type': 'association'}]
+
+
+@pytest.mark.parametrize(('declare', 'code'), [(role, 'R100'), (association, 'A8')], ids=['role', 'association'])
+def test_two_labels_on_one_declaration_fail_the_build(tmp_path: Path, declare: Any, code: str) -> None:  # noqa: ANN401
+    """Given a role or an association declared with two labels, when built, then it fails naming the code."""
+    _refused(tmp_path, document(declare(code, 'one', 'two') + klass(CONCEPT)), code, 'label')
+
+
+@pytest.mark.parametrize('about', ['P900', 'A900', 'R900x', 'http://example.org/other#R900'])
+def test_an_object_property_that_is_not_an_r_code_fails_the_build(tmp_path: Path, about: str) -> None:
+    """Given an owl:ObjectProperty whose rdf:about is not the namespace and an R-code, when built, then it fails
+    naming the property."""
+    _refused(tmp_path, document(role(about, 'other') + klass(CONCEPT)), about.rsplit('#', 1)[-1])
+
+
+def _uses_role(code: str) -> str:
+    return klass(CONCEPT, f'<rdfs:subClassOf>{restriction(code, TARGET)}</rdfs:subClassOf>')
+
+
+@pytest.mark.parametrize(
+    ('declared', 'used', 'code'),
+    [
+        pytest.param(role('R100'), _uses_role('R777'), 'R777', id='role-not-declared'),
+        pytest.param(association('A8'), klass(CONCEPT, link('A777', TARGET)), 'A777', id='association-not-declared'),
+        pytest.param(association('R777', 'x'), _uses_role('R777'), 'R777', id='r-code-declared-as-an-association'),
+        pytest.param(role('A777', 'x'), klass(CONCEPT, link('A777', TARGET)), 'A777', id='a-code-declared-as-a-role'),
+    ],
+)
+def test_a_role_or_association_the_release_does_not_declare_as_such_fails_the_build(
+    tmp_path: Path, declared: str, used: str, code: str
+) -> None:
+    """Given a restriction or an A-element whose code is not declared, or is declared only as the other type, when
+    built, then it fails naming the code. (An A-code declared as an object property is refused already as a property
+    that is no R-code.)"""
+    _refused(tmp_path, document(declared + used), code)
+
+
+@pytest.mark.parametrize(
+    ('declared', 'used', 'code'), [('', _uses_role('R777'), 'R777'), ('', link('A777', TARGET), 'A777')]
+)
+def test_the_refusal_of_an_undeclared_kind_names_the_concept(
+    tmp_path: Path, declared: str, used: str, code: str
+) -> None:
+    """Given a concept using an undeclared kind, then the reason names the concept as well as the code."""
+    body = used if used.lstrip().startswith('<owl:Class') else klass(CONCEPT, used)
+    _refused(tmp_path, document(declared + body), CONCEPT, code)
+
+
+def _declarations(roles: int, associations: int) -> str:
+    return ''.join(role(f'R{number}') for number in range(1, roles + 1)) + ''.join(
+        association(f'A{number}') for number in range(1, associations + 1)
+    )
+
+
+def test_as_many_kinds_as_the_bound_build(tmp_path: Path) -> None:
+    """Given MAX_KINDS declarations, roles and associations together, when built, then each is a row."""
+    body = _declarations(600, ncit.MAX_KINDS - 600) + klass(CONCEPT)
+
+    assert len(_kinds(build_document(tmp_path, document(body)))) == ncit.MAX_KINDS
+
+
+def test_one_kind_past_the_bound_fails_the_build(tmp_path: Path) -> None:
+    """Given 600 roles and MAX_KINDS - 599 associations (neither past the bound alone), then the build fails."""
+    body = _declarations(600, ncit.MAX_KINDS - 599) + klass(CONCEPT)
+
+    _refused(tmp_path, document(body), str(ncit.MAX_KINDS))
+
+
+def _code(letter: str, length: int) -> str:
+    return letter + '1' * (length - 1)
+
+
+# Every place a code enters a state that an A5 cursor can carry: what a release holding `code` there looks like.
+_CODE_PLACES: Final[dict[str, tuple[str, Callable[[str], str]]]] = {
+    'a concept': ('C', klass),
+    'a role': ('R', lambda code: role(code) + _uses_role(code)),
+    'an association': ('A', lambda code: association(code) + klass(CONCEPT, link(code, TARGET))),
+    'a role target without a class': (
+        'C',
+        lambda code: role('R100') + klass(CONCEPT, f'<rdfs:subClassOf>{restriction("R100", code)}</rdfs:subClassOf>'),
+    ),
+    'an association target without a class': ('C', lambda code: association('A8') + klass(CONCEPT, link('A8', code))),
+}
+
+
+@pytest.mark.parametrize('place', _CODE_PLACES)
+def test_a_code_at_the_length_bound_builds(tmp_path: Path, place: str) -> None:
+    """Given a concept, role or association code of MAX_CODE_LENGTH characters, then the release builds."""
+    letter, body = _CODE_PLACES[place]
+
+    state = build_document(tmp_path, document(body(_code(letter, ncit.MAX_CODE_LENGTH))))
+
+    assert (state / 'concepts.jsonl').read_text(encoding='utf-8')
+
+
+@pytest.mark.parametrize('place', _CODE_PLACES)
+def test_a_code_past_the_length_bound_fails_the_build(tmp_path: Path, place: str) -> None:
+    """Given a code one character longer than MAX_CODE_LENGTH, wherever a cursor could carry it, then the build
+    fails naming it."""
+    letter, body = _CODE_PLACES[place]
+    code = _code(letter, ncit.MAX_CODE_LENGTH + 1)
+
+    _refused(tmp_path, document(body(code)), code)
+
+
+def _at_expression(number: int) -> str:
+    """A release whose one role stands in the class's top element number `number`."""
+    parents = parent(TARGET) * number
+    return document(
+        role('R100') + klass(CONCEPT, parents, f'<rdfs:subClassOf>{restriction("R100", TARGET)}</rdfs:subClassOf>')
+    )
+
+
+def _at_member(number: int) -> str:
+    """A release whose one role is member `number` of its definition's intersection."""
+    named = f'<rdf:Description rdf:about="{NS}{TARGET}"/>' * number
+    members = (
+        f'<owl:intersectionOf rdf:parseType="Collection">{named}{restriction("R100", TARGET)}</owl:intersectionOf>'
+    )
+    return document(
+        role('R100') + klass(CONCEPT, f'<owl:equivalentClass><owl:Class>{members}</owl:Class></owl:equivalentClass>')
+    )
+
+
+def _at_nested_member(number: int) -> str:
+    """A release with a role at member `number` of a union inside its definition's intersection."""
+    union = restriction('R100', TARGET) * (number + 1)
+    union = f'<owl:Class><owl:unionOf rdf:parseType="Collection">{union}</owl:unionOf></owl:Class>'
+    members = f'<owl:intersectionOf rdf:parseType="Collection">{union}</owl:intersectionOf>'
+    return document(
+        role('R100') + klass(CONCEPT, f'<owl:equivalentClass><owl:Class>{members}</owl:Class></owl:equivalentClass>')
+    )
+
+
+_PLACES: Final = {'expression': _at_expression, 'member': _at_member, 'nested member': _at_nested_member}
+
+
+@pytest.mark.parametrize('which', _PLACES)
+def test_a_place_number_at_the_bound_builds(tmp_path: Path, which: str) -> None:
+    """Given a role whose `expression` or `member` number is MAX_PLACE_NUMBER, then the release builds."""
+    state = build_document(tmp_path, _PLACES[which](ncit.MAX_PLACE_NUMBER))
+
+    assert str(ncit.MAX_PLACE_NUMBER) in (state / 'roles.jsonl').read_text(encoding='utf-8')
+
+
+@pytest.mark.parametrize('which', _PLACES)
+def test_a_place_number_past_the_bound_fails_the_build(tmp_path: Path, which: str) -> None:
+    """Given a role whose `expression` or `member` number is one past MAX_PLACE_NUMBER, then the build fails naming
+    the concept."""
+    _refused(tmp_path, _PLACES[which](ncit.MAX_PLACE_NUMBER + 1), CONCEPT)
+
+
+def test_a_version_at_the_length_bound_builds(tmp_path: Path) -> None:
+    """Given a release version of MAX_VERSION_LENGTH characters, then the release builds under it."""
+    version = '2' * ncit.MAX_VERSION_LENGTH
+
+    state = build_document(tmp_path, document(klass(CONCEPT), version=version))
+
+    assert json.loads((state / 'manifest.json').read_text(encoding='utf-8'))['version'] == version
+
+
+def test_a_version_past_the_length_bound_fails_the_build(tmp_path: Path) -> None:
+    version = '2' * (ncit.MAX_VERSION_LENGTH + 1)
+
+    _refused(tmp_path, document(klass(CONCEPT), version=version), version)
+
+
+def _contract_parameter(name: str) -> dict[str, Any]:
+    components = cast('dict[str, Any]', contract.document()['components'])
+    return components['parameters'][name]['schema']
+
+
+@pytest.mark.parametrize('version', ['26 09d', '26/09d', '../26.09d', '.26', '-26', '26.09d+1', 'vé'])
+def test_a_version_the_contracts_pattern_refuses_fails_the_build(tmp_path: Path, version: str) -> None:
+    """Given a release version outside the contract's pattern for `v`, so one no request could address and no cursor
+    could be bounded for, when built, then it fails naming the version."""
+    assert re.fullmatch(_contract_parameter('version')['pattern'], version) is None
+
+    _refused(tmp_path, document(klass(CONCEPT), version=version), version)
+
+
+def test_the_longest_cursor_the_builders_bounds_allow_fits_the_contracts(tmp_path: Path) -> None:
+    """The tie between the builder's bounds and A5's cursor. Every part of the key is at its longest: the list name
+    (`relationships`), the terminology name the builder writes into a manifest, the version, the concept, a `kind`
+    filter and a `direction`, and the key (direction, type, kind, other concept and a role's place at the deepest
+    nesting). A terminology of a longer name is seen only if this test builds it: it takes the name from the built
+    NCIt state's manifest."""
+    state = build_document(tmp_path, document(klass(CONCEPT)))
+    terminology = json.loads((state / 'manifest.json').read_text(encoding='utf-8'))['terminology']
+    direction = max(queries.DIRECTIONS, key=len)
+    concept = _code('C', ncit.MAX_CODE_LENGTH)
+    kind = _code('R', ncit.MAX_CODE_LENGTH)
+    step = {'operator': 'intersectionOf', 'member': ncit.MAX_PLACE_NUMBER}
+    place: dict[str, object] = {
+        'in': 'equivalentClass',
+        'expression': ncit.MAX_PLACE_NUMBER,
+        'nesting': [step] * ncit._MAX_NESTING,  # pyright: ignore[reportPrivateUsage]
+    }
+    key = [direction, 'role', kind, concept, queries._place_text(place)]  # pyright: ignore[reportPrivateUsage]
+    cursor = cursor_text(
+        [
+            relationships._NAME,  # pyright: ignore[reportPrivateUsage]
+            terminology,
+            '2' * ncit.MAX_VERSION_LENGTH,
+            concept,
+            [kind, direction],
+            key,
+        ]
+    )
+
+    assert len(cursor) <= _contract_parameter('cursor')['maxLength']

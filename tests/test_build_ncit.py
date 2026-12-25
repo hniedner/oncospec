@@ -26,6 +26,8 @@ import pytest
 
 from oncospec.ncit import build
 from oncospec.states import BuildError
+from tests.ncit_support import role
+from tests.store_support import HISTORY
 from tests.store_support import STATE_FILES
 
 if TYPE_CHECKING:
@@ -46,7 +48,8 @@ XSD_BOOLEAN: Final = 'http://www.w3.org/2001/XMLSchema#boolean'
 
 # Everything in the fixture before its first concept: prolog, ontology, annotation properties and their axioms, the
 # non-concept descriptions and the `Concept_Status-enum` datatype. Synthetic documents start from it.
-PREFIX: Final = FIXTURE_TEXT[: FIXTURE_TEXT.index('    <owl:Class rdf:about=')]
+# The roles of the class expressions below, which the release does not declare.
+PREFIX: Final = FIXTURE_TEXT[: FIXTURE_TEXT.index('    <owl:Class rdf:about=')] + ''.join(map(role, ('R1', 'R2', 'R3')))
 
 type Entry = dict[str, Any]
 
@@ -62,7 +65,7 @@ def fixture_state(tmp_path: Path) -> Path:
     credited to its first reader only, and a mutant that only a later reader catches would be reported as surviving.
     """
     state = tmp_path / 'state'
-    build(FIXTURE, state)
+    build(FIXTURE, state, history=HISTORY)
     return state
 
 
@@ -132,7 +135,7 @@ def write_source(tmp_path: Path, text: str, name: str = 'source.owl') -> Path:
 
 def build_text(tmp_path: Path, text: str, name: str = 'source.owl') -> Path:
     state = tmp_path / 'state'
-    build(write_source(tmp_path, text, name), state)
+    build(write_source(tmp_path, text, name), state, history=None)
     return state
 
 
@@ -147,7 +150,7 @@ def assert_nothing_usable_left(tmp_path: Path) -> None:
 def assert_refused(tmp_path: Path, text: str, *fragments: str) -> None:
     source = write_source(tmp_path, text)
     with pytest.raises(BuildError) as refusal:
-        build(source, tmp_path / 'state')
+        build(source, tmp_path / 'state', history=None)
     for fragment in fragments:
         assert fragment in str(refusal.value)
     assert_nothing_usable_left(tmp_path)
@@ -166,7 +169,7 @@ def source_annotation_counts() -> dict[str, int]:
     for cls in root.findall('{http://www.w3.org/2002/07/owl#}Class'):
         code = cls.findtext(f'{{{NS}}}NHC0')
         assert code is not None
-        counts[code] = sum(1 for c in cls if c.tag in wanted or re.fullmatch(rf'{{{NS}}}P\d+', c.tag))
+        counts[code] = sum(1 for c in cls if c.tag in wanted or re.fullmatch(rf'{{{NS}}}(P\d+|NHC0)', c.tag))
     return counts
 
 
@@ -187,14 +190,16 @@ def test_state_holds_one_concept_per_top_level_class_in_numeric_code_order(fixtu
 
 
 def test_a_concept_lists_its_annotations_in_the_files_order(fixture_state: Path) -> None:
-    """C9292: every P-element (typed by its declaration's label), rdfs:label and hasDbXref, as the file has them.
+    """C9292: NHC0, every P-element, rdfs:label and hasDbXref, as the file has them, each typed by the label its
+    property is declared with (`code`, `xRef`; rdfs:label has no declaration and keeps its local name).
 
-    The file sorts P-elements as text (P366 before P90), so this is not code order. NHC0, rdfs:subClassOf-like links
+    The file sorts P-elements as text (P366 before P90), so this is not code order. rdfs:subClassOf-like links
     (`owl:equivalentClass`, A8) are not annotations.
     """
     concept = concepts(fixture_state)['C9292']
     shape = [(a['code'], a['type'], a['value'][:14]) for a in concept['annotations']]
     assert shape == [
+        ('NHC0', 'code', 'C9292'),
         ('P106', 'Semantic_Type', 'Neoplastic Pro'),
         ('P107', 'Display_Name', 'Solid Tumor'),
         ('P108', 'Preferred_Name', 'Solid Neoplasm'),
@@ -213,7 +218,7 @@ def test_a_concept_lists_its_annotations_in_the_files_order(fixture_state: Path)
         ('P90', 'FULL_SYN', 'Solid tumor, N'),
         ('P90', 'FULL_SYN', 'solid tumor'),
         ('P97', 'DEFINITION', 'A benign or ma'),
-        ('oboInOwl:hasDbXref', 'hasDbXref', 'IMDRF:E1804'),
+        ('oboInOwl:hasDbXref', 'xRef', 'IMDRF:E1804'),
         ('rdfs:label', 'label', 'Solid Neoplasm'),
     ]
 
@@ -430,6 +435,7 @@ def test_release_json_states_version_date_properties_and_statuses(fixture_state:
         'conceptStatuses',
         'undeclaredSubjects',
         'semanticTypesOutsideEnum',
+        'history',
     }
     assert release['undeclaredSubjects'] == []
     assert release['terminology'] == 'ncit'
@@ -501,21 +507,29 @@ def test_the_concept_statuses_keep_the_order_the_release_declares(tmp_path: Path
 
 
 def test_manifest_names_the_source_and_checksums_the_files_as_written(fixture_state: Path) -> None:
-    """manifest.json: its format (2, which the loader checks), terminology, version, the source's name, size and
-    SHA-256, and each output file's SHA-256: the two files of format 1 and the five derived ones."""
+    """manifest.json: its format (3, which the loader checks), terminology, version, the source's and the history
+    file's name, size and SHA-256 (and its member), and each output file's SHA-256."""
     state = fixture_state
     manifest = json.loads((state / 'manifest.json').read_text(encoding='utf-8'))
+    assert manifest['format'] == 3
     assert manifest == {
-        'format': 2,
+        'format': 3,
         'terminology': 'ncit',
         'version': '26.09d',
         'source': {'name': FIXTURE.name, 'bytes': FIXTURE.stat().st_size, 'sha256': sha256(FIXTURE)},
+        'history': {
+            'name': HISTORY.name,
+            'bytes': HISTORY.stat().st_size,
+            'sha256': sha256(HISTORY),
+            'member': 'subset_cumulative_history_26.09d.txt',
+        },
         'files': {name: sha256(state / name) for name in STATE_FILES if name != 'manifest.json'},
     }
 
 
 GOLDEN_C165258: Final = (
-    '{"code":"C165258","annotations":[{"code":"P106","type":"Semantic_Type","value":"Intellectual Product"},'
+    '{"code":"C165258","annotations":[{"code":"NHC0","type":"code","value":"C165258"},'
+    '{"code":"P106","type":"Semantic_Type","value":"Intellectual Product"},'
     '{"code":"P107","type":"Display_Name","value":"Cellosaurus Disease Terminology"},'
     '{"code":"P108","type":"Preferred_Name","value":"Cellosaurus Disease Terminology"},'
     '{"code":"P208","type":"NCI_META_CUI","value":"CL978558"},'
@@ -554,8 +568,9 @@ def test_a_concept_line_is_written_in_exactly_these_bytes(fixture_state: Path) -
 
 
 def test_building_the_same_source_twice_gives_byte_identical_files(tmp_path: Path) -> None:
-    build(FIXTURE, tmp_path / 'one')
-    build(FIXTURE, tmp_path / 'two')
+    build(FIXTURE, tmp_path / 'one', history=HISTORY)
+    build(FIXTURE, tmp_path / 'two', history=HISTORY)
+    assert sorted(p.name for p in (tmp_path / 'one').iterdir()) == STATE_FILES
     for name in STATE_FILES:
         assert (tmp_path / 'one' / name).read_bytes() == (tmp_path / 'two' / name).read_bytes()
 
@@ -567,8 +582,8 @@ def test_build_creates_the_state_directory_and_accepts_an_empty_one(tmp_path: Pa
     """Given an empty directory, or a path whose parents do not exist yet, then the state is built there."""
     empty = tmp_path / 'empty'
     empty.mkdir()
-    build(FIXTURE, empty)
-    build(FIXTURE, tmp_path / 'absent' / 'states' / 'ncit')
+    build(FIXTURE, empty, history=HISTORY)
+    build(FIXTURE, tmp_path / 'absent' / 'states' / 'ncit', history=HISTORY)
     assert (empty / 'manifest.json').is_file()
     assert (tmp_path / 'absent' / 'states' / 'ncit' / 'manifest.json').is_file()
 
@@ -581,7 +596,7 @@ def test_the_state_is_written_beside_its_target_not_in_the_system_temporary_dire
     the target and renamed into place."""
     monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path / 'no-such-temporary-directory'))
 
-    build(FIXTURE, tmp_path / 'state')
+    build(FIXTURE, tmp_path / 'state', history=HISTORY)
 
     assert sorted(p.name for p in (tmp_path / 'state').iterdir()) == STATE_FILES
 
@@ -589,17 +604,17 @@ def test_the_state_is_written_beside_its_target_not_in_the_system_temporary_dire
 def test_a_published_state_is_never_changed(tmp_path: Path) -> None:
     """Given a built state, when another build targets it, then BuildError and no byte changes; so for a stray file."""
     state = tmp_path / 'state'
-    build(FIXTURE, state)
+    build(FIXTURE, state, history=HISTORY)
     before = {p.name: p.read_bytes() for p in state.iterdir()}
     with pytest.raises(BuildError, match='not empty'):
-        build(FIXTURE, state)
+        build(FIXTURE, state, history=HISTORY)
     assert {p.name: p.read_bytes() for p in state.iterdir()} == before
 
     other = tmp_path / 'other'
     other.mkdir()
     _ = (other / 'notes.txt').write_text('mine', encoding='utf-8')
     with pytest.raises(BuildError):
-        build(FIXTURE, other)
+        build(FIXTURE, other, history=HISTORY)
     assert [p.name for p in other.iterdir()] == ['notes.txt']
 
 
@@ -643,6 +658,7 @@ def test_kinds_the_fixture_lacks_are_built_or_ignored_not_refused(tmp_path: Path
     state = build_text(tmp_path, synthetic(ACCEPTED_CLASS))
     concept = concepts(state)['C900001']
     assert concept['annotations'] == [
+        q('NHC0', 'code', 'C900001'),
         q('P108', 'Preferred_Name', 'Synthetic & Concept'),
         {
             **q('P90', 'FULL_SYN', 'Synthetic Synonym'),
@@ -675,6 +691,7 @@ def test_a_datatype_is_recorded_as_written_on_a_value_and_on_a_qualifier(tmp_pat
             **q('P90', 'FULL_SYN', 'Alpha'),
             'axioms': [[{**q('P383', 'Term Type', 'PT'), 'datatype': custom}, q('P384', 'Term Source', 'NCI')]],
         },
+        q('NHC0', 'code', 'C900001'),
     ]
 
 
@@ -700,7 +717,7 @@ def test_non_ascii_text_is_written_as_utf_8_and_the_manifest_counts_bytes(tmp_pa
     state = build_text(tmp_path, text, name='zuñi.owl')
 
     values = [a['value'] for a in concepts(state)['C900001']['annotations']]
-    assert values == ['Zuñi', 'Apabhraṃśa']
+    assert values == ['Zuñi', 'Apabhraṃśa', 'C900001']
     for name in ('concepts.jsonl', 'release.json', 'manifest.json', 'names.jsonl'):
         data = (state / name).read_bytes()
         assert b'\\u' not in data
@@ -751,7 +768,7 @@ def test_the_source_hash_and_size_are_those_of_the_files_bytes(tmp_path: Path) -
     _ = source.write_bytes(synthetic(GOOD_CLASS).replace('\n', '\r\n').encode('utf-8'))
     state = tmp_path / 'state'
 
-    build(source, state)
+    build(source, state, history=None)
 
     manifest = json.loads((state / 'manifest.json').read_text(encoding='utf-8'))
     assert manifest['source']['bytes'] == source.stat().st_size
@@ -775,7 +792,7 @@ def test_a_large_source_is_built_without_being_held_in_memory(tmp_path: Path) ->
     size = source.stat().st_size
     tracemalloc.start()
     try:
-        build(source, tmp_path / 'state')
+        build(source, tmp_path / 'state', history=None)
         peak = tracemalloc.get_traced_memory()[1]
     finally:
         tracemalloc.stop()
@@ -794,7 +811,7 @@ def test_a_write_that_fails_part_way_leaves_no_state(tmp_path: Path) -> None:
     resource.setrlimit(resource.RLIMIT_FSIZE, (4096, hard))
     try:
         with pytest.raises((OSError, BuildError)):
-            build(FIXTURE, tmp_path / 'state')
+            build(FIXTURE, tmp_path / 'state', history=HISTORY)
     finally:
         resource.setrlimit(resource.RLIMIT_FSIZE, (soft, hard))
         _ = signal.signal(signal.SIGXFSZ, previous)
@@ -844,7 +861,7 @@ def test_an_unusable_source_or_state_path_is_a_build_error_naming_it(tmp_path: P
     source, state, fragment = synthetic_unusable(tmp_path, kind)
 
     with pytest.raises(BuildError) as refusal:
-        build(source, state)
+        build(source, state, history=None)
 
     assert fragment in str(refusal.value)
 
@@ -1497,6 +1514,7 @@ def test_disjoint_with_is_ignored_while_the_other_links_of_the_class_are_read(tm
         ('C900007', True),
     ]
     assert [a['target'] for a in jsonl(state, 'associations.jsonl')] == ['C900006']
+    assert sorted(p.name for p in state.iterdir()) == STATE_FILES
     for name in STATE_FILES:
         assert 'C900008' not in (state / name).read_text(encoding='utf-8')
 
@@ -1513,6 +1531,7 @@ def test_a_disjoint_with_holding_a_formatted_class_expression_is_ignored(tmp_pat
     state = build_text(tmp_path, synthetic(synthetic_class('C900001', disjoint)))
 
     assert concept_codes(state) == ['C900001']
+    assert sorted(p.name for p in state.iterdir()) == STATE_FILES
     for name in STATE_FILES:
         assert 'C900008' not in (state / name).read_text(encoding='utf-8')
 
@@ -1581,17 +1600,17 @@ def test_a_names_row_is_made_for_each_p108_and_p90_entry_with_its_words_and_posi
 
 
 def test_the_fixtures_names_are_its_p108_and_p90_entries(fixture_state: Path) -> None:
-    """C9292's preferred name is at position 2 of its annotations and its five synonyms at 12 to 16; over the fixture,
-    the rows are the P108 and P90 entries of concepts.jsonl, by code number then position."""
+    """C9292's preferred name is at position 3 of its annotations (NHC0 is the first) and its five synonyms at 13 to 17;
+    over the fixture, the rows are the P108 and P90 entries of concepts.jsonl, by code number then position."""
     names = jsonl(fixture_state, 'names.jsonl')
 
     assert [(n['kind'], n['position'], n['text']) for n in names if n['code'] == 'C9292'] == [
-        ('P108', 2, 'Solid Neoplasm'),
-        ('P90', 12, 'Solid Neoplasm'),
-        ('P90', 13, 'Solid Tumor'),
-        ('P90', 14, 'Solid Tumour'),
-        ('P90', 15, 'Solid tumor, NOS'),
-        ('P90', 16, 'solid tumor'),
+        ('P108', 3, 'Solid Neoplasm'),
+        ('P90', 13, 'Solid Neoplasm'),
+        ('P90', 14, 'Solid Tumor'),
+        ('P90', 15, 'Solid Tumour'),
+        ('P90', 16, 'Solid tumor, NOS'),
+        ('P90', 17, 'solid tumor'),
     ]
     assert [n['words'] for n in names if n['code'] == 'C9292'][-1] == ['solid', 'tumor']
     stored = [

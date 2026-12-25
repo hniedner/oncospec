@@ -1,0 +1,363 @@
+# pyright: reportAny=false, reportExplicitAny=false
+"""Behaviour of `oncospec.ncit.build` with a release's history file (#40, #48): `history.jsonl`, the record of it in
+`manifest.json` and `release.json`, and what is refused. Every release and history file is synthetic."""
+
+import hashlib
+import json
+import locale
+from typing import TYPE_CHECKING
+from typing import Any
+from typing import Final
+import zipfile
+
+import pytest
+
+from oncospec import ncit_history
+from oncospec.states import BuildError
+from tests.ncit_support import DEPRECATED
+from tests.ncit_support import MEMBER
+from tests.ncit_support import build_document
+from tests.ncit_support import document
+from tests.ncit_support import history_bytes
+from tests.ncit_support import klass
+from tests.ncit_support import write_history
+from tests.ncit_support import write_zip
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
+RELEASE: Final = document(klass('C900001'))
+GOOD: Final = 'C900001|create|12-Aug-03|null'
+
+
+def _rows(state: Path) -> list[dict[str, Any]]:
+    assert (state / 'history.jsonl').is_file(), 'the state has no history.jsonl'
+    return [json.loads(line) for line in (state / 'history.jsonl').read_text(encoding='utf-8').splitlines()]
+
+
+def _json(state: Path, name: str) -> dict[str, Any]:
+    return json.loads((state / name).read_text(encoding='utf-8'))
+
+
+def _built(tmp_path: Path, *lines: str, text: str = RELEASE) -> Path:
+    return build_document(tmp_path, text, history=write_history(tmp_path, *lines))
+
+
+def _refused(tmp_path: Path, history: Path, *fragments: str, text: str = RELEASE) -> None:
+    with pytest.raises(BuildError) as refusal:
+        _ = build_document(tmp_path, text, history=history)
+    for fragment in fragments:
+        assert fragment in str(refusal.value)
+    assert not (tmp_path / 'state').exists()
+    assert not [path for path in tmp_path.iterdir() if path.is_dir()], 'something was left or extracted'
+
+
+def _row(code: str, action: str, date: str, position: int, reference: str | None = None) -> dict[str, Any]:
+    row: dict[str, Any] = {'code': code, 'action': action, 'date': date, 'position': position}
+    return row if reference is None else {**row, 'reference': reference}
+
+
+def test_each_line_is_a_row_in_the_files_order_with_its_position_among_the_codes_rows(tmp_path: Path) -> None:
+    """Given every action, interleaved between two codes, with a `null` and a code as reference and a date on the
+    release's own day, then history.jsonl holds one row each in the file's order: the date ISO, `yy` read as 20yy,
+    `reference` only where the file writes a code, and `position` counting the code's own rows from 0."""
+    state = _built(
+        tmp_path,
+        'C900001|create|12-Aug-03|null',
+        'C900002|create|29-Feb-04|null',
+        'C900001|split|01-Jan-10|C900003',
+        'C900002|merge|30-Nov-20|C900001',
+        'C900001|merge|30-Nov-20|C900001',
+        f'C900002|retire|28-Sep-26|C{"9" * 9}',
+    )
+
+    assert _rows(state) == [
+        _row('C900001', 'create', '2003-08-12', 0),
+        _row('C900002', 'create', '2004-02-29', 0),
+        _row('C900001', 'split', '2010-01-01', 1, 'C900003'),
+        _row('C900002', 'merge', '2020-11-30', 1, 'C900001'),
+        _row('C900001', 'merge', '2020-11-30', 2, 'C900001'),
+        _row('C900002', 'retire', '2026-09-28', 2, f'C{"9" * 9}'),
+    ]
+
+
+def test_a_line_written_again_is_one_row_where_it_first_stood(tmp_path: Path) -> None:
+    """Given a line written three times, around another, and two lines that differ only in the reference, then each
+    distinct line is one row, in the order of its first occurrence, positions without gaps, and release.json counts
+    the rows and the two duplicates."""
+    state = _built(
+        tmp_path,
+        'C900001|merge|30-Nov-20|C900002',
+        'C900001|merge|30-Nov-20|C900003',
+        'C900001|merge|30-Nov-20|C900002',
+        'C900001|retire|30-Nov-20|null',
+        'C900001|merge|30-Nov-20|C900002',
+    )
+
+    assert _rows(state) == [
+        _row('C900001', 'merge', '2020-11-30', 0, 'C900002'),
+        _row('C900001', 'merge', '2020-11-30', 1, 'C900003'),
+        _row('C900001', 'retire', '2020-11-30', 2),
+    ]
+    history = _json(state, 'release.json').get('history', {})
+    assert (history.get('rows'), history.get('duplicates')) == (3, 2)
+
+
+def test_the_release_record_names_the_codes_without_a_concept_and_the_active_ones_merged_away(tmp_path: Path) -> None:
+    """Given history for a code with no concept (one merged, one only created), an active code merged into another, a
+    deprecated code merged into another, an active survivor's own row, and an active code with a split and a retire,
+    then release.json lists exactly the codes with rows and no concept, and exactly the active codes with a merge row
+    whose reference is another code; a referenced code without rows of its own is in neither list."""
+    release = document(
+        klass('C900001') + klass('C900002') + klass('C900003', DEPRECATED) + klass('C900004') + klass('C900005')
+    )
+    state = _built(
+        tmp_path,
+        'C900002|merge|30-Nov-20|C900001',
+        'C900001|merge|30-Nov-20|C900001',
+        'C900003|merge|30-Nov-20|C900001',
+        'C900004|split|30-Nov-20|C900008',
+        'C900005|retire|30-Nov-20|C900009',
+        'C1000000|merge|30-Nov-20|C900001',
+        'C900|create|30-Nov-20|null',
+        'C900|create|01-Dec-20|null',
+        text=release,
+    )
+
+    assert _json(state, 'release.json').get('history') == {
+        'rows': 8,
+        'duplicates': 0,
+        'codesWithoutConcept': ['C900', 'C1000000'],
+        'activeWithMerge': ['C900002'],
+    }
+
+
+def test_the_manifest_records_the_history_file_and_checksums_the_rows(tmp_path: Path) -> None:
+    """Given a release with its history file, then the manifest is format 3, holds the file's name, size, SHA-256 and
+    member, and the SHA-256 of history.jsonl."""
+    history = write_history(tmp_path, GOOD)
+
+    state = build_document(tmp_path, RELEASE, history=history)
+
+    manifest = _json(state, 'manifest.json')
+    assert manifest['format'] == 3
+    assert manifest['history'] == {
+        'name': history.name,
+        'bytes': history.stat().st_size,
+        'sha256': hashlib.sha256(history.read_bytes()).hexdigest(),
+        'member': MEMBER,
+    }
+    assert manifest['files']['history.jsonl'] == hashlib.sha256((state / 'history.jsonl').read_bytes()).hexdigest()
+
+
+def test_a_release_built_without_history_names_the_file_it_lacks(tmp_path: Path) -> None:
+    """Given no history file, then the manifest's `history` is `absent` with the name the release's file would have,
+    and history.jsonl is there, listed and empty."""
+    state = build_document(tmp_path, document(klass('C900001'), version='25.12e'), history=None)
+
+    manifest = _json(state, 'manifest.json')
+    assert manifest.get('history') == {'absent': 'subset_cumulative_history_25.12e.zip'}
+    assert _rows(state) == []
+    assert manifest['files']['history.jsonl'] == hashlib.sha256(b'').hexdigest()
+
+
+# --- dates --------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize('date', ['29-Sep-26', '01-Jan-27', '31-Dec-99'])
+def test_a_history_date_after_the_release_fails_the_build(tmp_path: Path, date: str) -> None:
+    """Given a row dated after the release's dc:date, `99` read as 2099 and never 1999, then the build fails."""
+    _refused(tmp_path, write_history(tmp_path, GOOD, f'C900001|retire|{date}|null'), 'line 2')
+
+
+@pytest.mark.parametrize('date', ['28 September 2026', 'Sep 28, 2026', '2026-09-28', '', None])
+def test_a_release_date_that_does_not_parse_fails_a_build_with_history(tmp_path: Path, date: str | None) -> None:
+    """Given a history file and a dc:date that is not `<Month> <day>, <year>`, or none, then the build fails naming
+    the date."""
+    _refused(tmp_path, write_history(tmp_path, GOOD), 'date', text=document(klass('C900001'), date=date))
+
+
+@pytest.mark.parametrize('date', ['28 September 2026', None])
+def test_a_release_date_is_not_read_for_a_build_without_history(tmp_path: Path, date: str | None) -> None:
+    """Given no history file, then a release whose date does not parse, or has none, builds as before."""
+    state = build_document(tmp_path, document(klass('C900001'), date=date), history=None)
+
+    assert _json(state, 'release.json')['date'] == date
+
+
+@pytest.mark.parametrize('month', ['aug', 'AUG', 'Okt', 'Mai', 'August'])
+def test_a_month_written_any_other_way_fails_the_build_naming_the_line(tmp_path: Path, month: str) -> None:
+    """Given a month in another case, another language or in full, then the build fails naming the line."""
+    _refused(tmp_path, write_history(tmp_path, GOOD, f'C900001|retire|12-{month}-03|null'), 'line 2')
+
+
+@pytest.mark.parametrize('date', ['september 28, 2026', 'SEPTEMBER 28, 2026', 'Oktober 28, 2026', 'Sep 28, 2026'])
+def test_a_release_month_written_any_other_way_fails_the_build(tmp_path: Path, date: str) -> None:
+    _refused(tmp_path, write_history(tmp_path, GOOD), date, text=document(klass('C900001'), date=date))
+
+
+def test_dates_are_read_by_english_month_names_whatever_the_locale(tmp_path: Path) -> None:
+    """Given a process whose LC_TIME is not English, then the release's `December` and the history's `Mar`, `May`,
+    `Oct` and `Dec` give the same ISO dates. Skipped where no such locale is installed."""
+    previous = locale.setlocale(locale.LC_TIME)
+    for name in ('de_DE.UTF-8', 'fr_FR.UTF-8', 'es_ES.UTF-8'):
+        try:
+            _ = locale.setlocale(locale.LC_TIME, name)
+            break
+        except locale.Error:
+            continue
+    else:
+        pytest.skip('no de_DE, fr_FR or es_ES locale is installed, so no non-English LC_TIME can be set')
+    try:
+        state = _built(
+            tmp_path,
+            'C900001|create|05-Mar-26|null',
+            'C900001|split|10-May-26|C900001',
+            'C900001|merge|01-Oct-26|C900001',
+            'C900001|retire|28-Dec-26|null',
+            text=document(klass('C900001'), date='December 28, 2026'),
+        )
+    finally:
+        _ = locale.setlocale(locale.LC_TIME, previous)
+
+    assert [row['date'] for row in _rows(state)] == ['2026-03-05', '2026-05-10', '2026-10-01', '2026-12-28']
+
+
+# --- malformed lines ----------------------------------------------------------------------------------------------
+
+LONG: Final = 'C' + '1' * 10
+MALFORMED: Final = {
+    'five fields': 'C900001||create|12-Aug-03|null',
+    'seven fields': 'C900001||create|12-Aug-03|null||',
+    'field two filled': 'C900001|x|create|12-Aug-03|null|',
+    'field six filled': 'C900001||create|12-Aug-03|null|x',
+    'an empty line': '',
+    'no code': '||create|12-Aug-03|null|',
+    'a code of another letter': 'R100||create|12-Aug-03|null|',
+    'a code with a leading zero': 'C01||create|12-Aug-03|null|',
+    'a code past the length bound': f'{LONG}||create|12-Aug-03|null|',
+    'an unknown action': 'C900001||rename|12-Aug-03|null|',
+    'an action in another case': 'C900001||Create|12-Aug-03|null|',
+    'an ISO date': 'C900001||create|2003-08-12|null|',
+    'a four-digit year': 'C900001||create|12-Aug-2003|null|',
+    'a day the month lacks': 'C900001||create|31-Feb-03|null|',
+    'no date': 'C900001||create||null|',
+    'no reference': 'C900001||create|12-Aug-03||',
+    'a reference that is no code': 'C900001||merge|12-Aug-03|none|',
+    'a reference past the length bound': f'C900001||merge|12-Aug-03|{LONG}|',
+}
+
+
+@pytest.mark.parametrize('which', MALFORMED)
+def test_a_malformed_line_fails_the_build_naming_its_number(tmp_path: Path, which: str) -> None:
+    """Given two good lines and then a malformed one, then the build fails naming line 3 and leaves nothing."""
+    data = history_bytes(GOOD, 'C900001|retire|13-Aug-03|null') + f'{MALFORMED[which]}\n'.encode()
+
+    _refused(tmp_path, write_history(tmp_path, data=data), 'line 3')
+
+
+def test_a_line_that_is_not_utf8_fails_the_build_naming_its_number(tmp_path: Path) -> None:
+    data = history_bytes(GOOD) + b'C900001||create|12-Aug-03|null\xff|\n'
+
+    _refused(tmp_path, write_history(tmp_path, data=data), 'line 2')
+
+
+def test_a_modify_line_fails_the_build_naming_its_number(tmp_path: Path) -> None:
+    """Given a `modify` line, which the full history holds and the subset file does not, then the build fails naming
+    the line: the wrong file is never read as if its edits were not there."""
+    _refused(tmp_path, write_history(tmp_path, GOOD, 'C900001|modify|13-Aug-03|null'), 'line 2', 'modify')
+
+
+# --- the archive --------------------------------------------------------------------------------------------------
+
+
+def _members(*names: str) -> Callable[[Path], Path]:
+    return lambda path: write_zip(path, [(name, history_bytes(GOOD)) for name in names])
+
+
+def _not_a_zip(path: Path) -> Path:
+    _ = path.write_bytes(history_bytes(GOOD))
+    return path
+
+
+def _missing(path: Path) -> Path:
+    return path
+
+
+def _size_understated(path: Path) -> Path:
+    """The member's size written, in both of its headers, as that of its first line."""
+    data = history_bytes(GOOD, 'C900001|retire|13-Aug-03|null')
+    raw = bytearray(write_zip(path, [(MEMBER, data)]).read_bytes())
+    real, claimed = len(data).to_bytes(4, 'little'), len(history_bytes(GOOD)).to_bytes(4, 'little')
+    assert raw.count(real) == 2
+    _ = path.write_bytes(bytes(raw).replace(real, claimed))
+    return path
+
+
+def _damaged(path: Path) -> Path:
+    """The first byte of the member's compressed data made an invalid deflate block."""
+    raw = bytearray(write_zip(path, [(MEMBER, history_bytes(GOOD))]).read_bytes())
+    raw[30 + len(MEMBER)] = 0x07
+    _ = path.write_bytes(bytes(raw))
+    return path
+
+
+ARCHIVES: Final[dict[str, Callable[[Path], Path]]] = {
+    'the member of another release': _members('subset_cumulative_history_26.08a.txt'),
+    'no member': _members(),
+    'two members': _members(MEMBER, 'ReadMe_history.txt'),
+    'a directory beside the member': _members(MEMBER, 'history/'),
+    'the member in a directory': _members(f'history/{MEMBER}'),
+    'the member by a parent path': _members(f'../{MEMBER}'),
+    'the member by an absolute path': _members(f'/{MEMBER}'),
+    'not a zip': _not_a_zip,
+    'no such file': _missing,
+    'a header that understates the size': _size_understated,
+    'damaged data': _damaged,
+}
+
+
+@pytest.mark.parametrize('which', ARCHIVES)
+def test_an_archive_that_is_not_the_releases_one_history_file_fails_the_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, which: str
+) -> None:
+    """Given an archive with another member, more than one, one behind a path, one that cannot be read, or none at
+    all, then the build fails naming the file and nothing is written or extracted."""
+    elsewhere = tmp_path.parent / f'{tmp_path.name}-cwd'
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    history = ARCHIVES[which](tmp_path / 'subset_cumulative_history_26.09d.zip')
+
+    _refused(tmp_path, history, history.name)
+
+    assert not list(elsewhere.iterdir())
+    assert not (tmp_path.parent / MEMBER).exists()
+
+
+def _member_of(size: int) -> tuple[bytes, int]:
+    """A history file of exactly `size` bytes, all good lines, mostly one line over and over; its distinct lines."""
+    line = b'C1||create|12-Aug-03|null|\n'
+    count, short = divmod(size, len(line))
+    wider = [b'C1' + b'0' * width + line[2:] for width in [8] * (short // 8) + ([short % 8] if short % 8 else [])]
+    data = b''.join(wider) + line * (count - len(wider))
+    assert len(data) == size
+    return data, len(set(wider)) + 1
+
+
+def test_a_member_of_exactly_the_byte_bound_is_read(tmp_path: Path) -> None:
+    data, distinct = _member_of(ncit_history.MAX_HISTORY_BYTES)
+
+    state = build_document(tmp_path, RELEASE, history=write_history(tmp_path, data=data))
+
+    assert len(_rows(state)) == distinct
+
+
+def test_a_member_one_byte_past_the_bound_fails_the_build(tmp_path: Path) -> None:
+    """Given a member of MAX_HISTORY_BYTES + 1 bytes, every line good, so only its size can refuse it."""
+    data, _ = _member_of(ncit_history.MAX_HISTORY_BYTES + 1)
+    history = write_history(tmp_path, data=data)
+    with zipfile.ZipFile(history) as archive:
+        assert archive.getinfo(MEMBER).file_size == ncit_history.MAX_HISTORY_BYTES + 1
+
+    _refused(tmp_path, history, history.name)

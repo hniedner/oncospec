@@ -39,6 +39,7 @@ from typing import Final
 from oncospec.ncit import build
 from tests.store_support import FIXTURE
 from tests.store_support import FIXTURE_VERSION
+from tests.store_support import HISTORY
 from tests.store_support import SYNTHETIC_VERSION
 from tests.store_support import VERSION_INFO
 from tests.store_support import load_current
@@ -207,7 +208,7 @@ def build_hierarchy_state(
     classes = _classes() + (_declared() if declared else '') + _grandchildren(grandchildren, text)
     classes += _class(EVEN, ''.join(map(_stated, HUNDRED_CHILDREN))) if even else ''
     _ = source.write_text(text.replace('</rdf:RDF>', classes + '</rdf:RDF>'), encoding='utf-8')
-    build(source, directory)
+    build(source, directory, history=HISTORY if version == FIXTURE_VERSION else None)
     return directory
 
 

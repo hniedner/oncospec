@@ -22,10 +22,16 @@ import pytest
 from oncospec import store
 from oncospec.store import State
 from oncospec.store import StoreError
+from tests.ncit_support import association
+from tests.ncit_support import build_document
+from tests.ncit_support import document
+from tests.ncit_support import klass
+from tests.ncit_support import role
+from tests.ncit_support import write_history
 from tests.store_support import FIXTURE_VERSION
 from tests.store_support import OLD_CATALOGUE
+from tests.store_support import STATE_FILES
 from tests.store_support import SYNTHETIC_VERSION
-from tests.store_support import VERSION_INFO
 from tests.store_support import Database
 from tests.store_support import build_state
 from tests.store_support import build_synthetic_second_version
@@ -74,15 +80,15 @@ def test_a_test_database_is_utf8_with_the_builtin_c_utf8_locale(database: Databa
 def test_the_loaded_fixture_is_a_state_of_its_own_schema_holding_the_built_files(
     database: Database, tmp_path: Path
 ) -> None:
-    """Given the fixture built into a state directory, when it is loaded, then `ncit@26.09d` resolves to a layout 2
+    """Given the fixture built into a state directory, when it is loaded, then `ncit@26.09d` resolves to a layout 4
     state whose schema `state_<n>` holds exactly the 31 concepts, each document as in concepts.jsonl, and one release
-    row equal to release.json. (The loader reads format 2 and writes layout 2.)"""
+    row equal to release.json. (The loader reads format 3 and writes layout 4.)"""
     state_dir = build_state(tmp_path / 'state')
 
     load(database, state_dir)
 
     state = resolved(database, '26.09d')
-    assert (state.kind, state.source, state.version, state.layout) == ('terminology', 'ncit', '26.09d', 2)
+    assert (state.kind, state.source, state.version, state.layout) == ('terminology', 'ncit', '26.09d', 4)
     assert re.fullmatch(r'state_\d+', state.schema)
     lines = (state_dir / 'concepts.jsonl').read_text(encoding='utf-8').splitlines()
     assert len(lines) == len(FIXTURE_CODES) == 31
@@ -100,6 +106,45 @@ def test_the_loaded_fixture_is_a_state_of_its_own_schema_holding_the_built_files
     assert [json.loads(row['document']) for row in release] == [
         json.loads((state_dir / 'release.json').read_text(encoding='utf-8'))
     ]
+
+
+_KINDS_AND_HISTORY: Final = ('kinds', 'history')
+
+
+@pytest.mark.parametrize('with_history', [True, False], ids=['with history', 'history absent'])
+def test_the_kinds_and_history_of_a_state_are_tables_equal_to_their_files(
+    database: Database, tmp_path: Path, *, with_history: bool
+) -> None:
+    """Given a state with two kinds and three history rows, or built without history, when loaded, then its `kinds`
+    and `history` tables hold exactly the files' lines, their columns those of the lines."""
+    body = role('R100', 'Has_Site') + association('A8') + klass('C900001')
+    lines = ['C900001|create|12-Aug-03|null', 'C900001|split|13-Aug-03|C900002', 'C900002|create|13-Aug-03|null']
+    history = write_history(tmp_path, *lines) if with_history else None
+    state_dir = build_document(tmp_path, document(body), history=history)
+
+    load(database, state_dir)
+
+    state = resolved(database, FIXTURE_VERSION)
+    assert state.layout == 4
+
+    async def contents(connection: asyncpg.Connection) -> tuple[list[Any], list[Any]]:
+        kinds = await connection.fetch(f'select code, type, document from {state.schema}.kinds')  # noqa: S608
+        rows = await connection.fetch(f'select code, position, document from {state.schema}.history')  # noqa: S608
+        return kinds, rows
+
+    kinds, rows = database.run(contents)
+    written = {
+        name: [json.loads(line) for line in (state_dir / f'{name}.jsonl').read_text(encoding='utf-8').splitlines()]
+        for name in _KINDS_AND_HISTORY
+    }
+    assert (len(written['kinds']), len(written['history'])) == (2, 3 if with_history else 0)
+    assert {(row['code'], row['type']): json.loads(row['document']) for row in kinds} == {
+        (line['code'], line['type']): line for line in written['kinds']
+    }
+    assert {(row['code'], row['position']): json.loads(row['document']) for row in rows} == {
+        (line['code'], line['position']): line for line in written['history']
+    }
+    assert (len(kinds), len(rows)) == (len(written['kinds']), len(written['history']))
 
 
 def test_loading_never_activates(database: Database, tmp_path: Path) -> None:
@@ -164,17 +209,28 @@ def _concepts_unlisted(manifest: dict[str, Any]) -> None:
 
 
 DERIVED: Final = ('associations.jsonl', 'closure.jsonl', 'names.jsonl', 'parents.jsonl', 'roles.jsonl')
+ADDED_BY_FORMAT_THREE: Final = ('history.jsonl', 'kinds.jsonl')
 
 
 def _as_format_one(state_dir: Path) -> None:
     """The state as format 1 wrote it: three files, the manifest saying format 1 and listing two."""
-    for name in DERIVED:
-        (state_dir / name).unlink()
+    _remove_files(state_dir, 1, DERIVED + ADDED_BY_FORMAT_THREE)
+
+
+def _as_format_two(state_dir: Path) -> None:
+    """The state as format 2 wrote it: without kinds and history, the manifest saying format 2."""
+    _remove_files(state_dir, 2, ADDED_BY_FORMAT_THREE)
+
+
+def _remove_files(state_dir: Path, version: int, names: tuple[str, ...]) -> None:
+    for name in names:
+        (state_dir / name).unlink(missing_ok=True)
 
     def older(manifest: dict[str, Any]) -> None:
-        manifest['format'] = 1
-        for name in DERIVED:
-            del manifest['files'][name]
+        manifest['format'] = version
+        _ = manifest.pop('history', None)
+        for name in names:
+            _ = manifest['files'].pop(name, None)
 
     edit_manifest(state_dir, older)
 
@@ -271,25 +327,12 @@ def _source_bytes_not_a_number(manifest: dict[str, Any]) -> None:
     manifest['source']['bytes'] = float('nan')  # json.dumps writes NaN, which is not JSON
 
 
-HOLDING_NO_RELEASE: Final = (
-    'holds '
-    + ', '.join(
-        (
-            'associations.jsonl',
-            'closure.jsonl',
-            'concepts.jsonl',
-            'manifest.json',
-            'names.jsonl',
-            'parents.jsonl',
-            'roles.jsonl',
-        )
-    )
-    + ';'
-)
+HOLDING_NO_RELEASE: Final = 'holds ' + ', '.join(name for name in STATE_FILES if name != 'release.json') + ';'
 
 # What is wrong with the state directory, and the words the one-line reason must hold besides the directory's name.
 REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
-    'format 1': (_as_format_one, ('format 1', 'reads format 2')),
+    'format 1': (_as_format_one, ('format 1', 'reads format 3')),
+    'format 2': (_as_format_two, ('format 2', 'reads format 3')),
     'format true': (_manifest_edit(_format(True)), ('format True',)),
     'format as text': (_manifest_edit(_format('1')), ("format '1'",)),
     'no format': (_manifest_edit(_drop_format), ('no format',)),
@@ -316,8 +359,8 @@ REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
         _release_missing,
         (
             HOLDING_NO_RELEASE,
-            'a terminology state holds associations.jsonl, closure.jsonl, concepts.jsonl, manifest.json, names.jsonl, '
-            + 'parents.jsonl, release.json, roles.jsonl',
+            'a terminology state holds associations.jsonl, closure.jsonl, concepts.jsonl, history.jsonl, kinds.jsonl, '
+            + 'manifest.json, names.jsonl, parents.jsonl, release.json, roles.jsonl',
         ),
     ),
     'extra file': (_extra_file, ('notes.txt',)),
@@ -625,12 +668,12 @@ def test_a_request_naming_sql_resolves_to_none_and_changes_nothing(
 def test_a_release_version_that_is_sql_is_refused_on_load_and_nothing_is_loaded(
     database: Database, tmp_path: Path
 ) -> None:
-    """Given a build whose `owl:versionInfo` is SQL (a quote, a semicolon, spaces: outside the contract's pattern for a
-    version), when it is loaded, then `StoreError` names the version and the store is as it was: release text is never
-    loaded as a version, let alone read as an identifier."""
+    """Given a state whose manifest names a version that is SQL (a quote, a semicolon, spaces: outside the contract's
+    pattern for a version; the builder refuses to write one), when it is loaded, then `StoreError` names the version and
+    the store is as it was: release text is never loaded as a version, let alone read as an identifier."""
     hostile = "26.09d'; drop schema oncospec cascade; --"
-    escaped = hostile.replace("'", '&apos;')
-    state_dir = build_state(tmp_path / 'state', replace=(VERSION_INFO, f'<owl:versionInfo>{escaped}</owl:versionInfo>'))
+    state_dir = build_state(tmp_path / 'state')
+    edit_manifest(state_dir, _version_text(hostile))
     before = database.run(snapshot)
 
     with pytest.raises(StoreError, match='drop schema'):
@@ -803,11 +846,12 @@ from pg_indexes where schemaname = $1 order by 1, 2
 _ANALYSED = 'select distinct tablename::text from pg_stats where schemaname = $1 order by 1'
 
 
-def test_a_loaded_state_has_the_tables_of_layout_two(database: Database, tmp_path: Path) -> None:
-    """Contract (D8): layout 2 is one table per file in the state's schema, each with the line as `document jsonb` and
+def test_a_loaded_state_has_the_tables_of_layout_four(database: Database, tmp_path: Path) -> None:
+    """Contract (D8): layout 4 is one table per file in the state's schema, each with the line as `document jsonb` and
     the columns a reader queries generated from it (so PostgreSQL types them), `names` with its `tsv`, `concepts`
-    keyed by `code` and `closure` by (ancestor, depth, descendant), the indexes the store functions read, and the
-    planner's statistics taken in the load (so the first query is planned on them); the state says layout 2 and
+    and `kinds` keyed by `code`, `history` by (code,
+    position) and `closure` by (ancestor, depth, descendant), the indexes the store functions read, and the
+    planner's statistics taken in the load (so the first query is planned on them); the state says layout 4 and
     readers choose their queries by it."""
     load(database, build_state(tmp_path / 'state'))
     state = resolved(database, FIXTURE_VERSION)
@@ -819,7 +863,7 @@ def test_a_loaded_state_has_the_tables_of_layout_two(database: Database, tmp_pat
         ]
 
     columns, primary_keys, indexes, analysed = database.run(shape)
-    assert state.layout == 2
+    assert state.layout == 4
     assert columns == [
         ('associations', 'document', 'jsonb', 'NO', 'NEVER'),
         ('associations', 'code', 'text', 'NO', 'ALWAYS'),
@@ -831,6 +875,12 @@ def test_a_loaded_state_has_the_tables_of_layout_two(database: Database, tmp_pat
         ('closure', 'depth', 'integer', 'NO', 'ALWAYS'),
         ('concepts', 'document', 'jsonb', 'NO', 'NEVER'),
         ('concepts', 'code', 'text', 'NO', 'ALWAYS'),
+        ('history', 'document', 'jsonb', 'NO', 'NEVER'),
+        ('history', 'code', 'text', 'NO', 'ALWAYS'),
+        ('history', 'position', 'integer', 'NO', 'ALWAYS'),
+        ('kinds', 'document', 'jsonb', 'NO', 'NEVER'),
+        ('kinds', 'code', 'text', 'NO', 'ALWAYS'),
+        ('kinds', 'type', 'text', 'NO', 'ALWAYS'),
         ('names', 'document', 'jsonb', 'NO', 'NEVER'),
         ('names', 'code', 'text', 'NO', 'ALWAYS'),
         ('names', 'kind', 'text', 'NO', 'ALWAYS'),
@@ -846,20 +896,29 @@ def test_a_loaded_state_has_the_tables_of_layout_two(database: Database, tmp_pat
         ('roles', 'role', 'text', 'NO', 'ALWAYS'),
         ('roles', 'target', 'text', 'NO', 'ALWAYS'),
     ]
-    assert primary_keys == [('closure', ['ancestor', 'depth', 'descendant']), ('concepts', ['code'])]
+    assert primary_keys == [
+        ('closure', ['ancestor', 'depth', 'descendant']),
+        ('concepts', ['code']),
+        ('history', ['code', 'position']),
+        ('kinds', ['code']),
+    ]
     assert indexes == [
         ('associations', 'CREATE INDEX associations_code_idx ON associations USING btree (code)'),
         ('associations', 'CREATE INDEX associations_target_idx ON associations USING btree (target)'),
         ('closure', 'CREATE INDEX closure_descendant_idx ON closure USING btree (descendant)'),
         ('closure', 'CREATE UNIQUE INDEX closure_pkey ON closure USING btree (ancestor, depth, descendant)'),
         ('concepts', 'CREATE UNIQUE INDEX concepts_pkey ON concepts USING btree (code)'),
+        ('history', 'CREATE UNIQUE INDEX history_pkey ON history USING btree (code, "position")'),
+        ('kinds', 'CREATE UNIQUE INDEX kinds_pkey ON kinds USING btree (code)'),
         ('names', 'CREATE INDEX names_code_idx ON names USING btree (code)'),
         ('names', 'CREATE INDEX names_tsv_idx ON names USING gin (tsv)'),
         ('parents', 'CREATE INDEX parents_code_idx ON parents USING btree (code)'),
         ('parents', 'CREATE INDEX parents_parent_idx ON parents USING btree (parent)'),
         ('roles', 'CREATE INDEX roles_code_idx ON roles USING btree (code)'),
     ]
-    assert analysed == [('associations',), ('closure',), ('concepts',), ('names',), ('parents',), ('roles',)]
+    assert analysed == [
+        (name,) for name in ('associations', 'closure', 'concepts', 'history', 'kinds', 'names', 'parents', 'roles')
+    ]
 
 
 def test_resolving_in_an_empty_store_leaves_the_callers_transaction_usable(database: Database) -> None:
