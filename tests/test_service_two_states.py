@@ -6,7 +6,7 @@ URL, under two loaded states of `ncit` and across an activation between them, th
 
 The two states hold the same hierarchy and differ in their version alone, so whatever would tell their answers apart
 by content cannot hide a tag, a location or a cursor that is not bound to the release. The URLs are listed here: a
-route added to the service is not covered until it is added to `FIRST_PAGES`.
+route added to the contract fails `test_every_path_of_the_contract_is_crawled` until it is listed here.
 """
 
 from dataclasses import dataclass
@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from fastapi.testclient import TestClient
 import pytest
 
+from oncospec import contract
 from oncospec import store
 from oncospec.service import create_app
 from tests.hierarchy_support import EVEN
@@ -63,6 +64,10 @@ ONE_PAGE: Final = frozenset({(TOP, ''), (RICH, '?view=full')})
 # The reads that name no one state but say which is current, and those that say nothing of any state.
 LISTINGS: Final = ('/terminology', '/terminology/ncit/versions', '/terminology/ncit/channels', '/platform/states')
 STATELESS: Final = ('/platform/limits', '/openapi.json')
+
+NOT_CRAWLED: Final[dict[str, str]] = {}
+"""A contract path whose reads a GET crawl cannot make, with the reason; its own pull request adds its two-states
+case."""
 
 
 @dataclass(frozen=True)
@@ -219,3 +224,19 @@ def test_pinned_answers_are_the_same_before_and_after_an_activation(client: Test
             earlier = pages[name]
             assert (page.url, page.tag) == (earlier.url, earlier.tag), name
             assert page.answer.content == earlier.answer.content, page.url
+
+
+def test_every_path_of_the_contract_is_crawled() -> None:
+    """Every path of the contract is read above: one naming a state by a first page of `FIRST_PAGES` (its tail after
+    `{code}`), every other as a listing or a stateless read, or it is named in `NOT_CRAWLED` with its reason."""
+    tails = {urlsplit(rest).path for _, rest in FIRST_PAGES}
+    crawled = {*LISTINGS, *STATELESS}
+    paths = [path for path in contract.document()['paths'] if path not in NOT_CRAWLED]  # pyright: ignore[reportGeneralTypeIssues]
+
+    missed = [
+        path
+        for path in paths
+        if (path.partition('{code}')[2] not in tails if '@{v}' in path else path.replace('{t}', 'ncit') not in crawled)
+    ]
+
+    assert missed == []
