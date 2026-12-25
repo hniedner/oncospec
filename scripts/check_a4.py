@@ -1,6 +1,6 @@
 # pyright: reportAny=false, reportExplicitAny=false
-"""A4's check for parents and children (#35; docs/DECISIONS.md, D5 and D6): the two routes through HTTP on a loaded
-state, against the reference reading and EVS's recordings, timed.
+"""A4's check for parents and children (#35; docs/DECISIONS.md, D5 and D6), and the lists after them: the routes
+through HTTP on a loaded state, against the reference reading and EVS's recordings, timed.
 
 Usage: python -m scripts.check_a4 <state-dir> <cut.json> <report.json> --base-url URL [--passes N] [--untimed]
 
@@ -67,6 +67,24 @@ The report adds:
 - `most_ancestors`: rule 5's ten, each `code`, `total`, `pages`;
 - `deprecated_without_retired`: the codes, by number, of the state's concepts that are `owl:deprecated` without the
   concept status (P310) `Retired_Concept`. Information, not a failure.
+
+A4's paths (#37). The same run also walks the paths of a set fixed by rule (each concept once):
+
+6. the ten concepts of the state with the most paths to a root, counted over the distinct parent pairs of
+   `parents.jsonl` (a tie to the lower code number), the concept with the longest path (in concepts; tied alike), and
+   the codes of `<cut.json>` that the state has a concept for (no recording holds paths, so only the reference is
+   compared).
+
+Each walk is warmed up, compared and timed as above, against `Reference.paths` at each page's offset (limit 100): a
+page agrees when its `paths` (each `{"codes": [...]}`), its `concepts` (every code on the page once, by number, as
+A4's item above), its total and `next`/`nextCursor` (`?cursor=...`) are the reference's; a walk fails that serves a
+path twice or does not hold its total. Unless `--untimed`, the p95 of all paths pages is held to `LIMIT_MS`, and so,
+on a line of its own, is that of the pages of the concept with the most paths (the advisor's pass rule on #37: one
+limit, the worst concept reported apart so the whole does not hide it).
+
+The report adds `lists.paths`; `most_paths`, rule 6's ten, each `code`, `total`, `pages`; `longest_path`, its `code`,
+`length`, `total` and `pages`; and `worst_paths`, the concept with the most paths, its `code`, `total`, `pages` and
+timed summary.
 """
 
 import argparse
@@ -96,6 +114,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from collections.abc import Sequence
 
+    from oncospec.queries import PathPage
     from oncospec.queries import RelatedPage
 
 LIMIT_MS: Final = 300.0
@@ -103,6 +122,7 @@ LIMIT_MS: Final = 300.0
 
 LISTS: Final = ('parents', 'children')
 REACHED: Final = ('ancestors', 'descendants')
+TIMED: Final = (*LISTS, *REACHED, 'paths')
 FIXED: Final = (('C3262', None), ('C4817', 2))
 """Rule 3: the descendants walks every state has, with their `maxDepth`."""
 _MOST: Final = 10
@@ -146,6 +166,39 @@ def most_linked(state_dir: Path, concepts: frozenset[str]) -> dict[str, list[str
         'ancestors': _ten(above, concepts),
         'descendants': _ten(below, concepts, 1),
     }
+
+
+def path_counts(state_dir: Path, concepts: frozenset[str]) -> tuple[list[str], str | None, int]:
+    """Rule 6: the ten concepts of the state with the most paths to a root (over the distinct parent pairs of
+    `parents.jsonl`), and the concept with the longest path, with that path's length in concepts; ties by the lower
+    number. The builder refuses a cycle, so every path ends."""
+    above: dict[str, set[str]] = {}
+    with (state_dir / 'parents.jsonl').open(encoding='utf-8') as lines:
+        for line in lines:
+            row = json.loads(line)
+            above.setdefault(row['code'], set()).add(row['parent'])
+    count: dict[str, int] = {}
+    length: dict[str, int] = {}
+    for code in concepts:
+        _count_up(above, code, count, length)
+    longest = min(concepts, key=lambda code: (-length[code], _number(code)), default=None)
+    return _ten(Counter({code: count[code] for code in concepts}), concepts), longest, length.get(longest or '', 0)
+
+
+def _count_up(above: dict[str, set[str]], code: str, count: dict[str, int], length: dict[str, int]) -> None:
+    """The paths up from `code` and from each code above it, counted and measured once each, its parents first; by a
+    stack, since a path can be longer than Python's recursion."""
+    pending = [code]
+    while pending:
+        last = pending[-1]
+        waiting = [parent for parent in above.get(last, ()) if parent not in count]
+        if waiting:
+            pending.extend(waiting)
+            continue
+        _ = pending.pop()
+        parents = above.get(last, set())
+        count[last] = sum(count[parent] for parent in parents) or 1
+        length[last] = 1 + max((length[parent] for parent in parents), default=0)
 
 
 def deprecated_without_retired(state_dir: Path) -> list[str]:
@@ -266,6 +319,39 @@ def _compared(answers: list[Any], walk: _Walk, read: Callable[..., RelatedPage |
     return failures
 
 
+def _compared_paths(answers: list[Any], code: str, reference: Reference) -> list[str]:
+    """Failures of one walked paths list against the reference's pages by offset, and of the walk itself."""
+    failures: list[str] = []
+    offset = 0
+    for number, answer in enumerate(answers):
+        page = reference.paths(code, offset=offset, limit=PAGE)
+        failures.extend(_paths_page_failures(answer, page, f'paths of {code}, page {number + 1}'))
+        offset = page.after or 0  # past the last page, the reference starts again, so a page more differs
+    served = [tuple(entry['codes']) for answer in answers for entry in answer['paths']]
+    if len(served) != len(set(served)):
+        failures.append(f'paths of {code}: a path is served twice')
+    if len(served) != answers[0]['total']:
+        failures.append(f'paths of {code}: {len(served)} served, total {answers[0]["total"]}')
+    return failures
+
+
+def _paths_page_failures(answer: dict[str, Any], page: PathPage, where: str) -> list[str]:
+    """Failures of one page of paths against the reference's page at the same offset."""
+    failures: list[str] = []
+    if answer['paths'] != [{'codes': list(codes)} for codes in page.paths]:
+        failures.append(f'{where}: the paths differ from the reference')
+    if answer['concepts'] != [
+        reference_item(near, page.documents[near]) for near in sorted(page.documents, key=_number)
+    ]:
+        failures.append(f'{where}: the concepts differ from the reference')
+    if answer['total'] != page.total:
+        failures.append(f'{where}: total {answer["total"]}, the reference {page.total}')
+    cursor, following = answer['nextCursor'], answer['next']
+    if (cursor is None) != (following is None) or (cursor is not None and not following.endswith(f'?cursor={cursor}')):
+        failures.append(f'{where}: nextCursor does not agree with next')
+    return failures
+
+
 def _recorded(answers: list[Any], name: str, code: str, body: dict[str, Any]) -> list[str]:
     """Failures of one list against EVS's recording of the concept, where it records that list."""
     items = [item for answer in answers for item in answer[name]]
@@ -292,7 +378,7 @@ class _Check:
         self.recordings: Final = recordings
         self.failures: Final[list[str]] = []
         self.compared: Final[dict[str, int]] = dict.fromkeys(LISTS, 0)
-        self.times: Final[dict[str, list[float]]] = {name: [] for name in (*LISTS, *REACHED)}
+        self.times: Final[dict[str, list[float]]] = {name: [] for name in TIMED}
         self.pages: Final[dict[_Walk, list[tuple[float, Any]]]] = {}
         self.walked: Final[dict[_Walk, tuple[int, int]]] = {}
 
@@ -304,6 +390,9 @@ class _Check:
             self.failures.append(f'{code} {failure}')
             return
         self.walked[walk] = (answers[0]['total'], len(answers))
+        if name == 'paths':
+            self.failures.extend(_compared_paths(answers, code, self.reference))
+            return
         self.failures.extend(_compared(answers, walk, getattr(self.reference, name)))
         body = self.recordings.get(code, {}).get('body', {})
         if name in LISTS and name in body:
@@ -327,9 +416,7 @@ class _Check:
     def lists(self, *, untimed: bool) -> dict[str, dict[str, Any]]:
         """Per list, the timed pages' summary (with the recorded concepts compared for parents and children); a missed
         limit is a failure."""
-        parts = {
-            name: self.judged(name, timed_summary(self.times[name]), untimed=untimed) for name in (*LISTS, *REACHED)
-        }
+        parts = {name: self.judged(name, timed_summary(self.times[name]), untimed=untimed) for name in TIMED}
         for name in LISTS:
             parts[name]['recorded'] = self.compared[name]
         return parts
@@ -364,6 +451,12 @@ class _Check:
             },
         }
 
+    def worst_paths(self, code: str, *, untimed: bool) -> dict[str, Any]:
+        """Rule 6's concept with the most paths: its walk, its pages' timed summary judged on a line of its own."""
+        walk: _Walk = (code, 'paths', None)
+        times = [seconds for seconds, _ in self.pages.get(walk, [])]
+        return {**self.entry(walk), **self.judged(f'paths of {code}', timed_summary(times), untimed=untimed)}
+
 
 def _walks(reference: Reference, recorded: list[str], most: dict[str, list[str]]) -> tuple[list[_Walk], list[str]]:
     """Every walk the rules give, each once, and the failures of rule 3's codes the state lacks."""
@@ -374,6 +467,7 @@ def _walks(reference: Reference, recorded: list[str], most: dict[str, list[str]]
     for code in most['descendants']:
         walks += [(code, 'descendants', None), (code, 'descendants', _deepest(reference, code))]
     walks += [(code, 'ancestors', None) for code in dict.fromkeys([*most['ancestors'], *recorded])]
+    walks += [(code, 'paths', None) for code in dict.fromkeys([*most['paths'], *recorded])]
     return list(dict.fromkeys(walks)), missing
 
 
@@ -389,6 +483,8 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     recordings = json.loads(cast('Path', options.cut).read_text(encoding='utf-8'))['concepts']
     recorded = sorted((code for code in recordings if code in reference.concepts), key=_number)
     most = most_linked(state_dir, reference.concepts)
+    most_paths, longest, length = path_counts(state_dir, reference.concepts)
+    most['paths'] = [*most_paths, *([] if longest is None else [longest])]
     walks, missing = _walks(reference, recorded, most)
     root = f'/terminology/{manifest["terminology"]}@{manifest["version"]}/concepts'
     check = _Check(Client(cast('str', options.base_url)), root, reference, recordings)
@@ -409,6 +505,9 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
         if top is None
         else check.most_descendants(top, Counter(depth for depth, _ in reference.below(top)), untimed=options.untimed),
         'most_ancestors': [check.entry((code, 'ancestors', None)) for code in most['ancestors']],
+        'most_paths': [check.entry((code, 'paths', None)) for code in most_paths],
+        'longest_path': None if longest is None else {**check.entry((longest, 'paths', None)), 'length': length},
+        'worst_paths': None if not most_paths else check.worst_paths(most_paths[0], untimed=options.untimed),
         'deprecated_without_retired': deprecated_without_retired(state_dir),
         'lists': lists,
         'failures': check.failures,
@@ -475,7 +574,7 @@ def command(description: str, argv: Sequence[str], run_with: Callable[[argparse.
 
 
 def main(argv: Sequence[str]) -> int:
-    return command("A4's check of its four lists through HTTP (D5).", argv, run)
+    return command("A4's check of its lists through HTTP (D5).", argv, run)
 
 
 if __name__ == '__main__':

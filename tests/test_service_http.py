@@ -50,6 +50,7 @@ HIERARCHY: Final = {
     'children': f'{concept_path("C4835")}/children',
     'ancestors': f'{concept_path("C4835")}/ancestors',
     'descendants': f'{concept_path("C4835")}/descendants',
+    'paths': f'{concept_path("C4835")}/paths',
 }
 """A4's pinned reads."""
 RELATIONSHIPS: Final = {'relationships': f'{concept_path("C4835")}/relationships'}

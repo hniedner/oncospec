@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 
     from oncospec.queries import Hit
     from oncospec.queries import Match
+    from oncospec.queries import PathPage
     from oncospec.queries import ReachedPage
     from oncospec.queries import RelatedPage
     from oncospec.queries import RelationshipPage
@@ -107,6 +108,9 @@ class Store:
         return self._database.run(
             lambda connection: queries.children(connection, self._state, code, after=after, limit=limit)
         )
+
+    def paths(self, code: str, *, limit: int = BIG) -> PathPage:
+        return self._database.run(lambda connection: queries.paths(connection, self._state, code, limit=limit))
 
     def relationships(self, code: str, *, limit: int = BIG) -> RelationshipPage:
         return self._database.run(lambda connection: queries.relationships(connection, self._state, code, limit=limit))
@@ -505,6 +509,7 @@ def test_a_limit_below_one_is_refused_by_every_query(store: Store, limit: int) -
         lambda: store.ancestors('C4835', limit=limit),
         lambda: store.parents('C4835', limit=limit),
         lambda: store.children('C4835', limit=limit),
+        lambda: store.paths('C4835', limit=limit),
         lambda: store.relationships('C4835', limit=limit),
     ):
         with pytest.raises(queries.QueryError, match=f'limit {limit}'):
@@ -522,6 +527,7 @@ def test_a_state_of_another_table_layout_is_refused_by_every_query(database: Dat
         lambda connection: queries.ancestors(connection, old, 'C4835', limit=10),
         lambda connection: queries.parents(connection, old, 'C4835', limit=10),
         lambda connection: queries.children(connection, old, 'C4835', limit=10),
+        lambda connection: queries.paths(connection, old, 'C4835', limit=10),
         lambda connection: queries.relationships(connection, old, 'C4835', limit=10),
     ]
     for ask in asks:

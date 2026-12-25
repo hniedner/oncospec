@@ -84,6 +84,7 @@ def create_app() -> FastAPI:
         'children': hierarchy.get_children,
         'ancestors': hierarchy.get_ancestors,
         'descendants': hierarchy.get_descendants,
+        'paths': hierarchy.get_paths,
     }
     for name, route in lists.items():
         app.add_api_route(f'{concepts}/{name}', route, methods=['GET', 'HEAD'])
