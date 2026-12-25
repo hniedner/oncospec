@@ -2,9 +2,10 @@
 
 The checks run in the contract's order, the first that fails answering: the media type, the body's size (counted as it
 is read, so a body past the limit is never read whole), the body's form and keys, the query, then the state. `view`
-is therefore read here, not by FastAPI, which would check it before the body. The keys of code form are read in one
-query within A3's time limit. Each result is `found` with A2's concept in the asked view, `not-found`, or `malformed`;
-nothing is cut, and the bounds on the keys and the body are refused, never clamped (D26).
+is therefore read here, not by FastAPI, which would check it before the body. A key sent twice is refused, so no
+answer holds more concepts than the bound. The keys of code form are read in one query within A3's time limit. Each
+result is `found` with A2's concept in the asked view, `not-found`, or `malformed`; nothing is cut, and the bounds on
+the keys and the body are refused, never clamped (D26).
 """
 
 import json
@@ -129,12 +130,17 @@ def _only_codes(value: object) -> object:
 
 
 def _check_keys(keys: list[str]) -> None:
-    """A problem naming the position, never the text, of the first key that cannot be echoed or is too long."""
+    """A problem naming the position, never the text, of the first key that cannot be echoed, is too long or repeats
+    an earlier key (with the earlier key's position): a key is answered once, so the answer is bounded by the bound."""
+    seen: dict[str, int] = {}
     for position, key in enumerate(keys):
         if len(key) > MAX_KEY:
             raise _invalid(f"the body's key at position {position} is longer than {MAX_KEY} characters")
         if not key.isprintable():
             raise _invalid(f"the body's key at position {position} is not printable text")
+        if key in seen:
+            raise _invalid(f"the body's key at position {position} repeats the key at position {seen[key]}")
+        seen[key] = position
 
 
 def _view(request: Request) -> str:
@@ -170,7 +176,7 @@ class Batch:
         _check_media_type(request)
         keys = _codes(await _body(request))
         view = _view(request)
-        documents, state = await self._read(t, v, sorted({key for key in keys if _CODE.fullmatch(key)}))
+        documents, state = await self._read(t, v, sorted(key for key in keys if _CODE.fullmatch(key)))
         body = {
             'state': state,
             'license': license_of(state),

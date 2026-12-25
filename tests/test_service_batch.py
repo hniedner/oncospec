@@ -10,8 +10,10 @@ with what A2's GET answers for the same code, which test_service_concept.py hold
 """
 
 import asyncio
+import http.client
 import json
 import re
+import socket
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -29,6 +31,7 @@ from tests.service_support import assert_problem
 from tests.service_support import batch_bounds
 from tests.service_support import batch_path
 from tests.service_support import concept_path
+from tests.service_support import serving
 from tests.service_support import sql
 from tests.service_support import stored_documents
 from tests.service_support import trace_of
@@ -85,10 +88,11 @@ def a2(client: TestClient, code: str, view: str = 'summary') -> dict[str, Any]:
     return response.json()
 
 
-def test_every_key_has_one_result_at_its_position_duplicates_once_for_each_occurrence(client: TestClient) -> None:
-    """Given keys in no sorted order, held, not held and not of code form, some sent twice, when they are read at once,
-    then `results` has one entry per key sent, at the key's position: nothing is sorted, merged or left out."""
-    keys = ['C3263', MISSING, 'not a code', FOUND, 'C13111', FOUND, 'not a code', MISSING, 'C12508']
+def test_every_key_has_one_result_at_its_position(client: TestClient) -> None:
+    """Given keys in no sorted order, held, not held and not of code form, two of them alike but for case, when they
+    are read at once, then `results` has one entry per key sent, at the key's position: nothing is sorted, merged or
+    left out."""
+    keys = ['C3263', MISSING, 'not a code', FOUND, 'C13111', 'c12578', 'C12508']
 
     assert outcomes(post(client, keys)) == [
         ('C3263', 'found'),
@@ -96,20 +100,45 @@ def test_every_key_has_one_result_at_its_position_duplicates_once_for_each_occur
         ('not a code', 'malformed'),
         (FOUND, 'found'),
         ('C13111', 'found'),
-        (FOUND, 'found'),
-        ('not a code', 'malformed'),
-        (MISSING, 'not-found'),
+        ('c12578', 'malformed'),
         ('C12508', 'not-found'),
     ]
 
 
+@pytest.mark.parametrize(
+    ('keys', 'positions'),
+    [
+        ([FOUND, FOUND], {0, 1}),
+        (['C3263', MISSING, 'x', MISSING, 'x'], {1, 3}),
+        (['x', 'y', 'y', 'x'], {1, 2}),
+        (['', 'C3263', ''], {0, 2}),
+        ([*(f'C{900_000_000 + number}' for number in range(BOUNDS.items - 1)), 'C900000000'], {0, BOUNDS.items - 1}),
+    ],
+    ids=[
+        'a found code twice',
+        'a missing code twice, a malformed key twice after it',
+        'the first repeat by its later position',
+        'the empty key twice',
+        'the first key again at the bound',
+    ],
+)
+def test_a_key_sent_again_refuses_the_batch_naming_the_positions_of_the_first_repeat(
+    client: TestClient, keys: list[str], positions: set[int]
+) -> None:
+    """Given a batch in which a key is sent again, the same text, then 400 `invalid-request` whose detail names the
+    positions, counted from 0, of the first key that repeats an earlier one and of the key it repeats, and no other
+    number: nothing is answered twice, so a batch's answer is bounded by its distinct keys."""
+    body = assert_problem(post(client, keys), '/problems/invalid-request')
+
+    assert {int(number) for number in re.findall(r'\d+', body.get('detail', ''))} == positions, body
+
+
 def test_each_result_holds_exactly_the_members_of_its_outcome(client: TestClient) -> None:
-    """Given one key of each outcome and a duplicate, when they are read, then a `found` result is exactly `key`,
-    `outcome` and `concept`, the others exactly `key` and `outcome`, and the duplicate's two results are equal."""
-    found, missing, malformed, again = results(post(client, [FOUND, MISSING, 'x', FOUND]))
+    """Given one key of each outcome, when they are read, then a `found` result is exactly `key`, `outcome` and
+    `concept`, the others exactly `key` and `outcome`."""
+    found, missing, malformed = results(post(client, [FOUND, MISSING, 'x']))
 
     assert set(found) == {'key', 'outcome', 'concept'}
-    assert found == again
     assert missing == {'key': MISSING, 'outcome': 'not-found'}
     assert malformed == {'key': 'x', 'outcome': 'malformed'}
 
@@ -362,6 +391,25 @@ def test_a_body_without_a_declared_length_is_read_no_further_than_the_limit() ->
     assert asked <= BOUNDS.body_bytes // PIECE + 1
 
 
+@pytest.mark.usefixtures('loaded')
+def test_a_body_refused_as_too_large_closes_the_connection_without_waiting_for_the_body() -> None:
+    """Given the service in a real server and a batch declared ten times the body limit, its body not sent, when the
+    413 is answered, then it says `Connection: close` and the server closes the connection, waiting for none of the
+    body it refused (kept alive, the server would read the refused body to the end before the next request)."""
+    head = (
+        f'POST {BATCH} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: {JSON}\r\n'
+        f'Content-Length: {BOUNDS.body_bytes * 10}\r\n\r\n'
+    )
+    with serving(create_app()) as port, socket.create_connection(('127.0.0.1', port), timeout=10) as connection:
+        connection.sendall(head.encode('ascii'))
+        response = http.client.HTTPResponse(connection)
+        response.begin()
+        _ = response.read()
+
+        assert (response.status, response.getheader('connection')) == (413, 'close')
+        assert connection.recv(1) == b''
+
+
 def test_exactly_the_most_keys_are_all_answered(client: TestClient) -> None:
     """Given as many keys as the contract's `maxItems`, when they are read, then each is answered, in order."""
     keys = [FOUND, *(f'C{900_000_000 + number}' for number in range(BOUNDS.items - 2)), 'C13111']
@@ -377,8 +425,8 @@ def test_exactly_the_most_keys_are_all_answered(client: TestClient) -> None:
     ids=['distinct keys', 'one key repeated'],
 )
 def test_one_key_more_than_the_most_is_refused_naming_the_bound(client: TestClient, keys: list[str]) -> None:
-    """Given one key more than `maxItems`, duplicates counted, then 400 `invalid-request` whose detail names the
-    bound: nothing is cut."""
+    """Given one key more than `maxItems`, distinct or one key repeated, then 400 `invalid-request` whose detail names
+    the bound: nothing is cut, and the bound answers before the repeat."""
     body = assert_problem(post(client, keys), '/problems/invalid-request')
 
     assert re.search(rf'\b{BOUNDS.items}\b', body.get('detail', '')), body
@@ -389,12 +437,11 @@ def test_the_longest_keys_are_answered_as_many_as_the_most_keys(client: TestClie
     (four bytes each in UTF-8, two units in UTF-16), `maxItems` of them sent as UTF-8, then all are answered: the
     length is counted in code points, and the longest legal keys sent so fit the body limit."""
     code = 'C' + '9' * (BOUNDS.key_length - 1)
-    astral = '\U0001f600' * BOUNDS.key_length
-    keys = [code, *[astral] * (BOUNDS.items - 1)]
+    astral = [chr(0x1F600 + number) * BOUNDS.key_length for number in range(BOUNDS.items - 1)]
 
-    response = send(client, json.dumps({'codes': keys}, ensure_ascii=False).encode('utf-8'))
+    response = send(client, json.dumps({'codes': [code, *astral]}, ensure_ascii=False).encode('utf-8'))
 
-    assert outcomes(response) == [(code, 'not-found'), *[(astral, 'malformed')] * (BOUNDS.items - 1)]
+    assert outcomes(response) == [(code, 'not-found'), *((key, 'malformed') for key in astral)]
 
 
 @pytest.mark.parametrize(
@@ -440,7 +487,7 @@ def test_a_key_that_is_not_printable_or_is_too_long_refuses_the_batch_naming_its
     """Given a batch whose key at position 17 holds a character `str.isprintable` refuses, or is longer than
     `maxLength`, then 400 `invalid-request`, the detail names that position, and nothing of the key is in the answer
     (read from the whole body as sent: the key holds a sentinel)."""
-    keys = [FOUND] * POSITION + [key, FOUND]
+    keys = [*(f'C{900_000_000 + number}' for number in range(POSITION)), key, FOUND]
 
     response = post(client, keys)
 

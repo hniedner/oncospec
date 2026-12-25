@@ -737,21 +737,22 @@ paths:
       x-maxBodyBytes: 65536
       summary: 'Concepts by code, many at once, with one result for every key sent, in the order sent.'
       description: >-
-        One result per key of `codes`, at the key's position: a key sent twice is answered twice, and duplicates count
-        toward the bound. A key of A2's code form is `found` (with the concept in the asked view, a retired one
-        included, as A2 serves it) or `not-found`; a key of printable text in another form is `malformed`. Nothing
-        is cut: more keys than `maxItems` is `/problems/invalid-request` naming the bound, and a body of more bytes
-        than `x-maxBodyBytes` (as sent) is `/problems/payload-too-large`, refused on its `Content-Length` before it is
-        read, or, without one, once reading passes the limit; both bounds are also published at /platform/limits. A
-        key that is not printable (any character Python's `str.isprintable` refuses: a control or format character, a
-        lone surrogate, a separator other than the space, an unassigned code point) or is longer than its `maxLength`
-        refuses the whole batch with `/problems/invalid-request` naming the key's position (from 0), never echoing it;
-        the empty key is `malformed`. A member given twice in the body is `/problems/invalid-request`. The checks run in
-        this order and the first that fails answers: the media type (`/problems/unsupported-media-type` for a body
-        not said to be `application/json`), the body's size, the body's form and keys, the query, then the state. A
-        POST answer carries no `ETag` and no `Content-Location` (its `state` names the release read), and is never
-        stored (X11 names validators for GET). Cross-origin access: the preflight grants POST with `Content-Type` on
-        this route only.
+        One result per key of `codes`, at the key's position. A key sent again (the same text) refuses the whole batch
+        with `/problems/invalid-request` naming the positions (from 0) of the first key that repeats an earlier one and
+        of the key it repeats, so no answer holds more concepts than `maxItems`. A key of A2's code form is `found`
+        (with the concept in the asked view, a retired one included, as A2 serves it) or `not-found`; a key of printable
+        text in another form is `malformed`. Nothing is cut: more keys than `maxItems` is `/problems/invalid-request`
+        naming the bound, and a body of more bytes than `x-maxBodyBytes` (as sent) is `/problems/payload-too-large`,
+        refused on its `Content-Length` before it is read, or, without one, once reading passes the limit, with
+        `Connection: close`; both bounds are also published at /platform/limits. A key that is not printable (any
+        character Python's `str.isprintable` refuses: a control or format character, a lone surrogate, a separator other
+        than the space, an unassigned code point) or is longer than its `maxLength` refuses the whole batch with
+        `/problems/invalid-request` naming the key's position (from 0), never echoing it; the empty key is `malformed`.
+        A member given twice in the body is `/problems/invalid-request`. The checks run in this order and the first that
+        fails answers: the media type (`/problems/unsupported-media-type` for a body not said to be `application/json`),
+        the body's size, the body's form and keys, the query, then the state. A POST answer carries no `ETag` and no
+        `Content-Location` (its `state` names the release read), and is never stored (X11 names validators for GET).
+        Cross-origin access: the preflight grants POST with `Content-Type` on this route only.
       parameters:
         - $ref: '#/components/parameters/terminology'
         - $ref: '#/components/parameters/version'
@@ -768,7 +769,7 @@ paths:
           description: 'One result per key, in the content state they were read from.'
           headers:
             Cache-Control:
-              $ref: '#/components/headers/ProblemCacheControl'
+              $ref: '#/components/headers/NoStoreCacheControl'
             Vary:
               $ref: '#/components/headers/Vary'
             traceparent:
@@ -1333,7 +1334,8 @@ components:
       required: false
       schema:
         type: 'string'
-    ProblemCacheControl:
+    NoStoreCacheControl:
+      description: 'An answer that is never stored: a problem, or a POST answer.'
       required: true
       schema:
         type: 'string'
@@ -1361,7 +1363,7 @@ components:
       description: 'An RFC 9457 problem detail; its `type` is one of the closed list in `ProblemType`.'
       headers:
         Cache-Control:
-          $ref: '#/components/headers/ProblemCacheControl'
+          $ref: '#/components/headers/NoStoreCacheControl'
         traceparent:
           $ref: '#/components/headers/traceparent'
       content:
@@ -1374,7 +1376,7 @@ components:
         Allow:
           $ref: '#/components/headers/Allow'
         Cache-Control:
-          $ref: '#/components/headers/ProblemCacheControl'
+          $ref: '#/components/headers/NoStoreCacheControl'
         traceparent:
           $ref: '#/components/headers/traceparent'
       content:
@@ -1385,7 +1387,7 @@ components:
       description: 'The headers of a problem answer, without its body.'
       headers:
         Cache-Control:
-          $ref: '#/components/headers/ProblemCacheControl'
+          $ref: '#/components/headers/NoStoreCacheControl'
         traceparent:
           $ref: '#/components/headers/traceparent'
     methodNotAllowedHead:
@@ -1394,7 +1396,7 @@ components:
         Allow:
           $ref: '#/components/headers/Allow'
         Cache-Control:
-          $ref: '#/components/headers/ProblemCacheControl'
+          $ref: '#/components/headers/NoStoreCacheControl'
         traceparent:
           $ref: '#/components/headers/traceparent'
   schemas:
@@ -1869,6 +1871,7 @@ components:
           type: 'array'
           minItems: 1
           maxItems: 100
+          uniqueItems: true
           items:
             type: 'string'
             maxLength: 64
