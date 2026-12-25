@@ -28,6 +28,7 @@ import pytest
 
 from oncospec.service.hierarchy import cursor_text
 from scripts import check_a9
+from scripts.reference_value_sets import ValueSets
 from tests.check_a9_support import EMPTY
 from tests.check_a9_support import FIXED
 from tests.check_a9_support import LARGEST
@@ -38,6 +39,7 @@ from tests.check_a9_support import SETS
 from tests.check_a9_support import TEN
 from tests.check_a9_support import Fake
 from tests.check_a9_support import cursor
+from tests.check_a9_support import write_sets
 from tests.check_a9_support import write_state
 from tests.check_support import Front
 from tests.check_support import Run
@@ -100,6 +102,16 @@ def test_a_run_on_a_service_that_agrees_passes_and_reports_the_walks_by_rule(che
         (code, len(SETS[code]), PAGES.get(code, 1)) for code in WALKS
     ]
     assert len(report['refusals']) == REFUSALS
+
+
+def test_the_walks_are_the_largest_then_c126659_before_the_other_most(tmp_path: Path) -> None:
+    """Given a state whose second largest value set is not C126659, when the walks are fixed, then rule 2's C126659
+    comes second, before the rest of rule 4's, each once, and rule 5's last."""
+    sets = ValueSets(
+        write_sets(tmp_path, {'C1': ['C11', 'C12', 'C13'], 'C2': ['C21', 'C22'], FIXED: ['C31'], 'C3': []})
+    )
+
+    assert check_a9.walks_of(sets, []) == ['C1', FIXED, 'C2', 'C3']
 
 
 @pytest.mark.parametrize('passes', [1, 3])

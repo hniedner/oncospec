@@ -114,9 +114,28 @@ def write_state(directory: Path, *, date: str | None = DATE, fixed: bool = True)
     ]
     if fixed:
         rows.append({'code': TWICE, 'association': 'A8', 'target': FIXED})
+    concepts = [{'code': code, 'annotations': _annotations(code)} for code in kept]
+    return _write(state, concepts, list(reversed(rows)), date)
+
+
+def write_sets(directory: Path, sets: dict[str, list[str]]) -> Path:
+    """A state in `directory / 'state'` of the value sets `sets` alone, each code and member a concept; a set without
+    members is marked `P372` `Yes`."""
+    state = directory / 'state'
+    state.mkdir()
+    codes = sorted({*sets, *(member for members in sets.values() for member in members)})
+    yes = [{'code': 'P372', 'type': 'Publish_Value_Set', 'value': 'Yes'}]
+    concepts = [{'code': code, 'annotations': [] if sets.get(code) != [] else yes} for code in codes]
+    rows = [
+        {'code': member, 'association': 'A8', 'target': code} for code, members in sets.items() for member in members
+    ]
+    return _write(state, concepts, rows, DATE)
+
+
+def _write(state: Path, concepts: list[Body], rows: list[Body], date: str | None) -> Path:
     files = {
-        'concepts.jsonl': [{'code': code, 'annotations': _annotations(code)} for code in kept],
-        'associations.jsonl': list(reversed(rows)),
+        'concepts.jsonl': concepts,
+        'associations.jsonl': rows,
         'release.json': [{'version': '26.09d', 'date': date}],
         'manifest.json': [{'format': 2, 'terminology': 'ncit', 'version': '26.09d'}],
     }

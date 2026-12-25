@@ -21,6 +21,7 @@ from tests.check_a9_support import STATE
 from tests.check_a9_support import TEN
 from tests.check_a9_support import TWICE
 from tests.check_a9_support import summary
+from tests.check_a9_support import write_sets
 from tests.check_a9_support import write_state
 
 if TYPE_CHECKING:
@@ -118,3 +119,10 @@ def test_the_most_are_by_members_then_the_lower_number(sets: ValueSets) -> None:
     """Given value sets with tied member counts, then the ten with the most come by count, a tie by the lower number
     (C25 to C27 of the eight with one)."""
     assert sets.most(10) == TEN
+
+
+def test_the_value_sets_without_members_are_by_number_not_by_text(tmp_path: Path) -> None:
+    """Given value sets without members whose codes sort otherwise as text (C9, C10, C100), then they are by number."""
+    sets = ValueSets(write_sets(tmp_path, {'C100': [], 'C10': [], 'C9': []}))
+
+    assert sets.without_members() == ['C9', 'C10', 'C100']
