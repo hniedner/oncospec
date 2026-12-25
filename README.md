@@ -104,8 +104,9 @@ uv run --env-file .env oncospec activate ncit@26.09d
 An NCIt build takes the release's history file, `subset_cumulative_history_<v>.zip` as the EVS file server
 publishes it with the release (issue #47 lists the files; some archived releases have none), with `--history <zip>`, or `--without-history` for a
 release that has none; one of the two is required. The build reads the zip without extracting it and fails on any line
-it does not expect, naming the line: a `modify` line, for example, means the full `cumulative_history` file was given,
-or that EVS changed the file's form. Such a release is built with `--without-history` until the reader is changed.
+it does not expect, naming the line (a `modify` line, for example, which only the full `cumulative_history` file
+writes, means EVS changed the subset file's form), and on an archive that holds anything but the one member
+`subset_cumulative_history_<v>.txt`. Such a release is built with `--without-history` until the reader is changed.
 
 The full NCIt 26.09d release (`data/ncit/26.09d/Thesaurus.owl`, unzipped from the EVS file server's
 `Thesaurus_26.09d.OWL.zip`) builds in about 36 s (2.4 GB at its peak) and loads in about 14 s (on the workstation of 2026-12-20). It is also

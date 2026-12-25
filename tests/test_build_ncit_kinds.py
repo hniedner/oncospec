@@ -334,3 +334,60 @@ def test_a_concept_whose_paths_work_is_past_the_bound_fails_the_build(tmp_path: 
     layers = min(n for n in range(1, 40) if _path_work(n) > ncit.MAX_PATH_WORK)
 
     _refused(tmp_path, _lattice(layers), 'C1:', str(ncit.MAX_PATH_WORK))
+
+
+@pytest.mark.parametrize(
+    ('declarations', 'code'),
+    [
+        pytest.param(role('R100', 'one') + role('R100', 'two'), 'R100', id='a role, two labels'),
+        pytest.param(role('R100', 'one') + role('R100'), 'R100', id='a role, once without its label'),
+        pytest.param(association('A8', 'one') + association('A8', 'two'), 'A8', id='an association'),
+        pytest.param(
+            association('P90', 'FULL_SYN') + association('P90', 'Synonym'), 'P90', id='an annotation property'
+        ),
+    ],
+)
+def test_a_property_declared_twice_fails_the_build(tmp_path: Path, declarations: str, code: str) -> None:
+    """Given a role, an association or another annotation property declared twice, when built, then it fails naming
+    the code: neither declaration is the property's, as with two labels on one."""
+    _refused(tmp_path, document(declarations + klass(CONCEPT)), code, 'twice')
+
+
+@pytest.mark.parametrize(
+    ('declared', 'used', 'code'),
+    [
+        pytest.param(role('R0100', 'x'), _uses_role('R0100'), 'R0100', id='a role'),
+        pytest.param(association('A08', 'x'), klass(CONCEPT, link('A08', TARGET)), 'A08', id='an association'),
+    ],
+)
+def test_a_kind_code_with_a_leading_zero_fails_the_build(tmp_path: Path, declared: str, used: str, code: str) -> None:
+    """Given a role or an association whose code has a leading zero, declared and used, when built, then it fails
+    naming the code: the contract's `kind` cannot name it, and its number would tie with the code without the zero."""
+    _refused(tmp_path, document(declared + used), code)
+
+
+def test_a_concept_whose_paths_work_is_exactly_the_bound_builds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given MAX_PATH_WORK set to the work of a lattice's bottom concept, then the release builds; set one lower, the
+    build fails naming the concept: the bound is the most work allowed, not the least refused."""
+    at = tmp_path / 'at'
+    at.mkdir()
+    monkeypatch.setattr(ncit, 'MAX_PATH_WORK', _path_work(3))
+    assert build_document(at, _lattice(3)).is_dir()
+
+    monkeypatch.setattr(ncit, 'MAX_PATH_WORK', _path_work(3) - 1)
+    _refused(tmp_path, _lattice(3), 'C1:')
+
+
+def test_a_parent_named_twice_counts_once_in_the_paths_work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given C1 below the root both by rdfs:subClassOf and inside its definition's intersection, then its paths work
+    is that of its one path (two concepts long): with MAX_PATH_WORK at 2 the release builds."""
+    defined = (
+        '<owl:equivalentClass><owl:Class><owl:intersectionOf rdf:parseType="Collection">'
+        f'<rdf:Description rdf:about="{NS}C800000"/><rdf:Description rdf:about="{NS}C800000"/>'
+        '</owl:intersectionOf></owl:Class></owl:equivalentClass>'
+    )
+    monkeypatch.setattr(ncit, 'MAX_PATH_WORK', 2)
+
+    assert build_document(tmp_path, document(klass('C800000') + klass('C1', parent('C800000'), defined))).is_dir()

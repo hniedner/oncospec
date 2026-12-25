@@ -5,8 +5,9 @@ own version, with no path, and it is read as a stream: never extracted, and at m
 whatever the zip's header claims. Each line is `code||action|date|reference|`: ReadMe_history.txt names the fields
 `conceptcode|editaction|editdate|referencecode`, and the file writes two more, always empty. The actions are the
 four the subset file holds (create, merge, split, retire). A date `dd-Mon-yy` is read with English month names,
-never through the process's locale, `yy` as 20yy, and none may lie after the release's own date. A line written
-again is one row, where it first stood. Any other line fails the build, naming its number.
+never through the process's locale, `yy` as 20yy, and none may lie after the release's own date. A row written
+again, however its reference is spaced, is one row, where it first stood. Any other line fails the build, naming its
+number, and so does a file with no row.
 """
 
 from dataclasses import dataclass
@@ -30,8 +31,8 @@ if TYPE_CHECKING:
 MAX_HISTORY_BYTES = 64 * 1024 * 1024
 """The most bytes of the history member read; past it the build fails, whatever the zip's header claims."""
 MAX_UNREAD_LINES = 100
-"""The most distinct lines read as no row (a UUID's create; 26.09d writes 4); past it the build fails, so a file of a
-new form cannot pass as mostly unread."""
+"""The most lines read as no row, each repeat counted (a UUID's create; 26.09d writes 5); past it the build fails, so
+a file of a new form cannot pass as mostly unread, and the line numbers listed stay few."""
 
 _MONTHS: Final = (
     'January',
@@ -97,7 +98,7 @@ def history(
 ) -> History:
     """The history file `path` of the release `version`, dated `written`, whose concepts and active concepts are
     `concepts`: its name, size, SHA-256 and member, its rows, and what the release's record says of them: the rows,
-    the lines written again, the rows whose reference is written with spaces, the codes with a reference that is no
+    the rows written again, the rows whose reference is written with spaces, the codes with a reference that is no
     code, the lines read as no row, the codes with rows but no concept, the active concepts merged into another
     code."""
     try:
@@ -106,7 +107,7 @@ def history(
             size = handle.tell()
     except OSError as error:
         raise BuildError(f'{path}: {error.strerror}') from error
-    reading = read(path, version, release_date(written), code)
+    reading = _read(path, version, release_date(written), code)
     rows, (known, active) = reading.rows, concepts
     merged = {row['code'] for row in rows if row['action'] == 'merge' and row.get('reference') != row['code']}
     counts: dict[str, object] = {
@@ -136,7 +137,7 @@ class _LineError(Exception):
 
 @dataclass
 class _Reading:
-    """The rows read, the lines written again, the rows whose reference is written with spaces, and the lines read as
+    """The rows read, the rows written again, the rows whose reference is written with spaces, and the lines read as
     no row (a UUID's create), by text, with their numbers."""
 
     rows: list[dict[str, object]] = field(default_factory=list)
@@ -145,9 +146,10 @@ class _Reading:
     unread: dict[str, list[int]] = field(default_factory=dict)
 
 
-def read(history: Path, version: str, latest: date, code: re.Pattern[str]) -> _Reading:
+def _read(history: Path, version: str, latest: date, code: re.Pattern[str]) -> _Reading:
     """The rows of `history`, the history file of the release `version`, each dated no later than `latest`, each
-    code and reference one that `code` matches."""
+    code and reference one that `code` matches; at least one. An encrypted member, or one compressed by a method
+    zipfile lacks, is as unreadable as a damaged one."""
     member = _member(version)
     try:
         with zipfile.ZipFile(history) as archive:
@@ -155,25 +157,26 @@ def read(history: Path, version: str, latest: date, code: re.Pattern[str]) -> _R
             if names != [member]:
                 raise BuildError(f'{history.name}: holds {names!r}, not the one member {member!r}')
             with archive.open(member) as stream:
-                return _rows(stream, latest, code)
-    except OSError as error:
-        raise BuildError(f'{history}: {error.strerror or error}') from error
-    except (zipfile.BadZipFile, zlib.error, EOFError) as error:
+                reading = _rows(stream, latest, code)
+    except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError) as error:
         raise BuildError(f'{history.name}: not a readable history archive: {error}') from error
     except _LineError as error:
         raise BuildError(f'{history.name}: {error}') from error
+    if not reading.rows:
+        raise BuildError(f'{history.name}: holds no row; a release without history is built --without-history')
+    return reading
 
 
 # A create line of a UUID: no concept's history, read as no row and listed (26.09d writes five, from 2017 and 2018).
 _UUID_CREATE: Final = re.compile(
-    r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\|\|create\|\d{2}-[A-Za-z]{3}-\d{2}\|null\|'
+    r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\|\|create\|(\d{2})-([A-Za-z]{3})-(\d{2})\|null\|'
 )
 _TEXT: Final = '[A-Z][A-Z0-9]{0,9}'  # a retire reference that is no code (26.09d: K22, ROOT), kept as written
 
 
 def _rows(stream: IO[bytes], latest: date, code: re.Pattern[str]) -> _Reading:
     reading = _Reading()
-    seen: set[bytes] = set()
+    seen: set[tuple[tuple[str, object], ...]] = set()
     positions: dict[str, int] = {}
     read = number = 0
     form = re.compile(
@@ -186,13 +189,15 @@ def _rows(stream: IO[bytes], latest: date, code: re.Pattern[str]) -> _Reading:
             raise _LineError(f'the member is longer than {MAX_HISTORY_BYTES} bytes')
         number += 1
         text = _text(line, number)
-        if _UUID_CREATE.fullmatch(text):
+        if uuid := _UUID_CREATE.fullmatch(text):
+            _ = _date(uuid.groups(), number, latest)
             _unread(reading, text, number)
-        elif line in seen:
+            continue
+        subject, row, spaced = _row(text, number, latest, (form, code))
+        if (key := tuple(row.items())) in seen:
             reading.duplicates += 1
         else:
-            seen.add(line)
-            subject, row, spaced = _row(text, number, latest, (form, code))
+            seen.add(key)
             row['position'] = positions.get(subject, 0)
             positions[subject] = positions.get(subject, 0) + 1
             reading.rows.append(row)
@@ -202,8 +207,8 @@ def _rows(stream: IO[bytes], latest: date, code: re.Pattern[str]) -> _Reading:
 
 def _unread(reading: _Reading, text: str, number: int) -> None:
     reading.unread.setdefault(text, []).append(number)
-    if len(reading.unread) > MAX_UNREAD_LINES:
-        raise _LineError(f'more than {MAX_UNREAD_LINES} distinct lines are read as no row (line {number})')
+    if sum(map(len, reading.unread.values())) > MAX_UNREAD_LINES:
+        raise _LineError(f'more than {MAX_UNREAD_LINES} lines are read as no row (line {number})')
 
 
 def _text(line: bytes, number: int) -> str:
@@ -225,13 +230,20 @@ def _row(
             + f'dd-Mon-yy and null or a concept code: {text!r}'
         )
     subject, action, day_text, month, year, before, reference, after = matched.groups()
+    day = _date((day_text, month, year), number, latest)
+    row: dict[str, object] = {'code': subject, 'action': action, 'date': day.isoformat()}
+    return subject, row | _reference(reference, action, number, code), bool(before or after)
+
+
+def _date(written: tuple[str, ...], number: int, latest: date) -> date:
+    """The day of line `number`'s `dd-Mon-yy`, as its three parts, which must be no later than `latest`."""
+    day_text, month, year = written
     day = _day(2000 + int(year), _SHORT.get(month), int(day_text))
     if day is None:
         raise _LineError(f'line {number}: the date {day_text}-{month}-{year} is no day with an English month name')
     if day > latest:
         raise _LineError(f'line {number}: the date {day.isoformat()} is after the release date {latest.isoformat()}')
-    row: dict[str, object] = {'code': subject, 'action': action, 'date': day.isoformat()}
-    return subject, row | _reference(reference, action, number, code), bool(before or after)
+    return day
 
 
 def _reference(reference: str, action: str, number: int, code: re.Pattern[str]) -> dict[str, object]:

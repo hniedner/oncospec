@@ -137,6 +137,8 @@ MAX_VERSION_LENGTH = 32
 MAX_PATH_WORK = 300_000
 """The largest sum of the lengths of one concept's paths up to a root (the work of A4's paths for it; 28,481 at most in
 26.09d); past it the build fails, so no release can make one request do more."""
+_PROPERTIES = frozenset({f'{_OWL}AnnotationProperty', f'{_OWL}ObjectProperty'})
+_KIND_CODE = re.compile(contract.pattern('kind'))
 _BOUNDED_CONCEPT = re.compile(rf'C[1-9]\d{{0,{MAX_CODE_LENGTH - 2}}}')
 _KIND = {'role': re.compile(re.escape(NS) + r'(R\d+)'), 'association': re.compile(re.escape(NS) + r'(A\d+)')}
 
@@ -253,18 +255,27 @@ def _read_source(source: Path) -> tuple[_Release, dict[str, object]]:
 
 
 def _read(handle: BinaryIO) -> _Release:
-    release = _Release()
+    release, properties = _Release(), set[str]()
     for element in _top_level(handle):
         reader = _READERS.get(element.tag)
         if reader is None:
             raise BuildError(f'unexpected top-level element {element.tag}')
         if element.tag in _DECLARING:
-            about = element.get(_ABOUT)
-            if about is None:
-                raise BuildError(f'a top-level {_DECLARING[element.tag]} without rdf:about: its subject is unnamed')
-            release.subjects.add(about)
+            _subject(element, release, properties)
         reader(element, release)
     return release
+
+
+def _subject(element: Element, release: _Release, properties: set[str]) -> None:
+    """Note the subject a top-level declaration names; a property declared twice fails the build."""
+    about = element.get(_ABOUT)
+    if about is None:
+        raise BuildError(f'a top-level {_DECLARING[element.tag]} without rdf:about: its subject is unnamed')
+    if element.tag in _PROPERTIES:
+        if about in properties:
+            raise BuildError(f"{_local(about)}: declared twice, so neither declaration is the property's")
+        properties.add(about)
+    release.subjects.add(about)
 
 
 def _top_level(handle: BinaryIO) -> Iterator[Element]:
@@ -321,6 +332,8 @@ def _declare(element: Element, kind: str, label: str | None, release: _Release) 
     code = _local(element.get(_ABOUT))
     if len(code) > MAX_CODE_LENGTH:
         raise BuildError(f'{code}: a {kind} code longer than {MAX_CODE_LENGTH} characters')
+    if not _KIND_CODE.match(code):
+        raise BuildError(f'{code}: a {kind} code with a leading zero, which the contract cannot name')
     release.kinds[code] = {'code': code, 'type': kind} | ({} if label is None else {'label': label})
     if len(release.kinds) > MAX_KINDS:
         raise BuildError(f'the release declares more than {MAX_KINDS} roles and associations')

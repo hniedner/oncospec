@@ -23,7 +23,7 @@ def cut(source: Path, codes: set[str], out: Path) -> None:
         (member,) = archive.namelist()
         lines = archive.read(member).splitlines(keepends=True)
     fields = [line.decode('utf-8').split('|') for line in lines]
-    reached = codes | {row[4] for row in fields if row[0] in codes and row[4] != 'null'}
+    reached = codes | {row[4].strip(' ') for row in fields if row[0] in codes and row[4].strip(' ') != 'null'}
     kept = b''.join(line for line, row in zip(lines, fields, strict=True) if row[0] in reached)
     with zipfile.ZipFile(out, 'w') as archive:
         info = zipfile.ZipInfo(member, date_time=_TIMESTAMP)

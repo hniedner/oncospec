@@ -1342,7 +1342,8 @@ mapped, so no word from the owner was needed.
   `null` or a concept code.
 - **Dates** are read with English month names and never through the process's locale. `yy` is 20yy. A date after the
   release's own `dc:date` (`<Month> <day>, <year>`) fails the build.
-- **A line written again** is one row, where it first stood. 26.09d's 242,552 lines hold 14,995 repeats.
+- **A row written again** (the same code, action, date and reference, however the reference is spaced) is one row,
+  where it first stood. 26.09d's 242,552 lines hold 14,995 repeats, none of them spaced otherwise than the first.
 - **Three other shapes**, 359 lines of 26.09d (counted by the coordinator; the advisor counts them in the review):
   - **344 split lines** write their reference with ASCII spaces around it (`| C61523|`). The reference is read
     without spaces before and after (0x20 only, and no other field), and what remains must be a code or `null`.
@@ -1353,8 +1354,10 @@ mapped, so no word from the owner was needed.
     that serves the history says that `referenceText` names no concept.
   - **5 create lines** (4 distinct) are for a UUID, not a concept: lowercase 8-4-4-4-12 hex, `create`, reference
     `null`. They are no rows. `history.unreadLines` lists each distinct line as written, with its line numbers. At
-    most 100 such lines may stand; past that the build fails, so a file of a new form cannot pass as mostly unread.
-- **Every other shape fails the build**, naming the line. A later release whose file changes form must be read
+    most 100 such lines may stand, each repeat counted; past that the build fails, so a file of a new form cannot
+    pass as mostly unread and the record stays small. Their dates are read and checked as a row's.
+- **Every other shape fails the build**, naming the line, and so does a file with no row at all, or one whose member
+  is encrypted or compressed by a method the reader lacks. A later release whose file changes form must be read
   anew: it fails, and until the reader is changed it is built `--without-history` (README).
 - **A release without the file** is built with `--without-history`. The manifest's `history` is
   `{absent: <the file's name>}`, and `history.jsonl` is empty. The CLI refuses a build that names neither option.

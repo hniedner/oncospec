@@ -1645,7 +1645,9 @@ def test_the_datatype_of_an_axiom_target_is_recorded_in_the_axiom(tmp_path: Path
 
 
 # A `Semantic_Type-enum` datatype: the status list's markup under the other name, so its six values are the list.
-SEMANTIC_PREFIX: Final = PREFIX + PREFIX[PREFIX.index('    <rdfs:Datatype rdf:about=') :].replace(
+_STATUSES: Final = PREFIX[PREFIX.index('    <rdfs:Datatype rdf:about=') :]
+_END: Final = '\n    </rdfs:Datatype>\n'  # the top-level datatype's end, not that of the one inside it
+SEMANTIC_PREFIX: Final = PREFIX + _STATUSES[: _STATUSES.index(_END) + len(_END)].replace(
     'Concept_Status-enum', 'Semantic_Type-enum'
 )
 

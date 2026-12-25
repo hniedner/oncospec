@@ -97,3 +97,29 @@ def test_the_committed_history_fixture_reaches_the_codes_the_fixtures_rows_refer
     referenced = {row[4] for row in rows if row[0] in listed and row[4] != 'null'}
     assert referenced - listed, 'the fixture rows reference no code outside the list'
     assert {row[0] for row in rows} - listed == referenced - listed
+
+
+def test_a_reference_written_with_spaces_reaches_its_codes_rows(tmp_path: Path) -> None:
+    """Given C10 listed, whose split names C20 with spaces around it (as 26.09d writes 344 splits), then the cut keeps
+    C20's own rows too, and every kept line as written."""
+    data = b'C10||split|01-Jan-20| C20 |\nC20||create|01-Jan-20|null|\nC99||create|01-Jan-20|null|\n'
+    source = write_history(tmp_path, data=data)
+
+    out = _cut(tmp_path, source, _codes(tmp_path, 'C10'))
+
+    assert _content(out) == ([MEMBER], b'C10||split|01-Jan-20| C20 |\nC20||create|01-Jan-20|null|\n')
+
+
+def test_only_a_listed_codes_references_are_followed(tmp_path: Path) -> None:
+    """Given C10 listed, which splits into C50, and C97, not listed, merged into C96, then the cut keeps the rows of
+    C10 and C50, not those of C97 or C96: one step from a listed code, never from another."""
+    lines = (
+        'C10|split|01-Jan-20|C50',
+        'C50|create|01-Jan-20|null',
+        'C97|merge|01-Jan-20|C96',
+        'C96|create|01-Jan-20|null',
+    )
+
+    out = _cut(tmp_path, write_history(tmp_path, *lines), _codes(tmp_path, 'C10'))
+
+    assert _content(out) == ([MEMBER], history_bytes(*lines[:2]))

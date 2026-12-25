@@ -306,6 +306,21 @@ def _damaged(path: Path) -> Path:
     return path
 
 
+def _patched(local: int, central: int, value: int) -> Callable[[Path], Path]:
+    """The member's two-byte field at `local` in its local header and at `central` in its central one set to `value`
+    (flags: 6 and 8; compression method: 8 and 10)."""
+
+    def patch(path: Path) -> Path:
+        raw = bytearray(write_zip(path, [(MEMBER, history_bytes(GOOD))]).read_bytes())
+        start = raw.index(b'PK\x01\x02')
+        for offset in (local, start + central):
+            raw[offset : offset + 2] = value.to_bytes(2, 'little')
+        _ = path.write_bytes(bytes(raw))
+        return path
+
+    return patch
+
+
 ARCHIVES: Final[dict[str, Callable[[Path], Path]]] = {
     'the member of another release': _members('subset_cumulative_history_26.08a.txt'),
     'no member': _members(),
@@ -318,6 +333,8 @@ ARCHIVES: Final[dict[str, Callable[[Path], Path]]] = {
     'no such file': _missing,
     'a header that understates the size': _size_understated,
     'damaged data': _damaged,
+    'an encrypted member': _patched(6, 8, 0x1),
+    'a compression method zipfile cannot read': _patched(8, 10, 99),
 }
 
 
@@ -486,3 +503,61 @@ def test_more_unread_lines_than_the_bound_fail_the_build(tmp_path: Path) -> None
 )
 def test_a_uuid_line_of_another_form_fails_the_build(tmp_path: Path, line: str) -> None:
     _refused(tmp_path, write_history(tmp_path, data=history_bytes(GOOD) + f'{line}\n'.encode()), 'line 2')
+
+
+@pytest.mark.parametrize(
+    'data',
+    [b'', f'{UUID}||create|15-Jun-17|null|\n'.encode()],
+    ids=['an empty member', 'only unread lines'],
+)
+def test_a_history_file_without_a_row_fails_the_build(tmp_path: Path, data: bytes) -> None:
+    """Given the release's history file holding no row, then the build fails naming the file: a release's history
+    with none at all is in doubt, and a release without the file is built --without-history."""
+    history = write_history(tmp_path, data=data)
+
+    _refused(tmp_path, history, history.name, 'no row')
+
+
+def test_the_last_line_written_again_without_its_newline_is_one_row(tmp_path: Path) -> None:
+    """Given a line written again as the file's last line, without the newline, then it is one row and one repeat."""
+    state = _built(tmp_path, data=history_bytes(GOOD) + history_bytes(GOOD).removesuffix(b'\n'))
+
+    assert _rows(state) == [_row('C900001', 'create', '2003-08-12', 0)]
+    assert _history_record(state)['duplicates'] == 1
+
+
+def test_a_row_written_again_with_spaces_around_its_reference_is_one_row(tmp_path: Path) -> None:
+    """Given a split written once without and once with spaces around its reference, then it is one row, where it
+    first stood, and one repeat; the reference written with spaces is no row and so is not counted as one."""
+    data = b'C900001||split|01-Jan-20|C900002|\nC900001||split|01-Jan-20| C900002 |\n'
+    state = _built(tmp_path, data=data)
+
+    assert _rows(state) == [_row('C900001', 'split', '2020-01-01', 0, 'C900002')]
+    assert _history_record(state)['duplicates'] == 1
+    assert _history_record(state)['referencesWithSpace'] == 0
+
+
+def test_unread_lines_are_bounded_counting_every_line_written_again(tmp_path: Path) -> None:
+    """Given one UUID create line written MAX_UNREAD_LINES times, the build holds and lists its line numbers; written
+    once more, the build fails naming the bound: the record a small file can make stays small."""
+    line = f'{UUID}||create|15-Jun-17|null|\n'.encode()
+    at, past = tmp_path / 'at', tmp_path / 'past'
+    at.mkdir()
+    past.mkdir()
+    state = _built(at, data=history_bytes(GOOD) + line * ncit_history.MAX_UNREAD_LINES)
+    assert len(_history_record(state)['unreadLines'][0]['lines']) == ncit_history.MAX_UNREAD_LINES
+    history = write_history(past, data=history_bytes(GOOD) + line * (ncit_history.MAX_UNREAD_LINES + 1))
+    _refused(past, history, str(ncit_history.MAX_UNREAD_LINES))
+
+
+@pytest.mark.parametrize(
+    ('date', 'fragment'),
+    [('99-Xyz-99', 'no day'), ('31-Feb-17', 'no day'), ('29-Sep-26', 'after the release')],
+    ids=['no month', 'no such day', 'after the release'],
+)
+def test_a_uuid_line_dated_as_no_row_may_be_fails_the_build(tmp_path: Path, date: str, fragment: str) -> None:
+    """Given a UUID create line with a date that is no day, or one after the release, then the build fails naming
+    the line, as for a row: every line is dated dd-Mon-yy no later than the release (D27)."""
+    data = history_bytes(GOOD) + f'{UUID}||create|{date}|null|\n'.encode()
+
+    _refused(tmp_path, write_history(tmp_path, data=data), 'line 2', fragment)
