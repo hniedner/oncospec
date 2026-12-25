@@ -524,14 +524,22 @@ def test_a_problem_under_the_terminology_routes_is_open_to_any_origin(
 @pytest.mark.parametrize('path', CROSS_ORIGIN_ROUTES.values(), ids=CROSS_ORIGIN_ROUTES.keys())
 def test_a_valid_preflight_publishes_the_methods_headers_and_lifetime(client: TestClient, path: str) -> None:
     """Given a preflight for GET asking for `If-None-Match`, `traceparent` and `tracestate`, when it is answered, then
-    200, any origin, methods GET and HEAD only, those headers allowed, `Access-Control-Max-Age: 600`, and a
-    `traceparent`."""
+    200, any origin, methods GET and HEAD only, in one field line those headers and the safelisted ones the service
+    grants (not `Content-Type`), `Access-Control-Max-Age: 600`, and a `traceparent`."""
     response = preflight(client, path=path)
 
     assert response.status_code == 200
     assert response.headers.get('access-control-allow-origin') == '*'
     assert words(response, 'access-control-allow-methods') == {'get', 'head'}
-    assert {'if-none-match', 'traceparent', 'tracestate'} <= words(response, 'access-control-allow-headers')
+    assert len(response.headers.get_list('access-control-allow-headers')) == 1
+    assert words(response, 'access-control-allow-headers') == {
+        'accept',
+        'accept-language',
+        'content-language',
+        'if-none-match',
+        'traceparent',
+        'tracestate',
+    }
     assert response.headers.get('access-control-max-age') == '600'
     _ = trace_of(response)
 
