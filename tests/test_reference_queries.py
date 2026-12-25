@@ -59,7 +59,7 @@ def test_the_reference_completion_returns_the_codes_worked_out_by_hand(
 
 def test_the_reference_names_the_best_row_and_pages_by_key(reference: Reference) -> None:
     page = reference.search(text='disease or disorder', match='exact', limit=BIG)
-    assert [(h.code, h.name.kind, h.name.position) for h in page.hits if h.name] == [('C2991', 'P108', 2)]
+    assert [(h.code, h.name.kind, h.name.position) for h in page.hits if h.name] == [('C2991', 'P108', 3)]
     first = reference.search(text='ewing sarc', match='prefix', limit=4)
     assert (codes_of(first.hits), first.after) == (EWING_SARC[:4], SearchKey(3, 0, 4, 6621))
     last = reference.search(text='ewing sarc', match='prefix', limit=4, after=SearchKey(3, 0, 6, 27291))

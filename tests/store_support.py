@@ -25,6 +25,8 @@ if TYPE_CHECKING:
 
 HERE: Final = Path(__file__).parent
 FIXTURE: Final = HERE / 'fixtures' / 'ncit' / 'ncit-26.09d-fixture.owl'
+HISTORY: Final = HERE / 'fixtures' / 'ncit' / 'subset_cumulative_history_26.09d-fixture.zip'
+"""The history rows of the fixture's codes, cut by `scripts/cut_history_fixture.py`."""
 VERSION_INFO: Final = '<owl:versionInfo>26.09d</owl:versionInfo>'
 FIXTURE_VERSION: Final = '26.09d'
 SYNTHETIC_VERSION: Final = '26.09d-synthetic'
@@ -32,13 +34,15 @@ STATE_FILES: Final = [
     'associations.jsonl',
     'closure.jsonl',
     'concepts.jsonl',
+    'history.jsonl',
+    'kinds.jsonl',
     'manifest.json',
     'names.jsonl',
     'parents.jsonl',
     'release.json',
     'roles.jsonl',
 ]
-"""The files of a built NCIt state (format 2), in name order."""
+"""The files of a built NCIt state (format 3), in name order."""
 
 CADSR_FIXTURE: Final = HERE / 'fixtures' / 'cadsr' / '2026-07-01'
 REGISTRY_VERSION: Final = '2026-07-01'
@@ -75,14 +79,17 @@ class Database:
 
 
 def build_state(directory: Path, *, replace: tuple[str, str] | None = None) -> Path:
-    """Build the fixture into `directory` (a state directory), after replacing `replace[0]` by `replace[1]` in it."""
+    """Build the fixture into `directory` (a state directory), after replacing `replace[0]` by `replace[1]` in it; with
+    the fixture's history, unless the replacement changes its version or date, which that file does not fit."""
     source = FIXTURE
+    other_release = replace is not None and (replace[0] == VERSION_INFO or 'dc:date' in replace[0])
+    history = None if other_release else HISTORY
     if replace is not None:
         text = FIXTURE.read_text(encoding='utf-8')
         assert replace[0] in text, 'the fixture lacks the text this test changes'
         source = directory.parent / f'{directory.name}.owl'
         _ = source.write_text(text.replace(replace[0], replace[1], 1), encoding='utf-8')
-    build(source, directory)
+    build(source, directory, history=history)
     return directory
 
 

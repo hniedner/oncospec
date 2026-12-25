@@ -44,7 +44,7 @@ def test_the_states_list_the_loaded_state_with_its_layout_and_the_checksum_of_it
     client: TestClient, tmp_path: Path
 ) -> None:
     """Given the fixture loaded and current, when the states are read, then 200 with the one state: `ncit` 26.09d,
-    layout 2, `current`, and the SHA-256 of the manifest file it was built with."""
+    layout 4, `current`, and the SHA-256 of the manifest file it was built with."""
     response = client.get(STATES)
 
     assert response.status_code == 200
@@ -55,7 +55,7 @@ def test_the_states_list_the_loaded_state_with_its_layout_and_the_checksum_of_it
                 'kind': 'terminology',
                 'source': 'ncit',
                 'version': '26.09d',
-                'layout': 2,
+                'layout': 4,
                 'manifestSha256': digest(tmp_path / 'state'),
                 'current': True,
             }
@@ -88,7 +88,7 @@ def test_the_states_list_a_registry_beside_the_terminology_each_by_kind_and_sour
                 'kind': 'terminology',
                 'source': 'ncit',
                 'version': '26.09d',
-                'layout': 2,
+                'layout': 4,
                 'manifestSha256': digest(tmp_path / 'state'),
                 'current': True,
             },
@@ -110,7 +110,7 @@ def test_the_states_are_ordered_by_source_in_byte_order_then_by_load_and_mark_on
     sql(
         database,
         'insert into oncospec.states (kind, source, version, layout, manifest, manifest_sha256) '
-        + "select 'terminology', source, version, 2, '{}', 'x' "
+        + "select 'terminology', source, version, 4, '{}', 'x' "
         + "from (values ('zeta', '1'), ('abc', '1'), ('Zed', '1'), ('abc', '0')) as row (source, version)",
     )
     # Rewriting the earlier-loaded rows moves them behind the later ones in the table, so the order cannot come from
@@ -124,7 +124,7 @@ def test_the_states_are_ordered_by_source_in_byte_order_then_by_load_and_mark_on
             'kind': 'terminology',
             'source': source,
             'version': version,
-            'layout': 2,
+            'layout': 4,
             'manifestSha256': sha,
             'current': current,
         }
@@ -157,8 +157,8 @@ def test_a_state_loaded_and_never_made_current_is_listed_as_not_current(database
 def test_a_state_in_a_layout_the_service_cannot_read_is_listed_with_that_layout(
     two_states: TestClient, database: Database
 ) -> None:
-    """Given the synthetic version's catalogue row in layout 1 (the service reads layout 2), when the states are read,
-    then 200 and it is listed with `layout: 1` beside 26.09d with `layout: 2`: the layout is as stored, and the state
+    """Given the synthetic version's catalogue row in layout 1 (the service reads layout 4), when the states are read,
+    then 200 and it is listed with `layout: 1` beside 26.09d with `layout: 4`: the layout is as stored, and the state
     that answers 501 elsewhere is not hidden or made a problem here."""
     sql(database, "update oncospec.states set layout = 1 where version = '26.09d-synthetic'")
 
@@ -167,7 +167,7 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_listed_with_that_layout(
     assert response.status_code == 200
     assert [(item['version'], item['layout']) for item in response.json()['states']] == [
         ('26.09d-synthetic', 1),
-        ('26.09d', 2),
+        ('26.09d', 4),
     ]
 
 
