@@ -753,6 +753,25 @@ def test_a2_answering_neither_200_nor_404_for_a_key_fails_naming_the_key(check: 
     named(report['failures'], 'A2', "'C2'", str(answered))
 
 
+def test_a2_finding_no_key_fails_every_batch_read_and_the_report_is_still_written(check: Run) -> None:
+    """Given A2 answering 404 for every key, and the batches answering as before, when the check runs, then it exits 1
+    and every batch read fails, naming it: no A2 answer gives the state, the licence or a found result."""
+
+    def plant(request: Request, answer: Answer) -> None:
+        if request.codes is None:
+            answer.status = 404
+
+    check.fake.change = plant
+
+    status, report = check('--passes', '1', '--untimed')
+
+    assert status == 1
+    read = {
+        f'batch {entry["name"]} ({entry["view"] or "no view"})' for entry in report['batches'] if entry['status'] == 200
+    }
+    assert {failure.split(':')[0] for failure in report['failures']} == read
+
+
 @pytest.mark.parametrize(
     'chosen',
     [first_full, is_sized(400)],
