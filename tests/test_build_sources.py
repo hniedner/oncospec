@@ -498,6 +498,21 @@ def test_a_second_signal_while_a_stopped_build_cleans_up_does_not_stop_the_clean
     assert sorted(path.name for path in tmp_path.iterdir()) == [SOURCE]
 
 
+@pytest.mark.parametrize('refused', [False, True], ids=['built', 'refused'])
+def test_a_build_leaves_its_callers_signal_handlers_as_they_were(tmp_path: Path, refused: bool) -> None:
+    """Given a process with its own handlers of HUP, INT and TERM, when it runs a build in itself (a test, a script),
+    whether the build publishes or is refused, then afterwards those handlers are its own again: the build's stop
+    handling ends with the build."""
+    _ = (tmp_path / SOURCE).write_text(RELEASE, encoding='utf-8')
+    target = _inside_a_state(tmp_path) if refused else tmp_path / 'state'
+    before = {stop: signal.getsignal(stop) for stop in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)}
+
+    status = main(['build', 'ncit', str(tmp_path / SOURCE), str(target), '--without-history'])
+
+    assert status == (1 if refused else 0)
+    assert {stop: signal.getsignal(stop) for stop in before} == before
+
+
 def test_of_three_builds_into_one_target_one_publishes_and_the_others_say_why_on_one_line(tmp_path: Path) -> None:
     """Given three builds into one target, each under way, when they end one after the other, then the first publishes
     the state, whose files hold their checksums, and each of the others exits 1 with one line naming the target, no
@@ -673,6 +688,30 @@ def test_a_read_error_after_the_history_file_is_opened_is_a_refusal(
 
     message = _refused(tmp_path, partial(ncit.build, source, history=history))
     assert message == f'{history.name}: Input/output error'
+
+
+@pytest.mark.parametrize('source', ['ncit', 'cadsr'])
+def test_a_build_inside_a_published_state_is_refused_before_it_writes_anything_there(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], source: str
+) -> None:
+    """Given a target inside a published state that nothing may be written into (its directory read-only), then the
+    refusal is the published state's, not the system's for a temporary directory: the build checks before it makes
+    one there."""
+    target = _inside_a_state(tmp_path)
+    if source == 'ncit':
+        _ = (tmp_path / SOURCE).write_text(RELEASE, encoding='utf-8')
+        arguments = ['build', 'ncit', str(tmp_path / SOURCE), str(target), '--without-history']
+    else:
+        arguments = ['build', 'cadsr', str(write_zip(tmp_path, {FIRST: ROW})), str(target)]
+    published = tmp_path / 'published'
+    published.chmod(0o500)
+    try:
+        status = main(arguments)
+    finally:
+        published.chmod(0o700)
+
+    assert status == 1
+    assert 'is inside the published state' in capsys.readouterr().err
 
 
 def test_a_state_published_around_a_build_while_it_runs_refuses_its_rename(tmp_path: Path) -> None:
