@@ -260,10 +260,10 @@ def test_a_cursor_whose_key_is_no_row_of_the_list_asked_is_refused(lists: TestCl
     assert (body['detail'], body.get('state')) == (NOT_ISSUED, listed['state'])
 
 
-@pytest.mark.parametrize('rewrite', ['another expression', 'spaced otherwise'])
+@pytest.mark.parametrize('rewrite', ['another expression', 'spaced otherwise', 'its fields in another order'])
 def test_a_relationships_cursor_whose_roles_place_is_no_rows_is_refused(lists: TestClient, rewrite: str) -> None:
     """Given the cursor of a page that ends on a role, when its place is replaced by one no row has, or written as other
-    JSON text, then 400 `invalid-request`; as issued it is followed."""
+    JSON text (spaced otherwise, its fields in another order), then 400 `invalid-request`; as issued it is followed."""
     second = cursor_of(lists, path('relationships', f'cursor={cursor_of(lists, path("relationships"))}'))
     held = parts_of(second)
     way, kind_type, kind, other, place = held[5]  # pyright: ignore[reportGeneralTypeIssues]
@@ -271,8 +271,10 @@ def test_a_relationships_cursor_whose_roles_place_is_no_rows_is_refused(lists: T
     changed = json.loads(place)
     if rewrite == 'another expression':
         text = json.dumps(changed | {'expression': changed['expression'] + 1000}, sort_keys=True)
-    else:
+    elif rewrite == 'spaced otherwise':
         text = json.dumps(changed, sort_keys=True, separators=(',  ', ':  '))
+    else:
+        text = json.dumps(dict(reversed(changed.items())), separators=(',', ':'))
     assert text != place
 
     _ = refused(lists, path('relationships'), cursor_holding([*held[:5], [way, kind_type, kind, other, text]]))

@@ -453,8 +453,8 @@ PLACE: Final = {'in': 'subClassOf', 'expression': 0, 'nesting': []}
 
 def role_key(**changed: object) -> list[object]:
     """A role's key (direction, type, kind, other, place) of the form the service issues, with the `changed` place
-    fields."""
-    return ['outgoing', 'role', 'R2', 'C41', json.dumps(PLACE | changed)]
+    fields: its place written as the service writes it, so that only the changed field is not of that form."""
+    return ['outgoing', 'role', 'R2', 'C41', json.dumps(PLACE | changed, sort_keys=True, separators=(',', ':'))]
 
 
 BAD_KEYS: Final[dict[str, object]] = {
@@ -474,6 +474,7 @@ BAD_KEYS: Final[dict[str, object]] = {
     'a nesting member below zero': role_key(nesting=[{'operator': 'intersectionOf', 'member': -1}]),
     'a nesting member that is true': role_key(nesting=[{'operator': 'intersectionOf', 'member': True}]),
     'a nesting step that is no object': role_key(nesting=[1]),
+    'a place with its nesting alone': ['outgoing', 'role', 'R2', 'C41', '{"nesting":[]}'],
     "an association with a role's place": ['outgoing', 'association', 'A2', 'C41', json.dumps(PLACE)],
 }
 """A key replaced inside: one part, or one field of a role's place, that the service never writes so."""
