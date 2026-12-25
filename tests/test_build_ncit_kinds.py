@@ -418,12 +418,13 @@ def test_the_paths_work_is_bounded_whatever_order_the_file_lists_the_classes_in(
 
 
 def test_an_association_row_held_twice_fails_the_build(tmp_path: Path) -> None:
-    """Given a class that states the same association to the same target twice, then the build fails naming the
-    concept: a row held twice would be counted twice and skipped by a keyset page (26.09d holds none). A role row
-    cannot repeat: each restriction has a place of its own."""
-    text = document(association('A8', 'x') + klass(CONCEPT, link('A8', TARGET), link('A8', TARGET)))
+    """Given a class that states the same association to the same target twice, after another stated once, then the
+    build fails naming the concept and the row held twice: a row held twice would be counted twice and skipped by a
+    keyset page (26.09d holds none). A role row cannot repeat: each restriction has a place of its own."""
+    declared = association('A8', 'x') + association('A9', 'y')
+    text = document(declared + klass(CONCEPT, link('A9', TARGET), link('A8', TARGET), link('A8', TARGET)))
 
-    _refused(tmp_path, text, CONCEPT, 'A8', 'twice')
+    _refused(tmp_path, text, f'{CONCEPT}: states A8 to {TARGET} twice')
 
 
 def test_a_publish_flag_held_twice_fails_the_build(tmp_path: Path) -> None:
