@@ -174,6 +174,12 @@ def test_a_release_stating_its_version_or_date_twice_fails_the_build(tmp_path: P
     _ = _refused(tmp_path, _ncit(tmp_path, changed(RELEASE, old, new)), SOURCE, named)
 
 
+@pytest.mark.parametrize('date', ['<dc:date/>', '<dc:date> \n\t</dc:date>'], ids=['empty', 'whitespace'])
+def test_a_release_stating_an_empty_date_fails_the_build(tmp_path: Path, date: str) -> None:
+    """A stated date that is empty is neither a date to serve nor an absent one."""
+    _ = _refused(tmp_path, _ncit(tmp_path, changed(RELEASE, _DATE, date)), SOURCE, 'dc:date')
+
+
 @pytest.mark.parametrize('version', ['current', 'Current', 'CURRENT'])
 def test_a_release_versioned_as_the_current_alias_fails_the_build(tmp_path: Path, version: str) -> None:
     _ = _refused(tmp_path, _ncit(tmp_path, document(klass('C900001'), version=version)), SOURCE, repr(version))
