@@ -44,7 +44,7 @@ uv run --env-file .env oncospec serve   # http://127.0.0.1:8000, as the read-onl
 ```
 
 In a second terminal, a concept read through `current`, the same concept read by its release with the tag of the
-first answer, and a browser's preflight (output as run on 2026-12-20, abridged):
+first answer, and a browser's preflight (output as run on 2026-12-25, abridged):
 
 ```console
 $ curl -si http://127.0.0.1:8000/terminology/ncit@current/concepts/C2991
@@ -52,7 +52,7 @@ HTTP/1.1 200 OK
 content-type: application/json
 content-location: /terminology/ncit@26.09d/concepts/C2991
 etag: "a3189753073318e4f6e16917711f9ca709cae43ffb909dc3459f50e284476d5d"
-cache-control: public, max-age=60
+cache-control: public, max-age=60, must-revalidate
 vary: Origin
 traceparent: 00-f29b6cff5114026fd5eaa34996b3e86a-77e05ed5e6692800-00
 
@@ -70,7 +70,7 @@ HTTP/1.1 200 OK
 access-control-allow-origin: *
 access-control-allow-methods: GET, HEAD
 access-control-max-age: 600
-access-control-allow-headers: Accept, Accept-Language, Content-Language, Content-Type, If-None-Match, traceparent, tracestate
+access-control-allow-headers: accept, accept-language, content-language, if-none-match, traceparent, tracestate
 traceparent: 00-ead317ba648b8b7d098483ac865c28ea-5cfb8571e876bac6-00
 ```
 
