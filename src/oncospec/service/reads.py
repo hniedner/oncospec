@@ -47,12 +47,29 @@ _ROLE: Final = (
     "select rolsuper, current_setting('transaction_read_only') = 'on' from pg_roles where rolname = current_user"
 )
 _DATE: Final = 'select document->>\'date\' from "{schema}".release'
+_WITHDRAWN: Final = (
+    'lo_create(oid)',
+    'lo_creat(integer)',
+    'lo_from_bytea(oid, bytea)',
+    'lo_put(oid, bigint, bytea)',
+    'lowrite(integer, bytea)',
+    'lo_import(text)',
+    'lo_import(text, oid)',
+    *(
+        f'pg_{try_}advisory_{xact}lock{shared}({arguments})'
+        for try_ in ('', 'try_')
+        for xact in ('', 'xact_')
+        for shared in ('', '_shared')
+        for arguments in ('bigint', 'integer, integer')
+    ),
+)
+"""The functions db/reader.sql withdraws from every role: those that make or write a large object, and every advisory
+lock."""
 _OPEN_TO_ALL: Final = """select current_database(), has_database_privilege('public', current_database(), 'CONNECT')
-    or has_database_privilege('public', current_database(), 'TEMPORARY')
-    or has_function_privilege('public', 'lo_create(oid)', 'EXECUTE')
-    or has_function_privilege('public', 'pg_advisory_lock(bigint)', 'EXECUTE')"""
-# Whether every role (PUBLIC) may connect to the database, make temporary tables or large objects, or take advisory
-# locks there: what db/reader.sql withdraws.
+    or has_database_privilege(current_user, current_database(), 'TEMPORARY')
+    or (select bool_or(has_function_privilege(current_user, function, 'EXECUTE')) from unnest($1::text[]) function)"""
+# Whether every role (PUBLIC) may connect to the database, or the reader (by PUBLIC or a grant of its own) may make
+# temporary tables, or run a function of `_WITHDRAWN` there: what db/reader.sql withdraws.
 
 
 class ServiceError(Exception):
@@ -91,7 +108,8 @@ class Store:
             async with self.pool.acquire() as connection:
                 row = await connection.fetchrow(_ROLE)
                 database, open_to_all = cast(
-                    'tuple[str, bool]', tuple(cast('asyncpg.Record', await connection.fetchrow(_OPEN_TO_ALL)))
+                    'tuple[str, bool]',
+                    tuple(cast('asyncpg.Record', await connection.fetchrow(_OPEN_TO_ALL, list(_WITHDRAWN)))),
                 )
                 fault = await store.catalogue_fault(connection)
         except (OSError, ValueError, asyncpg.PostgresError, asyncpg.InterfaceError) as error:  # ValueError: a PG* value
