@@ -915,6 +915,7 @@ def test_a_loaded_state_has_the_tables_of_layout_four(database: Database, tmp_pa
         ('parents', 'CREATE INDEX parents_code_idx ON parents USING btree (code)'),
         ('parents', 'CREATE INDEX parents_parent_idx ON parents USING btree (parent)'),
         ('roles', 'CREATE INDEX roles_code_idx ON roles USING btree (code)'),
+        ('roles', 'CREATE INDEX roles_target_idx ON roles USING btree (target)'),
     ]
     assert analysed == [
         (name,) for name in ('associations', 'closure', 'concepts', 'history', 'kinds', 'names', 'parents', 'roles')
