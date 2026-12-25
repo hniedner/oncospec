@@ -49,7 +49,8 @@ type Body = dict[str, Any]
 
 ROOT: Final = '/terminology/ncit@26.09d/concepts'
 BATCH: Final = f'{ROOT}:batchGet'
-STATE: Final = {'terminology': 'ncit', 'version': '26.09d'}
+STATE: Final = {'terminology': 'ncit', 'version': '26.09d', 'date': 'September 28, 2026'}
+"""The state A2 names, with the release's date, which the manifest does not hold."""
 LICENSE: Final = {'name': 'CC BY 4.0', 'statedBy': 'a test'}
 MAX_ITEMS: Final = 100
 """The contract's `maxItems` for a batch."""
@@ -115,7 +116,8 @@ def line(number: int) -> str:
 def write_state(directory: Path) -> dict[str, list[dict[str, Any]]]:
     """The state's manifest and concepts, highest number first; its annotations by code."""
     directory.mkdir()
-    _ = (directory / 'manifest.json').write_text(json.dumps({'format': 3, **STATE}), encoding='utf-8')
+    manifest = {'format': 3, 'terminology': STATE['terminology'], 'version': STATE['version']}
+    _ = (directory / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
     numbers = range(COUNT, 0, -1)
     _ = (directory / 'concepts.jsonl').write_text(''.join(line(number) for number in numbers), encoding='utf-8')
     return {f'C{number}': annotations(number) for number in numbers}

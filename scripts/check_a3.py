@@ -29,8 +29,9 @@ A failure is:
 - an answer whose status is not the contract's: 200 within the bound, 400 past it, in the warm-up or any pass;
 - an answer without `Cache-Control: no-store`, with an `ETag` or a `Content-Location`, whose media type is not
   `application/json` (an answer) or `application/problem+json` (a refusal), or whose body is not a JSON object;
-- an answer whose members are not `state` (the manifest's), `license` (A2's), `view` (the asked one, `summary` by
-  default) and `results`, one per key, in the order sent, each the result A2 gives (a key sent twice, twice);
+- an answer whose members are not `state` and `license` (A2's, in its answer for a key of the batch it found), `view`
+  (the asked one, `summary` by default) and `results`, one per key, in the order sent, each the result A2 gives (a
+  key sent twice, twice);
 - a refusal whose type is not `/problems/invalid-request`, whose `status` is not 400, or whose `detail` does not name
   the bound;
 - unless `--untimed`, a batch whose timed answers' p95 is over `LIMIT_MS` (D5), or that has an answer, as sent, of
@@ -193,10 +194,9 @@ def _refusal_failures(body: _Body, bound: int) -> list[str]:
 class _Check:
     """The batches of one run: A2's answers read, the failures, each batch's times and largest answer."""
 
-    def __init__(self, client: _Client, root: str, state: dict[str, str]) -> None:
+    def __init__(self, client: _Client, root: str) -> None:
         self.client: Final = client
         self.root: Final = root
-        self.state: Final = state
         bound, code = contract()
         self.bound: Final = bound
         self.code: Final = code
@@ -255,15 +255,17 @@ class _Check:
             failures += self.result_failures(body, batch)
         self.failures.extend(f'{_where(batch)}: {failure}' for failure in failures)
 
-    def licence(self, codes: tuple[str, ...], view: str | None) -> object:
-        """A2's licence, from its answer for a key of the batch it found."""
-        return next((read['license'] for key in codes if (read := self.read.get((key, view)))), None)
+    def found(self, codes: tuple[str, ...], view: str | None) -> _Body:
+        """A2's answer for a key of the batch it found, `{}` where it found none."""
+        none: _Body = {}
+        return next((read for key in codes if (read := self.read.get((key, view)))), none)
 
     def result_failures(self, body: _Body, batch: _Batch) -> list[str]:
         """The answer's members against the manifest, A2 and the request; its results against A2's, key for key."""
         _, codes, view = batch
         expected = [self.expected(key, view) for key in codes]
-        head = {'state': self.state, 'license': self.licence(codes, view), 'view': view or 'summary'}
+        found = self.found(codes, view)
+        head = {'state': found.get('state'), 'license': found.get('license'), 'view': view or 'summary'}
         failures = [
             f'{name} {body.get(name)!r}, expected {value!r}' for name, value in head.items() if body.get(name) != value
         ]
@@ -295,10 +297,9 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     start = os.getloadavg()  # before this script's own work: reading the files, the warm-up
     state_dir = cast('Path', options.state_dir)
     manifest = json.loads((state_dir / 'manifest.json').read_text(encoding='utf-8'))
-    state = {'terminology': manifest['terminology'], 'version': manifest['version']}
     sent = batches(state_dir)
-    root = f'/terminology/{state["terminology"]}@{state["version"]}/concepts'
-    check = _Check(_Client(cast('str', options.base_url)), root, state)
+    root = f'/terminology/{manifest["terminology"]}@{manifest["version"]}/concepts'
+    check = _Check(_Client(cast('str', options.base_url)), root)
     loads = walk_all(check.client, sent, (check.warm, check.timed), options.passes)
     entries = [check.entry(batch, untimed=options.untimed) for batch in sent]
     return {
