@@ -59,7 +59,7 @@ STATE: Final = {'terminology': 'ncit', 'version': '26.09d', 'date': 'September 2
 LICENSE: Final = {'name': 'CC BY 4.0', 'statedBy': 'a test'}
 MAX_ITEMS: Final = 100
 """The contract's `maxItems` for a batch."""
-CODE: Final = re.compile(r'C[1-9][0-9]*')
+CODE: Final = re.compile(r'C[1-9][0-9]{0,8}')  # A2's code form: the contract's pattern within its ten characters
 """The contract's code form."""
 
 COUNT: Final = 420

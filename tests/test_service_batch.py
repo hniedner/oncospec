@@ -479,15 +479,16 @@ def test_one_key_more_than_the_most_is_refused_naming_the_bound(client: TestClie
 
 
 def test_the_longest_keys_are_answered_as_many_as_the_most_keys(client: TestClient) -> None:
-    """Given keys of exactly `maxLength` code points, a code-form one and ones of characters outside the basic plane
-    (four bytes each in UTF-8, two units in UTF-16), `maxItems` of them sent as UTF-8, then all are answered: the
-    length is counted in code points, and the longest legal keys sent so fit the body limit."""
+    """Given keys of exactly `maxLength` code points, one of the code's pattern (past a code's length, so `malformed`)
+    and ones of characters outside the basic plane (four bytes each in UTF-8, two units in UTF-16), `maxItems` of them
+    sent as UTF-8, then all are answered: the length is counted in code points, and the longest legal keys sent so fit
+    the body limit."""
     code = 'C' + '9' * (BOUNDS.key_length - 1)
     astral = [chr(0x1F600 + number) * BOUNDS.key_length for number in range(BOUNDS.items - 1)]
 
     response = send(client, json.dumps({'codes': [code, *astral]}, ensure_ascii=False).encode('utf-8'))
 
-    assert outcomes(response) == [(code, 'not-found'), *((key, 'malformed') for key in astral)]
+    assert outcomes(response) == [(code, 'malformed'), *((key, 'malformed') for key in astral)]
 
 
 @pytest.mark.parametrize(

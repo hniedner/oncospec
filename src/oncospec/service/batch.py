@@ -50,7 +50,8 @@ MAX_BODY: Final = cast('dict[str, dict[str, dict[str, int]]]', contract.document
 ]
 """The most bytes a body may have, as sent (`x-maxBodyBytes`)."""
 
-_CODE: Final = re.compile(pattern('code'))
+_CODE: Final = re.compile(f'(?=.{{0,{contract.max_length("code")}}}\\Z){pattern("code")}')
+"""A2's code form: the contract's pattern, within its length."""
 _VIEWS: Final = ('summary', 'full')
 _QUERY: Final = frozenset({'view'})
 _JSON: Final = 'application/json'
