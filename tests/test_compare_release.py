@@ -313,7 +313,6 @@ def test_relationships_list_outgoing_before_incoming_then_roles_before_associati
     }
     c3 = [(row['direction'], cast('rr.Item', row['kind'])['code']) for row in rr.relationships(release, 'C3')]
     assert c3 == [('outgoing', 'A8'), ('incoming', 'R100')]
-    assert rr.association_entries(release, 'C3') == [('A8', 'C2')]
 
 
 def test_codes_named_without_a_class_are_unknown_and_skipped_axioms_counted(release: rr.Release) -> None:
@@ -438,12 +437,8 @@ def path_pages(release: rr.Release, paths: list[rr.Item]) -> list[object]:
 def serve(release: rr.Release, prefix: str = '') -> None:
     """What a correct service answers for the release, built from the reader (the reader's own tests hold it)."""
     base = prefix + BASE
-    for code, concept in release.concepts.items():
+    for code in release.concepts:
         view = rr.concept_view(release, code)
-        associations = [
-            {'code': kind, 'type': 'Concept_In_Subset', 'value': N + target} for kind, target in concept.associations
-        ]
-        view['properties'] = [*cast('list[object]', view['properties']), *associations]
         Stub.answers[f'{base}/concepts/{code}?view=full'] = (200, {'state': STATE, 'license': {}, 'concept': view})
         for route in cr.LIST_ROUTES:
             items = route.expected(release, code)
@@ -536,7 +531,12 @@ MUTATIONS = [
     Mutation('concept', 'synonyms', 'C2', lambda: cast('list[rr.Item]', _concept('C2')['synonyms'])[0].pop('axioms')),
     Mutation('concept', 'properties', 'C2', lambda: cast('list[object]', _concept('C2')['properties']).pop(0)),
     Mutation(
-        'concept', 'associations-in-properties', 'C3', lambda: cast('list[object]', _concept('C3')['properties']).pop()
+        'concept',
+        'associations-in-properties',
+        'C3',
+        lambda: cast('list[object]', _concept('C3')['properties']).append(
+            {'code': 'A8', 'type': 'Concept_In_Subset', 'value': N + 'C2'}
+        ),
     ),
     Mutation(
         'parents', 'edges', 'C4', lambda: first(f'{BASE}/concepts/C4/parents', 'parents').update(edges=['defining'])

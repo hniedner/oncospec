@@ -430,12 +430,6 @@ def concept_view(release: Release, code: str) -> Item:
     return view
 
 
-def association_entries(release: Release, code: str) -> list[tuple[str, str]]:
-    """The class's IRI-valued annotations (the associations) as (code, target code) pairs."""
-    concept = release.concepts[code]
-    return [(release.code_of(a.prop), local(a.value)) for a in concept.annotations if a.resource]
-
-
 def unknown_codes(release: Release) -> list[str]:
     """Concept codes the file names (a parent, a target, a description) but declares no class of."""
     named = set(release.children) | set(release.incoming) | set(release.described)

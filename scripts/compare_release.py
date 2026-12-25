@@ -51,9 +51,12 @@ ASSUMPTIONS = (
     'A concept is an `owl:Class` with `rdf:about` under `rdf:RDF`; what an `rdf:Description` annotates is the '
     + "class's where one is declared, else no concept's, and A2 answers `unknown-concept` for its code.",
     "An entry's `code` is the property's local name in NCIt's namespace, else `prefix:local` by the file's "
-    + "prefixes; its `type` is the property's `rdfs:label`, else its local name (`owl:deprecated`).",
-    'An IRI-valued annotation (an association) is an annotation, so A2 lists it among `properties` too '
-    + '(`associations-in-properties`); A5 lists it as an association.',
+    + 'prefixes; its `type` is the label the file declares for the property (`xRef` for `oboInOwl:hasDbXref`), '
+    + 'else its local name (`owl:deprecated`).',
+    "Every annotation of a class appears exactly once: one whose value is text in A2's full view, among "
+    + '`synonyms`, `definitions` and `properties` (the NHC0 entry too); one whose value is a concept (an '
+    + 'association) only as an A5 relationship, so an association served among `properties` is a difference '
+    + '(`associations-in-properties`).',
     'An empty `synonyms`, `definitions` or `properties` may be absent or `[]`.',
     '`name` is the first P108, `status` every P310 in file order, `deprecated` an `owl:deprecated` of `true`.',
     'A `defining` parent is a named class directly in the intersection of an `owl:equivalentClass`; one inside a '
@@ -223,16 +226,14 @@ def check_concept_view(release: rr.Release, client: Client, base: str, code: str
     out = [response, _scalar(at, 'state', _state(release), answer.get('state', ABSENT))]
     out += [_scalar(at, name, expected.get(name, ABSENT), served.get(name, ABSENT)) for name in SCALARS]
     entries = [cast('Item', entry) for entry in _list_of(served.get('properties'))]
-    associations = [entry for entry in entries if entry.get('code') in release.association_codes]
+    associations: list[object] = [entry for entry in entries if entry.get('code') in release.association_codes]
     served_lists: dict[str, list[object]] = {
         'synonyms': _list_of(served.get('synonyms')),
         'definitions': _list_of(served.get('definitions')),
         'properties': [entry for entry in entries if entry.get('code') not in release.association_codes],
     }
     out += [_multiset(at, name, _list_of(expected[name]), values) for name, values in served_lists.items()]
-    pairs: list[object] = [{'code': e.get('code'), 'target': rr.local(str(e.get('value')))} for e in associations]
-    wanted: list[object] = [{'code': c, 'target': t} for c, t in rr.association_entries(release, code)]
-    out.append(_multiset(at, 'associations-in-properties', wanted, pairs))
+    out.append(_multiset(at, 'associations-in-properties', [], associations))
     return out
 
 
