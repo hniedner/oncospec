@@ -81,6 +81,24 @@ the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then
 `docker compose down --volumes` and `up` again, and reload the states (the volume holds nothing that is not rebuilt
 from the state directories).
 
+The reader is read-only by privilege: in each database `db/reader.sql` runs in, it may connect, use the loader's
+schemas and read their tables, and nothing else (no temporary table, large object or advisory lock), and
+`db/reader-role.sql` bounds its temporary files and connections, settings it cannot lift. Its read-only default it can
+switch off, so the service asks for read-only sessions itself. A server or a database set up before these lines gets
+them by running both files again, `db/reader-role.sql` once per server and `db/reader.sql` once per database (with
+the server up again by `docker compose up --detach --wait`, which mounts both files; name your databases in the loop):
+
+```bash
+docker compose exec -T postgres bash -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  --set=reader="$ONCOSPEC_READER_USER" -f /oncospec/reader-role.sql && for database in oncospec oncospec_full; do
+  psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$database" --set=loader="$POSTGRES_USER" \
+  --set=reader="$ONCOSPEC_READER_USER" --set=database="$database" -f /oncospec/reader.sql; done'
+```
+
+Give the reader a server of OncoSpec's own, as `compose.yaml` does: on a fresh volume the init script also withdraws
+connecting to the server's `postgres` and `template1` databases from every role. On a server other projects share,
+every role may connect to their databases unless their owners withdraw it, which this project does not do for them.
+
 The store's table layout is 4 for NCIt (state format 3, #40; layout 2 before it) and 3 for caDSR (milestone 0.5),
 and the terminology routes read layout 4 only: a state loaded before it answers 501 `unreadable-layout`, so every
 NCIt state is rebuilt from its release file (with its history file) and loaded into a new database. A change of table layout
@@ -96,7 +114,7 @@ other databases on the server (such as `oncospec_full` below, which is replaced 
 ```bash
 docker compose exec -T postgres bash -c 'dropdb -U "$POSTGRES_USER" oncospec && createdb -U "$POSTGRES_USER" oncospec &&
   psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d oncospec --set=loader="$POSTGRES_USER" \
-  --set=reader="$ONCOSPEC_READER_USER" -f /oncospec/reader.sql'
+  --set=reader="$ONCOSPEC_READER_USER" --set=database=oncospec -f /oncospec/reader.sql'
 uv run oncospec build ncit tests/fixtures/ncit/ncit-26.09d-fixture.owl data/states/ncit-26.09d-fixture-layout-4 \
   --history tests/fixtures/ncit/subset_cumulative_history_26.09d-fixture.zip
 uv run --env-file .env oncospec load data/states/ncit-26.09d-fixture-layout-4
@@ -120,7 +138,7 @@ uv run oncospec build ncit data/ncit/26.09d/Thesaurus.owl data/states/ncit-26.09
 # The database, with the reader's grants set before anything is loaded into it (db/reader.sql):
 docker compose exec -T postgres bash -c 'createdb -U "$POSTGRES_USER" oncospec_full && psql -v ON_ERROR_STOP=1 \
   -U "$POSTGRES_USER" -d oncospec_full --set=loader="$POSTGRES_USER" --set=reader="$ONCOSPEC_READER_USER" \
-  -f /oncospec/reader.sql'
+  --set=database=oncospec_full -f /oncospec/reader.sql'
 PGDATABASE=oncospec_full uv run --env-file .env oncospec load data/states/ncit-26.09d
 PGDATABASE=oncospec_full uv run --env-file .env oncospec activate ncit@26.09d
 ```

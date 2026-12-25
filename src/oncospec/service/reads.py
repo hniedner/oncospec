@@ -73,7 +73,15 @@ class Store:
             # A statement's timeout bounds the cancellation that a read's limit starts, so a server that stops
             # answering cannot hold a read past about twice its limit (D17); the longest limit bounds them all.
             timeout = max(TIME_LIMITS.values())
-            self.pool = await asyncpg.create_pool(user=user, password=password, min_size=1, command_timeout=timeout)
+            # Read-only sessions asked for at connect, so a role setting switched off (by a holder of the reader's
+            # credentials) does not reach the service's sessions; it binds only the service, not such a holder.
+            self.pool = await asyncpg.create_pool(
+                user=user,
+                password=password,
+                min_size=1,
+                command_timeout=timeout,
+                server_settings={'default_transaction_read_only': 'on'},
+            )
             async with self.pool.acquire() as connection:
                 row = await connection.fetchrow(_ROLE)
                 fault = await store.catalogue_fault(connection)
