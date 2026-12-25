@@ -80,6 +80,7 @@ READS: Final = (
     | {name: (path, PINNED_CACHE) for name, path in (HIERARCHY | RELATIONSHIPS | VALUE_SETS).items()}
     | {name: (path, CURRENT_CACHE) for name, path in (LISTS | PLATFORM).items()}
     | {'current children': (CURRENT_CHILDREN, CURRENT_CACHE)}
+    | {'current value set': (VALUE_SETS['value set'].replace('@26.09d/', '@current/'), CURRENT_CACHE)}
 )
 
 
