@@ -485,7 +485,9 @@ def test_a_build_that_cannot_write_its_target_says_why_on_one_line(
 
     error = capsys.readouterr().err
     assert status == 1
-    assert error == f'{closed}: Permission denied\n'
+    assert error.startswith(f'{closed}/.state.')
+    assert error.endswith(': Permission denied\n')
+    assert error.count('\n') == 1
 
 
 # --- sources that are not regular files, or not only a zip ---------------------------------------------------------
