@@ -12,14 +12,17 @@ reason, an A2 answer over HTTP is not 200. No test asserts a time: limits are ju
 Not seen by these tests: the full release (the run on it is recorded by hand), the limits themselves.
 """
 
+import asyncio
 from collections import Counter
 from dataclasses import replace
+import gc
 import json
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
 from typing import NamedTuple
 from typing import Protocol
+from typing import cast
 from typing import final
 
 import pytest
@@ -1191,3 +1194,21 @@ def test_a2_with_every_answer_refused_lists_each_refusal_and_reports_no_times(
     assert report['parts']['A2']['queries'] == {}
     assert {failure for failure in report['failures'] if failure.startswith('A2 C')} >= {'A2 C12578: HTTP 503'}
     assert status == 1
+
+
+def test_a_timed_pass_runs_without_the_checks_own_garbage_collection() -> None:
+    """Given a query timed in passes, then Python's cyclic collector is off while each pass runs and on again after:
+    a collection over the reference's in-memory release (about 0.5 s) would otherwise be timed as the store's
+    (D5's three pages of C3262 at 540 to 880 ms, 25 Dec 2026)."""
+    enabled: list[bool] = []
+
+    async def call() -> str:
+        enabled.append(gc.isenabled())
+        return 'answer'
+
+    check = check_d5._Check(cast('Any', None), cast('Any', None), cast('Any', None), {}, passes=3)  # pyright: ignore[reportPrivateUsage]
+    timer = check_d5._Timer()  # pyright: ignore[reportPrivateUsage]
+
+    assert asyncio.run(check.timed(timer, 'q', call)) == 'answer'
+    assert enabled == [True, False, False, False]
+    assert gc.isenabled()

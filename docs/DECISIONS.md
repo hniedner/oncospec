@@ -728,8 +728,12 @@ decision above.
   15,590 timed pages under a load of 26 to 59 (`m1.1-layout4-a5-26.09d.json`; layout 3 had p99 160 ms, max 328 ms);
   check_a4 passes (`m1.1-layout4-a4-26.09d.json`); the recordings comparison is unchanged; #85's reader finds every
   field equal on every route for all 213,524 concepts, its only differences six 503 answers in one burst at a load
-  of 64 to 84, each 200 when asked again (`m1.1-layout4-reader-26.09d.json`). D5 is open: its run at a load of 55 to
-  78 missed the 300 ms limit on 3 of 3,200 descendants pages (C3262, unbounded) and is repeated on a quiet machine.
+  of 64 to 84, each 200 when asked again (`m1.1-layout4-reader-26.09d.json`). D5 holds on layout 4
+  (`m1.1-layout4-d5-26.09d.json`, 2026-12-25, load 6 to 8, 20 timed passes): A15 p95 116.5 ms, A8 p95 248.0 ms, A4's
+  3,200 pages max 14.7 ms, A2 p95 1.8 ms and max 7.7 ms, every answer equal to the reference. An earlier run at a load
+  of 55 to 78 missed the 300 ms limit on 3 of 3,200 descendants pages (C3262, unbounded). Those were pauses of the
+  checker's own garbage collector over its in-memory reference, not the store, so `check_d5` now times each pass with
+  Python's collector off (#97).
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
