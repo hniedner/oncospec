@@ -559,12 +559,19 @@ def _positive(text: str) -> int:
     return count
 
 
-def command(description: str, argv: Sequence[str], run_with: Callable[[argparse.Namespace], dict[str, Any]]) -> int:
-    """A check's command line: `<state-dir> <cut.json> <report.json> --base-url URL [--passes N] [--untimed]`, its
-    report written by `reports.finish`."""
+def command(
+    description: str,
+    argv: Sequence[str],
+    run_with: Callable[[argparse.Namespace], dict[str, Any]],
+    *,
+    cut: bool = True,
+) -> int:
+    """A check's command line: `<state-dir> <cut.json> <report.json> --base-url URL [--passes N] [--untimed]`, without
+    `<cut.json>` for a check that reads no recordings; its report written by `reports.finish`."""
     parser = argparse.ArgumentParser(description=description)
     _ = parser.add_argument('state_dir', type=Path)
-    _ = parser.add_argument('cut', type=Path)
+    if cut:
+        _ = parser.add_argument('cut', type=Path)
     _ = parser.add_argument('report', type=Path)
     _ = parser.add_argument('--base-url', required=True)
     _ = parser.add_argument('--passes', type=_positive, default=5)
