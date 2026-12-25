@@ -77,6 +77,19 @@ UNKNOWN_ROUTES: Final = {
     'a trailing slash on a concept path': C + '/',
     'a path below the contract document': '/openapi.json/x',
     'a problem type, which is not a route': '/problems/unknown-concept',
+    'the versions of an empty terminology': '/terminology//versions',
+    'the channels of an empty terminology': '/terminology//channels',
+    'a concept in an empty terminology': '/terminology/@26.09d/concepts/C1',
+    'a concept in an empty version': '/terminology/ncit@/concepts/C1',
+    'an empty code': '/terminology/ncit@26.09d/concepts/',
+} | {
+    f'{route} {case}': f'{bad}/{route}'
+    for route in ('parents', 'children', 'ancestors', 'descendants')
+    for case, bad in (
+        ('in an empty terminology', '/terminology/@26.09d/concepts/C1'),
+        ('in an empty version', '/terminology/ncit@/concepts/C1'),
+        ('of an empty code', '/terminology/ncit@26.09d/concepts/'),
+    )
 }
 
 
@@ -88,8 +101,8 @@ def test_a_request_outside_the_contract_is_an_invalid_request(client: TestClient
 
 @pytest.mark.parametrize('path', UNKNOWN_ROUTES.values(), ids=UNKNOWN_ROUTES.keys())
 def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(client: TestClient, path: str) -> None:
-    """Given a path that is no route of the contract, a trailing slash included, when it is requested, then 404
-    `unknown-route`, not a redirect."""
+    """Given a path that is no route of the contract, a trailing slash or an empty path part included, when it is
+    requested, then 404 `unknown-route`, not a redirect."""
     _ = assert_problem(client.get(path), '/problems/unknown-route')
 
 
@@ -195,13 +208,37 @@ def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(
 
 @pytest.mark.parametrize(
     'path',
-    [C, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS, PATHS, RELATIONSHIPS, STATES],
-    ids=['A2', 'parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships', 'P1'],
+    [
+        '/terminology',
+        VERSIONS,
+        '/terminology/ncit/channels',
+        C,
+        PARENTS,
+        CHILDREN,
+        ANCESTORS,
+        DESCENDANTS,
+        PATHS,
+        RELATIONSHIPS,
+        STATES,
+    ],
+    ids=[
+        'terminologies',
+        'versions',
+        'channels',
+        'A2',
+        'parents',
+        'children',
+        'ancestors',
+        'descendants',
+        'paths',
+        'relationships',
+        'P1',
+    ],
 )
 @pytest.mark.parametrize('method', ['POST', 'PUT', 'DELETE'])
 def test_a_method_the_route_does_not_offer_is_not_allowed(client: TestClient, method: str, path: str) -> None:
-    """Given the concept route or the states route, when it is requested by POST, PUT or DELETE, then 405
-    `method-not-allowed`, naming the methods the route offers, GET and HEAD, in `Allow` (RFC 9110, section 15.5.6)."""
+    """Given a terminology list, a concept read or the states route, when it is requested by POST, PUT or DELETE, then
+    405 `method-not-allowed`, naming the methods the route offers, GET and HEAD, in `Allow` (RFC 9110, 15.5.6)."""
     response = client.request(method, path)
 
     _ = assert_problem(response, '/problems/method-not-allowed')
