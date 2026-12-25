@@ -58,7 +58,9 @@ def open_regular(path: Path) -> BufferedReader:
 
 
 def check_zip_start(handle: IO[bytes], name: str) -> None:
-    """Refuse a zip with bytes before its first member (or its end, in a zip of none); `handle` is left at its start."""
+    """Refuse a zip with bytes before its first member (or its end, in a zip of none); `handle` is left at its start.
+    This is the early refusal, before zipfile reads anything; the guard is `check_zip_members`, which refuses such a
+    zip on its own."""
     if handle.read(4) not in _ZIP_STARTS:
         raise BuildError(f'{name}: does not begin with a zip member (bytes before its first local header, or no zip)')
     _ = handle.seek(0)
