@@ -35,6 +35,8 @@ only on a quiet machine; its row counts do not depend on load.
 
 - The attack runs on #92's head 2997f8b, not yet reviewed. If #92 changes in review, the rows its changes touch are
   run again before the gate counts them.
+- The trust boundary of `oncospec load`: a state directory is the operator's own build. Its files are checked
+  against the manifest and the manifest against the state's own record; one re-hashed after its rows were edited loads.
 - Slow or very many connections and oversized headers: a front door takes them over on AWS (D24).
 - What a contract-only attacker cannot see: that the reader role cannot write, and that no secret reaches a log. Each
   gets the test that holds it on this page after the attack.
