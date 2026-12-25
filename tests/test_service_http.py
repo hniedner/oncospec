@@ -573,3 +573,48 @@ def test_a_preflight_for_an_unknown_platform_route_grants_nothing(client: TestCl
     _ = assert_problem(response, '/problems/unknown-route')
     assert 'access-control-allow-origin' not in response.headers
     assert 'origin' not in words(response, 'vary')
+
+
+@pytest.mark.parametrize(
+    'path',
+    [
+        '/terminology/ncit/nothing',
+        f'{concept_path("C4835")}/siblings',
+        f'{concept_path("C4835")}/parents/',
+        '/terminology/',
+    ],
+    ids=['below a terminology', 'below a concept', 'a trailing slash', 'the root with a slash'],
+)
+def test_a_preflight_for_a_path_that_is_no_route_is_an_unknown_route(client: TestClient, path: str) -> None:
+    """Given a browser's preflight for a path under the terminology routes that is no route, when it is answered, then
+    404 `unknown-route`, as the read it asks about is."""
+    assert client.get(path).status_code == 404
+
+    _ = assert_problem(preflight(client, path=path), '/problems/unknown-route')
+
+
+@pytest.mark.parametrize('path', CROSS_ORIGIN_ROUTES.values(), ids=CROSS_ORIGIN_ROUTES.keys())
+def test_a_preflight_asking_to_send_a_content_type_is_refused(client: TestClient, path: str) -> None:
+    """Given a preflight for a GET asking for `Content-Type`, which the contract does not name, when it is answered,
+    then the `invalid-request` problem."""
+    _ = assert_problem(preflight(client, headers='content-type', path=path), '/problems/invalid-request')
+
+
+@pytest.mark.parametrize('header', ['accept', 'accept-language', 'content-language'])
+def test_a_preflight_naming_a_safelisted_header_is_still_granted(client: TestClient, header: str) -> None:
+    """Given a preflight that names a safelisted request header the service reads no body by, then 200."""
+    assert preflight(client, headers=f'{header}, if-none-match').status_code == 200
+
+
+@pytest.mark.parametrize(
+    ('method', 'headers'),
+    [('POST', PREFLIGHT_HEADERS), ('GET', 'x-other')],
+    ids=['a method not offered', 'a header not allowed'],
+)
+def test_a_refused_preflights_detail_is_the_services_own_words(client: TestClient, method: str, headers: str) -> None:
+    """Given a refused preflight, then the problem's detail speaks of the preflight and repeats none of the web
+    framework's text."""
+    detail = assert_problem(preflight(client, method, headers), '/problems/invalid-request')['detail']
+
+    assert 'preflight' in detail
+    assert 'disallowed cors' not in detail.lower(), detail
