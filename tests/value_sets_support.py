@@ -158,7 +158,7 @@ def build_value_sets_state(directory: Path, *, version: str = FIXTURE_VERSION, s
     source = directory.parent / f'{directory.name}.owl'
     classes = _classes() + (_scaled() if scaled else '')
     _ = source.write_text(text.replace('</rdf:RDF>', classes + '</rdf:RDF>'), encoding='utf-8')
-    build(source, directory)
+    build(source, directory, history=None)
     row = {'code': ABSENT_MEMBER, 'association': 'A8', 'target': MAIN}
     line = (json.dumps(row, separators=(',', ':')) + '\n').encode()
     replace_file(directory, 'associations.jsonl', (directory / 'associations.jsonl').read_bytes() + line)

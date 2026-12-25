@@ -22,10 +22,10 @@ from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route'
 
 from oncospec import queries
 from oncospec import value_sets
+from oncospec.contract import pattern
 from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import PINNED_CACHE
 from oncospec.service.answers import check_query
-from oncospec.service.answers import pattern
 from oncospec.service.answers import tagged
 from oncospec.service.hierarchy import PAGE
 from oncospec.service.hierarchy import CursorParam
