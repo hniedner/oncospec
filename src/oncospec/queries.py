@@ -51,6 +51,10 @@ class QueryError(Exception):
     names the parameter and the value."""
 
 
+class UnlistedKeyError(QueryError):
+    """A page's `after` is no row of the list asked for, within its filters and depth."""
+
+
 @dataclass(frozen=True)
 class Name:
     """The names row a result matched: `kind` P108 or P90, its `position` among the concept's annotations (where its
@@ -269,7 +273,8 @@ async def parents(
 ) -> RelatedPage:
     """A4: the concepts `code` has a parent edge to, each once with its edges, by code number (the code's length,
     then its characters; the builder refuses a code with a leading zero); `after` is the previous page's last code
-    (keyset). A code the state has no concept for is refused (`QueryError`)."""
+    (keyset). A code the state has no concept for is refused (`QueryError`), an `after` that is no row of the list
+    too (`UnlistedKeyError`)."""
     return await _related(connection, state, code, ('code', 'parent'), after=after, limit=limit)
 
 
@@ -289,13 +294,11 @@ async def _related(  # noqa: PLR0913 - the code, the edge's direction and the pa
     of, to = columns
     query = _RELATED.format(schema=quoted(state), of=of, to=to)
     rows = await connection.fetch(query, code, after or '', limit + 1)
-    found = [cast('tuple[int, bool, str | None, list[bool] | None, str | None]', tuple(row)) for row in rows]
-    total, known = found[0][:2]
-    if not known:
-        raise QueryError(f'code {code!r}: the state has no such concept')
+    found = [cast('tuple[int, bool, bool, str | None, list[bool] | None, str | None]', tuple(row)) for row in rows]
+    total = _checked(code, *found[0][:3])
     related = [
         Related(near, tuple(EDGES[int(kind)] for kind in kinds), None if document is None else json.loads(document))
-        for _, _, near, kinds, document in found[:limit]
+        for _, _, _, near, kinds, document in found[:limit]
         if near is not None and kinds is not None
     ]
     return RelatedPage(total, related, related[-1].code if len(rows) > limit else None)
@@ -316,22 +319,21 @@ async def relationships(  # noqa: PLR0913 - the code, its two filters and the pa
     type (role first), the kind's number, the other concept's number, and for roles `in`, `expression` and `nesting`
     (as JSON text, each step's `operator` before its `member`); `after` is the previous page's last key (keyset): its
     direction, type, kind, other code and place (a role's `{in, expression, nesting}` as JSON with sorted keys, '' for
-    an association). A code the state has no concept for is refused (`QueryError`)."""
+    an association). A code the state has no concept for is refused (`QueryError`), an `after` that is no row of the
+    list within the filters too (`UnlistedKeyError`)."""
     readable(state, limit)
     key = _relationship_key(after)
     rows = await connection.fetch(_RELATIONSHIPS.format(schema=quoted(state)), code, kind, direction, *key, limit + 1)
     found = [
-        cast('tuple[int, bool, Direction | None, KindType, str, str, str | None, str | None]', tuple(row))
+        cast('tuple[int, bool, bool, Direction | None, KindType, str, str, str | None, str | None]', tuple(row))
         for row in rows
     ]
-    total, known = found[0][:2]
-    if not known:
-        raise QueryError(f'code {code!r}: the state has no such concept')
+    total = _checked(code, *found[0][:3])
     listed = [
         Relationship(
             way, kind_code, kind_type, other, None if document is None else json.loads(document), _place(place)
         )
-        for _, _, way, kind_type, kind_code, other, place, document in found[:limit]
+        for _, _, _, way, kind_type, kind_code, other, place, document in found[:limit]
         if way is not None
     ]
     last = listed[-1] if len(rows) > limit else None
@@ -352,9 +354,10 @@ def _place_text(place: dict[str, object] | None) -> str:
 
 
 def _relationship_key(after: tuple[str, str, str, str, str] | None) -> tuple[object, ...]:
-    """The keyset's columns of `after`, as `_RELATIONSHIPS` orders by them; before every row for None."""
+    """The keyset's columns of `after`, as `_RELATIONSHIPS` orders by them, then its kind and place as its row holds
+    them; before every row for None."""
     if after is None:
-        return (-1, 0, 0, 0, '', '', 0, '')
+        return (-1, 0, 0, 0, '', '', 0, '', '', None)
     way, kind_type, kind, other, place_text = after
     place_in, expression, nesting = '', 0, ''
     if place_text:
@@ -370,6 +373,8 @@ def _relationship_key(after: tuple[str, str, str, str, str] | None) -> tuple[obj
         place_in,
         expression,
         nesting,
+        kind,
+        place_text or None,
     )
 
 
@@ -457,7 +462,8 @@ async def descendants(  # noqa: PLR0913 - the code, its depth and the page: each
 ) -> ReachedPage:
     """A4: the descendants of `code` over both kinds of parent edge, each once at its shortest depth, within
     `max_depth` if given, ordered by depth, then code number (the code's length, then its characters); `after` is the
-    previous page's last (depth, code). A code the state has no concept for is refused (`QueryError`)."""
+    previous page's last (depth, code). A code the state has no concept for is refused (`QueryError`), an `after`
+    that is no row of the list within `max_depth` too (`UnlistedKeyError`)."""
     return await _reached(connection, state, code, ('ancestor', 'descendant'), max_depth, after=after, limit=limit)
 
 
@@ -501,13 +507,11 @@ async def _reached(  # noqa: PLR0913 - the code, the closure's direction, the de
     # A depth past the closure's deepest row bounds nothing, so one beyond PostgreSQL's integer is the same as none.
     bound = None if max_depth is None or max_depth > DEEPEST else max_depth
     rows = await connection.fetch(query, code, bound, depth, code_after, limit + 1)
-    found = [cast('tuple[int, bool, str | None, int | None, str | None]', tuple(row)) for row in rows]
-    total, known = found[0][:2]
-    if not known:
-        raise QueryError(f'code {code!r}: the state has no such concept')
+    found = [cast('tuple[int, bool, bool, str | None, int | None, str | None]', tuple(row)) for row in rows]
+    total = _checked(code, *found[0][:3])
     reached = [
         Reached(near, near_depth, None if document is None else json.loads(document))
-        for _, _, near, near_depth, document in found[:limit]
+        for _, _, _, near, near_depth, document in found[:limit]
         if near is not None and near_depth is not None
     ]
     following = (reached[-1].depth, reached[-1].code) if len(rows) > limit else None
@@ -559,7 +563,9 @@ limit $4
 """
 _RELATED = """
 select (select count(distinct {to}) from {schema}.parents where {of} = $1) as total,
-    exists (select from {schema}.concepts where code = $1) as known, page.near, page.kinds, page.document
+    exists (select from {schema}.concepts where code = $1) as known,
+    ($2 = '' or exists (select from {schema}.parents where {of} = $1 and {to} = $2)) as held,
+    page.near, page.kinds, page.document
 from (select) as one left join lateral (
     select edge.near, edge.kinds, concept.document from (
         select {to} as near, array_agg(distinct defining order by defining) as kinds from {schema}.parents
@@ -569,13 +575,16 @@ from (select) as one left join lateral (
     order by length(edge.near), edge.near limit $3
 ) page on true
 """
-# Parents or children of the code $1 after the code $2 ('' for the first page), the page size plus one $3. The edges
-# of a pair are its rows' `defining` in order, false (stated) first, as `EDGES` lists them.
+# Parents or children of the code $1 after the code $2 ('' for the first page; `held` looks it up by an index of
+# the edges), the page size plus one $3. The edges of a pair are its rows' `defining` in order, false (stated) first.
 DEEPEST = 2**31 - 1
 """The largest depth PostgreSQL's `integer` holds; the closure's depths are integers."""
 _REACHED = """
 select (select count(*) from {schema}.closure where {of} = $1 and depth <= coalesce($2, 2147483647)) as total,
-    exists (select from {schema}.concepts where code = $1) as known, page.near, page.depth, page.document
+    exists (select from {schema}.concepts where code = $1) as known,
+    ($4 = '' or exists (select from {schema}.closure where {of} = $1 and depth = $3 and {to} = $4
+        and depth <= coalesce($2, 2147483647))) as held,
+    page.near, page.depth, page.document
 from (select) as one left join lateral (
     select edge.{to} as near, edge.depth, concept.document from {schema}.closure edge
     left join {schema}.concepts concept on concept.code = edge.{to}
@@ -585,7 +594,8 @@ from (select) as one left join lateral (
 ) page on true
 """
 # Ancestors or descendants of the code $1 within the depth $2 (null: every depth), after the (depth, code) $3, $4
-# ((0, '') for the first page), the page size plus one $5. The closure holds one row per pair, at the fewest edges.
+# ((0, '') for the first page), the page size plus one $5. The closure holds one row per pair, at the fewest edges;
+# `held`: ($3, $4) is a row, one lookup by an index of the closure.
 _RELATIONSHIPS = """
 with linked as (
     select 0 as way, 0 as type, role as kind, target as other, document as place from {schema}.roles where code = $1
@@ -610,6 +620,15 @@ kept as (
     where ($2::text is null or kind = $2) and ($3::text is null or way = case $3 when 'outgoing' then 0 else 1 end)
 )
 select (select count(*) from kept) as total, exists (select from {schema}.concepts where code = $1) as known,
+    ($4 < 0 or ($2::text is null or $12 = $2) and ($3::text is null or $4 = case $3 when 'outgoing' then 0 else 1 end)
+        and exists (
+            select from {schema}.roles where $5 = 0 and role = $12 and code = case $4 when 0 then $1 else $8 end
+                and target = case $4 when 0 then $8 else $1 end and $13::jsonb = jsonb_build_object(
+                    'in', document->'in', 'expression', document->'expression', 'nesting', document->'nesting')
+            union all
+            select from {schema}.associations where $5 = 1 and association = $12
+                and code = case $4 when 0 then $1 else $8 end and target = case $4 when 0 then $8 else $1 end
+        )) as held,
     page.direction, page.kind_type, page.kind, page.other, page.place, page.document
 from (select) as one left join lateral (
     select case picked.way when 0 then 'outgoing' else 'incoming' end as direction,
@@ -623,7 +642,7 @@ from (select) as one left join lateral (
         ) > ($4, $5, $6, $7, $8, $9, $10, $11)
         order by kept.way, kept.type, kept.number, length(kept.other), kept.other, kept.place_in, kept.expression,
             kept.nesting
-        limit $12
+        limit $14
     ) picked left join {schema}.concepts concept on concept.code = picked.other
     order by picked.way, picked.type, picked.number, length(picked.other), picked.other, picked.place_in,
         picked.expression, picked.nesting
@@ -631,7 +650,8 @@ from (select) as one left join lateral (
 """
 # Relationships of the code $1 within the kind $2 and the direction $3 (null: every one), after the keyset $4 to $11
 # (way, type, kind number, other code's length and text, a role's in, expression and nesting text; `_relationship_key`),
-# the page size plus one $12. An association's place is ('', 0, ''), so only rows of one type ever compare it. The
+# whose kind $12 and place $13 (null for an association) `held` looks up by an index on the subject's code; the page
+# size plus one $14. An association's place is ('', 0, ''), so only rows of one type ever compare it. The
 # page is picked and ordered first, and only its rows are joined with their concepts.
 # Usage: the code $1, with descendants $2, the roles $3, the keyset $4 and $5 (the id, the version's numbers; null for
 # the first page), the page size plus one $6 and `ROLES` $7. The codes are concepts of the terminology state (so a code
@@ -750,6 +770,15 @@ async def _check_filters(  # noqa: PLR0913 - the four filters of `search`
 
 
 _WHAT = {'status': 'concept status', 'prop': 'annotation property (P-code)', 'value_set': 'concept'}
+
+
+def _checked(code: str, total: int, known: bool, held: bool) -> int:
+    """A page's `total`, once its row says the state has a concept `code` and the list a row `after`."""
+    if not known:
+        raise QueryError(f'code {code!r}: the state has no such concept')
+    if not held:
+        raise UnlistedKeyError(f'after: no row of the list of {code!r}')
+    return total
 
 
 def readable(state: State, limit: int) -> None:

@@ -11,15 +11,16 @@ from typing import Final
 from typing import Literal
 from typing import cast
 
-from fastapi import Path
 from fastapi import Query
 from fastapi import Request
 from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route's annotations at run time)
 
 from oncospec import store
-from oncospec.contract import pattern
 from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import PINNED_CACHE
+from oncospec.service.answers import CodeParam
+from oncospec.service.answers import TerminologyParam
+from oncospec.service.answers import VersionParam
 from oncospec.service.answers import check_query
 from oncospec.service.answers import tagged
 from oncospec.service.problems import ProblemError
@@ -94,9 +95,9 @@ class Terminology:
     async def get_concept(
         self,
         request: Request,
-        t: Annotated[str, Path(pattern=pattern('terminology'))],
-        v: Annotated[str, Path(pattern=pattern('version'))],
-        code: Annotated[str, Path(pattern=pattern('code'))],
+        t: TerminologyParam,
+        v: VersionParam,
+        code: CodeParam,
         view: Annotated[Literal['summary', 'full'], Query()] = 'summary',
     ) -> Response:
         """A2: the concept `code` of the state `t@v` in the view asked for."""
@@ -120,9 +121,7 @@ class Terminology:
                 terminology['current'] = entry.state.version
         return tagged(request, {'terminologies': list(terminologies.values())}, {'Cache-Control': CURRENT_CACHE})
 
-    async def list_versions(
-        self, request: Request, t: Annotated[str, Path(pattern=pattern('terminology'))]
-    ) -> Response:
+    async def list_versions(self, request: Request, t: TerminologyParam) -> Response:
         """A1: every loaded state of `t`, in load order, with its release's date where it is read and whether
         `current` names it."""
         check_query(request, frozenset())
@@ -132,9 +131,7 @@ class Terminology:
         ]
         return tagged(request, {'terminology': t, 'versions': versions}, {'Cache-Control': CURRENT_CACHE})
 
-    async def list_channels(
-        self, request: Request, t: Annotated[str, Path(pattern=pattern('terminology'))]
-    ) -> Response:
+    async def list_channels(self, request: Request, t: TerminologyParam) -> Response:
         """A1: the channels of `t` that name a state: `current`, the only one, when it names one."""
         check_query(request, frozenset())
         channels = [

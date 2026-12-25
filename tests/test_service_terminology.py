@@ -229,9 +229,23 @@ def test_in_a_database_where_nothing_was_ever_loaded_a_terminology_is_an_unknown
 
 
 @pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
-def test_a_query_parameter_is_an_invalid_request(client: TestClient, path: str) -> None:
-    """Given that the three routes take no parameter, when any is sent, then 400 `invalid-request`."""
-    _ = assert_problem(client.get(path + '?color=blue'), '/problems/invalid-request')
+@pytest.mark.parametrize(
+    'query', ['color=blue', 'color=', '='], ids=['a parameter', 'an empty value', 'an empty name and value']
+)
+def test_a_query_parameter_is_an_invalid_request(client: TestClient, path: str, query: str) -> None:
+    """Given that the three routes take no parameter, when any is sent, one with an empty value or name too, then 400
+    `invalid-request`; without it the route is answered."""
+    _ = assert_problem(client.get(f'{path}?{query}'), '/problems/invalid-request')
+    assert client.get(path).status_code == 200
+
+
+@pytest.mark.parametrize('suffix', ['versions', 'channels'])
+def test_a_terminology_name_outside_the_contracts_pattern_is_an_invalid_request(
+    client: TestClient, suffix: str
+) -> None:
+    """Given `ncit` loaded, when the versions or the channels are asked for `NCIT`, which the contract's pattern of
+    `t` does not allow, then 400 `invalid-request`, not an unknown state."""
+    _ = assert_problem(client.get(f'/terminology/NCIT/{suffix}'), '/problems/invalid-request')
 
 
 def test_a_trailing_slash_on_the_terminologies_is_no_route_and_is_not_redirected(client: TestClient) -> None:
@@ -254,11 +268,12 @@ def read(client: TestClient, path: str) -> Response:
 @pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
 def test_a_list_is_cached_a_minute_with_the_strong_tag_of_its_body(client: TestClient, path: str) -> None:
     """Given a list, when it is read, then `ETag` is the quoted hex SHA-256 of the body, `Cache-Control` is
-    `public, max-age=60` as for a `current` read (a load or an activation changes it), and `Vary` names `Origin`."""
+    `public, max-age=60, must-revalidate` as for a `current` read (a load or an activation changes it), and `Vary`
+    names `Origin`."""
     response = read(client, path)
 
     assert response.headers['etag'] == f'"{hashlib.sha256(response.content).hexdigest()}"'
-    assert response.headers['cache-control'] == 'public, max-age=60'
+    assert response.headers['cache-control'] == 'public, max-age=60, must-revalidate'
     assert 'origin' in words(response, 'vary')
     assert 'last-modified' not in response.headers
 

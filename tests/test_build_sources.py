@@ -1,0 +1,484 @@
+"""What `oncospec.ncit.build`, `oncospec.cadsr.build` and `oncospec build` refuse of a source or a target: a refusal is
+a `BuildError` naming the file, and nothing is written or left behind. Every document and archive here is synthetic.
+"""
+
+from functools import partial
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+import sys
+from typing import TYPE_CHECKING
+from typing import Final
+import zipfile
+
+import pytest
+
+from oncospec import cadsr
+from oncospec import ncit
+from oncospec.cli import main
+from oncospec.sources import MAX_QUOTED
+from oncospec.states import BuildError
+from tests.ncit_support import DATE
+from tests.ncit_support import VERSION
+from tests.ncit_support import document
+from tests.ncit_support import klass
+from tests.ncit_support import write_history
+from tests.test_build_cadsr import FIRST
+from tests.test_build_cadsr import SECOND
+from tests.test_build_cadsr import bare_row
+from tests.test_build_cadsr import changed
+from tests.test_build_cadsr import member
+from tests.test_build_cadsr import write_zip
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from io import BufferedReader
+
+SOURCE: Final = 'source.owl'
+RELEASE: Final = document(klass('C900001'))
+ROW: Final = member(bare_row())
+XSD_BOOLEAN: Final = 'http://www.w3.org/2001/XMLSchema#boolean'
+HTML: Final = b'<!DOCTYPE html><html><body>Not Found</body></html>\n'
+
+
+def _refused(tmp_path: Path, build: Callable[[Path], None], *fragments: str) -> str:
+    """`build`, given the state directory, raises BuildError naming every fragment and leaves only what was there."""
+    before = sorted(path.name for path in tmp_path.iterdir())
+    with pytest.raises(BuildError) as refusal:
+        build(tmp_path / 'state')
+    message = str(refusal.value)
+    for fragment in fragments:
+        assert fragment in message
+    assert sorted(path.name for path in tmp_path.iterdir()) == before
+    return message
+
+
+def _ncit(tmp_path: Path, data: str | bytes) -> Callable[[Path], None]:
+    source = tmp_path / SOURCE
+    _ = source.write_bytes(data.encode('utf-8') if isinstance(data, str) else data)
+    return lambda state: ncit.build(source, state, history=None)
+
+
+def _cadsr(tmp_path: Path, members: dict[str, bytes | str]) -> Callable[[Path], None]:
+    source = write_zip(tmp_path, members)
+    return lambda state: cadsr.build(source, state)
+
+
+def _builds(tmp_path: Path, build: Callable[[Path], None]) -> None:
+    build(tmp_path / 'state')
+    assert (tmp_path / 'state' / 'manifest.json').is_file()
+
+
+# --- document type declarations ------------------------------------------------------------------------------------
+
+DOCTYPES: Final = {
+    'bare': '<!DOCTYPE {root}>',
+    'attribute default': '<!DOCTYPE {root} [<!ATTLIST {leaf} datatype CDATA "' + XSD_BOOLEAN + '">]>',
+    'element declaration': '<!DOCTYPE {root} [<!ELEMENT {leaf} (#PCDATA)>]>',
+    'system identifier': '<!DOCTYPE {root} SYSTEM "release.dtd">',
+    'public identifier': '<!DOCTYPE {root} PUBLIC "-//example//DTD//EN" "http://example.invalid/release.dtd">',
+}
+
+
+@pytest.mark.parametrize('kind', DOCTYPES)
+def test_an_ncit_release_with_a_document_type_declaration_fails_the_build(tmp_path: Path, kind: str) -> None:
+    doctype = DOCTYPES[kind].format(root='rdf:RDF', leaf='NHC0').replace(' datatype ', ' rdf:datatype ')
+    text = changed(RELEASE, '?>\n', f'?>\n{doctype}\n')
+
+    _ = _refused(tmp_path, _ncit(tmp_path, text), SOURCE)
+
+
+@pytest.mark.parametrize('kind', DOCTYPES)
+def test_a_cadsr_member_with_a_document_type_declaration_fails_the_build(tmp_path: Path, kind: str) -> None:
+    doctype = DOCTYPES[kind].format(root='DataElementsList', leaf='LONGNAME')
+    text = changed(ROW, '?>\n', f'?>\n{doctype}\n')
+
+    _ = _refused(tmp_path, _cadsr(tmp_path, {FIRST: text}), FIRST)
+
+
+def test_a_document_type_declaration_written_in_a_comment_builds_as_any_comment(tmp_path: Path) -> None:
+    _builds(tmp_path, _ncit(tmp_path, changed(RELEASE, '?>\n', '?>\n<!-- <!DOCTYPE rdf:RDF> -->\n')))
+
+
+# --- the declared encoding -----------------------------------------------------------------------------------------
+
+# The declared name, and the codec the bytes are written in.
+OTHER_ENCODINGS: Final = {
+    'ISO-8859-1': 'latin-1',
+    'iso-8859-1': 'latin-1',
+    'US-ASCII': 'ascii',
+    'UTF-16': 'utf-16',
+    'ÜTF-8': 'utf-8',  # a name that is not ASCII: refused, as any other, not a crash
+}
+
+
+@pytest.mark.parametrize('name', OTHER_ENCODINGS)
+def test_an_ncit_release_declaring_an_encoding_other_than_utf_8_fails_the_build(tmp_path: Path, name: str) -> None:
+    text = changed(RELEASE, '<?xml version="1.0"?>', f'<?xml version="1.0" encoding="{name}"?>')
+
+    _ = _refused(tmp_path, _ncit(tmp_path, text.encode(OTHER_ENCODINGS[name])), SOURCE)
+
+
+@pytest.mark.parametrize('name', OTHER_ENCODINGS)
+def test_a_cadsr_member_declaring_an_encoding_other_than_utf_8_fails_the_build(tmp_path: Path, name: str) -> None:
+    text = changed(ROW, 'encoding="UTF-8"', f'encoding="{name}"')
+
+    _ = _refused(tmp_path, _cadsr(tmp_path, {FIRST: text.encode(OTHER_ENCODINGS[name])}), FIRST)
+
+
+def test_an_xml_declaration_that_does_not_end_within_its_first_kilobyte_fails_the_build(tmp_path: Path) -> None:
+    """The encoding it names comes too late to be checked, so the document is not read as UTF-8 unchecked."""
+    spaced = '<?xml version="1.0"' + ' ' * 1024 + ' encoding="ISO-8859-1"?>'
+    text = changed(RELEASE, '<?xml version="1.0"?>', spaced)
+
+    _ = _refused(tmp_path, _ncit(tmp_path, text.encode('latin-1')), SOURCE, 'XML declaration')
+
+
+@pytest.mark.parametrize(
+    'declaration',
+    ['', '<?xml version="1.0"?>', '<?xml version="1.0" encoding="UTF-8"?>', "<?xml version='1.0' encoding='utf-8'?>"],
+    ids=['none', 'no encoding', 'UTF-8', 'utf-8'],
+)
+@pytest.mark.parametrize('source', ['ncit', 'cadsr'])
+def test_a_source_declaring_utf_8_or_nothing_builds(tmp_path: Path, source: str, declaration: str) -> None:
+    text = RELEASE if source == 'ncit' else ROW
+    text = declaration + text[text.index('\n') :].lstrip('\n')
+
+    _builds(tmp_path, _ncit(tmp_path, text) if source == 'ncit' else _cadsr(tmp_path, {FIRST: text}))
+
+
+# --- the release's version and date --------------------------------------------------------------------------------
+
+_VERSION_INFO: Final = f'<owl:versionInfo>{VERSION}</owl:versionInfo>'
+_DATE: Final = f'<dc:date>{DATE}</dc:date>'
+_SECOND_ONTOLOGY: Final = '<owl:Ontology><owl:versionInfo>26.10a</owl:versionInfo></owl:Ontology>\n</rdf:RDF>'
+TWICE: Final = {
+    'two versions': (_VERSION_INFO, _VERSION_INFO + '<owl:versionInfo>26.10a</owl:versionInfo>', 'versionInfo'),
+    'the version written twice': (_VERSION_INFO, _VERSION_INFO * 2, 'versionInfo'),
+    'a version on a second ontology': ('</rdf:RDF>', _SECOND_ONTOLOGY, 'versionInfo'),
+    'two dates': (_DATE, _DATE + '<dc:date>October 1, 2026</dc:date>', 'date'),
+    'the date written twice': (_DATE, _DATE * 2, 'date'),
+    'a date on a second ontology': (
+        '</rdf:RDF>',
+        '<owl:Ontology><dc:date>2026-10-01</dc:date></owl:Ontology>\n</rdf:RDF>',
+        'date',
+    ),
+}
+
+
+@pytest.mark.parametrize('case', TWICE)
+def test_a_release_stating_its_version_or_date_twice_fails_the_build(tmp_path: Path, case: str) -> None:
+    old, new, named = TWICE[case]
+
+    _ = _refused(tmp_path, _ncit(tmp_path, changed(RELEASE, old, new)), SOURCE, named)
+
+
+@pytest.mark.parametrize('date', ['<dc:date/>', '<dc:date> \n\t</dc:date>'], ids=['empty', 'whitespace'])
+def test_a_release_stating_an_empty_date_fails_the_build(tmp_path: Path, date: str) -> None:
+    """A stated date that is empty is neither a date to serve nor an absent one."""
+    _ = _refused(tmp_path, _ncit(tmp_path, changed(RELEASE, _DATE, date)), SOURCE, 'dc:date')
+
+
+@pytest.mark.parametrize('version', ['current', 'Current', 'CURRENT'])
+def test_a_release_versioned_as_the_current_alias_fails_the_build(tmp_path: Path, version: str) -> None:
+    _ = _refused(tmp_path, _ncit(tmp_path, document(klass('C900001'), version=version)), SOURCE, repr(version))
+
+
+@pytest.mark.parametrize('day', ['20261341', '20260230', '20260001', '20260700'])
+def test_a_member_named_for_no_calendar_day_fails_the_build(tmp_path: Path, day: str) -> None:
+    name = f'cde_xml_{day}193858_1.xml'
+
+    _ = _refused(tmp_path, _cadsr(tmp_path, {name: ROW}), name)
+
+
+def test_a_member_named_for_a_leap_day_builds(tmp_path: Path) -> None:
+    _builds(tmp_path, _cadsr(tmp_path, {'cde_xml_20280229193858_1.xml': ROW}))
+
+
+# --- how much of a caDSR export is read ----------------------------------------------------------------------------
+
+
+def _two_members() -> dict[str, bytes | str]:
+    return {FIRST: ROW, SECOND: member(bare_row(public_id='9002'))}
+
+
+def test_a_member_of_exactly_the_member_bound_is_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cadsr, 'MAX_MEMBER_BYTES', len(ROW.encode()))
+
+    _builds(tmp_path, _cadsr(tmp_path, {FIRST: ROW}))
+
+
+def test_a_member_one_byte_past_the_member_bound_fails_the_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cadsr, 'MAX_MEMBER_BYTES', len(ROW.encode()) - 1)
+
+    _ = _refused(tmp_path, _cadsr(tmp_path, {FIRST: ROW}), FIRST)
+
+
+def test_members_of_exactly_the_total_bound_are_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    total = sum(len(str(text).encode()) for text in _two_members().values())
+    monkeypatch.setattr(cadsr, 'MAX_EXPORT_BYTES', total)
+
+    _builds(tmp_path, _cadsr(tmp_path, _two_members()))
+
+
+def test_members_together_one_byte_past_the_total_bound_fail_the_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    total = sum(len(str(text).encode()) for text in _two_members().values())
+    monkeypatch.setattr(cadsr, 'MAX_EXPORT_BYTES', total - 1)
+
+    _ = _refused(tmp_path, _cadsr(tmp_path, _two_members()), 'export.zip')
+
+
+# --- how much of the input a refusal quotes ------------------------------------------------------------------------
+
+LONG: Final = '7' * 5000
+
+
+def _long_history_line(tmp_path: Path) -> Callable[[Path], None]:
+    source = tmp_path / SOURCE
+    _ = source.write_text(RELEASE, encoding='utf-8')
+    history = write_history(tmp_path, data=f'C900001||{LONG}|12-Aug-03|null|\n'.encode())
+    return lambda state: ncit.build(source, state, history=history)
+
+
+QUOTING: Final[dict[str, Callable[[Path], Callable[[Path], None]]]] = {
+    'a history line': _long_history_line,
+    'an NHC0 value': lambda tmp: _ncit(tmp, changed(RELEASE, '<NHC0>C900001<', f'<NHC0>{LONG}<')),
+    'a concept code': lambda tmp: _ncit(tmp, document(klass(f'C{LONG}'))),
+    'a caDSR public id': lambda tmp: _cadsr(tmp, {FIRST: member(bare_row(public_id=f'x{LONG}'))}),
+}
+
+
+@pytest.mark.parametrize('case', QUOTING)
+def test_a_refusal_quotes_only_the_start_of_a_long_input(tmp_path: Path, case: str) -> None:
+    """The refusal holds the start of the value, not 250 characters of it in a row, and says that it was cut."""
+    message = _refused(tmp_path, QUOTING[case](tmp_path))
+
+    assert '7' * 100 in message
+    assert '7' * 250 not in message
+    assert any(mark in message for mark in ('...', '…', '5000', '5001'))
+
+
+AT_BOUND: Final = 'x' * MAX_QUOTED
+PAST_BOUND: Final = f'{AT_BOUND}… ({MAX_QUOTED + 1} characters)'
+KEY_QUOTING: Final = {
+    'a public id of exactly the bound': (
+        bare_row(public_id=AT_BOUND),
+        f'(data element {AT_BOUND}@1): a data element whose PUBLICID is not a number: {AT_BOUND!r}',
+    ),
+    'a public id one past the bound': (
+        bare_row(public_id=f'{AT_BOUND}x'),
+        f'(data element {PAST_BOUND}@1): a data element whose PUBLICID is not a number: '
+        + f'{AT_BOUND!r}… ({MAX_QUOTED + 1} characters)',
+    ),
+    'a version of exactly the bound': (
+        bare_row(version=AT_BOUND),
+        f'(data element 9001@{AT_BOUND}): a data element whose VERSION is not a version number: {AT_BOUND!r}',
+    ),
+    'a public id holding elements': (
+        bare_row(public_id='<A>1</A>'),
+        "(data element {'A': '1'}@1): a data element whose PUBLICID is not a number: {'A': '1'}",
+    ),
+}
+
+
+@pytest.mark.parametrize('case', KEY_QUOTING)
+def test_a_refused_key_is_quoted_whole_up_to_the_bound_and_cut_past_it(tmp_path: Path, case: str) -> None:
+    """The row's label writes the value bare, the reason quotes it as read (a text by its repr, elements as the object
+    they make); each holds `MAX_QUOTED` characters whole and cuts one more, naming its length."""
+    row, reason = KEY_QUOTING[case]
+
+    assert _refused(tmp_path, _cadsr(tmp_path, {FIRST: member(row)})) == f'{FIRST} {reason}'
+
+
+# --- targets that cannot be written --------------------------------------------------------------------------------
+
+
+def _link_to_empty_directory(tmp_path: Path) -> Path:
+    (tmp_path / 'elsewhere').mkdir()
+    (tmp_path / 'state').symlink_to(tmp_path / 'elsewhere', target_is_directory=True)
+    return tmp_path / 'state'
+
+
+def _dangling_link(tmp_path: Path) -> Path:
+    (tmp_path / 'state').symlink_to(tmp_path / 'nowhere')
+    return tmp_path / 'state'
+
+
+def _under_a_file(tmp_path: Path) -> Path:
+    _ = (tmp_path / 'file').write_text('mine', encoding='utf-8')
+    return tmp_path / 'file' / 'state'
+
+
+TARGETS: Final = {
+    'a symlink to an empty directory': _link_to_empty_directory,
+    'a dangling symlink': _dangling_link,
+    'under a file': _under_a_file,
+}
+
+
+def _tree(root: Path) -> list[tuple[str, bool]]:
+    return sorted((str(path.relative_to(root)), path.is_symlink()) for path in root.rglob('*'))
+
+
+@pytest.mark.parametrize('source', ['ncit', 'cadsr'])
+@pytest.mark.parametrize('case', TARGETS)
+def test_a_build_into_a_target_that_cannot_hold_a_state_is_one_reason_and_exit_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], case: str, source: str
+) -> None:
+    if source == 'ncit':
+        _ = (tmp_path / SOURCE).write_text(RELEASE, encoding='utf-8')
+        arguments = ['build', 'ncit', str(tmp_path / SOURCE)]
+        flags = ['--without-history']
+    else:
+        arguments = ['build', 'cadsr', str(write_zip(tmp_path, {FIRST: ROW}))]
+        flags = []
+    target = TARGETS[case](tmp_path)
+    before = _tree(tmp_path)
+
+    assert main([*arguments, str(target), *flags]) == 1
+
+    assert str(target) in capsys.readouterr().err
+    assert _tree(tmp_path) == before
+
+
+# --- sources that are not regular files, or not only a zip ---------------------------------------------------------
+
+_COMMAND: Final = 'import sys; from oncospec.cli import main; sys.exit(main(sys.argv[1:]))'
+_HANG_GUARD_SECONDS: Final = 30
+
+
+def _fifo(path: Path) -> Path:
+    os.mkfifo(path)
+    return path
+
+
+def _directory(path: Path) -> Path:
+    path.mkdir()
+    return path
+
+
+UNUSABLE: Final[dict[str, Callable[[Path], Path]]] = {
+    'a FIFO nobody writes to': _fifo,
+    'a directory': _directory,
+    '/dev/zero': lambda _: Path('/dev/zero'),
+}
+
+
+@pytest.mark.parametrize('case', UNUSABLE)
+@pytest.mark.parametrize('which', ['owl', 'history', 'export'])
+def test_a_source_that_is_not_a_regular_file_is_refused_at_once(tmp_path: Path, which: str, case: str) -> None:
+    """The command runs in a process of its own, ended if it does not answer: a source that blocks or never ends
+    fails the test instead of hanging the run."""
+    unusable = UNUSABLE[case](tmp_path / 'unusable')
+    owl = tmp_path / SOURCE
+    _ = owl.write_text(RELEASE, encoding='utf-8')
+    state = str(tmp_path / 'state')
+    arguments = {
+        'owl': ['build', 'ncit', str(unusable), state, '--without-history'],
+        'history': ['build', 'ncit', str(owl), state, '--history', str(unusable)],
+        'export': ['build', 'cadsr', str(unusable), state],
+    }[which]
+
+    try:
+        done = subprocess.run(  # noqa: S603
+            [sys.executable, '-c', _COMMAND, *arguments],
+            capture_output=True,
+            text=True,
+            timeout=_HANG_GUARD_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        pytest.fail(f'the build did not answer for {which} from {case}: it read or waited instead of refusing')
+
+    assert done.returncode == 1
+    assert unusable.name in done.stderr
+    assert 'Traceback' not in done.stderr
+    assert not (tmp_path / 'state').exists()
+
+
+def test_a_directory_given_as_the_release_is_refused_naming_it(tmp_path: Path) -> None:
+    """The same refusal in this process, where a directory, unlike a FIFO, cannot block the run."""
+    (tmp_path / 'release').mkdir()
+
+    _ = _refused(tmp_path, partial(ncit.build, tmp_path / 'release', history=None), 'release', 'not a regular file')
+
+
+def _zip_prefix(tmp_path: Path) -> bytes:
+    """A whole zip of its own, to stand before another."""
+    tmp_path.mkdir()
+    with zipfile.ZipFile(tmp_path / 'prefix.zip', 'w') as archive:
+        archive.writestr('decoy.txt', b'decoy')
+    return (tmp_path / 'prefix.zip').read_bytes()
+
+
+@pytest.mark.parametrize('prefix', ['an HTML page', 'a zip of its own'])
+@pytest.mark.parametrize('which', ['history', 'export'])
+def test_a_zip_with_bytes_before_its_first_member_fails_the_build(tmp_path: Path, which: str, prefix: str) -> None:
+    if which == 'export':
+        source = write_zip(tmp_path, {FIRST: ROW})
+        build = _cadsr(tmp_path, {FIRST: ROW})
+    else:
+        owl = tmp_path / SOURCE
+        _ = owl.write_text(RELEASE, encoding='utf-8')
+        source = write_history(tmp_path, 'C900001|create|12-Aug-03|null')
+        build = partial(ncit.build, owl, history=source)
+    before = HTML if prefix == 'an HTML page' else _zip_prefix(tmp_path / 'p')
+    _ = source.write_bytes(before + source.read_bytes())
+    assert zipfile.is_zipfile(source)
+
+    _ = _refused(tmp_path, build, source.name)
+
+
+@pytest.mark.parametrize(
+    'text',
+    ['<?xml version="1.0" encoding="UTF-16"?>', ''],
+    ids=['declared UTF-16', 'undeclared'],
+)
+def test_a_release_in_utf_16_without_a_byte_order_mark_fails_the_build(tmp_path: Path, text: str) -> None:
+    """Given the release written in UTF-16LE without a byte order mark (so its first byte is `<`), with or without a
+    declaration, then the build fails naming the file: only UTF-8 is read."""
+    source = tmp_path / SOURCE
+    _ = source.write_bytes((text + RELEASE.removeprefix('<?xml version="1.0"?>')).encode('utf-16-le'))
+
+    _ = _refused(tmp_path, partial(ncit.build, source, history=None), SOURCE)
+
+
+def test_a_read_error_after_the_release_is_opened_is_a_refusal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given an I/O error while the release is read, after it was opened, then the build fails naming the file with
+    the error's reason, never a traceback."""
+    source = tmp_path / SOURCE
+    _ = source.write_text(RELEASE, encoding='utf-8')
+
+    def failing(*_: object) -> str:
+        raise OSError(5, 'Input/output error')
+
+    monkeypatch.setattr('hashlib.file_digest', failing)
+
+    message = _refused(tmp_path, partial(ncit.build, source, history=None))
+    assert message == f'{SOURCE}: Input/output error'
+
+
+def test_a_read_error_after_the_history_file_is_opened_is_a_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given an I/O error while the history file is read, after it was opened (the release reads well), then the build
+    fails naming the history file with the error's reason, never a traceback."""
+    source = tmp_path / SOURCE
+    _ = source.write_text(RELEASE, encoding='utf-8')
+    history = write_history(tmp_path, 'C900001|create|12-Aug-03|null')
+    digest = hashlib.file_digest
+
+    def failing(handle: BufferedReader, name: str) -> object:
+        if os.fstat(handle.fileno()).st_ino == history.stat().st_ino:
+            raise OSError(5, 'Input/output error')
+        return digest(handle, name)
+
+    monkeypatch.setattr('hashlib.file_digest', failing)
+
+    message = _refused(tmp_path, partial(ncit.build, source, history=history))
+    assert message == f'{history.name}: Input/output error'

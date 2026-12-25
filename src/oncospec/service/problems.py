@@ -32,11 +32,18 @@ _PROBLEMS: Final = {
 class ProblemError(Exception):
     """Answer the request with this problem."""
 
-    def __init__(self, name: str, detail: str | None = None, state: dict[str, str] | None = None) -> None:
+    def __init__(
+        self,
+        name: str,
+        detail: str | None = None,
+        state: dict[str, str] | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> None:
         super().__init__(name)
         self.name: Final = name
         self.detail: Final = detail
         self.state: Final = state
+        self.headers: Final = headers
 
 
 def problem(error: ProblemError, headers: Mapping[str, str] | None = None) -> JSONResponse:
@@ -50,7 +57,7 @@ def problem(error: ProblemError, headers: Mapping[str, str] | None = None) -> JS
         body,
         status_code=status,
         media_type='application/problem+json',
-        headers={'Cache-Control': 'no-store', **(headers or {})},
+        headers={'Cache-Control': 'no-store', **(error.headers or {}), **(headers or {})},
     )
 
 

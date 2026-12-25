@@ -44,7 +44,7 @@ uv run --env-file .env oncospec serve   # http://127.0.0.1:8000, as the read-onl
 ```
 
 In a second terminal, a concept read through `current`, the same concept read by its release with the tag of the
-first answer, and a browser's preflight (output as run on 2026-12-20, abridged):
+first answer, and a browser's preflight (output as run on 2026-12-25, abridged):
 
 ```console
 $ curl -si http://127.0.0.1:8000/terminology/ncit@current/concepts/C2991
@@ -52,7 +52,7 @@ HTTP/1.1 200 OK
 content-type: application/json
 content-location: /terminology/ncit@26.09d/concepts/C2991
 etag: "a3189753073318e4f6e16917711f9ca709cae43ffb909dc3459f50e284476d5d"
-cache-control: public, max-age=60
+cache-control: public, max-age=60, must-revalidate
 vary: Origin
 traceparent: 00-f29b6cff5114026fd5eaa34996b3e86a-77e05ed5e6692800-00
 
@@ -70,7 +70,7 @@ HTTP/1.1 200 OK
 access-control-allow-origin: *
 access-control-allow-methods: GET, HEAD
 access-control-max-age: 600
-access-control-allow-headers: Accept, Accept-Language, Content-Language, Content-Type, If-None-Match, traceparent, tracestate
+access-control-allow-headers: accept, accept-language, content-language, if-none-match, traceparent, tracestate
 traceparent: 00-ead317ba648b8b7d098483ac865c28ea-5cfb8571e876bac6-00
 ```
 
@@ -88,7 +88,9 @@ NCIt state is rebuilt from its release file (with its history file) and loaded i
 `terminology` to `source` and added `kind`; the loader and the service refuse a catalogue of the earlier shape) means
 a new database, loaded from states built in the current format, for any deployment: a loaded state is never changed,
 and `oncospec load` refuses a version the database holds. `activate` waits while a load is running (both take one
-advisory lock), and a load is one transaction. Locally, the database `oncospec` is replaced so, with the server up, and
+advisory lock), and a load is one transaction. `oncospec load` takes a state directory as the operator's own build: it
+checks every file against the manifest's checksums and the manifest against the state's own record, but a directory
+re-hashed after its rows were edited loads as built. Locally, the database `oncospec` is replaced so, with the server up, and
 other databases on the server (such as `oncospec_full` below, which is replaced the same way) are kept:
 
 ```bash

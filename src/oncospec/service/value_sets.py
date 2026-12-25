@@ -25,13 +25,13 @@ from oncospec import value_sets
 from oncospec.contract import pattern
 from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import PINNED_CACHE
+from oncospec.service.answers import CursorParam
+from oncospec.service.answers import TerminologyParam
+from oncospec.service.answers import VersionParam
 from oncospec.service.answers import check_query
 from oncospec.service.answers import tagged
 from oncospec.service.hierarchy import PAGE
-from oncospec.service.hierarchy import CursorParam
 from oncospec.service.hierarchy import Listed
-from oncospec.service.hierarchy import TerminologyParam
-from oncospec.service.hierarchy import VersionParam
 from oncospec.service.hierarchy import cursor_parts
 from oncospec.service.hierarchy import cursor_text
 from oncospec.service.hierarchy import item_summary

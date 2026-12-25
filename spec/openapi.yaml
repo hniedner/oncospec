@@ -16,33 +16,41 @@ info:
     `properties`. An entry's `type` is the label the release declares for its property; a property the release does
     not declare (in 26.09d `rdfs:label`, `rdfs:comment` and `owl:deprecated`) is typed by its local name. Nothing
     is defaulted: what the release does not hold is absent, never null.
+    A path is matched as decoded (`%40` reads as `@`), but one that holds an encoded slash (`%2F`) is
+    `/problems/unknown-route`: an encoded slash never stands for a separator of the path.
 
 
     Paging (X4). A list of A4 is read in pages of 100 by an opaque cursor, and states its `total`. Parents and
     children are ordered by code number; ancestors and descendants by depth, then code number; paths step by step
     by code number from the concept up. Its `next` and `nextCursor` name the next page and are null on the last
     one, so a list never ends silently. A cursor is bound to its list, its concept, the release read and, for
-    descendants, its `maxDepth`, so a walk that began on `current` stays on that release.
+    descendants, its `maxDepth`, so a walk that began on `current` stays on that release. It is taken only as
+    issued: the same parts written otherwise, a key that is no row of the list or one with no row after it is
+    `/problems/invalid-request`.
 
 
     Caching (X11). Every answer that is not a problem carries a strong `ETag`, the SHA-256 of its body; a read whose
     `If-None-Match` matches it (weak comparison, RFC 9110, 13.1.2) is 304 without a body. A concept read that names its
-    release may be cached for a day; a `current` concept read, the lists and the platform routes for a minute; a
-    problem is never stored. There is no `Last-Modified`, so
+    release, and a list of one, may be cached for a day, since a published state never changes; a `current` read and
+    the platform routes for a minute, and then only revalidated (`must-revalidate`), since an activation changes
+    them; a problem is never stored. There is no `Last-Modified`, so
     `If-Modified-Since` is ignored. The tag is strong while the service sends one encoding.
 
 
     Trace context (X13). A valid W3C Trace Context `traceparent` keeps its trace-id; a missing, invalid or repeated
     one starts a new trace and is never refused. Every response carries `traceparent` (version `00`): the trace-id,
     a span-id of this request, the caller's sampled flag (other flags zero) or `00`. `tracestate` is neither read
-    nor returned.
+    nor returned. An answer a shared cache stores keeps the trace context of the request it was made for: a cache
+    hit carries that request's `traceparent`, not the next caller's, unless the cache rewrites it.
 
 
     Cross-origin access (X14), on the terminology routes and on /openapi.json, /platform/states and /platform/limits
     (D19): any origin, without credentials; methods GET and HEAD; request headers `If-None-Match`, `traceparent` and
-    `tracestate` besides the safelisted ones; exposed headers `ETag`, `Content-Location` and `traceparent`; a
+    `tracestate` besides the safelisted `Accept`, `Accept-Language` and `Content-Language` (no route takes a body, so
+    `Content-Type` is not granted); exposed headers `ETag`, `Content-Location` and `traceparent`; a
     preflight is valid for 600 seconds. Every response on these routes
-    carries `Vary: Origin`. A refused preflight is the problem `/problems/invalid-request`.
+    carries `Vary: Origin`. A refused preflight is the problem `/problems/invalid-request`; a preflight for a path
+    that is no route is `/problems/unknown-route`.
   license:
     name: 'Apache-2.0'
     identifier: 'Apache-2.0'
@@ -84,7 +92,7 @@ paths:
         '500':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headTerminologies'
       x-operation: 'A1'
@@ -117,12 +125,13 @@ paths:
         '500':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}/versions':
     get:
       operationId: 'listVersions'
       x-operation: 'A1'
       summary: 'Every loaded content state of a terminology, in load order.'
+      description: 'Takes no query parameter: any parameter, an empty one included, is `invalid-request`.'
       parameters:
         - $ref: '#/components/parameters/terminology'
         - $ref: '#/components/parameters/ifNoneMatch'
@@ -158,7 +167,7 @@ paths:
         '500':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headVersions'
       x-operation: 'A1'
@@ -194,12 +203,13 @@ paths:
         '500':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}/channels':
     get:
       operationId: 'listChannels'
       x-operation: 'A1'
       summary: 'The channels of a terminology that name a state.'
+      description: 'Takes no query parameter: any parameter, an empty one included, is `invalid-request`.'
       parameters:
         - $ref: '#/components/parameters/terminology'
         - $ref: '#/components/parameters/ifNoneMatch'
@@ -235,7 +245,7 @@ paths:
         '500':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headChannels'
       x-operation: 'A1'
@@ -271,12 +281,15 @@ paths:
         '500':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}@{v}/concepts/{code}':
     get:
       operationId: 'getConcept'
       x-operation: 'A2'
       summary: 'A concept by code, in a summary or a full view.'
+      description: >-
+        Takes `view` alone, at most once; any other query parameter, an empty one included, or `view` given twice is
+        `invalid-request`.
       parameters:
         - $ref: '#/components/parameters/terminology'
         - $ref: '#/components/parameters/version'
@@ -319,7 +332,7 @@ paths:
         '501':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headConcept'
       x-operation: 'A2'
@@ -362,7 +375,7 @@ paths:
         '501':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}@{v}/concepts/{code}/parents':
     get:
       operationId: 'getParents'
@@ -410,7 +423,7 @@ paths:
         '501':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headParents'
       x-operation: 'A4'
@@ -453,7 +466,7 @@ paths:
         '501':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}@{v}/concepts/{code}/children':
     get:
       operationId: 'getChildren'
@@ -501,7 +514,7 @@ paths:
         '501':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headChildren'
       x-operation: 'A4'
@@ -544,7 +557,7 @@ paths:
         '501':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}@{v}/concepts/{code}/ancestors':
     get:
       operationId: 'getAncestors'
@@ -592,7 +605,7 @@ paths:
         '501':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headAncestors'
       x-operation: 'A4'
@@ -635,7 +648,7 @@ paths:
         '501':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}@{v}/concepts/{code}/descendants':
     get:
       operationId: 'getDescendants'
@@ -684,7 +697,7 @@ paths:
         '501':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headDescendants'
       x-operation: 'A4'
@@ -728,7 +741,7 @@ paths:
         '501':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}@{v}/concepts/{code}/paths':
     get:
       operationId: 'getPaths'
@@ -776,7 +789,7 @@ paths:
         '501':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headPaths'
       x-operation: 'A4'
@@ -819,7 +832,7 @@ paths:
         '501':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}@{v}/concepts/{code}/relationships':
     get:
       operationId: 'getRelationships'
@@ -873,7 +886,7 @@ paths:
         '501':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headRelationships'
       x-operation: 'A5'
@@ -918,7 +931,7 @@ paths:
         '501':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}@{v}/value-sets/{id}':
     get:
       operationId: 'getValueSet'
@@ -970,7 +983,7 @@ paths:
         '501':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headValueSet'
       x-operation: 'A9'
@@ -1012,7 +1025,7 @@ paths:
         '501':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}@{v}/value-sets/{id}/members':
     get:
       operationId: 'getValueSetMembers'
@@ -1063,7 +1076,7 @@ paths:
         '501':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headValueSetMembers'
       x-operation: 'A9'
@@ -1106,7 +1119,7 @@ paths:
         '501':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/openapi.json':
     get:
       operationId: 'getContract'
@@ -1115,7 +1128,7 @@ paths:
       description: >-
         The document the service was written from, served as it is. It is about the service and not about a content
         state, so X1 does not apply: the answer names no state. It follows the rules of the other reads: a strong
-        `ETag` (X11) with `public, max-age=60`, trace context (X13) and cross-origin access (X14). A query
+        `ETag` (X11) with `public, max-age=60, must-revalidate`, trace context (X13) and cross-origin access (X14). A query
         parameter is `invalid-request`. It reads nothing from the store, so there is no 503.
       parameters:
         - $ref: '#/components/parameters/ifNoneMatch'
@@ -1216,7 +1229,7 @@ paths:
         '500':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headLimits'
       x-operation: 'P5'
@@ -1249,7 +1262,7 @@ paths:
         '500':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/platform/states':
     get:
       operationId: 'listStates'
@@ -1287,7 +1300,7 @@ paths:
         '500':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headStates'
       x-operation: 'P1'
@@ -1320,7 +1333,7 @@ paths:
         '500':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
 components:
   parameters:
     terminology:
@@ -1331,6 +1344,7 @@ components:
       schema:
         type: 'string'
         pattern: '^[a-z][a-z0-9_]*$'
+        maxLength: 32
     version:
       name: 'v'
       in: 'path'
@@ -1338,19 +1352,23 @@ components:
       description: >-
         A release version, matched exactly as the release spells it, or `current` (exactly, case-sensitive): the
         alias for the state made current for that terminology. The answer's `state` names the release either way.
+        At most 32 characters, the builder's bound on a release's version.
       schema:
         type: 'string'
         pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$'
+        maxLength: 32
     code:
       name: 'code'
       in: 'path'
       required: true
       description: >-
         The concept code (NCIt: `C` and digits, no leading zero). The builder refuses a release with a concept code
-        of another form, so a code's number orders as its length, then its characters.
+        of another form, so a code's number orders as its length, then its characters. At most 10 characters, the
+        builder's bound on a concept code.
       schema:
         type: 'string'
         pattern: '^C[1-9][0-9]*$'
+        maxLength: 10
     view:
       name: 'view'
       in: 'query'
@@ -1372,8 +1390,8 @@ components:
       required: false
       description: >-
         The `nextCursor` of the page before, as given; without it, the first page. A cursor continues only the list,
-        concept and release it was issued for; any other, or one that does not decode, is
-        `/problems/invalid-request`.
+        concept and release it was issued for, written as it was issued, from a row of that list with a row after it;
+        any other, or one that does not decode, is `/problems/invalid-request`.
       schema:
         type: 'string'
         pattern: '^[A-Za-z0-9_-]+$'
@@ -1384,10 +1402,12 @@ components:
       required: false
       description: >-
         The deepest depth to list (1: the children); without it, every depth. A cursor issued under one `maxDepth`
-        continues only a walk under the same.
+        continues only a walk under the same. Written in decimal digits without a sign or a leading zero, at most 20
+        of them; a depth past every concept's is every depth.
       schema:
         type: 'integer'
         minimum: 1
+        maximum: 99999999999999999999
     kind:
       name: 'kind'
       in: 'query'
@@ -1433,7 +1453,7 @@ components:
       required: true
       schema:
         type: 'string'
-        enum: ['public, max-age=86400', 'public, max-age=60']
+        enum: ['public, max-age=86400', 'public, max-age=60, must-revalidate']
     Vary:
       required: true
       schema:
@@ -1471,6 +1491,14 @@ components:
       required: true
       schema:
         type: 'string'
+    RetryAfter:
+      description: >-
+        Seconds to wait before asking again (RFC 9110, 10.2.3): the longest time limit of /platform/limits, by when
+        the read that did not answer in time has been cancelled.
+      required: true
+      schema:
+        type: 'string'
+        pattern: '^[1-9][0-9]*$'
   responses:
     notModified:
       description: 'The representation the request names by `If-None-Match` is current (RFC 9110, 15.4.5); no body.'
@@ -1509,6 +1537,28 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    storeUnavailable:
+      description: 'The problem `/problems/store-unavailable`, with when to ask again.'
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+        Cache-Control:
+          $ref: '#/components/headers/ProblemCacheControl'
+        traceparent:
+          $ref: '#/components/headers/traceparent'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    storeUnavailableHead:
+      description: 'The headers of `/problems/store-unavailable`, without its body.'
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+        Cache-Control:
+          $ref: '#/components/headers/ProblemCacheControl'
+        traceparent:
+          $ref: '#/components/headers/traceparent'
     problemHead:
       description: 'The headers of a problem answer, without its body.'
       headers:
@@ -1544,7 +1594,9 @@ components:
         - 'Retired_Concept'
     ProblemType:
       description: >-
-        The closed list of problem types; each has one fixed title and one status. A type is a relative URI
+        The closed list of problem types; each has one fixed title and one status. A request that is not valid HTTP
+        (a malformed request line or header, for one) is answered by the HTTP layer with a bare status, not with a
+        problem document. A type is a relative URI
         reference (RFC 9457, section 3.1.1), compared as the string given. It is not a route: a GET on one is
         `/problems/unknown-route` until the catalogue lists such a route.
       type: 'string'
