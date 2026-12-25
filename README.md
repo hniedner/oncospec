@@ -84,7 +84,8 @@ from the state directories).
 The reader is read-only by privilege: in each database `db/reader.sql` runs in, it may connect, use the loader's
 schemas and read their tables, and nothing else (no temporary table, large object or advisory lock), and
 `db/reader-role.sql` bounds its temporary files and connections, settings it cannot lift. Its read-only default it can
-switch off, so the service asks for read-only sessions itself. A server or a database set up before these lines gets
+switch off, so the service asks for read-only sessions itself. The connection limit (16) holds one service's pool
+(at most 10) and a margin: run one service per reader role, or raise the limit to the pools' sum. A server or a database set up before these lines gets
 them by running the three files again, `db/reader-role.sql` once per server, `db/reader.sql` once per database and
 `db/server.sql` once in `template1` (with the server up again by `docker compose up --detach --wait`, which mounts
 them; name your databases in the loop):
