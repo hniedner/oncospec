@@ -1,0 +1,221 @@
+# pyright: reportAny=false, reportExplicitAny=false
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
+# (the answers are JSON)
+"""One cache entry never serves two content states (#86, D26): every read of a state, its `current` and its pinned
+URL, under two loaded states of `ncit` and across an activation between them, through the service.
+
+The two states hold the same hierarchy and differ in their version alone, so whatever would tell their answers apart
+by content cannot hide a tag, a location or a cursor that is not bound to the release. The URLs are listed here: a
+route added to the service is not covered until it is added to `FIRST_PAGES`.
+"""
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+from typing import Final
+from urllib.parse import urlsplit
+
+from fastapi.testclient import TestClient
+import pytest
+
+from oncospec import store
+from oncospec.service import create_app
+from tests.hierarchy_support import EVEN
+from tests.hierarchy_support import MANY
+from tests.hierarchy_support import TOP
+from tests.hierarchy_support import build_hierarchy_state
+from tests.service_support import assert_problem
+from tests.service_support import concept_path
+from tests.service_support import with_query
+from tests.store_support import FIXTURE_VERSION
+from tests.store_support import SYNTHETIC_VERSION
+from tests.store_support import load_current
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+
+    from httpx2 import Response
+
+    from tests.service_support import Reader
+    from tests.store_support import Database
+
+PINNED: Final = (FIXTURE_VERSION, SYNTHETIC_VERSION)
+OTHER: Final = {FIXTURE_VERSION: SYNTHETIC_VERSION, SYNTHETIC_VERSION: FIXTURE_VERSION}
+RICH: Final = 'C176985'  # the fixture's concept with more than a page of relationships, most of one kind (A31)
+
+# Every read that names a state, as (code, what follows the code): A2's two views, A4's five lists and A5.
+FIRST_PAGES: Final = (
+    (TOP, ''),
+    (RICH, '?view=full'),
+    (MANY, '/parents'),
+    (TOP, '/children'),
+    (MANY, '/ancestors'),
+    (TOP, '/descendants'),
+    (TOP, '/descendants?maxDepth=1'),
+    (EVEN, '/paths'),
+    (RICH, '/relationships'),
+    (RICH, '/relationships?kind=A31'),
+    (RICH, '/relationships?direction=outgoing'),
+    (RICH, '/relationships?kind=A31&direction=outgoing'),
+)
+ONE_PAGE: Final = frozenset({(TOP, ''), (RICH, '?view=full')})
+
+# The reads that name no one state but say which is current, and those that say nothing of any state.
+LISTINGS: Final = ('/terminology', '/terminology/ncit/versions', '/terminology/ncit/channels', '/platform/states')
+STATELESS: Final = ('/platform/limits', '/openapi.json')
+
+
+@dataclass(frozen=True)
+class Page:
+    """A 200 read: its URL and its answer."""
+
+    url: str
+    answer: Response
+
+    @property
+    def tag(self) -> str:
+        return self.answer.headers['etag']
+
+
+def got(client: TestClient, url: str) -> Page:
+    answer = client.get(url)
+    assert answer.status_code == 200, f'{url}: {answer.text}'
+    return Page(url, answer)
+
+
+def crawl(client: TestClient, version: str) -> dict[str, Page]:
+    """The first page of every read in `FIRST_PAGES` under `version`, and the second page of each list, by a name that
+    does not depend on the version."""
+    pages: dict[str, Page] = {}
+    for code, rest in FIRST_PAGES:
+        url = concept_path(code, version) + rest
+        first = pages[f'{code}{rest}'] = got(client, url)
+        if (code, rest) in ONE_PAGE:
+            continue
+        cursor = first.answer.json()['nextCursor']
+        assert cursor is not None, f'{url} has no second page'
+        pages[f'{code}{rest} page 2'] = got(client, with_query(url, f'cursor={cursor}'))
+    return pages
+
+
+def conditional(client: TestClient, url: str, tag: str) -> list[tuple[str, Response]]:
+    """`url` read by GET and by HEAD with `If-None-Match: tag`."""
+    return [(method, client.request(method, url, headers={'If-None-Match': tag})) for method in ('GET', 'HEAD')]
+
+
+def statuses(client: TestClient, url: str, tag: str) -> list[int]:
+    return [answer.status_code for _method, answer in conditional(client, url, tag)]
+
+
+def activate(database: Database, version: str) -> None:
+    database.run(lambda connection: store.activate(connection, 'ncit', version))
+
+
+@pytest.fixture
+def client(database: Database, reader: Reader, tmp_path: Path) -> Iterator[TestClient]:
+    """The service over the synthetic hierarchy as 26.09d (current) and as the synthetic version."""
+    del reader
+    states = [build_hierarchy_state(tmp_path / version, version=version, even=True) for version in PINNED]
+    _ = load_current(database, *states)
+    with TestClient(create_app(), follow_redirects=False) as running:
+        yield running
+
+
+def test_no_tag_of_one_release_validates_a_read_of_the_other(client: TestClient) -> None:
+    """Given two loaded states, when each read's tag, pinned or `current`, is sent in `If-None-Match` to the same read
+    of the other release by GET and HEAD, then 200, never 304; sent to its own URL it is 304."""
+    crawls = {version: crawl(client, version) for version in (*PINNED, 'current')}
+    wrong: list[str] = []
+
+    for version, pages in crawls.items():
+        release = FIXTURE_VERSION if version == 'current' else version
+        for name, page in pages.items():
+            own = statuses(client, page.url, page.tag)
+            if own != [304, 304]:
+                wrong.append(f'{page.url} with its own tag: {own}')
+            other = crawls[OTHER[release]][name]
+            crossed = statuses(client, other.url, page.tag)
+            if crossed != [200, 200]:
+                wrong.append(f'{other.url} with the tag of {page.url}: {crossed}')
+
+    assert not wrong, '\n'.join(wrong)
+
+
+def test_current_names_the_current_release_and_its_pinned_url(client: TestClient, database: Database) -> None:
+    """Given `current`, before and after an activation, then every read of it names the release current then, has the
+    pinned URL of the same read as its `Content-Location` (that URL answers the same body and tag) and may be cached
+    for a minute only."""
+    for release in PINNED:
+        activate(database, release)
+        for page in crawl(client, 'current').values():
+            assert page.answer.json()['state']['version'] == release, page.url
+            location = page.url.replace('@current', f'@{release}')
+            assert page.answer.headers.get('content-location') == location, page.url
+            assert page.answer.headers['cache-control'] == 'public, max-age=60', page.url
+            pinned = got(client, location)
+            assert (pinned.answer.content, pinned.tag) == (page.answer.content, page.tag), page.url
+
+
+def test_after_an_activation_no_tag_read_from_current_before_it_validates(
+    client: TestClient, database: Database
+) -> None:
+    """Given tags read from `current`, when the other release is made current and each is sent to the same read of
+    `current` by GET and HEAD, then never 304: a first page is answered in full from the new release, and a later page,
+    whose cursor is the old release's, is refused and not to be stored."""
+    before = crawl(client, 'current')
+
+    activate(database, SYNTHETIC_VERSION)
+
+    for name, page in before.items():
+        for method, answer in conditional(client, page.url, page.tag):
+            if name.endswith(' page 2'):
+                assert answer.status_code == 400, f'{method} {page.url}'
+                assert answer.headers['cache-control'] == 'no-store', f'{method} {page.url}'
+            else:
+                assert answer.status_code == 200, f'{method} {page.url}'
+                assert answer.headers['etag'] != page.tag, f'{method} {page.url}'
+
+
+def test_after_an_activation_the_listings_tags_no_longer_validate(client: TestClient, database: Database) -> None:
+    """Given the tags of the reads that say which release is current, and of those that name no state, when the other
+    release is made current, then by GET and HEAD the former are answered in full and the latter are still 304."""
+    before = {url: got(client, url) for url in (*LISTINGS, *STATELESS)}
+    for url, page in before.items():
+        assert statuses(client, url, page.tag) == [304, 304], url
+
+    activate(database, SYNTHETIC_VERSION)
+
+    after = {url: statuses(client, url, page.tag) for url, page in before.items()}
+    assert after == {url: [200, 200] for url in LISTINGS} | {url: [304, 304] for url in STATELESS}
+
+
+@pytest.mark.parametrize('issued', [*PINNED, 'current'])
+def test_a_cursor_of_one_release_is_refused_on_the_other(client: TestClient, database: Database, issued: str) -> None:
+    """Given the cursor of every list's first page, read on one release or on `current`, when it is sent to the other
+    release (its pinned URL, and `current` once that names it) with the tag of the page it continued, then 400
+    `invalid-request` naming the release it continues, not to be stored."""
+    release = FIXTURE_VERSION if issued == 'current' else issued
+    second_pages = {name: page for name, page in crawl(client, issued).items() if name.endswith(' page 2')}
+    activate(database, OTHER[release])
+
+    for page in second_pages.values():
+        split = urlsplit(page.url)
+        for version in (OTHER[release], 'current'):
+            url = f'{split.path.replace(f"@{issued}", f"@{version}")}?{split.query}'
+            refused = client.get(url, headers={'If-None-Match': page.tag})
+            body = assert_problem(refused, '/problems/invalid-request')
+            assert body['detail'].startswith(f'the cursor continues ncit@{release}, not '), url
+
+
+def test_pinned_answers_are_the_same_before_and_after_an_activation(client: TestClient, database: Database) -> None:
+    """Given every pinned read of both releases, when the other release is made current, then each answers the same
+    body and tag."""
+    before = {version: crawl(client, version) for version in PINNED}
+
+    activate(database, SYNTHETIC_VERSION)
+
+    for version, pages in before.items():
+        for name, page in crawl(client, version).items():
+            earlier = pages[name]
+            assert (page.url, page.tag) == (earlier.url, earlier.tag), name
+            assert page.answer.content == earlier.answer.content, page.url
