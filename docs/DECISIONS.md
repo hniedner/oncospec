@@ -721,7 +721,15 @@ decision above.
   with their labels) and `history.jsonl` (D27). It keeps NHC0 as an entry and types every entry by the label its
   property is declared with. Layout 4 adds the tables `kinds` and `history` and an index on `roles (target)`. Layout 3
   is caDSR's, so NCIt's new number is 4. The service reads layout 4 only, and every NCIt state is rebuilt and loaded
-  into a new database. Figures on 26.09d: FIGURES.
+  into a new database. Figures on 26.09d (2026-12-24; the build with the history file took 169 s at 2.56 GB
+  peak): the index on `roles (target)` cuts A5's incoming walks from a median of 16 to 21 ms to 6 to 7 ms at one
+  client, over three rounds of 795 queries
+  (`docs/evidence/m1.1-layout4-roles-target-index-26.09d.json`); check_a5 passes, p99 111 ms and max 223 ms over
+  15,590 timed pages under a load of 26 to 59 (`m1.1-layout4-a5-26.09d.json`; layout 3 had p99 160 ms, max 328 ms);
+  check_a4 passes (`m1.1-layout4-a4-26.09d.json`); the recordings comparison is unchanged; #85's reader finds every
+  field equal on every route for all 213,524 concepts, its only differences six 503 answers in one burst at a load
+  of 64 to 84, each 200 when asked again (`m1.1-layout4-reader-26.09d.json`). D5 is open: its run at a load of 55 to
+  78 missed the 300 ms limit on 3 of 3,200 descendants pages (C3262, unbounded) and is repeated on a quiet machine.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
