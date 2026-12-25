@@ -385,6 +385,27 @@ def test_a_body_declared_over_the_limit_is_refused_before_any_of_it_is_read(decl
 
 
 @pytest.mark.usefixtures('loaded')
+def test_a_declared_length_written_with_leading_zeros_is_its_number() -> None:
+    """Given the service in a real server and a batch of exactly the body limit whose `Content-Length` has as many
+    leading zeros as the limit has digits (RFC 9110, 8.6: `1*DIGIT`; the server takes up to 20 digits), when it is
+    sent, then it is answered: the length declared is its number, not its count of digits."""
+    body = exactly(BOUNDS.body_bytes)
+    length = str(len(body))
+    head = (
+        f'POST {BATCH} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: {JSON}\r\n'
+        f'Content-Length: {"0" * len(length)}{length}\r\nConnection: close\r\n\r\n'
+    )
+    with serving(create_app()) as port, socket.create_connection(('127.0.0.1', port), timeout=10) as connection:
+        connection.sendall(head.encode('ascii') + body)
+        response = http.client.HTTPResponse(connection)
+        response.begin()
+        answer = json.loads(response.read())
+
+    assert response.status == 200, answer
+    assert [(result['key'], result['outcome']) for result in answer['results']] == [(FOUND, 'found')]
+
+
+@pytest.mark.usefixtures('loaded')
 def test_a_body_without_a_declared_length_is_read_no_further_than_the_limit() -> None:
     """Given a body of ten times the limit in pieces, with no `Content-Length`, when it is sent, then 413
     `payload-too-large` and the service asked for no piece after the one that passed the limit."""
