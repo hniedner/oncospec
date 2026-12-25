@@ -96,7 +96,9 @@ docker compose exec -T postgres bash -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_U
 ```
 
 Give the reader a server of OncoSpec's own, as `compose.yaml` does: on a fresh volume the init script also withdraws
-connecting to the server's `postgres` and `template1` databases from every role. On a server other projects share,
+connecting to the server's `postgres` and `template1` databases from every role, and large objects and advisory locks
+from every database made later. Make every database on it as above, with `db/reader.sql`: until it runs there, every
+role may connect to a new database and make temporary tables, and the service refuses to serve one. On a server other projects share,
 every role may connect to their databases unless their owners withdraw it, which this project does not do for them.
 
 The store's table layout is 4 for NCIt (state format 3, #40; layout 2 before it) and 3 for caDSR (milestone 0.5),

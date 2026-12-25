@@ -47,6 +47,12 @@ _ROLE: Final = (
     "select rolsuper, current_setting('transaction_read_only') = 'on' from pg_roles where rolname = current_user"
 )
 _DATE: Final = 'select document->>\'date\' from "{schema}".release'
+_OPEN_TO_ALL: Final = """select current_database(), has_database_privilege('public', current_database(), 'CONNECT')
+    or has_database_privilege('public', current_database(), 'TEMPORARY')
+    or has_function_privilege('public', 'lo_create(oid)', 'EXECUTE')
+    or has_function_privilege('public', 'pg_advisory_lock(bigint)', 'EXECUTE')"""
+# Whether every role (PUBLIC) may connect to the database, make temporary tables or large objects, or take advisory
+# locks there: what db/reader.sql withdraws.
 
 
 class ServiceError(Exception):
@@ -84,6 +90,9 @@ class Store:
             )
             async with self.pool.acquire() as connection:
                 row = await connection.fetchrow(_ROLE)
+                database, open_to_all = cast(
+                    'tuple[str, bool]', tuple(cast('asyncpg.Record', await connection.fetchrow(_OPEN_TO_ALL)))
+                )
                 fault = await store.catalogue_fault(connection)
         except (OSError, ValueError, asyncpg.PostgresError, asyncpg.InterfaceError) as error:  # ValueError: a PG* value
             raise ServiceError(f'cannot connect to PostgreSQL as {user}: {error}') from error
@@ -91,6 +100,10 @@ class Store:
         if superuser or not read_only:
             reason = 'is a superuser' if superuser else 'has a session that is not read-only'
             raise ServiceError(f'the role {user} {reason}; the service reads only as the reader role')
+        if open_to_all:
+            raise ServiceError(
+                f'every role may connect to or write into the database {database}: run db/reader.sql in it'
+            )
         if fault:
             raise ServiceError(fault)
 
