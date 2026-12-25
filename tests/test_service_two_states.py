@@ -151,7 +151,7 @@ def test_current_names_the_current_release_and_its_pinned_url(client: TestClient
             assert page.answer.json()['state']['version'] == release, page.url
             location = page.url.replace('@current', f'@{release}')
             assert page.answer.headers.get('content-location') == location, page.url
-            assert page.answer.headers['cache-control'] == 'public, max-age=60', page.url
+            assert page.answer.headers['cache-control'] == 'public, max-age=60, must-revalidate', page.url
             pinned = got(client, location)
             assert (pinned.answer.content, pinned.tag) == (page.answer.content, page.tag), page.url
 
