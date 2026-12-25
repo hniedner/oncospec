@@ -85,20 +85,23 @@ The reader is read-only by privilege: in each database `db/reader.sql` runs in, 
 schemas and read their tables, and nothing else (no temporary table, large object or advisory lock), and
 `db/reader-role.sql` bounds its temporary files and connections, settings it cannot lift. Its read-only default it can
 switch off, so the service asks for read-only sessions itself. A server or a database set up before these lines gets
-them by running both files again, `db/reader-role.sql` once per server and `db/reader.sql` once per database (with
-the server up again by `docker compose up --detach --wait`, which mounts both files; name your databases in the loop):
+them by running the three files again, `db/reader-role.sql` once per server, `db/reader.sql` once per database and
+`db/server.sql` once in `template1` (with the server up again by `docker compose up --detach --wait`, which mounts
+them; name your databases in the loop):
 
 ```bash
 docker compose exec -T postgres bash -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
   --set=reader="$ONCOSPEC_READER_USER" -f /oncospec/reader-role.sql && for database in oncospec oncospec_full; do
   psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$database" --set=loader="$POSTGRES_USER" \
-  --set=reader="$ONCOSPEC_READER_USER" --set=database="$database" -f /oncospec/reader.sql; done'
+  --set=reader="$ONCOSPEC_READER_USER" --set=database="$database" -f /oncospec/reader.sql; done &&
+  psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d template1 -f /oncospec/server.sql'
 ```
 
 Give the reader a server of OncoSpec's own, as `compose.yaml` does: on a fresh volume the init script also withdraws
 connecting to the server's `postgres` and `template1` databases from every role, and large objects and advisory locks
-from every database made later. Make every database on it as above, with `db/reader.sql`: until it runs there, every
-role may connect to a new database and make temporary tables, and the service refuses to serve one. On a server other projects share,
+from every database made later (`db/server.sql`). Make every database on it as above, with `db/reader.sql`: until it
+runs there, every role may connect to a new database and fill the disk with temporary tables, which `temp_file_limit`
+does not count, and the service refuses to serve one. On a server other projects share,
 every role may connect to their databases unless their owners withdraw it, which this project does not do for them.
 
 The store's table layout is 4 for NCIt (state format 3, #40; layout 2 before it) and 3 for caDSR (milestone 0.5),

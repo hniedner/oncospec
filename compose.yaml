@@ -20,6 +20,7 @@ services:
       - ./db/init:/docker-entrypoint-initdb.d:ro
       - ./db/reader.sql:/oncospec/reader.sql:ro
       - ./db/reader-role.sql:/oncospec/reader-role.sql:ro
+      - ./db/server.sql:/oncospec/server.sql:ro
     healthcheck:
       # Over TCP: the image's temporary server during initdb listens on the Unix socket only, so a socket probe
       # could report healthy before the real server takes connections.
