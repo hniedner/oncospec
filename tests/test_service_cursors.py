@@ -358,3 +358,33 @@ def test_the_longest_cursor_the_contracts_bounds_allow_fits_the_contracts_cursor
     longest = cursor_text(['descendants', terminology, version, code, int('9' * 20), key])
 
     assert len(longest) <= _bound('cursor'), len(longest)
+
+
+def _walked(client: TestClient, name: str) -> list[tuple[int, str]]:
+    """Every row of the list `name`, page by page, as (depth, code)."""
+    rows: list[tuple[int, str]] = []
+    url: str | None = path(name)
+    while url is not None:
+        body = answered(client, url)
+        rows += [(item['depth'], item['code']) for item in body[name]]
+        url = None if body['nextCursor'] is None else path(name, f'cursor={body["nextCursor"]}')
+    return rows
+
+
+@pytest.mark.parametrize('name', ['ancestors', 'descendants'])
+def test_a_cursor_holding_a_real_code_at_a_depth_the_list_holds_it_not_is_refused(lists: TestClient, name: str) -> None:
+    """Given a code of the list, forged into a cursor at a depth next to its own, where rows follow that key, then 400
+    `invalid-request`: the key is a row only at the depth the list holds it, else the walk would skip or repeat rows."""
+    rows = _walked(lists, name)
+
+    def follows(key: tuple[int, str], row: tuple[int, str]) -> bool:
+        return (row[0], int(row[1][1:])) > (key[0], int(key[1][1:]))
+
+    forged = next(
+        (other, code)
+        for depth, code in rows
+        for other in (depth - 1, depth + 1)
+        if other >= 1 and any(follows((other, code), later) for later in rows)
+    )
+
+    _ = refused(lists, path(name), cursor_holding(parts(name, list(forged))))
