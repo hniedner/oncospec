@@ -1,6 +1,7 @@
 # pyright: reportAny=false, reportExplicitAny=false
 """Behaviour of the read store's A9 queries (#45): `value_set`, which says whether a code is a value set and how many
-direct members it has, and `members`, a page of them by code number, paged by keyset.
+direct members it has, and `members`, a page of them by code number, paged by keyset, or None for a code that is
+no value set.
 
 The expected lists are worked out from the synthetic value sets' description (`tests/value_sets_support.py`).
 """
@@ -59,6 +60,14 @@ def read(database: Database, state: State, code: str) -> tuple[dict[str, object]
 def page(
     database: Database, state: State, code: str, *, after: str | None = None, limit: int = BIG
 ) -> value_sets.MemberPage:
+    found = asked(database, state, code, after=after, limit=limit)
+    assert found is not None, code
+    return found
+
+
+def asked(
+    database: Database, state: State, code: str, *, after: str | None = None, limit: int = BIG
+) -> value_sets.MemberPage | None:
     return database.run(lambda connection: value_sets.members(connection, state, code, after=after, limit=limit))
 
 
@@ -97,8 +106,10 @@ def test_an_a8_target_or_a_concept_flagged_yes_is_a_value_set_with_the_number_of
 )
 def test_a_code_that_is_no_value_set_is_none(database: Database, state: State, code: str) -> None:
     """Given a concept that is neither an `A8` target nor flagged `Yes`, or a code the state holds no concept for, when
-    it is asked for, then None."""
+    it or a page of its members is asked for, then None: the members' page says whether the value set exists, so the
+    members route needs no second query."""
     assert read(database, state, code) is None
+    assert asked(database, state, code) is None
 
 
 @pytest.mark.parametrize(
@@ -200,8 +211,9 @@ def test_a_page_of_members_hands_back_at_most_a_page_of_rows_whatever_the_value_
     database: Database, tmp_path: Path, code: str
 ) -> None:
     """Given a value set of N members and one of 4N, both longer than a page, when a first and a later page of 100 are
-    read, then each is one round trip of at most 101 rows, holds at most 100 members and states the exact total
-    (D26)."""
+    read, then each is one round trip of 101 rows (the page and the one that says more follow), holds 100 members and
+    states the exact total (D26). That round trip is the members route's whole read of the value set: whether it is
+    one comes with the page, not from a second count."""
     state = load_value_sets(database, tmp_path, scaled=True)
     expected = SCALED_MEMBERS[code]
 
@@ -211,10 +223,10 @@ def test_a_page_of_members_hands_back_at_most_a_page_of_rows_whatever_the_value_
             lambda connection, after=after: value_sets.members(connection, state, code, after=after, limit=100),
         )
 
+        assert found is not None
         assert [member.code for member in found.members] == expected[start : start + 100]
         assert found.total == len(expected)
-        assert len(rows) == 1, rows
-        assert rows[0] <= 101
+        assert rows == [101], rows
 
 
 @pytest.mark.parametrize('code', [SMALL, LARGE], ids=['N members', '4N members'])

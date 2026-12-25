@@ -43,7 +43,6 @@ from oncospec.service.terminology import license_of
 
 if TYPE_CHECKING:
     from oncospec import store
-    from oncospec.service.reads import Read
     from oncospec.service.reads import Store
 
 ValueSetParam = Annotated[str, Path(pattern=pattern('valueSet'))]
@@ -68,6 +67,8 @@ def _texts(cursor: str) -> list[str] | None:
     texts = parts[1:]
     if not all(isinstance(part, str) and form.fullmatch(part) for part, form in zip(texts, _TEXT_FORMS, strict=True)):
         return None
+    # Not for the queries, which compare codes as text, nor for any issued cursor (the builder refuses a code of more
+    # than ten characters): it refuses a forged key past every member until the key must be a row of its list.
     last = cast('str', texts[3])
     return cast('list[str]', texts) if int(last[1:]) <= queries.DEEPEST else None
 
@@ -87,14 +88,8 @@ def _after(cursor: str, code: str, state: store.State, answer: dict[str, str]) -
     raise ProblemError('invalid-request', detail, answer)
 
 
-async def _value_set(
-    read: Read, state: store.State, code: str, answer: dict[str, str]
-) -> tuple[dict[str, object], int]:
-    found = await value_sets.value_set(read.connection, state, code)
-    if found is None:
-        detail = f'{state.source}@{state.version} holds no value set {code}'
-        raise ProblemError('unknown-value-set', detail, answer)
-    return found
+def _unknown(state: store.State, code: str, answer: dict[str, str]) -> ProblemError:
+    return ProblemError('unknown-value-set', f'{state.source}@{state.version} holds no value set {code}', answer)
 
 
 class ValueSets:
@@ -114,7 +109,10 @@ class ValueSets:
         check_query(request, frozenset())
         async with within(self.reads, 'A9') as read:
             state, answer = await resolved(read, t, v)
-            document, count = await _value_set(read, state, id, answer)
+            found = await value_sets.value_set(read.connection, state, id)
+        if found is None:
+            raise _unknown(state, id, answer)
+        document, count = found
         entries = cast('list[dict[str, str]]', document['annotations'])
         publish = [entry['value'] for entry in entries if entry['code'] == _PUBLISH]
         body = {
@@ -143,8 +141,9 @@ class ValueSets:
         async with within(self.reads, 'A9') as read:
             state, answer = await resolved(read, t, v)
             after = None if cursor is None else _after(cursor, id, state, answer)
-            _ = await _value_set(read, state, id, answer)
             page = await value_sets.members(read.connection, state, id, after=after, limit=PAGE)
+        if page is None:
+            raise _unknown(state, id, answer)
         items = [item_summary(member.code, member.document) for member in page.members]
         following = None if page.after is None else cursor_text([_NAME, state.source, state.version, id, page.after])
         listed = Listed(t, v, id, _NAME, {}, resource='value-sets', key='id')
