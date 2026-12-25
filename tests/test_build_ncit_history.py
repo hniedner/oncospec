@@ -163,6 +163,7 @@ def test_a_release_built_without_history_names_the_file_it_lacks(tmp_path: Path)
     assert manifest.get('history') == {'absent': 'subset_cumulative_history_25.12e.zip'}
     assert _rows(state) == []
     assert manifest['files']['history.jsonl'] == hashlib.sha256(b'').hexdigest()
+    assert 'history' not in _json(state, 'release.json'), 'a release without the file counts no history rows'
 
 
 # --- dates --------------------------------------------------------------------------------------------------------

@@ -91,6 +91,14 @@ def test_a_declaration_without_a_label_is_a_row_without_one(tmp_path: Path) -> N
     assert _kinds(state) == [{'code': 'R100', 'type': 'role'}, {'code': 'A8', 'type': 'association'}]
 
 
+def test_an_empty_label_is_a_label_written_empty(tmp_path: Path) -> None:
+    """Given a role declared with an empty rdfs:label, when built, then its row's label is empty, as written."""
+    empty = f'    <owl:ObjectProperty rdf:about="{NS}R100"><rdfs:label/></owl:ObjectProperty>\n'
+    state = build_document(tmp_path, document(empty + klass(CONCEPT)))
+
+    assert _kinds(state) == [{'code': 'R100', 'type': 'role', 'label': ''}]
+
+
 @pytest.mark.parametrize(('declare', 'code'), [(role, 'R100'), (association, 'A8')], ids=['role', 'association'])
 def test_two_labels_on_one_declaration_fail_the_build(tmp_path: Path, declare: Any, code: str) -> None:  # noqa: ANN401
     """Given a role or an association declared with two labels, when built, then it fails naming the code."""

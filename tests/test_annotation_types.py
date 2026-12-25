@@ -103,18 +103,19 @@ def test_every_entry_is_typed_by_the_label_its_property_is_declared_with_nhc0_to
 
 
 def test_a_property_the_release_does_not_declare_is_typed_by_its_local_name(tmp_path: Path) -> None:
-    """Given hasDbXref, rdfs:comment, rdfs:label and owl:deprecated without a declaration, then each entry's `type` is
-    the property's local name."""
-    undeclared = {XREF, RDFS_LABEL, RDFS_COMMENT, OWL_DEPRECATED}
+    """Given hasDbXref, rdfs:comment, rdfs:label, owl:deprecated and NHC0 without a declaration, then each entry's
+    `type` is the property's local name."""
+    undeclared = {XREF, RDFS_LABEL, RDFS_COMMENT, OWL_DEPRECATED, 'NHC0'}
     state = build_document(tmp_path, _release({k: v for k, v in LABELS.items() if k not in undeclared}))
 
     types = {e['code']: e['type'] for e in _entries(state, RETIRED)}
 
-    assert [types[c] for c in ('oboInOwl:hasDbXref', 'rdfs:comment', 'rdfs:label', 'owl:deprecated')] == [
+    assert [types[c] for c in ('oboInOwl:hasDbXref', 'rdfs:comment', 'rdfs:label', 'owl:deprecated', 'NHC0')] == [
         'hasDbXref',
         'comment',
         'label',
         'deprecated',
+        'NHC0',
     ]
 
 
@@ -208,3 +209,13 @@ def test_search_and_its_filters_go_by_code_whatever_the_types_say(database: Data
         return [[hit.code for hit in page.hits] for page in pages]
 
     assert database.run(found) == [[RETIRED]] * 4
+
+
+def test_the_nhc0_entry_keeps_the_datatype_the_file_writes(tmp_path: Path) -> None:
+    """Given NHC0 written with an rdf:datatype, then its entry holds that datatype, as every other entry does."""
+    string = 'http://www.w3.org/2001/XMLSchema#string'
+    text = _release(LABELS).replace(f'<NHC0>{RETIRED}</NHC0>', f'<NHC0 rdf:datatype="{string}">{RETIRED}</NHC0>')
+    assert f'rdf:datatype="{string}">{RETIRED}</NHC0>' in text
+    state = build_document(tmp_path, text)
+
+    assert [e.get('datatype') for e in _entries(state, RETIRED) if e['code'] == 'NHC0'] == [string]
