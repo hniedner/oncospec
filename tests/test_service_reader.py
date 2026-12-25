@@ -7,6 +7,7 @@ without the reader's credentials; and the compose-made role is the same kind of 
 import asyncio
 import logging
 import os
+import re
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -23,6 +24,7 @@ from oncospec.cli import main
 from oncospec.service import ServiceError
 from oncospec.service import create_app
 from oncospec.service.reads import Store
+from tests.service_support import READER_SQL
 from tests.service_support import Reader
 from tests.service_support import concept_path
 from tests.service_support import made_role
@@ -188,24 +190,53 @@ def test_a_role_not_granted_the_database_cannot_connect_to_it(database: Database
         sql(database, f'drop role "{stranger.user}"')
 
 
-@pytest.mark.parametrize(
-    'grant',
-    [
-        'grant connect on database {database} to public',
-        'grant temporary on database {database} to public',
-        'grant execute on function lo_create(oid) to public',
-        'grant execute on function pg_advisory_lock(bigint) to public',
-    ],
-    ids=['connect', 'temporary tables', 'large objects', 'advisory locks'],
-)
+def _revoked_functions() -> list[str]:
+    """Every function `db/reader.sql` withdraws from every role, as `name(arguments)`."""
+    text = READER_SQL.read_text(encoding='utf-8')
+    revokes = re.findall(r'revoke execute on function (.*?) from public;', text, flags=re.DOTALL)
+    return [found.strip() for revoke in revokes for found in re.findall(r'\w+\([^)]*\)', revoke)]
+
+
+def _grants() -> dict[str, str]:
+    """Each privilege `db/reader.sql` withdraws, put back to every role or to the reader alone."""
+    grants = {
+        'connect to every role': 'grant connect on database {database} to public',
+        'temporary tables to every role': 'grant temporary on database {database} to public',
+        'temporary tables to the reader': 'grant temporary on database {database} to {reader}',
+    }
+    for function in _revoked_functions():
+        grants[f'{function} to every role'] = f'grant execute on function {function} to public'
+        grants[f'{function} to the reader'] = f'grant execute on function {function} to {{reader}}'
+    return grants
+
+
+GRANTS: Final = _grants()
+
+
+def test_db_reader_sql_withdraws_the_large_object_writers_and_every_advisory_lock() -> None:
+    """The functions the start-up check below tries are those `db/reader.sql` withdraws: every large-object function
+    that makes or writes one, and every advisory lock function."""
+    names = {function.split('(')[0] for function in _revoked_functions()}
+
+    assert {'lo_create', 'lo_creat', 'lo_from_bytea', 'lo_put', 'lowrite', 'lo_import'} <= names
+    assert {name for name in names if 'advisory' in name} == {
+        f'pg_{try_}advisory_{xact}lock{shared}'
+        for try_ in ('', 'try_')
+        for xact in ('', 'xact_')
+        for shared in ('', '_shared')
+    }
+
+
+@pytest.mark.parametrize('grant', GRANTS.values(), ids=GRANTS.keys())
 @pytest.mark.usefixtures('loaded')
-def test_the_service_refuses_to_start_on_a_database_that_every_role_may_write_into(
-    database: Database, grant: str
+def test_the_service_refuses_to_start_on_a_database_where_the_reader_may_write(
+    database: Database, reader: Reader, grant: str
 ) -> None:
-    """Given the served database where every role (PUBLIC) may again connect, make temporary tables or large objects,
-    or take advisory locks, as in a database `db/reader.sql` never ran in, when the service starts, then
-    `ServiceError` naming the database and the remedy."""
-    sql(database, grant.format(database=f'"{database.name}"'))
+    """Given the served database where every role (PUBLIC) may again connect, or where the reader, by PUBLIC or by a
+    grant of its own, may again make temporary tables, run a function that makes or writes a large object or take an
+    advisory lock, as in a database `db/reader.sql` never ran in, when the service starts, then `ServiceError` naming
+    the database and the remedy."""
+    sql(database, grant.format(database=f'"{database.name}"', reader=f'"{reader.user}"'))
 
     with pytest.raises(ServiceError, match=f'{database.name}.*db/reader.sql'), TestClient(create_app()):
         pass
