@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from typing import Final
 from typing import cast
 
+from oncospec.queries import UnlistedKeyError
 from oncospec.queries import quoted
 from oncospec.queries import readable
 
@@ -31,7 +32,11 @@ from counted left join {schema}.concepts held on held.code = $1
 # number of A8 rows that target it.
 _MEMBERS: Final = """
 with counted as (select count(*) as members from {schema}.associations where target = $1 and association = 'A8')
-select counted.members as total, held.code is not null as known, page.code, page.document
+select counted.members as total, held.code is not null as known,
+    ($2 = '' or exists (
+        select from {schema}.associations where code = $2 and target = $1 and association = 'A8'
+    )) as listed,
+    page.code, page.document
 from counted left join {schema}.concepts held on held.code = $1
     and (counted.members > 0 or held.document->'annotations' @> '[{{"code": "P372", "value": "Yes"}}]')
 left join lateral (
@@ -44,8 +49,8 @@ left join lateral (
 ) page on true
 """
 # The members of $1 after the code $2 ('' for the first page), the page size plus one $3, with their number and
-# whether $1 is a value set, as `_VALUE_SET` tells it: one count, not a second. The page is picked before the documents
-# are joined.
+# whether $1 is a value set, as `_VALUE_SET` tells it: one count, not a second; `listed`: $2 is a member, one lookup by
+# the index on the member's code. The page is picked before the documents are joined.
 
 
 @dataclass(frozen=True)
@@ -80,16 +85,19 @@ async def members(
     connection: Connection, state: State, code: str, *, after: str | None = None, limit: int
 ) -> MemberPage | None:
     """A page of the direct members of `code`, by code number, after the code `after` (keyset), each with its stored
-    document; None where `code` is no value set of the state."""
+    document; None where `code` is no value set of the state. An `after` that is no member is refused
+    (`UnlistedKeyError`)."""
     readable(state, limit)
     rows = await connection.fetch(_MEMBERS.format(schema=quoted(state)), code, after or '', limit + 1)
-    found = [cast('tuple[int, bool, str | None, str | None]', tuple(row)) for row in rows]
-    total, known = found[0][:2]
+    found = [cast('tuple[int, bool, bool, str | None, str | None]', tuple(row)) for row in rows]
+    total, known, listed = found[0][:3]
     if not known:
         return None
+    if not listed:
+        raise UnlistedKeyError(f'after: no row of the list of {code!r}')
     page = [
         Member(member, None if document is None else cast('dict[str, object]', json.loads(document)))
-        for _, _, member, document in found[:limit]
+        for _, _, _, member, document in found[:limit]
         if member is not None
     ]
     return MemberPage(total, page, page[-1].code if len(found) > limit else None)

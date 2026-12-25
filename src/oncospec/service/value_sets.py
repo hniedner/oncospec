@@ -67,10 +67,7 @@ def _texts(cursor: str) -> list[str] | None:
     texts = parts[1:]
     if not all(isinstance(part, str) and form.fullmatch(part) for part, form in zip(texts, _TEXT_FORMS, strict=True)):
         return None
-    # Not for the queries, which compare codes as text, nor for any issued cursor (the builder refuses a code of more
-    # than ten characters): it refuses a forged key past every member until the key must be a row of its list.
-    last = cast('str', texts[3])
-    return cast('list[str]', texts) if int(last[1:]) <= queries.DEEPEST else None
+    return cast('list[str]', texts)
 
 
 def _after(cursor: str, code: str, state: store.State, answer: dict[str, str]) -> str:
@@ -141,9 +138,14 @@ class ValueSets:
         async with within(self.reads, 'A9') as read:
             state, answer = await resolved(read, t, v)
             after = None if cursor is None else _after(cursor, id, state, answer)
-            page = await value_sets.members(read.connection, state, id, after=after, limit=PAGE)
+            try:
+                page = await value_sets.members(read.connection, state, id, after=after, limit=PAGE)
+            except queries.UnlistedKeyError as error:
+                raise ProblemError('invalid-request', _NOT_ISSUED, answer) from error
         if page is None:
             raise _unknown(state, id, answer)
+        if after is not None and not page.members:
+            raise ProblemError('invalid-request', _NOT_ISSUED, answer)
         items = [item_summary(member.code, member.document) for member in page.members]
         following = None if page.after is None else cursor_text([_NAME, state.source, state.version, id, page.after])
         listed = Listed(t, v, id, _NAME, {}, resource='value-sets', key='id')
