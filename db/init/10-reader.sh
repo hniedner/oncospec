@@ -5,6 +5,6 @@ set -euo pipefail
 psql --variable=ON_ERROR_STOP=1 --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" \
   --set=loader="$POSTGRES_USER" --set=reader="$ONCOSPEC_READER_USER" --set=password="$ONCOSPEC_READER_PASSWORD" <<'SQL'
 create role :"reader" login password :'password';
-alter role :"reader" set default_transaction_read_only = on;
+\i /oncospec/reader-role.sql
 \i /oncospec/reader.sql
 SQL

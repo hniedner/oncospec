@@ -49,6 +49,7 @@ ROOT: Final = Path(__file__).parent.parent
 CONTRACT: Final = ROOT / 'spec' / 'openapi.yaml'
 OPERATIONS: Final = ROOT / 'spec' / 'operations.yaml'
 READER_SQL: Final = ROOT / 'db' / 'reader.sql'
+READER_ROLE_SQL: Final = ROOT / 'db' / 'reader-role.sql'
 
 TRACEPARENT: Final = re.compile(r'00-(?P<trace>[0-9a-f]{32})-(?P<span>[0-9a-f]{16})-(?P<flags>[0-9a-f]{2})')
 """A response's `traceparent`: version `00` as the service writes it (W3C Trace Context, X13)."""
@@ -165,17 +166,22 @@ def _quoted(name: str) -> str:
 
 @contextmanager
 def made_role(database: Database, *, read_only: bool = True, superuser: bool = False) -> Generator[Reader]:
-    """A login role `oncospec_test_role_<hex>` with a password, `default_transaction_read_only = on` unless
-    `read_only` is False, and `db/reader.sql` run in the test database for it (as the compose init script does for
-    the main database), before anything is loaded. Dropped at the end, with what it owns."""
+    """A login role `oncospec_test_role_<hex>` with a password, `db/reader-role.sql` run for it (its
+    `default_transaction_read_only` then switched off where `read_only` is False) and `db/reader.sql` run in the test
+    database for it (as the compose init script does for the main database), before anything is loaded. Dropped at the
+    end, with what it owns."""
     reader = Reader(f'oncospec_test_role_{secrets.token_hex(4)}', secrets.token_hex(16))
     name = _quoted(reader.user)
     privileges = READER_SQL.read_text(encoding='utf-8').replace(':"reader"', name)
-    privileges = privileges.replace(':"loader"', _quoted(os.environ['PGUSER']))
+    privileges = privileges.replace(':"loader"', _quoted(os.environ['PGUSER'])).replace(
+        ':"database"', _quoted(database.name)
+    )
+    settings = READER_ROLE_SQL.read_text(encoding='utf-8').replace(':"reader"', name)
     sql(database, f"create role {name} login {'superuser' if superuser else ''} password '{reader.password}'")
     try:
-        if read_only:
-            sql(database, f'alter role {name} set default_transaction_read_only = on')
+        sql(database, settings)
+        if not read_only:
+            sql(database, f'alter role {name} set default_transaction_read_only = off')
         sql(database, privileges)
         yield reader
     finally:

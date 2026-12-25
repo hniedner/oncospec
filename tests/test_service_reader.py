@@ -22,6 +22,7 @@ from uvicorn.config import LOGGING_CONFIG
 from oncospec.cli import main
 from oncospec.service import ServiceError
 from oncospec.service import create_app
+from oncospec.service.reads import Store
 from tests.service_support import Reader
 from tests.service_support import concept_path
 from tests.service_support import made_role
@@ -85,6 +86,17 @@ def test_the_reader_session_is_read_only_by_default(reader: Reader) -> None:
         'create table "{schema}".stolen (a int)',
         'create table public.stolen (a int)',
         'create schema stolen',
+        'create temporary table stolen (a int)',
+        "select lo_from_bytea(0, '\\x00')",
+        'select lo_create(0)',
+        'select lo_creat(-1)',
+        "select lo_import('/etc/hosts')",
+        "select lo_put(0, 0, '\\x00')",
+        "select lowrite(0, '\\x00')",
+        'select pg_advisory_xact_lock(1869505391)',
+        'select pg_advisory_lock(1)',
+        'select pg_try_advisory_xact_lock(1)',
+        'select pg_advisory_xact_lock_shared(1, 2)',
     ],
     ids=[
         'insert a concept',
@@ -92,16 +104,75 @@ def test_the_reader_session_is_read_only_by_default(reader: Reader) -> None:
         'create a table in the state',
         'create a table in public',
         'create a schema',
+        'create a temporary table',
+        'a large object from bytes',
+        'a large object made',
+        'a large object made the old way',
+        'a large object from a server file',
+        'a large object written at an offset',
+        'a large object written through a descriptor',
+        "the load's lock",
+        'a session lock',
+        'a lock tried',
+        'a shared lock of two keys',
     ],
 )
 def test_the_reader_cannot_write_even_with_its_read_only_setting_switched_off(
     reader: Reader, loaded: State, statement: str
 ) -> None:
     """Given the reader role with `default_transaction_read_only` switched off in its session and a read-write
-    transaction, when it inserts into the loaded state or the catalogue, or creates a table or a schema, then
-    PostgreSQL refuses by privilege."""
+    transaction, when it inserts into the loaded state or the catalogue, creates a table, a temporary table, a schema or
+    a large object, writes one, or takes an advisory lock (the load's among them), then PostgreSQL refuses by
+    privilege: a holder of the reader's credentials can switch the setting off, not the privileges."""
     with pytest.raises(asyncpg.InsufficientPrivilegeError):
         asyncio.run(_as(reader, [statement.format(schema=loaded.schema)]))
+
+
+@pytest.mark.parametrize(
+    'statement',
+    [
+        "set temp_file_limit = '-1'",
+        "alter role current_user set temp_file_limit = '-1'",
+        'alter role current_user connection limit -1',
+    ],
+    ids=['in its session', 'on its role', 'its connection limit'],
+)
+@pytest.mark.usefixtures('loaded')
+def test_the_reader_cannot_lift_its_own_bounds(reader: Reader, statement: str) -> None:
+    """Given the reader role, when it lifts its bound on temporary files (a superuser's setting) in its session or on
+    its role, or its connection limit, then PostgreSQL refuses: these bind a holder of its credentials."""
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):
+        asyncio.run(_as(reader, [statement]))
+
+
+@pytest.mark.usefixtures('loaded')
+def test_the_reader_role_is_bounded_in_temporary_files_and_connections(reader: Reader) -> None:
+    """Given the reader role as `db/reader-role.sql` makes it, when its settings are read, then its temporary files
+    are bounded and so are its connections (the service's pool and a margin)."""
+
+    async def read() -> tuple[object, object]:
+        connection = await asyncpg.connect(user=reader.user, password=reader.password)
+        try:
+            limit = await connection.fetchval('show temp_file_limit')
+            connections = await connection.fetchval('select rolconnlimit from pg_roles where rolname = current_user')
+        finally:
+            await connection.close()
+        return limit, connections
+
+    assert asyncio.run(read()) == ('256MB', 16)
+
+
+def test_a_role_not_granted_the_database_cannot_connect_to_it(database: Database, reader: Reader) -> None:
+    """Given a login role that `db/reader.sql` did not run for, when it connects to a database it did run in, then
+    PostgreSQL refuses: `CONNECT` is not every role's (PUBLIC's) there; the reader it ran for connects."""
+    stranger = Reader(f'oncospec_test_role_{os.urandom(4).hex()}', os.urandom(16).hex())
+    sql(database, f'create role "{stranger.user}" login password \'{stranger.password}\'')
+    try:
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            asyncio.run(_as(stranger, []))
+        asyncio.run(_as(reader, []))
+    finally:
+        sql(database, f'drop role "{stranger.user}"')
 
 
 @pytest.mark.parametrize('variable', [USER, PASSWORD])
@@ -131,7 +202,7 @@ def test_the_service_refuses_to_start_as_a_superuser_whose_session_is_read_only(
     database: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Given a superuser role with `default_transaction_read_only = on`, when the service starts as it, then
-    `ServiceError`: the privilege, not the session setting, decides."""
+    `ServiceError`, and none of its sessions is left open: the privilege, not the session setting, decides."""
     with made_role(database, superuser=True) as role:
         monkeypatch.setenv(USER, role.user)
         monkeypatch.setenv(PASSWORD, role.password)
@@ -139,20 +210,30 @@ def test_the_service_refuses_to_start_as_a_superuser_whose_session_is_read_only(
         with pytest.raises(ServiceError, match='is a superuser'), TestClient(create_app()):
             pass
 
+        assert sessions(role.user) == 0
 
-def test_the_service_refuses_to_start_in_a_session_that_is_not_read_only(
+
+def test_the_services_sessions_are_read_only_whatever_its_role_says(
     database: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Given a role that is no superuser and has the reader's privileges but not the read-only default, when the
-    service starts as it, then `ServiceError`, and none of its sessions is left open."""
+    """Given a role with the reader's privileges whose read-only default was switched off on the role (as a holder of
+    its credentials can), when the service opens its store as it, then the store's sessions are read-only all the
+    same: the service asks for read-only sessions itself, and starts."""
+
+    async def mode() -> object:
+        reads = Store()
+        try:
+            await reads.open()
+            async with cast('asyncpg.Pool', reads.pool).acquire() as connection:
+                return await connection.fetchval('show transaction_read_only')
+        finally:
+            await reads.close()
+
     with made_role(database, read_only=False) as role:
         monkeypatch.setenv(USER, role.user)
         monkeypatch.setenv(PASSWORD, role.password)
 
-        with pytest.raises(ServiceError, match='not read-only'), TestClient(create_app()):
-            pass
-
-        assert sessions(role.user) == 0
+        assert asyncio.run(mode()) == 'on'
 
 
 @pytest.mark.usefixtures('reader')
