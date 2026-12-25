@@ -37,6 +37,19 @@ USER: Final = 'ONCOSPEC_READER_USER'
 PASSWORD: Final = 'ONCOSPEC_READER_PASSWORD'  # noqa: S105  the variable's name
 
 
+def sql_on_server(statement: str) -> None:
+    """Run `statement` as the loader in the main database (for one that must run outside any test database)."""
+
+    async def run() -> None:
+        connection = await asyncpg.connect()
+        try:
+            _ = await connection.execute(statement)
+        finally:
+            await connection.close()
+
+    asyncio.run(run())
+
+
 def sessions(user: str) -> int:
     """How many sessions `user` has open on the server now."""
 
@@ -363,6 +376,41 @@ def test_in_the_main_database_only_the_reader_and_the_loader_may_connect() -> No
     assert ('PUBLIC', 'CONNECT') not in found
     assert ('PUBLIC', 'TEMPORARY') not in found
     assert (os.environ[USER], 'CONNECT') in found
+
+
+def test_on_the_compose_made_server_no_role_may_connect_to_its_own_databases_or_inherit_large_objects() -> None:
+    """Given the server compose's init script made (or one the README's step brought up to date), when its databases
+    `postgres` and `template1` and a database newly made from `template1` are read, then every role (PUBLIC) may
+    connect to neither of the two, and in the new database may neither make a large object nor take an advisory lock
+    before `db/reader.sql` runs there (`db/server.sql`)."""
+    fresh = f'oncospec_test_{os.getpid()}_{os.urandom(4).hex()}'
+
+    async def read() -> tuple[object, object]:
+        connection = await asyncpg.connect()
+        try:
+            allowed = await connection.fetchval(
+                """select array_agg(datname order by datname) from pg_database
+                where datname in ('postgres', 'template1') and has_database_privilege('public', datname, 'CONNECT')"""
+            )
+            _ = await connection.execute(f'create database "{fresh}"')
+        finally:
+            await connection.close()
+        made = await asyncpg.connect(database=fresh)
+        try:
+            inherited = await made.fetchval(
+                """select array[has_function_privilege('public', 'lo_create(oid)', 'EXECUTE'),
+                has_function_privilege('public', 'pg_advisory_lock(bigint)', 'EXECUTE')]"""
+            )
+        finally:
+            await made.close()
+        return allowed, inherited
+
+    try:
+        allowed, inherited = asyncio.run(read())
+    finally:
+        sql_on_server(f'drop database if exists "{fresh}"')
+
+    assert (allowed, inherited) == (None, [False, False])
 
 
 @pytest.mark.usefixtures('loaded')
