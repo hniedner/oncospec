@@ -288,8 +288,10 @@ def test_a_body_that_is_not_said_to_be_json_is_an_unsupported_media_type(
     client: TestClient, content_type: str | None
 ) -> None:
     """Given a body that would be a valid batch, sent with another media type or none, then 415
-    `unsupported-media-type`."""
-    _ = assert_problem(send(client, b'{"codes": ["C12578"]}', content_type), '/problems/unsupported-media-type')
+    `unsupported-media-type`, whose detail names the media type the body is read as."""
+    body = assert_problem(send(client, b'{"codes": ["C12578"]}', content_type), '/problems/unsupported-media-type')
+
+    assert JSON in body.get('detail', ''), body
 
 
 def exactly(size: int) -> bytes:
@@ -306,7 +308,7 @@ def in_pieces(body: bytes) -> Iterator[bytes]:
 def test_a_body_of_the_limit_is_answered_and_one_byte_more_is_too_large(client: TestClient, chunked: bool) -> None:
     """Given a valid batch padded to exactly the contract's body limit and to one byte more, declared by
     `Content-Length` or sent in chunks without one, then the first is answered and the second is 413
-    `payload-too-large`."""
+    `payload-too-large`, whose detail names the limit."""
 
     def sent(size: int) -> httpx2.Response:
         body = exactly(size)
@@ -316,7 +318,8 @@ def test_a_body_of_the_limit_is_answered_and_one_byte_more_is_too_large(client: 
         return response
 
     assert outcomes(sent(BOUNDS.body_bytes)) == [(FOUND, 'found')]
-    _ = assert_problem(sent(BOUNDS.body_bytes + 1), '/problems/payload-too-large')
+    body = assert_problem(sent(BOUNDS.body_bytes + 1), '/problems/payload-too-large')
+    assert re.search(rf'\b{BOUNDS.body_bytes}\b', body.get('detail', '')), body
 
 
 class Pieces:
@@ -589,6 +592,15 @@ def test_a_query_other_than_one_listed_view_is_an_invalid_request(client: TestCl
     """Given a view the contract does not list, `view` twice or another query parameter, when a batch is sent, then
     400 `invalid-request`."""
     _ = assert_problem(post(client, [FOUND], f'{BATCH}?{query}'), '/problems/invalid-request')
+
+
+@pytest.mark.parametrize('view', ['brief', ''], ids=['another view', 'an empty view'])
+def test_a_view_the_contract_does_not_list_is_refused_naming_the_views_it_lists(client: TestClient, view: str) -> None:
+    """Given a batch asked in a view the contract does not list, then 400 `invalid-request` whose detail names each
+    view the contract lists."""
+    body = assert_problem(post(client, [FOUND], f'{BATCH}?view={view}'), '/problems/invalid-request')
+
+    assert all(re.search(rf'\b{listed}\b', body.get('detail', '')) for listed in ('summary', 'full')), body
 
 
 # The order of the checks, the first that fails answering: media type, body size, body form and keys, query, state.
