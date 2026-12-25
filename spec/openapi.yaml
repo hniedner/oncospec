@@ -27,15 +27,17 @@ info:
 
     Caching (X11). Every answer that is not a problem carries a strong `ETag`, the SHA-256 of its body; a read whose
     `If-None-Match` matches it (weak comparison, RFC 9110, 13.1.2) is 304 without a body. A concept read that names its
-    release may be cached for a day; a `current` concept read, the lists and the platform routes for a minute; a
-    problem is never stored. There is no `Last-Modified`, so
+    release, and a list of one, may be cached for a day, since a published state never changes; a `current` read and
+    the platform routes for a minute, and then only revalidated (`must-revalidate`), since an activation changes
+    them; a problem is never stored. There is no `Last-Modified`, so
     `If-Modified-Since` is ignored. The tag is strong while the service sends one encoding.
 
 
     Trace context (X13). A valid W3C Trace Context `traceparent` keeps its trace-id; a missing, invalid or repeated
     one starts a new trace and is never refused. Every response carries `traceparent` (version `00`): the trace-id,
     a span-id of this request, the caller's sampled flag (other flags zero) or `00`. `tracestate` is neither read
-    nor returned.
+    nor returned. An answer a shared cache stores keeps the trace context of the request it was made for: a cache
+    hit carries that request's `traceparent`, not the next caller's, unless the cache rewrites it.
 
 
     Cross-origin access (X14), on the terminology routes and on /openapi.json, /platform/states and /platform/limits
@@ -929,7 +931,7 @@ paths:
       description: >-
         The document the service was written from, served as it is. It is about the service and not about a content
         state, so X1 does not apply: the answer names no state. It follows the rules of the other reads: a strong
-        `ETag` (X11) with `public, max-age=60`, trace context (X13) and cross-origin access (X14). A query
+        `ETag` (X11) with `public, max-age=60, must-revalidate`, trace context (X13) and cross-origin access (X14). A query
         parameter is `invalid-request`. It reads nothing from the store, so there is no 503.
       parameters:
         - $ref: '#/components/parameters/ifNoneMatch'
@@ -1246,7 +1248,7 @@ components:
       required: true
       schema:
         type: 'string'
-        enum: ['public, max-age=86400', 'public, max-age=60']
+        enum: ['public, max-age=86400', 'public, max-age=60, must-revalidate']
     Vary:
       required: true
       schema:

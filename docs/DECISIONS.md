@@ -1259,7 +1259,10 @@ This narrows D2's "cloud second" to AWS.
   - slow or very many connections and oversized headers;
   - malformed HTTP and oversized request lines, which it answers itself;
   - the client's address: uvicorn's proxy-header trust is turned on only for the front door's own address
-    (`oncospec serve` runs with it off).
+    (`oncospec serve` runs with it off);
+  - trace context on stored answers: a cache in front removes or rewrites `traceparent` on the answers it stores, so
+    one caller's trace-id is not handed to the next (X13). Not `Vary: traceparent`, which would end caching, nor
+    `no-cache="traceparent"`, which caches support unevenly.
 
 ## D25 · MedDRA-coded rows of caDSR's public export may be shown, served and committed (owner, 2026-12-24)
 

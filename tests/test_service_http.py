@@ -35,7 +35,7 @@ TRACE_ID: Final = '4bf92f3577b34da6a3ce929d0e0e4736'
 PARENT_ID: Final = '00f067aa0ba902b7'
 PREFLIGHT_HEADERS: Final = 'if-none-match, traceparent, tracestate'
 PINNED_CACHE: Final = 'public, max-age=86400'
-CURRENT_CACHE: Final = 'public, max-age=60'
+CURRENT_CACHE: Final = 'public, max-age=60, must-revalidate'
 LISTS: Final = {
     'terminologies': '/terminology',
     'versions': '/terminology/ncit/versions',
@@ -244,7 +244,7 @@ def test_a_pinned_read_may_be_cached_a_day_and_a_current_read_a_minute(
     client: TestClient, path: str, lifetime: str
 ) -> None:
     """Given a read that names its release and one that asks for `current`, when each is answered 200 and, with its
-    tag, 304, then both carry `public, max-age=86400` and `public, max-age=60` respectively."""
+    tag, 304, then both carry `public, max-age=86400` and `public, max-age=60, must-revalidate` respectively."""
     answer = read(client, path)
     not_modified = client.get(path, headers={'If-None-Match': answer.headers['etag']})
 

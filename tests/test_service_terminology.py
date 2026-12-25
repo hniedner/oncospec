@@ -254,11 +254,12 @@ def read(client: TestClient, path: str) -> Response:
 @pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
 def test_a_list_is_cached_a_minute_with_the_strong_tag_of_its_body(client: TestClient, path: str) -> None:
     """Given a list, when it is read, then `ETag` is the quoted hex SHA-256 of the body, `Cache-Control` is
-    `public, max-age=60` as for a `current` read (a load or an activation changes it), and `Vary` names `Origin`."""
+    `public, max-age=60, must-revalidate` as for a `current` read (a load or an activation changes it), and `Vary`
+    names `Origin`."""
     response = read(client, path)
 
     assert response.headers['etag'] == f'"{hashlib.sha256(response.content).hexdigest()}"'
-    assert response.headers['cache-control'] == 'public, max-age=60'
+    assert response.headers['cache-control'] == 'public, max-age=60, must-revalidate'
     assert 'origin' in words(response, 'vary')
     assert 'last-modified' not in response.headers
 

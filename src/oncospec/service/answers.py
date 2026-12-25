@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 # X11 (D17): the cache lifetimes of a read that names its release and of a `current` read.
 PINNED_CACHE: Final = 'public, max-age=86400'
-CURRENT_CACHE: Final = 'public, max-age=60'
+CURRENT_CACHE: Final = 'public, max-age=60, must-revalidate'
 _TAG: Final = r'(?:W/)?("[\x21\x23-\x7e\x80-\xff]*")'  # an entity-tag, its opaque-tag a group (RFC 9110, 8.8.3)
 _ENTITY_TAG: Final = re.compile(_TAG)
 _TAG_LIST: Final = re.compile(rf'[ \t]*(?:,[ \t]*)*{_TAG}(?:[ \t]*,(?:[ \t]*{_TAG})?)*[ \t]*')  # 5.6.1's list
