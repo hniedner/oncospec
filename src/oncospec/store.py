@@ -13,21 +13,33 @@ bytes sent and the server never reads the directory (which the builder makes rea
 load is one transaction: the catalogue row, the schema, the tables and the rows commit together or not at all. A state
 already loaded is refused, and so is another build of the same version: a published state is never changed.
 
+Before the transaction, every entry of the directory must be a regular file (a symbolic link, a FIFO or a directory in
+a file's place is refused), the manifest's version must be one its builder writes (`oncospec.ncit_release` for NCIt; a
+calendar day for caDSR), and the state's own record of its source must name the manifest's source and version: NCIt's
+`release.json` by its terminology and version, caDSR's `export.json` by the day its members' names carry.
+
 The catalogue is created where it is missing and never altered. One of another shape, made by an earlier version of
 this module, is refused by the loader and by the service, which name the remedy: a new database (#32).
 """
 
 from dataclasses import dataclass
+from datetime import date
 import hashlib
 import json
 import re
+import stat
 from typing import TYPE_CHECKING
 from typing import Final
 from typing import cast
 
 import asyncpg
 
+from oncospec import cadsr
+from oncospec import ncit_release
+from oncospec.states import BuildError
+
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from collections.abc import Iterable
     from collections.abc import Iterator
     from io import BufferedReader
@@ -223,7 +235,8 @@ analyze """
 @dataclass(frozen=True)
 class _Kind:
     """What a state of one kind is: the sources it may name, the manifest format and table layout, each file with its
-    table, the file whose lines must carry a code, the file that holds one row, and its tables' SQL."""
+    table, the file whose lines must carry a code, the file that holds one row (the state's record of its source), and
+    its tables' SQL; why its builder would refuse a version, and the source and version its record names."""
 
     sources: tuple[str, ...]
     format: int
@@ -233,6 +246,32 @@ class _Kind:
     single: str
     tables: str
     indexes: str
+    version_fault: Callable[[str], str | None]
+    recorded: Callable[[dict[str, object]], tuple[object, object]]
+
+
+def _release_names(record: dict[str, object]) -> tuple[object, object]:
+    """The terminology and version an NCIt state's `release.json` records."""
+    return record.get('terminology'), record.get('version')
+
+
+def _export_names(record: dict[str, object]) -> tuple[object, object]:
+    """The registry and version a caDSR state's `export.json` records: the day its members' names carry, if they are
+    names of a caDSR export of one day."""
+    try:
+        names = [cast('dict[str, object]', member)['name'] for member in cast('list[object]', record['members'])]
+        return 'cadsr', cadsr.export_day(cast('list[str]', names))
+    except KeyError, TypeError, BuildError:
+        return 'cadsr', None
+
+
+def _day_fault(version: str) -> str | None:
+    """Why `version` is not a caDSR export's version, a calendar day written `yyyy-mm-dd`, or None."""
+    try:
+        day = date.fromisoformat(version).isoformat()
+    except ValueError:
+        day = None
+    return None if day == version else "is no calendar day written yyyy-mm-dd, as a caDSR export's version is"
 
 
 # By the manifest's key that names the source.
@@ -256,6 +295,8 @@ _KINDS: Final = {
         single='release.json',
         tables=_TABLES,
         indexes=_INDEXES,
+        version_fault=ncit_release.version_fault,
+        recorded=_release_names,
     ),
     'registry': _Kind(
         sources=('cadsr',),
@@ -267,6 +308,8 @@ _KINDS: Final = {
         single='export.json',
         tables=_REGISTRY_TABLES,
         indexes=_REGISTRY_INDEXES,
+        version_fault=_day_fault,
+        recorded=_export_names,
     ),
 }
 
@@ -299,6 +342,7 @@ async def load(connection: asyncpg.Connection, state_dir: Path) -> None:
     """Load the built state in `state_dir` into a schema of its own, in one transaction; never activates it."""
     data = _read_manifest(state_dir)
     manifest = _check_manifest(state_dir, data)
+    _check_record(state_dir, manifest)
     digest = hashlib.sha256(data).hexdigest()
     kind = _KINDS[manifest.kind]
     async with connection.transaction():
@@ -431,10 +475,37 @@ async def _catalogue(connection: asyncpg.Connection, target: str) -> None:
 
 
 def _read_manifest(state_dir: Path) -> bytes:
+    _check_regular(state_dir, _MANIFEST)
     try:
         return (state_dir / _MANIFEST).read_bytes()
     except OSError as error:
         raise StoreError(f'{state_dir}: cannot read {_MANIFEST}: {error.strerror}') from error
+
+
+def _check_regular(state_dir: Path, name: str) -> None:
+    """Refuse an entry `name` of the state directory that is not a regular file, before it is opened."""
+    try:
+        mode = (state_dir / name).lstat().st_mode
+    except OSError as error:
+        raise StoreError(f'{state_dir}: cannot read {name}: {error.strerror}') from error
+    if not stat.S_ISREG(mode):
+        raise StoreError(f'{state_dir}: {name} is not a regular file (a link, a directory or a FIFO in its place)')
+
+
+def _check_record(state_dir: Path, manifest: _Manifest) -> None:
+    """Refuse a state whose record of its source (`release.json`, `export.json`) names another source or version
+    than its manifest; the record is first held, as its copy is, to its checksum and to being one JSON object."""
+    kind = _KINDS[manifest.kind]
+    stream = _Stream(state_dir, kind.single, keyed=False, single=True)
+    with stream.open() as lines:
+        rows = list(stream.records(lines))
+    stream.check(manifest.checksums[kind.single], stream.digest.hexdigest())
+    source, version = kind.recorded(_json(rows[0][0].encode('utf-8')))
+    if (source, version) != (manifest.source, manifest.version):
+        raise StoreError(
+            f'{state_dir}: {kind.single} records {source!r}@{version!r}, '
+            + f'but {_MANIFEST} names {manifest.source}@{manifest.version}'
+        )
 
 
 def _check_manifest(state_dir: Path, data: bytes) -> _Manifest:
@@ -449,6 +520,8 @@ def _check_manifest(state_dir: Path, data: bytes) -> _Manifest:
         raise StoreError(f'{state_dir}: {_MANIFEST} {reason}')
     kind = next(name for name in _KINDS if name in manifest)
     present = sorted(path.name for path in state_dir.iterdir())
+    for name in present:
+        _check_regular(state_dir, name)
     expected = sorted((*_KINDS[kind].files, _MANIFEST))
     if present != expected:
         raise StoreError(f'{state_dir}: holds {", ".join(present)}; a {kind} state holds {", ".join(expected)}')
@@ -474,7 +547,7 @@ def _kind_fault(name: str, manifest: dict[str, object]) -> str | None:
         return f'has {written}; this loader reads format {kind.format} for a {name}'
     if manifest[name] not in kind.sources:
         return f'names {name} {manifest[name]!r}; this loader loads {", ".join(kind.sources)}'
-    if reason := _version_fault(manifest.get('version')):
+    if reason := _version_fault(kind, manifest.get('version')):
         return reason
     if not (isinstance(files, dict) and sorted(cast('dict[str, object]', files)) == sorted(kind.files)):
         return f'lists other files than {", ".join(kind.files)}'
@@ -513,13 +586,15 @@ async def _copy(connection: asyncpg.Connection, stream: _Stream, table: str, sch
     stream.check(expected, stream.digest.hexdigest())
 
 
-def _version_fault(version: object) -> str | None:
+def _version_fault(kind: _Kind, version: object) -> str | None:
     if not isinstance(version, str) or not version:
         return 'names no version'
     if version.casefold() == _CURRENT:
         return f"names the version {version!r}, which is the store's name {_CURRENT!r} for the state that is current"
     if not re.fullmatch(VERSION_PATTERN, version):
         return f'names the version {version!r}, which the contract cannot address (pattern {VERSION_PATTERN})'
+    if (fault := kind.version_fault(version)) is not None:
+        return f'names the version {version!r}, which {fault}'
     return None
 
 

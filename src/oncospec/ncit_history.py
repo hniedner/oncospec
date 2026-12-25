@@ -2,12 +2,12 @@
 
 The file is an untrusted archive. Its one member must be named `subset_cumulative_history_<v>.txt` for the release's
 own version, with no path, and it is read as a stream: never extracted, and at most `MAX_HISTORY_BYTES` of it,
-whatever the zip's header claims. Each line is `code||action|date|reference|`: ReadMe_history.txt names the fields
-`conceptcode|editaction|editdate|referencecode`, and the file writes two more, always empty. The actions are the
-four the subset file holds (create, merge, split, retire). A date `dd-Mon-yy` is read with English month names,
-never through the process's locale, `yy` as 20yy, and none may lie after the release's own date. A row written
-again, however its reference is spaced, is one row, where it first stood. Any other line fails the build, naming its
-number, and so does a file with no row.
+whatever the zip's header claims; the file must be a regular file, with no bytes before its member. Each line is
+`code||action|date|reference|`: ReadMe_history.txt names the fields `conceptcode|editaction|editdate|referencecode`,
+and the file writes two more, always empty. The actions are the four the subset file holds (create, merge, split,
+retire). A date `dd-Mon-yy` is read with English month names, never through the process's locale, `yy` as 20yy,
+and none may lie after the release's own date. A row written again, however its reference is spaced, is one row,
+where it first stood. Any other line fails the build, naming its number, and so does a file with no row.
 """
 
 from dataclasses import dataclass
@@ -21,6 +21,9 @@ import zipfile
 import zlib
 
 from oncospec.ncit_parents import number
+from oncospec.sources import check_zip_start
+from oncospec.sources import open_regular
+from oncospec.sources import quoted
 from oncospec.states import BuildError
 
 if TYPE_CHECKING:
@@ -101,13 +104,12 @@ def history(
     the rows written again, the rows whose reference is written with spaces, the codes with a reference that is no
     code, the lines read as no row, the codes with rows but no concept, the active concepts merged into another
     code."""
-    try:
-        with path.open('rb') as handle:
-            digest = hashlib.file_digest(handle, 'sha256').hexdigest()
-            size = handle.tell()
-    except OSError as error:
-        raise BuildError(f'{path}: {error.strerror}') from error
-    reading = _read(path, version, release_date(written), code)
+    latest = release_date(written)
+    with open_regular(path) as handle:
+        digest = hashlib.file_digest(handle, 'sha256').hexdigest()
+        size = handle.tell()
+        _ = handle.seek(0)
+        reading = _read(handle, path.name, version, (latest, code))
     rows, (known, active) = reading.rows, concepts
     merged = {row['code'] for row in rows if row['action'] == 'merge' and row.get('reference') != row['code']}
     counts: dict[str, object] = {
@@ -146,24 +148,25 @@ class _Reading:
     unread: dict[str, list[int]] = field(default_factory=dict)
 
 
-def _read(history: Path, version: str, latest: date, code: re.Pattern[str]) -> _Reading:
-    """The rows of `history`, the history file of the release `version`, each dated no later than `latest`, each
-    code and reference one that `code` matches; at least one. An encrypted member, or one compressed by a method
-    zipfile lacks, is as unreadable as a damaged one."""
+def _read(handle: IO[bytes], name: str, version: str, bounds: tuple[date, re.Pattern[str]]) -> _Reading:
+    """The rows of the history file `name` of the release `version`, open as `handle`, each dated no later than the
+    first of `bounds`, each code and reference one that the second matches; at least one. An encrypted member, or one
+    compressed by a method zipfile lacks, is as unreadable as a damaged one."""
     member = _member(version)
+    check_zip_start(handle, name)
     try:
-        with zipfile.ZipFile(history) as archive:
+        with zipfile.ZipFile(handle) as archive:
             names = archive.namelist()
             if names != [member]:
-                raise BuildError(f'{history.name}: holds {names!r}, not the one member {member!r}')
+                raise BuildError(f'{name}: holds {names!r}, not the one member {member!r}')
             with archive.open(member) as stream:
-                reading = _rows(stream, latest, code)
+                reading = _rows(stream, *bounds)
     except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError) as error:
-        raise BuildError(f'{history.name}: not a readable history archive: {error}') from error
+        raise BuildError(f'{name}: not a readable history archive: {error}') from error
     except _LineError as error:
-        raise BuildError(f'{history.name}: {error}') from error
+        raise BuildError(f'{name}: {error}') from error
     if not reading.rows:
-        raise BuildError(f'{history.name}: holds no row; a release without history is built --without-history')
+        raise BuildError(f'{name}: holds no row; a release without history is built --without-history')
     return reading
 
 
@@ -227,7 +230,7 @@ def _row(
     if matched is None:
         raise _LineError(
             f'line {number} is not code||action|date|reference| with a concept code, one of {", ".join(_ACTIONS)}, '
-            + f'dd-Mon-yy and null or a concept code: {text!r}'
+            + f'dd-Mon-yy and null or a concept code: {quoted(text)}'
         )
     subject, action, day_text, month, year, before, reference, after = matched.groups()
     day = _date((day_text, month, year), number, latest)

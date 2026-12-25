@@ -14,6 +14,7 @@ import pytest
 
 from oncospec import contract
 from oncospec import ncit
+from oncospec import ncit_release
 from oncospec import queries
 from oncospec.ncit import build
 from oncospec.service import relationships
@@ -251,7 +252,7 @@ def test_a_place_number_past_the_bound_fails_the_build(tmp_path: Path, which: st
 
 def test_a_version_at_the_length_bound_builds(tmp_path: Path) -> None:
     """Given a release version of MAX_VERSION_LENGTH characters, then the release builds under it."""
-    version = '2' * ncit.MAX_VERSION_LENGTH
+    version = '2' * ncit_release.MAX_VERSION_LENGTH
 
     state = build_document(tmp_path, document(klass(CONCEPT), version=version))
 
@@ -259,7 +260,7 @@ def test_a_version_at_the_length_bound_builds(tmp_path: Path) -> None:
 
 
 def test_a_version_past_the_length_bound_fails_the_build(tmp_path: Path) -> None:
-    version = '2' * (ncit.MAX_VERSION_LENGTH + 1)
+    version = '2' * (ncit_release.MAX_VERSION_LENGTH + 1)
 
     _refused(tmp_path, document(klass(CONCEPT), version=version), version)
 
@@ -300,7 +301,7 @@ def test_the_longest_cursor_the_builders_bounds_allow_fits_the_contracts(tmp_pat
         [
             relationships._NAME,  # pyright: ignore[reportPrivateUsage]
             terminology,
-            '2' * ncit.MAX_VERSION_LENGTH,
+            '2' * ncit_release.MAX_VERSION_LENGTH,
             concept,
             [kind, direction],
             key,

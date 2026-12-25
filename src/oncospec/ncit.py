@@ -28,8 +28,9 @@ their local name where the release declares none. A declaration with two labels 
 association a class uses must be declared as one; their labels are in `kinds.jsonl`.
 
 Bounds, past which the build fails: `MAX_KINDS` declared kinds (A6's list is never cut); codes of `MAX_CODE_LENGTH`
-characters, place numbers of `MAX_PLACE_NUMBER` and versions of `MAX_VERSION_LENGTH` (no A5 cursor passes the
-contract's length); `MAX_PATH_WORK` concepts on one concept's paths (`oncospec.ncit_parents`; A4's paths).
+characters and place numbers of `MAX_PLACE_NUMBER` (no A5 cursor passes the contract's length; the version's bound
+and the release's other checks are in `oncospec.ncit_release`); `MAX_PATH_WORK` concepts on one concept's paths
+(`oncospec.ncit_parents`; A4's paths).
 
 An `owl:Axiom` on a concept is attached to the value it annotates, wherever in the file the class stands. An axiom on
 a subject the file has already declared as something other than a concept (an annotation or object property, a
@@ -38,25 +39,24 @@ release's record. Any other axiom is refused.
 
 It fails with `BuildError` rather than drop or invent content: every element, attribute and text inside a class or an
 axiom is either served, deliberately ignored (`owl:disjointWith`, which no operation reads) or refused. A cycle of
-parents fails the build. The state is written into a temporary sibling directory and renamed into place, so a failed
+parents fails the build, and so does a source that is not a regular file in UTF-8 without a document type declaration
+(`oncospec.sources`). The state is written into a temporary sibling directory and renamed into place, so a failed
 build leaves nothing.
 """
 
 from dataclasses import dataclass
 from dataclasses import field
-import hashlib
 import re
 from typing import TYPE_CHECKING
 from typing import cast
-from xml.etree.ElementTree import ParseError
-
-from defusedxml import DefusedXmlException
-from defusedxml import ElementTree
 
 from oncospec import contract
 from oncospec import ncit_history
 from oncospec import ncit_parents
+from oncospec import ncit_release
+from oncospec import sources
 from oncospec.ncit_parents import number
+from oncospec.sources import quoted
 from oncospec.states import BuildError
 from oncospec.states import check_target
 from oncospec.states import json_line
@@ -68,7 +68,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from collections.abc import Iterator
     from pathlib import Path
-    from typing import BinaryIO
+    from typing import IO
     from xml.etree.ElementTree import Element
 
 NS = 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#'
@@ -132,8 +132,6 @@ MAX_CODE_LENGTH = 10
 """The longest concept, role or association code a build accepts, so no A5 cursor passes the contract's maxLength."""
 MAX_PLACE_NUMBER = 9999
 """The largest `expression` and `member` number of a role's place a build accepts, for the same reason."""
-MAX_VERSION_LENGTH = 32
-"""The longest release version a build accepts, for the same reason."""
 MAX_PATH_WORK = 300_000
 """The largest sum of the lengths of one concept's paths up to a root (the work of A4's paths for it; 28,481 at most in
 26.09d); past it the build fails, so no release can make one request do more."""
@@ -168,8 +166,8 @@ class _Axiom:
 
 @dataclass
 class _Release:
-    version: str | None = None
-    date: str | None = None
+    versions: list[str] = field(default_factory=list)
+    dates: list[str] = field(default_factory=list)
     properties: dict[str, str] = field(default_factory=dict)
     statuses: list[str] | None = None
     semantic_types: list[str] | None = None
@@ -181,6 +179,14 @@ class _Release:
     subjects: set[str] = field(default_factory=set)
     pending: list[_Axiom] = field(default_factory=list)
     kinds: dict[str, dict[str, str]] = field(default_factory=dict)
+
+    @property
+    def version(self) -> str | None:
+        return next(iter(self.versions), None)
+
+    @property
+    def date(self) -> str | None:
+        return next(iter(self.dates), None)
 
 
 def _entry(code: str, kind: str, value: str, datatype: str | None) -> dict[str, str]:
@@ -202,7 +208,7 @@ def _concept_code(iri: str | None) -> str | None:
     if _CONCEPT.fullmatch(code) is None:
         return None
     if len(code) > MAX_CODE_LENGTH:
-        raise BuildError(f'{code}: a concept code longer than {MAX_CODE_LENGTH} characters')
+        raise BuildError(f'{quoted(code)}: a concept code longer than {MAX_CODE_LENGTH} characters')
     return code
 
 
@@ -210,8 +216,8 @@ def build(source: Path, state_dir: Path, *, history: Path | None) -> None:
     """Build the content state of `source` into `state_dir`, which must not exist or be an empty directory, with
     `history`, the release's `subset_cumulative_history_<v>.zip`, or None for a release built without one."""
     check_target(state_dir)
-    release, read = _read_source(source)
-    version = _check_version(source, release.version)
+    release, read = sources.read_xml(source, _read, 'release file')
+    version = ncit_release.check_version(source.name, release.versions, release.dates)
     for axiom in release.pending:
         _attach(axiom, release)
     _check_kinds(release)
@@ -227,34 +233,7 @@ def build(source: Path, state_dir: Path, *, history: Path | None) -> None:
     _write(state_dir, release, read, closure, past)
 
 
-def _check_version(source: Path, version: str | None) -> str:
-    """The release's version: one the contract's `v` addresses, at most `MAX_VERSION_LENGTH` characters long."""
-    if not (version or '').strip():
-        raise BuildError(f'{source.name}: the ontology has no owl:versionInfo')
-    written = cast('str', version)
-    if len(written) > MAX_VERSION_LENGTH or re.fullmatch(contract.pattern('version'), written) is None:
-        raise BuildError(
-            f'{source.name}: the version {written!r} is not one the contract addresses (its `v` pattern, at most '
-            + f'{MAX_VERSION_LENGTH} characters)'
-        )
-    return written
-
-
-def _read_source(source: Path) -> tuple[_Release, dict[str, object]]:
-    """The release, and the source's name, size and SHA-256 as read: one open file, parsed, then hashed."""
-    try:
-        with source.open('rb') as handle:
-            release = _read(handle)
-            _ = handle.seek(0)
-            digest = hashlib.file_digest(handle, 'sha256').hexdigest()
-            return release, {'name': source.name, 'bytes': handle.tell(), 'sha256': digest}
-    except OSError as error:
-        raise BuildError(f'{source}: {error.strerror}') from error
-    except (ParseError, DefusedXmlException) as error:
-        raise BuildError(f'{source.name}: not a well-formed release file: {error}') from error
-
-
-def _read(handle: BinaryIO) -> _Release:
+def _read(handle: IO[bytes]) -> _Release:
     release, properties = _Release(), set[str]()
     for element in _top_level(handle):
         reader = _READERS.get(element.tag)
@@ -278,9 +257,9 @@ def _subject(element: Element, release: _Release, properties: set[str]) -> None:
     release.subjects.add(about)
 
 
-def _top_level(handle: BinaryIO) -> Iterator[Element]:
+def _top_level(handle: IO[bytes]) -> Iterator[Element]:
     """Each top-level element of the document, whole; the parsed tree is cleared behind it."""
-    return _children_of_root(ElementTree.iterparse(handle, events=('start', 'end')))
+    return _children_of_root(sources.events(handle))
 
 
 def _children_of_root(events: Iterator[tuple[str, Element]]) -> Iterator[Element]:
@@ -298,8 +277,8 @@ def _children_of_root(events: Iterator[tuple[str, Element]]) -> Iterator[Element
 
 
 def _read_ontology(element: Element, release: _Release) -> None:
-    release.version = element.findtext(f'{_OWL}versionInfo')
-    release.date = element.findtext(f'{_DC}date')
+    release.versions += [stated.text or '' for stated in element.findall(f'{_OWL}versionInfo')]
+    release.dates += [stated.text or '' for stated in element.findall(f'{_DC}date')]
 
 
 def _read_property(element: Element, release: _Release) -> None:
@@ -307,7 +286,7 @@ def _read_property(element: Element, release: _Release) -> None:
     if label is not None:
         about = _local(element.get(_ABOUT))
         if not about:
-            raise BuildError(f'an owl:AnnotationProperty about the empty IRI (rdf:about="") labelled {label!r}')
+            raise BuildError(f'an owl:AnnotationProperty about the empty IRI (rdf:about="") labelled {quoted(label)}')
         release.properties[about] = label
     if _KIND['association'].fullmatch(element.get(_ABOUT) or ''):
         _declare(element, 'association', label, release)
@@ -316,7 +295,8 @@ def _read_property(element: Element, release: _Release) -> None:
 def _read_role(element: Element, release: _Release) -> None:
     """An `owl:ObjectProperty`: a role, whose rdf:about is the namespace and an R-code."""
     if _KIND['role'].fullmatch(element.get(_ABOUT) or '') is None:
-        raise BuildError(f'an owl:ObjectProperty about {element.get(_ABOUT)!r}, which is not {NS} and an R-code')
+        about = quoted(element.get(_ABOUT) or '')
+        raise BuildError(f'an owl:ObjectProperty about {about}, which is not {NS} and an R-code')
     _declare(element, 'role', _one_label(element), release)
 
 
@@ -331,7 +311,7 @@ def _one_label(element: Element) -> str | None:
 def _declare(element: Element, kind: str, label: str | None, release: _Release) -> None:
     code = _local(element.get(_ABOUT))
     if len(code) > MAX_CODE_LENGTH:
-        raise BuildError(f'{code}: a {kind} code longer than {MAX_CODE_LENGTH} characters')
+        raise BuildError(f'{quoted(code)}: a {kind} code longer than {MAX_CODE_LENGTH} characters')
     if not _KIND_CODE.match(code):
         raise BuildError(f'{code}: a {kind} code with a leading zero, which the contract cannot name')
     release.kinds[code] = {'code': code, 'type': kind} | ({} if label is None else {'label': label})
@@ -414,12 +394,12 @@ def _class_code(element: Element, release: _Release) -> str:
     about = element.get(_ABOUT)
     code = _concept_code(about)
     if code is None:
-        named = element.findtext(_CODE)
-        raise BuildError(f'{named}: an owl:Class about {about!r}, which is not {NS} followed by a concept code')
+        named, written = sources.cut(element.findtext(_CODE) or ''), quoted(about or '')
+        raise BuildError(f'{named}: an owl:Class about {written}, which is not {NS} followed by a concept code')
     _expect_attributes(code, element, frozenset({_ABOUT}))
     codes = [_text(code, nhc0) for nhc0 in element.findall(_CODE)]
     if codes != [code]:
-        raise BuildError(f'{code}: NHC0 is {codes}, not exactly the code of rdf:about')
+        raise BuildError(f'{code}: NHC0 is [{", ".join(map(quoted, codes))}], not exactly the code of rdf:about')
     if code in release.concepts:
         raise BuildError(f'{code}: an owl:Class with this code twice')
     if code in release.undeclared:
@@ -530,7 +510,7 @@ def _restriction(code: str, item: Element) -> tuple[str, str]:
     iri = parts[_ON_PROPERTY].get(_RESOURCE) or ''
     role = _R.fullmatch(iri)
     if role is None:
-        raise BuildError(f'{code}: a restriction on {iri!r}, which is not a role (an R-code of the release)')
+        raise BuildError(f'{code}: a restriction on {quoted(iri)}, which is not a role (an R-code of the release)')
     return role[1], _concept_ref(code, parts[_SOME_VALUES].get(_RESOURCE))
 
 
@@ -547,7 +527,7 @@ def _association(code: str, child: Element) -> dict[str, str]:
 def _concept_ref(code: str, iri: str | None) -> str:
     referred = _concept_code(iri)
     if referred is None:
-        raise BuildError(f'{code}: a class expression or link to {iri!r}, which is not a concept IRI')
+        raise BuildError(f'{code}: a class expression or link to {quoted(iri or "")}, which is not a concept IRI')
     return referred
 
 

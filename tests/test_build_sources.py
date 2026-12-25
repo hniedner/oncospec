@@ -123,6 +123,14 @@ def test_a_cadsr_member_declaring_an_encoding_other_than_utf_8_fails_the_build(t
     _ = _refused(tmp_path, _cadsr(tmp_path, {FIRST: text.encode(OTHER_ENCODINGS[name])}), FIRST)
 
 
+def test_an_xml_declaration_that_does_not_end_within_its_first_kilobyte_fails_the_build(tmp_path: Path) -> None:
+    """The encoding it names comes too late to be checked, so the document is not read as UTF-8 unchecked."""
+    spaced = '<?xml version="1.0"' + ' ' * 1024 + ' encoding="ISO-8859-1"?>'
+    text = changed(RELEASE, '<?xml version="1.0"?>', spaced)
+
+    _ = _refused(tmp_path, _ncit(tmp_path, text.encode('latin-1')), SOURCE, 'XML declaration')
+
+
 @pytest.mark.parametrize(
     'declaration',
     ['', '<?xml version="1.0"?>', '<?xml version="1.0" encoding="UTF-8"?>', "<?xml version='1.0' encoding='utf-8'?>"],
@@ -344,6 +352,13 @@ def test_a_source_that_is_not_a_regular_file_is_refused_at_once(tmp_path: Path, 
     assert unusable.name in done.stderr
     assert 'Traceback' not in done.stderr
     assert not (tmp_path / 'state').exists()
+
+
+def test_a_directory_given_as_the_release_is_refused_naming_it(tmp_path: Path) -> None:
+    """The same refusal in this process, where a directory, unlike a FIFO, cannot block the run."""
+    (tmp_path / 'release').mkdir()
+
+    _ = _refused(tmp_path, partial(ncit.build, tmp_path / 'release', history=None), 'release', 'not a regular file')
 
 
 @pytest.mark.parametrize('which', ['history', 'export'])
