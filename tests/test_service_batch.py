@@ -624,6 +624,26 @@ def test_a_view_the_contract_does_not_list_is_refused_naming_the_views_it_lists(
     assert all(re.search(rf'\b{listed}\b', body.get('detail', '')) for listed in ('summary', 'full')), body
 
 
+@pytest.mark.parametrize(
+    ('content_type', 'content', 'path', 'problem_type'),
+    [
+        ('text/plain', b'{"codes": ["C12578"]}', BATCH, '/problems/unsupported-media-type'),
+        (JSON, b'[]', BATCH, '/problems/invalid-request'),
+        (JSON, b'{"codes": ["C12578"]}', batch_path('99.99z'), '/problems/unknown-state'),
+    ],
+    ids=['unsupported media type', 'invalid request', 'unknown state'],
+)
+def test_a_refusal_other_than_too_large_leaves_the_connection_open(
+    client: TestClient, content_type: str, content: bytes, path: str, problem_type: str
+) -> None:
+    """Given a batch refused for its media type, its body or its state, then the problem does not say `Connection:
+    close`: only a body too large to read closes a kept-alive connection."""
+    response = send(client, content, content_type, path)
+
+    _ = assert_problem(response, problem_type)
+    assert 'connection' not in response.headers
+
+
 # The order of the checks, the first that fails answering: media type, body size, body form and keys, query, state.
 
 
