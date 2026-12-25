@@ -4,12 +4,16 @@ a `BuildError` naming the file, and nothing is written or left behind. Every doc
 
 from functools import partial
 import hashlib
+import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
+from typing import IO
 from typing import TYPE_CHECKING
 from typing import Final
+from typing import cast
 import zipfile
 
 import pytest
@@ -392,6 +396,96 @@ def test_a_build_inside_a_published_state_names_the_state(tmp_path: Path, target
     assert str(refusal.value) == (
         f'{state} is inside the published state {(tmp_path / "published").resolve()}: a built state is never changed'
     )
+
+
+# --- builds stopped or raced -------------------------------------------------------------------------------------
+
+_BLOCKED: Final = """
+import sys
+from oncospec import ncit
+from oncospec.cli import main
+written = ncit.write_lines
+held = [True]
+def blocked(path, lines):
+    if held.pop() if held else False:
+        print('staged', flush=True)
+        sys.stdin.readline()
+    return written(path, lines)
+ncit.write_lines = blocked
+sys.exit(main(sys.argv[1:]))
+"""
+"""`oncospec` held at its first file in its temporary directory until a line comes on its standard input."""
+
+
+def _held_build(tmp_path: Path, state: Path) -> subprocess.Popen[str]:
+    """An NCIt build into `state`, started and held once its temporary directory exists."""
+    source = tmp_path / SOURCE
+    if not source.exists():
+        _ = source.write_text(RELEASE, encoding='utf-8')
+    build = subprocess.Popen(  # noqa: S603 - this interpreter, the test's own arguments
+        [sys.executable, '-c', _BLOCKED, 'build', 'ncit', str(source), str(state), '--without-history'],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert cast('IO[str]', build.stdout).readline() == 'staged\n'
+    return build
+
+
+@pytest.mark.parametrize(('stop', 'status'), [(signal.SIGTERM, 143), (signal.SIGINT, 130)], ids=['TERM', 'INT'])
+def test_a_build_stopped_by_a_signal_leaves_nothing_and_says_so_on_one_line(
+    tmp_path: Path, stop: signal.Signals, status: int
+) -> None:
+    """Given a build under way, when it is sent TERM (a stop by `timeout`, a service manager or a container) or INT
+    (Ctrl-C), then it exits 128 plus the signal's number with one line and no traceback, and leaves neither its
+    target nor its temporary directory."""
+    build = _held_build(tmp_path, tmp_path / 'state')
+
+    build.send_signal(stop)
+    _, error = build.communicate(timeout=_HANG_GUARD_SECONDS)
+
+    assert build.returncode == status
+    assert error.count('\n') == 1
+    assert 'Traceback' not in error
+    assert sorted(path.name for path in tmp_path.iterdir()) == [SOURCE]
+
+
+def test_of_three_builds_into_one_target_one_publishes_and_the_others_say_why_on_one_line(tmp_path: Path) -> None:
+    """Given three builds into one target, each under way, when they end one after the other, then the first publishes
+    the state, whose files hold their checksums, and each of the others exits 1 with one line naming the target, no
+    traceback, and its temporary directory removed."""
+    state = tmp_path / 'state'
+    builds = [_held_build(tmp_path, state) for _ in range(3)]
+    ended: list[tuple[int, str]] = []
+
+    for build in builds:
+        _, error = build.communicate('\n', timeout=_HANG_GUARD_SECONDS)
+        ended.append((build.returncode, error))
+
+    assert [status for status, _ in ended] == [0, 1, 1]
+    assert all(error.count('\n') == 1 and str(state) in error and 'Traceback' not in error for _, error in ended[1:])
+    assert sorted(path.name for path in tmp_path.iterdir()) == [SOURCE, 'state']
+    files = cast('dict[str, str]', json.loads((state / 'manifest.json').read_text(encoding='utf-8'))['files'])
+    assert {name: hashlib.sha256((state / name).read_bytes()).hexdigest() for name in files} == files
+
+
+def test_a_build_that_cannot_write_its_target_says_why_on_one_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given a target whose parent the build may not write, then exit 1 with one line naming the path and the
+    system's reason, no traceback."""
+    _ = (tmp_path / SOURCE).write_text(RELEASE, encoding='utf-8')
+    closed = tmp_path / 'closed'
+    closed.mkdir(mode=0o500)
+    try:
+        status = main(['build', 'ncit', str(tmp_path / SOURCE), str(closed / 'state'), '--without-history'])
+    finally:
+        closed.chmod(0o700)
+
+    error = capsys.readouterr().err
+    assert status == 1
+    assert error == f'{closed}: Permission denied\n'
 
 
 # --- sources that are not regular files, or not only a zip ---------------------------------------------------------
