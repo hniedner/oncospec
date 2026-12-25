@@ -1195,10 +1195,12 @@ components:
       required: false
       description: >-
         The deepest depth to list (1: the children); without it, every depth. A cursor issued under one `maxDepth`
-        continues only a walk under the same.
+        continues only a walk under the same. Written in decimal digits without a sign or a leading zero, at most 20
+        of them; a depth past every concept's is every depth.
       schema:
         type: 'integer'
         minimum: 1
+        maximum: 99999999999999999999
     kind:
       name: 'kind'
       in: 'query'

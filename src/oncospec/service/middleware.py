@@ -79,7 +79,8 @@ class EncodedSlashes:
         self.app: Final = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope['type'] == 'http' and b'%2f' in cast('bytes', scope.get('raw_path') or b'').lower():
+        raw = cast('bytes | None', scope.get('raw_path'))
+        if scope['type'] == 'http' and (raw is None or b'%2f' in raw.lower()):
             await problem(ProblemError('unknown-route'))(scope, receive, send)
         else:
             await self.app(scope, receive, send)

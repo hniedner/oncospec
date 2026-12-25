@@ -39,6 +39,7 @@ if TYPE_CHECKING:
 
     from httpx2 import Response
     from starlette.types import ASGIApp
+    from starlette.types import Message
     from starlette.types import Receive
     from starlette.types import Scope
     from starlette.types import Send
@@ -826,3 +827,41 @@ def test_a_problem_that_waiting_cannot_mend_names_no_time_to_retry(client: TestC
     """Given an unknown concept and an invalid request, then neither carries `Retry-After`."""
     for path in (concept_path('C99999'), concept_path('X1')):
         assert 'retry-after' not in client.get(path).headers
+
+
+def test_the_contract_states_the_deepest_max_depth_the_service_reads() -> None:
+    """Contract: `maxDepth`'s maximum is the largest value the service accepts (20 decimal digits), so a client reading
+    the contract never sends a depth the service refuses by form."""
+    schema = contract()['components']['parameters']['maxDepth']['schema']
+
+    assert schema.get('maximum') == int('9' * 20)
+    assert schema['minimum'] == 1
+
+
+def test_a_request_without_its_raw_path_is_an_unknown_route() -> None:
+    """Given an ASGI request whose server gives no `raw_path` (the field is optional in ASGI), then 404 `unknown-route`:
+    an encoded slash cannot be ruled out, so the path is not read."""
+    sent: list[Message] = []
+
+    async def receive() -> Message:
+        return {'type': 'http.request', 'body': b'', 'more_body': False}
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    scope: Scope = {
+        'type': 'http',
+        'asgi': {'version': '3.0'},
+        'http_version': '1.1',
+        'method': 'GET',
+        'scheme': 'http',
+        'path': '/terminology',
+        'query_string': b'',
+        'headers': [],
+        'client': ('127.0.0.1', 1),
+        'server': ('t', 80),
+    }
+    asyncio.run(create_app()(scope, receive, send))
+
+    assert sent[0]['status'] == 404
+    assert b'unknown-route' in cast('bytes', sent[1]['body'])
