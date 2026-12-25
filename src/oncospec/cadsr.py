@@ -380,9 +380,9 @@ def _day(name: str) -> str:
 def _names(infos: list[zipfile.ZipInfo]) -> list[str]:
     """The member names; refuse a name held twice, since a zip reader opens only the last member of a name."""
     names = [info.filename for info in infos]
-    repeated = sorted({name for name in names if names.count(name) > 1})
+    repeated = sorted(name for name, count in Counter(names).items() if count > 1)
     if repeated:
-        raise BuildError(f'{", ".join(repeated)}: the export holds two members of this name')
+        raise BuildError(f'{sources.cut(", ".join(repeated))}: the export holds two members of this name')
     return names
 
 
@@ -395,6 +395,7 @@ def _read(source: Path) -> tuple[str, _Items, list[dict[str, object]], dict[str,
             _ = file.seek(0)
             sources.check_zip_start(file, source.name)
             with zipfile.ZipFile(file) as archive:
+                sources.check_zip_members(archive, source.name)
                 infos = archive.infolist()
                 version = export_day(_names(infos))
                 items, export = _Items(), _Export(source.name)

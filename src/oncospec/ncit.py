@@ -399,7 +399,7 @@ def _class_code(element: Element, release: _Release) -> str:
     _expect_attributes(code, element, frozenset({_ABOUT}))
     codes = [_text(code, nhc0) for nhc0 in element.findall(_CODE)]
     if codes != [code]:
-        raise BuildError(f'{code}: NHC0 is [{", ".join(map(quoted, codes))}], not exactly the code of rdf:about')
+        raise BuildError(f'{code}: NHC0 is {quoted(str(codes))}, not exactly the code of rdf:about')
     if code in release.concepts:
         raise BuildError(f'{code}: an owl:Class with this code twice')
     if code in release.undeclared:

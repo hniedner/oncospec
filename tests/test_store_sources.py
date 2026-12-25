@@ -40,7 +40,7 @@ def _load(database: Database, state_dir: Path) -> None:
     database.run(lambda connection: store.load(connection, state_dir))
 
 
-def _refused(database: Database, state_dir: Path, *fragments: str) -> None:
+def _refused(database: Database, state_dir: Path, *fragments: str) -> str:
     before = database.run(snapshot)
 
     with pytest.raises(StoreError) as refusal:
@@ -51,6 +51,7 @@ def _refused(database: Database, state_dir: Path, *fragments: str) -> None:
     for fragment in fragments:
         assert fragment in message.replace(str(state_dir), '')
     assert database.run(snapshot) == before
+    return message
 
 
 def _manifest_version(version: str) -> Callable[[Path], None]:
@@ -133,7 +134,7 @@ def test_a_state_whose_manifest_its_own_files_or_the_builder_contradict_is_refus
     state = BUILDS[kind](tmp_path / 'bad')
     spoil(state)
 
-    _refused(database, state, named)
+    _ = _refused(database, state, named)
 
 
 def test_a_state_of_the_longest_version_the_builder_accepts_is_loaded(database: Database, tmp_path: Path) -> None:
@@ -168,7 +169,7 @@ def test_a_state_holding_a_symlink_in_place_of_a_file_is_refused(
     (state / name).unlink()
     (state / name).symlink_to(outside)
 
-    _refused(database, state, name)
+    _ = _refused(database, state, name)
 
 
 @contextmanager
@@ -200,7 +201,7 @@ def test_a_state_holding_a_fifo_in_place_of_a_file_is_refused(
     state = BUILDS[kind](tmp_path / 'piped')
 
     with _fed_fifo(state / name):
-        _refused(database, state, name)
+        _ = _refused(database, state, name)
 
 
 @pytest.mark.parametrize(('kind', 'name'), FILES)
@@ -211,7 +212,7 @@ def test_a_state_holding_a_directory_in_place_of_a_file_is_refused(
     (state / name).unlink()
     (state / name).mkdir()
 
-    _refused(database, state, name)
+    _ = _refused(database, state, name)
 
 
 def test_the_states_these_tests_spoil_load_as_built(database: Database, tmp_path: Path) -> None:
@@ -220,3 +221,15 @@ def test_the_states_these_tests_spoil_load_as_built(database: Database, tmp_path
 
     assert database.run(lambda connection: store.resolve(connection, 'cadsr', REGISTRY_VERSION, kind='registry'))
     assert database.run(lambda connection: store.resolve(connection, 'ncit', FIXTURE_VERSION, kind='terminology'))
+
+
+def test_an_export_record_of_no_calendar_day_is_refused_saying_why(database: Database, tmp_path: Path) -> None:
+    """Given a caDSR state whose export.json names members of a day that is none (its checksum rewritten), then the
+    load is refused naming export.json and the reason, not a version of None."""
+    state = BUILDS['cadsr'](tmp_path / 'bad')
+    _rewrite('export.json', 'cde_xml_20260701', 'cde_xml_20261341')(state)
+
+    reason = _refused(database, state, 'export.json')
+
+    assert 'None' not in reason
+    assert 'calendar day' in reason

@@ -2,10 +2,10 @@
 
 A source must be a regular file: a FIFO, a device or a directory is refused before a byte is read (a FIFO is opened
 without waiting for a writer). A zip must begin with its first member's local header (or its end, in a zip of none),
-with no bytes before it. An XML document is read as UTF-8 only: one that declares another encoding, or begins with
-anything but `<` (a byte order mark, UTF-16 or UTF-32), is refused, and so is any document type declaration, since one
-can give attributes defaults and declare entities the parser would add to the content. A refusal quotes at most
-`MAX_QUOTED` characters of a value the source holds.
+with no bytes before it, another zip included. An XML document is read as UTF-8 only: one that declares another
+encoding, or begins with anything but `<` or holds a NUL byte (a byte order mark, UTF-16 or UTF-32), is refused, and
+so is any document type declaration, since one can give attributes defaults and declare entities the parser would add
+to the content. A refusal quotes at most `MAX_QUOTED` characters of a value the source holds.
 """
 
 import hashlib
@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import IO
     from xml.etree.ElementTree import Element
+    import zipfile
 
     from _typeshed import SupportsRead
 
@@ -63,12 +64,20 @@ def check_zip_start(handle: IO[bytes], name: str) -> None:
     _ = handle.seek(0)
 
 
+def check_zip_members(archive: zipfile.ZipFile, name: str) -> None:
+    """Refuse a zip whose first member does not start at its first byte: zipfile reads members by the last central
+    directory and skips whatever stands before them, another whole zip included."""
+    first = min((info.header_offset for info in archive.infolist()), default=0)
+    if first:
+        raise BuildError(f'{name}: {first} bytes stand before its first member')
+
+
 def check_declaration(handle: IO[bytes], name: str) -> None:
     """Refuse a document not read as UTF-8: an XML declaration of another encoding, or a first byte other than `<`.
     `handle` is left at its start."""
     head = handle.read(_HEAD)
     _ = handle.seek(0)
-    if not head.startswith(b'<'):
+    if not head.startswith(b'<') or b'\x00' in head:
         raise BuildError(
             f'{name}: does not begin with "<"; only a document in UTF-8, without a byte order mark, is read'
         )
@@ -100,6 +109,8 @@ def read_xml[T](path: Path, read: Callable[[IO[bytes]], T], what: str) -> tuple[
             return result, {'name': path.name, 'bytes': handle.tell(), 'sha256': digest}
     except (ParseError, DefusedXmlException) as error:
         raise BuildError(f'{path.name}: not a well-formed {what}: {error}') from error
+    except OSError as error:
+        raise BuildError(f'{path.name}: {error.strerror or error}') from error
 
 
 def quoted(text: str) -> str:

@@ -36,6 +36,7 @@ import asyncpg
 
 from oncospec import cadsr
 from oncospec import ncit_release
+from oncospec.sources import quoted
 from oncospec.states import BuildError
 
 if TYPE_CHECKING:
@@ -261,8 +262,10 @@ def _export_names(record: dict[str, object]) -> tuple[object, object]:
     try:
         names = [cast('dict[str, object]', member)['name'] for member in cast('list[object]', record['members'])]
         return 'cadsr', cadsr.export_day(cast('list[str]', names))
-    except KeyError, TypeError, BuildError:
-        return 'cadsr', None
+    except (KeyError, TypeError) as error:
+        raise StoreError('holds no list of members with names') from error
+    except BuildError as error:
+        raise StoreError(str(error)) from error
 
 
 def _day_fault(version: str) -> str | None:
@@ -500,12 +503,13 @@ def _check_record(state_dir: Path, manifest: _Manifest) -> None:
     with stream.open() as lines:
         rows = list(stream.records(lines))
     stream.check(manifest.checksums[kind.single], stream.digest.hexdigest())
-    source, version = kind.recorded(_json(rows[0][0].encode('utf-8')))
+    try:
+        source, version = kind.recorded(_json(rows[0][0].encode('utf-8')))
+    except StoreError as error:
+        raise StoreError(f'{state_dir}: {kind.single}: {error}') from error
     if (source, version) != (manifest.source, manifest.version):
-        raise StoreError(
-            f'{state_dir}: {kind.single} records {source!r}@{version!r}, '
-            + f'but {_MANIFEST} names {manifest.source}@{manifest.version}'
-        )
+        recorded, named = quoted(f'{source}@{version}'), quoted(f'{manifest.source}@{manifest.version}')
+        raise StoreError(f'{state_dir}: {kind.single} records {recorded}, but {_MANIFEST} names {named}')
 
 
 def _check_manifest(state_dir: Path, data: bytes) -> _Manifest:

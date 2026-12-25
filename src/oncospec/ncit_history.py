@@ -21,6 +21,7 @@ import zipfile
 import zlib
 
 from oncospec.ncit_parents import number
+from oncospec.sources import check_zip_members
 from oncospec.sources import check_zip_start
 from oncospec.sources import open_regular
 from oncospec.sources import quoted
@@ -68,7 +69,7 @@ def release_date(written: str | None) -> date:
     day = None if matched is None else _day(int(matched[3]), _FULL.get(matched[1]), int(matched[2]))
     if day is None:
         raise BuildError(
-            f'the release date (dc:date) {written!r} is not "<Month> <day>, <year>", so the history '
+            f'the release date (dc:date) {quoted(str(written))} is not "<Month> <day>, <year>", so the history '
             + 'dates cannot be checked against it'
         )
     return day
@@ -105,11 +106,14 @@ def history(
     code, the lines read as no row, the codes with rows but no concept, the active concepts merged into another
     code."""
     latest = release_date(written)
-    with open_regular(path) as handle:
-        digest = hashlib.file_digest(handle, 'sha256').hexdigest()
-        size = handle.tell()
-        _ = handle.seek(0)
-        reading = _read(handle, path.name, version, (latest, code))
+    try:
+        with open_regular(path) as handle:
+            digest = hashlib.file_digest(handle, 'sha256').hexdigest()
+            size = handle.tell()
+            _ = handle.seek(0)
+            reading = _read(handle, path.name, version, (latest, code))
+    except OSError as error:
+        raise BuildError(f'{path.name}: {error.strerror or error}') from error
     rows, (known, active) = reading.rows, concepts
     merged = {row['code'] for row in rows if row['action'] == 'merge' and row.get('reference') != row['code']}
     counts: dict[str, object] = {
@@ -156,9 +160,10 @@ def _read(handle: IO[bytes], name: str, version: str, bounds: tuple[date, re.Pat
     check_zip_start(handle, name)
     try:
         with zipfile.ZipFile(handle) as archive:
+            check_zip_members(archive, name)
             names = archive.namelist()
             if names != [member]:
-                raise BuildError(f'{name}: holds {names!r}, not the one member {member!r}')
+                raise BuildError(f'{name}: holds {quoted(str(names))}, not the one member {member!r}')
             with archive.open(member) as stream:
                 reading = _rows(stream, *bounds)
     except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError) as error:

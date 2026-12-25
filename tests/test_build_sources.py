@@ -361,8 +361,17 @@ def test_a_directory_given_as_the_release_is_refused_naming_it(tmp_path: Path) -
     _ = _refused(tmp_path, partial(ncit.build, tmp_path / 'release', history=None), 'release', 'not a regular file')
 
 
+def _zip_prefix(tmp_path: Path) -> bytes:
+    """A whole zip of its own, to stand before another."""
+    tmp_path.mkdir()
+    with zipfile.ZipFile(tmp_path / 'prefix.zip', 'w') as archive:
+        archive.writestr('decoy.txt', b'decoy')
+    return (tmp_path / 'prefix.zip').read_bytes()
+
+
+@pytest.mark.parametrize('prefix', ['an HTML page', 'a zip of its own'])
 @pytest.mark.parametrize('which', ['history', 'export'])
-def test_a_zip_with_bytes_before_its_first_member_fails_the_build(tmp_path: Path, which: str) -> None:
+def test_a_zip_with_bytes_before_its_first_member_fails_the_build(tmp_path: Path, which: str, prefix: str) -> None:
     if which == 'export':
         source = write_zip(tmp_path, {FIRST: ROW})
         build = _cadsr(tmp_path, {FIRST: ROW})
@@ -371,7 +380,36 @@ def test_a_zip_with_bytes_before_its_first_member_fails_the_build(tmp_path: Path
         _ = owl.write_text(RELEASE, encoding='utf-8')
         source = write_history(tmp_path, 'C900001|create|12-Aug-03|null')
         build = partial(ncit.build, owl, history=source)
-    _ = source.write_bytes(HTML + source.read_bytes())
+    before = HTML if prefix == 'an HTML page' else _zip_prefix(tmp_path / 'p')
+    _ = source.write_bytes(before + source.read_bytes())
     assert zipfile.is_zipfile(source)
 
     _ = _refused(tmp_path, build, source.name)
+
+
+@pytest.mark.parametrize(
+    'text',
+    ['<?xml version="1.0" encoding="UTF-16"?>', ''],
+    ids=['declared UTF-16', 'undeclared'],
+)
+def test_a_release_in_utf_16_without_a_byte_order_mark_fails_the_build(tmp_path: Path, text: str) -> None:
+    """Given the release written in UTF-16LE without a byte order mark (so its first byte is `<`), with or without a
+    declaration, then the build fails naming the file: only UTF-8 is read."""
+    source = tmp_path / SOURCE
+    _ = source.write_bytes((text + RELEASE.removeprefix('<?xml version="1.0"?>')).encode('utf-16-le'))
+
+    _ = _refused(tmp_path, partial(ncit.build, source, history=None), SOURCE)
+
+
+def test_a_read_error_after_the_release_is_opened_is_a_refusal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given an I/O error while the release is read, after it was opened, then the build fails naming the file with
+    the error's reason, never a traceback."""
+    source = tmp_path / SOURCE
+    _ = source.write_text(RELEASE, encoding='utf-8')
+
+    def failing(*_: object) -> str:
+        raise OSError(5, 'Input/output error')
+
+    monkeypatch.setattr('hashlib.file_digest', failing)
+
+    _ = _refused(tmp_path, partial(ncit.build, source, history=None), SOURCE, 'Input/output error')
