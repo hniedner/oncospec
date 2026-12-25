@@ -3,6 +3,7 @@ a `BuildError` naming the file, and nothing is written or left behind. Every doc
 """
 
 from functools import partial
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -32,6 +33,7 @@ from tests.test_build_cadsr import write_zip
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from io import BufferedReader
 
 SOURCE: Final = 'source.owl'
 RELEASE: Final = document(klass('C900001'))
@@ -107,6 +109,7 @@ OTHER_ENCODINGS: Final = {
     'iso-8859-1': 'latin-1',
     'US-ASCII': 'ascii',
     'UTF-16': 'utf-16',
+    'ÜTF-8': 'utf-8',  # a name that is not ASCII: refused, as any other, not a crash
 }
 
 
@@ -156,6 +159,11 @@ TWICE: Final = {
     'a version on a second ontology': ('</rdf:RDF>', _SECOND_ONTOLOGY, 'versionInfo'),
     'two dates': (_DATE, _DATE + '<dc:date>October 1, 2026</dc:date>', 'date'),
     'the date written twice': (_DATE, _DATE * 2, 'date'),
+    'a date on a second ontology': (
+        '</rdf:RDF>',
+        '<owl:Ontology><dc:date>2026-10-01</dc:date></owl:Ontology>\n</rdf:RDF>',
+        'date',
+    ),
 }
 
 
@@ -445,4 +453,26 @@ def test_a_read_error_after_the_release_is_opened_is_a_refusal(tmp_path: Path, m
 
     monkeypatch.setattr('hashlib.file_digest', failing)
 
-    _ = _refused(tmp_path, partial(ncit.build, source, history=None), SOURCE, 'Input/output error')
+    message = _refused(tmp_path, partial(ncit.build, source, history=None))
+    assert message == f'{SOURCE}: Input/output error'
+
+
+def test_a_read_error_after_the_history_file_is_opened_is_a_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given an I/O error while the history file is read, after it was opened (the release reads well), then the build
+    fails naming the history file with the error's reason, never a traceback."""
+    source = tmp_path / SOURCE
+    _ = source.write_text(RELEASE, encoding='utf-8')
+    history = write_history(tmp_path, 'C900001|create|12-Aug-03|null')
+    digest = hashlib.file_digest
+
+    def failing(handle: BufferedReader, name: str) -> object:
+        if os.fstat(handle.fileno()).st_ino == history.stat().st_ino:
+            raise OSError(5, 'Input/output error')
+        return digest(handle, name)
+
+    monkeypatch.setattr('hashlib.file_digest', failing)
+
+    message = _refused(tmp_path, partial(ncit.build, source, history=history))
+    assert message == f'{history.name}: Input/output error'
