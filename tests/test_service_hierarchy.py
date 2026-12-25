@@ -621,7 +621,7 @@ def test_a_query_parameter_the_route_does_not_take_is_an_invalid_request(
 
 def test_a_cursor_given_twice_to_parents_is_an_invalid_request(tree: TestClient) -> None:
     """Given a cursor parents answers, when it is given twice, then 400 `invalid-request`."""
-    cursor = cursor_holding(['parents', 'ncit', '26.09d', MANY, None, 'C1'])
+    cursor = answered(tree, path(MANY, 'parents'))['nextCursor']  # MANY's 101 parents make two pages
     assert tree.get(path(MANY, 'parents'), params={'cursor': cursor}).status_code == 200
 
     refused = tree.get(f'{path(MANY, "parents")}?cursor={cursor}&cursor={cursor}')
