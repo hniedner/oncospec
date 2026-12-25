@@ -383,10 +383,23 @@ def _read_class(element: Element, release: _Release) -> None:
             associations.append(_association(code, child))
         elif (annotation := _annotation(code, child, release)) is not None:
             annotations.append(annotation)
+    _check_once(code, annotations, associations)
     release.concepts[code] = annotations
     release.parents[code] = list(dict.fromkeys(parents))
     release.roles[code] = roles
     release.associations[code] = associations
+
+
+def _check_once(code: str, annotations: list[_Annotation], associations: list[dict[str, str]]) -> None:
+    """Refuse what a class may hold once only: an association to one target (a row held twice is counted twice and
+    skipped by a keyset page), and P372 (which of two is the value set's flag is not stated). A role row cannot
+    repeat: each restriction has a place of its own."""
+    links = [(row['association'], row['target']) for row in associations]
+    if len(set(links)) < len(links):
+        twice = next(link for link in links if links.count(link) > 1)
+        raise BuildError(f'{code}: states {twice[0]} to {twice[1]} twice')
+    if sum(annotation.code == 'P372' for annotation in annotations) > 1:
+        raise BuildError(f'{code}: holds P372 twice, so which is its flag is not stated')
 
 
 def _class_code(element: Element, release: _Release) -> str:

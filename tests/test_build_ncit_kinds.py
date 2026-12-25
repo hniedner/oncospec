@@ -415,3 +415,20 @@ def test_the_paths_work_is_bounded_whatever_order_the_file_lists_the_classes_in(
     classes[-1] = last + '</owl:Class>\n'
 
     _refused(tmp_path, head + ''.join(reversed(classes)) + end, 'C1:', str(ncit.MAX_PATH_WORK))
+
+
+def test_an_association_row_held_twice_fails_the_build(tmp_path: Path) -> None:
+    """Given a class that states the same association to the same target twice, then the build fails naming the
+    concept: a row held twice would be counted twice and skipped by a keyset page (26.09d holds none). A role row
+    cannot repeat: each restriction has a place of its own."""
+    text = document(association('A8', 'x') + klass(CONCEPT, link('A8', TARGET), link('A8', TARGET)))
+
+    _refused(tmp_path, text, CONCEPT, 'A8', 'twice')
+
+
+def test_a_publish_flag_held_twice_fails_the_build(tmp_path: Path) -> None:
+    """Given a class holding P372 twice (`No`, then `Yes`), then the build fails naming the concept: which of the two
+    is the value set's flag is not stated (26.09d holds none twice)."""
+    text = document(association('P372', 'Publish_Value_Set') + klass(CONCEPT, '<P372>No</P372><P372>Yes</P372>'))
+
+    _refused(tmp_path, text, CONCEPT, 'P372', 'twice')
