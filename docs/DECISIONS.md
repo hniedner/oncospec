@@ -1272,6 +1272,9 @@ This narrows D2's "cloud second" to AWS.
 - **Open, the collation (#40, from #90's review):** A4's and A5's text orders follow the database's collation.
   `oncospec_full` is created builtin `C.UTF-8`. The AWS database is created the same way, or the queries say
   `collate "C"`.
+- **Open, A3's answer size (#46, from its review):** A3's largest answer in bytes (`largest` in `check_a3`'s report:
+  the `maxItems` concepts with the largest full view) is held against the front door's response limit (6 MB on
+  Lambda), so a later change of `maxItems` is checked against it.
 
 ## D25 · MedDRA-coded rows of caDSR's public export may be shown, served and committed (owner, 2026-12-24)
 
