@@ -233,3 +233,12 @@ def test_an_export_record_of_no_calendar_day_is_refused_saying_why(database: Dat
 
     assert 'None' not in reason
     assert 'calendar day' in reason
+
+
+def test_a_manifest_that_cannot_be_read_is_refused_naming_it_and_the_reason(database: Database, tmp_path: Path) -> None:
+    """Given a manifest that is a regular file the loader may not read (mode 000; the tests do not run as root), then
+    the load is refused naming the manifest and the system's reason."""
+    state = BUILDS['ncit'](tmp_path / 'unreadable')
+    (state / 'manifest.json').chmod(0)
+
+    _ = _refused(database, state, 'cannot read manifest.json: Permission denied')
