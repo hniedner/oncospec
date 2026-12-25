@@ -193,7 +193,7 @@ def test_a_role_not_granted_the_database_cannot_connect_to_it(database: Database
 def _revoked_functions() -> list[str]:
     """Every function `db/reader.sql` withdraws from every role, as `name(arguments)`."""
     text = READER_SQL.read_text(encoding='utf-8')
-    revokes = re.findall(r'revoke execute on function (.*?) from public;', text, flags=re.DOTALL)
+    revokes = re.findall(r'revoke execute on function (.*?) from public\b', text, flags=re.DOTALL)
     return [found.strip() for revoke in revokes for found in re.findall(r'\w+\([^)]*\)', revoke)]
 
 

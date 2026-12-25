@@ -119,9 +119,8 @@ class Store:
             reason = 'is a superuser' if superuser else 'has a session that is not read-only'
             raise ServiceError(f'the role {user} {reason}; the service reads only as the reader role')
         if open_to_all:
-            raise ServiceError(
-                f'every role may connect to or write into the database {database}: run db/reader.sql in it'
-            )
+            who = 'every role, or the reader,'
+            raise ServiceError(f'{who} may connect to or write into the database {database}: run db/reader.sql in it')
         if fault:
             raise ServiceError(fault)
 
