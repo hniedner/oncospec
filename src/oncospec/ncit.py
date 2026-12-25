@@ -30,7 +30,7 @@ association a class uses must be declared as one; their labels are in `kinds.jso
 Bounds, past which the build fails: `MAX_KINDS` declared kinds (A6's list is never cut); codes of `MAX_CODE_LENGTH`
 characters and place numbers of `MAX_PLACE_NUMBER` (no A5 cursor passes the contract's length; the version's bound
 and the release's other checks are in `oncospec.ncit_release`); `MAX_PATH_WORK` concepts on one concept's paths
-(`oncospec.ncit_parents`; A4's paths).
+(`oncospec.ncit_parents`; A4's paths) and `MAX_CLOSURE` rows of the closure.
 
 An `owl:Axiom` on a concept is attached to the value it annotates, wherever in the file the class stands. An axiom on
 a subject the file has already declared as something other than a concept (an annotation or object property, a
@@ -231,7 +231,7 @@ def build(source: Path, state_dir: Path, *, history: Path | None) -> None:
         active = {code for code, annotations in release.concepts.items() if not _deprecated(annotations)}
         concepts = (release.concepts.keys(), active)
         past = ncit_history.history(history, version, release.date, concepts, _BOUNDED_CONCEPT)
-    closure = ncit_parents.closure(release.parents)
+    closure = ncit_parents.closure(release.parents, MAX_CLOSURE)
     ncit_parents.check_path_work(release.parents, MAX_PATH_WORK)
     _write(state_dir, release, read, closure, past)
 
