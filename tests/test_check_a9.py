@@ -256,14 +256,16 @@ def test_a_member_served_on_two_pages_fails_though_the_total_holds(check: Run) -
     named(report, f'members of {FIXED}', 'served twice')
 
 
-def test_a_total_the_walk_does_not_hold_fails(check: Run) -> None:
-    """Given every page of `LARGEST` saying a total of 231, when the check runs, then a failure says 230 were served."""
-    check.front.change = changed(f'{ROOT}/{LARGEST}/members', lambda body: body.update(total=231))
+@pytest.mark.parametrize(('code', 'served'), [(LARGEST, 230), (NO_WITH, 1)], ids=['three pages', 'one page'])
+def test_a_total_the_walk_does_not_hold_fails(check: Run, code: str, served: int) -> None:
+    """Given every page of `LARGEST`, or `NO_WITH`'s one, saying a total one more than it has, when the check runs, then
+    a failure says how many were served and the total the first page gives."""
+    check.front.change = changed(f'{ROOT}/{code}/members', lambda body: body.update(total=served + 1))
 
     status, report = check('--passes', '1', '--untimed')
 
     assert status == 1
-    named(report, f'members of {LARGEST}', '230 served, total 231')
+    named(report, f'members of {code}', f'{served} served, total {served + 1}')
 
 
 @pytest.mark.parametrize('from_time', [0, 1], ids=['warm-up', 'timed pass'])
@@ -362,6 +364,32 @@ def test_the_cursors_made_from_a_next_cursor_are_spelt_as_the_service_spells_its
     assert f'{ROOT}/{FIXED}/members?cursor={text}' in urls
 
 
+def test_a_first_page_that_is_not_json_when_the_refusals_ask_it_leaves_its_cursors_unmade(check: Run) -> None:
+    """Given `LARGEST`'s first page answered 502 with an HTML page, when the check runs, then the refusals that need
+    no cursor of it are asked, the others are not, and its walk fails naming it."""
+    check.front.gateway = lambda url: url == f'{ROOT}/{LARGEST}/members'
+
+    status, report = check('--passes', '1', '--untimed')
+
+    assert status == 1
+    assert len(report['refusals']) == REFUSALS - 3
+    named(report, f'{LARGEST} members', 'HTTP 502')
+
+
+def test_a_refusal_answered_without_json_fails_naming_it(check: Run) -> None:
+    """Given C7's value set answered 502 with an HTML page, when the check runs, then it exits 1 with a failure
+    naming that refusal and the status, and only that one."""
+    # answered 200 by the fake, so the page goes out as `application/json`, not as a problem
+    fake(check).plant = lambda url, status, body: (200, {}) if url == f'{ROOT}/C7' else (status, body)
+    check.front.gateway = lambda url: url == f'{ROOT}/C7'
+
+    status, report = check('--passes', '1', '--untimed')
+
+    assert status == 1
+    assert len(report['failures']) == 1, report['failures']
+    named(report, 'C7, no value set', 'HTTP 502')
+
+
 @pytest.mark.parametrize('check', [False], indirect=True)
 def test_a_state_without_c126659_fails_naming_it(check: Run) -> None:
     """Given a state without `FIXED`, when the check runs, then it exits 1 with a failure naming C126659, and the other
@@ -377,13 +405,13 @@ def test_a_state_without_c126659_fails_naming_it(check: Run) -> None:
 
 
 def test_a_request_time_at_the_limit_passes_and_the_report_gives_it_in_milliseconds(check: Run) -> None:
-    """Given every request answered in 300 ms, D5's limit, when the check runs, then no failure, and each walk's and
-    the whole's p50, p95, p99 and max are 300 ms, over N times its pages and answer."""
+    """Given every request answered in 300 ms, D5's limit, when the check runs, then no failure, the report gives the
+    limit, and each walk's and the whole's p50, p95, p99 and max are 300 ms, over N times its pages and answer."""
     check.front.seconds = lambda _url, _times: 0.3
 
     status, report = check('--passes', '2')
 
-    assert (status, report['failures']) == (0, [])
+    assert (status, report['failures'], report['limit_ms']) == (0, [], 300.0)
     for part in (*report['walks'], report['all']):
         assert [part[key] for key in ('p50', 'p95', 'p99', 'max')] == [pytest.approx(300.0, abs=0.005)] * 4
     assert [walk['n'] for walk in report['walks']] == [2 * (1 + PAGES.get(code, 1)) for code in WALKS]
