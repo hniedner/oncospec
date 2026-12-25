@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from oncospec import queries
 from oncospec import value_sets
 from oncospec.queries import QueryError
 from tests.service_support import stored_documents
@@ -143,7 +144,6 @@ def test_the_members_are_the_direct_a8_sources_by_code_number_each_with_its_docu
         (None, 1, 0, False),
         ('C9', 1, 1, False),
         (GONE, 3, 2, False),
-        ('C11', 2, 2, False),
         ('C10002', 1, 206, True),
         (NESTED, 5, 207, True),
         (None, 207, 0, True),
@@ -153,7 +153,6 @@ def test_the_members_are_the_direct_a8_sources_by_code_number_each_with_its_docu
         'the first of one',
         'after C9 comes C10',
         'past a two-digit code',
-        'after a code that is no member',
         'the last of one',
         'past the last',
         'a limit equal to the total',
@@ -170,6 +169,16 @@ def test_a_page_of_members_starts_after_the_code_given_and_names_its_last_code_w
     expected = MAIN_MEMBERS[start : start + limit]
     assert [member.code for member in found.members] == expected
     assert (found.total, found.after) == (207, None if last else expected[-1])
+
+
+@pytest.mark.parametrize('after', ['C11', f'C{10**30}', 'C12578'], ids=['no member', 'past every member', 'a concept'])
+def test_a_page_of_members_after_a_code_that_is_no_member_is_refused(
+    database: Database, state: State, after: str
+) -> None:
+    """Given a value set and a code that is none of its members, when a page after it is asked for, then
+    `UnlistedKeyError`: a page follows only a row of its list."""
+    with pytest.raises(queries.UnlistedKeyError, match='no row of the list'):
+        _ = page(database, state, MAIN, after=after, limit=5)
 
 
 class Handed:

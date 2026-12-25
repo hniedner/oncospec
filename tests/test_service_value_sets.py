@@ -333,6 +333,26 @@ def test_a_cursor_with_a_key_the_service_cannot_have_issued_is_an_invalid_reques
     assert 'cursor' in assert_problem(refused, '/problems/invalid-request')['detail']
 
 
+@pytest.mark.parametrize(
+    'key',
+    ['C11', MAIN_MEMBERS[-1], 'C2147483648', f'C{10**30}'],
+    ids=['a code that is no member', 'the last member', "past PostgreSQL's integer", 'past every member'],
+)
+def test_a_cursor_whose_key_is_no_member_with_one_after_it_is_not_one_this_service_issued(
+    synthetic: TestClient, key: str
+) -> None:
+    """Given an issued cursor whose key is replaced by a code of the issued form that is no member of the value set,
+    or by its last member (no member follows it), then 400 `invalid-request` saying the cursor is not one this service
+    issued, naming the state read."""
+    state = answered(synthetic, members_of(MAIN))['state']
+    parts = parts_of(cursor_of(synthetic, members_of(MAIN)))
+
+    refused = synthetic.get(members_of(MAIN), params={'cursor': cursor_holding([*parts[:-1], key])})
+
+    body = assert_problem(refused, '/problems/invalid-request')
+    assert (body['detail'], body.get('state')) == ('the cursor is not one this service issued', state)
+
+
 @pytest.mark.parametrize('rewrite', OUTSIDE_THE_CONTRACTS_FORM.values(), ids=OUTSIDE_THE_CONTRACTS_FORM.keys())
 def test_an_issued_cursor_rewritten_outside_the_contracts_form_is_refused_as_an_invalid_parameter(
     synthetic: TestClient, rewrite: Callable[[str], str]
