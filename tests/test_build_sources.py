@@ -16,6 +16,7 @@ import pytest
 
 from oncospec import cadsr
 from oncospec import ncit
+from oncospec import states
 from oncospec.cli import main
 from oncospec.sources import MAX_QUOTED
 from oncospec.states import BuildError
@@ -529,3 +530,15 @@ def test_a_read_error_after_the_history_file_is_opened_is_a_refusal(
 
     message = _refused(tmp_path, partial(ncit.build, source, history=history))
     assert message == f'{history.name}: Input/output error'
+
+
+def test_a_state_published_around_a_build_while_it_runs_refuses_its_rename(tmp_path: Path) -> None:
+    """Given a build under way, when its target's parent becomes a published state before the build ends, then the
+    build is refused at its rename, naming that state, and leaves neither its target nor its temporary directory."""
+    parent = tmp_path / 'parent'
+    parent.mkdir()
+
+    with pytest.raises(BuildError, match='is inside the published state'), states.publishing(parent / 'state'):
+        _ = (parent / 'manifest.json').write_text('{}', encoding='utf-8')
+
+    assert sorted(path.name for path in parent.iterdir()) == ['manifest.json']
