@@ -399,3 +399,17 @@ def test_a_parent_named_twice_counts_once_in_the_paths_work(tmp_path: Path, monk
     monkeypatch.setattr(ncit, 'MAX_PATH_WORK', 2)
 
     assert build_document(tmp_path, document(klass('C800000') + klass('C1', parent('C800000'), defined))).is_dir()
+
+
+def test_the_paths_work_is_bounded_whatever_order_the_file_lists_the_classes_in(tmp_path: Path) -> None:
+    """Given the lattice past MAX_PATH_WORK with its classes listed bottom first (every class before its parents),
+    then the build still fails naming the bottom concept: the work is reckoned for every concept, not only for those
+    whose parents came before them."""
+    layers = min(n for n in range(1, 40) if _path_work(n) > ncit.MAX_PATH_WORK)
+    text = _lattice(layers)
+    head, body = text.split('    <owl:Class', 1)
+    classes = ['    <owl:Class' + part for part in body.split('    <owl:Class')]
+    last, end = classes[-1].split('</owl:Class>\n', 1)
+    classes[-1] = last + '</owl:Class>\n'
+
+    _refused(tmp_path, head + ''.join(reversed(classes)) + end, 'C1:', str(ncit.MAX_PATH_WORK))

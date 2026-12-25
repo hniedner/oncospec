@@ -562,3 +562,16 @@ def test_a_uuid_line_dated_as_no_row_may_be_fails_the_build(tmp_path: Path, date
     data = history_bytes(GOOD) + f'{UUID}||create|{date}|null|\n'.encode()
 
     _refused(tmp_path, write_history(tmp_path, data=data), 'line 2', fragment)
+
+
+def test_a_member_of_exactly_the_bound_ending_without_a_newline_is_read_whole(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a member of exactly MAX_HISTORY_BYTES whose last line has no newline, then its last row is read whole:
+    the bound counts bytes, it never cuts the last line short."""
+    data = history_bytes(GOOD) + b'C900001||retire|13-Aug-03|null|'
+    monkeypatch.setattr(ncit_history, 'MAX_HISTORY_BYTES', len(data))
+
+    state = _built(tmp_path, data=data)
+
+    assert [row['action'] for row in _rows(state)] == ['create', 'retire']
