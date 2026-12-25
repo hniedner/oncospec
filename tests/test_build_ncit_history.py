@@ -203,7 +203,8 @@ def test_a_release_month_written_any_other_way_fails_the_build(tmp_path: Path, d
 
 def test_dates_are_read_by_english_month_names_whatever_the_locale(tmp_path: Path) -> None:
     """Given a process whose LC_TIME is not English, then the release's `December` and the history's `Mar`, `May`,
-    `Oct` and `Dec` give the same ISO dates. Skipped where no such locale is installed."""
+    `Oct` and `Dec` give the same ISO dates. Skipped where no such locale is installed (CI's runners): there the
+    reader is held by calling no function that reads the locale, as it reads month names from its own table."""
     previous = locale.setlocale(locale.LC_TIME)
     for name in ('de_DE.UTF-8', 'fr_FR.UTF-8', 'es_ES.UTF-8'):
         try:

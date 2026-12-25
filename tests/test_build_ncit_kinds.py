@@ -14,6 +14,7 @@ import pytest
 
 from oncospec import contract
 from oncospec import ncit
+from oncospec import ncit_release
 from oncospec import queries
 from oncospec.ncit import build
 from oncospec.service import relationships
@@ -129,8 +130,9 @@ def test_a_role_or_association_the_release_does_not_declare_as_such_fails_the_bu
     tmp_path: Path, declared: str, used: str, code: str
 ) -> None:
     """Given a restriction or an A-element whose code is not declared, or is declared only as the other type, when
-    built, then it fails naming the code. (An A-code declared as an object property is refused already as a property
-    that is no R-code.)"""
+    built, then it fails naming the code. By the form rules an R-code can only be declared a role and an A-code an
+    association, so the two cases of the other type are refused as not declared. (An A-code declared as an object
+    property is refused already as a property that is no R-code.)"""
     _refused(tmp_path, document(declared + used), code)
 
 
@@ -251,7 +253,7 @@ def test_a_place_number_past_the_bound_fails_the_build(tmp_path: Path, which: st
 
 def test_a_version_at_the_length_bound_builds(tmp_path: Path) -> None:
     """Given a release version of MAX_VERSION_LENGTH characters, then the release builds under it."""
-    version = '2' * ncit.MAX_VERSION_LENGTH
+    version = '2' * ncit_release.MAX_VERSION_LENGTH
 
     state = build_document(tmp_path, document(klass(CONCEPT), version=version))
 
@@ -259,7 +261,7 @@ def test_a_version_at_the_length_bound_builds(tmp_path: Path) -> None:
 
 
 def test_a_version_past_the_length_bound_fails_the_build(tmp_path: Path) -> None:
-    version = '2' * (ncit.MAX_VERSION_LENGTH + 1)
+    version = '2' * (ncit_release.MAX_VERSION_LENGTH + 1)
 
     _refused(tmp_path, document(klass(CONCEPT), version=version), version)
 
@@ -300,7 +302,7 @@ def test_the_longest_cursor_the_builders_bounds_allow_fits_the_contracts(tmp_pat
         [
             relationships._NAME,  # pyright: ignore[reportPrivateUsage]
             terminology,
-            '2' * ncit.MAX_VERSION_LENGTH,
+            '2' * ncit_release.MAX_VERSION_LENGTH,
             concept,
             [kind, direction],
             key,
@@ -413,3 +415,21 @@ def test_the_paths_work_is_bounded_whatever_order_the_file_lists_the_classes_in(
     classes[-1] = last + '</owl:Class>\n'
 
     _refused(tmp_path, head + ''.join(reversed(classes)) + end, 'C1:', str(ncit.MAX_PATH_WORK))
+
+
+def test_an_association_row_held_twice_fails_the_build(tmp_path: Path) -> None:
+    """Given a class that states the same association to the same target twice, after another stated once, then the
+    build fails naming the concept and the row held twice: a row held twice would be counted twice and skipped by a
+    keyset page (26.09d holds none). A role row cannot repeat: each restriction has a place of its own."""
+    declared = association('A8', 'x') + association('A9', 'y')
+    text = document(declared + klass(CONCEPT, link('A9', TARGET), link('A8', TARGET), link('A8', TARGET)))
+
+    _refused(tmp_path, text, f'{CONCEPT}: states A8 to {TARGET} twice')
+
+
+def test_a_publish_flag_held_twice_fails_the_build(tmp_path: Path) -> None:
+    """Given a class holding P372 twice (`No`, then `Yes`), then the build fails naming the concept: which of the two
+    is the value set's flag is not stated (26.09d holds none twice)."""
+    text = document(association('P372', 'Publish_Value_Set') + klass(CONCEPT, '<P372>No</P372><P372>Yes</P372>'))
+
+    _refused(tmp_path, text, CONCEPT, 'P372', 'twice')

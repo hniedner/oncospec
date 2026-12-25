@@ -1273,6 +1273,14 @@ This narrows D2's "cloud second" to AWS.
   a managed service may not offer. Naming it is not refusing it; the decision is weighed with the cost known.
 - **Open from before this entry:** D21's speed half used pgvector 1.0.0 on PostgreSQL 18, `pg_prewarm` and tuned
   memory settings, none checked against a managed PostgreSQL.
+- **What a front door takes over on AWS** (#85):
+  - slow or very many connections and oversized headers;
+  - malformed HTTP and oversized request lines, which it answers itself;
+  - the client's address: uvicorn's proxy-header trust is turned on only for the front door's own address
+    (`oncospec serve` runs with it off);
+  - trace context on stored answers: a cache in front removes or rewrites `traceparent` on the answers it stores, so
+    one caller's trace-id is not handed to the next (X13). Not `Vary: traceparent`, which would end caching, nor
+    `no-cache="traceparent"`, which caches support unevenly.
 - **Open, the collation (#40, from #90's review):** A4's and A5's text orders follow the database's collation.
   `oncospec_full` is created builtin `C.UTF-8`. The AWS database is created the same way, or the queries say
   `collate "C"`.
