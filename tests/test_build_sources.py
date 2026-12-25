@@ -401,6 +401,7 @@ def test_a_build_inside_a_published_state_names_the_state(tmp_path: Path, target
 # --- builds stopped or raced -------------------------------------------------------------------------------------
 
 _BLOCKED: Final = """
+import os
 import sys
 from oncospec import ncit
 from oncospec.cli import main
@@ -412,13 +413,23 @@ def blocked(path, lines):
         sys.stdin.readline()
     return written(path, lines)
 ncit.write_lines = blocked
+if os.environ.get('HOLD_CLEANUP'):
+    from oncospec import states
+    removed = states.shutil.rmtree
+    def held_removal(path, **options):
+        print('cleaning', flush=True)
+        sys.stdin.readline()
+        return removed(path, **options)
+    states.shutil.rmtree = held_removal
 sys.exit(main(sys.argv[1:]))
 """
-"""`oncospec` held at its first file in its temporary directory until a line comes on its standard input."""
+"""`oncospec` held at its first file in its temporary directory until a line comes on its standard input, and with
+`HOLD_CLEANUP` set held again when it starts to remove that directory."""
 
 
-def _held_build(tmp_path: Path, state: Path) -> subprocess.Popen[str]:
-    """An NCIt build into `state`, started and held once its temporary directory exists."""
+def _held_build(tmp_path: Path, state: Path, *, hold_cleanup: bool = False) -> subprocess.Popen[str]:
+    """An NCIt build into `state`, started and held once its temporary directory exists (and, with `hold_cleanup`,
+    once it starts to remove it)."""
     source = tmp_path / SOURCE
     if not source.exists():
         _ = source.write_text(RELEASE, encoding='utf-8')
@@ -428,24 +439,57 @@ def _held_build(tmp_path: Path, state: Path) -> subprocess.Popen[str]:
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        env=os.environ | ({'HOLD_CLEANUP': '1'} if hold_cleanup else {}),
     )
     assert cast('IO[str]', build.stdout).readline() == 'staged\n'
     return build
 
 
-@pytest.mark.parametrize(('stop', 'status'), [(signal.SIGTERM, 143), (signal.SIGINT, 130)], ids=['TERM', 'INT'])
+@pytest.mark.parametrize(
+    'stops',
+    [
+        (signal.SIGTERM,),
+        (signal.SIGINT,),
+        (signal.SIGHUP,),
+        (signal.SIGTERM, signal.SIGINT),
+        (signal.SIGTERM, signal.SIGTERM),
+        (signal.SIGHUP, signal.SIGTERM, signal.SIGINT),
+    ],
+    ids=['TERM', 'INT', 'HUP', 'TERM then INT', 'TERM twice', 'HUP, TERM and INT'],
+)
 def test_a_build_stopped_by_a_signal_leaves_nothing_and_says_so_on_one_line(
-    tmp_path: Path, stop: signal.Signals, status: int
+    tmp_path: Path, stops: tuple[signal.Signals, ...]
 ) -> None:
-    """Given a build under way, when it is sent TERM (a stop by `timeout`, a service manager or a container) or INT
-    (Ctrl-C), then it exits 128 plus the signal's number with one line and no traceback, and leaves neither its
-    target nor its temporary directory."""
+    """Given a build under way, when it is sent TERM (a stop by `timeout`, a service manager or a container), INT
+    (Ctrl-C) or HUP (a closed terminal), once or again at once while it cleans up, then it exits 128 plus the
+    first signal's number with one line and no traceback, and leaves neither its target nor its temporary
+    directory."""
     build = _held_build(tmp_path, tmp_path / 'state')
 
-    build.send_signal(stop)
+    for stop in stops:
+        build.send_signal(stop)
     _, error = build.communicate(timeout=_HANG_GUARD_SECONDS)
 
-    assert build.returncode == status
+    assert build.returncode == 128 + stops[0]
+    assert error.count('\n') == 1
+    assert 'Traceback' not in error
+    assert sorted(path.name for path in tmp_path.iterdir()) == [SOURCE]
+
+
+@pytest.mark.parametrize('second', [signal.SIGINT, signal.SIGTERM, signal.SIGHUP], ids=['INT', 'TERM', 'HUP'])
+def test_a_second_signal_while_a_stopped_build_cleans_up_does_not_stop_the_cleanup(
+    tmp_path: Path, second: signal.Signals
+) -> None:
+    """Given a build stopped by TERM and held while it removes its temporary directory, when a second signal comes
+    then, then the removal still ends: exit 143 with one line and no traceback, and nothing is left."""
+    build = _held_build(tmp_path, tmp_path / 'state', hold_cleanup=True)
+    build.send_signal(signal.SIGTERM)
+    assert cast('IO[str]', build.stdout).readline() == 'cleaning\n'
+
+    build.send_signal(second)
+    _, error = build.communicate('\n', timeout=_HANG_GUARD_SECONDS)
+
+    assert build.returncode == 143
     assert error.count('\n') == 1
     assert 'Traceback' not in error
     assert sorted(path.name for path in tmp_path.iterdir()) == [SOURCE]
