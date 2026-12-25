@@ -4,19 +4,28 @@ against A2's answer for the same concept and view, timed.
 
 Usage: python -m scripts.check_a3 <state-dir> <report.json> --base-url URL [--passes N] [--untimed]
 
-Against `oncospec serve` at `--base-url`, serving the state `<state-dir>`'s manifest names, read pinned. The batches
-are fixed by rule from the state's `concepts.jsonl` before anything is sent:
+Against `oncospec serve` at `--base-url`, serving the state `<state-dir>`'s manifest names, read pinned. The contract
+(`spec/openapi.yaml`) gives the bound B, `BatchRequest`'s `maxItems`, and the code form, the `code` parameter's
+pattern. The batches are fixed by rule from the state's `concepts.jsonl` before anything is sent:
 
-1. `largest N`, for N of 50, 100, 200 and 400: the N concepts with the longest stored line (the document every
-   annotation of the full view comes from), longest first, a tie going to the lower code number;
+1. `largest N`, for N of B/2 and B: the N concepts with the largest full view in bytes, largest first, a tie going to
+   the lower code number. The size is that of the concept as the service renders it in A2's full view
+   (`concept_view`, then FastAPI's `JSONResponse`). A2's full answer is that concept with the state and licence,
+   which are the same for every concept of a state, so this orders as A2's answers in bytes do; reading those over
+   HTTP would take a request for each concept of the release. The stored line does not order the same: the full view
+   repeats the name and status, so on 26.09d it is 38 to 294 bytes longer than the line, and the 100 largest come in
+   another order, the 200 largest are another set. `largest B` in the full view is the largest answer a batch within
+   the bound can have; its size is the report's `largest`, the evidence for the 2 MB bound (`MAX_BYTES`);
 2. `first 100`: the 100 lowest code numbers, by number;
 3. `mixed`: the first code, the code one past the highest number (of the code form, held by no concept), keys of
    printable text that are not of the code form (`MALFORMED`, the empty key among them), the next nine codes by
-   number, the ten retired concepts (status `Retired_Concept`) of lowest number, and the first code again.
+   number, and the ten retired concepts (status `Retired_Concept`) of lowest number, each key once (a retired
+   concept among the first ten codes is sent once);
+4. the refusal checks, named `refusal: ...`, which the contract refuses with `/problems/invalid-request`: `largest N`
+   for N of 2B and 4B, past the bound; and `the largest B times`, the largest concept sent B times, a key sent again.
+   Their times are those of a refusal, not of a read.
 
-Each batch is posted with `view=summary` and `view=full`; `mixed` also without `view`. The contract
-(`spec/openapi.yaml`) gives the bound, `BatchRequest`'s `maxItems`, and the code form, the `code` parameter's
-pattern. A batch of more keys than the bound must be refused; one within it must be answered.
+Each batch is posted with `view=summary` and `view=full`; `mixed` also without `view`.
 
 Each batch is sent once to warm up and compare, then `--passes` times (default 5), each answer timed
 (`time.perf_counter`) on one kept-alive connection. A batch within the bound is compared with A2: each of its keys of
@@ -26,20 +35,22 @@ code form gives `{key, outcome: malformed}`, from the contract alone.
 
 A failure is:
 - A2 answering a key neither 200 nor 404 (that key is then not judged);
-- an answer whose status is not the contract's: 200 within the bound, 400 past it, in the warm-up or any pass;
+- an answer whose status is not the contract's: 200 for a batch read, 400 for a refusal check, in the warm-up or any
+  pass;
 - an answer without `Cache-Control: no-store`, with an `ETag` or a `Content-Location`, whose media type is not
   `application/json` (an answer) or `application/problem+json` (a refusal), or whose body is not a JSON object;
 - an answer whose members are not `state` and `license` (A2's, in its answer for a key of the batch it found), `view`
-  (the asked one, `summary` by default) and `results`, one per key, in the order sent, each the result A2 gives (a
-  key sent twice, twice);
+  (the asked one, `summary` by default) and `results`, one per key, in the order sent, each the result A2 gives;
 - a refusal whose type is not `/problems/invalid-request`, whose `status` is not 400, or whose `detail` does not name
-  the bound;
+  the bound (past it) or, for a key sent again, the positions (from 0) of the first key that repeats an earlier one
+  and of the key it repeats;
 - unless `--untimed`, a batch whose timed answers' p95 is over `LIMIT_MS` (D5), or that has an answer, as sent, of
   more than `MAX_BYTES` (the advisor's second bound on #46).
 
 The report gives `bound` (`maxItems`, `maxBytes`); `batches`, each with its `name`, `view` (None for none), `keys`,
 the `status` the contract gives it, `bytes`, its largest answer, and the timed summary (`n`, p50, p95, p99, max in
-milliseconds); `all`, the timed summary over every batch; `bytes`, the largest answer of all; the machine with its
+milliseconds); `all`, the timed summary over the batches read (not the refusal checks); `bytes`, the largest answer of
+all; `largest`, the entry of `largest B` in the full view (`name`, `view`, `keys`, `bytes`); the machine with its
 load averages at the start, before the timed passes and after them; and every `failures`, each naming the batch, or
 A2 and the key. Exit 1 if there is a failure. Nothing here changes the batches, the bound or the limits to pass.
 """
@@ -58,8 +69,10 @@ from typing import Any
 from typing import Final
 from typing import cast
 
+from fastapi.responses import JSONResponse
 import yaml
 
+from oncospec.service.terminology import concept_view
 from scripts.check_a4 import Client
 from scripts.check_a4 import command
 from scripts.check_a4 import report_head
@@ -74,13 +87,14 @@ LIMIT_MS: Final = 300.0
 """D5's limit for an item read, at the 95th percentile."""
 MAX_BYTES: Final = 2_000_000
 """The largest answer the advisor's bound allows (#46)."""
-SIZES: Final = (50, 100, 200, 400)
 FIRST: Final = 100
 HELD: Final = 10
 RETIRED: Final = 10
 MALFORMED: Final = ('', 'C', 'C0', 'C01', 'c1', 'C1a', 'NCIT:C1', ' C1')
 """Printable keys within the contract's length that are not of its code form."""
 VIEWS: Final = ('summary', 'full')
+REFUSAL: Final = 'refusal: '
+"""The label of a refusal check: a batch the contract refuses, whose times are not those of a read."""
 CONTRACT: Final = Path(__file__).resolve().parents[1] / 'spec' / 'openapi.yaml'
 _RETIRED: Final = ('P310', 'Retired_Concept')
 _MEMBERS: Final = frozenset({'state', 'license', 'view', 'results'})
@@ -141,23 +155,29 @@ def _number(code: str) -> int:
     return int(code[1:])
 
 
-def batches(state_dir: Path) -> list[_Batch]:
+def _largest(bound: int) -> str:
+    return f'largest {bound}'
+
+
+def batches(state_dir: Path, bound: int) -> list[_Batch]:
     """The batches by rule, each in each view it is sent in."""
-    lengths: list[tuple[int, str]] = []
+    sizes: list[tuple[int, str]] = []
     retired: list[str] = []
     with (state_dir / 'concepts.jsonl').open('rb') as lines:
         for line in lines:
             concept = json.loads(line)
-            lengths.append((len(line), concept['code']))
+            sizes.append((len(JSONResponse(concept_view(concept, 'full')).body), concept['code']))
             if any((entry['code'], entry['value']) == _RETIRED for entry in concept['annotations']):
                 retired.append(concept['code'])
-    largest = [code for _, code in sorted(lengths, key=lambda item: (-item[0], _number(item[1])))]
-    numbered = sorted((code for _, code in lengths), key=_number)
+    largest = [code for _, code in sorted(sizes, key=lambda item: (-item[0], _number(item[1])))]
+    numbered = sorted((code for _, code in sizes), key=_number)
     absent = f'C{_number(numbered[-1]) + 1}'
     oldest = sorted(retired, key=_number)[:RETIRED]
-    mixed = (numbered[0], absent, *MALFORMED, *numbered[1:HELD], *oldest, numbered[0])
+    mixed = tuple(dict.fromkeys((numbered[0], absent, *MALFORMED, *numbered[1:HELD], *oldest)))  # each key once
     named = [
-        *((f'largest {size}', tuple(largest[:size])) for size in SIZES),
+        *((_largest(size), tuple(largest[:size])) for size in (bound // 2, bound)),
+        *((f'{REFUSAL}{_largest(size)}', tuple(largest[:size])) for size in (bound * 2, bound * 4)),
+        (f'{REFUSAL}the largest {bound} times', (largest[0],) * bound),
         (f'first {FIRST}', tuple(numbered[:FIRST])),
     ]
     return [
@@ -185,10 +205,13 @@ def _header_failures(headers: dict[str, str], *, refused: bool) -> list[str]:
     return failures
 
 
-def _refusal_failures(body: _Body, bound: int) -> list[str]:
+def _refusal_failures(body: _Body, named: tuple[str, tuple[int, ...]]) -> list[str]:
+    """The refusal's failures; `named` is what its detail must name, and the numbers that say it."""
     failures = [] if body.get('type') == '/problems/invalid-request' else [f'problem type {body.get("type")!r}']
     failures += [] if body.get('status') == _REFUSED else [f'problem status {body.get("status")!r}']
-    return failures + ([] if str(bound) in str(body.get('detail')) else ['the detail does not name the bound'])
+    said = {int(number) for number in re.findall(r'\d+', str(body.get('detail')))}
+    what, numbers = named
+    return failures + ([] if set(numbers) <= said else [f'the detail does not name {what}'])
 
 
 class _Check:
@@ -228,8 +251,20 @@ class _Check:
             else {'key': key, 'outcome': 'not-found'}
         )
 
+    def refusal(self, batch: _Batch) -> tuple[str, tuple[int, ...]] | None:
+        """What the refusal of the batch must name, and its numbers; None for a batch the contract answers."""
+        codes = batch[1]
+        if len(codes) > self.bound:
+            return 'the bound', (self.bound,)
+        first: dict[str, int] = {}
+        for position, key in enumerate(codes):
+            if key in first:
+                return 'the positions of the key sent again', (first[key], position)
+            first[key] = position
+        return None
+
     def status(self, batch: _Batch) -> int:
-        return _REFUSED if len(batch[1]) > self.bound else _OK
+        return _OK if self.refusal(batch) is None else _REFUSED
 
     def sent(self, batch: _Batch) -> _Answer:
         """The batch's answer, its size kept and its status judged."""
@@ -250,7 +285,7 @@ class _Check:
         if body is None:
             failures.append('the body is not a JSON object')
         elif refused:
-            failures += _refusal_failures(body, self.bound)
+            failures += _refusal_failures(body, cast('tuple[str, tuple[int, ...]]', self.refusal(batch)))
         else:
             failures += self.result_failures(body, batch)
         self.failures.extend(f'{_where(batch)}: {failure}' for failure in failures)
@@ -297,17 +332,20 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     start = os.getloadavg()  # before this script's own work: reading the files, the warm-up
     state_dir = cast('Path', options.state_dir)
     manifest = json.loads((state_dir / 'manifest.json').read_text(encoding='utf-8'))
-    sent = batches(state_dir)
     root = f'/terminology/{manifest["terminology"]}@{manifest["version"]}/concepts'
     check = _Check(_Client(cast('str', options.base_url)), root)
+    sent = batches(state_dir, check.bound)
     loads = walk_all(check.client, sent, (check.warm, check.timed), options.passes)
     entries = [check.entry(batch, untimed=options.untimed) for batch in sent]
+    read = [seconds for batch, times in check.times.items() if check.status(batch) == _OK for seconds in times]
+    largest = next(entry for entry in entries if (entry['name'], entry['view']) == (_largest(check.bound), 'full'))
     return {
         **report_head(manifest, options, (start, *loads), LIMIT_MS),
         'bound': {'maxItems': check.bound, 'maxBytes': MAX_BYTES},
         'batches': entries,
-        'all': timed_summary([seconds for times in check.times.values() for seconds in times]),
+        'all': timed_summary(read),
         'bytes': max(entry['bytes'] for entry in entries),
+        'largest': {name: largest[name] for name in ('name', 'view', 'keys', 'bytes')},
         'failures': check.failures,
     }
 

@@ -4,16 +4,17 @@
 """`python -m scripts.check_a3 <state-dir> <report.json> --base-url URL [--passes N] [--untimed]` (#46): A3's batch
 read through HTTP, each result against A2's answer for the same concept and view, timed.
 
-The state is synthetic: 420 concepts whose stored lines have lengths the test chooses, twelve of them retired, written
-out of code order. The service is a fake (`Fake`), served by uvicorn on a port, that answers A2's GET and A3's POST as
-the contract says, records every request, and lets a test change any answer, its status, headers or size, or how long
-it takes. Times come from a clock the fake moves: no real time is asserted.
+The state is synthetic: 420 concepts whose full views, as the service renders them, have sizes the test chooses, one
+with a long name, twelve of them retired, written out of code order. The service is a fake (`Fake`), served by uvicorn
+on a port, that answers A2's GET and A3's POST as the contract says, records every request, and lets a test change any
+answer, its status, headers or size, or how long it takes. Times come from a clock the fake moves: no real time is
+asserted.
 
 Contract with the script, beside its docstring: `main(argv) -> int`; it times a request with `time.perf_counter`,
 reads the load with `os.getloadavg`, and warms every batch up before the first timed pass. The report holds
-`failures`; `machine.load` with `start`, `before` and `after`; `bound` with `maxItems` and `maxBytes`; `all`; `bytes`,
-the largest answer; and `batches`, each with `name`, `view`, `keys`, `status`, `bytes` and `n`, `p50`, `p95`, `p99`,
-`max`.
+`failures`; `machine.load` with `start`, `before` and `after`; `bound` with `maxItems` and `maxBytes`; `all`, over
+the batches read; `bytes`, the largest answer; `largest`, the batch of the largest concepts in the full view; and
+`batches`, each with `name`, `view`, `keys`, `status`, `bytes` and `n`, `p50`, `p95`, `p99`, `max`.
 
 Not seen: the real service (A3's own tests hold it) and the full release (that run is recorded by hand).
 """
@@ -31,8 +32,10 @@ from typing import Final
 from urllib.parse import parse_qsl
 from urllib.parse import urlsplit
 
+from fastapi.responses import JSONResponse
 import pytest
 
+from oncospec.service.terminology import concept_view
 from scripts import check_a3
 from tests.service_support import serving
 
@@ -66,10 +69,19 @@ ABSENT: Final = 'C421'
 """The number past the state's highest."""
 
 
-def length(number: int) -> int:
-    """The byte length of a concept's stored line: by number, but C7 as long as C420, the longest, and C5 as long as
-    C372, so that the two share the 50th and 51st places."""
-    return {7: 720, 5: 672}.get(number, 300 + number)
+LONG_NAMED: Final = 7
+"""The concept whose long name, served twice in the full view (as the name and in its entry), makes its stored line
+far shorter than its full view's place gives."""
+
+
+def size(number: int) -> int:
+    """The byte size of a concept's full view as the service renders it: by number, but C7 as large as C420, the
+    largest, and C5 as large as C372, so that the two share the 50th and 51st places."""
+    return {LONG_NAMED: 1020, 5: 972}.get(number, 600 + number)
+
+
+def name_of(number: int) -> str:
+    return f'Concept {number}' + (' of a long name' * 12 if number == LONG_NAMED else '')
 
 
 LARGEST: Final = (
@@ -80,10 +92,16 @@ LARGEST: Final = (
     'C372',
     *(f'C{number}' for number in range(371, 0, -1) if number not in {5, 7}),
 )
-"""Every concept, the longest stored line first, a tie to the lower number."""
+"""Every concept, the largest full view first, a tie to the lower number."""
 FIRST: Final = tuple(f'C{number}' for number in range(1, 101))
-SIZED: Final = {f'largest {size}': LARGEST[:size] for size in (50, 100, 200, 400)}
-FIXED: Final = {**SIZED, 'first 100': FIRST}
+SIZED: Final = {
+    'largest 50': LARGEST[:50],
+    'largest 100': LARGEST[:100],
+    'refusal: largest 200': LARGEST[:200],
+    'refusal: largest 400': LARGEST[:400],
+}
+REPEATED: Final = 'refusal: the largest 100 times'
+FIXED: Final = {**SIZED, REPEATED: (LARGEST[0],) * MAX_ITEMS, 'first 100': FIRST}
 """The batches the rules give that the test can name, by name."""
 VIEWS: Final = ('summary', 'full')
 
@@ -92,7 +110,7 @@ def annotations(number: int) -> list[dict[str, Any]]:
     code = f'C{number}'
     held = [
         {'code': 'NHC0', 'type': 'code', 'value': code},
-        {'code': 'P108', 'type': 'Preferred_Name', 'value': f'Concept {number}'},
+        {'code': 'P108', 'type': 'Preferred_Name', 'value': name_of(number)},
     ]
     if code in RETIRED:
         held.append({'code': 'P310', 'type': 'Concept_Status', 'value': 'Retired_Concept'})
@@ -101,16 +119,25 @@ def annotations(number: int) -> list[dict[str, Any]]:
     return held
 
 
+def served(document: Body) -> int:
+    """The bytes of the concept's full view as the service renders it."""
+    return len(JSONResponse(concept_view(document, 'full')).body)
+
+
 def line(number: int) -> str:
-    """The concept's stored line, padded by a synonym to its `length`."""
+    """The concept's stored line, padded by a synonym so that its full view has its `size`."""
 
-    def text(padding: str) -> str:
+    def document(padding: str) -> Body:
         pad = {'code': 'P90', 'type': 'FULL_SYN', 'value': padding}
-        return json.dumps({'code': f'C{number}', 'annotations': [*annotations(number), pad]}) + '\n'
+        return {'code': f'C{number}', 'annotations': [*annotations(number), pad]}
 
-    missing = length(number) - len(text('').encode())
+    missing = size(number) - served(document(''))
     assert missing >= 0
-    return text('x' * missing)
+    return json.dumps(document('x' * missing)) + '\n'
+
+
+def is_refused(codes: tuple[str, ...]) -> bool:
+    return len(codes) > MAX_ITEMS or len(set(codes)) < len(codes)
 
 
 def write_state(directory: Path) -> dict[str, list[dict[str, Any]]]:
@@ -199,6 +226,9 @@ class Fake:
     def batch(self, codes: tuple[str, ...], view: str | None) -> Answer:
         if len(codes) > MAX_ITEMS:
             return problem(400, 'invalid-request', f'{len(codes)} keys; at most {MAX_ITEMS}')
+        again = next((at for at, key in enumerate(codes) if key in codes[:at]), None)
+        if again is not None:
+            return problem(400, 'invalid-request', f'key {again} repeats key {codes.index(codes[again])}')
         view = view or 'summary'
         results = [self.result(key, view) for key in codes]
         body = {'state': STATE, 'license': LICENSE, 'view': view, 'results': results}
@@ -282,43 +312,50 @@ def named(failures: list[str], *parts: str) -> None:
 
 
 def test_a_run_on_a_service_that_agrees_with_a2_passes_and_reports_every_batch(check: Run) -> None:
-    """Given a service whose batch answers are A2's answers, key for key, and that refuses a batch over the bound, when
-    the check runs, then it exits 0 with no failure, and the report names each batch with its view, its keys, the
-    status the contract gives it (200 within `maxItems`, 400 past it) and its largest answer in bytes, and states the
-    bounds."""
+    """Given a service whose batch answers are A2's answers, key for key, and that refuses a batch over the bound or
+    with a key sent twice, when the check runs, then it exits 0 with no failure, and the report names each batch with
+    its view, its keys, the status the contract gives it (200 within `maxItems` and without a repeat, else 400, each
+    such batch labelled a refusal) and its largest answer in bytes, states the bounds, and gives the answer of the
+    largest concepts in the full view, the bound's evidence."""
     status, report = check('--passes', '1')
 
     assert (status, report['failures']) == (0, [])
     found = {(entry['name'], entry['view']): (entry['keys'], entry['status']) for entry in report['batches']}
     expected = {
-        (name, view): (len(codes), 200 if len(codes) <= MAX_ITEMS else 400)
-        for name, codes in FIXED.items()
-        for view in VIEWS
+        (name, view): (len(codes), 400 if is_refused(codes) else 200) for name, codes in FIXED.items() for view in VIEWS
     }
     assert {key: value for key, value in found.items() if key[0] != 'mixed'} == expected
     assert {key for key in found if key[0] == 'mixed'} == {('mixed', None), *(('mixed', view) for view in VIEWS)}
     assert report['bound'] == {'maxItems': MAX_ITEMS, 'maxBytes': 2_000_000}
     assert report['limit_ms'] == 300
     bytes_of = {(entry['name'], entry['view']): entry['bytes'] for entry in report['batches']}
-    assert bytes_of['largest 100', 'full'] == len(check.fake.batch(LARGEST[:100], 'full').content())
+    largest = len(check.fake.batch(LARGEST[:100], 'full').content())
+    assert bytes_of['largest 100', 'full'] == largest
+    assert report['largest'] == {'name': 'largest 100', 'view': 'full', 'keys': 100, 'bytes': largest}
     assert report['bytes'] == max(bytes_of.values())
+    assert all(name.startswith('refusal: ') == (status == 400) for (name, _), (_, status) in found.items())
 
 
-def test_the_sized_batches_are_the_largest_stored_lines_a_tie_to_the_lower_number(check: Run) -> None:
-    """Given stored lines whose lengths tie at the top and across the 50th place, when the check runs, then each sized
-    batch sends the 50, 100, 200 or 400 largest concepts, largest first, a tie going to the lower number, and the
-    first batch sends the 100 lowest numbers in their order, though the file holds them highest first."""
+def test_the_sized_batches_are_the_largest_full_views_a_tie_to_the_lower_number(check: Run) -> None:
+    """Given full views whose sizes, as the service renders them, tie at the top and across the 50th place, and a
+    concept whose long name puts its stored line far below its full view's place, when the check runs, then each sized
+    batch sends the 50, 100, 200 or 400 largest concepts by full view, largest first, a tie going to the lower number;
+    the repeated batch sends the largest of all as many times as the bound; and the first batch sends the 100 lowest
+    numbers in their order, though the file holds them highest first."""
+    lines = (check.state / 'concepts.jsonl').read_bytes().splitlines()
+    by_line = sorted(((len(text), json.loads(text)['code']) for text in lines), key=lambda item: -item[0])
+    assert f'C{LONG_NAMED}' not in [code for _, code in by_line[:50]]
+
     _ = check('--passes', '1', '--untimed')
 
     sent = {(request.codes, request.view) for request in check.fake.posts() if not is_mixed(request)}
     assert sent == {(codes, view) for codes in FIXED.values() for view in VIEWS}
 
 
-def test_the_mixed_batch_holds_held_retired_absent_malformed_and_repeated_keys(check: Run) -> None:
+def test_the_mixed_batch_holds_held_retired_absent_and_malformed_keys_each_once(check: Run) -> None:
     """Given the state, when the check runs, then one batch sends the ten lowest numbers, the ten retired concepts of
-    lowest number (not the eleventh, not a concept of another status), the code past the highest number, the first
-    code twice, and keys of printable text that are not of the code form, the empty key among them, within the
-    bound."""
+    lowest number (not the eleventh, not a concept of another status), the code past the highest number, and keys of
+    printable text that are not of the code form, the empty key among them, each key once, within the bound."""
     _ = check('--passes', '1', '--untimed')
 
     mixed = {request.codes for request in check.fake.posts() if is_mixed(request)}
@@ -328,7 +365,7 @@ def test_the_mixed_batch_holds_held_retired_absent_malformed_and_repeated_keys(c
     assert len(codes) <= MAX_ITEMS
     held = [key for key in codes if CODE.fullmatch(key)]
     assert set(held) == {*FIRST[:10], *FIRST_RETIRED, ABSENT}
-    assert codes.count(FIRST[0]) == 2
+    assert len(set(codes)) == len(codes)
     assert RETIRED[10] not in codes
     malformed = [key for key in codes if not CODE.fullmatch(key)]
     assert '' in malformed
@@ -343,7 +380,8 @@ def test_every_batch_is_sent_once_to_warm_up_and_once_a_pass_and_a2_read_once_a_
     """Given the batches the rules give, when the check runs, then each batch, in each of its views, is posted to the
     pinned release once to warm up and once a pass, the timed ones on one connection; A2 is asked once for each key of
     the code form in each view the batches send it in, and never for a malformed key; the report counts each batch's
-    timed answers. A batch past the bound is not compared, so A2 is not read for it."""
+    timed answers, and `all` the timed answers of the batches read. A batch refused is not compared, so A2 is not read
+    for it."""
     _, report = check(*options)
 
     posts = check.fake.posts()
@@ -351,6 +389,7 @@ def test_every_batch_is_sent_once_to_warm_up_and_once_a_pass_and_a2_read_once_a_
     kinds = [(request.codes, request.view) for request in posts]
     assert {kinds.count(kind) for kind in kinds} == {passes + 1}
     assert len(set(kinds)) == len(report['batches']) == len(FIXED) * 2 + 3
+    read = [entry for entry in report['batches'] if entry['status'] == 200]
     gets = [
         (request.path.removeprefix(f'{ROOT}/'), request.view)
         for request in check.fake.requests()
@@ -359,14 +398,14 @@ def test_every_batch_is_sent_once_to_warm_up_and_once_a_pass_and_a2_read_once_a_
     wanted = {
         (key, view)
         for codes, view in set(kinds)
-        if codes is not None and len(codes) <= MAX_ITEMS
+        if codes is not None and not is_refused(codes)
         for key in codes
         if CODE.fullmatch(key)
     }
     assert len(gets) == len(set(gets))
     assert set(gets) == wanted
     assert all(entry['n'] == passes for entry in report['batches'])
-    assert report['all']['n'] == passes * len(report['batches'])
+    assert report['all']['n'] == passes * len(read) == passes * (len(FIXED) - 3) * 2 + passes * 3
     timed = check.fake.seen[-passes * len(report['batches']) :]
     assert len({port for _request, port in timed}) == 1
 
@@ -394,7 +433,11 @@ def test_the_report_holds_the_load_at_the_start_before_the_passes_and_after_them
 
 
 def is_sized(size: int) -> Callable[[Request], bool]:
-    return lambda request: request.codes == SIZED[f'largest {size}']
+    return lambda request: request.codes == next(codes for name, codes in SIZED.items() if name.endswith(f' {size}'))
+
+
+def is_repeated(request: Request) -> bool:
+    return request.codes == FIXED[REPEATED]
 
 
 def in_full(chosen: Callable[[Request], bool]) -> Callable[[Request], bool]:
@@ -453,12 +496,6 @@ def _absent_found(answer: Answer) -> None:
 
 def _malformed_not_found(answer: Answer) -> None:
     result_of(answer, '')['outcome'] = 'not-found'
-
-
-def _repeat_not_found(answer: Answer) -> None:
-    result = result_of(answer, FIRST[0], 1)
-    del result['concept']
-    result['outcome'] = 'not-found'
 
 
 def _extra_in_result(answer: Answer) -> None:
@@ -523,6 +560,14 @@ def _bound_unnamed(answer: Answer) -> None:
     answer.body['detail'] = 'too many keys'
 
 
+def _positions_unnamed(answer: Answer) -> None:
+    answer.body['detail'] = 'a key twice'
+
+
+def _other_positions(answer: Answer) -> None:
+    answer.body['detail'] = 'key 2 repeats key 0'
+
+
 def _problem_as_json(answer: Answer) -> None:
     answer.headers['content-type'] = 'application/json'
 
@@ -545,7 +590,6 @@ DIFFERENCES: Final[dict[str, tuple[Callable[[Request], bool], str, Callable[[Ans
     'a retired concept not found': (is_mixed, 'mixed', _retired_not_found),
     'an absent code found': (is_mixed, 'mixed', _absent_found),
     'the empty key not found': (is_mixed, 'mixed', _malformed_not_found),
-    'a repeated key not found the second time': (is_mixed, 'mixed', _repeat_not_found),
     'a member more in a result': (first_full, 'first 100', _extra_in_result),
     'a member more in the answer': (first_full, 'first 100', _extra_in_answer),
     'another state': (first_full, 'first 100', _state),
@@ -557,14 +601,17 @@ DIFFERENCES: Final[dict[str, tuple[Callable[[Request], bool], str, Callable[[Ans
     'a Content-Location': (first_full, 'first 100', _content_location),
     'not said to be JSON': (first_full, 'first 100', _plain_text),
     'a body that is not JSON': (first_full, 'first 100', _not_json),
-    'a batch past the bound answered, cut to the bound': (is_sized(400), 'largest 400', _cut),
-    'a batch past the bound refused as too large': (is_sized(200), 'largest 200', _too_large),
-    'a refusal of another type': (is_sized(400), 'largest 400', _other_type),
-    'a refusal whose body says another status': (is_sized(400), 'largest 400', _other_status_in_body),
-    'a refusal that does not name the bound': (is_sized(200), 'largest 200', _bound_unnamed),
-    'a refusal with an ETag': (is_sized(400), 'largest 400', _etag),
-    'a refusal that may be stored': (is_sized(400), 'largest 400', _stored),
-    'a refusal said to be plain JSON': (is_sized(400), 'largest 400', _problem_as_json),
+    'a batch past the bound answered, cut to the bound': (is_sized(400), 'refusal: largest 400', _cut),
+    'a batch past the bound refused as too large': (is_sized(200), 'refusal: largest 200', _too_large),
+    'a refusal of another type': (is_sized(400), 'refusal: largest 400', _other_type),
+    'a refusal whose body says another status': (is_sized(400), 'refusal: largest 400', _other_status_in_body),
+    'a refusal that does not name the bound': (is_sized(200), 'refusal: largest 200', _bound_unnamed),
+    'a refusal with an ETag': (is_sized(400), 'refusal: largest 400', _etag),
+    'a refusal that may be stored': (is_sized(400), 'refusal: largest 400', _stored),
+    'a refusal said to be plain JSON': (is_sized(400), 'refusal: largest 400', _problem_as_json),
+    'a key sent twice answered': (is_repeated, REPEATED, _cut),
+    'a key sent twice refused without naming the positions': (is_repeated, REPEATED, _positions_unnamed),
+    'a key sent twice refused naming other positions': (is_repeated, REPEATED, _other_positions),
     "a gateway's error page": (is_sized(50), 'largest 50', _gateway),
 }
 """Which batch's answers are changed, the batch's name, and the change."""
@@ -691,7 +738,11 @@ def over_p95(samples: int) -> int:
 @pytest.mark.parametrize('over', [False, True], ids=['at the p95', 'one sample more'])
 @pytest.mark.parametrize(
     ('chosen', 'name'),
-    [(in_full(is_sized(100)), 'largest 100'), (in_full(is_sized(400)), 'largest 400'), (default_view, 'mixed')],
+    [
+        (in_full(is_sized(100)), 'largest 100'),
+        (in_full(is_sized(400)), 'refusal: largest 400'),
+        (default_view, 'mixed'),
+    ],
     ids=['at the bound', 'refused past it', 'the default view'],
 )
 def test_each_batch_is_judged_on_its_own_p95(
