@@ -276,13 +276,14 @@ def test_serve_without_a_reader_variable_names_it_on_one_line_and_starts_no_serv
 
 def test_the_compose_made_reader_is_no_superuser_and_reads_only_by_default() -> None:
     """Given the server `.env` (locally) or CI's variables name, when the role `ONCOSPEC_READER_USER` is looked up,
-    then it exists, is no superuser and has `default_transaction_read_only=on` in its settings."""
+    then it exists, is no superuser, has `default_transaction_read_only=on` and its bound on temporary files in its
+    settings, and its connection limit (`db/reader-role.sql`)."""
 
     async def look_up() -> asyncpg.Record | None:
         connection = await asyncpg.connect()
         try:
             return await connection.fetchrow(
-                'select rolsuper, rolconfig from pg_roles where rolname = $1', os.environ[USER]
+                'select rolsuper, rolconfig, rolconnlimit from pg_roles where rolname = $1', os.environ[USER]
             )
         finally:
             await connection.close()
@@ -292,6 +293,8 @@ def test_the_compose_made_reader_is_no_superuser_and_reads_only_by_default() -> 
     assert role is not None
     assert role['rolsuper'] is False
     assert 'default_transaction_read_only=on' in role['rolconfig']
+    assert 'temp_file_limit=256MB' in role['rolconfig']
+    assert role['rolconnlimit'] == 16
 
 
 def test_the_compose_init_gave_the_reader_its_default_privileges_in_the_main_database() -> None:
@@ -313,6 +316,30 @@ def test_the_compose_init_gave_the_reader_its_default_privileges_in_the_main_dat
         return {(row[0], row[1]) for row in rows}
 
     assert asyncio.run(grants()) == {('n', 'USAGE'), ('r', 'SELECT')}
+
+
+def test_in_the_main_database_only_the_reader_and_the_loader_may_connect() -> None:
+    """Given the main database (`PGDATABASE`, set up by compose's init script or the README's step for an existing one),
+    when its access list is read, then every role (PUBLIC) may neither connect nor make temporary tables, and the
+    reader may connect (`db/reader.sql`)."""
+
+    async def grants() -> list[tuple[str, str]]:
+        connection = await asyncpg.connect()
+        try:
+            rows = await connection.fetch(
+                """select coalesce(r.rolname, 'PUBLIC'), a.privilege_type from pg_database d,
+                aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a left join pg_roles r on r.oid = a.grantee
+                where d.datname = current_database() and a.privilege_type in ('CONNECT', 'TEMPORARY')"""
+            )
+        finally:
+            await connection.close()
+        return [(row[0], row[1]) for row in rows]
+
+    found = asyncio.run(grants())
+
+    assert ('PUBLIC', 'CONNECT') not in found
+    assert ('PUBLIC', 'TEMPORARY') not in found
+    assert (os.environ[USER], 'CONNECT') in found
 
 
 @pytest.mark.usefixtures('loaded')
