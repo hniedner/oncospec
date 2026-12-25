@@ -14,6 +14,7 @@ built through the builder. None of them exists in NCIt.
 With `worst`, classes are added so that each of `check_a5`'s worst cases is a different concept, each tie and each
 way of miscounting choosing another one:
 
+- `TWICE` (C95) states the same restriction, R2 to one of the `TARGETS`, as two `subClassOf` elements;
 - `SOURCES` (C900000 to C900201), 202 classes, the subjects of the incoming rows below;
 - `ROLEY` (C70) is the target of 202 roles, 101 R3 and 101 R20; `ROLEY_RIVAL` (C420), lower as text, of 202 too;
 - `OUTY` (C60) holds 202 roles, 101 R4 and 101 R12, each pair to one target; `OUTY_RIVAL` (C410), lower as text,
@@ -27,6 +28,8 @@ With `deep`, a class whose page boundaries fall between roles that differ only i
 - `DEEP` (C90) holds the role R2 to `NEAR` 250 times: 150 as members of its definition's intersection, then 100 as
   members of a `unionOf` it is a `subClassOf`. Its first page ends inside the intersection, its second inside the
   union.
+- `NESTED` (C91) holds the role R2 to `NEAR` four times in its definition, twice in each of two unions that are
+  members of the intersection, so the four rows' nestings have two steps and share the first in pairs.
 
 With `crossed`, rows the builder refuses to write are added to the built files (and the manifest sealed again): the
 association `R777` and the role `A777`, each from `HUB` to `NEAR`, codes of the right form in the other table.
@@ -74,6 +77,8 @@ SOURCES: Final = [f'C{number}' for number in range(900000, 900202)]
 TARGETS: Final = [f'C{number}' for number in range(910000, 911300)]
 """Codes the state holds no concept for."""
 DEEP: Final = 'C90'
+NESTED: Final = 'C91'
+TWICE: Final = 'C95'
 _DEFINED_MEMBERS: Final = 150
 _UNION_MEMBERS: Final = 100
 
@@ -157,6 +162,15 @@ DEEP_ROWS: Final = [
     ),
 ]
 """`DEEP`'s 250 rows in A5's order."""
+
+
+def _nested(outer: int, inner: int) -> Row:
+    nesting = [{'operator': 'intersectionOf', 'member': outer}, {'operator': 'unionOf', 'member': inner}]
+    return _role('outgoing', 'R2', NEAR, {'in': 'equivalentClass', 'expression': 0, 'nesting': nesting})
+
+
+NESTED_ROWS: Final = [_nested(0, 0), _nested(0, 1), _nested(1, 0), _nested(1, 1)]
+"""`NESTED`'s rows in A5's order."""
 
 
 def _restriction(role: str, target: str) -> str:
@@ -246,8 +260,10 @@ def _worst() -> str:
             )
         )
         sources += _class(code, lines)
+    twice = _sub(_restriction('R2', TARGETS[0])) * 2
     return (
         _class(OUTY, outy)
+        + _class(TWICE, twice)
         + _class(OUTY_RIVAL, rival)
         + _class(ROLEY)
         + _class(ROLEY_RIVAL)
@@ -258,7 +274,8 @@ def _worst() -> str:
 
 def _deep() -> str:
     held = _restriction('R2', NEAR)
-    return _class(DEEP, _defined(*[held] * _DEFINED_MEMBERS) + _sub(_union(*[held] * _UNION_MEMBERS)))
+    deep = _class(DEEP, _defined(*[held] * _DEFINED_MEMBERS) + _sub(_union(*[held] * _UNION_MEMBERS)))
+    return deep + _class(NESTED, _defined(_union(held, held), _union(held, held)))
 
 
 def _add_rows(directory: Path, name: str, row: dict[str, object]) -> None:
@@ -271,11 +288,11 @@ def build_relationships_state(
 ) -> Path:
     """Build the fixture with the synthetic classes, under `version`, into the state directory `directory`; with
     `crossed`, add the two rows of the other table; with `worst`, the classes of `check_a5`'s worst cases; with
-    `deep`, `DEEP`."""
+    `deep`, `DEEP` and `NESTED`."""
     text = FIXTURE.read_text(encoding='utf-8')
     added = (HUB, NEAR, GONE, CROWD, MIDDLE, ABSENT, FAR, *MEMBERS)
-    added += (OUTY, ROLEY, BOTHWAYS, OUTY_RIVAL, ROLEY_RIVAL, *SOURCES, *TARGETS) if worst else ()
-    added += (DEEP,) if deep else ()
+    added += (OUTY, ROLEY, BOTHWAYS, OUTY_RIVAL, ROLEY_RIVAL, TWICE, *SOURCES, *TARGETS) if worst else ()
+    added += (DEEP, NESTED) if deep else ()
     for code in added:
         assert f'#{code}"' not in text, f'the fixture already names {code}'
     assert VERSION_INFO in text

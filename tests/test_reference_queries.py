@@ -22,6 +22,7 @@ from oncospec.queries import Relationship
 from oncospec.queries import RelationshipPage
 from oncospec.queries import SearchKey
 from scripts.reference_queries import Reference
+from scripts.reference_queries import number
 from tests.queries_support import CASES
 from tests.queries_support import COMPLETIONS
 from tests.queries_support import EWING_SARC
@@ -65,6 +66,17 @@ def test_the_reference_names_the_best_row_and_pages_by_key(reference: Reference)
     assert (codes_of(last.hits), last.after, last.total) == (EWING_SARC[8:], None, 9)
 
 
+def test_the_reference_search_without_a_text_or_a_filter_lists_every_concept_by_code_number(
+    reference: Reference, tmp_path: Path
+) -> None:
+    lines = (tmp_path / 'state' / 'concepts.jsonl').read_text(encoding='utf-8').splitlines()
+    every = sorted((json.loads(line)['code'] for line in lines), key=number)
+
+    page = reference.search(text=None, match='exact', limit=BIG)
+
+    assert (codes_of(page.hits), page.total, page.after) == (every, len(every), None)
+
+
 def test_the_reference_filters_by_status_property_and_value_set(reference: Reference) -> None:
     assert codes_of(reference.search(text=None, match='exact', status='Retired_Concept', limit=BIG).hits) == [
         'C13111',
@@ -82,18 +94,22 @@ def test_the_reference_filters_by_status_property_and_value_set(reference: Refer
 
 
 @pytest.mark.parametrize(
-    'arguments',
+    ('arguments', 'named'),
     [
-        {'status': 'Nope'},
-        {'prop': 'P999', 'value': 'x'},
-        {'prop': 'A8', 'value': 'x'},
-        {'prop': 'P363'},
-        {'value': 'x'},
-        {'value_set': 'C116977'},
+        ({'status': 'Nope'}, "status 'Nope'"),
+        ({'prop': 'P999', 'value': 'x'}, "prop 'P999'"),
+        ({'prop': 'A8', 'value': 'x'}, "prop 'A8'"),
+        ({'prop': 'P363'}, "prop 'P363'"),
+        ({'value': 'x'}, "value 'x'"),
+        ({'value_set': 'C116977'}, "value_set 'C116977'"),
     ],
 )
-def test_the_reference_refuses_what_the_state_lacks(reference: Reference, arguments: dict[str, Any]) -> None:
-    with pytest.raises(QueryError):
+def test_the_reference_refuses_what_the_state_lacks_naming_parameter_and_value(
+    reference: Reference, arguments: dict[str, Any], named: str
+) -> None:
+    """`QueryError`'s contract, which the reference raises: the message names the parameter and the value; for a
+    property filter given by half, the half that was given."""
+    with pytest.raises(QueryError, match=named):
         _ = reference.search(text=None, match='exact', limit=BIG, **arguments)
 
 

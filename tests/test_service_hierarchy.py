@@ -580,6 +580,8 @@ BAD_KEYS: Final[dict[str, tuple[str, object]]] = {
     **{f'{route}: a depth and a code': (route, [1, 'C2']) for route in NEAR},
     **{f'{route}: a code without a depth': (route, 'C2') for route in REACHED},
     **{f'{route}: depth 0': (route, [0, 'C2']) for route in REACHED},
+    **{f'{route}: a number': (route, 5) for route in REACHED},
+    **{f'{route}: a depth, a code and more': (route, [1, 'C2', 3]) for route in REACHED},
     **{f'{route}: a depth that is text': (route, ['1', 'C2']) for route in REACHED},
     **{f"{route}: a depth past PostgreSQL's integer": (route, [2**31, 'C2']) for route in REACHED},
 }
@@ -788,8 +790,8 @@ def test_a_cursor_whose_offset_the_service_cannot_have_issued_is_an_invalid_requ
     database: Database, reader: Reader, tmp_path: Path, offset: object
 ) -> None:
     """Given `EVEN`'s 200 paths and its issued cursor with the offset (its last part) replaced, when it is sent, then
-    400 `invalid-request` "the cursor is not one this service issued": only a positive multiple of 100 below the total
-    is one; as issued it is answered."""
+    400 `invalid-request` "the cursor is not one this service issued", naming the state it was sent to with its
+    release's date: only a positive multiple of 100 below the total is one; as issued it is answered."""
     del reader
     _ = load_hierarchy(database, tmp_path, even=True)
 
@@ -800,7 +802,9 @@ def test_a_cursor_whose_offset_the_service_cannot_have_issued_is_an_invalid_requ
 
         refused = client.get(paths_of(EVEN), params={'cursor': cursor_holding([*parts[:-1], offset])})
 
-    assert assert_problem(refused, '/problems/invalid-request')['detail'] == NOT_ISSUED
+    body = assert_problem(refused, '/problems/invalid-request')
+    assert body['detail'] == NOT_ISSUED
+    assert body['state'] == {'terminology': 'ncit', 'version': '26.09d', 'date': 'September 28, 2026'}
 
 
 @pytest.mark.parametrize('cursor', BAD_CURSORS.values(), ids=BAD_CURSORS.keys())
