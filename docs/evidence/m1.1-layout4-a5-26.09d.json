@@ -1,0 +1,111 @@
+{
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpus": 16,
+    "load": {
+      "start": [
+        115.44970703125,
+        108.92724609375,
+        92.42041015625
+      ],
+      "before": [
+        26.34033203125,
+        32.87548828125,
+        40.18359375
+      ],
+      "after": [
+        58.6396484375,
+        46.2587890625,
+        42.4775390625
+      ]
+    }
+  },
+  "state": {
+    "terminology": "ncit",
+    "version": "26.09d"
+  },
+  "passes": 5,
+  "timed": true,
+  "limit_ms": 300.0,
+  "walks": 500,
+  "all": {
+    "n": 15590,
+    "p50": 36.64,
+    "p95": 74.5,
+    "p99": 111.37,
+    "max": 222.99
+  },
+  "worst": {
+    "incoming": {
+      "code": "C61410",
+      "kind": null,
+      "direction": "incoming",
+      "total": 33183,
+      "pages": 332,
+      "n": 1660,
+      "p50": 52.71,
+      "p95": 114.92,
+      "p99": 156.91,
+      "max": 222.99
+    },
+    "incoming roles": {
+      "code": "C14225",
+      "kind": "R41",
+      "direction": "incoming",
+      "total": 1423,
+      "pages": 15,
+      "n": 75,
+      "p50": 29.15,
+      "p95": 53.09,
+      "p99": 68.52,
+      "max": 68.52
+    },
+    "outgoing": {
+      "code": "C1909",
+      "kind": null,
+      "direction": "outgoing",
+      "total": 4262,
+      "pages": 43,
+      "n": 215,
+      "p50": 26.64,
+      "p95": 53.19,
+      "p99": 76.16,
+      "max": 89.47
+    },
+    "outgoing roles": {
+      "code": "C97735",
+      "kind": "R131",
+      "direction": "outgoing",
+      "total": 123,
+      "pages": 2,
+      "n": 10,
+      "p50": 18.36,
+      "p95": 25.32,
+      "p99": 25.32,
+      "max": 25.32
+    },
+    "all": {
+      "code": "C61410",
+      "kind": null,
+      "direction": null,
+      "total": 33183,
+      "pages": 332,
+      "n": 1660,
+      "p50": 51.51,
+      "p95": 81.48,
+      "p99": 127.67,
+      "max": 198.31
+    }
+  },
+  "recorded": {
+    "associations": 79,
+    "inverseAssociations": 4,
+    "inverseRoles": 1,
+    "roles": 84
+  },
+  "roles_exact": {
+    "equal": 84,
+    "differences": []
+  },
+  "failures": []
+}

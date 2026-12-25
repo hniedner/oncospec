@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
     from asyncpg.pool import PoolConnectionProxy
 
-READABLE_LAYOUTS: Final = frozenset({2})
+READABLE_LAYOUTS: Final = frozenset({store.TERMINOLOGY_LAYOUT})
 """The table layouts this service reads (`store.TERMINOLOGY_LAYOUT`); a state of another layout is answered 501."""
 
 TIME_LIMITS: Final[dict[str, float]] = {'A1': 2.0, 'A2': 2.0, 'A4': 2.0, 'A5': 2.0, 'P1': 2.0, 'P5': 2.0}

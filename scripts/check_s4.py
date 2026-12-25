@@ -3,7 +3,7 @@
 
 Usage: python -m scripts.check_s4 <ncit-state-dir> <cadsr-state-dir> <report.json> [--passes N] [--page N]
 
-Against the states the two directories' manifests name, loaded (NCIt in table layout 2, caDSR in 3) in the database the
+Against the states the two directories' manifests name, loaded (NCIt in table layout 4, caDSR in 3) in the database the
 libpq variables name; the run stops if one is not. The query set is fixed by rule, picked by the reference from the
 files before anything is timed:
 

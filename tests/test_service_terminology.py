@@ -148,7 +148,7 @@ def test_when_no_state_is_current_every_version_is_listed_as_not_current(databas
 def test_a_state_in_a_layout_the_service_cannot_read_is_listed_without_a_date(
     client: TestClient, database: Database
 ) -> None:
-    """Given a catalogue row whose layout is 1 (the service reads layout 2), when the versions are read, then the state
+    """Given a catalogue row whose layout is 1 (the service reads layout 4), when the versions are read, then the state
     is still listed, current, with no `date`: what cannot be read is reported as absent, not defaulted and not a
     problem."""
     sql(database, 'update oncospec.states set layout = 1')
