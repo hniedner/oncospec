@@ -881,6 +881,8 @@ A2 (pages 10, 11 and 17), so these are this project's.
   or URN would need an authority it does not have, and a repository URL would tie the contract to where the code
   lives. Making the types absolute later is a contract change. The paths are not routes. Every problem is
   `Cache-Control: no-store`.
+  On 2026-12-25 the list gains `payload-too-large` 413 and `unsupported-media-type` 415, for the batch read's
+  body (A3, #46; coordinator, advisor agreeing).
 - **The licence statement.** NCIt's release file states no licence. EVS's terms of use page,
   `https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/ThesaurusTermsofUse.htm`, read on 2026-12-19 at 23:54 UTC, says: "The
   NCI Thesaurus™ is released under the Creative Commons Attribution 4.0 International license (CC BY 4.0)." So
