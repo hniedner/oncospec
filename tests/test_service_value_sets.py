@@ -353,6 +353,27 @@ def test_a_cursor_whose_key_is_no_member_with_one_after_it_is_not_one_this_servi
     assert (body['detail'], body.get('state')) == ('the cursor is not one this service issued', state)
 
 
+REFUSED_CURSORS: Final[dict[str, tuple[Callable[[TestClient], str], str]]] = {
+    'of no form the service issues': (lambda _client: cursor_holding(['members']), members_of(MAIN)),
+    "another value set's": (lambda client: cursor_of(client, members_of(MAIN)), members_of(UNFLAGGED)),
+    "another release's": (lambda client: cursor_of(client, members_of(MAIN, SYNTHETIC_VERSION)), members_of(MAIN)),
+}
+"""A cursor each way the members refuse one before they read the list, and where it is sent."""
+
+
+@pytest.mark.parametrize(('cursor', 'sent'), REFUSED_CURSORS.values(), ids=REFUSED_CURSORS.keys())
+def test_a_refused_cursor_names_the_state_read(
+    synthetic: TestClient, cursor: Callable[[TestClient], str], sent: str
+) -> None:
+    """Given a cursor this service did not issue, or one it issued for another value set or another release, when it
+    is sent to the members, then the 400 `invalid-request` names the state read, as the answer without it does."""
+    state = answered(synthetic, sent)['state']
+
+    refused = synthetic.get(sent, params={'cursor': cursor(synthetic)})
+
+    assert assert_problem(refused, '/problems/invalid-request').get('state') == state
+
+
 @pytest.mark.parametrize('rewrite', OUTSIDE_THE_CONTRACTS_FORM.values(), ids=OUTSIDE_THE_CONTRACTS_FORM.keys())
 def test_an_issued_cursor_rewritten_outside_the_contracts_form_is_refused_as_an_invalid_parameter(
     synthetic: TestClient, rewrite: Callable[[str], str]
