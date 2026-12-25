@@ -31,6 +31,7 @@ from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route'
 
 from oncospec import queries
 from oncospec import store
+from oncospec.contract import pattern
 from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import PINNED_CACHE
 from oncospec.service.answers import CodeParam
@@ -38,7 +39,6 @@ from oncospec.service.answers import CursorParam
 from oncospec.service.answers import TerminologyParam
 from oncospec.service.answers import VersionParam
 from oncospec.service.answers import check_query
-from oncospec.service.answers import pattern
 from oncospec.service.answers import tagged
 from oncospec.service.problems import ProblemError
 from oncospec.service.reads import Read

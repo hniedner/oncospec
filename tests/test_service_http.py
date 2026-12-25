@@ -176,12 +176,12 @@ def test_a_condition_that_names_the_tag_in_any_form_is_not_modified(client: Test
 
 @pytest.mark.parametrize(
     'condition',
-    [f'"{"0" * 64}"', 'garbage', '"unterminated'],
-    ids=['another tag', 'no entity tag', 'an unterminated tag'],
+    [f'"{"0" * 64}"', 'garbage', '"unterminated', ''],
+    ids=['another tag', 'no entity tag', 'an unterminated tag', 'an empty value'],
 )
 def test_a_condition_that_matches_nothing_is_answered_in_full(client: TestClient, condition: str) -> None:
-    """Given an answer, when `If-None-Match` is another tag or a value that does not parse, then 200 with the same body
-    and tag: a bad condition is no error."""
+    """Given an answer, when `If-None-Match` is another tag, a value that does not parse or an empty one, then 200
+    with the same body and tag: a bad condition is no error."""
     answer = read(client)
 
     response = client.get(C, headers={'If-None-Match': condition})
@@ -330,6 +330,7 @@ INVALID_TRACES: Final = {
     'version 00 with a further field': [traced() + '-extra'],
     'a trace-id too short': [traced(trace=TRACE_ID[:-1])],
     'two traceparent headers': [traced(), traced(trace='a' * 32)],
+    'an empty value': [''],
 }
 
 
@@ -403,6 +404,18 @@ def test_a_head_of_an_unknown_concept_is_the_problems_status_and_headers(client:
     assert response.headers['cache-control'] == 'no-store'
 
 
+REFUSED_HEADS: Final = {
+    'terminologies with a parameter': '/terminology?color=blue',
+    'versions of a name outside the pattern': '/terminology/NCIT/versions',
+    'channels with an empty value': '/terminology/ncit/channels?color=',
+    'parents with maxDepth': f'{HIERARCHY["parents"]}?maxDepth=1',
+    'children with a parameter': f'{HIERARCHY["children"]}?color=blue',
+    'ancestors with an empty cursor': f'{HIERARCHY["ancestors"]}?cursor=',
+    'descendants with maxDepth 0': f'{HIERARCHY["descendants"]}?maxDepth=0',
+}
+"""A request A1 or one of A4's four lists refuses."""
+
+
 @pytest.fixture
 def port(loaded: State) -> Iterator[int]:
     """The service in a real uvicorn server on a free port of 127.0.0.1 for the length of the test."""
@@ -433,6 +446,22 @@ def test_a_head_over_the_wire_has_no_body_and_the_length_of_the_gets(port: int) 
     assert head_body == b''
     assert body
     assert int(headers['Content-Length']) == len(body)
+
+
+@pytest.mark.parametrize('path', REFUSED_HEADS.values(), ids=REFUSED_HEADS.keys())
+def test_a_head_of_a_refused_request_has_the_status_and_headers_of_the_get_and_no_body(port: int, path: str) -> None:
+    """Given a real server, when a request A1 or A4 refuses is sent by HEAD, then it has the GET's 400,
+    `Content-Type`, `Cache-Control` and `Content-Length`, and an empty body."""
+    status, headers, body = wire(port, 'GET', path)
+    assert status == 400
+
+    head_status, head_headers, head_body = wire(port, 'HEAD', path)
+
+    assert head_status == status
+    for name in ('content-type', 'cache-control', 'content-length'):
+        assert head_headers[name] == headers[name]
+    assert head_body == b''
+    assert body
 
 
 def test_a_not_modified_over_the_wire_has_no_body(port: int) -> None:

@@ -35,10 +35,12 @@ The expected lists below are worked out from this description, not read from the
 
 from typing import TYPE_CHECKING
 from typing import Final
+from typing import NamedTuple
 
 from oncospec.ncit import build
 from tests.store_support import FIXTURE
 from tests.store_support import FIXTURE_VERSION
+from tests.store_support import HISTORY
 from tests.store_support import SYNTHETIC_VERSION
 from tests.store_support import VERSION_INFO
 from tests.store_support import load_current
@@ -207,7 +209,7 @@ def build_hierarchy_state(
     classes = _classes() + (_declared() if declared else '') + _grandchildren(grandchildren, text)
     classes += _class(EVEN, ''.join(map(_stated, HUNDRED_CHILDREN))) if even else ''
     _ = source.write_text(text.replace('</rdf:RDF>', classes + '</rdf:RDF>'), encoding='utf-8')
-    build(source, directory)
+    build(source, directory, history=HISTORY if version == FIXTURE_VERSION else None)
     return directory
 
 
@@ -229,7 +231,7 @@ def load_long(database: Database, directory: Path, sizes: tuple[int, ...]) -> St
     source = directory / 'long.owl'
     added = ''.join(_class(code, lines) for code, lines in classes)
     _ = source.write_text(text.replace('</rdf:RDF>', added + '</rdf:RDF>'), encoding='utf-8')
-    build(source, directory / 'long')
+    build(source, directory / 'long', history=HISTORY)
     return load_current(database, directory / 'long')
 
 
@@ -243,6 +245,45 @@ def long_sink(index: int) -> str:
 
 def long_code(index: int, at: int) -> str:
     return f'C{800_000 + 10_000 * index + at}'
+
+
+class Sized(NamedTuple):
+    """A concept whose four A4 lists, search results and filter results have `size` entries each: `hub` has `size`
+    children, `sink` has `size` parents; the children's names hold the word `word`, and each has the P363 value
+    `word`."""
+
+    size: int
+    hub: str
+    sink: str
+    word: str
+
+
+def _sized_classes(sized: Sized, first: int) -> list[tuple[str, str]]:
+    """The classes of `sized`, its invented codes counted from `first`: each code with its statements."""
+    children = [f'C{first + index}' for index in range(sized.size)]
+    parents = [f'C{first + sized.size + index}' for index in range(sized.size)]
+    child = f'        <P108>Synthetic {sized.word}</P108>\n        <P363>{sized.word}</P363>\n'
+    named = '        <P108>Synthetic</P108>\n'
+    return [
+        (sized.hub, named),
+        (sized.sink, ''.join(_stated(parent) for parent in parents) + named),
+        *((code, _stated(sized.hub) + child) for code in children),
+        *((code, named) for code in parents),
+    ]
+
+
+def load_sized(database: Database, directory: Path, lists: tuple[Sized, ...]) -> State:
+    """The committed fixture with the classes of each of `lists` added, built into `directory`, loaded and made
+    current."""
+    text = FIXTURE.read_text(encoding='utf-8')
+    classes = [item for index, sized in enumerate(lists) for item in _sized_classes(sized, 800_000 + 10_000 * index)]
+    for code, _ in classes:
+        assert f'#{code}"' not in text, f'the fixture already names {code}'
+    source = directory / 'sized.owl'
+    added = ''.join(_class(code, lines) for code, lines in classes)
+    _ = source.write_text(text.replace('</rdf:RDF>', added + '</rdf:RDF>'), encoding='utf-8')
+    build(source, directory / 'sized', history=HISTORY)
+    return load_current(database, directory / 'sized')
 
 
 def load_hierarchy(  # noqa: PLR0913 - the switches of `build_hierarchy_state`

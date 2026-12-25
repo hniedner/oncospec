@@ -619,6 +619,16 @@ def test_a_query_parameter_the_route_does_not_take_is_an_invalid_request(
     assert tree.get(f'{path(code, route)}?cursor={cursor}').status_code == 200
 
 
+def test_a_cursor_given_twice_to_parents_is_an_invalid_request(tree: TestClient) -> None:
+    """Given a cursor parents answers, when it is given twice, then 400 `invalid-request`."""
+    cursor = cursor_holding(['parents', 'ncit', '26.09d', MANY, None, 'C1'])
+    assert tree.get(path(MANY, 'parents'), params={'cursor': cursor}).status_code == 200
+
+    refused = tree.get(f'{path(MANY, "parents")}?cursor={cursor}&cursor={cursor}')
+
+    _ = assert_problem(refused, '/problems/invalid-request')
+
+
 @pytest.mark.parametrize('route', ['parents', 'children', 'ancestors'])
 def test_max_depth_on_a_list_other_than_descendants_is_an_invalid_request(tree: TestClient, route: str) -> None:
     """Given `maxDepth` on parents, children or ancestors, then 400 `invalid-request`; without it, 200."""

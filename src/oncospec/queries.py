@@ -1,4 +1,4 @@
-"""The read store's queries over a loaded layout-2 state: completion (A15), search (A8), parents, children,
+"""The read store's queries over a loaded layout-4 state: completion (A15), search (A8), parents, children,
 ancestors and descendants (A4), relationships (A5); and S4's join of a layout-3 registry state's concept usage
 with it (`usage`).
 
@@ -238,7 +238,7 @@ async def usage(  # noqa: PLR0913 - the two states, the code, its filters and th
     numbers (2 < 2.1 < 2.9 < 2.10 < 10); uses by the code's number, the role in `ROLES` order, then the item's id and
     version as numbers. `after` is the previous page's last data element (keyset).
 
-    Refused (`QueryError`): a role not in `ROLES`, no role, a limit below one, a terminology state not in layout 2 or a
+    Refused (`QueryError`): a role not in `ROLES`, no role, a limit below one, a terminology state not in layout 4 or a
     registry state not in layout 3, and, as in A4, a code the terminology state has no concept for. So the uses of a
     code the registry marks as an NCIt reference but the release lacks cannot be read here."""
     _readable(terminology, limit)

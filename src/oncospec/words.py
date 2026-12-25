@@ -2,7 +2,7 @@
 
 NFKD, combining marks removed, NFKC, case-folded, then the maximal runs of letters and digits; anything else
 separates. So `'Müllerian'` is `['mullerian']`, `'IL-2'` is `['il', '2']` and `'(+)'` has no word. The rule is part of
-the read store's layout 2 (`oncospec.store`): a state built with one rule and queried with another would mismatch.
+the read store's layout 4 (`oncospec.store`): a state built with one rule and queried with another would mismatch.
 """
 
 import re

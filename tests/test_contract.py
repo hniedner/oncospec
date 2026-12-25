@@ -148,3 +148,12 @@ def test_the_contracts_version_pattern_is_the_one_the_loader_checks() -> None:
     addressed."""
     assert contract()['components']['parameters']['version']['schema']['pattern'] == VERSION_PATTERN
     assert re.compile(VERSION_PATTERN).fullmatch('26.09d')
+
+
+def test_the_contract_states_that_the_full_view_and_the_relationships_partition_a_classs_annotations() -> None:
+    """Given the description's paragraph about the full view, then it names the relationships that hold the rest (the
+    A-coded annotations) and `code` as the projection of the NHC0 entry. The wording is the spec's; only these names
+    are pinned."""
+    paragraph = next(p for p in contract()['info']['description'].split('\n') if 'full view' in p)
+
+    assert [name for name in ('relationship', '`code`', 'NHC0') if name not in paragraph] == []

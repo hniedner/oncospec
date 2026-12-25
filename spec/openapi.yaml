@@ -9,9 +9,13 @@ info:
     every problem raised once the request's state is resolved, except `internal`, which says nothing beyond its type.
     Every answer that carries terminology content carries its licence (`license`); that NCIt is released under CC BY 4.0 is not in
     the release file, it is this project's statement of what EVS's terms of use page says (`license.statedBy`).
-    A concept's full view drops nothing: every annotation of the release's class appears exactly once among
-    `synonyms`, `definitions` and `properties`; `name`, `status` and `deprecated` are projections of entries that
-    stay in `properties`. Nothing is defaulted: what the release does not hold is absent, never null.
+    Nothing of a class is dropped: every annotation of the release's class appears exactly once, either in the
+    concept's full view, if its value is text, or as a relationship of A5, if its value is a concept (the A-coded
+    associations). In the full view it is among `synonyms`, `definitions` and `properties`; `code` is the projection
+    of the NHC0 entry, and `name`, `status` and `deprecated` are projections of entries; all of them stay in
+    `properties`. An entry's `type` is the label the release declares for its property; a property the release does
+    not declare (in 26.09d `rdfs:label`, `rdfs:comment` and `owl:deprecated`) is typed by its local name. Nothing
+    is defaulted: what the release does not hold is absent, never null.
     A path is matched as decoded (`%40` reads as `@`), but one that holds an encoded slash (`%2F`) is
     `/problems/unknown-route`: an encoded slash never stands for a separator of the path.
 
@@ -127,6 +131,7 @@ paths:
       operationId: 'listVersions'
       x-operation: 'A1'
       summary: 'Every loaded content state of a terminology, in load order.'
+      description: 'Takes no query parameter: any parameter, an empty one included, is `invalid-request`.'
       parameters:
         - $ref: '#/components/parameters/terminology'
         - $ref: '#/components/parameters/ifNoneMatch'
@@ -204,6 +209,7 @@ paths:
       operationId: 'listChannels'
       x-operation: 'A1'
       summary: 'The channels of a terminology that name a state.'
+      description: 'Takes no query parameter: any parameter, an empty one included, is `invalid-request`.'
       parameters:
         - $ref: '#/components/parameters/terminology'
         - $ref: '#/components/parameters/ifNoneMatch'
@@ -281,6 +287,9 @@ paths:
       operationId: 'getConcept'
       x-operation: 'A2'
       summary: 'A concept by code, in a summary or a full view.'
+      description: >-
+        Takes `view` alone, at most once; any other query parameter, an empty one included, or `view` given twice is
+        `invalid-request`.
       parameters:
         - $ref: '#/components/parameters/terminology'
         - $ref: '#/components/parameters/version'
@@ -1451,8 +1460,9 @@ components:
           type: 'string'
     Entry:
       description: >-
-        One annotation of the concept as the release writes it: the property's code, its label (`type`), its value,
-        the `rdf:datatype` where the release writes one, and the axioms on it, each a list of qualifiers.
+        One annotation of the concept as the release writes it: the property's code, its label (`type`: the label
+        the release declares for the property, or the local name of one it does not declare), its value, the
+        `rdf:datatype` where the release writes one, and the axioms on it, each a list of qualifiers.
       type: 'object'
       additionalProperties: false
       required: ['code', 'type', 'value']
@@ -1615,8 +1625,8 @@ components:
                 type: 'string'
               layout:
                 description: >-
-                  The table layout the state is stored in: 2 for a terminology, 3 for a registry. The terminology
-                  routes read layout 2 only.
+                  The table layout the state is stored in: 4 for a terminology, 3 for a registry. The terminology
+                  routes read layout 4 only.
                 type: 'integer'
               manifestSha256:
                 description: 'The SHA-256 the loader recorded for the manifest file the state was built with.'

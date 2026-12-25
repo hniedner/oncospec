@@ -148,7 +148,7 @@ def test_when_no_state_is_current_every_version_is_listed_as_not_current(databas
 def test_a_state_in_a_layout_the_service_cannot_read_is_listed_without_a_date(
     client: TestClient, database: Database
 ) -> None:
-    """Given a catalogue row whose layout is 1 (the service reads layout 2), when the versions are read, then the state
+    """Given a catalogue row whose layout is 1 (the service reads layout 4), when the versions are read, then the state
     is still listed, current, with no `date`: what cannot be read is reported as absent, not defaulted and not a
     problem."""
     sql(database, 'update oncospec.states set layout = 1')
@@ -229,9 +229,23 @@ def test_in_a_database_where_nothing_was_ever_loaded_a_terminology_is_an_unknown
 
 
 @pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
-def test_a_query_parameter_is_an_invalid_request(client: TestClient, path: str) -> None:
-    """Given that the three routes take no parameter, when any is sent, then 400 `invalid-request`."""
-    _ = assert_problem(client.get(path + '?color=blue'), '/problems/invalid-request')
+@pytest.mark.parametrize(
+    'query', ['color=blue', 'color=', '='], ids=['a parameter', 'an empty value', 'an empty name and value']
+)
+def test_a_query_parameter_is_an_invalid_request(client: TestClient, path: str, query: str) -> None:
+    """Given that the three routes take no parameter, when any is sent, one with an empty value or name too, then 400
+    `invalid-request`; without it the route is answered."""
+    _ = assert_problem(client.get(f'{path}?{query}'), '/problems/invalid-request')
+    assert client.get(path).status_code == 200
+
+
+@pytest.mark.parametrize('suffix', ['versions', 'channels'])
+def test_a_terminology_name_outside_the_contracts_pattern_is_an_invalid_request(
+    client: TestClient, suffix: str
+) -> None:
+    """Given `ncit` loaded, when the versions or the channels are asked for `NCIT`, which the contract's pattern of
+    `t` does not allow, then 400 `invalid-request`, not an unknown state."""
+    _ = assert_problem(client.get(f'/terminology/NCIT/{suffix}'), '/problems/invalid-request')
 
 
 def test_a_trailing_slash_on_the_terminologies_is_no_route_and_is_not_redirected(client: TestClient) -> None:

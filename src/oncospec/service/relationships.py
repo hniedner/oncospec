@@ -24,12 +24,12 @@ from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route'
 
 from oncospec import queries
 from oncospec import store
+from oncospec.contract import pattern
 from oncospec.service.answers import CodeParam
 from oncospec.service.answers import CursorParam
 from oncospec.service.answers import TerminologyParam
 from oncospec.service.answers import VersionParam
 from oncospec.service.answers import check_query
-from oncospec.service.answers import pattern
 from oncospec.service.hierarchy import NOT_ISSUED
 from oncospec.service.hierarchy import PAGE
 from oncospec.service.hierarchy import Listed
