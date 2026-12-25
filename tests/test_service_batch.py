@@ -192,6 +192,8 @@ def test_a_retired_concept_is_found_with_its_status_and_deprecation(client: Test
         "C1'); drop table concepts; --",
         'C\u0661',
         'caf\u00e9 \u6f22 \U0001f600 \\ "',
+        'C1111111111',
+        'C99999999999999999999',
     ],
     ids=[
         'empty',
@@ -206,14 +208,34 @@ def test_a_retired_concept_is_found_with_its_status_and_deprecation(client: Test
         'SQL',
         'a digit that is not ASCII',
         'letters outside ASCII, a backslash and a quote',
+        "one character past the code's length",
+        'a code number past every integer',
     ],
 )
 def test_printable_text_of_another_form_is_malformed_and_echoed_as_sent_beside_a_key_that_is_answered(
     client: TestClient, key: str
 ) -> None:
-    """Given a key of printable text that is not a code, when it is sent with a held code, then 200: the key is
-    `malformed` with `key` exactly as sent, and the code is still `found`."""
+    """Given a key of printable text that is not a code of A2's form (its pattern and its length), when it is sent
+    with a held code, then 200: the key is `malformed` with `key` exactly as sent, and the code is still `found`."""
     assert outcomes(post(client, [key, FOUND])) == [(key, 'malformed'), (FOUND, 'found')]
+
+
+@pytest.mark.parametrize(
+    ('encoding', 'mark'),
+    [('utf-16', b''), ('utf-16-le', b''), ('utf-32', b''), ('utf-8', b'\xef\xbb\xbf')],
+    ids=['UTF-16 with its mark', 'UTF-16-LE without one', 'UTF-32', 'UTF-8 with a mark'],
+)
+def test_a_body_in_another_encoding_or_with_a_byte_order_mark_is_an_invalid_request(
+    client: TestClient, encoding: str, mark: bytes
+) -> None:
+    """Given a body of well-formed JSON written in UTF-16 or UTF-32, or in UTF-8 after a byte order mark, then 400
+    `invalid-request`: the body is read as UTF-8 alone (RFC 8259, 8.1), never in an encoding detected from its
+    bytes."""
+    body = mark + json.dumps({'codes': [FOUND]}).encode(encoding)
+
+    response = client.post(BATCH, content=body, headers={'Content-Type': 'application/json'})
+
+    assert assert_problem(response, '/problems/invalid-request')['detail'] == 'the body is not one JSON value in UTF-8'
 
 
 def test_a_batch_of_keys_the_state_cannot_hold_is_still_answered_in_the_state(client: TestClient) -> None:

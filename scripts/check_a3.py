@@ -90,7 +90,7 @@ MAX_BYTES: Final = 2_000_000
 FIRST: Final = 100
 HELD: Final = 10
 RETIRED: Final = 10
-MALFORMED: Final = ('', 'C', 'C0', 'C01', 'c1', 'C1a', 'NCIT:C1', ' C1')
+MALFORMED: Final = ('', 'C', 'C0', 'C01', 'c1', 'C1a', 'NCIT:C1', ' C1', 'C1111111111')
 """Printable keys within the contract's length that are not of its code form."""
 VIEWS: Final = ('summary', 'full')
 REFUSAL: Final = 'refusal: '
@@ -145,10 +145,11 @@ class _Client(Client):
 
 
 def contract(path: Path = CONTRACT) -> tuple[int, re.Pattern[str]]:
-    """The contract's bound on a batch's keys and its code form."""
+    """The contract's bound on a batch's keys and its code form: the code's pattern within its length."""
     components = yaml.safe_load(path.read_text(encoding='utf-8'))['components']
     bound = components['schemas']['BatchRequest']['properties']['codes']['maxItems']
-    return bound, re.compile(components['parameters']['code']['schema']['pattern'])
+    code = components['parameters']['code']['schema']
+    return bound, re.compile(f'(?=.{{0,{code["maxLength"]}}}\\Z){code["pattern"]}')
 
 
 def _number(code: str) -> int:
