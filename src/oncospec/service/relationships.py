@@ -7,7 +7,9 @@ stated on the subject itself; inherited roles are not included.
 
 A cursor is bound to the concept, the release read and the filters: the JSON array ['relationships', terminology,
 version, code, [kind or null, direction or null], the last key served], the key being the last row's [direction,
-type, kind, other code, place] (`queries.relationships`), each part checked by form before any is echoed.
+type, kind, other code, place] (`queries.relationships`), each part checked by form before any is echoed. As A4's, a
+cursor is followed only as this service writes it, a role's place included, with a key that is a row of the list within
+its filters and a row after it.
 """
 
 import json
@@ -22,14 +24,15 @@ from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route'
 
 from oncospec import queries
 from oncospec import store
+from oncospec.service.answers import CodeParam
+from oncospec.service.answers import CursorParam
+from oncospec.service.answers import TerminologyParam
+from oncospec.service.answers import VersionParam
 from oncospec.service.answers import check_query
 from oncospec.service.answers import pattern
+from oncospec.service.hierarchy import NOT_ISSUED
 from oncospec.service.hierarchy import PAGE
-from oncospec.service.hierarchy import CodeParam
-from oncospec.service.hierarchy import CursorParam
 from oncospec.service.hierarchy import Listed
-from oncospec.service.hierarchy import TerminologyParam
-from oncospec.service.hierarchy import VersionParam
 from oncospec.service.hierarchy import cursor_parts
 from oncospec.service.hierarchy import cursor_text
 from oncospec.service.hierarchy import item_summary
@@ -80,8 +83,8 @@ def _place(text: str, kind_type: str) -> bool:
         place = cast('object', json.loads(text))
     except ValueError:
         return False
-    if not isinstance(place, dict):
-        return False
+    if not isinstance(place, dict) or json.dumps(place, sort_keys=True, separators=(',', ':')) != text:
+        return False  # a place is followed only as `queries` writes it
     fields = cast('dict[str, object]', place)
     nesting = fields.get('nesting')
     return (
@@ -126,7 +129,7 @@ def _decoded(cursor: str, code: str, answer: dict[str, str]) -> tuple[list[str],
         isinstance(part, str) and form.fullmatch(part) for part, form in zip(parts[:4], _TEXT_FORMS, strict=True)
     )
     if not texts:
-        raise ProblemError('invalid-request', 'the cursor is not one this service issued', answer)
+        raise ProblemError('invalid-request', NOT_ISSUED, answer)
     name, _, _, of = cast('list[str]', parts[:4])
     if name != _NAME:
         raise ProblemError(
@@ -135,7 +138,7 @@ def _decoded(cursor: str, code: str, answer: dict[str, str]) -> tuple[list[str],
     issued = _filters(parts[4])
     key = _key(parts[5]) if issued is not None else None
     if issued is None or key is None:
-        raise ProblemError('invalid-request', 'the cursor is not one this service issued', answer)
+        raise ProblemError('invalid-request', NOT_ISSUED, answer)
     return cast('list[str]', parts[:4]), issued, key
 
 
@@ -201,8 +204,12 @@ class Relationships:
                 page = await queries.relationships(
                     read.connection, state, code, kind=kind, direction=direction, after=after, limit=PAGE
                 )
+            except queries.UnlistedKeyError as error:
+                raise ProblemError('invalid-request', NOT_ISSUED, answer) from error
             except queries.QueryError as error:
                 raise unknown_concept(state, code, answer) from error
+        if after is not None and not page.relationships:
+            raise ProblemError('invalid-request', NOT_ISSUED, answer)
         following = None
         if page.after is not None:
             following = cursor_text([_NAME, state.source, state.version, code, list(filters), list(page.after)])

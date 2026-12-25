@@ -10,6 +10,7 @@ from the libpq variables, which asyncpg reads itself.
 import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+import math
 import os
 from typing import TYPE_CHECKING
 from typing import Final
@@ -33,6 +34,11 @@ READABLE_LAYOUTS: Final = frozenset({2})
 TIME_LIMITS: Final[dict[str, float]] = {'A1': 2.0, 'A2': 2.0, 'A4': 2.0, 'A5': 2.0, 'P1': 2.0, 'P5': 2.0}
 """Each built operation's time limit in seconds (X10), published at `/platform/limits` and held to: one deadline over
 everything a read asks of the store; past it, 503 (D17). P5 reads nothing from the store, so it meets its own."""
+
+RETRY_AFTER: Final = str(math.ceil(max(TIME_LIMITS.values())))
+"""A `store-unavailable` answer's `Retry-After`, in seconds: the longest limit. By then the cancellation a read past its
+limit starts has ended (the statement timeout of `Store.open` bounds it by that limit), so a retry does not wait for its
+connection; and a store that is away for a moment is asked again within seconds."""
 
 USER: Final = 'ONCOSPEC_READER_USER'
 PASSWORD: Final = 'ONCOSPEC_READER_PASSWORD'  # noqa: S105 (the variable's name, not a password)
@@ -104,7 +110,7 @@ def _store_away(error: OSError | asyncpg.PostgresError, limit: float, state: dic
     else:
         LOG.warning('the store cannot be reached (%s): %s: %s', TRACE.get(), type(error).__name__, error)
         detail = 'the content store cannot be reached; try again later'
-    return ProblemError('store-unavailable', detail, state)
+    return ProblemError('store-unavailable', detail, state, {'Retry-After': RETRY_AFTER})
 
 
 def state_answer(state: store.State, date: str | None = None) -> dict[str, str]:

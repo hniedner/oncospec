@@ -1,12 +1,16 @@
-"""What every route's answer shares (D17): the query check, the cache lifetimes, and the strong `ETag` with its 304 to a
-matching `If-None-Match` (X11). The path parameters' patterns come from the contract."""
+"""What every route's answer shares (D17): the path parameters and the cursor, the query check, the cache lifetimes, and
+the strong `ETag` with its 304 to a matching `If-None-Match` (X11). The parameters' patterns and lengths come from the
+contract."""
 
 import hashlib
 import re
 from typing import TYPE_CHECKING
+from typing import Annotated
 from typing import Final
 from typing import cast
 
+from fastapi import Path
+from fastapi import Query
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
 
@@ -39,6 +43,13 @@ def max_length(parameter: str) -> int:
 def _schema(parameter: str) -> dict[str, object]:
     components = cast('dict[str, dict[str, dict[str, dict[str, object]]]]', contract.document()['components'])
     return components['parameters'][parameter]['schema']
+
+
+# The path parameters, of the contract's patterns and lengths: one past its length is refused by its form, unread.
+TerminologyParam = Annotated[str, Path(pattern=pattern('terminology'), max_length=max_length('terminology'))]
+VersionParam = Annotated[str, Path(pattern=pattern('version'), max_length=max_length('version'))]
+CodeParam = Annotated[str, Path(pattern=pattern('code'), max_length=max_length('code'))]
+CursorParam = Annotated[str | None, Query(pattern=pattern('cursor'), max_length=max_length('cursor'))]
 
 
 def check_query(request: Request, allowed: frozenset[str]) -> None:
