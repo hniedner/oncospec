@@ -135,6 +135,9 @@ MAX_PLACE_NUMBER = 9999
 MAX_PATH_WORK = 300_000
 """The largest sum of the lengths of one concept's paths up to a root (the work of A4's paths for it; 28,481 at most in
 26.09d); past it the build fails, so no release can make one request do more."""
+MAX_CLOSURE = 16_000_000
+"""The most rows the closure may hold (about ten times 26.09d's 1,640,321); past it the build fails while it computes
+them."""
 _PROPERTIES = frozenset({f'{_OWL}AnnotationProperty', f'{_OWL}ObjectProperty'})
 _KIND_CODE = re.compile(contract.pattern('kind'))
 _BOUNDED_CONCEPT = re.compile(rf'C[1-9]\d{{0,{MAX_CODE_LENGTH - 2}}}')
