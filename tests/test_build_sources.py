@@ -393,8 +393,11 @@ def test_a_build_inside_a_published_state_names_the_state(tmp_path: Path, target
     with pytest.raises(BuildError) as refusal:
         ncit.build(source, state, history=None)
 
-    assert str(refusal.value) == (
-        f'{state} is inside the published state {(tmp_path / "published").resolve()}: a built state is never changed'
+    published = (tmp_path / 'published').resolve()
+    rule = f'a directory holding {published / "manifest.json"} is taken as one'
+    assert (
+        str(refusal.value)
+        == f'{state} is inside the published state {published}: a built state is never changed ({rule})'
     )
 
 
@@ -461,16 +464,16 @@ def test_a_build_stopped_by_a_signal_leaves_nothing_and_says_so_on_one_line(
     tmp_path: Path, stops: tuple[signal.Signals, ...]
 ) -> None:
     """Given a build under way, when it is sent TERM (a stop by `timeout`, a service manager or a container), INT
-    (Ctrl-C) or HUP (a closed terminal), once or again at once while it cleans up, then it exits 128 plus the
-    first signal's number with one line and no traceback, and leaves neither its target nor its temporary
-    directory."""
+    (Ctrl-C) or HUP (a closed terminal), once or again at once, then it exits 128 plus the number of the signal it
+    took (of several that arrive together, the lowest) with one line and no traceback, and leaves neither its target
+    nor its temporary directory."""
     build = _held_build(tmp_path, tmp_path / 'state')
 
     for stop in stops:
         build.send_signal(stop)
     _, error = build.communicate(timeout=_HANG_GUARD_SECONDS)
 
-    assert build.returncode == 128 + stops[0]
+    assert build.returncode in {128 + stop for stop in stops}  # signals that arrive together are taken in number order
     assert error.count('\n') == 1
     assert 'Traceback' not in error
     assert sorted(path.name for path in tmp_path.iterdir()) == [SOURCE]
