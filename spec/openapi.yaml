@@ -1380,10 +1380,11 @@ components:
       name: 'id'
       in: 'path'
       required: true
-      description: 'The value set''s concept code, of the form of `code`.'
+      description: 'The value set''s concept code, of the form and the length of `code`.'
       schema:
         type: 'string'
         pattern: '^C[1-9][0-9]*$'
+        maxLength: 10
     cursor:
       name: 'cursor'
       in: 'query'

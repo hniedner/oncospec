@@ -22,6 +22,7 @@ from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route'
 
 from oncospec import queries
 from oncospec import value_sets
+from oncospec.contract import max_length
 from oncospec.contract import pattern
 from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import PINNED_CACHE
@@ -45,7 +46,7 @@ if TYPE_CHECKING:
     from oncospec import store
     from oncospec.service.reads import Store
 
-ValueSetParam = Annotated[str, Path(pattern=pattern('valueSet'))]
+ValueSetParam = Annotated[str, Path(pattern=pattern('valueSet'), max_length=max_length('valueSet'))]
 
 _NAME: Final = 'members'
 _PUBLISH: Final = 'P372'
