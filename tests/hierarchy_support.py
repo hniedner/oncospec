@@ -248,7 +248,7 @@ def load_sized(database: Database, directory: Path, lists: tuple[Sized, ...]) ->
     source = directory / 'sized.owl'
     added = ''.join(_class(code, lines) for code, lines in classes)
     _ = source.write_text(text.replace('</rdf:RDF>', added + '</rdf:RDF>'), encoding='utf-8')
-    build(source, directory / 'sized')
+    build(source, directory / 'sized', history=HISTORY)
     return load_current(database, directory / 'sized')
 
 
