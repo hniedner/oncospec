@@ -713,9 +713,15 @@ decision above.
   - **The cursor holds an offset,** the number of paths served: a content state never changes and the cursor is bound
     to its release. A keyset would carry a whole path, up to 24 codes. An offset is accepted only as a positive
     multiple of 100 below the total.
-  - **Cycles:** the builder refuses a cyclic parent graph (`ncit._closure`), so every path ends.
+  - **Cycles:** the builder refuses a cyclic parent graph (`ncit_parents.closure`), so every path ends. Since #40 it
+    also refuses a release in which one concept's paths sum to more than `ncit.MAX_PATH_WORK` (300,000) concepts.
   - **Conditions:** the load average was 20 to 99, from other sessions' work. So `TIME_LIMITS['A4']` stays 2 s for
     paths too.
+- **NCIt state format 3 and table layout 4 (#40).** The builder adds `kinds.jsonl` (the declared roles and associations,
+  with their labels) and `history.jsonl` (D27). It keeps NHC0 as an entry and types every entry by the label its
+  property is declared with. Layout 4 adds the tables `kinds` and `history` and an index on `roles (target)`. Layout 3
+  is caDSR's, so NCIt's new number is 4. The service reads layout 4 only, and every NCIt state is rebuilt and loaded
+  into a new database. Figures on 26.09d: FIGURES.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
@@ -1255,6 +1261,9 @@ This narrows D2's "cloud second" to AWS.
   a managed service may not offer. Naming it is not refusing it; the decision is weighed with the cost known.
 - **Open from before this entry:** D21's speed half used pgvector 1.0.0 on PostgreSQL 18, `pg_prewarm` and tuned
   memory settings, none checked against a managed PostgreSQL.
+- **Open, the collation (#40, from #90's review):** A4's and A5's text orders follow the database's collation.
+  `oncospec_full` is created builtin `C.UTF-8`. The AWS database is created the same way, or the queries say
+  `collate "C"`.
 
 ## D25 · MedDRA-coded rows of caDSR's public export may be shown, served and committed (owner, 2026-12-24)
 
@@ -1313,3 +1322,31 @@ on a datatables-backend before 2.8.2.
   causes huge work" holds the rows the store reads, or the rows a page returns, at N and 4N on a synthetic state. The
   measured times on the full release go into the pull request.
 - **Every example in the docs is tested**: the README's commands, and any example the contract gains.
+
+## D27 · The history file as read: its form, and the three other shapes 26.09d writes (advisor's rulings, 2026-12-24)
+
+#48's design takes the release's own `subset_cumulative_history_<v>.zip` as the second input of an NCIt build. The
+advisor ruled on the points below on #40 (PR 1). It is parsing within the content rules: nothing is invented or
+mapped, so no word from the owner was needed.
+- **The form:** one member, `subset_cumulative_history_<v>.txt`, read as a stream and never extracted, at most 64 MiB.
+  Each line is `code||action|date|reference|`. The code is a concept code of at most 10 characters; the action is
+  create, merge, split or retire (the subset file holds no `modify`). The date is `dd-Mon-yy`; the reference is
+  `null` or a concept code.
+- **Dates** are read with English month names and never through the process's locale. `yy` is 20yy. A date after the
+  release's own `dc:date` (`<Month> <day>, <year>`) fails the build.
+- **A line written again** is one row, where it first stood. 26.09d's 242,552 lines hold 14,995 repeats.
+- **Three other shapes**, 359 lines of 26.09d (counted by the coordinator; the advisor counts them in the review):
+  - **344 split lines** write their reference with ASCII spaces around it (`| C61523|`). The reference is read
+    without spaces before and after (0x20 only, and no other field), and what remains must be a code or `null`.
+    `release.json`'s `history.referencesWithSpace` counts the rows: 171, the 344 lines without their repeats.
+  - **10 retire lines** write a reference that is no concept code: `K22` (7) and `ROOT` (3). It is kept as written in
+    `referenceText`, never in `reference`, and never mapped (ROOT is not read as none). Its form is
+    `[A-Z][A-Z0-9]{0,9}` and not a code, on a retire only. `history.referencesNotCodes` lists the 10 codes. A route
+    that serves the history says that `referenceText` names no concept.
+  - **5 create lines** (4 distinct) are for a UUID, not a concept: lowercase 8-4-4-4-12 hex, `create`, reference
+    `null`. They are no rows. `history.unreadLines` lists each distinct line as written, with its line numbers. At
+    most 100 such lines may stand; past that the build fails, so a file of a new form cannot pass as mostly unread.
+- **Every other shape fails the build**, naming the line. A later release whose file changes form must be read
+  anew: it fails, and until the reader is changed it is built `--without-history` (README).
+- **A release without the file** is built with `--without-history`. The manifest's `history` is
+  `{absent: <the file's name>}`, and `history.jsonl` is empty. The CLI refuses a build that names neither option.

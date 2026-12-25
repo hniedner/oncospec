@@ -40,8 +40,8 @@ def _json(state: Path, name: str) -> dict[str, Any]:
     return json.loads((state / name).read_text(encoding='utf-8'))
 
 
-def _built(tmp_path: Path, *lines: str, text: str = RELEASE) -> Path:
-    return build_document(tmp_path, text, history=write_history(tmp_path, *lines))
+def _built(tmp_path: Path, *lines: str, text: str = RELEASE, data: bytes | None = None) -> Path:
+    return build_document(tmp_path, text, history=write_history(tmp_path, *lines, data=data))
 
 
 def _refused(tmp_path: Path, history: Path, *fragments: str, text: str = RELEASE) -> None:
@@ -128,6 +128,9 @@ def test_the_release_record_names_the_codes_without_a_concept_and_the_active_one
     assert _json(state, 'release.json').get('history') == {
         'rows': 8,
         'duplicates': 0,
+        'referencesWithSpace': 0,
+        'referencesNotCodes': [],
+        'unreadLines': [],
         'codesWithoutConcept': ['C900', 'C1000000'],
         'activeWithMerge': ['C900002'],
     }
@@ -361,3 +364,125 @@ def test_a_member_one_byte_past_the_bound_fails_the_build(tmp_path: Path) -> Non
         assert archive.getinfo(MEMBER).file_size == ncit_history.MAX_HISTORY_BYTES + 1
 
     _refused(tmp_path, history, history.name)
+
+
+# --- the shapes 26.09d's file writes besides the plain one (advisor's rulings on #40) ------------------------------
+
+
+def _history_record(state: Path) -> dict[str, Any]:
+    return _json(state, 'release.json')['history']
+
+
+def test_a_reference_written_with_ascii_spaces_is_read_trimmed_and_counted(tmp_path: Path) -> None:
+    """Given a split whose reference is written ' C900002' (as 344 lines of 26.09d's file are), one written with a
+    trailing space, and a spaced ' null', then the references are read without the spaces, the null as none, and
+    release.json counts the three lines."""
+    data = (
+        b'C900001||split|01-Jan-10| C900002|\n'
+        + b'C900001||split|01-Jan-10|C900003 |\n'
+        + b'C900001||retire|02-Jan-10| null|\n'
+    )
+    state = _built(tmp_path, data=data)
+
+    assert _rows(state) == [
+        _row('C900001', 'split', '2010-01-01', 0, 'C900002'),
+        _row('C900001', 'split', '2010-01-01', 1, 'C900003'),
+        _row('C900001', 'retire', '2010-01-02', 2),
+    ]
+    assert _history_record(state)['referencesWithSpace'] == 3
+
+
+@pytest.mark.parametrize(
+    'line',
+    [
+        'C900001||split|01-Jan-10|\tC900002|',
+        'C900001||split|01-Jan-10|\u00a0C900002|',
+        'C900001||split|01-Jan-10|C900 002|',
+        ' C900001||split|01-Jan-10|C900002|',
+        'C900001|| split|01-Jan-10|C900002|',
+        'C900001||split| 01-Jan-10|C900002|',
+    ],
+    ids=['a tab', 'a non-breaking space', 'a space inside', 'a spaced code', 'a spaced action', 'a spaced date'],
+)
+def test_any_other_space_fails_the_build_naming_the_line(tmp_path: Path, line: str) -> None:
+    """Only ASCII spaces around the reference are read past; any other space fails the build."""
+    _refused(tmp_path, write_history(tmp_path, data=history_bytes(GOOD) + f'{line}\n'.encode()), 'line 2')
+
+
+def test_a_retire_reference_that_is_no_concept_code_is_kept_as_text(tmp_path: Path) -> None:
+    """Given retire lines whose reference is K22 or ROOT (as 26.09d's file writes ten), then each row keeps it as
+    written in `referenceText`, never in `reference` and never read as none, and release.json lists their codes."""
+    state = _built(
+        tmp_path,
+        'C900001|retire|01-Jan-10|K22',
+        'C900002|retire|01-Jan-10|ROOT',
+        'C900003|retire|01-Jan-10|C900001',
+    )
+
+    rows = _rows(state)
+    assert rows[:2] == [
+        {'code': 'C900001', 'action': 'retire', 'date': '2010-01-01', 'position': 0, 'referenceText': 'K22'},
+        {'code': 'C900002', 'action': 'retire', 'date': '2010-01-01', 'position': 0, 'referenceText': 'ROOT'},
+    ]
+    assert not [row for row in rows if 'reference' in row and 'referenceText' in row]
+    assert _history_record(state)['referencesNotCodes'] == ['C900001', 'C900002']
+
+
+@pytest.mark.parametrize(
+    'line',
+    [
+        'C900001||retire|01-Jan-10|none|',
+        'C900001||retire|01-Jan-10|K2345678901|',
+        'C900001||retire|01-Jan-10|K 22|',
+        'C900001||split|01-Jan-10|K22|',
+        'C900001||merge|01-Jan-10|ROOT|',
+    ],
+    ids=['lowercase', 'eleven characters', 'a space inside', 'on a split', 'on a merge'],
+)
+def test_a_non_code_reference_of_another_form_or_action_fails_the_build(tmp_path: Path, line: str) -> None:
+    _refused(tmp_path, write_history(tmp_path, data=history_bytes(GOOD) + f'{line}\n'.encode()), 'line 2')
+
+
+UUID: Final = '513ec825-e04e-4e83-81bf-a372c135d789'
+
+
+def test_a_create_line_for_a_uuid_is_no_row_and_is_listed_verbatim(tmp_path: Path) -> None:
+    """Given a create line whose code is a UUID (as five lines of 26.09d's file are), written twice, then it is no
+    history row, and release.json lists it once, with both its line numbers and its text as written."""
+    data = history_bytes(GOOD) + f'{UUID}||create|15-Jun-17|null|\n'.encode() * 2
+    state = _built(tmp_path, data=data)
+
+    assert [row['code'] for row in _rows(state)] == ['C900001']
+    assert _history_record(state)['unreadLines'] == [{'lines': [2, 3], 'text': f'{UUID}||create|15-Jun-17|null|'}]
+
+
+def test_more_unread_lines_than_the_bound_fail_the_build(tmp_path: Path) -> None:
+    """Given MAX_UNREAD_LINES distinct UUID create lines, the build holds; one more fails it, naming the bound: a file
+    of a new form cannot pass as mostly unread."""
+
+    def uuid_lines(count: int) -> bytes:
+        return b''.join(
+            f'{number:08x}-0000-0000-0000-000000000000||create|15-Jun-17|null|\n'.encode() for number in range(count)
+        )
+
+    at, past = tmp_path / 'at', tmp_path / 'past'
+    at.mkdir()
+    past.mkdir()
+    state = _built(at, data=history_bytes(GOOD) + uuid_lines(ncit_history.MAX_UNREAD_LINES))
+    assert len(_history_record(state)['unreadLines']) == ncit_history.MAX_UNREAD_LINES
+    history = write_history(past, data=history_bytes(GOOD) + uuid_lines(ncit_history.MAX_UNREAD_LINES + 1))
+    _refused(past, history, str(ncit_history.MAX_UNREAD_LINES))
+
+
+@pytest.mark.parametrize(
+    'line',
+    [
+        f'{UUID}||retire|15-Jun-17|null|',
+        f'{UUID.upper()}||create|15-Jun-17|null|',
+        f'{UUID}||create|15-Jun-17|C900001|',
+        f'{UUID[:-1]}||create|15-Jun-17|null|',
+    ],
+    ids=['another action', 'uppercase', 'with a reference', 'one digit short'],
+)
+def test_a_uuid_line_of_another_form_fails_the_build(tmp_path: Path, line: str) -> None:
+    _refused(tmp_path, write_history(tmp_path, data=history_bytes(GOOD) + f'{line}\n'.encode()), 'line 2')

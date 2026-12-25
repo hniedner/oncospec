@@ -82,8 +82,8 @@ Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
     and lists every survived, timeout and suspicious mutant (a mutant that breaks a fixture shows as suspicious, to be
     classified by plain pytest as above). It fails unless every selected mutant has a result, every part has one, and
     each part generated exactly the mutants the selection was drawn from.
-  - `uv run oncospec build ncit <Thesaurus.owl> <state-dir>` builds an NCIt content state from
-    a release file; `uv run --env-file .env oncospec load <state-dir>` loads it, and
+  - `uv run oncospec build ncit <Thesaurus.owl> <state-dir> --history <subset_cumulative_history_<v>.zip>` (or
+    `--without-history`) builds an NCIt content state from a release file and its history file; `uv run --env-file .env oncospec load <state-dir>` loads it, and
     `uv run --env-file .env oncospec activate ncit@<version>` makes it current.
   - `uv run oncospec build cadsr <releasedCDEsXML-OD.zip> <state-dir>` builds a caDSR registry state from the
     public XML export; `oncospec load` and `oncospec activate cadsr@<version>` load it and make it current.
@@ -96,6 +96,9 @@ Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
   - `uv run python scripts/cut_fixture.py <Thesaurus.owl> tests/fixtures/ncit/fixture-codes.txt
     tests/fixtures/ncit/ncit-26.09d-fixture.owl` re-cuts the committed fixture from the 26.09d
     release (the result is byte-identical).
+  - `uv run python scripts/cut_history_fixture.py <subset_cumulative_history_26.09d.zip>
+    tests/fixtures/ncit/fixture-codes.txt tests/fixtures/ncit/subset_cumulative_history_26.09d-fixture.zip` re-cuts
+    the committed history fixture (byte-identical).
   - `uv run python scripts/cut_cadsr_fixture.py <releasedCDEsXML-OD.zip> tests/fixtures/cadsr/fixture-ids.txt
     <empty-dir>` re-cuts the committed caDSR fixture `tests/fixtures/cadsr/2026-07-01/` from the export of
     1 July 2026 (the result is byte-identical).

@@ -9,9 +9,13 @@ info:
     every problem raised once the request's state is resolved, except `internal`, which says nothing beyond its type.
     Every answer that carries terminology content carries its licence (`license`); that NCIt is released under CC BY 4.0 is not in
     the release file, it is this project's statement of what EVS's terms of use page says (`license.statedBy`).
-    A concept's full view drops nothing: every annotation of the release's class appears exactly once among
-    `synonyms`, `definitions` and `properties`; `name`, `status` and `deprecated` are projections of entries that
-    stay in `properties`. Nothing is defaulted: what the release does not hold is absent, never null.
+    Nothing of a class is dropped: every annotation of the release's class appears exactly once, either in the
+    concept's full view, if its value is text, or as a relationship of A5, if its value is a concept (the A-coded
+    associations). In the full view it is among `synonyms`, `definitions` and `properties`; `code` is the projection
+    of the NHC0 entry, and `name`, `status` and `deprecated` are projections of entries; all of them stay in
+    `properties`. An entry's `type` is the label the release declares for its property; a property the release does
+    not declare (in 26.09d `rdfs:label`, `rdfs:comment` and `owl:deprecated`) is typed by its local name. Nothing
+    is defaulted: what the release does not hold is absent, never null.
 
 
     Paging (X4). A list of A4 is read in pages of 100 by an opaque cursor, and states its `total`. Parents and
@@ -1404,8 +1408,9 @@ components:
           type: 'string'
     Entry:
       description: >-
-        One annotation of the concept as the release writes it: the property's code, its label (`type`), its value,
-        the `rdf:datatype` where the release writes one, and the axioms on it, each a list of qualifiers.
+        One annotation of the concept as the release writes it: the property's code, its label (`type`: the label
+        the release declares for the property, or the local name of one it does not declare), its value, the
+        `rdf:datatype` where the release writes one, and the axioms on it, each a list of qualifiers.
       type: 'object'
       additionalProperties: false
       required: ['code', 'type', 'value']

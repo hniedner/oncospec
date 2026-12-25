@@ -300,3 +300,37 @@ def test_the_longest_cursor_the_builders_bounds_allow_fits_the_contracts(tmp_pat
     )
 
     assert len(cursor) <= _contract_parameter('cursor')['maxLength']
+
+
+def _lattice(layers: int) -> str:
+    """A release of `layers` layers of two concepts under one root, each concept with both concepts of the layer above
+    as parents, so the paths from the bottom double with each layer: the bottom concept C1 has 2**layers paths."""
+    codes = [[f'C{900000 + 2 * layer + side}' for side in (0, 1)] for layer in range(layers)]
+    body = klass('C800000')
+    for layer, pair in enumerate(codes):
+        above = ['C800000'] if layer == 0 else codes[layer - 1]
+        body += ''.join(klass(code, *(parent(code_above) for code_above in above)) for code in pair)
+    return document(body + klass('C1', *(parent(code) for code in codes[-1])))
+
+
+def _path_work(layers: int) -> int:
+    """The sum of the lengths of C1's paths in `_lattice(layers)`: 2**layers paths of layers + 2 concepts each."""
+    return 2**layers * (layers + 2)
+
+
+def test_a_concept_whose_paths_work_is_within_the_bound_builds(tmp_path: Path) -> None:
+    """Given a lattice whose bottom concept's paths have a summed length below MAX_PATH_WORK (the work A4's paths does
+    for it), then the release builds."""
+    layers = max(n for n in range(1, 40) if _path_work(n) <= ncit.MAX_PATH_WORK)
+
+    state = build_document(tmp_path, _lattice(layers))
+
+    assert (state / 'closure.jsonl').read_text(encoding='utf-8')
+
+
+def test_a_concept_whose_paths_work_is_past_the_bound_fails_the_build(tmp_path: Path) -> None:
+    """Given one layer more, past MAX_PATH_WORK, then the build fails naming the concept and the bound: a release can
+    never make A4's paths do more work than the bound for one request."""
+    layers = min(n for n in range(1, 40) if _path_work(n) > ncit.MAX_PATH_WORK)
+
+    _refused(tmp_path, _lattice(layers), 'C1:', str(ncit.MAX_PATH_WORK))
