@@ -810,7 +810,12 @@ def test_an_encoded_at_sign_is_read_as_the_at_sign(loaded: State) -> None:
     assert (response.status_code, response.json()) == (200, plain.json())
 
 
-PARTS: Final = {'terminology': ('{t}', '', 'n'), 'version': ('{v}', '', '2'), 'code': ('{code}', 'C', '1')}
+PARTS: Final = {
+    'terminology': ('{t}', '', 'n'),
+    'version': ('{v}', '', '2'),
+    'code': ('{code}', 'C', '1'),
+    'valueSet': ('{id}', 'C', '1'),
+}
 """Each path parameter of the contract: its place in a path, and the start and the repeated character of a value of its
 form."""
 
