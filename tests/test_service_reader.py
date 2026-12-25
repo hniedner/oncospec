@@ -242,6 +242,25 @@ def test_the_service_refuses_to_start_on_a_database_where_the_reader_may_write(
         pass
 
 
+@pytest.mark.parametrize('grant', GRANTS.values(), ids=GRANTS.keys())
+@pytest.mark.usefixtures('loaded')
+def test_db_reader_sql_run_again_withdraws_each_privilege_and_the_service_starts(
+    database: Database, reader: Reader, grant: str
+) -> None:
+    """Given a privilege `db/reader.sql` withdraws put back, to every role or to the reader alone, when `db/reader.sql`
+    runs again in the database (the remedy the refusal names), then the service starts."""
+    sql(database, grant.format(database=f'"{database.name}"', reader=f'"{reader.user}"'))
+    privileges = READER_SQL.read_text(encoding='utf-8').replace(':"reader"', f'"{reader.user}"')
+    privileges = privileges.replace(':"loader"', f'"{os.environ["PGUSER"]}"').replace(
+        ':"database"', f'"{database.name}"'
+    )
+
+    sql(database, privileges)
+
+    with TestClient(create_app()) as running:
+        assert running.get(concept_path('C12578')).status_code == 200
+
+
 @pytest.mark.parametrize('variable', [USER, PASSWORD])
 @pytest.mark.usefixtures('loaded')
 def test_the_service_refuses_to_start_without_a_reader_variable_and_names_it(
