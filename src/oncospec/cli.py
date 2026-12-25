@@ -1,5 +1,5 @@
-"""`oncospec`: `build ncit <source.owl> <state-dir>`, `build cadsr <export.zip> <state-dir>`, `load <state-dir>`,
-`activate <source@version>`, `serve`.
+"""`oncospec`: `build ncit <source.owl> <state-dir> (--history <zip> | --without-history)`,
+`build cadsr <export.zip> <state-dir>`, `load <state-dir>`, `activate <source@version>`, `serve`.
 
 A source is a terminology (`ncit`) or a registry (`cadsr`); `load` and `activate` take a state of either.
 
@@ -31,6 +31,8 @@ class _Arguments(argparse.Namespace):
     terminology: str = ''
     source: Path = Path()
     state_dir: Path = Path()
+    history: Path | None = None
+    without_history: bool = False
     state: tuple[str, str] = ('', '')
     host: str = ''
     port: int = 0
@@ -52,6 +54,9 @@ def _parser() -> argparse.ArgumentParser:
     _ = builder.add_argument('terminology', choices=['ncit', 'cadsr'])
     _ = builder.add_argument('source', type=Path)
     _ = builder.add_argument('state_dir', type=Path)
+    choice = builder.add_mutually_exclusive_group()
+    _ = choice.add_argument('--history', type=Path, help="ncit: the release's subset_cumulative_history_<v>.zip")
+    _ = choice.add_argument('--without-history', action='store_true', help='ncit: a release without that file')
     loader = commands.add_parser('load', help='load a built content state into PostgreSQL')
     loader.set_defaults(command='load')
     _ = loader.add_argument('state_dir', type=Path)
@@ -70,7 +75,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv, namespace=_Arguments())
     try:
         if args.command == 'build':
-            (cadsr.build if args.terminology == 'cadsr' else ncit.build)(args.source, args.state_dir)
+            _build(args)
         elif args.command == 'serve':
             service.serve(args.host, args.port)
         else:
@@ -79,6 +84,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         _ = sys.stderr.write(f'{error}\n')
         return 1
     return 0
+
+
+def _build(args: _Arguments) -> None:
+    """Build a state; NCIt needs exactly one history choice, which is never guessed, and caDSR takes none."""
+    chosen = args.history is not None or args.without_history
+    if args.terminology == 'cadsr':
+        if chosen:
+            flag = '--history' if args.history is not None else '--without-history'
+            raise BuildError(f'build cadsr: {flag} is for ncit only; a caDSR export has no history file')
+        cadsr.build(args.source, args.state_dir)
+    elif not chosen:
+        raise BuildError("build ncit: give --history <the release's history zip> or --without-history")
+    else:
+        ncit.build(args.source, args.state_dir, history=args.history)
 
 
 async def _store(args: _Arguments) -> None:

@@ -15,7 +15,7 @@ from fastapi import Query
 from fastapi import Request
 from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route's annotations at run time)
 
-from oncospec.service.answers import pattern
+from oncospec.contract import pattern
 
 if TYPE_CHECKING:
     from oncospec.service.reads import Store

@@ -1,6 +1,7 @@
 """Behaviour of the read store's A4 lists: `parents` and `children` (#35), each related concept once with its edges,
 ordered by code number; `ancestors` and `descendants` (#36), each reached concept once at its shortest depth, ordered by
-depth, then code number. All paged by keyset.
+depth, then code number. All paged by keyset. `paths` (#37), each path from a concept up to a root once, step by step
+by code number, paged by offset.
 
 The expected lists are literal: on the committed fixture read off its OWL, on the synthetic hierarchy worked out from
 its description (`tests/hierarchy_support.py`). The refusals every query shares (a limit below one, another table
@@ -21,13 +22,17 @@ from tests.hierarchy_support import BELOW
 from tests.hierarchy_support import BELOW_ANCESTORS
 from tests.hierarchy_support import BOTH
 from tests.hierarchy_support import CHILDREN
+from tests.hierarchy_support import EVEN
+from tests.hierarchy_support import EVEN_PATHS
 from tests.hierarchy_support import FEW
 from tests.hierarchy_support import FEW_ANCESTORS
 from tests.hierarchy_support import FEW_PARENTS
+from tests.hierarchy_support import FEW_PATHS
 from tests.hierarchy_support import HUNDRED
 from tests.hierarchy_support import HUNDRED_DESCENDANTS
 from tests.hierarchy_support import MANY
 from tests.hierarchy_support import MANY_ANCESTORS
+from tests.hierarchy_support import MANY_PATHS
 from tests.hierarchy_support import SHORTCUT
 from tests.hierarchy_support import STEP
 from tests.hierarchy_support import TOP
@@ -44,6 +49,7 @@ if TYPE_CHECKING:
 
     import asyncpg
 
+    from oncospec.queries import PathPage
     from oncospec.queries import ReachedPage
     from oncospec.queries import RelatedPage
     from oncospec.store import State
@@ -579,3 +585,163 @@ def test_every_page_of_every_concepts_parents_and_children_equals_the_references
         ('parents', no_concept),
         ('children', no_concept),
     ]
+
+
+# --- paths (#37) ---
+
+
+def asked_paths(database: Database, state: State, code: str, **page: int) -> PathPage:
+    """`queries.paths` on the state, on a connection of its own; `limit` defaults to more than any concept has."""
+
+    async def run(connection: asyncpg.Connection) -> PathPage:
+        return await queries.paths(connection, state, code, **{'limit': BIG, **page})
+
+    return database.run(run)
+
+
+def codes_on(paths: list[tuple[str, ...]]) -> set[str]:
+    return {code for path in paths for code in path}
+
+
+SYNTHETIC_PATHS: Final[dict[str, tuple[str, list[tuple[str, ...]]]]] = {
+    'a root is one path, itself': (TOP, [(TOP,)]),
+    'a root below nothing in a cluster of its own': (APEX, [(APEX,)]),
+    'a parent by both kinds is one step': (BOTH, [(BOTH, TOP), (BOTH, HUNDRED)]),
+    'order by number, a parent that is no concept ends its path': (FEW, FEW_PATHS),
+    'two routes of different lengths to one root': (SHORTCUT, [(SHORTCUT, APEX), (SHORTCUT, 'C300', STEP, APEX)]),
+    'two routes below the fork': (BELOW, [(BELOW, SHORTCUT, APEX), (BELOW, SHORTCUT, 'C300', STEP, APEX)]),
+}
+
+
+@pytest.mark.parametrize(('code', 'expected'), SYNTHETIC_PATHS.values(), ids=SYNTHETIC_PATHS.keys())
+def test_a_concepts_paths_run_up_to_each_root_once_step_by_step_by_code_number(
+    database: Database, tree: State, code: str, expected: list[tuple[str, ...]]
+) -> None:
+    """Given the synthetic hierarchy, when a concept's paths are asked for, then every route up to a concept without
+    parents (or to a parent that is no concept) once, over both kinds of edge, ordered step by step by code number,
+    `total` their number, no `after`, and `documents` the stored document of every code on them, each once, None for
+    a code without a concept."""
+    stored = stored_documents(database, tree)
+
+    page = asked_paths(database, tree, code)
+
+    assert page.paths == expected
+    assert (page.total, page.after) == (len(expected), None)
+    assert page.documents == {on: stored.get(on) for on in codes_on(expected)}
+
+
+FIXTURE_PATHS: Final[dict[str, list[tuple[str, ...]]]] = {
+    'C6621': [
+        ('C6621', 'C4835', 'C4817'),
+        ('C6621', 'C4835', 'C9312'),
+        ('C6621', 'C4835', 'C35871'),
+        ('C6621', 'C7807'),
+        ('C6621', 'C153073'),
+    ],
+    'C3810': [('C3810', 'C3263', 'C3262'), ('C3810', 'C27574')],
+}
+"""Read off the fixture's OWL. At C6621's third step C35871 is before C4817 as text and after it as a number; C3810's
+paths end at parents that are no concepts, at two depths."""
+
+
+@pytest.mark.parametrize(('code', 'expected'), FIXTURE_PATHS.items(), ids=FIXTURE_PATHS.keys())
+def test_a_fixture_concepts_paths_are_ordered_by_code_number_at_every_step(
+    database: Database, fixture_state: State, code: str, expected: list[tuple[str, ...]]
+) -> None:
+    """Given the fixture, when a concept's paths are asked for, then those its parent links give, compared step by
+    step by code number."""
+    page = asked_paths(database, fixture_state, code)
+
+    assert page.paths == expected
+    assert (page.total, page.after) == (len(expected), None)
+
+
+@pytest.mark.parametrize(
+    ('offset', 'after'),
+    [(0, 100), (100, 200), (200, None), (201, None), (301, None)],
+    ids=['the first page', 'the second', 'the last', 'at the total', 'past the total'],
+)
+def test_a_page_of_paths_is_the_limit_after_the_offset_with_the_whole_total_and_its_own_documents(
+    database: Database, tree: State, offset: int, after: int | None
+) -> None:
+    """Given `MANY`'s 201 paths, whose pages of 100 break between the two paths through one parent, when a page is read
+    at an offset, then those paths in order (none at or past the total), `total` 201, `after` the number served while
+    more follow, and `documents` for exactly the codes on the page."""
+    stored = stored_documents(database, tree)
+    expected = MANY_PATHS[offset : offset + 100]
+
+    page = asked_paths(database, tree, MANY, offset=offset, limit=100)
+
+    assert page.paths == expected
+    assert (page.total, page.after) == (201, after)
+    assert page.documents == {on: stored.get(on) for on in codes_on(expected)}
+
+
+@pytest.mark.parametrize(('offset', 'after'), [(0, 100), (100, None)], ids=['the first', 'the last'])
+def test_a_last_page_of_paths_that_is_exactly_full_has_no_after(
+    database: Database, tmp_path: Path, offset: int, after: int | None
+) -> None:
+    """Given `EVEN`'s 200 paths, when the second page of 100 is read, then it is full and `after` is None."""
+    state = load_hierarchy(database, tmp_path, even=True)
+
+    page = asked_paths(database, state, EVEN, offset=offset, limit=100)
+
+    assert page.paths == EVEN_PATHS[offset : offset + 100]
+    assert (page.total, page.after) == (200, after)
+
+
+@pytest.mark.parametrize('limit', [1, 2, 7])
+def test_the_pages_of_paths_joined_by_after_are_every_path_once_in_order(
+    database: Database, tree: State, limit: int
+) -> None:
+    """Given `FEW`'s five paths, when they are read `limit` at a time, each page at the `after` of the one before, then
+    together they are all of them once, in order."""
+    seen: list[tuple[str, ...]] = []
+    offset: int | None = 0
+
+    for _ in FEW_PATHS:
+        page = asked_paths(database, tree, FEW, offset=offset, limit=limit)
+        seen += page.paths
+        offset = page.after
+        if offset is None:
+            break
+
+    assert offset is None
+    assert seen == FEW_PATHS
+
+
+@pytest.mark.parametrize('code', ['C12508', 'C3262', 'C999999999', 'not-a-code'])
+def test_the_paths_of_a_code_the_state_has_no_concept_for_are_refused_naming_it(
+    database: Database, fixture_state: State, code: str
+) -> None:
+    """Given a code that is no concept of the state (C12508 and C3262 are named as parents), when its paths are asked
+    for, then `QueryError` naming the code."""
+    with pytest.raises(queries.QueryError) as error:
+        _ = asked_paths(database, fixture_state, code)
+
+    assert code in str(error.value)
+
+
+@pytest.mark.parametrize('limit', [3, 100])
+@pytest.mark.parametrize('case', ORACLE_STATES.values(), ids=ORACLE_STATES.keys())
+def test_every_page_of_every_concepts_paths_equals_the_references(
+    database: Database, tmp_path: Path, case: tuple[Callable[[Database, Path], State], str, str], limit: int
+) -> None:
+    """Given every concept of the state, when its paths are walked `limit` at a time, then each page (`total`, paths,
+    documents, `after`) equals the one `scripts/reference_queries.py` reads from the state's files."""
+    load, directory, _ = case
+    state = load(database, tmp_path)
+    reference = Reference(tmp_path / directory)
+
+    async def walk(connection: asyncpg.Connection) -> int:
+        walked = 0
+        for code in sorted(reference.concepts):
+            offset: int | None = 0
+            while offset is not None:
+                found = await queries.paths(connection, state, code, offset=offset, limit=limit)
+                assert found == reference.paths(code, offset=offset, limit=limit), f'{code} at {offset}'
+                offset = found.after
+            walked += 1
+        return walked
+
+    assert database.run(walk) == len(reference.concepts)

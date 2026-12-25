@@ -1,10 +1,10 @@
-"""The HTTP service: the built operations of `spec/operations.yaml` (A1, A2, A3, A4 but its paths, P1, P5), as
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1, A2, A3, A4, A5, P1, P5), as
 `spec/openapi.yaml` states them.
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, CORS, internal errors,
 D17; the trace and the logger in `tracing`), `reads` (the reader role, the time limits, a read within its limit and the
 listing of states), `answers` (the query check, caching and tags), and the routes by area, `terminology` (A1, A2),
-`batch` (A3), `hierarchy` (A4) and `platform` (P1, P5).
+`batch` (A3), `hierarchy` (A4), `relationships` (A5) and `platform` (P1, P5).
 """
 
 import asyncio
@@ -33,6 +33,7 @@ from oncospec.service.problems import on_routing
 from oncospec.service.reads import TIME_LIMITS
 from oncospec.service.reads import ServiceError
 from oncospec.service.reads import Store
+from oncospec.service.relationships import Relationships
 from oncospec.service.terminology import Terminology
 
 if TYPE_CHECKING:
@@ -71,23 +72,25 @@ def create_app() -> FastAPI:
         max_age=600,
     )
     app.add_middleware(TraceContext)
-    app.add_api_route('/openapi.json', served_contract, methods=['GET', 'HEAD'])
-    app.add_api_route('/platform/limits', platform.list_limits, methods=['GET', 'HEAD'])
-    app.add_api_route('/platform/states', platform.list_states, methods=['GET', 'HEAD'])
-    app.add_api_route('/terminology', terminology.list_terminologies, methods=['GET', 'HEAD'])
-    app.add_api_route('/terminology/{t}/versions', terminology.list_versions, methods=['GET', 'HEAD'])
-    app.add_api_route('/terminology/{t}/channels', terminology.list_channels, methods=['GET', 'HEAD'])
-    app.add_api_route('/terminology/{t}@{v}/concepts/{code}', terminology.get_concept, methods=['GET', 'HEAD'])
-    app.add_api_route('/terminology/{t}@{v}/concepts:batchGet', Batch(reads).get_concepts, methods=['POST'])
     concepts = '/terminology/{t}@{v}/concepts/{code}'
-    lists = {
-        'parents': hierarchy.get_parents,
-        'children': hierarchy.get_children,
-        'ancestors': hierarchy.get_ancestors,
-        'descendants': hierarchy.get_descendants,
+    reading = {
+        '/openapi.json': served_contract,
+        '/platform/limits': platform.list_limits,
+        '/platform/states': platform.list_states,
+        '/terminology': terminology.list_terminologies,
+        '/terminology/{t}/versions': terminology.list_versions,
+        '/terminology/{t}/channels': terminology.list_channels,
+        concepts: terminology.get_concept,
+        f'{concepts}/parents': hierarchy.get_parents,
+        f'{concepts}/children': hierarchy.get_children,
+        f'{concepts}/ancestors': hierarchy.get_ancestors,
+        f'{concepts}/descendants': hierarchy.get_descendants,
+        f'{concepts}/paths': hierarchy.get_paths,
+        f'{concepts}/relationships': Relationships(reads).get_relationships,
     }
-    for name, route in lists.items():
-        app.add_api_route(f'{concepts}/{name}', route, methods=['GET', 'HEAD'])
+    for path, route in reading.items():
+        app.add_api_route(path, route, methods=['GET', 'HEAD'])
+    app.add_api_route('/terminology/{t}@{v}/concepts:batchGet', Batch(reads).get_concepts, methods=['POST'])
     return app
 
 

@@ -27,7 +27,9 @@ repos:
       - id: check-added-large-files
         args: [--enforce-all] # otherwise it checks only files being added
         stages: [pre-commit]
-        exclude: ^uv\.lock$ # generated, and already near the 500 KB limit; it grows with every dependency
+        # uv.lock: generated, and near the 500 KB limit; it grows with every dependency. The NCIt fixture: cut by
+        # scripts/cut_fixture.py (byte-identical), 655 KB since it keeps all 97 role declarations (#40).
+        exclude: ^(uv\.lock|tests/fixtures/ncit/ncit-26\.09d-fixture\.owl)$
 
   # gitleaks is pinned once, here; Dependabot's pre-commit updates move the rev. The first hook scans staged changes
   # on each commit; the second scans the whole history and runs only when asked (CI's `secrets` job):

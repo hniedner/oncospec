@@ -1,7 +1,10 @@
 # pyright: reportAny=false, reportExplicitAny=false
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
+# (the answers are JSON and schemathesis's loader is untyped)
 """Helpers for the tests of `oncospec.service`: the contract, the reader role of a test database, a loaded state."""
 
 import asyncio
+import base64
 import contextlib
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -19,6 +22,7 @@ from typing import Final
 from typing import cast
 
 import asyncpg
+import schemathesis
 import uvicorn
 import yaml
 
@@ -30,8 +34,10 @@ from tests.store_support import build_registry_state
 from tests.store_support import build_state
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from collections.abc import Generator
 
+    from fastapi.testclient import TestClient
     from httpx2 import Response
     from starlette.types import ASGIApp
 
@@ -308,3 +314,92 @@ class Proxy:
                     connection.shutdown(socket.SHUT_RDWR)
                 connection.close()
             self._sockets.clear()
+
+
+def answered(client: TestClient, url: str) -> dict[str, Any]:
+    """The 200 answer's body."""
+    response = client.get(url)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def assert_conforms(response: Response, route: str) -> None:
+    """The response is one the contract allows for the route: its status, headers and body schema."""
+    contract = schemathesis.openapi.from_path(CONTRACT)
+    _ = contract[f'/terminology/{{t}}@{{v}}/concepts/{{code}}/{route}']['GET'].validate_response(response)
+
+
+def cursor_of(client: TestClient, url: str) -> str:
+    """The `nextCursor` of the page at `url`, which must have a next page."""
+    cursor = answered(client, url)['nextCursor']
+    assert isinstance(cursor, str)
+    return cursor
+
+
+def with_query(url: str, query: str) -> str:
+    return f'{url}{"&" if "?" in url else "?"}{query}'
+
+
+def item_of(client: TestClient, code: str, extra: dict[str, object]) -> dict[str, Any]:
+    """The item a list holds for `code`: A2's summary of the concept, `extra` (its edges or depth) and `active`, true
+    unless the summary says `deprecated`; `code` and `extra` alone where the state has no concept of the code."""
+    response = client.get(concept_path(code))
+    if response.status_code == 404:
+        return {'code': code} | extra
+    assert response.status_code == 200, response.text
+    summary = response.json()['concept']
+    return summary | extra | {'active': summary.get('deprecated') is not True}
+
+
+def walk(client: TestClient, url: str, route: str, total: int) -> list[dict[str, Any]]:
+    """Every item of the list at `url`, `next` followed to the end, each page stating `total`."""
+    following: str | None = url
+    found: list[dict[str, Any]] = []
+    while following is not None:
+        body = answered(client, following)
+        assert body['total'] == total, following
+        found += body[route]
+        assert len(found) <= total, following
+        following = body['next']
+        assert following is None or body[route], 'an empty page names a next one'
+    return found
+
+
+BAD_CURSORS: Final = {
+    'a length no base64 has': 'A',
+    'no JSON': 'AAAA',
+    'text': 'aGVsbG8',
+    'a JSON list': 'W10',
+    'an object without the fields': 'e30',
+    'an object of six fields': 'eyJhIjowLCJiIjowLCJjIjowLCJkIjowLCJlIjowLCJmIjowfQ',
+    'a JSON number': 'NQ',
+    'bytes that are no UTF-8': '_____w',
+    'a character outside the alphabet': 'AA%2BA',
+    'padding': 'e30%3D',
+    'empty': '',
+    'too long': 'A' * 513,
+}
+"""Each decodes to nothing the service issues."""
+
+
+def encoded(text: str) -> str:
+    return base64.urlsafe_b64encode(text.encode()).rstrip(b'=').decode()
+
+
+def cursor_holding(parts: list[object]) -> str:
+    """A cursor that decodes to `parts`, written as the service writes its own."""
+    return encoded(json.dumps(parts, separators=(',', ':')))
+
+
+def parts_of(cursor: str) -> list[object]:
+    """What an issued cursor holds, as the list of its parts."""
+    return json.loads(base64.urlsafe_b64decode(cursor + '=' * (-len(cursor) % 4)))
+
+
+OUTSIDE_THE_CONTRACTS_FORM: Final[dict[str, Callable[[str], str]]] = {
+    'a character the decoder would skip': lambda cursor: f'{cursor[:8]}.{cursor[8:]}',
+    'base64 padding': lambda cursor: cursor + '=' * (-len(cursor) % 4 or 4),
+    'longer than 512 characters': lambda cursor: encoded(json.dumps(parts_of(cursor)) + ' ' * 400),
+}
+"""Each rewrites an issued cursor so that it still decodes to what was issued: only the contract's pattern or length
+refuses it."""
