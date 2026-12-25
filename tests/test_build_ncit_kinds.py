@@ -130,8 +130,9 @@ def test_a_role_or_association_the_release_does_not_declare_as_such_fails_the_bu
     tmp_path: Path, declared: str, used: str, code: str
 ) -> None:
     """Given a restriction or an A-element whose code is not declared, or is declared only as the other type, when
-    built, then it fails naming the code. (An A-code declared as an object property is refused already as a property
-    that is no R-code.)"""
+    built, then it fails naming the code. By the form rules an R-code can only be declared a role and an A-code an
+    association, so the two cases of the other type are refused as not declared. (An A-code declared as an object
+    property is refused already as a property that is no R-code.)"""
     _refused(tmp_path, document(declared + used), code)
 
 
