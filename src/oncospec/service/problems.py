@@ -22,6 +22,8 @@ _PROBLEMS: Final = {
     'unknown-state': (404, 'Unknown content state'),
     'unknown-concept': (404, 'Unknown concept'),
     'method-not-allowed': (405, 'Method not allowed'),
+    'payload-too-large': (413, 'Payload too large'),
+    'unsupported-media-type': (415, 'Unsupported media type'),
     'internal': (500, 'Internal error'),
     'unreadable-layout': (501, 'Unreadable content state'),
     'store-unavailable': (503, 'Store unavailable'),

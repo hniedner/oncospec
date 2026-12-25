@@ -19,7 +19,7 @@ from starlette.exceptions import HTTPException
 import uvicorn
 from uvicorn.config import LOGGING_CONFIG
 
-from oncospec.service.batch import Batch
+from oncospec.service import batch
 from oncospec.service.hierarchy import Hierarchy
 from oncospec.service.middleware import InternalErrors
 from oncospec.service.middleware import PublicCORS
@@ -63,14 +63,7 @@ def create_app() -> FastAPI:
     app.add_exception_handler(HTTPException, on_routing)
     # Added innermost first: a request passes TraceContext, then PublicCORS, then InternalErrors.
     app.add_middleware(InternalErrors)
-    app.add_middleware(
-        PublicCORS,
-        allow_origins=['*'],
-        allow_methods=['GET', 'HEAD'],
-        allow_headers=['If-None-Match', 'traceparent', 'tracestate'],
-        expose_headers=['ETag', 'Content-Location', 'traceparent'],
-        max_age=600,
-    )
+    app.add_middleware(PublicCORS)
     app.add_middleware(TraceContext)
     concepts = '/terminology/{t}@{v}/concepts/{code}'
     reading = {
@@ -90,7 +83,7 @@ def create_app() -> FastAPI:
     }
     for path, route in reading.items():
         app.add_api_route(path, route, methods=['GET', 'HEAD'])
-    app.add_api_route('/terminology/{t}@{v}/concepts:batchGet', Batch(reads).get_concepts, methods=['POST'])
+    app.add_api_route(batch.ROUTE, batch.Batch(reads).get_concepts, methods=['POST'])
     return app
 
 

@@ -1,8 +1,9 @@
 """Around the routes (D17): every response carries a W3C `traceparent` (X13, its parsing in `tracing`); the terminology
-routes, the contract and the platform routes allow cross-origin reads (X14); what a route raises unhandled is the
-`internal` problem."""
+routes, the contract and the platform routes allow cross-origin reads (X14), and the batch read (A3) a cross-origin
+POST; what a route raises unhandled is the `internal` problem."""
 
 from http import HTTPStatus
+import re
 from typing import TYPE_CHECKING
 from typing import Final
 from typing import cast
@@ -30,6 +31,8 @@ if TYPE_CHECKING:
 # contract and the two platform routes, by their exact paths.
 _CORS_ROOT: Final = '/terminology'
 _CORS_PATHS: Final = frozenset({'/openapi.json', '/platform/states', '/platform/limits'})
+_POSTED: Final = re.compile(r'/terminology/[^/]+/concepts:batchGet')
+"""The routes that take a POST (A3), on which CORS grants POST alone; every other route GET and HEAD alone."""
 _BODY_HEADERS: Final = frozenset({'content-length', 'content-type'})
 
 
@@ -60,15 +63,8 @@ class TraceContext:
         await self.app(scope, receive, traced)
 
 
-class PublicCORS(CORSMiddleware):
-    """Starlette's CORS on the routes X14's rule note names (`_cross_origin`), with a refused preflight as a problem."""
-
-    @override
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope['type'] == 'http' and _cross_origin(cast('str', scope['path'])):
-            await super().__call__(scope, receive, send)
-        else:
-            await self.app(scope, receive, send)
+class _ProblemCORS(CORSMiddleware):
+    """Starlette's CORS, with a refused preflight as a problem."""
 
     @override
     def preflight_response(self, request_headers: Headers) -> Response:
@@ -80,6 +76,38 @@ class PublicCORS(CORSMiddleware):
             detail = f'the preflight is refused: {bytes(response.body).decode()}'
             return problem(ProblemError('invalid-request', detail), headers=kept)
         return response
+
+
+def _cors(app: ASGIApp, methods: list[str]) -> _ProblemCORS:
+    """Any origin, no credentials, the request headers a read sends (Starlette adds the safelisted ones, `Content-Type`
+    among them), the headers an answer exposes, and ten minutes for a preflight's answer."""
+    return _ProblemCORS(
+        app,
+        allow_origins=['*'],
+        allow_methods=methods,
+        allow_headers=['If-None-Match', 'traceparent', 'tracestate'],
+        expose_headers=['ETag', 'Content-Location', 'traceparent'],
+        max_age=600,
+    )
+
+
+class PublicCORS:
+    """CORS on the routes X14's rule note names (`_cross_origin`): POST alone on a route that takes one (`_POSTED`),
+    GET and HEAD alone on the others, so that a preflight grants only what the route offers."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app: Final = app
+        self.reads: Final = _cors(app, ['GET', 'HEAD'])
+        self.posts: Final = _cors(app, ['POST'])
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        path = cast('str', scope.get('path', ''))
+        if scope['type'] != 'http' or not _cross_origin(path):
+            await self.app(scope, receive, send)
+        elif _POSTED.fullmatch(path):
+            await self.posts(scope, receive, send)
+        else:
+            await self.reads(scope, receive, send)
 
 
 class InternalErrors:

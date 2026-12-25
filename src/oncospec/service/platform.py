@@ -10,6 +10,8 @@ from oncospec import contract
 from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import check_query
 from oncospec.service.answers import tagged
+from oncospec.service.batch import MAX_BODY
+from oncospec.service.batch import MAX_ITEMS
 from oncospec.service.reads import TIME_LIMITS
 from oncospec.service.reads import Store
 from oncospec.service.reads import listed
@@ -39,9 +41,14 @@ class Platform:
         return tagged(request, {'states': states}, {'Cache-Control': CURRENT_CACHE})
 
     async def list_limits(self, request: Request) -> Response:
-        """P5: each built operation's time limit, by operation id, as the service holds its reads to it (X10)."""
+        """P5: each built operation's time limit, by operation id, as the service holds its reads to it (X10), and
+        A3's bounds on its keys and its body."""
         check_query(request, frozenset())
-        limits = [{'operation': name, 'timeLimitSeconds': seconds} for name, seconds in sorted(TIME_LIMITS.items())]
+        bounds = {'A3': {'maxItems': MAX_ITEMS, 'maxBodyBytes': MAX_BODY}}
+        limits = [
+            {'operation': name, 'timeLimitSeconds': seconds, **bounds.get(name, {})}
+            for name, seconds in sorted(TIME_LIMITS.items())
+        ]
         return tagged(request, {'limits': limits}, {'Cache-Control': CURRENT_CACHE})
 
 
