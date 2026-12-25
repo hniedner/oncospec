@@ -43,8 +43,10 @@ from typing import Final
 from typing import NamedTuple
 
 from oncospec.ncit import build
+from tests.ncit_support import role
 from tests.store_support import FIXTURE
 from tests.store_support import FIXTURE_VERSION
+from tests.store_support import HISTORY
 from tests.store_support import SYNTHETIC_VERSION
 from tests.store_support import VERSION_INFO
 from tests.store_support import load_current
@@ -278,6 +280,11 @@ def _deep() -> str:
     return deep + _class(NESTED, _defined(_union(held, held), _union(held, held)))
 
 
+def _declared_roles() -> str:
+    """The declarations of the synthetic roles, which the release does not declare; the associations are its own."""
+    return ''.join(role(f'R{number}', f'Synthetic_R{number}') for number in (2, 3, 4, 5, 6, 10, 12, 20))
+
+
 def _add_rows(directory: Path, name: str, row: dict[str, object]) -> None:
     line = (json.dumps(row, ensure_ascii=False, separators=(',', ':')) + '\n').encode()
     replace_file(directory, name, (directory / name).read_bytes() + line)
@@ -298,9 +305,11 @@ def build_relationships_state(
     assert VERSION_INFO in text
     text = text.replace(VERSION_INFO, VERSION_INFO.replace(FIXTURE_VERSION, version))
     source = directory.parent / f'{directory.name}.owl'
-    classes = _hub() + _others() + _crowd() + (_worst() if worst else '') + (_deep() if deep else '')
+    classes = (
+        _declared_roles() + _hub() + _others() + _crowd() + (_worst() if worst else '') + (_deep() if deep else '')
+    )
     _ = source.write_text(text.replace('</rdf:RDF>', classes + '</rdf:RDF>'), encoding='utf-8')
-    build(source, directory)
+    build(source, directory, history=HISTORY if version == FIXTURE_VERSION else None)
     if crossed:
         _add_rows(directory, 'associations.jsonl', {'code': HUB, 'association': 'R777', 'target': NEAR})
         place = _place('subClassOf', 9)

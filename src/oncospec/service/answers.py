@@ -5,12 +5,10 @@ import hashlib
 import re
 from typing import TYPE_CHECKING
 from typing import Final
-from typing import cast
 
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
 
-from oncospec import contract
 from oncospec.service.problems import ProblemError
 
 if TYPE_CHECKING:
@@ -24,21 +22,6 @@ CURRENT_CACHE: Final = 'public, max-age=60'
 _TAG: Final = r'(?:W/)?("[\x21\x23-\x7e\x80-\xff]*")'  # an entity-tag, its opaque-tag a group (RFC 9110, 8.8.3)
 _ENTITY_TAG: Final = re.compile(_TAG)
 _TAG_LIST: Final = re.compile(rf'[ \t]*(?:,[ \t]*)*{_TAG}(?:[ \t]*,(?:[ \t]*{_TAG})?)*[ \t]*')  # 5.6.1's list
-
-
-def pattern(parameter: str) -> str:
-    """The contract's pattern for the parameter `parameter`, so the routes and the contract cannot differ."""
-    return cast('str', _schema(parameter)['pattern'])
-
-
-def max_length(parameter: str) -> int:
-    """The contract's maximum length for the parameter `parameter`."""
-    return cast('int', _schema(parameter)['maxLength'])
-
-
-def _schema(parameter: str) -> dict[str, object]:
-    components = cast('dict[str, dict[str, dict[str, dict[str, object]]]]', contract.document()['components'])
-    return components['parameters'][parameter]['schema']
 
 
 def check_query(request: Request, allowed: frozenset[str]) -> None:

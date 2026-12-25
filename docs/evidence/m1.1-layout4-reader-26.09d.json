@@ -1,0 +1,414 @@
+{
+  "release": {
+    "file": "../oncospec/data/ncit/26.09d/Thesaurus.owl",
+    "version": "26.09d",
+    "date": "September 28, 2026"
+  },
+  "service": "http://127.0.0.1:8040",
+  "concepts": 213524,
+  "checked": 213524,
+  "sample": null,
+  "skipped": {
+    "owl:disjointWith": 171
+  },
+  "routes": {
+    "ancestors": {
+      "active": {
+        "compared": 213524,
+        "equal": 213524
+      },
+      "code": {
+        "compared": 213524,
+        "equal": 213524
+      },
+      "deprecated": {
+        "compared": 213524,
+        "equal": 213524
+      },
+      "depth": {
+        "compared": 213524,
+        "equal": 213524
+      },
+      "name": {
+        "compared": 213524,
+        "equal": 213524
+      },
+      "paging": {
+        "compared": 213524,
+        "equal": 213524
+      },
+      "response": {
+        "compared": 213524,
+        "equal": 213524
+      },
+      "state": {
+        "compared": 213524,
+        "equal": 213524
+      },
+      "status": {
+        "compared": 213524,
+        "equal": 213524
+      },
+      "total": {
+        "compared": 213524,
+        "equal": 213524
+      }
+    },
+    "children": {
+      "active": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "code": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "deprecated": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "edges": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "name": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "paging": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "response": {
+        "compared": 213524,
+        "equal": 213523
+      },
+      "state": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "status": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "total": {
+        "compared": 213523,
+        "equal": 213523
+      }
+    },
+    "concept": {
+      "associations-in-properties": {
+        "compared": 213522,
+        "equal": 213522
+      },
+      "code": {
+        "compared": 213522,
+        "equal": 213522
+      },
+      "definitions": {
+        "compared": 213522,
+        "equal": 213522
+      },
+      "deprecated": {
+        "compared": 213522,
+        "equal": 213522
+      },
+      "name": {
+        "compared": 213522,
+        "equal": 213522
+      },
+      "properties": {
+        "compared": 213522,
+        "equal": 213522
+      },
+      "response": {
+        "compared": 213524,
+        "equal": 213522
+      },
+      "state": {
+        "compared": 213522,
+        "equal": 213522
+      },
+      "status": {
+        "compared": 213522,
+        "equal": 213522
+      },
+      "synonyms": {
+        "compared": 213522,
+        "equal": 213522
+      },
+      "unknown": {
+        "compared": 1,
+        "equal": 1
+      }
+    },
+    "descendants": {
+      "active": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "code": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "deprecated": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "depth": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "name": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "paging": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "response": {
+        "compared": 213524,
+        "equal": 213523
+      },
+      "state": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "status": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "total": {
+        "compared": 213523,
+        "equal": 213523
+      }
+    },
+    "parents": {
+      "active": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "code": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "deprecated": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "edges": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "name": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "paging": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "response": {
+        "compared": 213524,
+        "equal": 213523
+      },
+      "state": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "status": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "total": {
+        "compared": 213523,
+        "equal": 213523
+      }
+    },
+    "paths": {
+      "codes": {
+        "compared": 213524,
+        "equal": 213524
+      },
+      "concepts": {
+        "compared": 213524,
+        "equal": 213524
+      },
+      "paging": {
+        "compared": 213524,
+        "equal": 213524
+      },
+      "response": {
+        "compared": 213524,
+        "equal": 213524
+      },
+      "state": {
+        "compared": 213524,
+        "equal": 213524
+      },
+      "total": {
+        "compared": 213524,
+        "equal": 213524
+      }
+    },
+    "relationships": {
+      "concept": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "direction": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "expression": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "in": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "kind": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "nesting": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "paging": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "response": {
+        "compared": 213524,
+        "equal": 213523
+      },
+      "state": {
+        "compared": 213523,
+        "equal": 213523
+      },
+      "total": {
+        "compared": 213523,
+        "equal": 213523
+      }
+    }
+  },
+  "differences": [
+    {
+      "route": "relationships",
+      "code": "C123547",
+      "request": "/terminology/ncit@26.09d/concepts/C123547/relationships",
+      "field": "response",
+      "difference": {
+        "expected": [
+          200,
+          null
+        ],
+        "served": [
+          503,
+          "/terminology/ncit@26.09d/concepts/C123547/relationships"
+        ]
+      }
+    },
+    {
+      "route": "descendants",
+      "code": "C123551",
+      "request": "/terminology/ncit@26.09d/concepts/C123551/descendants",
+      "field": "response",
+      "difference": {
+        "expected": [
+          200,
+          null
+        ],
+        "served": [
+          503,
+          "/terminology/ncit@26.09d/concepts/C123551/descendants"
+        ]
+      }
+    },
+    {
+      "route": "children",
+      "code": "C123563",
+      "request": "/terminology/ncit@26.09d/concepts/C123563/children",
+      "field": "response",
+      "difference": {
+        "expected": [
+          200,
+          null
+        ],
+        "served": [
+          503,
+          "/terminology/ncit@26.09d/concepts/C123563/children"
+        ]
+      }
+    },
+    {
+      "route": "concept",
+      "code": "C123568",
+      "request": "/terminology/ncit@26.09d/concepts/C123568?view=full",
+      "field": "response",
+      "difference": {
+        "expected": [
+          200,
+          "a JSON object"
+        ],
+        "served": [
+          503,
+          "a JSON object"
+        ]
+      }
+    },
+    {
+      "route": "parents",
+      "code": "C123570",
+      "request": "/terminology/ncit@26.09d/concepts/C123570/parents",
+      "field": "response",
+      "difference": {
+        "expected": [
+          200,
+          null
+        ],
+        "served": [
+          503,
+          "/terminology/ncit@26.09d/concepts/C123570/parents"
+        ]
+      }
+    },
+    {
+      "route": "concept",
+      "code": "C123573",
+      "request": "/terminology/ncit@26.09d/concepts/C123573?view=full",
+      "field": "response",
+      "difference": {
+        "expected": [
+          200,
+          "a JSON object"
+        ],
+        "served": [
+          503,
+          "a JSON object"
+        ]
+      }
+    }
+  ],
+  "assumptions": [
+    "A concept is an `owl:Class` with `rdf:about` under `rdf:RDF`; what an `rdf:Description` annotates is the class's where one is declared, else no concept's, and A2 answers `unknown-concept` for its code.",
+    "An entry's `code` is the property's local name in NCIt's namespace, else `prefix:local` by the file's prefixes; its `type` is the label the file declares for the property (`xRef` for `oboInOwl:hasDbXref`), else its local name (`owl:deprecated`).",
+    "Every annotation of a class appears exactly once: one whose value is text in A2's full view, among `synonyms`, `definitions` and `properties` (the NHC0 entry too); one whose value is a concept (an association) only as an A5 relationship, so an association served among `properties` is a difference (`associations-in-properties`).",
+    "An empty `synonyms`, `definitions` or `properties` may be absent or `[]`.",
+    "`name` is the first P108, `status` every P310 in file order, `deprecated` an `owl:deprecated` of `true`.",
+    "A `defining` parent is a named class directly in the intersection of an `owl:equivalentClass`; one inside a union is no parent.",
+    "A role's `expression` numbers the class's `rdfs:subClassOf` and `owl:equivalentClass` elements together, in file order, from 0; `nesting` names each intersection and union on the way, with the member number from 0. An incoming role carries the place in its subject."
+  ],
+  "notCompared": [
+    "A2's summary view: only the full view is read; the summary fields are compared inside it and in A4's items.",
+    "`license`: the release file states none (D16).",
+    "The filters `maxDepth` (descendants), `kind` and `direction` (relationships): only the unfiltered walks.",
+    "The order of the entries of `synonyms`, `definitions` and `properties`, and of the axioms on one: the contract states none, so they are compared as multisets; the qualifiers of an axiom are compared in file order.",
+    "The `current` alias, `Content-Location`, HEAD, `ETag`, `Cache-Control`, CORS and `traceparent`: not content.",
+    "`owl:disjointWith`: no M1.1 route serves it.",
+    "Roles a concept inherits from its ancestors: A5 serves own roles only (the owner, 2026-12-24)."
+  ]
+}

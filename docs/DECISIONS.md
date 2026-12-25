@@ -713,9 +713,23 @@ decision above.
   - **The cursor holds an offset,** the number of paths served: a content state never changes and the cursor is bound
     to its release. A keyset would carry a whole path, up to 24 codes. An offset is accepted only as a positive
     multiple of 100 below the total.
-  - **Cycles:** the builder refuses a cyclic parent graph (`ncit._closure`), so every path ends.
+  - **Cycles:** the builder refuses a cyclic parent graph (`ncit_parents.closure`), so every path ends. Since #40 it
+    also refuses a release in which one concept's paths sum to more than `ncit.MAX_PATH_WORK` (300,000) concepts.
   - **Conditions:** the load average was 20 to 99, from other sessions' work. So `TIME_LIMITS['A4']` stays 2 s for
     paths too.
+- **NCIt state format 3 and table layout 4 (#40).** The builder adds `kinds.jsonl` (the declared roles and associations,
+  with their labels) and `history.jsonl` (D27). It keeps NHC0 as an entry and types every entry by the label its
+  property is declared with. Layout 4 adds the tables `kinds` and `history` and an index on `roles (target)`. Layout 3
+  is caDSR's, so NCIt's new number is 4. The service reads layout 4 only, and every NCIt state is rebuilt and loaded
+  into a new database. Figures on 26.09d (2026-12-24; the build with the history file took 169 s at 2.56 GB
+  peak): the index on `roles (target)` cuts A5's incoming walks from a median of 16 to 21 ms to 6 to 7 ms at one
+  client, over three rounds of 795 queries
+  (`docs/evidence/m1.1-layout4-roles-target-index-26.09d.json`); check_a5 passes, p99 111 ms and max 223 ms over
+  15,590 timed pages under a load of 26 to 59 (`m1.1-layout4-a5-26.09d.json`; layout 3 had p99 160 ms, max 328 ms);
+  check_a4 passes (`m1.1-layout4-a4-26.09d.json`); the recordings comparison is unchanged; #85's reader finds every
+  field equal on every route for all 213,524 concepts, its only differences six 503 answers in one burst at a load
+  of 64 to 84, each 200 when asked again (`m1.1-layout4-reader-26.09d.json`). D5 is open: its run at a load of 55 to
+  78 missed the 300 ms limit on 3 of 3,200 descendants pages (C3262, unbounded) and is repeated on a quiet machine.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
@@ -1255,6 +1269,9 @@ This narrows D2's "cloud second" to AWS.
   a managed service may not offer. Naming it is not refusing it; the decision is weighed with the cost known.
 - **Open from before this entry:** D21's speed half used pgvector 1.0.0 on PostgreSQL 18, `pg_prewarm` and tuned
   memory settings, none checked against a managed PostgreSQL.
+- **Open, the collation (#40, from #90's review):** A4's and A5's text orders follow the database's collation.
+  `oncospec_full` is created builtin `C.UTF-8`. The AWS database is created the same way, or the queries say
+  `collate "C"`.
 
 ## D25 · MedDRA-coded rows of caDSR's public export may be shown, served and committed (owner, 2026-12-24)
 
@@ -1301,7 +1318,9 @@ on a datatables-backend before 2.8.2.
   A pull request that builds or changes a route gives the measured cost and the tests that hold each refusal. Merged
   routes are not exempt: A1, A2 and A4's four lists get the same before M1.1's attackers start.
 - **Cases settled in writing:**
-  - A filter given with an empty value is refused, never read as no filter.
+  - A filter given with an empty value is refused, never read as no filter. The two request headers the contract
+    says are never refused, `If-None-Match` and `traceparent`, are the exception: an empty one is read as absent, as
+    RFC 9110 and W3C Trace Context have it (#84).
   - A `limit` or a batch size over its maximum is refused, never clamped.
   - A `maxDepth` beyond any depth is a clear limit and is honoured: every row served lies within it.
   - A filter of the right form that no row matches is a clear filter: an empty list with `total` 0.
@@ -1313,3 +1332,34 @@ on a datatables-backend before 2.8.2.
   causes huge work" holds the rows the store reads, or the rows a page returns, at N and 4N on a synthetic state. The
   measured times on the full release go into the pull request.
 - **Every example in the docs is tested**: the README's commands, and any example the contract gains.
+
+## D27 · The history file as read: its form, and the three other shapes 26.09d writes (advisor's rulings, 2026-12-24)
+
+#48's design takes the release's own `subset_cumulative_history_<v>.zip` as the second input of an NCIt build. The
+advisor ruled on the points below on #40 (PR 1). It is parsing within the content rules: nothing is invented or
+mapped, so no word from the owner was needed.
+- **The form:** one member, `subset_cumulative_history_<v>.txt`, read as a stream and never extracted, at most 64 MiB.
+  Each line is `code||action|date|reference|`. The code is a concept code of at most 10 characters; the action is
+  create, merge, split or retire (the subset file holds no `modify`). The date is `dd-Mon-yy`; the reference is
+  `null` or a concept code.
+- **Dates** are read with English month names and never through the process's locale. `yy` is 20yy. A date after the
+  release's own `dc:date` (`<Month> <day>, <year>`) fails the build.
+- **A row written again** (the same code, action, date and reference, however the reference is spaced) is one row,
+  where it first stood. 26.09d's 242,552 lines hold 14,995 repeats, none of them spaced otherwise than the first.
+- **Three other shapes**, 359 lines of 26.09d (counted by the coordinator; the advisor counts them in the review):
+  - **344 split lines** write their reference with ASCII spaces around it (`| C61523|`). The reference is read
+    without spaces before and after (0x20 only, and no other field), and what remains must be a code or `null`.
+    `release.json`'s `history.referencesWithSpace` counts the rows: 171, the 344 lines without their repeats.
+  - **10 retire lines** write a reference that is no concept code: `K22` (7) and `ROOT` (3). It is kept as written in
+    `referenceText`, never in `reference`, and never mapped (ROOT is not read as none). Its form is
+    `[A-Z][A-Z0-9]{0,9}` and not a code, on a retire only. `history.referencesNotCodes` lists the 10 codes. A route
+    that serves the history says that `referenceText` names no concept.
+  - **5 create lines** (4 distinct) are for a UUID, not a concept: lowercase 8-4-4-4-12 hex, `create`, reference
+    `null`. They are no rows. `history.unreadLines` lists each distinct line as written, with its line numbers. At
+    most 100 such lines may stand, each repeat counted; past that the build fails, so a file of a new form cannot
+    pass as mostly unread and the record stays small. Their dates are read and checked as a row's.
+- **Every other shape fails the build**, naming the line, and so does a file with no row at all, or one whose member
+  is encrypted or compressed by a method the reader lacks. A later release whose file changes form must be read
+  anew: it fails, and until the reader is changed it is built `--without-history` (README).
+- **A release without the file** is built with `--without-history`. The manifest's `history` is
+  `{absent: <the file's name>}`, and `history.jsonl` is empty. The CLI refuses a build that names neither option.

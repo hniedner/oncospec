@@ -6,7 +6,7 @@ so no request or release text ever becomes an identifier. The catalogue and the 
 the store (D8): a reader reflects them and declares nothing twice.
 
 A state is of one of two kinds, named by its manifest: a terminology (`"terminology": "ncit"`, written by
-`oncospec.ncit.build` in format 2, loaded as table layout 2) or a registry (`"registry": "cadsr"`, written by
+`oncospec.ncit.build` in format 3, loaded as table layout 4) or a registry (`"registry": "cadsr"`, written by
 `oncospec.cadsr.build` in format 1, loaded as table layout 3). `load` reads only those, opens the files the format
 names, and streams their rows to the server by client-side COPY while it hashes them, so the bytes checked are the
 bytes sent and the server never reads the directory (which the builder makes readable by its owner only). The whole
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
     from asyncpg.pool import PoolConnectionProxy
 
-TERMINOLOGY_LAYOUT = 2
+TERMINOLOGY_LAYOUT = 4
 """The table layout this loader writes for an NCIt state; a reader states the layouts it can read and refuses the
 others."""
 REGISTRY_LAYOUT = 3
@@ -80,10 +80,10 @@ where n.nspname = 'oncospec' and c.relname in ('states', 'current') and a.attnum
 group by 1
 """
 
-# Layout 2 (NCIt). Each table keeps the line as `document` and the columns a reader queries, generated from it, so
-# PostgreSQL checks every value's type. `names.tsv` holds the line's words (oncospec.words) with their positions, built
-# without PostgreSQL's text parser: a query builds its tsquery by cast from the same words. The word rule is part of
-# the layout.
+# Layout 4 (NCIt; layout 3 is caDSR's). Each table keeps the line as `document` and the columns a reader queries,
+# generated from it, so PostgreSQL checks every value's type. `names.tsv` holds the line's words (oncospec.words) with
+# their positions, built without PostgreSQL's text parser: a query builds its tsquery by cast from the same words. The
+# word rule is part of the layout.
 _TABLES = """
 create schema {schema};
 create function {schema}.positional_tsvector(words jsonb) returns tsvector
@@ -128,6 +128,17 @@ create table {schema}.closure (
     descendant text generated always as (document->>'descendant') stored not null,
     depth integer generated always as ((document->'depth')::integer) stored not null
 );
+create table {schema}.kinds (
+    document jsonb not null,
+    code text generated always as (document->>'code') stored primary key,
+    type text generated always as (document->>'type') stored not null
+);
+create table {schema}.history (
+    document jsonb not null,
+    code text generated always as (document->>'code') stored not null,
+    position integer generated always as ((document->'position')::integer) stored not null,
+    primary key (code, position)
+);
 create table {schema}.names (
     document jsonb not null,
     code text generated always as (document->>'code') stored not null,
@@ -141,13 +152,15 @@ _INDEXES = """
 create index on {schema}.parents (code);
 create index on {schema}.parents (parent);
 create index on {schema}.roles (code);
+create index on {schema}.roles (target);
 create index on {schema}.associations (code);
 create index on {schema}.associations (target);
 alter table {schema}.closure add primary key (ancestor, depth, descendant);
 create index on {schema}.closure (descendant);
 create index on {schema}.names (code);
 create index on {schema}.names using gin (tsv);
-analyze {schema}.concepts, {schema}.parents, {schema}.roles, {schema}.associations, {schema}.closure, {schema}.names;
+analyze {schema}.concepts, {schema}.parents, {schema}.roles, {schema}.associations, {schema}.closure, {schema}.names,
+    {schema}.kinds, {schema}.history;
 """
 
 # Layout 3 (caDSR), as layout 2: the line as `document`, the columns a read queries generated from it. An item is keyed
@@ -226,7 +239,7 @@ class _Kind:
 _KINDS: Final = {
     'terminology': _Kind(
         sources=('ncit',),
-        format=2,
+        format=3,
         layout=TERMINOLOGY_LAYOUT,
         files={
             'concepts.jsonl': 'concepts',
@@ -236,6 +249,8 @@ _KINDS: Final = {
             'associations.jsonl': 'associations',
             'closure.jsonl': 'closure',
             'names.jsonl': 'names',
+            'kinds.jsonl': 'kinds',
+            'history.jsonl': 'history',
         },
         keyed='concepts.jsonl',
         single='release.json',
