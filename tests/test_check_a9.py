@@ -26,6 +26,7 @@ from typing import Final
 
 import pytest
 
+from oncospec.service.hierarchy import cursor_text
 from scripts import check_a9
 from tests.check_a9_support import EMPTY
 from tests.check_a9_support import FIXED
@@ -314,14 +315,15 @@ def test_a_refusal_answered_otherwise_fails_naming_it(check: Run, case: str, ans
     named(report, words)
 
 
-def test_a_next_cursor_that_is_no_json_list_fails_since_the_cursors_cannot_be_made(check: Run) -> None:
-    """Given `LARGEST`'s first page with a `nextCursor` that decodes to no JSON list, when the check runs, then a
-    failure says so (the walk on it fails as well)."""
+@pytest.mark.parametrize('text', ['aGVsbG8', 'W10', 'NQ'], ids=['no JSON', 'an empty list', 'a number'])
+def test_a_next_cursor_that_is_no_json_list_fails_since_the_cursors_cannot_be_made(check: Run, text: str) -> None:
+    """Given `LARGEST`'s first page with a `nextCursor` that decodes to no JSON, to a JSON list without a part or to
+    another JSON value, when the check runs, then a failure says so (the walk on it fails as well)."""
 
     def change(url: str, _times: int, body: Body) -> tuple[int, Body]:
         if url == f'{ROOT}/{LARGEST}/members':
-            body['nextCursor'] = 'aGVsbG8'
-            body['next'] = f'{ROOT}/{LARGEST}/members?cursor=aGVsbG8'
+            body['nextCursor'] = text
+            body['next'] = f'{ROOT}/{LARGEST}/members?cursor={text}'
         return 200, body
 
     check.front.change = change
@@ -330,6 +332,34 @@ def test_a_next_cursor_that_is_no_json_list_fails_since_the_cursors_cannot_be_ma
 
     assert status == 1
     named(report, f'members of {LARGEST}', 'no base64url JSON list')
+
+
+READ: Final[list[object]] = ['members', 'ncit', '26.09d', LARGEST, 'C1', 'C399xxxxxxxx']
+"""A `nextCursor` of another length than the fake's: one part more, its key longer. Each cursor below is a length
+whose base64 needs padding (stripped), and this one's decodes wrong padded to a multiple of five."""
+
+
+def test_the_cursors_made_from_a_next_cursor_are_spelt_as_the_service_spells_its_own(check: Run) -> None:
+    """Given `LARGEST`'s first page giving `READ` as its `nextCursor` when the refusals ask it, when the check runs,
+    then it asks `READ` with its last part replaced by a text of no code's form and by the last member's code, each
+    written as the service writes a cursor (`hierarchy.cursor_text`: compact JSON, base64url without padding), which
+    it reads in no other spelling, so that each is refused for its key alone; and the run is clean."""
+    text = cursor_text(READ)
+
+    def change(url: str, times: int, body: Body) -> tuple[int, Body]:
+        if url == f'{ROOT}/{LARGEST}/members' and not times:
+            body['nextCursor'] = text
+        return 200, body
+
+    check.front.change = change
+
+    status, report = check('--passes', '1', '--untimed')
+
+    assert (status, report['failures']) == (0, [])
+    urls = check.front.urls()
+    for key in ('x', SETS[LARGEST][-1]):
+        assert f'{ROOT}/{LARGEST}/members?cursor={cursor_text([*READ[:-1], key])}' in urls, key
+    assert f'{ROOT}/{FIXED}/members?cursor={text}' in urls
 
 
 @pytest.mark.parametrize('check', [False], indirect=True)
