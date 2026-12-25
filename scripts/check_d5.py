@@ -27,6 +27,7 @@ import asyncio
 from dataclasses import dataclass
 from dataclasses import field
 from functools import partial
+import gc
 import http.client
 import json
 import os
@@ -230,14 +231,20 @@ class _Check:
         self.failures: list[str] = []
 
     async def timed[T](self, timer: _Timer, query: str, call: Callable[[], Awaitable[T]]) -> T | str:
-        """`call` once to warm up, then `passes` times timed; its first answer, or `_REFUSED`."""
+        """`call` once to warm up, then `passes` times timed; its first answer, or `_REFUSED`. Python's cyclic
+        collector is off while a pass runs: a collection over the reference's release in memory takes about 0.5 s and
+        would be timed as the store's."""
         answer = await _store(call)
         if answer == _REFUSED:
             timer.refused.append(f'{query}: refused')
         for _ in range(self.passes):
-            started = time.perf_counter()
-            _ = await _store(call)
-            timer.add(query, time.perf_counter() - started)
+            gc.disable()
+            try:
+                started = time.perf_counter()
+                _ = await _store(call)
+                timer.add(query, time.perf_counter() - started)
+            finally:
+                gc.enable()
         return answer
 
     def expect(self, query: str, ours: object, reference: object) -> None:
