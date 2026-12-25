@@ -16,6 +16,7 @@ import pytest
 from oncospec import cadsr
 from oncospec import ncit
 from oncospec.cli import main
+from oncospec.sources import MAX_QUOTED
 from oncospec.states import BuildError
 from tests.ncit_support import DATE
 from tests.ncit_support import VERSION
@@ -246,6 +247,38 @@ def test_a_refusal_quotes_only_the_start_of_a_long_input(tmp_path: Path, case: s
     assert '7' * 100 in message
     assert '7' * 250 not in message
     assert any(mark in message for mark in ('...', '…', '5000', '5001'))
+
+
+AT_BOUND: Final = 'x' * MAX_QUOTED
+PAST_BOUND: Final = f'{AT_BOUND}… ({MAX_QUOTED + 1} characters)'
+KEY_QUOTING: Final = {
+    'a public id of exactly the bound': (
+        bare_row(public_id=AT_BOUND),
+        f'(data element {AT_BOUND}@1): a data element whose PUBLICID is not a number: {AT_BOUND!r}',
+    ),
+    'a public id one past the bound': (
+        bare_row(public_id=f'{AT_BOUND}x'),
+        f'(data element {PAST_BOUND}@1): a data element whose PUBLICID is not a number: '
+        + f'{AT_BOUND!r}… ({MAX_QUOTED + 1} characters)',
+    ),
+    'a version of exactly the bound': (
+        bare_row(version=AT_BOUND),
+        f'(data element 9001@{AT_BOUND}): a data element whose VERSION is not a version number: {AT_BOUND!r}',
+    ),
+    'a public id holding elements': (
+        bare_row(public_id='<A>1</A>'),
+        "(data element {'A': '1'}@1): a data element whose PUBLICID is not a number: {'A': '1'}",
+    ),
+}
+
+
+@pytest.mark.parametrize('case', KEY_QUOTING)
+def test_a_refused_key_is_quoted_whole_up_to_the_bound_and_cut_past_it(tmp_path: Path, case: str) -> None:
+    """The row's label writes the value bare, the reason quotes it as read (a text by its repr, elements as the object
+    they make); each holds `MAX_QUOTED` characters whole and cuts one more, naming its length."""
+    row, reason = KEY_QUOTING[case]
+
+    assert _refused(tmp_path, _cadsr(tmp_path, {FIRST: member(row)})) == f'{FIRST} {reason}'
 
 
 # --- targets that cannot be written --------------------------------------------------------------------------------
