@@ -18,6 +18,7 @@ import pytest
 
 from oncospec import queries
 from oncospec.service import create_app
+from oncospec.service.hierarchy import NOT_ISSUED
 from oncospec.service.hierarchy import cursor_text
 from tests.hierarchy_support import CHILDREN
 from tests.hierarchy_support import MANY
@@ -248,12 +249,15 @@ NEVER_SERVED: Final = {
 @pytest.mark.parametrize('case', NEVER_SERVED.values(), ids=NEVER_SERVED.keys())
 def test_a_cursor_whose_key_is_no_row_of_the_list_asked_is_refused(lists: TestClient, case: NeverServed) -> None:
     """Given a canonical cursor of the list, its concept, release and filters, whose key is no row of that list under
-    those filters and depth, when it is sent, then 400 `invalid-request`; the same request without it is answered."""
+    those filters and depth, when it is sent, then 400 `invalid-request` saying the cursor is not one this service
+    issued, naming the state read; the same request without it is answered."""
     url = path(case.name, case.query)
 
-    _ = refused(lists, url, cursor_holding(parts(case.name, case.key, case.filters)))
+    body = refused(lists, url, cursor_holding(parts(case.name, case.key, case.filters)))
 
-    assert answered(lists, url)[case.name]
+    listed = answered(lists, url)
+    assert listed[case.name]
+    assert (body['detail'], body.get('state')) == (NOT_ISSUED, listed['state'])
 
 
 @pytest.mark.parametrize('rewrite', ['another expression', 'spaced otherwise'])
@@ -279,8 +283,11 @@ def test_a_relationships_cursor_whose_roles_place_is_no_rows_is_refused(lists: T
 @pytest.mark.parametrize('name', LISTS)
 def test_a_cursor_with_no_row_after_it_is_refused(lists: TestClient, name: str) -> None:
     """Given a cursor that holds the key of the list's last row, which the service never issues, when it is sent, then
-    400 `invalid-request`, not an empty page."""
-    _ = refused(lists, path(name), cursor_holding(parts(name, OF[name].last)))
+    400 `invalid-request` saying the cursor is not one this service issued, naming the state read, not an empty
+    page."""
+    body = refused(lists, path(name), cursor_holding(parts(name, OF[name].last)))
+
+    assert (body['detail'], body.get('state')) == (NOT_ISSUED, answered(lists, path(name))['state'])
 
 
 # --- the cost of checking a key (D26) ---
