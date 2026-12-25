@@ -1318,7 +1318,9 @@ on a datatables-backend before 2.8.2.
   A pull request that builds or changes a route gives the measured cost and the tests that hold each refusal. Merged
   routes are not exempt: A1, A2 and A4's four lists get the same before M1.1's attackers start.
 - **Cases settled in writing:**
-  - A filter given with an empty value is refused, never read as no filter.
+  - A filter given with an empty value is refused, never read as no filter. The two request headers the contract
+    says are never refused, `If-None-Match` and `traceparent`, are the exception: an empty one is read as absent, as
+    RFC 9110 and W3C Trace Context have it (#84).
   - A `limit` or a batch size over its maximum is refused, never clamped.
   - A `maxDepth` beyond any depth is a clear limit and is honoured: every row served lies within it.
   - A filter of the right form that no row matches is a clear filter: an empty list with `total` 0.

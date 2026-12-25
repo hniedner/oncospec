@@ -123,6 +123,7 @@ paths:
       operationId: 'listVersions'
       x-operation: 'A1'
       summary: 'Every loaded content state of a terminology, in load order.'
+      description: 'Takes no query parameter: any parameter, an empty one included, is `invalid-request`.'
       parameters:
         - $ref: '#/components/parameters/terminology'
         - $ref: '#/components/parameters/ifNoneMatch'
@@ -200,6 +201,7 @@ paths:
       operationId: 'listChannels'
       x-operation: 'A1'
       summary: 'The channels of a terminology that name a state.'
+      description: 'Takes no query parameter: any parameter, an empty one included, is `invalid-request`.'
       parameters:
         - $ref: '#/components/parameters/terminology'
         - $ref: '#/components/parameters/ifNoneMatch'
@@ -277,6 +279,9 @@ paths:
       operationId: 'getConcept'
       x-operation: 'A2'
       summary: 'A concept by code, in a summary or a full view.'
+      description: >-
+        Takes `view` alone, at most once; any other query parameter, an empty one included, or `view` given twice is
+        `invalid-request`.
       parameters:
         - $ref: '#/components/parameters/terminology'
         - $ref: '#/components/parameters/version'
