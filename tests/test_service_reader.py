@@ -23,6 +23,7 @@ from uvicorn.config import LOGGING_CONFIG
 from oncospec.cli import main
 from oncospec.service import ServiceError
 from oncospec.service import create_app
+from oncospec.service.reads import _WITHDRAWN  # pyright: ignore[reportPrivateUsage]
 from oncospec.service.reads import Store
 from tests.service_support import READER_SQL
 from tests.service_support import Reader
@@ -213,18 +214,30 @@ def _grants() -> dict[str, str]:
 GRANTS: Final = _grants()
 
 
-def test_db_reader_sql_withdraws_the_large_object_writers_and_every_advisory_lock() -> None:
-    """The functions the start-up check below tries are those `db/reader.sql` withdraws: every large-object function
-    that makes or writes one, and every advisory lock function."""
-    names = {function.split('(')[0] for function in _revoked_functions()}
-
-    assert {'lo_create', 'lo_creat', 'lo_from_bytea', 'lo_put', 'lowrite', 'lo_import'} <= names
-    assert {name for name in names if 'advisory' in name} == {
+def test_db_reader_sql_withdraws_every_overload_of_the_large_object_writers_and_the_advisory_locks(
+    database: Database,
+) -> None:
+    """The functions `db/reader.sql` withdraws (and the start-up check below tries) are, as the server itself lists
+    them, every overload of each function that makes or writes a large object and of each advisory lock: a signature
+    left out, or one a PostgreSQL upgrade adds, fails here."""
+    names = ['lo_create', 'lo_creat', 'lo_from_bytea', 'lo_put', 'lowrite', 'lo_import']
+    names += [
         f'pg_{try_}advisory_{xact}lock{shared}'
         for try_ in ('', 'try_')
         for xact in ('', 'xact_')
         for shared in ('', '_shared')
-    }
+    ]
+
+    async def overloads(connection: asyncpg.Connection) -> set[str]:
+        rows = await connection.fetch(
+            """select proname || '(' || pg_get_function_identity_arguments(oid) || ')' from pg_proc
+            where proname = any($1::text[]) and pronamespace = 'pg_catalog'::regnamespace""",
+            names,
+        )
+        return {row[0] for row in rows}
+
+    assert set(_revoked_functions()) == database.run(overloads)
+    assert set(_revoked_functions()) == set(_WITHDRAWN)
 
 
 @pytest.mark.parametrize('grant', GRANTS.values(), ids=GRANTS.keys())
