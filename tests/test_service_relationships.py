@@ -453,17 +453,17 @@ PLACE: Final = {'in': 'subClassOf', 'expression': 0, 'nesting': []}
 
 def role_key(**changed: object) -> list[object]:
     """A role's key (direction, type, kind, other, place) of the form the service issues, with the `changed` place
-    fields."""
-    return ['outgoing', 'role', 'R2', 'C41', json.dumps(PLACE | changed)]
+    fields: its place written as the service writes it, so that only the changed field is not of that form."""
+    return ['outgoing', 'role', 'R2', 'C41', json.dumps(PLACE | changed, sort_keys=True, separators=(',', ':'))]
 
 
 BAD_KEYS: Final[dict[str, object]] = {
-    "a kind past PostgreSQL's integer": ['outgoing', 'role', 'R2147483648', 'C41', json.dumps(PLACE)],
+    "a kind past PostgreSQL's integer": ['outgoing', 'role', 'R2147483648', 'C41', role_key()[-1]],
     "an expression past PostgreSQL's integer": role_key(expression=2**31),
-    'a direction the service does not write': ['sideways', 'role', 'R2', 'C41', json.dumps(PLACE)],
-    'a type the service does not write': ['outgoing', 'roles', 'R2', 'C41', json.dumps(PLACE)],
-    'a kind of another form': ['outgoing', 'role', 'X1', 'C41', json.dumps(PLACE)],
-    'a code of another form': ['outgoing', 'role', 'R2', 'C0', json.dumps(PLACE)],
+    'a direction the service does not write': ['sideways', 'role', 'R2', 'C41', role_key()[-1]],
+    'a type the service does not write': ['outgoing', 'roles', 'R2', 'C41', role_key()[-1]],
+    'a kind of another form': ['outgoing', 'role', 'X1', 'C41', role_key()[-1]],
+    'a code of another form': ['outgoing', 'role', 'R2', 'C0', role_key()[-1]],
     'an empty place for a role': ['outgoing', 'role', 'R2', 'C41', ''],
     'a place without its fields': ['outgoing', 'role', 'R2', 'C41', '{}'],
     'a place that is no JSON': ['outgoing', 'role', 'R2', 'C41', 'not json'],
@@ -474,7 +474,8 @@ BAD_KEYS: Final[dict[str, object]] = {
     'a nesting member below zero': role_key(nesting=[{'operator': 'intersectionOf', 'member': -1}]),
     'a nesting member that is true': role_key(nesting=[{'operator': 'intersectionOf', 'member': True}]),
     'a nesting step that is no object': role_key(nesting=[1]),
-    "an association with a role's place": ['outgoing', 'association', 'A2', 'C41', json.dumps(PLACE)],
+    'a place with its nesting alone': ['outgoing', 'role', 'R2', 'C41', '{"nesting":[]}'],
+    "an association with a role's place": ['outgoing', 'association', 'A2', 'C41', role_key()[-1]],
 }
 """A key replaced inside: one part, or one field of a role's place, that the service never writes so."""
 
