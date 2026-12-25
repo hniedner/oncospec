@@ -14,15 +14,22 @@ MAX_VERSION_LENGTH = 32
 
 def check_version(name: str, versions: list[str], dates: list[str]) -> str:
     """The version of the release file `name`, which states `versions` (owl:versionInfo) and `dates` (dc:date)."""
+    _check_stated(name, versions, dates)
+    (version,) = versions
+    if (fault := version_fault(version)) is not None:
+        raise BuildError(f'{name}: the version {quoted(version)} {fault}')
+    return version
+
+
+def _check_stated(name: str, versions: list[str], dates: list[str]) -> None:
+    """Refuse a version or date stated twice, no version, and a date stated empty (a missing date stays absent)."""
     for stated, what in ((versions, 'version (owl:versionInfo)'), (dates, 'date (dc:date)')):
         if len(stated) > 1:
             raise BuildError(f'{name}: states its {what} {len(stated)} times, so none of them is its own')
     if not ''.join(versions).strip():
         raise BuildError(f'{name}: the ontology has no owl:versionInfo')
-    (version,) = versions
-    if (fault := version_fault(version)) is not None:
-        raise BuildError(f'{name}: the version {quoted(version)} {fault}')
-    return version
+    if any(not date.strip() for date in dates):
+        raise BuildError(f'{name}: the ontology states an empty date (dc:date)')
 
 
 def version_fault(version: str) -> str | None:
