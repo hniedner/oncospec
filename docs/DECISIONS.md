@@ -1289,6 +1289,9 @@ This narrows D2's "cloud second" to AWS.
 - **Open, the collation (#40, from #90's review):** A4's and A5's text orders follow the database's collation.
   `oncospec_full` is created builtin `C.UTF-8`. The AWS database is created the same way, or the queries say
   `collate "C"`.
+- **Open, the build's memory:** a release whose closure stays just under `MAX_CLOSURE` builds at about twice the peak
+  of 26.09d's (4.6 GB measured on 2026-12-25 against 2.4 GB). The AWS build runs on a machine sized to the bound, not
+  to 26.09d.
 
 ## D25 · MedDRA-coded rows of caDSR's public export may be shown, served and committed (owner, 2026-12-24)
 
