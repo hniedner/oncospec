@@ -314,10 +314,39 @@ def _under_a_file(tmp_path: Path) -> Path:
     return tmp_path / 'file' / 'state'
 
 
+def _published(tmp_path: Path) -> Path:
+    (tmp_path / 'published').mkdir()
+    _ = (tmp_path / 'published' / 'manifest.json').write_text('{}', encoding='utf-8')
+    return tmp_path / 'published'
+
+
+def _inside_a_state(tmp_path: Path) -> Path:
+    return _published(tmp_path) / 'state'
+
+
+def _two_levels_inside_a_state(tmp_path: Path) -> Path:
+    (_published(tmp_path) / 'part').mkdir()
+    return tmp_path / 'published' / 'part' / 'state'
+
+
+def _under_a_symlink_to_a_state(tmp_path: Path) -> Path:
+    (tmp_path / 'link').symlink_to(_published(tmp_path), target_is_directory=True)
+    return tmp_path / 'link' / 'state'
+
+
+def _under_a_dangling_symlink(tmp_path: Path) -> Path:
+    (tmp_path / 'link').symlink_to(tmp_path / 'nowhere')
+    return tmp_path / 'link' / 'state'
+
+
 TARGETS: Final = {
     'a symlink to an empty directory': _link_to_empty_directory,
     'a dangling symlink': _dangling_link,
     'under a file': _under_a_file,
+    'inside a published state': _inside_a_state,
+    'two levels inside a published state': _two_levels_inside_a_state,
+    'under a symlink to a published state': _under_a_symlink_to_a_state,
+    'under a dangling symlink': _under_a_dangling_symlink,
 }
 
 
@@ -344,6 +373,24 @@ def test_a_build_into_a_target_that_cannot_hold_a_state_is_one_reason_and_exit_o
 
     assert str(target) in capsys.readouterr().err
     assert _tree(tmp_path) == before
+
+
+@pytest.mark.parametrize(
+    'target', [_inside_a_state, _two_levels_inside_a_state, _under_a_symlink_to_a_state], ids=['in', 'deeper', 'link']
+)
+def test_a_build_inside_a_published_state_names_the_state(tmp_path: Path, target: Callable[[Path], Path]) -> None:
+    """Given a target inside a published state (a directory holding `manifest.json`), directly, deeper or through a
+    symbolic link, then the refusal names the state it would have changed, by its real path."""
+    source = tmp_path / SOURCE
+    _ = source.write_text(RELEASE, encoding='utf-8')
+    state = target(tmp_path)
+
+    with pytest.raises(BuildError) as refusal:
+        ncit.build(source, state, history=None)
+
+    assert str(refusal.value) == (
+        f'{state} is inside the published state {(tmp_path / "published").resolve()}: a built state is never changed'
+    )
 
 
 # --- sources that are not regular files, or not only a zip ---------------------------------------------------------
