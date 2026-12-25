@@ -11,18 +11,18 @@ the keys and the body are refused, never clamped (D26).
 import json
 import re
 from typing import TYPE_CHECKING
-from typing import Annotated
 from typing import Final
 from typing import cast
 
-from fastapi import Path
-from fastapi import Request
+from fastapi import Request  # noqa: TC002 (FastAPI resolves a route's annotations at run time)
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
 
 from oncospec import contract
 from oncospec import store
 from oncospec.contract import pattern
+from oncospec.service.answers import TerminologyParam
+from oncospec.service.answers import VersionParam
 from oncospec.service.answers import check_query
 from oncospec.service.problems import ProblemError
 from oncospec.service.reads import readable
@@ -169,8 +169,8 @@ class Batch:
     async def get_concepts(
         self,
         request: Request,
-        t: Annotated[str, Path(pattern=pattern('terminology'))],
-        v: Annotated[str, Path(pattern=pattern('version'))],
+        t: TerminologyParam,
+        v: VersionParam,
     ) -> Response:
         """A3: one result for each key of the body's `codes`, at its position, from the state `t@v`."""
         _check_media_type(request)

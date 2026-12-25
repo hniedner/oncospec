@@ -10,7 +10,9 @@ A page of paths holds each path's codes, from the concept up, and every concept 
 A cursor is bound to its list, its concept, the release read and the `maxDepth` asked: the base64url, without
 padding, of the JSON array [list, terminology, version, code, maxDepth or null, the last key served], the key being
 a code for parents and children, [depth, code] for ancestors and descendants, and for paths the number of paths
-served: a positive multiple of 100, below the total, or the cursor is not one this service issued.
+served: a positive multiple of 100, below the total. A cursor is followed only as this service writes it
+(`cursor_text`), with a key that is a row of its list within its depth and a row after it; any other is not one this
+service issued.
 """
 
 import base64
@@ -23,17 +25,19 @@ from typing import Final
 from typing import Literal
 from typing import cast
 
-from fastapi import Path
 from fastapi import Query
 from fastapi import Request
 from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route's annotations at run time)
 
 from oncospec import queries
 from oncospec import store
-from oncospec.contract import max_length
 from oncospec.contract import pattern
 from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import PINNED_CACHE
+from oncospec.service.answers import CodeParam
+from oncospec.service.answers import CursorParam
+from oncospec.service.answers import TerminologyParam
+from oncospec.service.answers import VersionParam
 from oncospec.service.answers import check_query
 from oncospec.service.answers import tagged
 from oncospec.service.problems import ProblemError
@@ -70,12 +74,12 @@ _TEXT_FORMS: Final = (
     _CODE,
 )
 _CURSOR_PARTS: Final = 6
+NOT_ISSUED: Final = 'the cursor is not one this service issued'
 
-TerminologyParam = Annotated[str, Path(pattern=pattern('terminology'))]
-VersionParam = Annotated[str, Path(pattern=pattern('version'))]
-CodeParam = Annotated[str, Path(pattern=pattern('code'))]
-CursorParam = Annotated[str | None, Query(pattern=pattern('cursor'), max_length=max_length('cursor'))]
-_MaxDepth = Annotated[int | None, Query(alias='maxDepth', ge=1)]
+# `maxDepth` as the contract writes an integer of at least 1: decimal digits, no sign, space, underscore or leading
+# zero (int() would read `1_0` as 10 and ` 01` as 1), at most 20 of them: past any 64-bit integer (2**63 is answered,
+# #36), deeper than any hierarchy, and short enough that every cursor it is part of fits the contract's maxLength.
+_MaxDepth = Annotated[str | None, Query(alias='maxDepth', pattern=r'^[1-9][0-9]{0,19}$')]
 
 
 @dataclass(frozen=True)
@@ -168,7 +172,7 @@ def _after(cursor: str, asked: _Asked, state: store.State, answer: dict[str, str
     why."""
     decoded = _decoded(cursor, asked.name)
     if decoded is None:
-        raise ProblemError('invalid-request', 'the cursor is not one this service issued', answer)
+        raise ProblemError('invalid-request', NOT_ISSUED, answer)
     (issued, terminology, version, of), depth, key = decoded
     if (issued, of) != (asked.name, asked.code):
         detail = f'the cursor continues the {issued} of {of}, not the {asked.name} of {asked.code}'
@@ -216,7 +220,8 @@ class Hierarchy:
         cursor: CursorParam = None,
     ) -> Response:
         """A4: a page of the descendants of `code` in the state `t@v`, within `max_depth` if given."""
-        return await self._answer(request, _Asked('descendants', t, v, code, max_depth), cursor)
+        depth = None if max_depth is None else int(max_depth)
+        return await self._answer(request, _Asked('descendants', t, v, code, depth), cursor)
 
     async def get_paths(
         self, request: Request, t: TerminologyParam, v: VersionParam, code: CodeParam, cursor: CursorParam = None
@@ -233,7 +238,7 @@ class Hierarchy:
             except queries.QueryError as error:
                 raise unknown_concept(state, code, answer) from error
         if offset >= page.total:
-            raise ProblemError('invalid-request', 'the cursor is not one this service issued', answer)
+            raise ProblemError('invalid-request', NOT_ISSUED, answer)
         paths: list[dict[str, object]] = [{'codes': list(codes)} for codes in page.paths]
         concepts = [item_summary(near, page.documents[near]) for near in sorted(page.documents, key=_number)]
         return list_answer(
@@ -252,8 +257,12 @@ class Hierarchy:
             after = None if cursor is None else _after(cursor, asked, state, answer)
             try:
                 items, total, following = await _page(read.connection, state, asked, after)
+            except queries.UnlistedKeyError as error:
+                raise ProblemError('invalid-request', NOT_ISSUED, answer) from error
             except queries.QueryError as error:
                 raise unknown_concept(state, asked.code, answer) from error
+        if after is not None and not items:
+            raise ProblemError('invalid-request', NOT_ISSUED, answer)
         depth: dict[str, object] = {} if asked.max_depth is None else {'maxDepth': asked.max_depth}
         listed = Listed(asked.terminology, asked.version, asked.code, asked.name, depth)
         return list_answer(request, listed, (state, answer), (items, total), cursor_text_of(asked, state, following))
@@ -329,9 +338,13 @@ def cursor_text(parts: list[object]) -> str:
 
 
 def cursor_parts(cursor: str) -> list[object] | None:
-    """The JSON list a cursor encodes, if it encodes one."""
+    """The JSON list a cursor encodes, if it encodes one and is written as `cursor_text` writes it: one text per
+    cursor, so that no other spelling of the same parts is followed."""
     try:
         decoded = cast('object', json.loads(base64.urlsafe_b64decode(cursor + '=' * (-len(cursor) % 4))))
     except ValueError:  # not base64 (binascii.Error), not UTF-8 or not JSON: each a ValueError
         return None
-    return cast('list[object]', decoded) if isinstance(decoded, list) else None
+    if not isinstance(decoded, list):
+        return None
+    parts = cast('list[object]', decoded)
+    return parts if cursor_text(parts) == cursor else None

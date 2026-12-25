@@ -34,11 +34,13 @@ from tests.store_support import build_registry_state
 from tests.store_support import build_state
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable
     from collections.abc import Callable
     from collections.abc import Generator
 
     from fastapi.testclient import TestClient
     from httpx2 import Response
+    import pytest
     from starlette.types import ASGIApp
 
     from oncospec.store import State
@@ -206,6 +208,21 @@ def made_role(database: Database, *, read_only: bool = True, superuser: bool = F
     finally:
         sql(database, f'drop owned by {name}')
         sql(database, f'drop role {name}')
+
+
+def rows_read(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """From now on, the rows each query of any asyncpg connection hands back, one entry per query (D26). Patched under
+    `fetch`, `fetchrow` and `fetchval` alike, pooled connections included; a server-side cursor's rows are not seen."""
+    handed: list[int] = []
+    execute = cast('Callable[..., Awaitable[list[object]]]', getattr(asyncpg.Connection, '_execute'))  # noqa: B009
+
+    async def counted(*args: object, **kwargs: object) -> list[object]:
+        found = await execute(*args, **kwargs)
+        handed.append(len(found))
+        return found
+
+    monkeypatch.setattr(asyncpg.Connection, '_execute', counted)
+    return handed
 
 
 @contextmanager

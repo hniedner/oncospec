@@ -619,6 +619,16 @@ def test_a_query_parameter_the_route_does_not_take_is_an_invalid_request(
     assert tree.get(f'{path(code, route)}?cursor={cursor}').status_code == 200
 
 
+def test_a_cursor_given_twice_to_parents_is_an_invalid_request(tree: TestClient) -> None:
+    """Given a cursor parents answers, when it is given twice, then 400 `invalid-request`."""
+    cursor = answered(tree, path(MANY, 'parents'))['nextCursor']  # MANY's 101 parents make two pages
+    assert tree.get(path(MANY, 'parents'), params={'cursor': cursor}).status_code == 200
+
+    refused = tree.get(f'{path(MANY, "parents")}?cursor={cursor}&cursor={cursor}')
+
+    _ = assert_problem(refused, '/problems/invalid-request')
+
+
 @pytest.mark.parametrize('route', ['parents', 'children', 'ancestors'])
 def test_max_depth_on_a_list_other_than_descendants_is_an_invalid_request(tree: TestClient, route: str) -> None:
     """Given `maxDepth` on parents, children or ancestors, then 400 `invalid-request`; without it, 200."""
@@ -635,6 +645,14 @@ BAD_DEPTHS: Final = {
     'twice': 'maxDepth=1&maxDepth=2',
     'another parameter beside it': 'maxDepth=1&limit=10',
     'another spelling': 'maxdepth=1',
+    'digits split by an underscore': 'maxDepth=1_0',
+    'a space before': 'maxDepth=%201',
+    'a space after': 'maxDepth=1%20',
+    'a plus sign': 'maxDepth=%2B1',
+    'a leading zero': 'maxDepth=01',
+    'a decimal point': 'maxDepth=1.0',
+    'more than twenty digits': 'maxDepth=1' + '0' * 20,
+    'more digits than an integer holds': 'maxDepth=' + '9' * 5000,
 }
 
 
@@ -872,3 +890,24 @@ def test_a_query_parameter_paths_does_not_take_is_an_invalid_request(tree: TestC
 
     _ = assert_problem(refused, '/problems/invalid-request')
     assert tree.get(f'{paths_of(MANY)}?cursor={cursor}').status_code == 200
+
+
+@pytest.mark.parametrize('depth', ['2147483647', '2147483648', '9' * 20])
+def test_a_max_depth_past_every_depth_is_every_depth(tree: TestClient, depth: str) -> None:
+    """Given a `maxDepth` deeper than any hierarchy, up to and past what a 32-bit integer holds, then the walk is the
+    one without it, and the answer echoes `maxDepth` as asked."""
+    body = answered(tree, path(APEX, 'descendants') + f'?maxDepth={depth}')
+
+    assert body['descendants'] == answered(tree, path(APEX, 'descendants'))['descendants']
+    assert body['maxDepth'] == int(depth)
+
+
+def test_the_deepest_max_depth_accepted_continues_by_its_next_link(tree: TestClient) -> None:
+    """Given the longest `maxDepth` the service accepts (20 digits) on a list of more than one page, then its `next`
+    is followed to the rest: the service never issues a cursor it refuses."""
+    depth = '9' * 20
+    first = answered(tree, path(HUNDRED, 'descendants') + f'?maxDepth={depth}')
+
+    rest = answered(tree, first['next'])
+
+    assert [item['code'] for item in first['descendants'] + rest['descendants']] == [c for c, _ in HUNDRED_DESCENDANTS]

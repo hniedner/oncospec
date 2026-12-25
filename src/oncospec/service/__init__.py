@@ -1,17 +1,19 @@
 """The HTTP service: the built operations of `spec/operations.yaml` (A1, A2, A3, A4, A5, P1, P5), as
 `spec/openapi.yaml` states them.
 
-Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, CORS, internal errors,
-D17; the trace and the logger in `tracing`), `reads` (the reader role, the time limits, a read within its limit and the
-listing of states), `answers` (the query check, caching and tags), and the routes by area, `terminology` (A1, A2),
-`batch` (A3), `hierarchy` (A4), `relationships` (A5) and `platform` (P1, P5).
+Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, encoded slashes, CORS,
+internal errors, D17; the trace and the logger in `tracing`), `reads` (the reader role, the time limits, a read within
+its limit and the listing of states), `answers` (the parameters, the query check, caching and tags), and the routes by
+area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4), `relationships` (A5) and `platform` (P1, P5).
 """
 
 import asyncio
 from contextlib import asynccontextmanager
 import copy
+import logging
 from typing import TYPE_CHECKING
 from typing import cast
+from typing import override
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -21,6 +23,7 @@ from uvicorn.config import LOGGING_CONFIG
 
 from oncospec.service import batch
 from oncospec.service.hierarchy import Hierarchy
+from oncospec.service.middleware import EncodedSlashes
 from oncospec.service.middleware import InternalErrors
 from oncospec.service.middleware import PublicCORS
 from oncospec.service.middleware import TraceContext
@@ -61,9 +64,10 @@ def create_app() -> FastAPI:
     app.add_exception_handler(ProblemError, on_problem)
     app.add_exception_handler(RequestValidationError, on_invalid)
     app.add_exception_handler(HTTPException, on_routing)
-    # Added innermost first: a request passes TraceContext, then PublicCORS, then InternalErrors.
+    # Added innermost first: a request passes TraceContext, EncodedSlashes, PublicCORS, then InternalErrors.
     app.add_middleware(InternalErrors)
-    app.add_middleware(PublicCORS)
+    app.add_middleware(PublicCORS, routes=app.routes)  # the app's own list, which the routes below are added to
+    app.add_middleware(EncodedSlashes)
     app.add_middleware(TraceContext)
     concepts = '/terminology/{t}@{v}/concepts/{code}'
     reading = {
@@ -97,15 +101,31 @@ async def _check() -> None:
 
 def serve(host: str, port: int) -> None:
     """Run the service with uvicorn until it is stopped. Before anything starts, the reader's connection is opened and
-    checked once, so a refusal is a ServiceError to the caller and not a failed startup inside uvicorn."""
+    checked once, so a refusal is a ServiceError to the caller and not a failed startup inside uvicorn. Forwarded
+    headers are not read (`FORWARDED_ALLOW_IPS` notwithstanding): the client logged is the connection's peer."""
     asyncio.run(_check())
-    uvicorn.run(create_app(), host=host, port=port, log_config=_log_config())
+    uvicorn.run(create_app(), host=host, port=port, log_config=_log_config(), proxy_headers=False)
+
+
+class _Printable(logging.Filter):
+    """Writes each text of an access log record as printable ASCII: a request's path cannot start a line of its own or
+    send a terminal a control sequence."""
+
+    @override
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                arg.encode('unicode_escape').decode('ascii') if isinstance(arg, str) else arg for arg in record.args
+            )
+        return True
 
 
 def _log_config() -> dict[str, object]:
     """uvicorn's logging, with the service's logger on uvicorn's handler, so its lines carry their level as uvicorn's
-    own do."""
+    own do, and the access log's texts escaped (`_Printable`)."""
     config = copy.deepcopy(LOGGING_CONFIG)
     loggers = cast('dict[str, object]', config['loggers'])
     loggers['oncospec'] = {'handlers': ['default']}  # its lines are warnings and errors
+    config['filters'] = {'printable': {'()': _Printable}}
+    cast('dict[str, dict[str, object]]', config['handlers'])['access']['filters'] = ['printable']
     return config
