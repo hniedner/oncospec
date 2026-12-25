@@ -75,7 +75,10 @@ TerminologyParam = Annotated[str, Path(pattern=pattern('terminology'))]
 VersionParam = Annotated[str, Path(pattern=pattern('version'))]
 CodeParam = Annotated[str, Path(pattern=pattern('code'))]
 CursorParam = Annotated[str | None, Query(pattern=pattern('cursor'), max_length=max_length('cursor'))]
-_MaxDepth = Annotated[int | None, Query(alias='maxDepth', ge=1)]
+# `maxDepth` as the contract writes an integer of at least 1: decimal digits, no sign, space, underscore or leading
+# zero (int() would read `1_0` as 10 and ` 01` as 1), at most 20 of them: past any 64-bit integer (2**63 is answered,
+# #36), deeper than any hierarchy, and short enough that every cursor it is part of fits the contract's maxLength.
+_MaxDepth = Annotated[str | None, Query(alias='maxDepth', pattern=r'^[1-9][0-9]{0,19}$')]
 
 
 @dataclass(frozen=True)
@@ -216,7 +219,8 @@ class Hierarchy:
         cursor: CursorParam = None,
     ) -> Response:
         """A4: a page of the descendants of `code` in the state `t@v`, within `max_depth` if given."""
-        return await self._answer(request, _Asked('descendants', t, v, code, max_depth), cursor)
+        depth = None if max_depth is None else int(max_depth)
+        return await self._answer(request, _Asked('descendants', t, v, code, depth), cursor)
 
     async def get_paths(
         self, request: Request, t: TerminologyParam, v: VersionParam, code: CodeParam, cursor: CursorParam = None
