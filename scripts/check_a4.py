@@ -213,10 +213,14 @@ def deprecated_without_retired(state_dir: Path) -> list[str]:
     return sorted(found, key=_number)
 
 
+_PROBLEM: Final = 'application/problem+json'
+
+
 class Client:
-    """GETs on one kept-alive connection, each timed. The server closes it after a few idle seconds (uvicorn: 5), and
-    comparing a list with the reference can take longer: a GET that finds it closed connects again and asks once more,
-    timed from the second asking."""
+    """GETs on one kept-alive connection, each timed, each with its body read as JSON where it is 200 or a problem
+    (RFC 9457), else None. The server closes it after a few idle seconds (uvicorn: 5), and comparing a list with the
+    reference can take longer: a GET that finds it closed connects again and asks once more, timed from the second
+    asking."""
 
     def __init__(self, base_url: str) -> None:
         parts = urlsplit(base_url)
@@ -236,7 +240,8 @@ class Client:
         response = self.connection.getresponse()
         body = response.read()
         seconds = time.perf_counter() - started
-        return response.status, json.loads(body) if response.status == http.HTTPStatus.OK else None, seconds
+        parsed = response.status == http.HTTPStatus.OK or response.getheader('Content-Type') == _PROBLEM
+        return response.status, json.loads(body) if parsed else None, seconds
 
 
 def reference_item(code: str, document: dict[str, Any] | None) -> dict[str, Any]:
