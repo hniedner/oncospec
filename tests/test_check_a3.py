@@ -21,6 +21,7 @@ Not seen: the real service (A3's own tests hold it) and the full release (that r
 
 from dataclasses import dataclass
 from dataclasses import field
+import http.client
 import json
 import math
 import os
@@ -42,6 +43,7 @@ from tests.service_support import serving
 if TYPE_CHECKING:
     from collections.abc import Callable
     from collections.abc import Iterator
+    from collections.abc import Mapping
     from pathlib import Path
 
     from starlette.types import Receive
@@ -160,14 +162,15 @@ def view_of(held: list[dict[str, Any]], view: str) -> Body:
 
 @dataclass
 class Request:
-    """A request the fake had: its method, path, `view`, the keys posted (None for a GET), and how many times the same
-    request came before."""
+    """A request the fake had: its method, path, `view`, the keys posted (None for a GET), how many times the same
+    request came before, and its `Content-Type` (None for none)."""
 
     method: str
     path: str
     view: str | None
     codes: tuple[str, ...] | None
     times: int
+    media: str | None = None
 
 
 @dataclass
@@ -234,7 +237,7 @@ class Fake:
         body = {'state': STATE, 'license': LICENSE, 'view': view, 'results': results}
         return Answer(200, {'content-type': 'application/json', 'cache-control': 'no-store', 'vary': 'Origin'}, body)
 
-    def answer(self, method: str, url: str, content: bytes, port: int) -> Answer:
+    def answer(self, method: str, url: str, content: bytes, port: int, media: str | None = None) -> Answer:
         split = urlsplit(url)
         view = dict(parse_qsl(split.query)).get('view')
         codes = tuple(json.loads(content)['codes']) if method == 'POST' else None
@@ -242,7 +245,7 @@ class Fake:
             (seen.method, seen.path, seen.view, seen.codes) == (method, split.path, view, codes)
             for seen in self.requests()
         )
-        request = Request(method, split.path, view, codes, times)
+        request = Request(method, split.path, view, codes, times, media)
         self.seen.append((request, port))
         if codes is not None and split.path == BATCH:
             answer = self.batch(codes, view)
@@ -266,7 +269,8 @@ class Fake:
             content, more = content + message.get('body', b''), message.get('more_body', False)
         query = scope['query_string'].decode()
         url = scope['path'] + (f'?{query}' if query else '')
-        answer = self.answer(scope['method'], url, content, scope['client'][1])
+        media = next((value.decode() for name, value in scope['headers'] if name == b'content-type'), None)
+        answer = self.answer(scope['method'], url, content, scope['client'][1], media)
         sent = answer.content()
         headers = [(name.encode(), value.encode()) for name, value in answer.headers.items()]
         headers.append((b'content-length', str(len(sent)).encode()))
@@ -408,6 +412,46 @@ def test_every_batch_is_sent_once_to_warm_up_and_once_a_pass_and_a2_read_once_a_
     assert report['all']['n'] == passes * len(read) == passes * (len(FIXED) - 3) * 2 + passes * 3
     timed = check.fake.seen[-passes * len(report['batches']) :]
     assert len({port for _request, port in timed}) == 1
+
+
+def test_a_batch_is_posted_as_json_and_a_get_names_no_media_type(check: Run) -> None:
+    """Given the batches the rules give, when the check runs, then every POST says its body is `application/json`, as
+    A3 requires (else 415; the media type in any case, RFC 9110, 8.3.1), and no GET, which has no body, names one."""
+    _ = check('--passes', '1', '--untimed')
+
+    assert {(request.media or '').lower() for request in check.fake.posts()} == {'application/json'}
+    assert {request.media for request in check.fake.requests() if request.codes is None} == {None}
+
+
+def test_a_kept_alive_connection_the_server_closed_before_a_batch_is_opened_again_for_that_batch(
+    check: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a server that has closed the kept-alive connection when the first batch is posted (as uvicorn does after
+    five idle seconds), when the check runs, then it connects again and posts the same batch once more: the run is
+    clean, as if nothing had closed."""
+    request, getresponse = http.client.HTTPConnection.request, http.client.HTTPConnection.getresponse
+    methods: list[str] = []
+
+    def noted(
+        self: http.client.HTTPConnection, method: str, url: str, body: bytes | None, headers: Mapping[str, str]
+    ) -> None:
+        methods.append(method)
+        request(self, method, url, body, headers)
+
+    def closed_once(self: http.client.HTTPConnection) -> http.client.HTTPResponse:
+        if methods == ['POST']:
+            methods.append('closed')
+            self.close()
+            raise http.client.RemoteDisconnected('Remote end closed connection without response')
+        return getresponse(self)
+
+    monkeypatch.setattr(http.client.HTTPConnection, 'request', noted)
+    monkeypatch.setattr(http.client.HTTPConnection, 'getresponse', closed_once)
+
+    status, report = check('--passes', '1', '--untimed')
+
+    assert methods[:3] == ['POST', 'closed', 'POST']
+    assert (status, report['failures']) == (0, [])
 
 
 def test_the_report_holds_the_load_at_the_start_before_the_passes_and_after_them(
