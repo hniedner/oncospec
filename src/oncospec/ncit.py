@@ -1,6 +1,6 @@
 """Build an NCIt content state from a published NCIt OWL release file (RDF/XML as the OWL API writes it).
 
-`build(source, state_dir)` writes a format-2 state (`FORMAT`) into a new directory:
+`build(source, state_dir, history=...)` writes a format-3 state (`FORMAT`) into a new directory:
 
 - `concepts.jsonl`: one JSON object per top-level `owl:Class`, in code order, with its annotations;
 - `parents.jsonl`: one row per parent edge, `defining` true for a named class inside the class's
@@ -9,18 +9,27 @@
   it stands in, that element's number in the class, and its nesting of intersections and unions, at most
   `_MAX_NESTING` deep;
 - `associations.jsonl`: one row per A-property that links the class to a concept;
+- `kinds.jsonl`: one row per declared kind, roles (`owl:ObjectProperty`, R-codes) then associations (A-coded
+  `owl:AnnotationProperty`), each by number, with its code, type and `rdfs:label` where it has one;
+- `history.jsonl`: the rows of the release's `subset_cumulative_history_<v>.zip` (`oncospec.ncit_history`), empty for
+  a release built without one;
 - `closure.jsonl`: every (ancestor, descendant, depth) over both kinds of parent edge, depth the fewest edges;
 - `names.jsonl`: one row per preferred name (P108) and synonym (P90), with its position among the concept's
   annotations and its words (`oncospec.words.words`);
 - `release.json`: the release's version, date, annotation properties, its list of concept statuses, the subjects it
   describes without declaring them, and the semantic types outside its `Semantic_Type-enum`;
-- `manifest.json`: its format, the terminology and version, the source file's name, size and SHA-256, and the SHA-256
-  of each file above.
+- `manifest.json`: its format, the terminology and version, the source file's name, size and SHA-256, the history
+  file's (or the name of the one the release lacks), and the SHA-256 of each file above.
 
 Each served value is an entry with the property's `code`, its `type` and its `value`, plus the `rdf:datatype` where
-the source writes one. The type of a P-property is its declared label; the four other annotations (`rdfs:label`,
-`oboInOwl:hasDbXref`, `owl:deprecated`, `rdfs:comment`) take their local name as type. Roles and associations are
-stored by code: the role names (the labels of the `owl:ObjectProperty` declarations) are not in the state.
+the source writes one; NHC0 is one too. The type is the label the release declares for the property (a P-property
+must be declared); the five others (`rdfs:label`, `oboInOwl:hasDbXref`, `owl:deprecated`, `rdfs:comment`, NHC0) take
+their local name where the release declares none. A declaration with two labels fails the build. Every role and
+association a class uses must be declared as one; their labels are in `kinds.jsonl`.
+
+Bounds, past which the build fails: `MAX_KINDS` declared kinds (A6's list is never cut); codes of `MAX_CODE_LENGTH`
+characters, place numbers of `MAX_PLACE_NUMBER` and versions of `MAX_VERSION_LENGTH` (no A5 cursor passes the
+contract's length); `MAX_PATH_WORK` concepts on one concept's paths (`oncospec.ncit_parents`; A4's paths).
 
 An `owl:Axiom` on a concept is attached to the value it annotates, wherever in the file the class stands. An axiom on
 a subject the file has already declared as something other than a concept (an annotation or object property, a
@@ -45,6 +54,9 @@ from defusedxml import DefusedXmlException
 from defusedxml import ElementTree
 
 from oncospec import contract
+from oncospec import ncit_history
+from oncospec import ncit_parents
+from oncospec.ncit_parents import number
 from oncospec.states import BuildError
 from oncospec.states import check_target
 from oncospec.states import json_line
@@ -81,6 +93,8 @@ _NAMED: dict[str, tuple[str, str, frozenset[str]]] = {
     f'{_OWL}deprecated': ('owl:deprecated', 'deprecated', frozenset({_DATATYPE})),
     f'{_RDFS}comment': ('rdfs:comment', 'comment', frozenset()),
 }
+# Each non-P entry's code, and the key the release's declaration of its property is read under.
+_IRIS = {code: tag.lstrip('{').replace('}', '') for tag, (code, _, _) in _NAMED.items()} | {'NHC0': 'NHC0'}
 _SUBCLASS = f'{_RDFS}subClassOf'
 _EQUIVALENT = f'{_OWL}equivalentClass'
 _TOPS = {_SUBCLASS: 'subClassOf', _EQUIVALENT: 'equivalentClass'}
@@ -110,8 +124,23 @@ _STATUS = 'P310'
 _SEMANTIC_TYPE = 'P106'
 _NAMES = frozenset({'P108', 'P90'})  # the preferred name and the synonyms: one names row each
 _BOOLEAN = 'http://www.w3.org/2001/XMLSchema#boolean'
-FORMAT = 2
+FORMAT = 3
 """The manifest format this builder writes; a loader names the formats it reads."""
+MAX_KINDS = 1000
+"""The most kinds (roles and associations) a release may declare; past it the build fails, so A6 never cuts its list."""
+MAX_CODE_LENGTH = 10
+"""The longest concept, role or association code a build accepts, so no A5 cursor passes the contract's maxLength."""
+MAX_PLACE_NUMBER = 9999
+"""The largest `expression` and `member` number of a role's place a build accepts, for the same reason."""
+MAX_VERSION_LENGTH = 32
+"""The longest release version a build accepts, for the same reason."""
+MAX_PATH_WORK = 300_000
+"""The largest sum of the lengths of one concept's paths up to a root (the work of A4's paths for it; 28,481 at most in
+26.09d); past it the build fails, so no release can make one request do more."""
+_PROPERTIES = frozenset({f'{_OWL}AnnotationProperty', f'{_OWL}ObjectProperty'})
+_KIND_CODE = re.compile(contract.pattern('kind'))
+_BOUNDED_CONCEPT = re.compile(rf'C[1-9]\d{{0,{MAX_CODE_LENGTH - 2}}}')
+_KIND = {'role': re.compile(re.escape(NS) + r'(R\d+)'), 'association': re.compile(re.escape(NS) + r'(A\d+)')}
 
 
 @dataclass
@@ -151,6 +180,7 @@ class _Release:
     undeclared: dict[str, dict[str, object]] = field(default_factory=dict)
     subjects: set[str] = field(default_factory=set)
     pending: list[_Axiom] = field(default_factory=list)
+    kinds: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 def _entry(code: str, kind: str, value: str, datatype: str | None) -> dict[str, str]:
@@ -169,18 +199,45 @@ def _concept_code(iri: str | None) -> str | None:
     if iri is None or not iri.startswith(NS):
         return None
     code = iri.removeprefix(NS)
-    return code if _CONCEPT.fullmatch(code) else None
+    if _CONCEPT.fullmatch(code) is None:
+        return None
+    if len(code) > MAX_CODE_LENGTH:
+        raise BuildError(f'{code}: a concept code longer than {MAX_CODE_LENGTH} characters')
+    return code
 
 
-def build(source: Path, state_dir: Path) -> None:
-    """Build the content state of `source` into `state_dir`, which must not exist or be an empty directory."""
+def build(source: Path, state_dir: Path, *, history: Path | None) -> None:
+    """Build the content state of `source` into `state_dir`, which must not exist or be an empty directory, with
+    `history`, the release's `subset_cumulative_history_<v>.zip`, or None for a release built without one."""
     check_target(state_dir)
     release, read = _read_source(source)
-    if not (release.version or '').strip():
-        raise BuildError(f'{source.name}: the ontology has no owl:versionInfo')
+    version = _check_version(source, release.version)
     for axiom in release.pending:
         _attach(axiom, release)
-    _write(state_dir, release, read, _closure(release.parents))
+    _check_kinds(release)
+    for code in release.concepts:
+        release.concepts[code] = [_typed(annotation, release) for annotation in release.concepts[code]]
+    past = ncit_history.History(file={'absent': ncit_history.file_name(version)})
+    if history is not None:
+        active = {code for code, annotations in release.concepts.items() if not _deprecated(annotations)}
+        concepts = (release.concepts.keys(), active)
+        past = ncit_history.history(history, version, release.date, concepts, _BOUNDED_CONCEPT)
+    closure = ncit_parents.closure(release.parents)
+    ncit_parents.check_path_work(release.parents, MAX_PATH_WORK)
+    _write(state_dir, release, read, closure, past)
+
+
+def _check_version(source: Path, version: str | None) -> str:
+    """The release's version: one the contract's `v` addresses, at most `MAX_VERSION_LENGTH` characters long."""
+    if not (version or '').strip():
+        raise BuildError(f'{source.name}: the ontology has no owl:versionInfo')
+    written = cast('str', version)
+    if len(written) > MAX_VERSION_LENGTH or re.fullmatch(contract.pattern('version'), written) is None:
+        raise BuildError(
+            f'{source.name}: the version {written!r} is not one the contract addresses (its `v` pattern, at most '
+            + f'{MAX_VERSION_LENGTH} characters)'
+        )
+    return written
 
 
 def _read_source(source: Path) -> tuple[_Release, dict[str, object]]:
@@ -198,18 +255,27 @@ def _read_source(source: Path) -> tuple[_Release, dict[str, object]]:
 
 
 def _read(handle: BinaryIO) -> _Release:
-    release = _Release()
+    release, properties = _Release(), set[str]()
     for element in _top_level(handle):
         reader = _READERS.get(element.tag)
         if reader is None:
             raise BuildError(f'unexpected top-level element {element.tag}')
         if element.tag in _DECLARING:
-            about = element.get(_ABOUT)
-            if about is None:
-                raise BuildError(f'a top-level {_DECLARING[element.tag]} without rdf:about: its subject is unnamed')
-            release.subjects.add(about)
+            _subject(element, release, properties)
         reader(element, release)
     return release
+
+
+def _subject(element: Element, release: _Release, properties: set[str]) -> None:
+    """Note the subject a top-level declaration names; a property declared twice fails the build."""
+    about = element.get(_ABOUT)
+    if about is None:
+        raise BuildError(f'a top-level {_DECLARING[element.tag]} without rdf:about: its subject is unnamed')
+    if element.tag in _PROPERTIES:
+        if about in properties:
+            raise BuildError(f"{_local(about)}: declared twice, so neither declaration is the property's")
+        properties.add(about)
+    release.subjects.add(about)
 
 
 def _top_level(handle: BinaryIO) -> Iterator[Element]:
@@ -237,12 +303,64 @@ def _read_ontology(element: Element, release: _Release) -> None:
 
 
 def _read_property(element: Element, release: _Release) -> None:
-    label = element.findtext(f'{_RDFS}label')
+    label = _one_label(element)
     if label is not None:
         about = _local(element.get(_ABOUT))
         if not about:
             raise BuildError(f'an owl:AnnotationProperty about the empty IRI (rdf:about="") labelled {label!r}')
         release.properties[about] = label
+    if _KIND['association'].fullmatch(element.get(_ABOUT) or ''):
+        _declare(element, 'association', label, release)
+
+
+def _read_role(element: Element, release: _Release) -> None:
+    """An `owl:ObjectProperty`: a role, whose rdf:about is the namespace and an R-code."""
+    if _KIND['role'].fullmatch(element.get(_ABOUT) or '') is None:
+        raise BuildError(f'an owl:ObjectProperty about {element.get(_ABOUT)!r}, which is not {NS} and an R-code')
+    _declare(element, 'role', _one_label(element), release)
+
+
+def _one_label(element: Element) -> str | None:
+    """A declaration's rdfs:label, if it has one; two fail the build, since neither is the property's."""
+    labels = [label.text or '' for label in element.findall(f'{_RDFS}label')]
+    if len(labels) > 1:
+        raise BuildError(f'{_local(element.get(_ABOUT))}: declared with {len(labels)} labels (rdfs:label)')
+    return labels[0] if labels else None
+
+
+def _declare(element: Element, kind: str, label: str | None, release: _Release) -> None:
+    code = _local(element.get(_ABOUT))
+    if len(code) > MAX_CODE_LENGTH:
+        raise BuildError(f'{code}: a {kind} code longer than {MAX_CODE_LENGTH} characters')
+    if not _KIND_CODE.match(code):
+        raise BuildError(f'{code}: a {kind} code with a leading zero, which the contract cannot name')
+    release.kinds[code] = {'code': code, 'type': kind} | ({} if label is None else {'label': label})
+    if len(release.kinds) > MAX_KINDS:
+        raise BuildError(f'the release declares more than {MAX_KINDS} roles and associations')
+
+
+def _deprecated(annotations: list[_Annotation]) -> bool:
+    return any(annotation.code == 'owl:deprecated' for annotation in annotations)  # only `true` is ever built
+
+
+def _check_kinds(release: _Release) -> None:
+    """Every role and association a concept uses is declared as one: A5's `kind.type` and A6 never disagree."""
+    for kind, rows, column in (('role', release.roles, 'role'), ('association', release.associations, 'association')):
+        for code, used in rows.items():
+            for row in used:
+                declared = release.kinds.get(cast('str', row[column]), {}).get('type')
+                if declared != kind:
+                    raise BuildError(f'{code}: uses {row[column]} as a {kind}, which the release does not declare')
+
+
+def _typed(annotation: _Annotation, release: _Release) -> _Annotation:
+    """`annotation` typed by the label the release declares for its property, where the property is one of the non-P
+    ones (`_NAMED`, NHC0): the local name only where the release declares none (in 26.09d rdfs:label, rdfs:comment
+    and owl:deprecated)."""
+    if annotation.code not in _IRIS:
+        return annotation
+    annotation.type = release.properties.get(_IRIS[annotation.code], annotation.type)
+    return annotation
 
 
 def _read_datatype(element: Element, release: _Release) -> None:
@@ -267,10 +385,6 @@ def _read_description(element: Element, release: _Release) -> None:
     if code in release.concepts or code in release.undeclared:
         raise BuildError(f'{code}: described by an rdf:Description and by another element; its content would be split')
     release.undeclared[code] = {'subject': code, 'annotations': len(element), 'axioms': 0}
-
-
-def _ignore(_element: Element, _release: _Release) -> None:
-    """Object properties (the roles' declarations): roles are stored by R-code, so their labels are not read."""
 
 
 def _read_class(element: Element, release: _Release) -> None:
@@ -349,6 +463,9 @@ def _member(
     is allowed only directly in a definition's intersection, where it is a defining parent."""
     if item.tag == _RESTRICTION:
         role, target = _restriction(code, item)
+        numbers = [expression.number, *(cast('int', step['member']) for step in nesting)]
+        if max(numbers) > MAX_PLACE_NUMBER:
+            raise BuildError(f'{code}: a role whose place numbers {numbers} go past {MAX_PLACE_NUMBER}')
         expression.roles.append(
             {
                 'code': code,
@@ -448,8 +565,8 @@ def _annotation(code: str, child: Element, release: _Release) -> _Annotation | N
         _expect_attributes(code, child, allowed)
         return _check_deprecated(code, _Annotation(prop, kind, _text(code, child), child.get(_DATATYPE)))
     prop = _p_code(code, child, 'the class')
-    if prop == 'NHC0':
-        return None
+    if prop == 'NHC0':  # kept as written: the full view drops nothing; `code` is its projection
+        return _Annotation(prop, prop, _text(code, child), child.get(_DATATYPE))
     value = _text(code, child)
     _check_value(code, prop, value, release)
     return _Annotation(prop, _label(code, prop, release), value, child.get(_DATATYPE))
@@ -593,36 +710,12 @@ def _attach(axiom: _Axiom, release: _Release) -> None:
 _READERS: dict[str, Callable[[Element, _Release], None]] = {
     f'{_OWL}Ontology': _read_ontology,
     f'{_OWL}AnnotationProperty': _read_property,
-    f'{_OWL}ObjectProperty': _ignore,
+    f'{_OWL}ObjectProperty': _read_role,
     f'{_RDFS}Datatype': _read_datatype,
     f'{_RDF}Description': _read_description,
     f'{_OWL}Class': _read_class,
     f'{_OWL}Axiom': _read_axiom,
 }
-
-
-def _number(code: str) -> int:
-    return int(code[1:])
-
-
-def _closure(parents: dict[str, list[tuple[str, bool]]]) -> list[tuple[str, str, int]]:
-    """Every (ancestor, descendant, depth) over the parent edges of both kinds, without the self pair, `depth` the
-    fewest edges; ordered by ancestor number, depth and descendant number. A cycle fails the build."""
-    up = {code: [parent for parent, _ in edges] for code, edges in parents.items()}
-    rows: list[tuple[str, str, int]] = []
-    for descendant, nearest in up.items():
-        depths: dict[str, int] = {}
-        frontier, depth = nearest, 1
-        while frontier:
-            found = [code for code in dict.fromkeys(frontier) if code not in depths]
-            if descendant in found:
-                raise BuildError(f'{descendant}: a cycle of parents leads back to it')
-            for code in found:
-                depths[code] = depth
-            frontier, depth = [parent for code in found for parent in up.get(code, [])], depth + 1
-        rows.extend((ancestor, descendant, at) for ancestor, at in depths.items())
-    rows.sort(key=lambda row: (_number(row[0]), row[2], _number(row[1])))
-    return rows
 
 
 def _outside_enum(release: _Release, codes: list[str]) -> list[dict[str, str]] | None:
@@ -639,8 +732,14 @@ def _outside_enum(release: _Release, codes: list[str]) -> list[dict[str, str]] |
     ]
 
 
-def _write(state_dir: Path, release: _Release, source: dict[str, object], closure: list[tuple[str, str, int]]) -> None:
-    codes = sorted(release.concepts, key=_number)
+def _write(
+    state_dir: Path,
+    release: _Release,
+    source: dict[str, object],
+    closure: list[tuple[str, str, int]],
+    past: ncit_history.History,
+) -> None:
+    codes = sorted(release.concepts, key=number)
     concepts = (
         json_line({'code': code, 'annotations': [annotation.as_json() for annotation in release.concepts[code]]})
         for code in codes
@@ -651,9 +750,10 @@ def _write(state_dir: Path, release: _Release, source: dict[str, object], closur
         'date': release.date,
         'annotationProperties': release.properties,
         'conceptStatuses': release.statuses,
-        'undeclaredSubjects': [release.undeclared[code] for code in sorted(release.undeclared, key=_number)],
+        'undeclaredSubjects': [release.undeclared[code] for code in sorted(release.undeclared, key=number)],
         'semanticTypesOutsideEnum': _outside_enum(release, codes),
-    }
+    } | ({} if past.counts is None else {'history': past.counts})
+    kinds = sorted(release.kinds.values(), key=lambda kind: (kind['type'] != 'role', number(kind['code'])))
     lines = {
         'parents.jsonl': (
             json_line({'code': code, 'parent': parent, 'defining': defining})
@@ -662,6 +762,8 @@ def _write(state_dir: Path, release: _Release, source: dict[str, object], closur
         ),
         'roles.jsonl': (json_line(role) for code in codes for role in release.roles[code]),
         'associations.jsonl': (json_line(link) for code in codes for link in release.associations[code]),
+        'kinds.jsonl': (json_line(kind) for kind in kinds),
+        'history.jsonl': (json_line(row) for row in past.rows),
         'closure.jsonl': (
             json_line({'ancestor': ancestor, 'descendant': descendant, 'depth': depth})
             for ancestor, descendant, depth in closure
@@ -692,6 +794,7 @@ def _write(state_dir: Path, release: _Release, source: dict[str, object], closur
             'terminology': 'ncit',
             'version': release.version,
             'source': source,
+            'history': past.file,
             'files': files,
         }
         _ = write_lines(temporary / 'manifest.json', [json_line(manifest)])

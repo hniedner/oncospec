@@ -147,37 +147,37 @@ def test_a_looser_match_type_includes_the_stricter_ones(store: Store) -> None:
 
 
 def test_a_concept_with_two_matching_rows_is_returned_once_with_its_preferred_row(store: Store) -> None:
-    """C2991 has 'Disease or Disorder' as its P108 (position 2) and again as a P90 (position 16)."""
+    """C2991 has 'Disease or Disorder' as its P108 (position 3) and again as a P90 (position 17)."""
     page = store.search('disease or disorder', 'exact')
-    assert [(h.code, h.name) for h in page.hits] == [('C2991', queries.Name('P108', 2, 'Disease or Disorder'))]
+    assert [(h.code, h.name) for h in page.hits] == [('C2991', queries.Name('P108', 3, 'Disease or Disorder'))]
     assert page.total == 1
 
 
 def test_of_two_rows_of_one_kind_the_earlier_position_is_the_best_row(store: Store) -> None:
-    """C9292's P90 'Solid Tumor' (position 13) and 'solid tumor' (position 16) are the same words."""
+    """C9292's P90 'Solid Tumor' (position 14) and 'solid tumor' (position 17) are the same words."""
     page = store.search('solid tumor', 'exact')
-    assert [(h.code, h.name) for h in page.hits] == [('C9292', queries.Name('P90', 13, 'Solid Tumor'))]
+    assert [(h.code, h.name) for h in page.hits] == [('C9292', queries.Name('P90', 14, 'Solid Tumor'))]
 
 
 def test_a_p90_only_match_names_its_synonym(store: Store) -> None:
     """C9292's P108 is 'Solid Neoplasm'; only its synonym 'Solid Tumour' matches."""
     page = store.search('solid tumour', 'exact')
-    assert [(h.code, h.name) for h in page.hits] == [('C9292', queries.Name('P90', 14, 'Solid Tumour'))]
+    assert [(h.code, h.name) for h in page.hits] == [('C9292', queries.Name('P90', 15, 'Solid Tumour'))]
 
 
 def test_the_best_row_is_the_strongest_before_it_is_the_preferred_name(store: Store) -> None:
     """C99211's P108 'EWSR1/ERG Fusion Gene' matches 'ewsr1 erg' as a phrase; its P90 'EWSR1-ERG' is exact, and wins
     although it is a synonym, even when the search asks only for a prefix match."""
     page = store.search('ewsr1 erg', 'prefix')
-    assert [(h.code, h.name) for h in page.hits] == [('C99211', queries.Name('P90', 12, 'EWSR1-ERG'))]
+    assert [(h.code, h.name) for h in page.hits] == [('C99211', queries.Name('P90', 13, 'EWSR1-ERG'))]
     assert store.search('ewsr1 erg', 'exact').total == 1
 
 
 def test_a_phrase_row_beats_a_words_row_when_the_words_stand_in_order_in_a_synonym(store: Store) -> None:
-    """'erg ewsr1' is a phrase of the P90 'ERG-EWSR1 Fusion Gene' (position 6); the P108 only has both words in the
+    """'erg ewsr1' is a phrase of the P90 'ERG-EWSR1 Fusion Gene' (position 7); the P108 only has both words in the
     other order; no row is exact."""
     page = store.search('erg ewsr1', 'phrase')
-    assert [(h.code, h.name) for h in page.hits] == [('C99211', queries.Name('P90', 6, 'ERG-EWSR1 Fusion Gene'))]
+    assert [(h.code, h.name) for h in page.hits] == [('C99211', queries.Name('P90', 7, 'ERG-EWSR1 Fusion Gene'))]
     assert store.search('erg ewsr1', 'exact').total == 0
 
 
@@ -188,8 +188,8 @@ def test_results_are_ordered_by_preferred_name_then_fewer_words_then_the_code_nu
     page = store.search('ewing sarc', 'prefix')
     assert codes_of(page.hits) == EWING_SARC
     assert [(h.name.kind, h.name.position) for h in page.hits if h.name and h.code in {'C27291', 'C165667'}] == [
-        ('P108', 2),
-        ('P90', 10),
+        ('P108', 3),
+        ('P90', 11),
     ]
 
 
@@ -411,12 +411,12 @@ def test_completion_returns_the_codes_worked_out_by_hand_in_order(store: Store, 
 def test_completion_names_each_concepts_best_row(store: Store) -> None:
     hits = store.complete('ewing sarc')
     names = {h.code: (h.name.kind, h.name.position, h.name.text) for h in hits if h.name}
-    assert names['C27291'] == ('P108', 2, 'Ewing Sarcoma/Peripheral Primitive Neuroectodermal Tumor')
-    assert names['C4835'] == ('P90', 9, 'Ewing Sarcoma of Bone')  # the only ordered row; its P108 is not
-    assert names['C165667'] == ('P90', 9, 'Ewing Sarcoma Breakpoint Region 1 Gene Rearrangement')
-    assert names['C172634'] == ('P108', 1, 'Skin Ewing Sarcoma')
+    assert names['C27291'] == ('P108', 3, 'Ewing Sarcoma/Peripheral Primitive Neuroectodermal Tumor')
+    assert names['C4835'] == ('P90', 10, 'Ewing Sarcoma of Bone')  # the only ordered row; its P108 is not
+    assert names['C165667'] == ('P90', 10, 'Ewing Sarcoma Breakpoint Region 1 Gene Rearrangement')
+    assert names['C172634'] == ('P108', 2, 'Skin Ewing Sarcoma')
     other = {h.code: (h.name.kind, h.name.position) for h in store.complete('tumor') if h.name}
-    assert other['C27291'] == ('P90', 19)  # ordered beats the whole-word P108
+    assert other['C27291'] == ('P90', 20)  # ordered beats the whole-word P108
 
 
 def test_completion_returns_at_most_limit_hits_the_first_of_the_order(store: Store) -> None:
@@ -517,9 +517,9 @@ def test_a_limit_below_one_is_refused_by_every_query(store: Store, limit: int) -
 
 
 def test_a_state_of_another_table_layout_is_refused_by_every_query(database: Database, tmp_path: Path) -> None:
-    """The queries read layout 2 (`store.TERMINOLOGY_LAYOUT`); a state of layout 1 has none of its tables."""
+    """The queries read layout 4 (`store.TERMINOLOGY_LAYOUT`); a state of layout 2 lacks its tables."""
     state, _ = loaded_fixture(database, tmp_path)
-    old = replace(state, layout=1)
+    old = replace(state, layout=2)
     asks: list[Callable[[asyncpg.Connection], Awaitable[object]]] = [
         lambda connection: queries.complete(connection, old, 'ewing', 10),
         lambda connection: queries.search(connection, old, text='ewing', match='words', limit=10),
@@ -531,5 +531,5 @@ def test_a_state_of_another_table_layout_is_refused_by_every_query(database: Dat
         lambda connection: queries.relationships(connection, old, 'C4835', limit=10),
     ]
     for ask in asks:
-        with pytest.raises(queries.QueryError, match='layout 1'):
+        with pytest.raises(queries.QueryError, match='layout 2'):
             _ = database.run(ask)
