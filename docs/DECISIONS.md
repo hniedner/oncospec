@@ -875,12 +875,13 @@ A2 (pages 10, 11 and 17), so these are this project's.
   active is the reader's conclusion from it.
 - **Problem types.** RFC 9457 problems with a closed list of types, each with one fixed title and one status,
   published as an enum in the contract (tracker #1217, CRh-EVS-21): `invalid-request` 400, `unknown-route` 404,
-  `unknown-state` 404, `unknown-concept` 404, `method-not-allowed` 405, `internal` 500, `unreadable-layout` 501 and
-  `store-unavailable` 503. A type is the relative reference `/problems/<name>`, compared as the string given. RFC 9457
-  (section 3.1.1) allows relative references and recommends absolute URIs; the project has no host of its own, a tag
-  or URN would need an authority it does not have, and a repository URL would tie the contract to where the code
-  lives. Making the types absolute later is a contract change. The paths are not routes. Every problem is
-  `Cache-Control: no-store`.
+  `unknown-state` 404, `unknown-concept` 404, `unknown-value-set` 404 (A9, #45), `method-not-allowed` 405, `internal`
+  500, `unreadable-layout` 501 and `store-unavailable` 503. The list grows only by decision: a route that needs a type
+  of its own adds it here and to the contract's enum, in the pull request that builds the route. A type is the relative
+  reference `/problems/<name>`, compared as the string given. RFC 9457 (section 3.1.1) allows relative references and
+  recommends absolute URIs; the project has no host of its own, a tag or URN would need an authority it does not have,
+  and a repository URL would tie the contract to where the code lives. Making the types absolute later is a contract
+  change. The paths are not routes. Every problem is `Cache-Control: no-store`.
 - **The licence statement.** NCIt's release file states no licence. EVS's terms of use page,
   `https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/ThesaurusTermsofUse.htm`, read on 2026-12-19 at 23:54 UTC, says: "The
   NCI Thesaurus™ is released under the Creative Commons Attribution 4.0 International license (CC BY 4.0)." So

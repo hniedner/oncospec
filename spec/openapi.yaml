@@ -1981,8 +1981,9 @@ components:
           $ref: '#/components/schemas/ChildList/properties/nextCursor'
     PathConcept:
       description: >-
-        A concept on a page of paths, once however many of the page's paths hold it: its summary as A2 projects it
-        and whether it is active. Only `code` where the release holds no concept of that code.
+        A concept as a list or answer names it: its summary as A2 projects it and whether it is active. Only `code`
+        where the release holds no concept of that code. A page of paths holds each such concept once, however many
+        of its paths hold it.
       type: 'object'
       additionalProperties: false
       required: ['code']
