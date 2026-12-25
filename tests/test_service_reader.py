@@ -175,6 +175,29 @@ def test_a_role_not_granted_the_database_cannot_connect_to_it(database: Database
         sql(database, f'drop role "{stranger.user}"')
 
 
+@pytest.mark.parametrize(
+    'grant',
+    [
+        'grant connect on database {database} to public',
+        'grant temporary on database {database} to public',
+        'grant execute on function lo_create(oid) to public',
+        'grant execute on function pg_advisory_lock(bigint) to public',
+    ],
+    ids=['connect', 'temporary tables', 'large objects', 'advisory locks'],
+)
+@pytest.mark.usefixtures('loaded')
+def test_the_service_refuses_to_start_on_a_database_that_every_role_may_write_into(
+    database: Database, grant: str
+) -> None:
+    """Given the served database where every role (PUBLIC) may again connect, make temporary tables or large objects,
+    or take advisory locks, as in a database `db/reader.sql` never ran in, when the service starts, then
+    `ServiceError` naming the database and the remedy."""
+    sql(database, grant.format(database=f'"{database.name}"'))
+
+    with pytest.raises(ServiceError, match=f'{database.name}.*db/reader.sql'), TestClient(create_app()):
+        pass
+
+
 @pytest.mark.parametrize('variable', [USER, PASSWORD])
 @pytest.mark.usefixtures('loaded')
 def test_the_service_refuses_to_start_without_a_reader_variable_and_names_it(
