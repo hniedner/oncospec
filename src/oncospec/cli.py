@@ -116,9 +116,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _run(args: _Arguments) -> None:
     if args.command == 'build':
-        for stop in _STOPS:
-            _ = signal.signal(stop, _stop)
-        _build(args)
+        callers = {stop: signal.signal(stop, _stop) for stop in _STOPS}
+        try:
+            _build(args)
+        finally:  # the build's removal of its temporary directory has run by now; the caller's handlers come back
+            for stop, handler in callers.items():
+                _ = signal.signal(stop, handler)
     elif args.command == 'serve':
         service.serve(args.host, args.port)
     else:
