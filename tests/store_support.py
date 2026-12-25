@@ -14,11 +14,14 @@ import zipfile
 import asyncpg
 
 from oncospec import cadsr
+from oncospec import store
 from oncospec.ncit import build
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable
     from collections.abc import Callable
+
+    from oncospec.store import State
 
 HERE: Final = Path(__file__).parent
 FIXTURE: Final = HERE / 'fixtures' / 'ncit' / 'ncit-26.09d-fixture.owl'
@@ -113,6 +116,21 @@ def replace_file(state_dir: Path, name: str, data: bytes) -> None:
         manifest['files'][name] = hashlib.sha256(data).hexdigest()
 
     edit_manifest(state_dir, seal)
+
+
+def load_current(database: Database, current: Path, *others: Path) -> State:
+    """Load the NCIt state directories, `others` first, and make `current` (version `FIXTURE_VERSION`) current; its
+    state."""
+
+    async def load(connection: asyncpg.Connection) -> State:
+        for state_dir in (*others, current):
+            await store.load(connection, state_dir)
+        await store.activate(connection, 'ncit', FIXTURE_VERSION)
+        state = await store.resolve(connection, 'ncit', FIXTURE_VERSION, kind='terminology')
+        assert state is not None
+        return state
+
+    return database.run(load)
 
 
 async def snapshot(connection: asyncpg.Connection) -> dict[str, Any]:

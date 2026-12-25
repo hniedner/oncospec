@@ -151,12 +151,20 @@ PGDATABASE=oncospec_full uv run --env-file .env python -m scripts.check_d5 data/
   data/recordings/evs-26.09d-165.json d5.json --base-url http://127.0.0.1:8000
 ```
 
-A4's check walks the parents, children, ancestors and descendants of a set fixed by rule through HTTP, against the reading of the state files
+A4's check walks the parents, children, ancestors, descendants and paths of a set fixed by rule through HTTP, against the reading of the state files
 and EVS's recordings, timed against D5's 300 ms a page (the script's docstring has the rules; its run is in
 `docs/evidence/`), with the service started as above:
 
 ```bash
 uv run python -m scripts.check_a4 data/states/ncit-26.09d data/recordings/evs-26.09d-165.json a4.json \
+  --base-url http://127.0.0.1:8000
+```
+
+A5's check walks the relationships of the recorded concepts and of the worst case of each kind of walk the same way,
+against the reading of the state files and EVS's recordings:
+
+```bash
+uv run python -m scripts.check_a5 data/states/ncit-26.09d data/recordings/evs-26.09d-165.json a5.json \
   --base-url http://127.0.0.1:8000
 ```
 

@@ -27,6 +27,9 @@ a walk of `BOUNDED` within depth 2 leaves a descendant out.
 With `grandchildren`, that many leaves (C500000 on) are `subClassOf` C20, and one more (C600000) `subClassOf` the first
 of them: `TOP`'s descendants then reach depth 3 and are widest at depth 1 or 2, by the number asked.
 
+With `even`, `EVEN` (C5) is `subClassOf` C100 to C199: 200 paths to a root (two through each), exactly two full pages
+of A4's paths, which no other concept has.
+
 The expected lists below are worked out from this description, not read from the built state.
 """
 
@@ -34,17 +37,15 @@ from typing import TYPE_CHECKING
 from typing import Final
 from typing import NamedTuple
 
-from oncospec import store
 from oncospec.ncit import build
 from tests.store_support import FIXTURE
 from tests.store_support import FIXTURE_VERSION
 from tests.store_support import SYNTHETIC_VERSION
 from tests.store_support import VERSION_INFO
+from tests.store_support import load_current
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import asyncpg
 
     from oncospec.store import State
     from tests.store_support import Database
@@ -66,6 +67,7 @@ BELOW: Final = 'C2001'
 BROAD: Final = 'C3262'
 BOUNDED: Final = 'C4817'
 DEEP: Final = 'C700000'
+EVEN: Final = 'C5'
 
 CHILDREN: Final = [
     f'C{number}' for number in (*range(20, 31), *range(100, 200), *range(1000, 1090), *range(10000, 10004))
@@ -75,6 +77,21 @@ CHILDREN: Final = [
 HUNDRED_CHILDREN: Final = [f'C{number}' for number in range(100, 200)]
 MANY_PARENTS: Final = ['C20', *HUNDRED_CHILDREN]
 """`MANY`'s 101 parents, by code number."""
+
+MANY_PATHS: Final[list[tuple[str, ...]]] = [
+    (MANY, 'C20', TOP),
+    *((MANY, code, root) for code in HUNDRED_CHILDREN for root in (TOP, HUNDRED)),
+]
+"""`MANY`'s 201 paths, step by step by code number: through C20, then two through each of C100 to C199."""
+EVEN_PATHS: Final[list[tuple[str, ...]]] = [(EVEN, code, root) for code in HUNDRED_CHILDREN for root in (TOP, HUNDRED)]
+FEW_PATHS: Final[list[tuple[str, ...]]] = [
+    (FEW, 'C30', TOP),
+    (FEW, 'C100', TOP),
+    (FEW, 'C100', HUNDRED),
+    (FEW, ABSENT),
+    (FEW, 'C1000', TOP),
+]
+"""`FEW`'s paths: C100, a parent by both kinds, once; the path that ends at `ABSENT` in its parent's place."""
 
 FEW_PARENTS: Final[list[tuple[str, tuple[str, ...]]]] = [
     ('C30', ('defining',)),
@@ -172,18 +189,24 @@ def _grandchildren(count: int, text: str) -> str:
 
 
 def build_hierarchy_state(
-    directory: Path, *, version: str = FIXTURE_VERSION, declared: bool = False, grandchildren: int = 0
+    directory: Path,
+    *,
+    version: str = FIXTURE_VERSION,
+    declared: bool = False,
+    grandchildren: int = 0,
+    even: bool = False,
 ) -> Path:
     """Build the fixture with the synthetic classes, under `version`, into the state directory `directory`; with
     `declared`, `BROAD`, `BOUNDED` and `DEEP` are concepts of it too; with `grandchildren`, C20 has that many
-    children."""
+    children; with `even`, `EVEN` is a concept of it."""
     text = FIXTURE.read_text(encoding='utf-8')
-    for code in (TOP, HUNDRED, MANY, FEW, ABSENT, APEX, STEP, MIDDLE, SHORTCUT, BELOW, DEEP, *CHILDREN):
+    for code in (TOP, HUNDRED, MANY, FEW, ABSENT, APEX, STEP, MIDDLE, SHORTCUT, BELOW, DEEP, EVEN, *CHILDREN):
         assert f'#{code}"' not in text, f'the fixture already names {code}'
     assert VERSION_INFO in text
     text = text.replace(VERSION_INFO, VERSION_INFO.replace(FIXTURE_VERSION, version))
     source = directory.parent / f'{directory.name}.owl'
     classes = _classes() + (_declared() if declared else '') + _grandchildren(grandchildren, text)
+    classes += _class(EVEN, ''.join(map(_stated, HUNDRED_CHILDREN))) if even else ''
     _ = source.write_text(text.replace('</rdf:RDF>', classes + '</rdf:RDF>'), encoding='utf-8')
     build(source, directory)
     return directory
@@ -225,32 +248,21 @@ def load_sized(database: Database, directory: Path, lists: tuple[Sized, ...]) ->
     added = ''.join(_class(code, lines) for code, lines in classes)
     _ = source.write_text(text.replace('</rdf:RDF>', added + '</rdf:RDF>'), encoding='utf-8')
     build(source, directory / 'sized')
-
-    async def load(connection: asyncpg.Connection) -> State:
-        await store.load(connection, directory / 'sized')
-        await store.activate(connection, 'ncit', FIXTURE_VERSION)
-        state = await store.resolve(connection, 'ncit', FIXTURE_VERSION, kind='terminology')
-        assert state is not None
-        return state
-
-    return database.run(load)
+    return load_current(database, directory / 'sized')
 
 
-def load_hierarchy(
-    database: Database, directory: Path, *, second: bool = False, declared: bool = False, grandchildren: int = 0
+def load_hierarchy(  # noqa: PLR0913 - the switches of `build_hierarchy_state`
+    database: Database,
+    directory: Path,
+    *,
+    second: bool = False,
+    declared: bool = False,
+    grandchildren: int = 0,
+    even: bool = False,
 ) -> State:
     """Build the synthetic hierarchy into `directory`, load it and make it current; with `second`, load the same
     hierarchy as version `SYNTHETIC_VERSION` too, not current; with `declared`, the current one declares `BROAD` and
-    `BOUNDED`, and it has the `grandchildren` asked. The current state."""
-    first = build_hierarchy_state(directory / 'hierarchy', declared=declared, grandchildren=grandchildren)
+    `BOUNDED`, and it has the `grandchildren` asked, and with `even` it has `EVEN`. The current state."""
+    first = build_hierarchy_state(directory / 'hierarchy', declared=declared, grandchildren=grandchildren, even=even)
     others = [build_hierarchy_state(directory / 'second', version=SYNTHETIC_VERSION)] if second else []
-
-    async def load(connection: asyncpg.Connection) -> State:
-        for state_dir in (*others, first):
-            await store.load(connection, state_dir)
-        await store.activate(connection, 'ncit', FIXTURE_VERSION)
-        state = await store.resolve(connection, 'ncit', FIXTURE_VERSION, kind='terminology')
-        assert state is not None
-        return state
-
-    return database.run(load)
+    return load_current(database, first, *others)

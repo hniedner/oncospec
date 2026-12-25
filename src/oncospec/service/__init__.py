@@ -1,4 +1,4 @@
-"""The HTTP service: the built operations of `spec/operations.yaml` (A1, A2, A4 but its paths, P1, P5), as
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1, A2, A4 but its paths, A5, P1, P5), as
 `spec/openapi.yaml` states them.
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, CORS, internal errors,
@@ -32,6 +32,7 @@ from oncospec.service.problems import on_routing
 from oncospec.service.reads import TIME_LIMITS
 from oncospec.service.reads import ServiceError
 from oncospec.service.reads import Store
+from oncospec.service.relationships import Relationships
 from oncospec.service.terminology import Terminology
 
 if TYPE_CHECKING:
@@ -83,9 +84,11 @@ def create_app() -> FastAPI:
         'children': hierarchy.get_children,
         'ancestors': hierarchy.get_ancestors,
         'descendants': hierarchy.get_descendants,
+        'paths': hierarchy.get_paths,
     }
     for name, route in lists.items():
         app.add_api_route(f'{concepts}/{name}', route, methods=['GET', 'HEAD'])
+    app.add_api_route(f'{concepts}/relationships', Relationships(reads).get_relationships, methods=['GET', 'HEAD'])
     return app
 
 

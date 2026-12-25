@@ -49,6 +49,8 @@ PARENTS: Final = C + '/parents'
 CHILDREN: Final = C + '/children'
 ANCESTORS: Final = C + '/ancestors'
 DESCENDANTS: Final = C + '/descendants'
+PATHS: Final = C + '/paths'
+RELATIONSHIPS: Final = C + '/relationships'
 INVALID: Final = {
     'a code that is not a code (X1)': concept_path('X1'),
     'a code with a leading zero': concept_path('C0123'),
@@ -62,7 +64,7 @@ INVALID: Final = {
     'a query parameter on the contract document': '/openapi.json?color=blue',
 } | {
     f'{route} {case}': f'{bad}/{route}'
-    for route in ('parents', 'children', 'ancestors', 'descendants')
+    for route in ('parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships')
     for case, bad in (
         ('of a code that is not a code', concept_path('X1')),
         ('of a code with a leading zero', concept_path('C0123')),
@@ -101,6 +103,8 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         (concept_path('C12578', '99.99z') + '/children', 'ncit@99.99z'),
         (concept_path('C12578', '99.99z') + '/ancestors', 'ncit@99.99z'),
         (concept_path('C12578', '99.99z') + '/descendants', 'ncit@99.99z'),
+        (concept_path('C12578', '99.99z') + '/paths', 'ncit@99.99z'),
+        (concept_path('C12578', '99.99z') + '/relationships', 'ncit@99.99z'),
     ],
     ids=[
         'a version never loaded',
@@ -110,6 +114,8 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         'children of a version never loaded',
         'ancestors of a version never loaded',
         'descendants of a version never loaded',
+        'paths of a version never loaded',
+        'relationships of a version never loaded',
     ],
 )
 def test_a_state_that_is_not_loaded_is_an_unknown_state_with_no_state_in_the_body(
@@ -155,6 +161,10 @@ def test_a_database_where_nothing_was_ever_loaded_is_an_unknown_state() -> None:
         ('C999999999', '/ancestors'),
         ('C999999999', '/descendants'),
         ('C12508', '/descendants'),
+        ('C999999999', '/paths'),
+        ('C12508', '/paths'),
+        ('C999999999', '/relationships'),
+        ('C12508', '/relationships'),
     ],
     ids=[
         'A2',
@@ -164,6 +174,10 @@ def test_a_database_where_nothing_was_ever_loaded_is_an_unknown_state() -> None:
         'ancestors',
         'descendants',
         'descendants of a code that is only a parent',
+        'paths',
+        'paths of a code that is only a parent',
+        'relationships',
+        'relationships of a code that is only a parent',
     ],
 )
 def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(
@@ -181,8 +195,8 @@ def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(
 
 @pytest.mark.parametrize(
     'path',
-    [C, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS, STATES],
-    ids=['A2', 'parents', 'children', 'ancestors', 'descendants', 'P1'],
+    [C, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS, PATHS, RELATIONSHIPS, STATES],
+    ids=['A2', 'parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships', 'P1'],
 )
 @pytest.mark.parametrize('method', ['POST', 'PUT', 'DELETE'])
 def test_a_method_the_route_does_not_offer_is_not_allowed(client: TestClient, method: str, path: str) -> None:
@@ -238,8 +252,8 @@ def test_an_unexpected_failure_keeps_the_trace_and_the_origin_grant_and_is_logge
 
 @pytest.mark.parametrize(
     'path',
-    [C, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS],
-    ids=['A2', 'parents', 'children', 'ancestors', 'descendants'],
+    [C, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS, PATHS, RELATIONSHIPS],
+    ids=['A2', 'parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships'],
 )
 def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
     database: Database, loaded: State, path: str
@@ -258,8 +272,8 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
 
 @pytest.mark.parametrize(
     'path',
-    [C, VERSIONS, STATES, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS],
-    ids=['A2', 'A1', 'P1', 'parents', 'children', 'ancestors', 'descendants'],
+    [C, VERSIONS, STATES, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS, PATHS, RELATIONSHIPS],
+    ids=['A2', 'A1', 'P1', 'parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships'],
 )
 def test_a_store_that_goes_away_is_an_unavailable_problem_that_names_nothing_of_it(
     database: Database, reader: Reader, client: TestClient, path: str
@@ -471,8 +485,16 @@ def locked_concepts(database: Database, state: State) -> Generator[Callable[[], 
 
 @pytest.mark.parametrize(
     ('operation', 'path'),
-    [('A2', C), ('A4', PARENTS), ('A4', CHILDREN), ('A4', ANCESTORS), ('A4', DESCENDANTS)],
-    ids=['A2', 'parents', 'children', 'ancestors', 'descendants'],
+    [
+        ('A2', C),
+        ('A4', PARENTS),
+        ('A4', CHILDREN),
+        ('A4', ANCESTORS),
+        ('A4', DESCENDANTS),
+        ('A4', PATHS),
+        ('A5', RELATIONSHIPS),
+    ],
+    ids=['A2', 'parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships'],
 )
 def test_a_read_that_outlasts_the_time_limit_is_unavailable_with_its_state_and_the_next_is_answered(  # noqa: PLR0913, PLR0917 - fixtures and the case
     database: Database,
@@ -591,6 +613,8 @@ READS: Final = {
     'A4 children': ('A4', CHILDREN),
     'A4 ancestors': ('A4', ANCESTORS),
     'A4 descendants': ('A4', DESCENDANTS),
+    'A4 paths': ('A4', PATHS),
+    'A5': ('A5', RELATIONSHIPS),
 }
 """The reads that ask the store, each with its operation id."""
 
@@ -603,13 +627,13 @@ def test_a_read_is_held_to_its_own_operations_limit(
     caplog: pytest.LogCaptureFixture,
     read: tuple[str, str],
 ) -> None:
-    """Given the catalogue's table (and, for A2 and A4, the state's `concepts` table) held locked, every limit but this
-    operation's set far past the lock's end and this operation's to half a second, when the operation is read, then
-    503 `store-unavailable` and the warning names half a second: the read runs under its own limit, not another's
+    """Given the catalogue's table (and, for A2, A4 and A5, the state's `concepts` table) held locked, every limit
+    but this operation's set far past the lock's end and this operation's to half a second, when the operation is read,
+    then 503 `store-unavailable` and the warning names half a second: the read runs under its own limit, not another's
     (under another's it would wait for the lock to end and be 200)."""
     operation, path = read
     concepts = f'"{loaded.schema}".concepts'
-    tables = {'A1': 'oncospec.states', 'A2': concepts, 'A4': concepts, 'P1': 'oncospec.states'}
+    tables = {'A1': 'oncospec.states', 'A2': concepts, 'A4': concepts, 'A5': concepts, 'P1': 'oncospec.states'}
     for other in service.TIME_LIMITS:
         monkeypatch.setitem(service.TIME_LIMITS, other, BACKSTOP * 6)
     monkeypatch.setitem(service.TIME_LIMITS, operation, 0.5)
