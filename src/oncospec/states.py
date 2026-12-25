@@ -45,7 +45,8 @@ def check_outside_states(state_dir: Path) -> None:
     that a symbolic link on the way does not hide one."""
     held = next((path for path in state_dir.resolve().parents if (path / 'manifest.json').exists()), None)
     if held is not None:
-        raise BuildError(f'{state_dir} is inside the published state {held}: a built state is never changed')
+        rule = f'a directory holding {held / "manifest.json"} is taken as one'
+        raise BuildError(f'{state_dir} is inside the published state {held}: a built state is never changed ({rule})')
 
 
 def json_line(value: object) -> bytes:
