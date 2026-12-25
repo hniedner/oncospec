@@ -454,6 +454,20 @@ def test_a_kept_alive_connection_the_server_closed_before_a_batch_is_opened_agai
     assert (status, report['failures']) == (0, [])
 
 
+def test_a_media_type_with_a_parameter_is_that_media_type(check: Run) -> None:
+    """Given every answer's media type with a `charset` parameter (RFC 9110, 8.3.1), when the check runs, then it
+    passes: the media type is the part before the parameters."""
+
+    def plant(_request: Request, answer: Answer) -> None:
+        answer.headers['content-type'] += '; charset=utf-8'
+
+    check.fake.change = plant
+
+    status, report = check('--passes', '1', '--untimed')
+
+    assert (status, report['failures']) == (0, [])
+
+
 def test_the_report_holds_the_load_at_the_start_before_the_passes_and_after_them(
     check: Run, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -624,6 +638,10 @@ def _not_json(answer: Answer) -> None:
     answer.body = b'{"results": ['
 
 
+def _json_list(answer: Answer) -> None:
+    answer.body = b'[]'
+
+
 DIFFERENCES: Final[dict[str, tuple[Callable[[Request], bool], str, Callable[[Answer], None]]]] = {
     'a result dropped': (first_full, 'first 100', _drop),
     'two results swapped': (first_full, 'first 100', _swap),
@@ -645,6 +663,7 @@ DIFFERENCES: Final[dict[str, tuple[Callable[[Request], bool], str, Callable[[Ans
     'a Content-Location': (first_full, 'first 100', _content_location),
     'not said to be JSON': (first_full, 'first 100', _plain_text),
     'a body that is not JSON': (first_full, 'first 100', _not_json),
+    'a body that is JSON but not an object': (first_full, 'first 100', _json_list),
     'a batch past the bound answered, cut to the bound': (is_sized(400), 'refusal: largest 400', _cut),
     'a batch past the bound refused as too large': (is_sized(200), 'refusal: largest 200', _too_large),
     'a refusal of another type': (is_sized(400), 'refusal: largest 400', _other_type),
@@ -653,6 +672,7 @@ DIFFERENCES: Final[dict[str, tuple[Callable[[Request], bool], str, Callable[[Ans
     'a refusal with an ETag': (is_sized(400), 'refusal: largest 400', _etag),
     'a refusal that may be stored': (is_sized(400), 'refusal: largest 400', _stored),
     'a refusal said to be plain JSON': (is_sized(400), 'refusal: largest 400', _problem_as_json),
+    'a refusal that is JSON but not an object': (is_sized(400), 'refusal: largest 400', _json_list),
     'a key sent twice answered': (is_repeated, REPEATED, _cut),
     'a key sent twice refused without naming the positions': (is_repeated, REPEATED, _positions_unnamed),
     'a key sent twice refused naming other positions': (is_repeated, REPEATED, _other_positions),
