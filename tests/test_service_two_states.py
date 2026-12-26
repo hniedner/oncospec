@@ -12,6 +12,7 @@ route added to the contract fails `test_every_path_of_the_contract_is_crawled` u
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from typing import Final
+from typing import cast
 from urllib.parse import urlsplit
 
 from fastapi.testclient import TestClient
@@ -226,17 +227,32 @@ def test_pinned_answers_are_the_same_before_and_after_an_activation(client: Test
             assert page.answer.content == earlier.answer.content, page.url
 
 
-def test_every_path_of_the_contract_is_crawled() -> None:
-    """Every path of the contract is read above: one naming a state by a first page of `FIRST_PAGES` (its tail after
-    `{code}`), every other as a listing or a stateless read, or it is named in `NOT_CRAWLED` with its reason."""
-    tails = {urlsplit(rest).path for _, rest in FIRST_PAGES}
-    crawled = {*LISTINGS, *STATELESS}
-    paths = [path for path in contract.document()['paths'] if path not in NOT_CRAWLED]  # pyright: ignore[reportGeneralTypeIssues]
+_CONCEPT: Final = '/terminology/{t}@{v}/concepts/{code}'
 
-    missed = [
+
+def _missed(paths: list[str]) -> list[str]:
+    """The paths of `paths` this file does not read: one naming a state counts only as the very template a read of
+    `FIRST_PAGES` follows (a concept's read and its tail), every other only as a listing or a stateless read, unless
+    it is named in `NOT_CRAWLED` with its reason."""
+    templates = {_CONCEPT + urlsplit(rest).path for _, rest in FIRST_PAGES}
+    crawled = {*LISTINGS, *STATELESS}
+    return [
         path
         for path in paths
-        if (path.partition('{code}')[2] not in tails if '@{v}' in path else path.replace('{t}', 'ncit') not in crawled)
+        if path not in NOT_CRAWLED
+        and (path not in templates if '@{v}' in path else path.replace('{t}', 'ncit') not in crawled)
     ]
 
-    assert missed == []
+
+def test_every_path_of_the_contract_is_crawled() -> None:
+    """Every path of the contract is read above, or is named in `NOT_CRAWLED` with its reason."""
+    assert _missed(list(cast('dict[str, object]', contract.document()['paths']))) == []
+
+
+def test_a_path_naming_a_state_is_crawled_only_as_the_template_read() -> None:
+    """Given a path naming a state that is no concept's read (no `{code}`), or a concept's read whose tail no first page
+    follows, then it is not taken as crawled: only the very template a read follows counts."""
+    assert _missed(['/terminology/{t}@{v}/value-sets/{id}', f'{_CONCEPT}/siblings', _CONCEPT]) == [
+        '/terminology/{t}@{v}/value-sets/{id}',
+        f'{_CONCEPT}/siblings',
+    ]

@@ -24,6 +24,7 @@ from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route'
 
 from oncospec import queries
 from oncospec import store
+from oncospec.contract import max_length
 from oncospec.contract import pattern
 from oncospec.service.answers import CodeParam
 from oncospec.service.answers import CursorParam
@@ -190,7 +191,7 @@ class Relationships:
         v: VersionParam,
         code: CodeParam,
         *,
-        kind: Annotated[str | None, Query(pattern=pattern('kind'))] = None,
+        kind: Annotated[str | None, Query(pattern=pattern('kind'), max_length=max_length('kind'))] = None,
         direction: Annotated[queries.Direction | None, Query()] = None,
         cursor: CursorParam = None,
     ) -> Response:
