@@ -1417,10 +1417,11 @@ components:
         One relationship kind, by its code: in this source an R-code is a role and an A-code an association, each
         as the state's roles and associations hold it. Without it, every kind. A kind of the right form that no row of
         the state uses answers an empty list; once the kinds are listed (A6, #40), an undeclared kind is
-        `/problems/invalid-request`.
+        `/problems/invalid-request`. At most 10 characters, the builder's bound on a code.
       schema:
         type: 'string'
         pattern: '^[RA][1-9][0-9]*$'
+        maxLength: 10
     direction:
       name: 'direction'
       in: 'query'
