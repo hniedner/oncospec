@@ -758,9 +758,16 @@ decision above.
     after A6, 7.6 when A9 started and 2.9 at the end. So `TIME_LIMITS` stays 2 s for A3, A6 and A9.
 - **M1.1's answers equal the release file (#85, row 6).** `scripts/compare_release.py` read `Thesaurus.owl` 26.09d on
   its own and compared A2's full view, A4's five lists and A5's relationships of all 213,524 concepts through HTTP,
-  every page: 14,092,585 comparisons, no difference (`docs/evidence/m1.1-reader-26.09d.json`, 2026-12-25, 25 min).
-  The report names what it does not compare. The earlier run's six 503 answers did not come back, at a load of up to
-  39. The concepts were dealt out to four processes, each with its own server; the checks are the script's.
+  every page: 15,602,704 comparisons, no difference (`docs/evidence/m1.1-reader-26.09d.json`, made at f2573c0 on
+  2026-12-25 in 29 min, four servers, a load of 21 at the start and 29 at the end).
+  - **Nothing invented:** each object's members are compared as a set, so one the file does not give is a difference.
+    Each of the 15,452 code numbers below the highest that no class has is answered `unknown-concept`.
+  - **What it does not show** is listed in the report: A2's summary view, the filters, the content of `license`, the
+    order of a concept's entries, headers, and a concept above the file's highest number.
+  - **What the reader leaves out** is counted in the report: 171 `owl:disjointWith`, and 497 axioms on the
+    declarations of properties, which no route about a concept serves. An axiom on a concept that it could not place
+    would stop it.
+  - The earlier run's six 503 answers did not come back.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
@@ -1437,7 +1444,8 @@ an open exception, close M1.1 without it, and make the independent check a condi
 - **The exception:** row 1 (cost) of `docs/THREATS.md` has not been checked by independent testers. The two started on
   2026-12-25 were stopped by the safeguards of the model they ran on before they reported anything.
 - **What holds the row meanwhile,** by the project's own hand and not as a substitute: the permanent tests that count
-  rows at N and 4N (D26), the bounds the contract states, and the timed checks of the largest cases.
+  rows at N and 4N (D26), the bounds the contract states, the builder's bounds on a release (`MAX_PATH_WORK` and
+  `MAX_CLOSURE`, D13), and the timed checks of the largest cases.
 - **The condition:** no public deployment, D24's AWS deployment included, before two independent testers have checked
   row 1 and no high or medium finding is open. The owner looks at this again later. Issue #107 holds the open check.
 - **What it changes:** #85's gate ("two attackers for each row") for this row alone. Every other row stands as written.

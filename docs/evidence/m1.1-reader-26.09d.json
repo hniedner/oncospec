@@ -1,8 +1,9 @@
 {
   "release": {
-    "file": "Thesaurus.owl",
+    "file": "data/ncit/26.09d/Thesaurus.owl",
     "version": "26.09d",
-    "date": "September 28, 2026"
+    "date": "September 28, 2026",
+    "sha256": "98514c446767fbf184a4a36b86b690c1db719454cd7a2a598dd28ec8afe2bfd3"
   },
   "service": [
     "http://127.0.0.1:8051",
@@ -14,11 +15,9 @@
   "checked": 213524,
   "sample": null,
   "skipped": {
-    "owl:disjointWith": 171
+    "owl:disjointWith": 171,
+    "owl:Axiom on no concept": 497
   },
-  "processes": 4,
-  "workers": 3,
-  "seconds": 1527,
   "routes": {
     "ancestors": {
       "active": {
@@ -34,6 +33,10 @@
         "equal": 213524
       },
       "depth": {
+        "compared": 213524,
+        "equal": 213524
+      },
+      "members": {
         "compared": 213524,
         "equal": 213524
       },
@@ -79,6 +82,10 @@
         "compared": 213524,
         "equal": 213524
       },
+      "members": {
+        "compared": 213524,
+        "equal": 213524
+      },
       "name": {
         "compared": 213524,
         "equal": 213524
@@ -121,6 +128,10 @@
         "compared": 213524,
         "equal": 213524
       },
+      "members": {
+        "compared": 213524,
+        "equal": 213524
+      },
       "name": {
         "compared": 213524,
         "equal": 213524
@@ -146,8 +157,8 @@
         "equal": 213524
       },
       "unknown": {
-        "compared": 1,
-        "equal": 1
+        "compared": 15452,
+        "equal": 15452
       }
     },
     "descendants": {
@@ -164,6 +175,10 @@
         "equal": 213524
       },
       "depth": {
+        "compared": 213524,
+        "equal": 213524
+      },
+      "members": {
         "compared": 213524,
         "equal": 213524
       },
@@ -209,6 +224,10 @@
         "compared": 213524,
         "equal": 213524
       },
+      "members": {
+        "compared": 213524,
+        "equal": 213524
+      },
       "name": {
         "compared": 213524,
         "equal": 213524
@@ -240,6 +259,10 @@
         "equal": 213524
       },
       "concepts": {
+        "compared": 213524,
+        "equal": 213524
+      },
+      "members": {
         "compared": 213524,
         "equal": 213524
       },
@@ -281,6 +304,10 @@
         "compared": 213524,
         "equal": 213524
       },
+      "members": {
+        "compared": 213524,
+        "equal": 213524
+      },
       "nesting": {
         "compared": 213524,
         "equal": 213524
@@ -315,7 +342,8 @@
   ],
   "notCompared": [
     "A2's summary view: only the full view is read; the summary fields are compared inside it and in A4's items.",
-    "`license`: the release file states none (D16).",
+    "`license`'s content: the release file states none (D16). That each answer has the member is compared.",
+    "A concept above the file's highest code number: only the numbers up to it are asked for.",
     "The filters `maxDepth` (descendants), `kind` and `direction` (relationships): only the unfiltered walks.",
     "The order of the entries of `synonyms`, `definitions` and `properties`, and of the axioms on one: the contract states none, so they are compared as multisets; the qualifiers of an axiom are compared in file order.",
     "The `current` alias, `Content-Location`, HEAD, `ETag`, `Cache-Control`, CORS and `traceparent`: not content.",
