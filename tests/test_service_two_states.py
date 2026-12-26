@@ -66,7 +66,10 @@ ONE_PAGE: Final = frozenset({(TOP, ''), (RICH, '?view=full')})
 LISTINGS: Final = ('/terminology', '/terminology/ncit/versions', '/terminology/ncit/channels', '/platform/states')
 STATELESS: Final = ('/platform/limits', '/openapi.json')
 
-NOT_CRAWLED: Final[dict[str, str]] = {}
+NOT_CRAWLED: Final = {
+    '/terminology/{t}@{v}/concepts:batchGet': 'a POST, never stored; two states: tests/test_service_batch.py, '
+    + 'test_the_answers_state_names_the_release_that_was_read',
+}
 """A contract path whose reads a GET crawl cannot make, with the reason; its own pull request adds its two-states
 case."""
 

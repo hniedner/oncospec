@@ -64,6 +64,8 @@ PROBLEMS: Final = {
     '/problems/internal': (500, 'Internal error'),
     '/problems/unreadable-layout': (501, 'Unreadable content state'),
     '/problems/store-unavailable': (503, 'Store unavailable'),
+    '/problems/payload-too-large': (413, 'Payload too large'),
+    '/problems/unsupported-media-type': (415, 'Unsupported media type'),
 }
 
 
@@ -92,6 +94,31 @@ def built_operations() -> list[str]:
         if isinstance(item, dict) and 'x-operation' in item
     }
     return sorted(in_scope & named)
+
+
+BATCH_ROUTE: Final = '/terminology/{t}@{v}/concepts:batchGet'
+
+
+@dataclass(frozen=True)
+class BatchBounds:
+    """A3's bounds as the contract states them."""
+
+    items: int
+    key_length: int
+    body_bytes: int
+
+
+def batch_bounds() -> BatchBounds:
+    """`maxItems` and the keys' `maxLength` from `BatchRequest`, the body limit from the operation's
+    `x-maxBodyBytes`."""
+    document = contract()
+    codes = document['components']['schemas']['BatchRequest']['properties']['codes']
+    body_bytes = document['paths'][BATCH_ROUTE]['post']['x-maxBodyBytes']
+    return BatchBounds(codes['maxItems'], codes['items']['maxLength'], body_bytes)
+
+
+def batch_path(version: str = FIXTURE_VERSION, terminology: str = 'ncit') -> str:
+    return BATCH_ROUTE.format(t=terminology, v=version)
 
 
 def concept_path(code: str, version: str = FIXTURE_VERSION, terminology: str = 'ncit') -> str:

@@ -804,6 +804,13 @@ def _paths_with(place: str, value: str) -> list[str]:
     return paths
 
 
+def _asked(client: TestClient, path: str) -> Response:
+    """`path` asked by its operation: POST with one key on the batch read, GET on the others."""
+    if path.endswith(':batchGet'):
+        return client.post(path, json={'codes': ['C12578']})
+    return client.get(path)
+
+
 @pytest.mark.parametrize('parameter', PARTS)
 def test_a_path_part_past_the_contracts_length_is_refused_unread_and_unquoted(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, parameter: str
@@ -815,7 +822,7 @@ def test_a_path_part_past_the_contracts_length_is_refused_unread_and_unquoted(
     handed = rows_read(monkeypatch)
 
     for path in _paths_with(place, long):
-        body = assert_problem(client.get(path), '/problems/invalid-request')
+        body = assert_problem(_asked(client, path), '/problems/invalid-request')
 
         assert long not in body['detail'], path
     assert handed == []
@@ -828,7 +835,7 @@ def test_a_path_part_of_exactly_the_contracts_length_is_looked_up(client: TestCl
     value = _of_length(parameter, _bound(parameter))
 
     for path in _paths_with(PARTS[parameter][0], value):
-        assert client.get(path).status_code == 404, path
+        assert _asked(client, path).status_code == 404, path
 
 
 def _assert_retry_after(response: Response) -> None:

@@ -45,9 +45,10 @@ info:
 
 
     Cross-origin access (X14), on the terminology routes and on /openapi.json, /platform/states and /platform/limits
-    (D19): any origin, without credentials; methods GET and HEAD; request headers `If-None-Match`, `traceparent` and
-    `tracestate` besides the safelisted `Accept`, `Accept-Language` and `Content-Language` (no route takes a body, so
-    `Content-Type` is not granted); exposed headers `ETag`, `Content-Location` and `traceparent`; a
+    (D19): any origin, without credentials; methods GET and HEAD, and POST with the request header `Content-Type` on
+    the routes that read by POST (A3); request headers `If-None-Match`, `traceparent` and `tracestate` besides the
+    safelisted `Accept`, `Accept-Language` and `Content-Language` (`Content-Type` is granted on the POST routes alone);
+    exposed headers `ETag`, `Content-Location` and `traceparent`; a
     preflight is valid for 600 seconds. Every response on these routes
     carries `Vary: Origin`. A refused preflight is the problem `/problems/invalid-request`; a preflight for a path
     that is no route is `/problems/unknown-route`.
@@ -742,6 +743,74 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/storeUnavailableHead'
+  '/terminology/{t}@{v}/concepts:batchGet':
+    post:
+      operationId: 'batchGetConcepts'
+      x-operation: 'A3'
+      x-maxBodyBytes: 65536
+      summary: 'Concepts by code, many at once, with one result for every key sent, in the order sent.'
+      description: >-
+        One result per key of `codes`, at the key's position. A key sent again (the same text) refuses the whole batch
+        with `/problems/invalid-request` naming the positions (from 0) of the first key that repeats an earlier one and
+        of the key it repeats, so no answer holds more concepts than `maxItems`. A key of A2's code form is `found`
+        (with the concept in the asked view, a retired one included, as A2 serves it) or `not-found`; a key of printable
+        text in another form is `malformed`. Nothing is cut: more keys than `maxItems` is `/problems/invalid-request`
+        naming the bound, and a body of more bytes than `x-maxBodyBytes` (as sent) is `/problems/payload-too-large`,
+        refused on its `Content-Length` before it is read, or, without one, once reading passes the limit, with
+        `Connection: close`; both bounds are also published at /platform/limits. A key that is not printable (any
+        character Python's `str.isprintable` refuses: a control or format character, a lone surrogate, a separator other
+        than the space, an unassigned code point) or is longer than its `maxLength` refuses the whole batch with
+        `/problems/invalid-request` naming the key's position (from 0), never echoing it; the empty key is `malformed`.
+        A member given twice in the body is `/problems/invalid-request`. The checks run in this order and the first that
+        fails answers: the media type (`/problems/unsupported-media-type` for a body not said to be `application/json`),
+        the body's size, the body's form and keys, the query, then the state. A POST answer carries no `ETag` and no
+        `Content-Location` (its `state` names the release read), and is never stored (X11 names validators for GET).
+        Cross-origin access: the preflight grants POST with `Content-Type` on this route only.
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/view'
+        - $ref: '#/components/parameters/traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchRequest'
+      responses:
+        '200':
+          description: 'One result per key, in the content state they were read from.'
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchAnswer'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '413':
+          $ref: '#/components/responses/problem'
+        '415':
+          $ref: '#/components/responses/problem'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
   '/terminology/{t}@{v}/concepts/{code}/paths':
     get:
       operationId: 'getPaths'
@@ -1286,7 +1355,8 @@ components:
       required: false
       schema:
         type: 'string'
-    ProblemCacheControl:
+    NoStoreCacheControl:
+      description: 'An answer that is never stored: a problem, or a POST answer.'
       required: true
       schema:
         type: 'string'
@@ -1322,7 +1392,7 @@ components:
       description: 'An RFC 9457 problem detail; its `type` is one of the closed list in `ProblemType`.'
       headers:
         Cache-Control:
-          $ref: '#/components/headers/ProblemCacheControl'
+          $ref: '#/components/headers/NoStoreCacheControl'
         traceparent:
           $ref: '#/components/headers/traceparent'
       content:
@@ -1335,7 +1405,7 @@ components:
         Allow:
           $ref: '#/components/headers/Allow'
         Cache-Control:
-          $ref: '#/components/headers/ProblemCacheControl'
+          $ref: '#/components/headers/NoStoreCacheControl'
         traceparent:
           $ref: '#/components/headers/traceparent'
       content:
@@ -1368,7 +1438,7 @@ components:
       description: 'The headers of a problem answer, without its body.'
       headers:
         Cache-Control:
-          $ref: '#/components/headers/ProblemCacheControl'
+          $ref: '#/components/headers/NoStoreCacheControl'
         traceparent:
           $ref: '#/components/headers/traceparent'
     methodNotAllowedHead:
@@ -1377,7 +1447,7 @@ components:
         Allow:
           $ref: '#/components/headers/Allow'
         Cache-Control:
-          $ref: '#/components/headers/ProblemCacheControl'
+          $ref: '#/components/headers/NoStoreCacheControl'
         traceparent:
           $ref: '#/components/headers/traceparent'
   schemas:
@@ -1414,6 +1484,8 @@ components:
         - '/problems/internal'
         - '/problems/unreadable-layout'
         - '/problems/store-unavailable'
+        - '/problems/payload-too-large'
+        - '/problems/unsupported-media-type'
     State:
       description: 'The content state an answer was read from; for a request that said `current`, the release it named.'
       type: 'object'
@@ -1660,6 +1732,14 @@ components:
               timeLimitSeconds:
                 type: 'number'
                 exclusiveMinimum: 0
+              maxItems:
+                description: 'Where the operation takes a batch: the most keys one request may send.'
+                type: 'integer'
+                minimum: 1
+              maxBodyBytes:
+                description: 'Where the operation takes a body: the most bytes it may have.'
+                type: 'integer'
+                minimum: 1
     Edge:
       description: >-
         A kind of parent edge in NCIt's own hierarchy, the two that ancestors and descendants are walked over:
@@ -1835,6 +1915,55 @@ components:
           $ref: '#/components/schemas/ChildList/properties/next'
         nextCursor:
           $ref: '#/components/schemas/ChildList/properties/nextCursor'
+    BatchRequest:
+      type: 'object'
+      additionalProperties: false
+      required: ['codes']
+      properties:
+        codes:
+          type: 'array'
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items:
+            type: 'string'
+            maxLength: 64
+    BatchAnswer:
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'view', 'results']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        view:
+          $ref: '#/components/schemas/View'
+        results:
+          description: 'One per key of the request, at the same position.'
+          type: 'array'
+          items:
+            $ref: '#/components/schemas/BatchResult'
+    BatchResult:
+      oneOf:
+        - type: 'object'
+          additionalProperties: false
+          required: ['key', 'outcome', 'concept']
+          properties:
+            key:
+              type: 'string'
+            outcome:
+              const: 'found'
+            concept:
+              $ref: '#/components/schemas/Concept'
+        - type: 'object'
+          additionalProperties: false
+          required: ['key', 'outcome']
+          properties:
+            key:
+              type: 'string'
+            outcome:
+              enum: ['not-found', 'malformed']
     PathConcept:
       description: >-
         A concept on a page of paths, once however many of the page's paths hold it: its summary as A2 projects it

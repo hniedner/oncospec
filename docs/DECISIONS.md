@@ -890,6 +890,8 @@ A2 (pages 10, 11 and 17), so these are this project's.
   or URN would need an authority it does not have, and a repository URL would tie the contract to where the code
   lives. Making the types absolute later is a contract change. The paths are not routes. Every problem is
   `Cache-Control: no-store`.
+  On 2026-12-25 the list gains `payload-too-large` 413 and `unsupported-media-type` 415, for the batch read's
+  body (A3, #46; coordinator, advisor agreeing).
 - **The licence statement.** NCIt's release file states no licence. EVS's terms of use page,
   `https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/ThesaurusTermsofUse.htm`, read on 2026-12-19 at 23:54 UTC, says: "The
   NCI Thesaurus™ is released under the Creative Commons Attribution 4.0 International license (CC BY 4.0)." So
@@ -1289,6 +1291,9 @@ This narrows D2's "cloud second" to AWS.
 - **Open, the collation (#40, from #90's review):** A4's and A5's text orders follow the database's collation.
   `oncospec_full` is created builtin `C.UTF-8`. The AWS database is created the same way, or the queries say
   `collate "C"`.
+- **Open, A3's answer size (#46, from its review):** A3's largest answer in bytes (`largest` in `check_a3`'s report:
+  the `maxItems` concepts with the largest full view) is held against the front door's response limit (6 MB on
+  Lambda), so a later change of `maxItems` is checked against it.
 - **Open, the build's memory:** a release whose closure stays just under `MAX_CLOSURE` builds at about twice the peak
   of 26.09d's (4.6 GB measured on 2026-12-25 against 2.4 GB). The AWS build runs on a machine sized to the bound, not
   to 26.09d.
