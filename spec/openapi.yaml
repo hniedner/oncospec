@@ -1001,6 +1001,106 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/storeUnavailableHead'
+  '/terminology/{t}@{v}/concepts/{code}/history':
+    get:
+      operationId: 'getHistory'
+      x-operation: 'A7'
+      summary: 'What the release''s history file records of a code: created, merged, split and retired, each with its date.'
+      description: >-
+        Every row of the release's own history file for the code, whole: the route takes no query parameter and is not
+        paged. A row written again in the file is served once. The file is EVS's `subset_cumulative_history_<version>.zip`,
+        named in `license.attribution`; it holds no edits, and `notIncluded` says so. The events are dated; which releases
+        held the code is not stated by the file and not derived here.
+
+
+        A code is answered where the release holds a concept or a row of it. The file names codes the release holds no
+        concept of: `concept` is then the code alone, which is the only sign of it. A concept without a row has no
+        `events`. A code with neither is `/problems/unknown-concept`. Where the content state was built without the
+        history file, every code is `/problems/history-not-published`, whether or not the release holds the concept.
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The code''s history, in the content state it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryAnswer'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headHistory'
+      x-operation: 'A7'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the history answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}@{v}/relationship-kinds':
     get:
       operationId: 'getRelationshipKinds'
@@ -1772,6 +1872,7 @@ components:
         - '/problems/unknown-state'
         - '/problems/unknown-concept'
         - '/problems/unknown-value-set'
+        - '/problems/history-not-published'
         - '/problems/method-not-allowed'
         - '/problems/internal'
         - '/problems/unreadable-layout'
@@ -2424,6 +2525,56 @@ components:
           $ref: '#/components/schemas/ChildList/properties/next'
         nextCursor:
           $ref: '#/components/schemas/ChildList/properties/nextCursor'
+    HistoryAnswer:
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'concept', 'events', 'notIncluded']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        concept:
+          $ref: '#/components/schemas/PathConcept'
+        events:
+          description: >-
+            The rows of the code in the file's order, which is not always the order of their dates. A release with more
+            than 100 for one code is not built, so the list is never cut.
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/HistoryEvent'
+        notIncluded:
+          description: >-
+            The kinds of event EVS records that `events` leaves out: edits of a concept (`modify`), which only its full
+            history file holds.
+          type: 'array'
+          const: ['modify']
+    HistoryEvent:
+      description: 'One row of the history file. A row whose reference is `null` has neither `reference` nor `referenceText`.'
+      type: 'object'
+      additionalProperties: false
+      required: ['action', 'date']
+      properties:
+        action:
+          type: 'string'
+          enum: ['create', 'merge', 'split', 'retire']
+        date:
+          description: 'The day of the event. The file writes it `dd-Mon-yy`, and `yy` is read as 20yy.'
+          type: 'string'
+          format: 'date'
+        reference:
+          description: >-
+            The concept the row refers to, as this release holds it now. On a `merge`, the concept that remains; on a
+            `split`, one of the concepts it was split into. EVS writes such rows for the remaining concept and for the
+            split one as well, so a reference can be the code itself. On a `retire`, the concept's old superconcept
+            (EVS's ReadMe_history.txt), which is not a replacement.
+          $ref: '#/components/schemas/PathConcept'
+        referenceText:
+          description: >-
+            On a `retire`, a reference that is no concept code, as the file writes it (in 26.09d `K22` and `ROOT`). It
+            names no concept.
+          type: 'string'
     RelationshipKindsAnswer:
       type: 'object'
       additionalProperties: false
