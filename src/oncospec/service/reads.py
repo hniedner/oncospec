@@ -10,6 +10,7 @@ from the libpq variables, which asyncpg reads itself.
 import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+import math
 import os
 from typing import TYPE_CHECKING
 from typing import Final
@@ -27,12 +28,26 @@ if TYPE_CHECKING:
 
     from asyncpg.pool import PoolConnectionProxy
 
-READABLE_LAYOUTS: Final = frozenset({2})
+READABLE_LAYOUTS: Final = frozenset({store.TERMINOLOGY_LAYOUT})
 """The table layouts this service reads (`store.TERMINOLOGY_LAYOUT`); a state of another layout is answered 501."""
 
-TIME_LIMITS: Final[dict[str, float]] = {'A1': 2.0, 'A2': 2.0, 'A4': 2.0, 'P1': 2.0, 'P5': 2.0}
+TIME_LIMITS: Final[dict[str, float]] = {
+    'A1': 2.0,
+    'A2': 2.0,
+    'A3': 2.0,
+    'A4': 2.0,
+    'A5': 2.0,
+    'A9': 2.0,
+    'P1': 2.0,
+    'P5': 2.0,
+}
 """Each built operation's time limit in seconds (X10), published at `/platform/limits` and held to: one deadline over
 everything a read asks of the store; past it, 503 (D17). P5 reads nothing from the store, so it meets its own."""
+
+RETRY_AFTER: Final = str(math.ceil(max(TIME_LIMITS.values())))
+"""A `store-unavailable` answer's `Retry-After`, in seconds: the longest limit. By then the cancellation a read past its
+limit starts has ended (the statement timeout of `Store.open` bounds it by that limit), so a retry does not wait for its
+connection; and a store that is away for a moment is asked again within seconds."""
 
 USER: Final = 'ONCOSPEC_READER_USER'
 PASSWORD: Final = 'ONCOSPEC_READER_PASSWORD'  # noqa: S105 (the variable's name, not a password)
@@ -41,6 +56,29 @@ _ROLE: Final = (
     "select rolsuper, current_setting('transaction_read_only') = 'on' from pg_roles where rolname = current_user"
 )
 _DATE: Final = 'select document->>\'date\' from "{schema}".release'
+_WITHDRAWN: Final = (
+    'lo_create(oid)',
+    'lo_creat(integer)',
+    'lo_from_bytea(oid, bytea)',
+    'lo_put(oid, bigint, bytea)',
+    'lowrite(integer, bytea)',
+    'lo_import(text)',
+    'lo_import(text, oid)',
+    *(
+        f'pg_{try_}advisory_{xact}lock{shared}({arguments})'
+        for try_ in ('', 'try_')
+        for xact in ('', 'xact_')
+        for shared in ('', '_shared')
+        for arguments in ('bigint', 'integer, integer')
+    ),
+)
+"""The functions db/reader.sql withdraws from every role: those that make or write a large object, and every advisory
+lock."""
+_OPEN_TO_ALL: Final = """select current_database(), has_database_privilege('public', current_database(), 'CONNECT')
+    or has_database_privilege(current_user, current_database(), 'TEMPORARY')
+    or (select bool_or(has_function_privilege(current_user, function, 'EXECUTE')) from unnest($1::text[]) function)"""
+# Whether every role (PUBLIC) may connect to the database, or the reader (by PUBLIC or a grant of its own) may make
+# temporary tables, or run a function of `_WITHDRAWN` there: what db/reader.sql withdraws.
 
 
 class ServiceError(Exception):
@@ -67,9 +105,21 @@ class Store:
             # A statement's timeout bounds the cancellation that a read's limit starts, so a server that stops
             # answering cannot hold a read past about twice its limit (D17); the longest limit bounds them all.
             timeout = max(TIME_LIMITS.values())
-            self.pool = await asyncpg.create_pool(user=user, password=password, min_size=1, command_timeout=timeout)
+            # Read-only sessions asked for at connect, so a role setting switched off (by a holder of the reader's
+            # credentials) does not reach the service's sessions; it binds only the service, not such a holder.
+            self.pool = await asyncpg.create_pool(
+                user=user,
+                password=password,
+                min_size=1,
+                command_timeout=timeout,
+                server_settings={'default_transaction_read_only': 'on'},
+            )
             async with self.pool.acquire() as connection:
                 row = await connection.fetchrow(_ROLE)
+                database, open_to_all = cast(
+                    'tuple[str, bool]',
+                    tuple(cast('asyncpg.Record', await connection.fetchrow(_OPEN_TO_ALL, list(_WITHDRAWN)))),
+                )
                 fault = await store.catalogue_fault(connection)
         except (OSError, ValueError, asyncpg.PostgresError, asyncpg.InterfaceError) as error:  # ValueError: a PG* value
             raise ServiceError(f'cannot connect to PostgreSQL as {user}: {error}') from error
@@ -77,6 +127,9 @@ class Store:
         if superuser or not read_only:
             reason = 'is a superuser' if superuser else 'has a session that is not read-only'
             raise ServiceError(f'the role {user} {reason}; the service reads only as the reader role')
+        if open_to_all:
+            who = 'every role, or the reader,'
+            raise ServiceError(f'{who} may connect to or write into the database {database}: run db/reader.sql in it')
         if fault:
             raise ServiceError(fault)
 
@@ -104,7 +157,7 @@ def _store_away(error: OSError | asyncpg.PostgresError, limit: float, state: dic
     else:
         LOG.warning('the store cannot be reached (%s): %s: %s', TRACE.get(), type(error).__name__, error)
         detail = 'the content store cannot be reached; try again later'
-    return ProblemError('store-unavailable', detail, state)
+    return ProblemError('store-unavailable', detail, state, {'Retry-After': RETRY_AFTER})
 
 
 def state_answer(state: store.State, date: str | None = None) -> dict[str, str]:

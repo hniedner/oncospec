@@ -683,6 +683,62 @@ decision above.
     as text. The M0.3 evidence (`m0.3-d5-26.09d-run-*.json`) keeps the text order it was run with, and `check_d5`
     now pages by the new order.
   - **15 concepts are deprecated without the status `Retired_Concept`** (D23), listed in the evidence.
+- **A5's relationships through HTTP keep D5's limit on 26.09d (#38).** `check_a5` walked 500 lists by rule on
+  `ncit@26.09d` (`docs/evidence/m1.1-a5-relationships-26.09d.json`): each recorded concept's relationships unfiltered,
+  outgoing and incoming, and the worst case of each kind of walk.
+  - **No failure.** Every page equalled the reference reading, and the pages held each total once. EVS's recordings
+    agree on every field they hold: associations (79 concepts), inverse associations (4), inverse roles (1) and roles
+    (84). EVS's roles are the concept's own and its ancestors' (`roles_exact` 84 of 84); A5 serves the own ones. The
+    owner decided on 2026-12-24 that the first version serves only those, said in the docs and in the contract
+    (`getRelationships`); inherited roles, if wanted later, would come from the published inferred file
+    (`ThesaurusInf_*.OWL.zip`).
+  - **Timing,** p95 a page: 104.7 ms over 15,590 timed pages (max 328). The worst cases: C61410's incoming
+    relationships (33,183, 332 pages) 109.3 ms, and all of them 115.9; C1909's outgoing (4,262) 58.2; C14225's
+    incoming R41 (1,423) 63.9; C97735's outgoing R131 (123) 92.8.
+  - **The first run missed,** at 513 ms over every page and 522 and 625 ms for C61410. The query joined the concepts
+    before it picked the page; e6b4bb8 picks the page first, and the run above was made on it. No index was added.
+  - **Conditions:** the load average was 24 to 31, from other sessions' work. So `TIME_LIMITS['A5']` is 2 s.
+- **A4's paths through HTTP keep D5's limit on 26.09d (#37).** `check_a4` walked the paths of a set fixed by rule
+  on `ncit@26.09d` (`docs/evidence/m1.1-a4-paths-26.09d.json`), in the same run as A4's four other lists, which
+  passed again:
+  - **The walks:** the ten concepts with the most paths to a root (C162272 has the most, 2,061 paths on 21 pages; the
+    tenth, C226506, has 1,182), the concept with the longest path (C36209, 24 concepts, the lowest of the concepts
+    whose longest path is that long), and the recorded concepts.
+  - **No failure.** Every page equalled the reference reading, with its paths, its concepts, its total and its cursor,
+    and every walk held its total, each path once.
+  - **Timing,** p95 a page: 115.9 ms over 1,600 timed paths pages (max 236). C162272's pages, judged on a line of
+    their own against the same limit (the advisor's pass rule on #37): 178.5 ms over 105.
+  - **The cost** is the number of partial paths, the sum of the paths' lengths; C162272's is also the largest,
+    28,481. Each page builds all of a concept's paths, so its last page costs what its first does.
+  - **The cursor holds an offset,** the number of paths served: a content state never changes and the cursor is bound
+    to its release. A keyset would carry a whole path, up to 24 codes. An offset is accepted only as a positive
+    multiple of 100 below the total.
+  - **Cycles:** the builder refuses a cyclic parent graph (`ncit_parents.closure`), so every path ends. Since #40 it
+    also refuses a release in which one concept's paths sum to more than `ncit.MAX_PATH_WORK` (300,000) concepts.
+  - **Conditions:** the load average was 20 to 99, from other sessions' work. So `TIME_LIMITS['A4']` stays 2 s for
+    paths too.
+- **NCIt state format 3 and table layout 4 (#40).** The builder adds `kinds.jsonl` (the declared roles and associations,
+  with their labels) and `history.jsonl` (D27). It keeps NHC0 as an entry and types every entry by the label its
+  property is declared with. Layout 4 adds the tables `kinds` and `history` and an index on `roles (target)`. Layout 3
+  is caDSR's, so NCIt's new number is 4. The service reads layout 4 only, and every NCIt state is rebuilt and loaded
+  into a new database. Figures on 26.09d (2026-12-24; the build with the history file took 169 s at 2.56 GB
+  peak): the index on `roles (target)` cuts A5's incoming walks from a median of 16 to 21 ms to 6 to 7 ms at one
+  client, over three rounds of 795 queries
+  (`docs/evidence/m1.1-layout4-roles-target-index-26.09d.json`); check_a5 passes, p99 111 ms and max 223 ms over
+  15,590 timed pages under a load of 26 to 59 (`m1.1-layout4-a5-26.09d.json`; layout 3 had p99 160 ms, max 328 ms);
+  check_a4 passes (`m1.1-layout4-a4-26.09d.json`); the recordings comparison is unchanged; #85's reader finds every
+  field equal on every route for all 213,524 concepts, its only differences six 503 answers in one burst at a load
+  of 64 to 84, each 200 when asked again (`m1.1-layout4-reader-26.09d.json`). D5 holds on layout 4
+  (`m1.1-layout4-d5-26.09d.json`, 2026-12-25, load 6 to 8, 20 timed passes): A15 p95 116.5 ms, A8 p95 248.0 ms, A4's
+  3,200 pages max 14.7 ms, A2 p95 1.8 ms and max 7.7 ms, every answer equal to the reference. An earlier run at a load
+  of 55 to 78 missed the 300 ms limit on 3 of 3,200 descendants pages (C3262, unbounded). Those were pauses of the
+  checker's own garbage collector over its in-memory reference, not the store, so `check_d5` now times each pass with
+  Python's collector off (#97). The build bounds the closure as a whole at `MAX_CLOSURE`, 16,000,000 rows (about ten
+  times 26.09d's 1,640,321), refused while it is computed with the count reached, beside `MAX_PATH_WORK` for one
+  concept's paths, since the closure of a chain grows as the square of its length. A4's children page costs about
+  N log N in a concept's children, every page alike (57 ms at 50,000 children and 260 to 290 ms at 200,000 on a loaded
+  machine, 2026-12-25), against 3,234 at most in 26.09d; it is
+  not bounded, as a wide root is real content in other terminologies (D20), and stays within A4's limits there.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
@@ -828,12 +884,15 @@ A2 (pages 10, 11 and 17), so these are this project's.
   active is the reader's conclusion from it.
 - **Problem types.** RFC 9457 problems with a closed list of types, each with one fixed title and one status,
   published as an enum in the contract (tracker #1217, CRh-EVS-21): `invalid-request` 400, `unknown-route` 404,
-  `unknown-state` 404, `unknown-concept` 404, `method-not-allowed` 405, `internal` 500, `unreadable-layout` 501 and
-  `store-unavailable` 503. A type is the relative reference `/problems/<name>`, compared as the string given. RFC 9457
-  (section 3.1.1) allows relative references and recommends absolute URIs; the project has no host of its own, a tag
-  or URN would need an authority it does not have, and a repository URL would tie the contract to where the code
-  lives. Making the types absolute later is a contract change. The paths are not routes. Every problem is
-  `Cache-Control: no-store`.
+  `unknown-state` 404, `unknown-concept` 404, `unknown-value-set` 404 (A9, #45), `method-not-allowed` 405, `internal`
+  500, `unreadable-layout` 501 and `store-unavailable` 503. The list grows only by decision: a route that needs a type
+  of its own adds it here and to the contract's enum, in the pull request that builds the route. A type is the relative
+  reference `/problems/<name>`, compared as the string given. RFC 9457 (section 3.1.1) allows relative references and
+  recommends absolute URIs; the project has no host of its own, a tag or URN would need an authority it does not have,
+  and a repository URL would tie the contract to where the code lives. Making the types absolute later is a contract
+  change. The paths are not routes. Every problem is `Cache-Control: no-store`.
+  On 2026-12-25 the list gains `payload-too-large` 413 and `unsupported-media-type` 415, for the batch read's
+  body (A3, #46; coordinator, advisor agreeing).
 - **The licence statement.** NCIt's release file states no licence. EVS's terms of use page,
   `https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/ThesaurusTermsofUse.htm`, read on 2026-12-19 at 23:54 UTC, says: "The
   NCI Thesaurus™ is released under the Creative Commons Attribution 4.0 International license (CC BY 4.0)." So
@@ -1222,6 +1281,23 @@ This narrows D2's "cloud second" to AWS.
   a managed service may not offer. Naming it is not refusing it; the decision is weighed with the cost known.
 - **Open from before this entry:** D21's speed half used pgvector 1.0.0 on PostgreSQL 18, `pg_prewarm` and tuned
   memory settings, none checked against a managed PostgreSQL.
+- **What a front door takes over on AWS** (#85):
+  - slow or very many connections and oversized headers;
+  - malformed HTTP and oversized request lines, which it answers itself;
+  - the client's address: uvicorn's proxy-header trust is turned on only for the front door's own address
+    (`oncospec serve` runs with it off);
+  - trace context on stored answers: a cache in front removes or rewrites `traceparent` on the answers it stores, so
+    one caller's trace-id is not handed to the next (X13). Not `Vary: traceparent`, which would end caching, nor
+    `no-cache="traceparent"`, which caches support unevenly.
+- **Open, the collation (#40, from #90's review):** A4's and A5's text orders follow the database's collation.
+  `oncospec_full` is created builtin `C.UTF-8`. The AWS database is created the same way, or the queries say
+  `collate "C"`.
+- **Open, A3's answer size (#46, from its review):** A3's largest answer in bytes (`largest` in `check_a3`'s report:
+  the `maxItems` concepts with the largest full view) is held against the front door's response limit (6 MB on
+  Lambda), so a later change of `maxItems` is checked against it.
+- **Open, the build's memory:** a release whose closure stays just under `MAX_CLOSURE` builds at about twice the peak
+  of 26.09d's (4.6 GB measured on 2026-12-25 against 2.4 GB). The AWS build runs on a machine sized to the bound, not
+  to 26.09d.
 
 ## D25 · MedDRA-coded rows of caDSR's public export may be shown, served and committed (owner, 2026-12-24)
 
@@ -1268,7 +1344,9 @@ on a datatables-backend before 2.8.2.
   A pull request that builds or changes a route gives the measured cost and the tests that hold each refusal. Merged
   routes are not exempt: A1, A2 and A4's four lists get the same before M1.1's attackers start.
 - **Cases settled in writing:**
-  - A filter given with an empty value is refused, never read as no filter.
+  - A filter given with an empty value is refused, never read as no filter. The two request headers the contract
+    says are never refused, `If-None-Match` and `traceparent`, are the exception: an empty one is read as absent, as
+    RFC 9110 and W3C Trace Context have it (#84).
   - A `limit` or a batch size over its maximum is refused, never clamped.
   - A `maxDepth` beyond any depth is a clear limit and is honoured: every row served lies within it.
   - A filter of the right form that no row matches is a clear filter: an empty list with `total` 0.
@@ -1280,3 +1358,34 @@ on a datatables-backend before 2.8.2.
   causes huge work" holds the rows the store reads, or the rows a page returns, at N and 4N on a synthetic state. The
   measured times on the full release go into the pull request.
 - **Every example in the docs is tested**: the README's commands, and any example the contract gains.
+
+## D27 · The history file as read: its form, and the three other shapes 26.09d writes (advisor's rulings, 2026-12-24)
+
+#48's design takes the release's own `subset_cumulative_history_<v>.zip` as the second input of an NCIt build. The
+advisor ruled on the points below on #40 (PR 1). It is parsing within the content rules: nothing is invented or
+mapped, so no word from the owner was needed.
+- **The form:** one member, `subset_cumulative_history_<v>.txt`, read as a stream and never extracted, at most 64 MiB.
+  Each line is `code||action|date|reference|`. The code is a concept code of at most 10 characters; the action is
+  create, merge, split or retire (the subset file holds no `modify`). The date is `dd-Mon-yy`; the reference is
+  `null` or a concept code.
+- **Dates** are read with English month names and never through the process's locale. `yy` is 20yy. A date after the
+  release's own `dc:date` (`<Month> <day>, <year>`) fails the build.
+- **A row written again** (the same code, action, date and reference, however the reference is spaced) is one row,
+  where it first stood. 26.09d's 242,552 lines hold 14,995 repeats, none of them spaced otherwise than the first.
+- **Three other shapes**, 359 lines of 26.09d (counted by the coordinator; the advisor counts them in the review):
+  - **344 split lines** write their reference with ASCII spaces around it (`| C61523|`). The reference is read
+    without spaces before and after (0x20 only, and no other field), and what remains must be a code or `null`.
+    `release.json`'s `history.referencesWithSpace` counts the rows: 171, the 344 lines without their repeats.
+  - **10 retire lines** write a reference that is no concept code: `K22` (7) and `ROOT` (3). It is kept as written in
+    `referenceText`, never in `reference`, and never mapped (ROOT is not read as none). Its form is
+    `[A-Z][A-Z0-9]{0,9}` and not a code, on a retire only. `history.referencesNotCodes` lists the 10 codes. A route
+    that serves the history says that `referenceText` names no concept.
+  - **5 create lines** (4 distinct) are for a UUID, not a concept: lowercase 8-4-4-4-12 hex, `create`, reference
+    `null`. They are no rows. `history.unreadLines` lists each distinct line as written, with its line numbers. At
+    most 100 such lines may stand, each repeat counted; past that the build fails, so a file of a new form cannot
+    pass as mostly unread and the record stays small. Their dates are read and checked as a row's.
+- **Every other shape fails the build**, naming the line, and so does a file with no row at all, or one whose member
+  is encrypted or compressed by a method the reader lacks. A later release whose file changes form must be read
+  anew: it fails, and until the reader is changed it is built `--without-history` (README).
+- **A release without the file** is built with `--without-history`. The manifest's `history` is
+  `{absent: <the file's name>}`, and `history.jsonl` is empty. The CLI refuses a build that names neither option.

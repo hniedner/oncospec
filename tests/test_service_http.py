@@ -17,6 +17,7 @@ import pytest
 
 from oncospec.service import create_app
 from tests.service_support import assert_problem
+from tests.service_support import batch_path
 from tests.service_support import concept_path
 from tests.service_support import serving
 from tests.service_support import trace_of
@@ -35,7 +36,7 @@ TRACE_ID: Final = '4bf92f3577b34da6a3ce929d0e0e4736'
 PARENT_ID: Final = '00f067aa0ba902b7'
 PREFLIGHT_HEADERS: Final = 'if-none-match, traceparent, tracestate'
 PINNED_CACHE: Final = 'public, max-age=86400'
-CURRENT_CACHE: Final = 'public, max-age=60'
+CURRENT_CACHE: Final = 'public, max-age=60, must-revalidate'
 LISTS: Final = {
     'terminologies': '/terminology',
     'versions': '/terminology/ncit/versions',
@@ -50,14 +51,24 @@ HIERARCHY: Final = {
     'children': f'{concept_path("C4835")}/children',
     'ancestors': f'{concept_path("C4835")}/ancestors',
     'descendants': f'{concept_path("C4835")}/descendants',
+    'paths': f'{concept_path("C4835")}/paths',
 }
 """A4's pinned reads."""
+RELATIONSHIPS: Final = {'relationships': f'{concept_path("C4835")}/relationships'}
+"""A5's pinned read."""
+VALUE_SETS: Final = {
+    'value set': '/terminology/ncit@26.09d/value-sets/C126659',
+    'members': '/terminology/ncit@26.09d/value-sets/C126659/members',
+}
+"""A9's pinned reads, of a value set of the fixture."""
 CURRENT_CHILDREN: Final = f'{concept_path("C4835", "current")}/children'
 TERMINOLOGY_ROUTES: Final = {
     'pinned': C,
     'current': CURRENT,
     **LISTS,
     **HIERARCHY,
+    **RELATIONSHIPS,
+    **VALUE_SETS,
     'current children': CURRENT_CHILDREN,
 }
 """The routes under `/terminology`."""
@@ -67,9 +78,10 @@ exact paths, not `/platform/` as a prefix."""
 ROUTES: Final = TERMINOLOGY_ROUTES | PLATFORM
 READS: Final = (
     {'pinned': (C, PINNED_CACHE), 'current': (CURRENT, CURRENT_CACHE)}
-    | {name: (path, PINNED_CACHE) for name, path in HIERARCHY.items()}
+    | {name: (path, PINNED_CACHE) for name, path in (HIERARCHY | RELATIONSHIPS | VALUE_SETS).items()}
     | {name: (path, CURRENT_CACHE) for name, path in (LISTS | PLATFORM).items()}
     | {'current children': (CURRENT_CHILDREN, CURRENT_CACHE)}
+    | {'current value set': (VALUE_SETS['value set'].replace('@26.09d/', '@current/'), CURRENT_CACHE)}
 )
 
 
@@ -172,12 +184,12 @@ def test_a_condition_that_names_the_tag_in_any_form_is_not_modified(client: Test
 
 @pytest.mark.parametrize(
     'condition',
-    [f'"{"0" * 64}"', 'garbage', '"unterminated'],
-    ids=['another tag', 'no entity tag', 'an unterminated tag'],
+    [f'"{"0" * 64}"', 'garbage', '"unterminated', ''],
+    ids=['another tag', 'no entity tag', 'an unterminated tag', 'an empty value'],
 )
 def test_a_condition_that_matches_nothing_is_answered_in_full(client: TestClient, condition: str) -> None:
-    """Given an answer, when `If-None-Match` is another tag or a value that does not parse, then 200 with the same body
-    and tag: a bad condition is no error."""
+    """Given an answer, when `If-None-Match` is another tag, a value that does not parse or an empty one, then 200
+    with the same body and tag: a bad condition is no error."""
     answer = read(client)
 
     response = client.get(C, headers={'If-None-Match': condition})
@@ -240,7 +252,7 @@ def test_a_pinned_read_may_be_cached_a_day_and_a_current_read_a_minute(
     client: TestClient, path: str, lifetime: str
 ) -> None:
     """Given a read that names its release and one that asks for `current`, when each is answered 200 and, with its
-    tag, 304, then both carry `public, max-age=86400` and `public, max-age=60` respectively."""
+    tag, 304, then both carry `public, max-age=86400` and `public, max-age=60, must-revalidate` respectively."""
     answer = read(client, path)
     not_modified = client.get(path, headers={'If-None-Match': answer.headers['etag']})
 
@@ -326,6 +338,7 @@ INVALID_TRACES: Final = {
     'version 00 with a further field': [traced() + '-extra'],
     'a trace-id too short': [traced(trace=TRACE_ID[:-1])],
     'two traceparent headers': [traced(), traced(trace='a' * 32)],
+    'an empty value': [''],
 }
 
 
@@ -399,6 +412,18 @@ def test_a_head_of_an_unknown_concept_is_the_problems_status_and_headers(client:
     assert response.headers['cache-control'] == 'no-store'
 
 
+REFUSED_HEADS: Final = {
+    'terminologies with a parameter': '/terminology?color=blue',
+    'versions of a name outside the pattern': '/terminology/NCIT/versions',
+    'channels with an empty value': '/terminology/ncit/channels?color=',
+    'parents with maxDepth': f'{HIERARCHY["parents"]}?maxDepth=1',
+    'children with a parameter': f'{HIERARCHY["children"]}?color=blue',
+    'ancestors with an empty cursor': f'{HIERARCHY["ancestors"]}?cursor=',
+    'descendants with maxDepth 0': f'{HIERARCHY["descendants"]}?maxDepth=0',
+}
+"""A request A1 or one of A4's four lists refuses."""
+
+
 @pytest.fixture
 def port(loaded: State) -> Iterator[int]:
     """The service in a real uvicorn server on a free port of 127.0.0.1 for the length of the test."""
@@ -429,6 +454,22 @@ def test_a_head_over_the_wire_has_no_body_and_the_length_of_the_gets(port: int) 
     assert head_body == b''
     assert body
     assert int(headers['Content-Length']) == len(body)
+
+
+@pytest.mark.parametrize('path', REFUSED_HEADS.values(), ids=REFUSED_HEADS.keys())
+def test_a_head_of_a_refused_request_has_the_status_and_headers_of_the_get_and_no_body(port: int, path: str) -> None:
+    """Given a real server, when a request A1 or A4 refuses is sent by HEAD, then it has the GET's 400,
+    `Content-Type`, `Cache-Control` and `Content-Length`, and an empty body."""
+    status, headers, body = wire(port, 'GET', path)
+    assert status == 400
+
+    head_status, head_headers, head_body = wire(port, 'HEAD', path)
+
+    assert head_status == status
+    for name in ('content-type', 'cache-control', 'content-length'):
+        assert head_headers[name] == headers[name]
+    assert head_body == b''
+    assert body
 
 
 def test_a_not_modified_over_the_wire_has_no_body(port: int) -> None:
@@ -491,14 +532,22 @@ def test_a_problem_under_the_terminology_routes_is_open_to_any_origin(
 @pytest.mark.parametrize('path', CROSS_ORIGIN_ROUTES.values(), ids=CROSS_ORIGIN_ROUTES.keys())
 def test_a_valid_preflight_publishes_the_methods_headers_and_lifetime(client: TestClient, path: str) -> None:
     """Given a preflight for GET asking for `If-None-Match`, `traceparent` and `tracestate`, when it is answered, then
-    200, any origin, methods GET and HEAD only, those headers allowed, `Access-Control-Max-Age: 600`, and a
-    `traceparent`."""
+    200, any origin, methods GET and HEAD only, in one field line those headers and the safelisted ones the service
+    grants (not `Content-Type`), `Access-Control-Max-Age: 600`, and a `traceparent`."""
     response = preflight(client, path=path)
 
     assert response.status_code == 200
     assert response.headers.get('access-control-allow-origin') == '*'
     assert words(response, 'access-control-allow-methods') == {'get', 'head'}
-    assert {'if-none-match', 'traceparent', 'tracestate'} <= words(response, 'access-control-allow-headers')
+    assert len(response.headers.get_list('access-control-allow-headers')) == 1
+    assert words(response, 'access-control-allow-headers') == {
+        'accept',
+        'accept-language',
+        'content-language',
+        'if-none-match',
+        'traceparent',
+        'tracestate',
+    }
     assert response.headers.get('access-control-max-age') == '600'
     _ = trace_of(response)
 
@@ -529,6 +578,52 @@ def test_a_refused_preflight_is_an_invalid_request(client: TestClient, method: s
 
     _ = assert_problem(response, '/problems/invalid-request')
     assert 'origin' in words(response, 'vary')
+
+
+@pytest.mark.parametrize('version', ['26.09d', 'current'])
+def test_a_preflight_for_the_batch_reads_post_of_json_is_granted_without_credentials(
+    client: TestClient, version: str
+) -> None:
+    """Given the preflight a browser sends before it POSTs a batch as `application/json` with a `traceparent`, when
+    it is answered, then 200, any origin, POST among the methods, `Content-Type` and `traceparent` among the headers,
+    the lifetime of the other routes, and no credentials. (That the GET routes still refuse POST is
+    `test_a_refused_preflight_is_an_invalid_request`.)"""
+    response = preflight(client, 'POST', 'content-type, traceparent', batch_path(version))
+
+    assert response.status_code == 200, response.text
+    assert response.headers.get('access-control-allow-origin') == '*'
+    assert 'post' in words(response, 'access-control-allow-methods')
+    assert {'content-type', 'traceparent'} <= words(response, 'access-control-allow-headers')
+    assert response.headers.get('access-control-max-age') == '600'
+    assert 'access-control-allow-credentials' not in response.headers
+    assert 'origin' in words(response, 'vary')
+
+
+@pytest.mark.parametrize('method', ['GET', 'HEAD'])
+def test_a_preflight_for_a_read_of_the_batch_route_is_refused(client: TestClient, method: str) -> None:
+    """Given a preflight for GET or HEAD of the batch route, which offers POST alone, then the `invalid-request`
+    problem, varying on `Origin`."""
+    response = preflight(client, method, 'traceparent', batch_path())
+
+    _ = assert_problem(response, '/problems/invalid-request')
+    assert 'origin' in words(response, 'vary')
+
+
+@pytest.mark.parametrize(
+    ('content_type', 'status'), [('application/json', 200), ('text/plain', 415)], ids=['answered', 'refused']
+)
+def test_a_cross_origin_batch_read_is_open_to_any_origin(client: TestClient, content_type: str, status: int) -> None:
+    """Given a batch sent with an `Origin`, when it is answered or refused, then `Access-Control-Allow-Origin: *`,
+    `traceparent` among the exposed headers, `Vary: Origin` and no credentials, so a page can read either."""
+    response = client.post(
+        batch_path(), content=b'{"codes": ["C12578"]}', headers={'Origin': ORIGIN, 'Content-Type': content_type}
+    )
+
+    assert response.status_code == status, response.text
+    assert response.headers.get('access-control-allow-origin') == '*'
+    assert 'traceparent' in words(response, 'access-control-expose-headers')
+    assert 'origin' in words(response, 'vary')
+    assert 'access-control-allow-credentials' not in response.headers
 
 
 def test_an_options_without_preflight_headers_is_not_allowed(client: TestClient) -> None:
@@ -569,3 +664,48 @@ def test_a_preflight_for_an_unknown_platform_route_grants_nothing(client: TestCl
     _ = assert_problem(response, '/problems/unknown-route')
     assert 'access-control-allow-origin' not in response.headers
     assert 'origin' not in words(response, 'vary')
+
+
+@pytest.mark.parametrize(
+    'path',
+    [
+        '/terminology/ncit/nothing',
+        f'{concept_path("C4835")}/siblings',
+        f'{concept_path("C4835")}/parents/',
+        '/terminology/',
+    ],
+    ids=['below a terminology', 'below a concept', 'a trailing slash', 'the root with a slash'],
+)
+def test_a_preflight_for_a_path_that_is_no_route_is_an_unknown_route(client: TestClient, path: str) -> None:
+    """Given a browser's preflight for a path under the terminology routes that is no route, when it is answered, then
+    404 `unknown-route`, as the read it asks about is."""
+    assert client.get(path).status_code == 404
+
+    _ = assert_problem(preflight(client, path=path), '/problems/unknown-route')
+
+
+@pytest.mark.parametrize('path', CROSS_ORIGIN_ROUTES.values(), ids=CROSS_ORIGIN_ROUTES.keys())
+def test_a_preflight_asking_to_send_a_content_type_is_refused(client: TestClient, path: str) -> None:
+    """Given a preflight for a GET asking for `Content-Type`, which the contract does not name, when it is answered,
+    then the `invalid-request` problem."""
+    _ = assert_problem(preflight(client, headers='content-type', path=path), '/problems/invalid-request')
+
+
+@pytest.mark.parametrize('header', ['accept', 'accept-language', 'content-language'])
+def test_a_preflight_naming_a_safelisted_header_is_still_granted(client: TestClient, header: str) -> None:
+    """Given a preflight that names a safelisted request header the service reads no body by, then 200."""
+    assert preflight(client, headers=f'{header}, if-none-match').status_code == 200
+
+
+@pytest.mark.parametrize(
+    ('method', 'headers'),
+    [('POST', PREFLIGHT_HEADERS), ('GET', 'x-other')],
+    ids=['a method not offered', 'a header not allowed'],
+)
+def test_a_refused_preflights_detail_is_the_services_own_words(client: TestClient, method: str, headers: str) -> None:
+    """Given a refused preflight, then the problem's detail speaks of the preflight and repeats none of the web
+    framework's text."""
+    detail = assert_problem(preflight(client, method, headers), '/problems/invalid-request')['detail']
+
+    assert 'preflight' in detail
+    assert 'disallowed cors' not in detail.lower(), detail

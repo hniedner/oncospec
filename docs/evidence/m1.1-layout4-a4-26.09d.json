@@ -1,0 +1,358 @@
+{
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpus": 16,
+    "load": {
+      "start": [
+        58.6396484375,
+        46.2587890625,
+        42.4775390625
+      ],
+      "before": [
+        57.6015625,
+        74.70361328125,
+        81.06103515625
+      ],
+      "after": [
+        22.60546875,
+        52.244140625,
+        70.4248046875
+      ]
+    }
+  },
+  "state": {
+    "terminology": "ncit",
+    "version": "26.09d"
+  },
+  "passes": 5,
+  "timed": true,
+  "limit_ms": 300.0,
+  "concepts": 200,
+  "most_parents": [
+    {
+      "code": "C160108",
+      "total": 40,
+      "pages": 1
+    },
+    {
+      "code": "C222544",
+      "total": 31,
+      "pages": 1
+    },
+    {
+      "code": "C213204",
+      "total": 29,
+      "pages": 1
+    },
+    {
+      "code": "C160093",
+      "total": 26,
+      "pages": 1
+    },
+    {
+      "code": "C160074",
+      "total": 23,
+      "pages": 1
+    },
+    {
+      "code": "C186508",
+      "total": 23,
+      "pages": 1
+    },
+    {
+      "code": "C160043",
+      "total": 22,
+      "pages": 1
+    },
+    {
+      "code": "C160102",
+      "total": 22,
+      "pages": 1
+    },
+    {
+      "code": "C63402",
+      "total": 21,
+      "pages": 1
+    },
+    {
+      "code": "C154272",
+      "total": 21,
+      "pages": 1
+    }
+  ],
+  "most_children": [
+    {
+      "code": "C107687",
+      "total": 3234,
+      "pages": 33
+    },
+    {
+      "code": "C192882",
+      "total": 2848,
+      "pages": 29
+    },
+    {
+      "code": "C61063",
+      "total": 2446,
+      "pages": 25
+    },
+    {
+      "code": "C83480",
+      "total": 2307,
+      "pages": 24
+    },
+    {
+      "code": "C13432",
+      "total": 1049,
+      "pages": 11
+    },
+    {
+      "code": "C192881",
+      "total": 928,
+      "pages": 10
+    },
+    {
+      "code": "C20401",
+      "total": 923,
+      "pages": 10
+    },
+    {
+      "code": "C129822",
+      "total": 759,
+      "pages": 8
+    },
+    {
+      "code": "C27993",
+      "total": 709,
+      "pages": 8
+    },
+    {
+      "code": "C183554",
+      "total": 674,
+      "pages": 7
+    }
+  ],
+  "fixed": [
+    {
+      "code": "C3262",
+      "total": 15808,
+      "pages": 159,
+      "max_depth": null
+    },
+    {
+      "code": "C4817",
+      "total": 29,
+      "pages": 1,
+      "max_depth": 2
+    }
+  ],
+  "most_descendants": {
+    "code": "C7057",
+    "total": 51038,
+    "pages": 511,
+    "depth": 21,
+    "widest_depth": 9,
+    "widest_rows": 10396,
+    "widest": {
+      "n": 525,
+      "p50": 24.26,
+      "p95": 40.68,
+      "p99": 55.35,
+      "max": 68.82
+    },
+    "rest": {
+      "n": 2030,
+      "p50": 21.04,
+      "p95": 38.62,
+      "p99": 48.45,
+      "max": 72.37
+    },
+    "bounded": {
+      "max_depth": 21,
+      "total": 51038,
+      "pages": 511,
+      "n": 2555,
+      "p50": 19.45,
+      "p95": 36.25,
+      "p99": 46.34,
+      "max": 73.63
+    }
+  },
+  "most_ancestors": [
+    {
+      "code": "C187393",
+      "total": 83,
+      "pages": 1
+    },
+    {
+      "code": "C162272",
+      "total": 81,
+      "pages": 1
+    },
+    {
+      "code": "C162271",
+      "total": 78,
+      "pages": 1
+    },
+    {
+      "code": "C213713",
+      "total": 78,
+      "pages": 1
+    },
+    {
+      "code": "C215681",
+      "total": 78,
+      "pages": 1
+    },
+    {
+      "code": "C227643",
+      "total": 78,
+      "pages": 1
+    },
+    {
+      "code": "C213283",
+      "total": 77,
+      "pages": 1
+    },
+    {
+      "code": "C115367",
+      "total": 76,
+      "pages": 1
+    },
+    {
+      "code": "C156299",
+      "total": 74,
+      "pages": 1
+    },
+    {
+      "code": "C156689",
+      "total": 74,
+      "pages": 1
+    }
+  ],
+  "most_paths": [
+    {
+      "code": "C162272",
+      "total": 2061,
+      "pages": 21
+    },
+    {
+      "code": "C162271",
+      "total": 1956,
+      "pages": 20
+    },
+    {
+      "code": "C213713",
+      "total": 1809,
+      "pages": 19
+    },
+    {
+      "code": "C208367",
+      "total": 1631,
+      "pages": 17
+    },
+    {
+      "code": "C187393",
+      "total": 1543,
+      "pages": 16
+    },
+    {
+      "code": "C227523",
+      "total": 1243,
+      "pages": 13
+    },
+    {
+      "code": "C156299",
+      "total": 1196,
+      "pages": 12
+    },
+    {
+      "code": "C215681",
+      "total": 1185,
+      "pages": 12
+    },
+    {
+      "code": "C215679",
+      "total": 1183,
+      "pages": 12
+    },
+    {
+      "code": "C226506",
+      "total": 1182,
+      "pages": 12
+    }
+  ],
+  "longest_path": {
+    "code": "C36209",
+    "total": 38,
+    "pages": 1,
+    "length": 24
+  },
+  "worst_paths": {
+    "code": "C162272",
+    "total": 2061,
+    "pages": 21,
+    "n": 105,
+    "p50": 55.91,
+    "p95": 80.2,
+    "p99": 92.17,
+    "max": 94.68
+  },
+  "deprecated_without_retired": [
+    "C83479",
+    "C83480",
+    "C83481",
+    "C83482",
+    "C83483",
+    "C83484",
+    "C83485",
+    "C85834",
+    "C95421",
+    "C99526",
+    "C104171",
+    "C113462",
+    "C120167",
+    "C125190",
+    "C131742"
+  ],
+  "lists": {
+    "parents": {
+      "n": 925,
+      "p50": 6.21,
+      "p95": 15.36,
+      "p99": 21.74,
+      "max": 36.09,
+      "recorded": 135
+    },
+    "children": {
+      "n": 1700,
+      "p50": 10.01,
+      "p95": 23.45,
+      "p99": 35.56,
+      "max": 61.92,
+      "recorded": 75
+    },
+    "ancestors": {
+      "n": 875,
+      "p50": 5.28,
+      "p95": 13.73,
+      "p99": 18.69,
+      "max": 34.72
+    },
+    "descendants": {
+      "n": 5910,
+      "p50": 19.71,
+      "p95": 37.11,
+      "p99": 47.88,
+      "max": 73.63
+    },
+    "paths": {
+      "n": 1600,
+      "p50": 15.94,
+      "p95": 62.77,
+      "p99": 74.32,
+      "max": 94.68
+    }
+  },
+  "failures": []
+}

@@ -9,36 +9,49 @@ info:
     every problem raised once the request's state is resolved, except `internal`, which says nothing beyond its type.
     Every answer that carries terminology content carries its licence (`license`); that NCIt is released under CC BY 4.0 is not in
     the release file, it is this project's statement of what EVS's terms of use page says (`license.statedBy`).
-    A concept's full view drops nothing: every annotation of the release's class appears exactly once among
-    `synonyms`, `definitions` and `properties`; `name`, `status` and `deprecated` are projections of entries that
-    stay in `properties`. Nothing is defaulted: what the release does not hold is absent, never null.
+    Nothing of a class is dropped: every annotation of the release's class appears exactly once, either in the
+    concept's full view, if its value is text, or as a relationship of A5, if its value is a concept (the A-coded
+    associations). In the full view it is among `synonyms`, `definitions` and `properties`; `code` is the projection
+    of the NHC0 entry, and `name`, `status` and `deprecated` are projections of entries; all of them stay in
+    `properties`. An entry's `type` is the label the release declares for its property; a property the release does
+    not declare (in 26.09d `rdfs:label`, `rdfs:comment` and `owl:deprecated`) is typed by its local name. Nothing
+    is defaulted: what the release does not hold is absent, never null.
+    A path is matched as decoded (`%40` reads as `@`), but one that holds an encoded slash (`%2F`) is
+    `/problems/unknown-route`: an encoded slash never stands for a separator of the path.
 
 
     Paging (X4). A list of A4 is read in pages of 100 by an opaque cursor, and states its `total`. Parents and
-    children are ordered by code number; ancestors and descendants by depth, then code number. Its `next` and
-    `nextCursor` name the next page and are null on the last one, so a list never ends silently. A cursor is bound
-    to its list, its concept, the release read and, for descendants, its `maxDepth`, so a walk that began on
-    `current` stays on that release.
+    children are ordered by code number; ancestors and descendants by depth, then code number; paths step by step
+    by code number from the concept up. Its `next` and `nextCursor` name the next page and are null on the last
+    one, so a list never ends silently. A cursor is bound to its list, its concept, the release read and, for
+    descendants, its `maxDepth`, so a walk that began on `current` stays on that release. It is taken only as
+    issued: the same parts written otherwise, a key that is no row of the list or one with no row after it is
+    `/problems/invalid-request`.
 
 
     Caching (X11). Every answer that is not a problem carries a strong `ETag`, the SHA-256 of its body; a read whose
     `If-None-Match` matches it (weak comparison, RFC 9110, 13.1.2) is 304 without a body. A concept read that names its
-    release may be cached for a day; a `current` concept read, the lists and the platform routes for a minute; a
-    problem is never stored. There is no `Last-Modified`, so
+    release, and a list of one, may be cached for a day, since a published state never changes; a `current` read and
+    the platform routes for a minute, and then only revalidated (`must-revalidate`), since an activation changes
+    them; a problem is never stored. There is no `Last-Modified`, so
     `If-Modified-Since` is ignored. The tag is strong while the service sends one encoding.
 
 
     Trace context (X13). A valid W3C Trace Context `traceparent` keeps its trace-id; a missing, invalid or repeated
     one starts a new trace and is never refused. Every response carries `traceparent` (version `00`): the trace-id,
     a span-id of this request, the caller's sampled flag (other flags zero) or `00`. `tracestate` is neither read
-    nor returned.
+    nor returned. An answer a shared cache stores keeps the trace context of the request it was made for: a cache
+    hit carries that request's `traceparent`, not the next caller's, unless the cache rewrites it.
 
 
     Cross-origin access (X14), on the terminology routes and on /openapi.json, /platform/states and /platform/limits
-    (D19): any origin, without credentials; methods GET and HEAD; request headers `If-None-Match`, `traceparent` and
-    `tracestate` besides the safelisted ones; exposed headers `ETag`, `Content-Location` and `traceparent`; a
+    (D19): any origin, without credentials; methods GET and HEAD, and POST with the request header `Content-Type` on
+    the routes that read by POST (A3); request headers `If-None-Match`, `traceparent` and `tracestate` besides the
+    safelisted `Accept`, `Accept-Language` and `Content-Language` (`Content-Type` is granted on the POST routes alone);
+    exposed headers `ETag`, `Content-Location` and `traceparent`; a
     preflight is valid for 600 seconds. Every response on these routes
-    carries `Vary: Origin`. A refused preflight is the problem `/problems/invalid-request`.
+    carries `Vary: Origin`. A refused preflight is the problem `/problems/invalid-request`; a preflight for a path
+    that is no route is `/problems/unknown-route`.
   license:
     name: 'Apache-2.0'
     identifier: 'Apache-2.0'
@@ -80,7 +93,7 @@ paths:
         '500':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headTerminologies'
       x-operation: 'A1'
@@ -113,12 +126,13 @@ paths:
         '500':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}/versions':
     get:
       operationId: 'listVersions'
       x-operation: 'A1'
       summary: 'Every loaded content state of a terminology, in load order.'
+      description: 'Takes no query parameter: any parameter, an empty one included, is `invalid-request`.'
       parameters:
         - $ref: '#/components/parameters/terminology'
         - $ref: '#/components/parameters/ifNoneMatch'
@@ -154,7 +168,7 @@ paths:
         '500':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headVersions'
       x-operation: 'A1'
@@ -190,12 +204,13 @@ paths:
         '500':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}/channels':
     get:
       operationId: 'listChannels'
       x-operation: 'A1'
       summary: 'The channels of a terminology that name a state.'
+      description: 'Takes no query parameter: any parameter, an empty one included, is `invalid-request`.'
       parameters:
         - $ref: '#/components/parameters/terminology'
         - $ref: '#/components/parameters/ifNoneMatch'
@@ -231,7 +246,7 @@ paths:
         '500':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headChannels'
       x-operation: 'A1'
@@ -267,12 +282,15 @@ paths:
         '500':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}@{v}/concepts/{code}':
     get:
       operationId: 'getConcept'
       x-operation: 'A2'
       summary: 'A concept by code, in a summary or a full view.'
+      description: >-
+        Takes `view` alone, at most once; any other query parameter, an empty one included, or `view` given twice is
+        `invalid-request`.
       parameters:
         - $ref: '#/components/parameters/terminology'
         - $ref: '#/components/parameters/version'
@@ -315,7 +333,7 @@ paths:
         '501':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headConcept'
       x-operation: 'A2'
@@ -358,7 +376,7 @@ paths:
         '501':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}@{v}/concepts/{code}/parents':
     get:
       operationId: 'getParents'
@@ -406,7 +424,7 @@ paths:
         '501':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headParents'
       x-operation: 'A4'
@@ -449,7 +467,7 @@ paths:
         '501':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}@{v}/concepts/{code}/children':
     get:
       operationId: 'getChildren'
@@ -497,7 +515,7 @@ paths:
         '501':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headChildren'
       x-operation: 'A4'
@@ -540,7 +558,7 @@ paths:
         '501':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}@{v}/concepts/{code}/ancestors':
     get:
       operationId: 'getAncestors'
@@ -588,7 +606,7 @@ paths:
         '501':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headAncestors'
       x-operation: 'A4'
@@ -631,7 +649,7 @@ paths:
         '501':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}@{v}/concepts/{code}/descendants':
     get:
       operationId: 'getDescendants'
@@ -680,7 +698,7 @@ paths:
         '501':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headDescendants'
       x-operation: 'A4'
@@ -724,7 +742,453 @@ paths:
         '501':
           $ref: '#/components/responses/problemHead'
         '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/terminology/{t}@{v}/concepts:batchGet':
+    post:
+      operationId: 'batchGetConcepts'
+      x-operation: 'A3'
+      x-maxBodyBytes: 65536
+      summary: 'Concepts by code, many at once, with one result for every key sent, in the order sent.'
+      description: >-
+        One result per key of `codes`, at the key's position. A key sent again (the same text) refuses the whole batch
+        with `/problems/invalid-request` naming the positions (from 0) of the first key that repeats an earlier one and
+        of the key it repeats, so no answer holds more concepts than `maxItems`. A key of A2's code form is `found`
+        (with the concept in the asked view, a retired one included, as A2 serves it) or `not-found`; a key of printable
+        text in another form is `malformed`. Nothing is cut: more keys than `maxItems` is `/problems/invalid-request`
+        naming the bound, and a body of more bytes than `x-maxBodyBytes` (as sent) is `/problems/payload-too-large`,
+        refused on its `Content-Length` before it is read, or, without one, once reading passes the limit, with
+        `Connection: close`; both bounds are also published at /platform/limits. A key that is not printable (any
+        character Python's `str.isprintable` refuses: a control or format character, a lone surrogate, a separator other
+        than the space, an unassigned code point) or is longer than its `maxLength` refuses the whole batch with
+        `/problems/invalid-request` naming the key's position (from 0), never echoing it; the empty key is `malformed`.
+        A member given twice in the body is `/problems/invalid-request`. The checks run in this order and the first that
+        fails answers: the media type (`/problems/unsupported-media-type` for a body not said to be `application/json`),
+        the body's size, the body's form and keys, the query, then the state. A POST answer carries no `ETag` and no
+        `Content-Location` (its `state` names the release read), and is never stored (X11 names validators for GET).
+        Cross-origin access: the preflight grants POST with `Content-Type` on this route only.
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/view'
+        - $ref: '#/components/parameters/traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchRequest'
+      responses:
+        '200':
+          description: 'One result per key, in the content state they were read from.'
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchAnswer'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '413':
+          $ref: '#/components/responses/problem'
+        '415':
+          $ref: '#/components/responses/problem'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+  '/terminology/{t}@{v}/concepts/{code}/paths':
+    get:
+      operationId: 'getPaths'
+      x-operation: 'A4'
+      summary: 'A page of the paths from a concept up to a root of NCIt''s own hierarchy, in a stated order.'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the concept''s paths, in the content state it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PathList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headPaths'
+      x-operation: 'A4'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the paths answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
           $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/terminology/{t}@{v}/concepts/{code}/relationships':
+    get:
+      operationId: 'getRelationships'
+      x-operation: 'A5'
+      summary: 'A page of the roles and associations of a concept, outgoing and incoming.'
+      description: >-
+        Only the roles stated on the concept itself are served; roles it inherits from its ancestors are not
+        (owner, 2026-12-24). A role that is absent here may still hold for the concept through an ancestor: its
+        ancestors (A4) and their relationships give those. EVS shows own and inherited roles together.
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/kind'
+        - $ref: '#/components/parameters/direction'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the concept''s relationships, in the content state it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RelationshipList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headRelationships'
+      x-operation: 'A5'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/kind'
+        - $ref: '#/components/parameters/direction'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the relationships answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/terminology/{t}@{v}/value-sets/{id}':
+    get:
+      operationId: 'getValueSet'
+      x-operation: 'A9'
+      summary: 'A value set of the release: its concept, the number of its direct members and its publish flag.'
+      description: >-
+        A value set of the release: a concept that is the target of at least one `A8` (Concept_In_Subset)
+        association, or that holds `P372` (Publish_Value_Set) `Yes`. Any other code, a concept or not, is
+        `/problems/unknown-value-set`. A concept's own value sets are its outgoing `A8` relationships (A5 with
+        `kind=A8&direction=outgoing`).
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/valueSet'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The value set, in the content state it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValueSetAnswer'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headValueSet'
+      x-operation: 'A9'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/valueSet'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the value set answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/terminology/{t}@{v}/value-sets/{id}/members':
+    get:
+      operationId: 'getValueSetMembers'
+      x-operation: 'A9'
+      summary: 'A page of the direct members of a value set.'
+      description: >-
+        The direct members of a value set: the codes whose `A8` association targets it; neither descendants nor
+        the members of a value set that is itself a member. Paged as `ChildList`, in code number order.
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/valueSet'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the value sets members, in the content state it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headValueSetMembers'
+      x-operation: 'A9'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/valueSet'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the members answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
   '/openapi.json':
     get:
       operationId: 'getContract'
@@ -733,7 +1197,7 @@ paths:
       description: >-
         The document the service was written from, served as it is. It is about the service and not about a content
         state, so X1 does not apply: the answer names no state. It follows the rules of the other reads: a strong
-        `ETag` (X11) with `public, max-age=60`, trace context (X13) and cross-origin access (X14). A query
+        `ETag` (X11) with `public, max-age=60, must-revalidate`, trace context (X13) and cross-origin access (X14). A query
         parameter is `invalid-request`. It reads nothing from the store, so there is no 503.
       parameters:
         - $ref: '#/components/parameters/ifNoneMatch'
@@ -834,7 +1298,7 @@ paths:
         '500':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headLimits'
       x-operation: 'P5'
@@ -867,7 +1331,7 @@ paths:
         '500':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
   '/platform/states':
     get:
       operationId: 'listStates'
@@ -905,7 +1369,7 @@ paths:
         '500':
           $ref: '#/components/responses/problem'
         '503':
-          $ref: '#/components/responses/problem'
+          $ref: '#/components/responses/storeUnavailable'
     head:
       operationId: 'headStates'
       x-operation: 'P1'
@@ -938,7 +1402,7 @@ paths:
         '500':
           $ref: '#/components/responses/problemHead'
         '503':
-          $ref: '#/components/responses/problemHead'
+          $ref: '#/components/responses/storeUnavailableHead'
 components:
   parameters:
     terminology:
@@ -949,6 +1413,7 @@ components:
       schema:
         type: 'string'
         pattern: '^[a-z][a-z0-9_]*$'
+        maxLength: 32
     version:
       name: 'v'
       in: 'path'
@@ -956,19 +1421,23 @@ components:
       description: >-
         A release version, matched exactly as the release spells it, or `current` (exactly, case-sensitive): the
         alias for the state made current for that terminology. The answer's `state` names the release either way.
+        At most 32 characters, the builder's bound on a release's version.
       schema:
         type: 'string'
         pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$'
+        maxLength: 32
     code:
       name: 'code'
       in: 'path'
       required: true
       description: >-
         The concept code (NCIt: `C` and digits, no leading zero). The builder refuses a release with a concept code
-        of another form, so a code's number orders as its length, then its characters.
+        of another form, so a code's number orders as its length, then its characters. At most 10 characters, the
+        builder's bound on a concept code.
       schema:
         type: 'string'
         pattern: '^C[1-9][0-9]*$'
+        maxLength: 10
     view:
       name: 'view'
       in: 'query'
@@ -976,14 +1445,23 @@ components:
       description: '`summary` (the default): code, name, status, deprecated. `full`: also every annotation.'
       schema:
         $ref: '#/components/schemas/View'
+    valueSet:
+      name: 'id'
+      in: 'path'
+      required: true
+      description: 'The value set''s concept code, of the form and the length of `code`.'
+      schema:
+        type: 'string'
+        pattern: '^C[1-9][0-9]*$'
+        maxLength: 10
     cursor:
       name: 'cursor'
       in: 'query'
       required: false
       description: >-
         The `nextCursor` of the page before, as given; without it, the first page. A cursor continues only the list,
-        concept and release it was issued for; any other, or one that does not decode, is
-        `/problems/invalid-request`.
+        concept and release it was issued for, written as it was issued, from a row of that list with a row after it;
+        any other, or one that does not decode, is `/problems/invalid-request`.
       schema:
         type: 'string'
         pattern: '^[A-Za-z0-9_-]+$'
@@ -994,10 +1472,32 @@ components:
       required: false
       description: >-
         The deepest depth to list (1: the children); without it, every depth. A cursor issued under one `maxDepth`
-        continues only a walk under the same.
+        continues only a walk under the same. Written in decimal digits without a sign or a leading zero, at most 20
+        of them; a depth past every concept's is every depth.
       schema:
         type: 'integer'
         minimum: 1
+        maximum: 99999999999999999999
+    kind:
+      name: 'kind'
+      in: 'query'
+      required: false
+      description: >-
+        One relationship kind, by its code: in this source an R-code is a role and an A-code an association, each
+        as the state's roles and associations hold it. Without it, every kind. A kind of the right form that no row of
+        the state uses answers an empty list; once the kinds are listed (A6, #40), an undeclared kind is
+        `/problems/invalid-request`. At most 10 characters, the builder's bound on a code.
+      schema:
+        type: 'string'
+        pattern: '^[RA][1-9][0-9]*$'
+        maxLength: 10
+    direction:
+      name: 'direction'
+      in: 'query'
+      required: false
+      description: '`outgoing` (the concept is the subject) or `incoming` (it is the target); without it, both.'
+      schema:
+        $ref: '#/components/schemas/Direction'
     ifNoneMatch:
       name: 'If-None-Match'
       in: 'header'
@@ -1024,7 +1524,7 @@ components:
       required: true
       schema:
         type: 'string'
-        enum: ['public, max-age=86400', 'public, max-age=60']
+        enum: ['public, max-age=86400', 'public, max-age=60, must-revalidate']
     Vary:
       required: true
       schema:
@@ -1052,7 +1552,8 @@ components:
       required: false
       schema:
         type: 'string'
-    ProblemCacheControl:
+    NoStoreCacheControl:
+      description: 'An answer that is never stored: a problem, or a POST answer.'
       required: true
       schema:
         type: 'string'
@@ -1062,6 +1563,14 @@ components:
       required: true
       schema:
         type: 'string'
+    RetryAfter:
+      description: >-
+        Seconds to wait before asking again (RFC 9110, 10.2.3): the longest time limit of /platform/limits, by when
+        the read that did not answer in time has been cancelled.
+      required: true
+      schema:
+        type: 'string'
+        pattern: '^[1-9][0-9]*$'
   responses:
     notModified:
       description: 'The representation the request names by `If-None-Match` is current (RFC 9110, 15.4.5); no body.'
@@ -1080,7 +1589,7 @@ components:
       description: 'An RFC 9457 problem detail; its `type` is one of the closed list in `ProblemType`.'
       headers:
         Cache-Control:
-          $ref: '#/components/headers/ProblemCacheControl'
+          $ref: '#/components/headers/NoStoreCacheControl'
         traceparent:
           $ref: '#/components/headers/traceparent'
       content:
@@ -1093,6 +1602,19 @@ components:
         Allow:
           $ref: '#/components/headers/Allow'
         Cache-Control:
+          $ref: '#/components/headers/NoStoreCacheControl'
+        traceparent:
+          $ref: '#/components/headers/traceparent'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    storeUnavailable:
+      description: 'The problem `/problems/store-unavailable`, with when to ask again.'
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+        Cache-Control:
           $ref: '#/components/headers/ProblemCacheControl'
         traceparent:
           $ref: '#/components/headers/traceparent'
@@ -1100,11 +1622,20 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    storeUnavailableHead:
+      description: 'The headers of `/problems/store-unavailable`, without its body.'
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+        Cache-Control:
+          $ref: '#/components/headers/ProblemCacheControl'
+        traceparent:
+          $ref: '#/components/headers/traceparent'
     problemHead:
       description: 'The headers of a problem answer, without its body.'
       headers:
         Cache-Control:
-          $ref: '#/components/headers/ProblemCacheControl'
+          $ref: '#/components/headers/NoStoreCacheControl'
         traceparent:
           $ref: '#/components/headers/traceparent'
     methodNotAllowedHead:
@@ -1113,7 +1644,7 @@ components:
         Allow:
           $ref: '#/components/headers/Allow'
         Cache-Control:
-          $ref: '#/components/headers/ProblemCacheControl'
+          $ref: '#/components/headers/NoStoreCacheControl'
         traceparent:
           $ref: '#/components/headers/traceparent'
   schemas:
@@ -1135,7 +1666,9 @@ components:
         - 'Retired_Concept'
     ProblemType:
       description: >-
-        The closed list of problem types; each has one fixed title and one status. A type is a relative URI
+        The closed list of problem types; each has one fixed title and one status. A request that is not valid HTTP
+        (a malformed request line or header, for one) is answered by the HTTP layer with a bare status, not with a
+        problem document. A type is a relative URI
         reference (RFC 9457, section 3.1.1), compared as the string given. It is not a route: a GET on one is
         `/problems/unknown-route` until the catalogue lists such a route.
       type: 'string'
@@ -1144,10 +1677,13 @@ components:
         - '/problems/unknown-route'
         - '/problems/unknown-state'
         - '/problems/unknown-concept'
+        - '/problems/unknown-value-set'
         - '/problems/method-not-allowed'
         - '/problems/internal'
         - '/problems/unreadable-layout'
         - '/problems/store-unavailable'
+        - '/problems/payload-too-large'
+        - '/problems/unsupported-media-type'
     State:
       description: 'The content state an answer was read from; for a request that said `current`, the release it named.'
       type: 'object'
@@ -1195,8 +1731,9 @@ components:
           type: 'string'
     Entry:
       description: >-
-        One annotation of the concept as the release writes it: the property's code, its label (`type`), its value,
-        the `rdf:datatype` where the release writes one, and the axioms on it, each a list of qualifiers.
+        One annotation of the concept as the release writes it: the property's code, its label (`type`: the label
+        the release declares for the property, or the local name of one it does not declare), its value, the
+        `rdf:datatype` where the release writes one, and the axioms on it, each a list of qualifiers.
       type: 'object'
       additionalProperties: false
       required: ['code', 'type', 'value']
@@ -1359,8 +1896,8 @@ components:
                 type: 'string'
               layout:
                 description: >-
-                  The table layout the state is stored in: 2 for a terminology, 3 for a registry. The terminology
-                  routes read layout 2 only.
+                  The table layout the state is stored in: 4 for a terminology, 3 for a registry. The terminology
+                  routes read layout 4 only.
                 type: 'integer'
               manifestSha256:
                 description: 'The SHA-256 the loader recorded for the manifest file the state was built with.'
@@ -1393,6 +1930,14 @@ components:
               timeLimitSeconds:
                 type: 'number'
                 exclusiveMinimum: 0
+              maxItems:
+                description: 'Where the operation takes a batch: the most keys one request may send.'
+                type: 'integer'
+                minimum: 1
+              maxBodyBytes:
+                description: 'Where the operation takes a body: the most bytes it may have.'
+                type: 'integer'
+                minimum: 1
     Edge:
       description: >-
         A kind of parent edge in NCIt's own hierarchy, the two that ancestors and descendants are walked over:
@@ -1562,6 +2107,268 @@ components:
             $ref: '#/components/schemas/Reached'
         total:
           description: 'The number of concepts in the whole list, within `maxDepth`.'
+          type: 'integer'
+          minimum: 0
+        next:
+          $ref: '#/components/schemas/ChildList/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+    BatchRequest:
+      type: 'object'
+      additionalProperties: false
+      required: ['codes']
+      properties:
+        codes:
+          type: 'array'
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items:
+            type: 'string'
+            maxLength: 64
+    BatchAnswer:
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'view', 'results']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        view:
+          $ref: '#/components/schemas/View'
+        results:
+          description: 'One per key of the request, at the same position.'
+          type: 'array'
+          items:
+            $ref: '#/components/schemas/BatchResult'
+    BatchResult:
+      oneOf:
+        - type: 'object'
+          additionalProperties: false
+          required: ['key', 'outcome', 'concept']
+          properties:
+            key:
+              type: 'string'
+            outcome:
+              const: 'found'
+            concept:
+              $ref: '#/components/schemas/Concept'
+        - type: 'object'
+          additionalProperties: false
+          required: ['key', 'outcome']
+          properties:
+            key:
+              type: 'string'
+            outcome:
+              enum: ['not-found', 'malformed']
+    PathConcept:
+      description: >-
+        A concept as a list or answer names it: its summary as A2 projects it and whether it is active. Only `code`
+        where the release holds no concept of that code. A page of paths holds each such concept once, however many
+        of its paths hold it.
+      type: 'object'
+      additionalProperties: false
+      required: ['code']
+      properties:
+        code:
+          type: 'string'
+        name:
+          $ref: '#/components/schemas/Concept/properties/name'
+        status:
+          $ref: '#/components/schemas/Concept/properties/status'
+        deprecated:
+          $ref: '#/components/schemas/Concept/properties/deprecated'
+        active:
+          $ref: '#/components/schemas/Reached/properties/active'
+    Path:
+      description: >-
+        One path from the concept up to a root: the concept's code first, then each step's parent, of either kind of
+        `Edge` (the parents list tells the kinds apart). A path ends at a concept without parents, or at a parent the
+        release names but holds no concept of.
+      type: 'object'
+      additionalProperties: false
+      required: ['codes']
+      properties:
+        codes:
+          type: 'array'
+          minItems: 1
+          items:
+            type: 'string'
+    PathList:
+      description: >-
+        A page of the paths from the concept up to a root, ordered step by step by code number from the concept up,
+        with every concept they hold once in `concepts`, by code number. Paged as `ChildList`; a concept without
+        parents has one path, itself.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'code', 'paths', 'concepts', 'total', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        code:
+          type: 'string'
+        paths:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Path'
+        concepts:
+          type: 'array'
+          items:
+            $ref: '#/components/schemas/PathConcept'
+        total:
+          description: 'The number of paths from the concept up to a root.'
+          type: 'integer'
+          minimum: 1
+        next:
+          $ref: '#/components/schemas/ChildList/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+    Direction:
+      type: 'string'
+      enum: ['outgoing', 'incoming']
+    Relationship:
+      description: >-
+        One row of the state's roles or associations that links the concept with another, from the concept's side.
+        Roles are those stated on the subject itself, in `rdfs:subClassOf` or `owl:equivalentClass`; inherited roles
+        are not included, so a role missing from the list is not a statement that the concept lacks it (EVS shows
+        own and inherited). For a role, what the state holds of its place in the class is
+        served as stored: `in`, `expression` and `nesting`.
+      type: 'object'
+      additionalProperties: false
+      required: ['direction', 'kind', 'concept']
+      properties:
+        direction:
+          $ref: '#/components/schemas/Direction'
+        kind:
+          type: 'object'
+          additionalProperties: false
+          required: ['code', 'type']
+          properties:
+            code:
+              type: 'string'
+            type:
+              description: 'From the table the row is in: `role` (an R-code in this source) or `association` (an A-code).'
+              type: 'string'
+              enum: ['role', 'association']
+        concept:
+          description: >-
+            The concept at the other end, as an A4 item holds it: A2's summary with `active`, or only `code` where the
+            release holds no concept of that code.
+          type: 'object'
+          additionalProperties: false
+          required: ['code']
+          properties:
+            code:
+              type: 'string'
+            name:
+              $ref: '#/components/schemas/Concept/properties/name'
+            status:
+              $ref: '#/components/schemas/Concept/properties/status'
+            deprecated:
+              $ref: '#/components/schemas/Concept/properties/deprecated'
+            active:
+              $ref: '#/components/schemas/Reached/properties/active'
+        in:
+          description: 'A role: the top element it stands in.'
+          type: 'string'
+          enum: ['subClassOf', 'equivalentClass']
+        expression:
+          description: 'A role: the number of that element among the class''s top elements, from 0.'
+          type: 'integer'
+          minimum: 0
+        nesting:
+          description: 'A role: the intersections and unions it stands in, outermost first, each with its member number.'
+          type: 'array'
+          items:
+            type: 'object'
+            additionalProperties: false
+            required: ['operator', 'member']
+            properties:
+              operator:
+                type: 'string'
+                enum: ['intersectionOf', 'unionOf']
+              member:
+                type: 'integer'
+                minimum: 0
+    RelationshipList:
+      description: >-
+        A page of the concept's relationships, within `kind` and `direction` where the request gives them, by
+        direction (outgoing, incoming), then type (role, association), then the kind's number, then the other
+        concept's number, and for roles then `in`, `expression` (as a
+        number) and `nesting` (as compact JSON text). Paged as `ChildList`; the route takes
+        only `kind`, `direction` and `cursor`, and a cursor continues only a walk with the same `kind` and
+        `direction`.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'code', 'relationships', 'total', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        code:
+          type: 'string'
+        kind:
+          description: 'The `kind` of the request, where it gives one.'
+          type: 'string'
+        direction:
+          $ref: '#/components/schemas/Direction'
+        relationships:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Relationship'
+        total:
+          description: 'The number of relationships in the whole list, within `kind` and `direction`.'
+          type: 'integer'
+          minimum: 0
+        next:
+          $ref: '#/components/schemas/ChildList/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+    ValueSetAnswer:
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'concept', 'members']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        concept:
+          $ref: '#/components/schemas/PathConcept'
+        members:
+          description: 'The number of the value set''s direct members; 0 for a concept marked `P372` `Yes` with none.'
+          type: 'integer'
+          minimum: 0
+        publish:
+          description: 'The concept''s `P372` (Publish_Value_Set) value as the release spells it; absent where it holds none.'
+          type: 'string'
+    MemberList:
+      description: >-
+        A page of the value set's direct members, by code number. Paged as `ChildList`; the route takes only
+        `cursor`, and a cursor continues only a walk of the same value set and release.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'id', 'members', 'total', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        id:
+          type: 'string'
+        members:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/PathConcept'
+        total:
+          description: 'The number of direct members of the value set.'
           type: 'integer'
           minimum: 0
         next:

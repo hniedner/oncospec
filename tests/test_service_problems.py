@@ -13,6 +13,7 @@ import threading
 import time
 from typing import TYPE_CHECKING
 from typing import Final
+from typing import cast
 
 import asyncpg
 from fastapi.testclient import TestClient
@@ -27,6 +28,7 @@ from tests.service_support import assert_problem
 from tests.service_support import concept_path
 from tests.service_support import contract
 from tests.service_support import load_fixture_state
+from tests.service_support import rows_read
 from tests.service_support import sql
 from tests.service_support import trace_of
 
@@ -36,6 +38,11 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from httpx2 import Response
+    from starlette.types import ASGIApp
+    from starlette.types import Message
+    from starlette.types import Receive
+    from starlette.types import Scope
+    from starlette.types import Send
 
     from oncospec.store import State
     from tests.service_support import Reader
@@ -49,32 +56,63 @@ PARENTS: Final = C + '/parents'
 CHILDREN: Final = C + '/children'
 ANCESTORS: Final = C + '/ancestors'
 DESCENDANTS: Final = C + '/descendants'
-INVALID: Final = {
-    'a code that is not a code (X1)': concept_path('X1'),
-    'a code with a leading zero': concept_path('C0123'),
-    'a terminology with an at sign': '/terminology/n@x@26.09d/concepts/C12578',
-    'a terminology in upper case': '/terminology/NCIT@26.09d/concepts/C12578',
-    'a version that starts with a hyphen': concept_path('C12578', '-x'),
-    'a view that is not listed': C + '?view=brief',
-    'an empty view': C + '?view=',
-    'the view twice': C + '?view=full&view=summary',
-    'a query parameter the contract does not have': C + '?color=blue',
-    'a query parameter on the contract document': '/openapi.json?color=blue',
-} | {
-    f'{route} {case}': f'{bad}/{route}'
-    for route in ('parents', 'children', 'ancestors', 'descendants')
-    for case, bad in (
-        ('of a code that is not a code', concept_path('X1')),
-        ('of a code with a leading zero', concept_path('C0123')),
-        ('in a version that starts with a hyphen', concept_path('C12578', '-x')),
-        ('in a terminology in upper case', '/terminology/NCIT@26.09d/concepts/C12578'),
-    )
-}
+PATHS: Final = C + '/paths'
+RELATIONSHIPS: Final = C + '/relationships'
+VALUE_SET: Final = '/terminology/ncit@26.09d/value-sets/C126659'
+MEMBERS: Final = VALUE_SET + '/members'
+"""A value set of the fixture, `P372` `Yes` with three members."""
+INVALID: Final = (
+    {
+        'a code that is not a code (X1)': concept_path('X1'),
+        'a code with a leading zero': concept_path('C0123'),
+        'a terminology with an at sign': '/terminology/n@x@26.09d/concepts/C12578',
+        'a terminology in upper case': '/terminology/NCIT@26.09d/concepts/C12578',
+        'a version that starts with a hyphen': concept_path('C12578', '-x'),
+        'a view that is not listed': C + '?view=brief',
+        'an empty view': C + '?view=',
+        'the view twice': C + '?view=full&view=summary',
+        'a query parameter the contract does not have': C + '?color=blue',
+        'a query parameter on the contract document': '/openapi.json?color=blue',
+    }
+    | {
+        f'{route} {case}': f'{bad}/{route}'
+        for route in ('parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships')
+        for case, bad in (
+            ('of a code that is not a code', concept_path('X1')),
+            ('of a code with a leading zero', concept_path('C0123')),
+            ('in a version that starts with a hyphen', concept_path('C12578', '-x')),
+            ('in a terminology in upper case', '/terminology/NCIT@26.09d/concepts/C12578'),
+        )
+    }
+    | {
+        f'{name} {case}': path.replace(old, new)
+        for name, path in (('value set', VALUE_SET), ('members', MEMBERS))
+        for case, old, new in (
+            ('of an id that is not a code', 'C126659', 'X1'),
+            ('of an id with a leading zero', 'C126659', 'C0123'),
+            ('in a version that starts with a hyphen', '26.09d', '-x'),
+            ('in a terminology in upper case', 'ncit', 'NCIT'),
+        )
+    }
+)
 UNKNOWN_ROUTES: Final = {
     'the root': '/',
     'a trailing slash on a concept path': C + '/',
     'a path below the contract document': '/openapi.json/x',
     'a problem type, which is not a route': '/problems/unknown-concept',
+    'the versions of an empty terminology': '/terminology//versions',
+    'the channels of an empty terminology': '/terminology//channels',
+    'a concept in an empty terminology': '/terminology/@26.09d/concepts/C1',
+    'a concept in an empty version': '/terminology/ncit@/concepts/C1',
+    'an empty code': '/terminology/ncit@26.09d/concepts/',
+} | {
+    f'{route} {case}': f'{bad}/{route}'
+    for route in ('parents', 'children', 'ancestors', 'descendants')
+    for case, bad in (
+        ('in an empty terminology', '/terminology/@26.09d/concepts/C1'),
+        ('in an empty version', '/terminology/ncit@/concepts/C1'),
+        ('of an empty code', '/terminology/ncit@26.09d/concepts/'),
+    )
 }
 
 
@@ -86,8 +124,8 @@ def test_a_request_outside_the_contract_is_an_invalid_request(client: TestClient
 
 @pytest.mark.parametrize('path', UNKNOWN_ROUTES.values(), ids=UNKNOWN_ROUTES.keys())
 def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(client: TestClient, path: str) -> None:
-    """Given a path that is no route of the contract, a trailing slash included, when it is requested, then 404
-    `unknown-route`, not a redirect."""
+    """Given a path that is no route of the contract, a trailing slash or an empty path part included, when it is
+    requested, then 404 `unknown-route`, not a redirect."""
     _ = assert_problem(client.get(path), '/problems/unknown-route')
 
 
@@ -101,6 +139,10 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         (concept_path('C12578', '99.99z') + '/children', 'ncit@99.99z'),
         (concept_path('C12578', '99.99z') + '/ancestors', 'ncit@99.99z'),
         (concept_path('C12578', '99.99z') + '/descendants', 'ncit@99.99z'),
+        (concept_path('C12578', '99.99z') + '/paths', 'ncit@99.99z'),
+        (concept_path('C12578', '99.99z') + '/relationships', 'ncit@99.99z'),
+        (VALUE_SET.replace('26.09d', '99.99z'), 'ncit@99.99z'),
+        (MEMBERS.replace('26.09d', '99.99z'), 'ncit@99.99z'),
     ],
     ids=[
         'a version never loaded',
@@ -110,6 +152,10 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         'children of a version never loaded',
         'ancestors of a version never loaded',
         'descendants of a version never loaded',
+        'paths of a version never loaded',
+        'relationships of a version never loaded',
+        'a value set of a version never loaded',
+        'members of a version never loaded',
     ],
 )
 def test_a_state_that_is_not_loaded_is_an_unknown_state_with_no_state_in_the_body(
@@ -155,6 +201,10 @@ def test_a_database_where_nothing_was_ever_loaded_is_an_unknown_state() -> None:
         ('C999999999', '/ancestors'),
         ('C999999999', '/descendants'),
         ('C12508', '/descendants'),
+        ('C999999999', '/paths'),
+        ('C12508', '/paths'),
+        ('C999999999', '/relationships'),
+        ('C12508', '/relationships'),
     ],
     ids=[
         'A2',
@@ -164,6 +214,10 @@ def test_a_database_where_nothing_was_ever_loaded_is_an_unknown_state() -> None:
         'ancestors',
         'descendants',
         'descendants of a code that is only a parent',
+        'paths',
+        'paths of a code that is only a parent',
+        'relationships',
+        'relationships of a code that is only a parent',
     ],
 )
 def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(
@@ -181,13 +235,41 @@ def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(
 
 @pytest.mark.parametrize(
     'path',
-    [C, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS, STATES],
-    ids=['A2', 'parents', 'children', 'ancestors', 'descendants', 'P1'],
+    [
+        '/terminology',
+        VERSIONS,
+        '/terminology/ncit/channels',
+        C,
+        PARENTS,
+        CHILDREN,
+        ANCESTORS,
+        DESCENDANTS,
+        PATHS,
+        RELATIONSHIPS,
+        VALUE_SET,
+        MEMBERS,
+        STATES,
+    ],
+    ids=[
+        'terminologies',
+        'versions',
+        'channels',
+        'A2',
+        'parents',
+        'children',
+        'ancestors',
+        'descendants',
+        'paths',
+        'relationships',
+        'value set',
+        'members',
+        'P1',
+    ],
 )
 @pytest.mark.parametrize('method', ['POST', 'PUT', 'DELETE'])
 def test_a_method_the_route_does_not_offer_is_not_allowed(client: TestClient, method: str, path: str) -> None:
-    """Given the concept route or the states route, when it is requested by POST, PUT or DELETE, then 405
-    `method-not-allowed`, naming the methods the route offers, GET and HEAD, in `Allow` (RFC 9110, section 15.5.6)."""
+    """Given a terminology list, a concept read or the states route, when it is requested by POST, PUT or DELETE, then
+    405 `method-not-allowed`, naming the methods the route offers, GET and HEAD, in `Allow` (RFC 9110, 15.5.6)."""
     response = client.request(method, path)
 
     _ = assert_problem(response, '/problems/method-not-allowed')
@@ -238,28 +320,40 @@ def test_an_unexpected_failure_keeps_the_trace_and_the_origin_grant_and_is_logge
 
 @pytest.mark.parametrize(
     'path',
-    [C, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS],
-    ids=['A2', 'parents', 'children', 'ancestors', 'descendants'],
+    [C, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS, PATHS, RELATIONSHIPS, VALUE_SET, MEMBERS],
+    ids=['A2', 'parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships', 'value set', 'members'],
 )
 def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
     database: Database, loaded: State, path: str
 ) -> None:
-    """Given a catalogue row whose layout is 1 (the service reads layout 2), when a concept of it is read, then 501
-    `unreadable-layout`, and the body names the state and both layouts."""
-    sql(database, 'update oncospec.states set layout = 1')
+    """Given a catalogue row whose layout is 2, a state loaded before format 3 (the service reads layout 4), when a
+    concept of it is read, then 501 `unreadable-layout`, and the body names the state and both layouts."""
+    sql(database, 'update oncospec.states set layout = 2')
 
     with TestClient(create_app(), follow_redirects=False) as running:
         body = assert_problem(running.get(path), '/problems/unreadable-layout')
 
     assert body['state']['terminology'] == loaded.source
     assert body['state']['version'] == loaded.version
-    assert body['detail'] == 'ncit@26.09d has table layout 1; this service reads 2'
+    assert body['detail'] == 'ncit@26.09d has table layout 2; this service reads 4'
 
 
 @pytest.mark.parametrize(
     'path',
-    [C, VERSIONS, STATES, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS],
-    ids=['A2', 'A1', 'P1', 'parents', 'children', 'ancestors', 'descendants'],
+    [C, VERSIONS, STATES, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS, PATHS, RELATIONSHIPS, VALUE_SET, MEMBERS],
+    ids=[
+        'A2',
+        'A1',
+        'P1',
+        'parents',
+        'children',
+        'ancestors',
+        'descendants',
+        'paths',
+        'relationships',
+        'value set',
+        'members',
+    ],
 )
 def test_a_store_that_goes_away_is_an_unavailable_problem_that_names_nothing_of_it(
     database: Database, reader: Reader, client: TestClient, path: str
@@ -327,14 +421,29 @@ def test_an_invalid_request_that_breaks_two_parameters_names_each_in_turn(client
         (C + '?color=blue', 'only view, each at most once'),
         (C + '?view=full&view=summary', 'only view, each at most once'),
         (LIMITS + '?color=blue', 'no parameters'),
+        (C + '?&', 'only view, each at most once'),
+        (C + '?view=full&', 'only view, each at most once'),
+        (C + '?&view=full', 'only view, each at most once'),
+        (C + '?view=full&&', 'only view, each at most once'),
+        (LIMITS + '?&&', 'no parameters'),
     ],
-    ids=['unknown', 'repeated', 'a route that takes none'],
+    ids=[
+        'unknown',
+        'repeated',
+        'a route that takes none',
+        'an empty part alone',
+        'an empty part after',
+        'an empty part before',
+        'two empty parts',
+        'empty parts on a route that takes none',
+    ],
 )
 def test_a_query_outside_the_contract_is_refused_naming_what_the_query_takes(
     client: TestClient, path: str, takes: str
 ) -> None:
-    """Given a query parameter the contract does not have, `view` twice, or any parameter on a route that takes none,
-    when it is requested, then the `invalid-request` problem's detail says what the query takes."""
+    """Given a query parameter the contract does not have, `view` twice, an empty part of the query (one URL more for
+    the same answer), or any parameter on a route that takes none, when it is requested, then the `invalid-request`
+    problem's detail says what the query takes."""
     body = assert_problem(client.get(path), '/problems/invalid-request')
 
     assert body['detail'] == f'the query takes {takes}'
@@ -471,8 +580,18 @@ def locked_concepts(database: Database, state: State) -> Generator[Callable[[], 
 
 @pytest.mark.parametrize(
     ('operation', 'path'),
-    [('A2', C), ('A4', PARENTS), ('A4', CHILDREN), ('A4', ANCESTORS), ('A4', DESCENDANTS)],
-    ids=['A2', 'parents', 'children', 'ancestors', 'descendants'],
+    [
+        ('A2', C),
+        ('A4', PARENTS),
+        ('A4', CHILDREN),
+        ('A4', ANCESTORS),
+        ('A4', DESCENDANTS),
+        ('A4', PATHS),
+        ('A5', RELATIONSHIPS),
+        ('A9', VALUE_SET),
+        ('A9', MEMBERS),
+    ],
+    ids=['A2', 'parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships', 'value set', 'members'],
 )
 def test_a_read_that_outlasts_the_time_limit_is_unavailable_with_its_state_and_the_next_is_answered(  # noqa: PLR0913, PLR0917 - fixtures and the case
     database: Database,
@@ -591,6 +710,10 @@ READS: Final = {
     'A4 children': ('A4', CHILDREN),
     'A4 ancestors': ('A4', ANCESTORS),
     'A4 descendants': ('A4', DESCENDANTS),
+    'A4 paths': ('A4', PATHS),
+    'A5': ('A5', RELATIONSHIPS),
+    'A9 value set': ('A9', VALUE_SET),
+    'A9 members': ('A9', MEMBERS),
 }
 """The reads that ask the store, each with its operation id."""
 
@@ -603,13 +726,20 @@ def test_a_read_is_held_to_its_own_operations_limit(
     caplog: pytest.LogCaptureFixture,
     read: tuple[str, str],
 ) -> None:
-    """Given the catalogue's table (and, for A2 and A4, the state's `concepts` table) held locked, every limit but this
-    operation's set far past the lock's end and this operation's to half a second, when the operation is read, then
-    503 `store-unavailable` and the warning names half a second: the read runs under its own limit, not another's
+    """Given the catalogue's table (and, for A2, A4, A5 and A9, the state's `concepts` table) held locked, every limit
+    but this operation's set far past the lock's end and this operation's to half a second, when the operation is read,
+    then 503 `store-unavailable` and the warning names half a second: the read runs under its own limit, not another's
     (under another's it would wait for the lock to end and be 200)."""
     operation, path = read
     concepts = f'"{loaded.schema}".concepts'
-    tables = {'A1': 'oncospec.states', 'A2': concepts, 'A4': concepts, 'P1': 'oncospec.states'}
+    tables = {
+        'A1': 'oncospec.states',
+        'A2': concepts,
+        'A4': concepts,
+        'A5': concepts,
+        'A9': concepts,
+        'P1': 'oncospec.states',
+    }
     for other in service.TIME_LIMITS:
         monkeypatch.setitem(service.TIME_LIMITS, other, BACKSTOP * 6)
     monkeypatch.setitem(service.TIME_LIMITS, operation, 0.5)
@@ -639,3 +769,210 @@ def test_the_limits_are_answered_while_the_catalogue_is_locked(
 
     assert response.status_code == 200
     assert response.json()['limits']
+
+
+# --- encoded slashes, long path parts, Retry-After (#85) ---
+
+
+class RawPaths:
+    """The app, keeping the raw path of every request that reaches it."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app: Final = app
+        self.seen: Final[list[bytes]] = []
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope['type'] == 'http':
+            self.seen.append(cast('bytes', scope['raw_path']))
+        await self.app(scope, receive, send)
+
+
+ENCODED_SLASH: Final = {
+    'between every part': '/terminology%2Fncit%40current%2Fconcepts%2FC12578',
+    'before a list': f'{C}%2Fparents',
+    'in lower case': f'{C}%2fparents',
+    'before the concept': '/terminology/ncit@26.09d/concepts%2FC12578',
+    'before the terminology': '/terminology%2Fncit/versions',
+    'on a platform route': '/platform%2Fstates',
+}
+
+
+@pytest.mark.parametrize('path', ENCODED_SLASH.values(), ids=ENCODED_SLASH.keys())
+def test_a_path_holding_an_encoded_slash_is_an_unknown_route(loaded: State, path: str) -> None:
+    """Given a path that holds `%2F` or `%2f`, when it is requested, then 404 `unknown-route`: an encoded slash never
+    stands for a separator of the path."""
+    del loaded
+    app = RawPaths(create_app())
+
+    with TestClient(app, follow_redirects=False) as running:
+        response = running.get(path)
+
+    assert app.seen == [path.encode()]
+    _ = assert_problem(response, '/problems/unknown-route')
+
+
+def test_an_encoded_at_sign_is_read_as_the_at_sign(loaded: State) -> None:
+    """Given a concept path whose `@` is written `%40`, when it is requested, then it is answered as the plain one."""
+    del loaded
+    path = '/terminology/ncit%4026.09d/concepts/C12578'
+    app = RawPaths(create_app())
+
+    with TestClient(app, follow_redirects=False) as running:
+        response = running.get(path)
+        plain = running.get(C)
+
+    assert app.seen[0] == path.encode()
+    assert (response.status_code, response.json()) == (200, plain.json())
+
+
+PARTS: Final = {
+    'terminology': ('{t}', '', 'n'),
+    'version': ('{v}', '', '2'),
+    'code': ('{code}', 'C', '1'),
+    'valueSet': ('{id}', 'C', '1'),
+}
+"""Each path parameter of the contract: its place in a path, and the start and the repeated character of a value of its
+form."""
+
+
+def _of_length(parameter: str, length: int) -> str:
+    _, start, character = PARTS[parameter]
+    return start + character * (length - len(start))
+
+
+def _bound(parameter: str) -> int:
+    schema = contract()['components']['parameters'][parameter]['schema']
+    assert 'maxLength' in schema, f'the contract states no maxLength for {parameter}'
+    return schema['maxLength']
+
+
+def _paths_with(place: str, value: str) -> list[str]:
+    """Every path of the contract that has `place`, with `value` there and short values elsewhere."""
+    short = {'{t}': 'ncit', '{v}': '26.09d', '{code}': 'C12578', '{id}': 'C12578'} | {place: value}
+    paths = [path for path in contract()['paths'] if place in path]
+    assert paths
+    for name, text in short.items():
+        paths = [path.replace(name, text) for path in paths]
+    return paths
+
+
+def _asked(client: TestClient, path: str) -> Response:
+    """`path` asked by its operation: POST with one key on the batch read, GET on the others."""
+    if path.endswith(':batchGet'):
+        return client.post(path, json={'codes': ['C12578']})
+    return client.get(path)
+
+
+@pytest.mark.parametrize('parameter', PARTS)
+def test_a_path_part_past_the_contracts_length_is_refused_unread_and_unquoted(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, parameter: str
+) -> None:
+    """Given a terminology, version or code one character longer than the contract allows, on every contract path that
+    holds it, then 400 `invalid-request` by its form: no query reaches the store and the problem does not quote it."""
+    place = PARTS[parameter][0]
+    long = _of_length(parameter, _bound(parameter) + 1)
+    handed = rows_read(monkeypatch)
+
+    for path in _paths_with(place, long):
+        body = assert_problem(_asked(client, path), '/problems/invalid-request')
+
+        assert long not in body['detail'], path
+    assert handed == []
+
+
+@pytest.mark.parametrize('parameter', PARTS)
+def test_a_path_part_of_exactly_the_contracts_length_is_looked_up(client: TestClient, parameter: str) -> None:
+    """Given a terminology, version or code as long as the contract allows, which names nothing loaded, then it is
+    looked up and answered 404, not refused."""
+    value = _of_length(parameter, _bound(parameter))
+
+    for path in _paths_with(PARTS[parameter][0], value):
+        assert _asked(client, path).status_code == 404, path
+
+
+def _assert_retry_after(response: Response) -> None:
+    _ = assert_problem(response, '/problems/store-unavailable')
+    value = response.headers.get('retry-after', '')
+    assert value.isdigit(), f'Retry-After is {value!r}'
+    assert int(value) > 0
+
+
+@pytest.mark.parametrize(
+    'path',
+    [C, VERSIONS, PARENTS, PATHS, RELATIONSHIPS, STATES],
+    ids=['A2', 'versions', 'parents', 'paths', 'relationships', 'P1'],
+)
+def test_a_store_that_cannot_be_reached_is_answered_with_when_to_retry(
+    database: Database, loaded: State, reader: Reader, path: str
+) -> None:
+    """Given a server that is gone, when a route reads the store, then the 503 carries `Retry-After`, a positive whole
+    number of seconds."""
+    del database, loaded, reader
+    proxy = Proxy(os.environ.get('PGHOST', 'localhost'), int(os.environ.get('PGPORT', '5432')))
+    try:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setenv('PGHOST', '127.0.0.1')
+            patch.setenv('PGPORT', str(proxy.port))
+            with TestClient(create_app(), follow_redirects=False) as running:
+                proxy.close()
+                response = running.get(path)
+    finally:
+        proxy.close()
+
+    _assert_retry_after(response)
+
+
+def test_a_read_past_its_time_limit_is_answered_with_when_to_retry(
+    database: Database, loaded: State, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a store that does not answer within the read's limit, then the 503 carries `Retry-After`."""
+    monkeypatch.setitem(service.TIME_LIMITS, 'A2', 0.5)
+
+    with locked_concepts(database, loaded):
+        response = client.get(C)
+
+    _assert_retry_after(response)
+
+
+def test_a_problem_that_waiting_cannot_mend_names_no_time_to_retry(client: TestClient) -> None:
+    """Given an unknown concept and an invalid request, then neither carries `Retry-After`."""
+    for path in (concept_path('C99999'), concept_path('X1')):
+        assert 'retry-after' not in client.get(path).headers
+
+
+def test_the_contract_states_the_deepest_max_depth_the_service_reads() -> None:
+    """Contract: `maxDepth`'s maximum is the largest value the service accepts (20 decimal digits), so a client reading
+    the contract never sends a depth the service refuses by form."""
+    schema = contract()['components']['parameters']['maxDepth']['schema']
+
+    assert schema.get('maximum') == int('9' * 20)
+    assert schema['minimum'] == 1
+
+
+def test_a_request_without_its_raw_path_is_an_unknown_route() -> None:
+    """Given an ASGI request whose server gives no `raw_path` (the field is optional in ASGI), then 404 `unknown-route`:
+    an encoded slash cannot be ruled out, so the path is not read."""
+    sent: list[Message] = []
+
+    async def receive() -> Message:
+        return {'type': 'http.request', 'body': b'', 'more_body': False}
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    scope: Scope = {
+        'type': 'http',
+        'asgi': {'version': '3.0'},
+        'http_version': '1.1',
+        'method': 'GET',
+        'scheme': 'http',
+        'path': '/terminology',
+        'query_string': b'',
+        'headers': [],
+        'client': ('127.0.0.1', 1),
+        'server': ('t', 80),
+    }
+    asyncio.run(create_app()(scope, receive, send))
+
+    assert sent[0]['status'] == 404
+    assert b'unknown-route' in cast('bytes', sent[1]['body'])

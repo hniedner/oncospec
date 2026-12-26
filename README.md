@@ -36,14 +36,15 @@ uv sync
 docker compose up --detach --wait   # or: podman compose up -d --wait; both read .env
 uv run pre-commit run --all-files   # ruff, basedpyright, vulture, pylint's duplicate-code and module length, ...
 uv run --env-file .env pytest --cov
-uv run oncospec build ncit tests/fixtures/ncit/ncit-26.09d-fixture.owl data/states/ncit-26.09d-fixture
+uv run oncospec build ncit tests/fixtures/ncit/ncit-26.09d-fixture.owl data/states/ncit-26.09d-fixture \
+  --history tests/fixtures/ncit/subset_cumulative_history_26.09d-fixture.zip
 uv run --env-file .env oncospec load data/states/ncit-26.09d-fixture
 uv run --env-file .env oncospec activate ncit@26.09d
 uv run --env-file .env oncospec serve   # http://127.0.0.1:8000, as the read-only role, until Ctrl-C
 ```
 
 In a second terminal, a concept read through `current`, the same concept read by its release with the tag of the
-first answer, and a browser's preflight (output as run on 2026-12-20, abridged):
+first answer, and a browser's preflight (output as run on 2026-12-25, abridged):
 
 ```console
 $ curl -si http://127.0.0.1:8000/terminology/ncit@current/concepts/C2991
@@ -51,7 +52,7 @@ HTTP/1.1 200 OK
 content-type: application/json
 content-location: /terminology/ncit@26.09d/concepts/C2991
 etag: "a3189753073318e4f6e16917711f9ca709cae43ffb909dc3459f50e284476d5d"
-cache-control: public, max-age=60
+cache-control: public, max-age=60, must-revalidate
 vary: Origin
 traceparent: 00-f29b6cff5114026fd5eaa34996b3e86a-77e05ed5e6692800-00
 
@@ -69,7 +70,7 @@ HTTP/1.1 200 OK
 access-control-allow-origin: *
 access-control-allow-methods: GET, HEAD
 access-control-max-age: 600
-access-control-allow-headers: Accept, Accept-Language, Content-Language, Content-Type, If-None-Match, traceparent, tracestate
+access-control-allow-headers: accept, accept-language, content-language, if-none-match, traceparent, tracestate
 traceparent: 00-ead317ba648b8b7d098483ac865c28ea-5cfb8571e876bac6-00
 ```
 
@@ -80,34 +81,78 @@ the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then
 `docker compose down --volumes` and `up` again, and reload the states (the volume holds nothing that is not rebuilt
 from the state directories).
 
-The store's table layout is 2 for NCIt (milestone 0.3) and 3 for caDSR (milestone 0.5), and the terminology routes
-read layout 2 only: a state loaded before it answers 501 `unreadable-layout`. A change of table layout
+The reader is read-only by privilege: in each database `db/reader.sql` runs in, it may connect, use the loader's
+schemas and read their tables, and nothing else (no temporary table, large object or advisory lock), and
+`db/reader-role.sql` bounds its temporary files and connections, settings it cannot lift. Its read-only default it can
+switch off, so the service asks for read-only sessions itself. The connection limit (16) holds one service's pool
+(at most 10) and a margin: run one service per reader role, or raise the limit to the pools' sum. A server or a database set up before these lines gets
+them by running the three files again, `db/reader-role.sql` once per server, `db/reader.sql` once per database and
+`db/server.sql` once in `template1` (with the server up again by `docker compose up --detach --wait`, which mounts
+them; name your databases in the loop):
+
+```bash
+docker compose exec -T postgres bash -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  --set=reader="$ONCOSPEC_READER_USER" -f /oncospec/reader-role.sql && for database in oncospec oncospec_full; do
+  psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$database" --set=loader="$POSTGRES_USER" \
+  --set=reader="$ONCOSPEC_READER_USER" --set=database="$database" -f /oncospec/reader.sql; done &&
+  psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d template1 -f /oncospec/server.sql'
+```
+
+Give the reader a server of OncoSpec's own, as `compose.yaml` does: on a fresh volume the init script also withdraws
+connecting to the server's `postgres` and `template1` databases from every role, and large objects and advisory locks
+from every database made later (`db/server.sql`). Make every database on it as above, with `db/reader.sql`: until it
+runs there, every role may connect to a new database and fill the disk with temporary tables, which `temp_file_limit`
+does not count, and the service refuses to serve one. On a server other projects share,
+every role may connect to their databases unless their owners withdraw it, which this project does not do for them.
+
+The store's table layout is 4 for NCIt (state format 3, #40; layout 2 before it) and 3 for caDSR (milestone 0.5),
+and the terminology routes read layout 4 only: a state loaded before it answers 501 `unreadable-layout`, so every
+NCIt state is rebuilt from its release file (with its history file) and loaded into a new database. A change of table layout
 (`store.TERMINOLOGY_LAYOUT`, `store.REGISTRY_LAYOUT`) or of the catalogue (milestone 0.5 renamed its column
 `terminology` to `source` and added `kind`; the loader and the service refuse a catalogue of the earlier shape) means
 a new database, loaded from states built in the current format, for any deployment: a loaded state is never changed,
 and `oncospec load` refuses a version the database holds. `activate` waits while a load is running (both take one
-advisory lock), and a load is one transaction. Locally, the database `oncospec` is replaced so, with the server up, and
+advisory lock), and a load is one transaction. `oncospec load` takes a state directory as the operator's own build: it
+checks every file against the manifest's checksums and the manifest against the state's own record, but a directory
+re-hashed after its rows were edited loads as built. Locally, the database `oncospec` is replaced so, with the server up, and
 other databases on the server (such as `oncospec_full` below, which is replaced the same way) are kept:
 
 ```bash
 docker compose exec -T postgres bash -c 'dropdb -U "$POSTGRES_USER" oncospec && createdb -U "$POSTGRES_USER" oncospec &&
   psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d oncospec --set=loader="$POSTGRES_USER" \
-  --set=reader="$ONCOSPEC_READER_USER" -f /oncospec/reader.sql'
-uv run oncospec build ncit tests/fixtures/ncit/ncit-26.09d-fixture.owl data/states/ncit-26.09d-fixture-layout-2
-uv run --env-file .env oncospec load data/states/ncit-26.09d-fixture-layout-2
+  --set=reader="$ONCOSPEC_READER_USER" --set=database=oncospec -f /oncospec/reader.sql'
+uv run oncospec build ncit tests/fixtures/ncit/ncit-26.09d-fixture.owl data/states/ncit-26.09d-fixture-layout-4 \
+  --history tests/fixtures/ncit/subset_cumulative_history_26.09d-fixture.zip
+uv run --env-file .env oncospec load data/states/ncit-26.09d-fixture-layout-4
 uv run --env-file .env oncospec activate ncit@26.09d
 ```
+
+An NCIt build takes the release's history file, `subset_cumulative_history_<v>.zip` as the EVS file server
+publishes it with the release (issue #47 lists the files; some archived releases have none), with `--history <zip>`, or `--without-history` for a
+release that has none; one of the two is required. The build reads the zip without extracting it and fails on any line
+it does not expect, naming the line (a `modify` line, for example, which only the full `cumulative_history` file
+writes, means EVS changed the subset file's form), and on an archive that holds anything but the one member
+`subset_cumulative_history_<v>.txt`. Such a release is built with `--without-history` until the reader is changed.
+
+A build writes into a temporary directory `.<name>.<random>` beside its target and renames it into place at the end. It
+refuses a target inside a published state: any directory above it holding an entry `manifest.json` is taken as one
+(symbolic links followed), so build elsewhere than under another tool's `manifest.json`. Refused, stopped by Ctrl-C,
+HUP (a closed terminal) or TERM, or refused a file by the system, it removes its temporary directory and says why on
+one line. A build stopped at once (QUIT, KILL, a power cut) can leave `.<name>.<random>` behind, which is safe to
+remove. An NCIt build refuses a release whose closure (every ancestor and descendant pair) passes 16,000,000 rows,
+about ten times that of 26.09d, naming the count it reached.
 
 The full NCIt 26.09d release (`data/ncit/26.09d/Thesaurus.owl`, unzipped from the EVS file server's
 `Thesaurus_26.09d.OWL.zip`) builds in about 36 s (2.4 GB at its peak) and loads in about 14 s (on the workstation of 2026-12-20). It is also
 version 26.09d, so it goes into a database of its own on the same server, beside the fixture's:
 
 ```bash
-uv run oncospec build ncit data/ncit/26.09d/Thesaurus.owl data/states/ncit-26.09d
+uv run oncospec build ncit data/ncit/26.09d/Thesaurus.owl data/states/ncit-26.09d \
+  --history data/ncit/26.09d/subset_cumulative_history_26.09d.zip
 # The database, with the reader's grants set before anything is loaded into it (db/reader.sql):
 docker compose exec -T postgres bash -c 'createdb -U "$POSTGRES_USER" oncospec_full && psql -v ON_ERROR_STOP=1 \
   -U "$POSTGRES_USER" -d oncospec_full --set=loader="$POSTGRES_USER" --set=reader="$ONCOSPEC_READER_USER" \
-  -f /oncospec/reader.sql'
+  --set=database=oncospec_full -f /oncospec/reader.sql'
 PGDATABASE=oncospec_full uv run --env-file .env oncospec load data/states/ncit-26.09d
 PGDATABASE=oncospec_full uv run --env-file .env oncospec activate ncit@26.09d
 ```
@@ -151,12 +196,20 @@ PGDATABASE=oncospec_full uv run --env-file .env python -m scripts.check_d5 data/
   data/recordings/evs-26.09d-165.json d5.json --base-url http://127.0.0.1:8000
 ```
 
-A4's check walks the parents, children, ancestors and descendants of a set fixed by rule through HTTP, against the reading of the state files
+A4's check walks the parents, children, ancestors, descendants and paths of a set fixed by rule through HTTP, against the reading of the state files
 and EVS's recordings, timed against D5's 300 ms a page (the script's docstring has the rules; its run is in
 `docs/evidence/`), with the service started as above:
 
 ```bash
 uv run python -m scripts.check_a4 data/states/ncit-26.09d data/recordings/evs-26.09d-165.json a4.json \
+  --base-url http://127.0.0.1:8000
+```
+
+A5's check walks the relationships of the recorded concepts and of the worst case of each kind of walk the same way,
+against the reading of the state files and EVS's recordings:
+
+```bash
+uv run python -m scripts.check_a5 data/states/ncit-26.09d data/recordings/evs-26.09d-165.json a5.json \
   --base-url http://127.0.0.1:8000
 ```
 
@@ -184,4 +237,7 @@ The milestones and issues on GitHub hold the plan and its progress (D18). In out
 ## Licence
 
 The code is licensed under the [Apache License 2.0](LICENSE). Content served from NCI
-Thesaurus releases is CC BY 4.0 and carries its attribution (`docs/DECISIONS.md`, D4).
+Thesaurus releases is CC BY 4.0 and carries its attribution (`docs/DECISIONS.md`, D4). So are the committed
+fixtures cut from them: `tests/fixtures/ncit/ncit-26.09d-fixture.owl` from `Thesaurus_26.09d.OWL.zip`, and
+`tests/fixtures/ncit/subset_cumulative_history_26.09d-fixture.zip` from the release's
+`subset_cumulative_history_26.09d.zip` (EVS file server).

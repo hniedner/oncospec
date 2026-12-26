@@ -1,7 +1,10 @@
 # pyright: reportAny=false, reportExplicitAny=false
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
+# (the answers are JSON and schemathesis's loader is untyped)
 """Helpers for the tests of `oncospec.service`: the contract, the reader role of a test database, a loaded state."""
 
 import asyncio
+import base64
 import contextlib
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -19,6 +22,7 @@ from typing import Final
 from typing import cast
 
 import asyncpg
+import schemathesis
 import uvicorn
 import yaml
 
@@ -30,9 +34,13 @@ from tests.store_support import build_registry_state
 from tests.store_support import build_state
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable
+    from collections.abc import Callable
     from collections.abc import Generator
 
+    from fastapi.testclient import TestClient
     from httpx2 import Response
+    import pytest
     from starlette.types import ASGIApp
 
     from oncospec.store import State
@@ -41,6 +49,7 @@ ROOT: Final = Path(__file__).parent.parent
 CONTRACT: Final = ROOT / 'spec' / 'openapi.yaml'
 OPERATIONS: Final = ROOT / 'spec' / 'operations.yaml'
 READER_SQL: Final = ROOT / 'db' / 'reader.sql'
+READER_ROLE_SQL: Final = ROOT / 'db' / 'reader-role.sql'
 
 TRACEPARENT: Final = re.compile(r'00-(?P<trace>[0-9a-f]{32})-(?P<span>[0-9a-f]{16})-(?P<flags>[0-9a-f]{2})')
 """A response's `traceparent`: version `00` as the service writes it (W3C Trace Context, X13)."""
@@ -51,10 +60,13 @@ PROBLEMS: Final = {
     '/problems/unknown-route': (404, 'Unknown route'),
     '/problems/unknown-state': (404, 'Unknown content state'),
     '/problems/unknown-concept': (404, 'Unknown concept'),
+    '/problems/unknown-value-set': (404, 'Unknown value set'),
     '/problems/method-not-allowed': (405, 'Method not allowed'),
     '/problems/internal': (500, 'Internal error'),
     '/problems/unreadable-layout': (501, 'Unreadable content state'),
     '/problems/store-unavailable': (503, 'Store unavailable'),
+    '/problems/payload-too-large': (413, 'Payload too large'),
+    '/problems/unsupported-media-type': (415, 'Unsupported media type'),
 }
 
 
@@ -83,6 +95,31 @@ def built_operations() -> list[str]:
         if isinstance(item, dict) and 'x-operation' in item
     }
     return sorted(in_scope & named)
+
+
+BATCH_ROUTE: Final = '/terminology/{t}@{v}/concepts:batchGet'
+
+
+@dataclass(frozen=True)
+class BatchBounds:
+    """A3's bounds as the contract states them."""
+
+    items: int
+    key_length: int
+    body_bytes: int
+
+
+def batch_bounds() -> BatchBounds:
+    """`maxItems` and the keys' `maxLength` from `BatchRequest`, the body limit from the operation's
+    `x-maxBodyBytes`."""
+    document = contract()
+    codes = document['components']['schemas']['BatchRequest']['properties']['codes']
+    body_bytes = document['paths'][BATCH_ROUTE]['post']['x-maxBodyBytes']
+    return BatchBounds(codes['maxItems'], codes['items']['maxLength'], body_bytes)
+
+
+def batch_path(version: str = FIXTURE_VERSION, terminology: str = 'ncit') -> str:
+    return BATCH_ROUTE.format(t=terminology, v=version)
 
 
 def concept_path(code: str, version: str = FIXTURE_VERSION, terminology: str = 'ncit') -> str:
@@ -157,22 +194,42 @@ def _quoted(name: str) -> str:
 
 @contextmanager
 def made_role(database: Database, *, read_only: bool = True, superuser: bool = False) -> Generator[Reader]:
-    """A login role `oncospec_test_role_<hex>` with a password, `default_transaction_read_only = on` unless
-    `read_only` is False, and `db/reader.sql` run in the test database for it (as the compose init script does for
-    the main database), before anything is loaded. Dropped at the end, with what it owns."""
+    """A login role `oncospec_test_role_<hex>` with a password, `db/reader-role.sql` run for it (its
+    `default_transaction_read_only` then switched off where `read_only` is False) and `db/reader.sql` run in the test
+    database for it (as the compose init script does for the main database), before anything is loaded. Dropped at the
+    end, with what it owns."""
     reader = Reader(f'oncospec_test_role_{secrets.token_hex(4)}', secrets.token_hex(16))
     name = _quoted(reader.user)
     privileges = READER_SQL.read_text(encoding='utf-8').replace(':"reader"', name)
-    privileges = privileges.replace(':"loader"', _quoted(os.environ['PGUSER']))
+    privileges = privileges.replace(':"loader"', _quoted(os.environ['PGUSER'])).replace(
+        ':"database"', _quoted(database.name)
+    )
+    settings = READER_ROLE_SQL.read_text(encoding='utf-8').replace(':"reader"', name)
     sql(database, f"create role {name} login {'superuser' if superuser else ''} password '{reader.password}'")
     try:
-        if read_only:
-            sql(database, f'alter role {name} set default_transaction_read_only = on')
+        sql(database, settings)
+        if not read_only:
+            sql(database, f'alter role {name} set default_transaction_read_only = off')
         sql(database, privileges)
         yield reader
     finally:
         sql(database, f'drop owned by {name}')
         sql(database, f'drop role {name}')
+
+
+def rows_read(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """From now on, the rows each query of any asyncpg connection hands back, one entry per query (D26). Patched under
+    `fetch`, `fetchrow` and `fetchval` alike, pooled connections included; a server-side cursor's rows are not seen."""
+    handed: list[int] = []
+    execute = cast('Callable[..., Awaitable[list[object]]]', getattr(asyncpg.Connection, '_execute'))  # noqa: B009
+
+    async def counted(*args: object, **kwargs: object) -> list[object]:
+        found = await execute(*args, **kwargs)
+        handed.append(len(found))
+        return found
+
+    monkeypatch.setattr(asyncpg.Connection, '_execute', counted)
+    return handed
 
 
 @contextmanager
@@ -281,3 +338,92 @@ class Proxy:
                     connection.shutdown(socket.SHUT_RDWR)
                 connection.close()
             self._sockets.clear()
+
+
+def answered(client: TestClient, url: str) -> dict[str, Any]:
+    """The 200 answer's body."""
+    response = client.get(url)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def assert_conforms(response: Response, route: str) -> None:
+    """The response is one the contract allows for the route: its status, headers and body schema."""
+    contract = schemathesis.openapi.from_path(CONTRACT)
+    _ = contract[f'/terminology/{{t}}@{{v}}/concepts/{{code}}/{route}']['GET'].validate_response(response)
+
+
+def cursor_of(client: TestClient, url: str) -> str:
+    """The `nextCursor` of the page at `url`, which must have a next page."""
+    cursor = answered(client, url)['nextCursor']
+    assert isinstance(cursor, str)
+    return cursor
+
+
+def with_query(url: str, query: str) -> str:
+    return f'{url}{"&" if "?" in url else "?"}{query}'
+
+
+def item_of(client: TestClient, code: str, extra: dict[str, object]) -> dict[str, Any]:
+    """The item a list holds for `code`: A2's summary of the concept, `extra` (its edges or depth) and `active`, true
+    unless the summary says `deprecated`; `code` and `extra` alone where the state has no concept of the code."""
+    response = client.get(concept_path(code))
+    if response.status_code == 404:
+        return {'code': code} | extra
+    assert response.status_code == 200, response.text
+    summary = response.json()['concept']
+    return summary | extra | {'active': summary.get('deprecated') is not True}
+
+
+def walk(client: TestClient, url: str, route: str, total: int) -> list[dict[str, Any]]:
+    """Every item of the list at `url`, `next` followed to the end, each page stating `total`."""
+    following: str | None = url
+    found: list[dict[str, Any]] = []
+    while following is not None:
+        body = answered(client, following)
+        assert body['total'] == total, following
+        found += body[route]
+        assert len(found) <= total, following
+        following = body['next']
+        assert following is None or body[route], 'an empty page names a next one'
+    return found
+
+
+BAD_CURSORS: Final = {
+    'a length no base64 has': 'A',
+    'no JSON': 'AAAA',
+    'text': 'aGVsbG8',
+    'a JSON list': 'W10',
+    'an object without the fields': 'e30',
+    'an object of six fields': 'eyJhIjowLCJiIjowLCJjIjowLCJkIjowLCJlIjowLCJmIjowfQ',
+    'a JSON number': 'NQ',
+    'bytes that are no UTF-8': '_____w',
+    'a character outside the alphabet': 'AA%2BA',
+    'padding': 'e30%3D',
+    'empty': '',
+    'too long': 'A' * 513,
+}
+"""Each decodes to nothing the service issues."""
+
+
+def encoded(text: str) -> str:
+    return base64.urlsafe_b64encode(text.encode()).rstrip(b'=').decode()
+
+
+def cursor_holding(parts: list[object]) -> str:
+    """A cursor that decodes to `parts`, written as the service writes its own."""
+    return encoded(json.dumps(parts, separators=(',', ':')))
+
+
+def parts_of(cursor: str) -> list[object]:
+    """What an issued cursor holds, as the list of its parts."""
+    return json.loads(base64.urlsafe_b64decode(cursor + '=' * (-len(cursor) % 4)))
+
+
+OUTSIDE_THE_CONTRACTS_FORM: Final[dict[str, Callable[[str], str]]] = {
+    'a character the decoder would skip': lambda cursor: f'{cursor[:8]}.{cursor[8:]}',
+    'base64 padding': lambda cursor: cursor + '=' * (-len(cursor) % 4 or 4),
+    'longer than 512 characters': lambda cursor: encoded(json.dumps(parts_of(cursor)) + ' ' * 400),
+}
+"""Each rewrites an issued cursor so that it still decodes to what was issued: only the contract's pattern or length
+refuses it."""

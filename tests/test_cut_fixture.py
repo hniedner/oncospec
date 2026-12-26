@@ -347,16 +347,38 @@ def test_cut_output_is_well_formed_and_keeps_a_class_whole_past_its_nested_class
     assert classes[0].find(f'{OWL}equivalentClass/{OWL}Class') is not None
 
 
-def test_cut_leaves_out_unlisted_classes_object_properties_other_datatypes_and_their_axioms(tmp_path: Path) -> None:
-    """Given only C9292, then C92919, R100, the other datatype and the axioms of all three are gone."""
+def test_cut_leaves_out_unlisted_classes_and_other_datatypes_and_their_axioms(tmp_path: Path) -> None:
+    """Given only C9292, then C92919, the other datatype and the axioms of both are gone."""
     lines = run_cut(tmp_path, mini(), ['C9292'])
 
     assert codes_of(lines, 'Class') == ['C9292']
-    assert codes_of(lines, 'ObjectProperty') == []
     assert codes_of(lines, 'Datatype') == ['Concept_Status-enum']
     sources = axiom_sources(lines)
     assert 'C9292' in sources
-    assert {'C92919', 'R100'}.isdisjoint(sources)
+    assert 'C92919' not in sources
+
+
+def test_cut_keeps_every_object_property_and_its_axioms_verbatim_and_in_source_order(tmp_path: Path) -> None:
+    """Given two object properties, neither of them named by the listed class, then both blocks and R100's axioms are
+    kept byte for byte, in the source's order: the fixture's restrictions stay declared roles."""
+    second = f'    <owl:ObjectProperty rdf:about="{NS}R900">\n        <NHC0>R900</NHC0>\n    </owl:ObjectProperty>\n'
+    text = with_fake_blocks(second)
+    source = text.split('\n')
+    wanted = [
+        element(source, f'    <owl:ObjectProperty rdf:about="{NS}R100">'),
+        *axioms_of(source, 'R100'),
+        element(source, f'    <owl:ObjectProperty rdf:about="{NS}R900">'),
+    ]
+    assert len(wanted) == 4
+
+    lines = run_cut(tmp_path, text, ['C9292'])
+
+    assert codes_of(lines, 'ObjectProperty') == ['R100', 'R900']
+    at = 0
+    for block in wanted:
+        found = position(lines, block, at)
+        assert found >= at, f'block not verbatim or out of order: {block[0].strip()}'
+        at = found + len(block)
 
 
 def test_cut_keeps_listed_classes_in_source_order_not_list_order(tmp_path: Path) -> None:

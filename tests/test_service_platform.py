@@ -21,6 +21,7 @@ from oncospec import store
 from oncospec.service import create_app
 from tests.service_support import CONTRACT
 from tests.service_support import assert_problem
+from tests.service_support import batch_bounds
 from tests.service_support import built_operations
 from tests.service_support import load_fixture_state
 from tests.service_support import load_registry_state
@@ -44,7 +45,7 @@ def test_the_states_list_the_loaded_state_with_its_layout_and_the_checksum_of_it
     client: TestClient, tmp_path: Path
 ) -> None:
     """Given the fixture loaded and current, when the states are read, then 200 with the one state: `ncit` 26.09d,
-    layout 2, `current`, and the SHA-256 of the manifest file it was built with."""
+    layout 4, `current`, and the SHA-256 of the manifest file it was built with."""
     response = client.get(STATES)
 
     assert response.status_code == 200
@@ -55,7 +56,7 @@ def test_the_states_list_the_loaded_state_with_its_layout_and_the_checksum_of_it
                 'kind': 'terminology',
                 'source': 'ncit',
                 'version': '26.09d',
-                'layout': 2,
+                'layout': 4,
                 'manifestSha256': digest(tmp_path / 'state'),
                 'current': True,
             }
@@ -88,7 +89,7 @@ def test_the_states_list_a_registry_beside_the_terminology_each_by_kind_and_sour
                 'kind': 'terminology',
                 'source': 'ncit',
                 'version': '26.09d',
-                'layout': 2,
+                'layout': 4,
                 'manifestSha256': digest(tmp_path / 'state'),
                 'current': True,
             },
@@ -110,7 +111,7 @@ def test_the_states_are_ordered_by_source_in_byte_order_then_by_load_and_mark_on
     sql(
         database,
         'insert into oncospec.states (kind, source, version, layout, manifest, manifest_sha256) '
-        + "select 'terminology', source, version, 2, '{}', 'x' "
+        + "select 'terminology', source, version, 4, '{}', 'x' "
         + "from (values ('zeta', '1'), ('abc', '1'), ('Zed', '1'), ('abc', '0')) as row (source, version)",
     )
     # Rewriting the earlier-loaded rows moves them behind the later ones in the table, so the order cannot come from
@@ -124,7 +125,7 @@ def test_the_states_are_ordered_by_source_in_byte_order_then_by_load_and_mark_on
             'kind': 'terminology',
             'source': source,
             'version': version,
-            'layout': 2,
+            'layout': 4,
             'manifestSha256': sha,
             'current': current,
         }
@@ -157,8 +158,8 @@ def test_a_state_loaded_and_never_made_current_is_listed_as_not_current(database
 def test_a_state_in_a_layout_the_service_cannot_read_is_listed_with_that_layout(
     two_states: TestClient, database: Database
 ) -> None:
-    """Given the synthetic version's catalogue row in layout 1 (the service reads layout 2), when the states are read,
-    then 200 and it is listed with `layout: 1` beside 26.09d with `layout: 2`: the layout is as stored, and the state
+    """Given the synthetic version's catalogue row in layout 1 (the service reads layout 4), when the states are read,
+    then 200 and it is listed with `layout: 1` beside 26.09d with `layout: 4`: the layout is as stored, and the state
     that answers 501 elsewhere is not hidden or made a problem here."""
     sql(database, "update oncospec.states set layout = 1 where version = '26.09d-synthetic'")
 
@@ -167,7 +168,7 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_listed_with_that_layout(
     assert response.status_code == 200
     assert [(item['version'], item['layout']) for item in response.json()['states']] == [
         ('26.09d-synthetic', 1),
-        ('26.09d', 2),
+        ('26.09d', 4),
     ]
 
 
@@ -221,7 +222,8 @@ def test_the_tag_is_the_sha_256_of_the_body_and_moves_when_a_state_is_made_curre
 def test_the_limits_list_exactly_the_built_operations_in_order_each_with_a_time_limit(client: TestClient) -> None:
     """Given the catalogue and the contract (the built operations are worked out from `spec/operations.yaml` and the
     `x-operation` values of `spec/openapi.yaml`), when the limits are read, then 200 JSON with one entry per built
-    operation, ordered by operation id, each exactly an `operation` and a positive `timeLimitSeconds`."""
+    operation, ordered by operation id, each exactly an `operation` and a positive `timeLimitSeconds`, and for A3,
+    which takes a batch in a body, also `maxItems` and `maxBodyBytes`."""
     response = client.get(LIMITS)
 
     assert response.status_code == 200
@@ -230,7 +232,8 @@ def test_the_limits_list_exactly_the_built_operations_in_order_each_with_a_time_
     assert [entry['operation'] for entry in limits] == built_operations()
     assert len(limits) > 1
     for entry in limits:
-        assert set(entry) == {'operation', 'timeLimitSeconds'}
+        bounds: set[str] = {'maxItems', 'maxBodyBytes'} if entry['operation'] == 'A3' else set()
+        assert set(entry) == {'operation', 'timeLimitSeconds'} | bounds
         assert isinstance(entry['timeLimitSeconds'], int | float)
         assert entry['timeLimitSeconds'] > 0
 
@@ -248,6 +251,34 @@ def test_a4s_parents_and_children_are_published_with_a_limit_of_two_seconds(clie
     published = {entry['operation']: entry['timeLimitSeconds'] for entry in client.get(LIMITS).json()['limits']}
 
     assert published.get('A4') == 2.0
+
+
+def test_a3_is_published_with_two_seconds_and_the_contracts_bounds_on_keys_and_body(client: TestClient) -> None:
+    """Given the design's two seconds for A3 and the contract's bounds (`maxItems` of `BatchRequest.codes`, the body
+    limit of the operation's `x-maxBodyBytes`), when the limits are read, then A3's entry is exactly those."""
+    published = {entry['operation']: entry for entry in client.get(LIMITS).json()['limits']}
+    bounds = batch_bounds()
+
+    assert published.get('A3') == {
+        'operation': 'A3',
+        'timeLimitSeconds': 2.0,
+        'maxItems': bounds.items,
+        'maxBodyBytes': bounds.body_bytes,
+    }
+
+
+def test_a5_is_published_with_a_limit_of_two_seconds(client: TestClient) -> None:
+    """Given the design's two seconds for A5 (#38), when the limits are read, then A5's `timeLimitSeconds` is 2.0."""
+    published = {entry['operation']: entry['timeLimitSeconds'] for entry in client.get(LIMITS).json()['limits']}
+
+    assert published.get('A5') == 2.0
+
+
+def test_a9_is_published_with_a_limit_of_two_seconds(client: TestClient) -> None:
+    """Given the design's two seconds for A9 (#45), when the limits are read, then A9's `timeLimitSeconds` is 2.0."""
+    published = {entry['operation']: entry['timeLimitSeconds'] for entry in client.get(LIMITS).json()['limits']}
+
+    assert published.get('A9') == 2.0
 
 
 @pytest.mark.usefixtures('loaded')

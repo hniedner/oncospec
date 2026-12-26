@@ -1,16 +1,20 @@
-"""What every route's answer shares (D17): the query check, the cache lifetimes, and the strong `ETag` with its 304 to a
-matching `If-None-Match` (X11). The path parameters' patterns come from the contract."""
+"""What every route's answer shares (D17): the path parameters and the cursor, the query check, the cache lifetimes, and
+the strong `ETag` with its 304 to a matching `If-None-Match` (X11). The parameters' patterns and lengths come from the
+contract."""
 
 import hashlib
 import re
 from typing import TYPE_CHECKING
+from typing import Annotated
 from typing import Final
-from typing import cast
 
+from fastapi import Path
+from fastapi import Query
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
 
-from oncospec import contract
+from oncospec.contract import max_length
+from oncospec.contract import pattern
 from oncospec.service.problems import ProblemError
 
 if TYPE_CHECKING:
@@ -20,31 +24,25 @@ if TYPE_CHECKING:
 
 # X11 (D17): the cache lifetimes of a read that names its release and of a `current` read.
 PINNED_CACHE: Final = 'public, max-age=86400'
-CURRENT_CACHE: Final = 'public, max-age=60'
+CURRENT_CACHE: Final = 'public, max-age=60, must-revalidate'
 _TAG: Final = r'(?:W/)?("[\x21\x23-\x7e\x80-\xff]*")'  # an entity-tag, its opaque-tag a group (RFC 9110, 8.8.3)
 _ENTITY_TAG: Final = re.compile(_TAG)
 _TAG_LIST: Final = re.compile(rf'[ \t]*(?:,[ \t]*)*{_TAG}(?:[ \t]*,(?:[ \t]*{_TAG})?)*[ \t]*')  # 5.6.1's list
 
 
-def pattern(parameter: str) -> str:
-    """The contract's pattern for the parameter `parameter`, so the routes and the contract cannot differ."""
-    return cast('str', _schema(parameter)['pattern'])
-
-
-def max_length(parameter: str) -> int:
-    """The contract's maximum length for the parameter `parameter`."""
-    return cast('int', _schema(parameter)['maxLength'])
-
-
-def _schema(parameter: str) -> dict[str, object]:
-    components = cast('dict[str, dict[str, dict[str, dict[str, object]]]]', contract.document()['components'])
-    return components['parameters'][parameter]['schema']
+# The path parameters, of the contract's patterns and lengths: one past its length is refused by its form, unread.
+TerminologyParam = Annotated[str, Path(pattern=pattern('terminology'), max_length=max_length('terminology'))]
+VersionParam = Annotated[str, Path(pattern=pattern('version'), max_length=max_length('version'))]
+CodeParam = Annotated[str, Path(pattern=pattern('code'), max_length=max_length('code'))]
+CursorParam = Annotated[str | None, Query(pattern=pattern('cursor'), max_length=max_length('cursor'))]
 
 
 def check_query(request: Request, allowed: frozenset[str]) -> None:
-    """A problem unless the query names only `allowed` parameters, each at most once."""
+    """A problem unless the query names only `allowed` parameters, each at most once, and has no empty part (`?&`):
+    each is one URL more for the same answer."""
     names = [name for name, _value in request.query_params.multi_items()]
-    if set(names) - allowed or len(names) != len(set(names)):
+    empty = request.url.query != '' and '' in request.url.query.split('&')
+    if empty or set(names) - allowed or len(names) != len(set(names)):
         takes = f'only {", ".join(sorted(allowed))}, each at most once' if allowed else 'no parameters'
         raise ProblemError('invalid-request', f'the query takes {takes}')
 
