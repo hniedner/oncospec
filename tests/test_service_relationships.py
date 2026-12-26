@@ -208,10 +208,10 @@ def test_a_kind_of_either_letter_finds_the_rows_of_the_table_that_holds_it(synth
     assert (body['total'], body['kind']) == (1, kind)
 
 
-@pytest.mark.parametrize('query', ['kind=R999', 'kind=A999', 'kind=R123456789', 'kind=R2&direction=incoming'], ids=str)
-def test_a_kind_no_row_uses_is_an_empty_list(synthetic: TestClient, query: str) -> None:
-    """Given a `kind` of the right form that no row of the concept's list uses, then 200 with `[]`, `total` 0, `next`
-    and `nextCursor` null, and the request's `kind` and `direction` echoed."""
+@pytest.mark.parametrize('query', ['kind=R3', 'kind=A10', 'kind=R101', 'kind=R2&direction=incoming'], ids=str)
+def test_a_declared_kind_no_row_uses_is_an_empty_list(synthetic: TestClient, query: str) -> None:
+    """Given a `kind` the release declares that no row of the concept's list uses, then 200 with `[]`, `total` 0,
+    `next` and `nextCursor` null, and the request's `kind` and `direction` echoed."""
     response = synthetic.get(path(CROWD, query))
 
     assert response.status_code == 200, response.text
@@ -219,6 +219,27 @@ def test_a_kind_no_row_uses_is_an_empty_list(synthetic: TestClient, query: str) 
     body = response.json()
     assert (body['relationships'], body['total'], body['next'], body['nextCursor']) == ([], 0, None, None)
     assert {name: body[name] for name in ('kind', 'direction') if name in body} == dict(parse_qsl(query))
+
+
+@pytest.mark.parametrize('code', [CROWD, 'C999999999'], ids=['a concept', 'no concept'])
+@pytest.mark.parametrize('kind', ['R1', 'R999', 'A47', 'A999', 'R123456789'])
+def test_a_kind_the_release_does_not_declare_is_an_invalid_request_before_the_concept_is_looked_for(
+    synthetic: TestClient, kind: str, code: str
+) -> None:
+    """Given a `kind` of the right form that the release does not declare, when the relationships of a concept, or of
+    a code the state holds no concept of, are asked for it, then 400 `invalid-request` whose detail names `kind` and
+    the code asked as the kind, with the `state` it was resolved in."""
+    body = assert_problem(synthetic.get(path(code, f'kind={kind}')), '/problems/invalid-request')
+
+    assert 'kind' in body['detail']
+    assert kind in body['detail']
+    assert body['state'] == answered(synthetic, path(CROWD))['state']
+
+
+def test_a_declared_kind_of_a_code_that_is_no_concept_is_still_an_unknown_concept(synthetic: TestClient) -> None:
+    """Given a declared `kind` and a code the state holds no concept of, then 404 `unknown-concept`: the refusal of
+    undeclared kinds does not stand in for the concept's."""
+    _ = assert_problem(synthetic.get(path('C999999999', 'kind=A2')), '/problems/unknown-concept')
 
 
 def test_a_kind_longer_than_a_kind_code_is_refused_unechoed(synthetic: TestClient) -> None:

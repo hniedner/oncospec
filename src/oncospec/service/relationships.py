@@ -22,6 +22,7 @@ from fastapi import Query
 from fastapi import Request
 from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route's annotations at run time)
 
+from oncospec import kinds
 from oncospec import queries
 from oncospec import store
 from oncospec.contract import max_length
@@ -41,6 +42,7 @@ from oncospec.service.hierarchy import list_answer
 from oncospec.service.hierarchy import resolved
 from oncospec.service.hierarchy import unknown_concept
 from oncospec.service.problems import ProblemError
+from oncospec.service.reads import Read
 from oncospec.service.reads import Store
 from oncospec.service.reads import within
 
@@ -178,6 +180,13 @@ def _item(row: queries.Relationship) -> dict[str, object]:
     }
 
 
+async def _check_kind(read: Read, state: store.State, kind: str | None, answer: dict[str, str]) -> None:
+    """A problem where the release declares no `kind` (A6 lists those it does)."""
+    if kind is not None and not await kinds.declared(read.connection, state, kind):
+        detail = f'kind: {state.source}@{state.version} declares no relationship kind {kind}'
+        raise ProblemError('invalid-request', detail, answer)
+
+
 class Relationships:
     """The relationships route over the reader's store."""
 
@@ -200,6 +209,7 @@ class Relationships:
         filters = (kind, direction)
         async with within(self.reads, 'A5') as read:
             state, answer = await resolved(read, t, v)
+            await _check_kind(read, state, kind, answer)
             after = None if cursor is None else _after(cursor, code, filters, state, answer)
             try:
                 page = await queries.relationships(

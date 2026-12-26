@@ -32,7 +32,8 @@ With `deep`, a class whose page boundaries fall between roles that differ only i
   members of the intersection, so the four rows' nestings have two steps and share the first in pairs.
 
 With `crossed`, rows the builder refuses to write are added to the built files (and the manifest sealed again): the
-association `R777` and the role `A777`, each from `HUB` to `NEAR`, codes of the right form in the other table.
+association `R777` and the role `A777`, each from `HUB` to `NEAR`, codes of the right form in the other table, and
+both declared in `kinds.jsonl`.
 
 The expected rows below are worked out from this description, not read from the built state.
 """
@@ -314,6 +315,9 @@ def build_relationships_state(
         _add_rows(directory, 'associations.jsonl', {'code': HUB, 'association': 'R777', 'target': NEAR})
         place = _place('subClassOf', 9)
         _add_rows(directory, 'roles.jsonl', {'code': HUB, 'role': 'A777', 'target': NEAR, **place})
+        # Declared too, so that a `kind` naming either is not refused as undeclared (A5).
+        _add_rows(directory, 'kinds.jsonl', {'code': 'R777', 'type': 'association'})
+        _add_rows(directory, 'kinds.jsonl', {'code': 'A777', 'type': 'role'})
     return directory
 
 

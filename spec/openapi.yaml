@@ -1001,6 +1001,100 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/storeUnavailableHead'
+  '/terminology/{t}@{v}/relationship-kinds':
+    get:
+      operationId: 'getRelationshipKinds'
+      x-operation: 'A6'
+      summary: 'Every role and association the release declares, with hierarchy and exclusion marked.'
+      description: >-
+        The kinds a relationship (A5) can have, as the release declares them, whether or not a concept uses them. The
+        list is whole: it takes no filter and is not paged. `mark` is this project's classification, not the
+        release's, set by its owner and keyed by code (`classification`); a label is never read to decide it. A code
+        of the classification that the release does not declare, or labels otherwise, is named in `unmatched`. The
+        marks change only with this service, not with the release: after such a change a stored pinned answer can
+        show the earlier marks until its lifetime ends.
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The relationship kinds, in the content state they were read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RelationshipKindsAnswer'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headRelationshipKinds'
+      x-operation: 'A6'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the relationship kinds answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}@{v}/value-sets/{id}':
     get:
       operationId: 'getValueSet'
@@ -1484,9 +1578,9 @@ components:
       required: false
       description: >-
         One relationship kind, by its code: in this source an R-code is a role and an A-code an association, each
-        as the state's roles and associations hold it. Without it, every kind. A kind of the right form that no row of
-        the state uses answers an empty list; once the kinds are listed (A6, #40), an undeclared kind is
-        `/problems/invalid-request`. At most 10 characters, the builder's bound on a code.
+        as the state's roles and associations hold it. Without it, every kind. A kind the release declares (A6) and no
+        row of the concept uses answers an empty list; one it does not declare is `/problems/invalid-request`. At most
+        10 characters, the builder's bound on a code.
       schema:
         type: 'string'
         pattern: '^[RA][1-9][0-9]*$'
@@ -1615,7 +1709,7 @@ components:
         Retry-After:
           $ref: '#/components/headers/RetryAfter'
         Cache-Control:
-          $ref: '#/components/headers/ProblemCacheControl'
+          $ref: '#/components/headers/NoStoreCacheControl'
         traceparent:
           $ref: '#/components/headers/traceparent'
       content:
@@ -1628,7 +1722,7 @@ components:
         Retry-After:
           $ref: '#/components/headers/RetryAfter'
         Cache-Control:
-          $ref: '#/components/headers/ProblemCacheControl'
+          $ref: '#/components/headers/NoStoreCacheControl'
         traceparent:
           $ref: '#/components/headers/traceparent'
     problemHead:
@@ -2330,6 +2424,109 @@ components:
           $ref: '#/components/schemas/ChildList/properties/next'
         nextCursor:
           $ref: '#/components/schemas/ChildList/properties/nextCursor'
+    RelationshipKindsAnswer:
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'classification', 'kinds', 'unmatched']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        classification:
+          description: 'Who set the marks: this project, by its decision D22, for the release publishes none.'
+          type: 'object'
+          additionalProperties: false
+          required: ['by', 'decision', 'decided']
+          properties:
+            by:
+              const: 'oncospec'
+            decision:
+              const: 'D22'
+            decided:
+              const: '2026-12-23'
+        kinds:
+          description: >-
+            The terminology's own parents first, then the release's roles, then its associations, each by code number. A
+            release that declares more than 1,000 roles and associations is not built, so the list is never cut.
+          type: 'array'
+          minItems: 1
+          maxItems: 1001
+          items:
+            $ref: '#/components/schemas/RelationshipKind'
+        unmatched:
+          description: >-
+            The codes of the classification that the release does not declare or labels otherwise, in the order of
+            `kinds`; empty where all match. A code labelled otherwise keeps its mark in `kinds`.
+          type: 'array'
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/UnmatchedKind'
+    RelationshipKind:
+      type: 'object'
+      additionalProperties: false
+      required: ['code', 'type', 'mark']
+      properties:
+        code:
+          description: >-
+            The code the release declares, an R-code for a role and an A-code for an association, as A5's `kind` takes
+            it; `rdfs:subClassOf` for the terminology's own parents, which are no `kind` A5 takes: A4 serves them, over
+            both edges `edges` names.
+          type: 'string'
+        type:
+          type: 'string'
+          enum: ['parent', 'role', 'association']
+        label:
+          description: 'The label as the release spells it; absent where it declares none, as for the terminology''s own parents.'
+          type: 'string'
+        mark:
+          description: >-
+            `excluding`: the relationship states what does not hold; `hierarchical`: it links to a parent, in the
+            hierarchy `hierarchy` names; `ordinary`: every other.
+          type: 'string'
+          enum: ['excluding', 'hierarchical', 'ordinary']
+        hierarchy:
+          $ref: '#/components/schemas/KindHierarchy'
+        edges:
+          description: >-
+            The kinds of edge that are this one link, as A4's items name them, given exactly for the type `parent`.
+            Many concepts have `defining` parents alone, so a walk of `stated` edges alone loses them.
+          type: 'array'
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Edge'
+    KindHierarchy:
+      description: >-
+        Which hierarchy a hierarchical kind belongs to, given exactly for those: the terminology's own (`terminology`),
+        one source's (`source`, named beside it), or the one between roles (`role`). They are not to be walked as one.
+      type: 'object'
+      additionalProperties: false
+      required: ['of']
+      properties:
+        of:
+          type: 'string'
+          enum: ['terminology', 'source', 'role']
+        source:
+          description: 'The source whose hierarchy it is, given exactly where `of` is `source`.'
+          type: 'string'
+          enum: ['CDRH', 'NICHD', 'CTCAE_5', 'INC', 'PRO-CTCAE', 'Ped-PRO-CTCAE']
+    UnmatchedKind:
+      type: 'object'
+      additionalProperties: false
+      required: ['code', 'expected', 'reason']
+      properties:
+        code:
+          type: 'string'
+        expected:
+          description: 'The label the classification was decided on.'
+          type: 'string'
+        reason:
+          description: '`undeclared`: the release does not declare the code; `label`: it labels it otherwise, or not at all.'
+          type: 'string'
+          enum: ['undeclared', 'label']
+        label:
+          description: 'The label the release gives the code instead; absent where it gives none.'
+          type: 'string'
     ValueSetAnswer:
       type: 'object'
       additionalProperties: false
