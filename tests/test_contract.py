@@ -157,3 +157,37 @@ def test_the_contract_states_that_the_full_view_and_the_relationships_partition_
     paragraph = next(p for p in contract()['info']['description'].split('\n') if 'full view' in p)
 
     assert [name for name in ('relationship', '`code`', 'NHC0') if name not in paragraph] == []
+
+
+def _schema_of(schema: dict[str, Any]) -> dict[str, Any]:
+    reference = schema.get('$ref')
+    if reference is None:
+        return schema
+    return contract()['components']['schemas'][reference.rsplit('/', 1)[1]]
+
+
+def _url_parameters() -> Iterator[tuple[str, dict[str, Any]]]:
+    """Every path and query parameter of the contract, by name, its `$ref`s resolved."""
+    named = contract()['components']['parameters']
+    for item in contract()['paths'].values():
+        for method in METHODS:
+            for parameter in item.get(method, {}).get('parameters', []):
+                found = named[parameter['$ref'].rsplit('/', 1)[1]] if '$ref' in parameter else parameter
+                if found['in'] in {'path', 'query'}:
+                    yield found['name'], _schema_of(found['schema'])
+
+
+def test_every_text_a_url_carries_is_bounded_by_the_contract() -> None:
+    """Every path and query parameter is a closed list (`enum`), or a pattern with a `maxLength`, or a number with a
+    `maximum`: no request can ask for an answer of a value the contract does not bound."""
+    unbounded = sorted(
+        {
+            name
+            for name, schema in _url_parameters()
+            if 'enum' not in schema
+            and not ('pattern' in schema and 'maxLength' in schema)
+            and not (schema.get('type') == 'integer' and 'maximum' in schema)
+        }
+    )
+
+    assert unbounded == []

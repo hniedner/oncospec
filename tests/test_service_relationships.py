@@ -208,7 +208,7 @@ def test_a_kind_of_either_letter_finds_the_rows_of_the_table_that_holds_it(synth
     assert (body['total'], body['kind']) == (1, kind)
 
 
-@pytest.mark.parametrize('query', ['kind=R999', 'kind=A999', 'kind=R1234567', 'kind=R2&direction=incoming'], ids=str)
+@pytest.mark.parametrize('query', ['kind=R999', 'kind=A999', 'kind=R123456789', 'kind=R2&direction=incoming'], ids=str)
 def test_a_kind_no_row_uses_is_an_empty_list(synthetic: TestClient, query: str) -> None:
     """Given a `kind` of the right form that no row of the concept's list uses, then 200 with `[]`, `total` 0, `next`
     and `nextCursor` null, and the request's `kind` and `direction` echoed."""
@@ -219,6 +219,17 @@ def test_a_kind_no_row_uses_is_an_empty_list(synthetic: TestClient, query: str) 
     body = response.json()
     assert (body['relationships'], body['total'], body['next'], body['nextCursor']) == ([], 0, None, None)
     assert {name: body[name] for name in ('kind', 'direction') if name in body} == dict(parse_qsl(query))
+
+
+def test_a_kind_longer_than_a_kind_code_is_refused_unechoed(synthetic: TestClient) -> None:
+    """Given a `kind` of the right form one character past the contract's bound (ten, the builder's bound on a code),
+    then 400 `invalid-request` naming `kind`, never stored, and the value is not echoed."""
+    kind = 'A' + '1' * 10
+
+    body = assert_problem(synthetic.get(path(CROWD, f'kind={kind}')), '/problems/invalid-request')
+
+    assert 'kind' in body['detail']
+    assert kind not in body['detail']
 
 
 WALKS: Final[dict[str, tuple[str, Callable[[tuple[str, str, str, str]], bool]]]] = {
