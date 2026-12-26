@@ -385,14 +385,29 @@ def test_an_invalid_request_that_breaks_two_parameters_names_each_in_turn(client
         (C + '?color=blue', 'only view, each at most once'),
         (C + '?view=full&view=summary', 'only view, each at most once'),
         (LIMITS + '?color=blue', 'no parameters'),
+        (C + '?&', 'only view, each at most once'),
+        (C + '?view=full&', 'only view, each at most once'),
+        (C + '?&view=full', 'only view, each at most once'),
+        (C + '?view=full&&', 'only view, each at most once'),
+        (LIMITS + '?&&', 'no parameters'),
     ],
-    ids=['unknown', 'repeated', 'a route that takes none'],
+    ids=[
+        'unknown',
+        'repeated',
+        'a route that takes none',
+        'an empty part alone',
+        'an empty part after',
+        'an empty part before',
+        'two empty parts',
+        'empty parts on a route that takes none',
+    ],
 )
 def test_a_query_outside_the_contract_is_refused_naming_what_the_query_takes(
     client: TestClient, path: str, takes: str
 ) -> None:
-    """Given a query parameter the contract does not have, `view` twice, or any parameter on a route that takes none,
-    when it is requested, then the `invalid-request` problem's detail says what the query takes."""
+    """Given a query parameter the contract does not have, `view` twice, an empty part of the query (one URL more for
+    the same answer), or any parameter on a route that takes none, when it is requested, then the `invalid-request`
+    problem's detail says what the query takes."""
     body = assert_problem(client.get(path), '/problems/invalid-request')
 
     assert body['detail'] == f'the query takes {takes}'

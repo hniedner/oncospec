@@ -47,6 +47,29 @@ _ROLE: Final = (
     "select rolsuper, current_setting('transaction_read_only') = 'on' from pg_roles where rolname = current_user"
 )
 _DATE: Final = 'select document->>\'date\' from "{schema}".release'
+_WITHDRAWN: Final = (
+    'lo_create(oid)',
+    'lo_creat(integer)',
+    'lo_from_bytea(oid, bytea)',
+    'lo_put(oid, bigint, bytea)',
+    'lowrite(integer, bytea)',
+    'lo_import(text)',
+    'lo_import(text, oid)',
+    *(
+        f'pg_{try_}advisory_{xact}lock{shared}({arguments})'
+        for try_ in ('', 'try_')
+        for xact in ('', 'xact_')
+        for shared in ('', '_shared')
+        for arguments in ('bigint', 'integer, integer')
+    ),
+)
+"""The functions db/reader.sql withdraws from every role: those that make or write a large object, and every advisory
+lock."""
+_OPEN_TO_ALL: Final = """select current_database(), has_database_privilege('public', current_database(), 'CONNECT')
+    or has_database_privilege(current_user, current_database(), 'TEMPORARY')
+    or (select bool_or(has_function_privilege(current_user, function, 'EXECUTE')) from unnest($1::text[]) function)"""
+# Whether every role (PUBLIC) may connect to the database, or the reader (by PUBLIC or a grant of its own) may make
+# temporary tables, or run a function of `_WITHDRAWN` there: what db/reader.sql withdraws.
 
 
 class ServiceError(Exception):
@@ -73,9 +96,21 @@ class Store:
             # A statement's timeout bounds the cancellation that a read's limit starts, so a server that stops
             # answering cannot hold a read past about twice its limit (D17); the longest limit bounds them all.
             timeout = max(TIME_LIMITS.values())
-            self.pool = await asyncpg.create_pool(user=user, password=password, min_size=1, command_timeout=timeout)
+            # Read-only sessions asked for at connect, so a role setting switched off (by a holder of the reader's
+            # credentials) does not reach the service's sessions; it binds only the service, not such a holder.
+            self.pool = await asyncpg.create_pool(
+                user=user,
+                password=password,
+                min_size=1,
+                command_timeout=timeout,
+                server_settings={'default_transaction_read_only': 'on'},
+            )
             async with self.pool.acquire() as connection:
                 row = await connection.fetchrow(_ROLE)
+                database, open_to_all = cast(
+                    'tuple[str, bool]',
+                    tuple(cast('asyncpg.Record', await connection.fetchrow(_OPEN_TO_ALL, list(_WITHDRAWN)))),
+                )
                 fault = await store.catalogue_fault(connection)
         except (OSError, ValueError, asyncpg.PostgresError, asyncpg.InterfaceError) as error:  # ValueError: a PG* value
             raise ServiceError(f'cannot connect to PostgreSQL as {user}: {error}') from error
@@ -83,6 +118,9 @@ class Store:
         if superuser or not read_only:
             reason = 'is a superuser' if superuser else 'has a session that is not read-only'
             raise ServiceError(f'the role {user} {reason}; the service reads only as the reader role')
+        if open_to_all:
+            who = 'every role, or the reader,'
+            raise ServiceError(f'{who} may connect to or write into the database {database}: run db/reader.sql in it')
         if fault:
             raise ServiceError(fault)
 

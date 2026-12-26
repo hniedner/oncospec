@@ -7,6 +7,7 @@ without the reader's credentials; and the compose-made role is the same kind of 
 import asyncio
 import logging
 import os
+import re
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -22,6 +23,9 @@ from uvicorn.config import LOGGING_CONFIG
 from oncospec.cli import main
 from oncospec.service import ServiceError
 from oncospec.service import create_app
+from oncospec.service.reads import _WITHDRAWN  # pyright: ignore[reportPrivateUsage]
+from oncospec.service.reads import Store
+from tests.service_support import READER_SQL
 from tests.service_support import Reader
 from tests.service_support import concept_path
 from tests.service_support import made_role
@@ -34,6 +38,19 @@ if TYPE_CHECKING:
 
 USER: Final = 'ONCOSPEC_READER_USER'
 PASSWORD: Final = 'ONCOSPEC_READER_PASSWORD'  # noqa: S105  the variable's name
+
+
+def sql_on_server(statement: str) -> None:
+    """Run `statement` as the loader in the main database (for one that must run outside any test database)."""
+
+    async def run() -> None:
+        connection = await asyncpg.connect()
+        try:
+            _ = await connection.execute(statement)
+        finally:
+            await connection.close()
+
+    asyncio.run(run())
 
 
 def sessions(user: str) -> int:
@@ -85,6 +102,17 @@ def test_the_reader_session_is_read_only_by_default(reader: Reader) -> None:
         'create table "{schema}".stolen (a int)',
         'create table public.stolen (a int)',
         'create schema stolen',
+        'create temporary table stolen (a int)',
+        "select lo_from_bytea(0, '\\x00')",
+        'select lo_create(0)',
+        'select lo_creat(-1)',
+        "select lo_import('/etc/hosts')",
+        "select lo_put(0, 0, '\\x00')",
+        "select lowrite(0, '\\x00')",
+        'select pg_advisory_xact_lock(1869505391)',
+        'select pg_advisory_lock(1)',
+        'select pg_try_advisory_xact_lock(1)',
+        'select pg_advisory_xact_lock_shared(1, 2)',
     ],
     ids=[
         'insert a concept',
@@ -92,16 +120,158 @@ def test_the_reader_session_is_read_only_by_default(reader: Reader) -> None:
         'create a table in the state',
         'create a table in public',
         'create a schema',
+        'create a temporary table',
+        'a large object from bytes',
+        'a large object made',
+        'a large object made the old way',
+        'a large object from a server file',
+        'a large object written at an offset',
+        'a large object written through a descriptor',
+        "the load's lock",
+        'a session lock',
+        'a lock tried',
+        'a shared lock of two keys',
     ],
 )
 def test_the_reader_cannot_write_even_with_its_read_only_setting_switched_off(
     reader: Reader, loaded: State, statement: str
 ) -> None:
     """Given the reader role with `default_transaction_read_only` switched off in its session and a read-write
-    transaction, when it inserts into the loaded state or the catalogue, or creates a table or a schema, then
-    PostgreSQL refuses by privilege."""
+    transaction, when it inserts into the loaded state or the catalogue, creates a table, a temporary table, a schema or
+    a large object, writes one, or takes an advisory lock (the load's among them), then PostgreSQL refuses by
+    privilege: a holder of the reader's credentials can switch the setting off, not the privileges."""
     with pytest.raises(asyncpg.InsufficientPrivilegeError):
         asyncio.run(_as(reader, [statement.format(schema=loaded.schema)]))
+
+
+@pytest.mark.parametrize(
+    'statement',
+    [
+        "set temp_file_limit = '-1'",
+        "alter role current_user set temp_file_limit = '-1'",
+        'alter role current_user connection limit -1',
+    ],
+    ids=['in its session', 'on its role', 'its connection limit'],
+)
+@pytest.mark.usefixtures('loaded')
+def test_the_reader_cannot_lift_its_own_bounds(reader: Reader, statement: str) -> None:
+    """Given the reader role, when it lifts its bound on temporary files (a superuser's setting) in its session or on
+    its role, or its connection limit, then PostgreSQL refuses: these bind a holder of its credentials."""
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):
+        asyncio.run(_as(reader, [statement]))
+
+
+@pytest.mark.usefixtures('loaded')
+def test_the_reader_role_is_bounded_in_temporary_files_and_connections(reader: Reader) -> None:
+    """Given the reader role as `db/reader-role.sql` makes it, when its settings are read, then its temporary files
+    are bounded and so are its connections (the service's pool and a margin)."""
+
+    async def read() -> tuple[object, object]:
+        connection = await asyncpg.connect(user=reader.user, password=reader.password)
+        try:
+            limit = await connection.fetchval('show temp_file_limit')
+            connections = await connection.fetchval('select rolconnlimit from pg_roles where rolname = current_user')
+        finally:
+            await connection.close()
+        return limit, connections
+
+    assert asyncio.run(read()) == ('256MB', 16)
+
+
+def test_a_role_not_granted_the_database_cannot_connect_to_it(database: Database, reader: Reader) -> None:
+    """Given a login role that `db/reader.sql` did not run for, when it connects to a database it did run in, then
+    PostgreSQL refuses: `CONNECT` is not every role's (PUBLIC's) there; the reader it ran for connects."""
+    stranger = Reader(f'oncospec_test_role_{os.urandom(4).hex()}', os.urandom(16).hex())
+    sql(database, f'create role "{stranger.user}" login password \'{stranger.password}\'')
+    try:
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            asyncio.run(_as(stranger, []))
+        asyncio.run(_as(reader, []))
+    finally:
+        sql(database, f'drop role "{stranger.user}"')
+
+
+def _revoked_functions() -> list[str]:
+    """Every function `db/reader.sql` withdraws from every role, as `name(arguments)`."""
+    text = READER_SQL.read_text(encoding='utf-8')
+    revokes = re.findall(r'revoke execute on function (.*?) from public\b', text, flags=re.DOTALL)
+    return [found.strip() for revoke in revokes for found in re.findall(r'\w+\([^)]*\)', revoke)]
+
+
+def _grants() -> dict[str, str]:
+    """Each privilege `db/reader.sql` withdraws, put back to every role or to the reader alone."""
+    grants = {
+        'connect to every role': 'grant connect on database {database} to public',
+        'temporary tables to every role': 'grant temporary on database {database} to public',
+        'temporary tables to the reader': 'grant temporary on database {database} to {reader}',
+    }
+    for function in _revoked_functions():
+        grants[f'{function} to every role'] = f'grant execute on function {function} to public'
+        grants[f'{function} to the reader'] = f'grant execute on function {function} to {{reader}}'
+    return grants
+
+
+GRANTS: Final = _grants()
+
+
+def test_db_reader_sql_withdraws_every_overload_of_the_large_object_writers_and_the_advisory_locks(
+    database: Database,
+) -> None:
+    """The functions `db/reader.sql` withdraws (and the start-up check below tries) are, as the server itself lists
+    them, every overload of each function that makes or writes a large object and of each advisory lock: a signature
+    left out, or one a PostgreSQL upgrade adds, fails here."""
+    names = ['lo_create', 'lo_creat', 'lo_from_bytea', 'lo_put', 'lowrite', 'lo_import']
+    names += [
+        f'pg_{try_}advisory_{xact}lock{shared}'
+        for try_ in ('', 'try_')
+        for xact in ('', 'xact_')
+        for shared in ('', '_shared')
+    ]
+
+    async def overloads(connection: asyncpg.Connection) -> set[str]:
+        rows = await connection.fetch(
+            """select proname || '(' || pg_get_function_identity_arguments(oid) || ')' from pg_proc
+            where proname = any($1::text[]) and pronamespace = 'pg_catalog'::regnamespace""",
+            names,
+        )
+        return {row[0] for row in rows}
+
+    assert set(_revoked_functions()) == database.run(overloads)
+    assert set(_revoked_functions()) == set(_WITHDRAWN)
+
+
+@pytest.mark.parametrize('grant', GRANTS.values(), ids=GRANTS.keys())
+@pytest.mark.usefixtures('loaded')
+def test_the_service_refuses_to_start_on_a_database_where_the_reader_may_write(
+    database: Database, reader: Reader, grant: str
+) -> None:
+    """Given the served database where every role (PUBLIC) may again connect, or where the reader, by PUBLIC or by a
+    grant of its own, may again make temporary tables, run a function that makes or writes a large object or take an
+    advisory lock, as in a database `db/reader.sql` never ran in, when the service starts, then `ServiceError` naming
+    the database and the remedy."""
+    sql(database, grant.format(database=f'"{database.name}"', reader=f'"{reader.user}"'))
+
+    with pytest.raises(ServiceError, match=f'{database.name}.*db/reader.sql'), TestClient(create_app()):
+        pass
+
+
+@pytest.mark.parametrize('grant', GRANTS.values(), ids=GRANTS.keys())
+@pytest.mark.usefixtures('loaded')
+def test_db_reader_sql_run_again_withdraws_each_privilege_and_the_service_starts(
+    database: Database, reader: Reader, grant: str
+) -> None:
+    """Given a privilege `db/reader.sql` withdraws put back, to every role or to the reader alone, when `db/reader.sql`
+    runs again in the database (the remedy the refusal names), then the service starts."""
+    sql(database, grant.format(database=f'"{database.name}"', reader=f'"{reader.user}"'))
+    privileges = READER_SQL.read_text(encoding='utf-8').replace(':"reader"', f'"{reader.user}"')
+    privileges = privileges.replace(':"loader"', f'"{os.environ["PGUSER"]}"').replace(
+        ':"database"', f'"{database.name}"'
+    )
+
+    sql(database, privileges)
+
+    with TestClient(create_app()) as running:
+        assert running.get(concept_path('C12578')).status_code == 200
 
 
 @pytest.mark.parametrize('variable', [USER, PASSWORD])
@@ -131,7 +301,7 @@ def test_the_service_refuses_to_start_as_a_superuser_whose_session_is_read_only(
     database: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Given a superuser role with `default_transaction_read_only = on`, when the service starts as it, then
-    `ServiceError`: the privilege, not the session setting, decides."""
+    `ServiceError`, and none of its sessions is left open: the privilege, not the session setting, decides."""
     with made_role(database, superuser=True) as role:
         monkeypatch.setenv(USER, role.user)
         monkeypatch.setenv(PASSWORD, role.password)
@@ -139,20 +309,30 @@ def test_the_service_refuses_to_start_as_a_superuser_whose_session_is_read_only(
         with pytest.raises(ServiceError, match='is a superuser'), TestClient(create_app()):
             pass
 
+        assert sessions(role.user) == 0
 
-def test_the_service_refuses_to_start_in_a_session_that_is_not_read_only(
+
+def test_the_services_sessions_are_read_only_whatever_its_role_says(
     database: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Given a role that is no superuser and has the reader's privileges but not the read-only default, when the
-    service starts as it, then `ServiceError`, and none of its sessions is left open."""
+    """Given a role with the reader's privileges whose read-only default was switched off on the role (as a holder of
+    its credentials can), when the service opens its store as it, then the store's sessions are read-only all the
+    same: the service asks for read-only sessions itself, and starts."""
+
+    async def mode() -> object:
+        reads = Store()
+        try:
+            await reads.open()
+            async with cast('asyncpg.Pool', reads.pool).acquire() as connection:
+                return await connection.fetchval('show transaction_read_only')
+        finally:
+            await reads.close()
+
     with made_role(database, read_only=False) as role:
         monkeypatch.setenv(USER, role.user)
         monkeypatch.setenv(PASSWORD, role.password)
 
-        with pytest.raises(ServiceError, match='not read-only'), TestClient(create_app()):
-            pass
-
-        assert sessions(role.user) == 0
+        assert asyncio.run(mode()) == 'on'
 
 
 @pytest.mark.usefixtures('reader')
@@ -195,13 +375,14 @@ def test_serve_without_a_reader_variable_names_it_on_one_line_and_starts_no_serv
 
 def test_the_compose_made_reader_is_no_superuser_and_reads_only_by_default() -> None:
     """Given the server `.env` (locally) or CI's variables name, when the role `ONCOSPEC_READER_USER` is looked up,
-    then it exists, is no superuser and has `default_transaction_read_only=on` in its settings."""
+    then it exists, is no superuser, has `default_transaction_read_only=on` and its bound on temporary files in its
+    settings, and its connection limit (`db/reader-role.sql`)."""
 
     async def look_up() -> asyncpg.Record | None:
         connection = await asyncpg.connect()
         try:
             return await connection.fetchrow(
-                'select rolsuper, rolconfig from pg_roles where rolname = $1', os.environ[USER]
+                'select rolsuper, rolconfig, rolconnlimit from pg_roles where rolname = $1', os.environ[USER]
             )
         finally:
             await connection.close()
@@ -211,6 +392,8 @@ def test_the_compose_made_reader_is_no_superuser_and_reads_only_by_default() -> 
     assert role is not None
     assert role['rolsuper'] is False
     assert 'default_transaction_read_only=on' in role['rolconfig']
+    assert 'temp_file_limit=256MB' in role['rolconfig']
+    assert role['rolconnlimit'] == 16
 
 
 def test_the_compose_init_gave_the_reader_its_default_privileges_in_the_main_database() -> None:
@@ -232,6 +415,65 @@ def test_the_compose_init_gave_the_reader_its_default_privileges_in_the_main_dat
         return {(row[0], row[1]) for row in rows}
 
     assert asyncio.run(grants()) == {('n', 'USAGE'), ('r', 'SELECT')}
+
+
+def test_in_the_main_database_only_the_reader_and_the_loader_may_connect() -> None:
+    """Given the main database (`PGDATABASE`, set up by compose's init script or the README's step for an existing one),
+    when its access list is read, then every role (PUBLIC) may neither connect nor make temporary tables, and the
+    reader may connect (`db/reader.sql`)."""
+
+    async def grants() -> list[tuple[str, str]]:
+        connection = await asyncpg.connect()
+        try:
+            rows = await connection.fetch(
+                """select coalesce(r.rolname, 'PUBLIC'), a.privilege_type from pg_database d,
+                aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a left join pg_roles r on r.oid = a.grantee
+                where d.datname = current_database() and a.privilege_type in ('CONNECT', 'TEMPORARY')"""
+            )
+        finally:
+            await connection.close()
+        return [(row[0], row[1]) for row in rows]
+
+    found = asyncio.run(grants())
+
+    assert ('PUBLIC', 'CONNECT') not in found
+    assert ('PUBLIC', 'TEMPORARY') not in found
+    assert (os.environ[USER], 'CONNECT') in found
+
+
+def test_on_the_compose_made_server_no_role_may_connect_to_its_own_databases_or_inherit_large_objects() -> None:
+    """Given the server compose's init script made (or one the README's step brought up to date), when its databases
+    `postgres` and `template1` and a database newly made from `template1` are read, then every role (PUBLIC) may
+    connect to neither of the two, and in the new database may neither make a large object nor take an advisory lock
+    before `db/reader.sql` runs there (`db/server.sql`)."""
+    fresh = f'oncospec_test_{os.getpid()}_{os.urandom(4).hex()}'
+
+    async def read() -> tuple[object, object]:
+        connection = await asyncpg.connect()
+        try:
+            allowed = await connection.fetchval(
+                """select array_agg(datname order by datname) from pg_database
+                where datname in ('postgres', 'template1') and has_database_privilege('public', datname, 'CONNECT')"""
+            )
+            _ = await connection.execute(f'create database "{fresh}"')
+        finally:
+            await connection.close()
+        made = await asyncpg.connect(database=fresh)
+        try:
+            inherited = await made.fetchval(
+                """select array[has_function_privilege('public', 'lo_create(oid)', 'EXECUTE'),
+                has_function_privilege('public', 'pg_advisory_lock(bigint)', 'EXECUTE')]"""
+            )
+        finally:
+            await made.close()
+        return allowed, inherited
+
+    try:
+        allowed, inherited = asyncio.run(read())
+    finally:
+        sql_on_server(f'drop database if exists "{fresh}"')
+
+    assert (allowed, inherited) == (None, [False, False])
 
 
 @pytest.mark.usefixtures('loaded')
