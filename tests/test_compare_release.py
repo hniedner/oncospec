@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler
 from http.server import ThreadingHTTPServer
 import json
 import random
+import socket
 import threading
 from typing import TYPE_CHECKING
 from typing import ClassVar
@@ -451,6 +452,16 @@ def test_an_association_a_description_adds_to_a_class_is_a_relationship_of_both_
     assert 'A8' not in [entry['code'] for entry in cast('list[rr.Item]', rr.concept_view(release, 'C1')['properties'])]
 
 
+def test_a_description_in_another_namespace_is_not_the_class_s_of_that_code(tmp_path: Path) -> None:
+    body = TWO + '<rdf:Description rdf:about="http://example.org/other#C1"><P97>Not ours.</P97></rdf:Description>'
+    assert rr.concept_view(rr.read_release(owl(tmp_path, body)), 'C1')['definitions'] == []
+
+
+def test_the_absent_codes_start_at_c1_and_a_file_without_a_class_has_none(tmp_path: Path) -> None:
+    assert rr.absent_codes(rr.read_release(owl(tmp_path, '<owl:Class rdf:about="#C3"/>'))) == ['C1', 'C2']
+    assert rr.absent_codes(rr.read_release(owl(tmp_path, ''))) == []
+
+
 # The service compared, through a stub server.
 
 
@@ -462,9 +473,11 @@ class Stub(BaseHTTPRequestHandler):
     answers: ClassVar[dict[str, tuple[int, object]]] = {}
     drops: ClassVar[Counter[str]] = Counter()
     asked: ClassVar[Counter[str]] = Counter()
+    clients: ClassVar[set[tuple[str, int]]] = set()
 
     def do_GET(self) -> None:
         self.asked[self.path] += 1
+        self.clients.add(self.client_address)
         if self.drops[self.path] > 0:
             self.drops[self.path] -= 1
             self.close_connection = True
@@ -493,6 +506,7 @@ def server() -> Iterator[str]:
     Stub.answers = {}
     Stub.drops = Counter()
     Stub.asked = Counter()
+    Stub.clients = set()
 
 
 def paged(path: str, key: str, items: list[rr.Item], extra: dict[str, list[object]] | None = None) -> None:
@@ -864,6 +878,8 @@ def test_entries_that_are_no_list_are_reported_where_the_file_has_none(
     _concept(code)[field] = value
     exit_code, document = compare(tmp_path, server)
     assert (exit_code, differences(document)) == (1, [('concept', field, code)])
+    found = cast('list[rr.Item]', document['differences'])[0]
+    assert found['difference'] == {'expected': 'a list', 'served': value}
 
 
 def test_the_order_of_entries_axioms_and_keys_is_not_compared_but_their_content_is(
@@ -1005,6 +1021,34 @@ def test_two_services_share_the_concepts_and_the_report_adds_their_parts(
         full, bare = map(sum, zip(asked('/a', f'C{n}'), asked('/b', f'C{n}'), strict=True))
         assert (full, bare) == ((1, 0) if n <= 5 else (0, 1)), n
     assert all(any(asked(prefix, code)[0] for code in release.concepts) for prefix in ('/a', '/b'))
+
+
+def test_a_part_adds_the_fields_that_the_first_part_never_reached() -> None:
+    at = cr.At('concept', 'C1', '/a')
+    first_part, second_part = cr.Report(), cr.Report()
+    first_part.add([cr.Observation(at, 'response', 'failed')])
+    second_part.add([cr.Observation(at, 'response'), cr.Observation(at, 'name'), cr.Observation(at, 'name', 'wrong')])
+    first_part.merge(second_part)
+    assert first_part.counts == {'concept': {'response': [2, 1], 'name': [2, 1]}}
+    assert [found['difference'] for found in first_part.differences] == ['failed', 'wrong']
+    whole = cr.Report()
+    whole.merge(first_part)
+    assert whole.counts == first_part.counts
+
+
+def test_a_worker_keeps_one_connection_and_no_more_workers_run_than_asked_for(
+    tmp_path: Path, server: str, release: rr.Release
+) -> None:
+    serve(release)
+    assert compare(tmp_path, server, '--workers', '1')[0] == 0
+    assert len(Stub.clients) == 1
+
+
+def test_a_service_that_never_answers_ends_the_request_at_the_timeout() -> None:
+    with socket.create_server(('127.0.0.1', 0)) as silent:
+        port = cast('tuple[str, int]', silent.getsockname())[1]
+        with pytest.raises(TimeoutError):
+            _ = cr.Client(f'http://127.0.0.1:{port}', timeout=0.05).get('/')
 
 
 def test_a_base_url_with_a_path_prefixes_every_request(tmp_path: Path, server: str, release: rr.Release) -> None:
