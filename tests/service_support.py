@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import secrets
 import socket
+import subprocess
 import threading
 import time
 from typing import TYPE_CHECKING
@@ -230,6 +231,35 @@ def rows_read(monkeypatch: pytest.MonkeyPatch) -> list[int]:
 
     monkeypatch.setattr(asyncpg.Connection, '_execute', counted)
     return handed
+
+
+def free_port() -> int:
+    with socket.create_server(('127.0.0.1', 0)) as listener:
+        return int(listener.getsockname()[1])
+
+
+@contextmanager
+def serving_process(command: list[str], env: dict[str, str], *, cwd: Path | None = None) -> Generator[list[bytes]]:
+    """The `serve` command as a process of its own until the block ends, entered once uvicorn says it is running: the
+    lines it wrote, all of them once the block has ended."""
+    lines: list[bytes] = []
+    process = subprocess.Popen(  # noqa: S603
+        command, cwd=cwd, env=env | {'PYTHONUNBUFFERED': '1'}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+    )
+    watchdog = threading.Timer(30, process.kill)
+    watchdog.start()
+    try:
+        assert process.stdout is not None
+        while not (lines and b'Uvicorn running on' in lines[-1]):
+            line = process.stdout.readline()
+            assert line, f'the service did not start: {b"".join(lines)!r}'
+            lines.append(line)
+        yield lines
+    finally:
+        process.terminate()
+        rest, _ = process.communicate(timeout=20)
+        watchdog.cancel()
+        lines += rest.splitlines(keepends=True)
 
 
 @contextmanager
