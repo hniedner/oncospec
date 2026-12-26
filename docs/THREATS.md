@@ -33,6 +33,8 @@ only on a quiet machine; its row counts do not depend on load.
 
 ## Gaps said openly, not attacked now
 
+- **Row 1 (cost) has had no independent check.** M1.1 closes without it by the owner's decision (D28); it is a
+  condition before the first public deployment.
 - The attack runs on #92's head 2997f8b, not yet reviewed. If #92 changes in review, the rows its changes touch are
   run again before the gate counts them.
 - The trust boundary of `oncospec load`: a state directory is the operator's own build. Its files are checked

@@ -1281,6 +1281,7 @@ This narrows D2's "cloud second" to AWS.
   a managed service may not offer. Naming it is not refusing it; the decision is weighed with the cost known.
 - **Open from before this entry:** D21's speed half used pgvector 1.0.0 on PostgreSQL 18, `pg_prewarm` and tuned
   memory settings, none checked against a managed PostgreSQL.
+- **Condition before any public deployment:** the independent check of the cost row (D28).
 - **What a front door takes over on AWS** (#85):
   - slow or very many connections and oversized headers;
   - malformed HTTP and oversized request lines, which it answers itself;
@@ -1389,3 +1390,17 @@ mapped, so no word from the owner was needed.
   anew: it fails, and until the reader is changed it is built `--without-history` (README).
 - **A release without the file** is built with `--without-history`. The manifest's `history` is
   `{absent: <the file's name>}`, and `history.jsonl` is empty. The CLI refuses a build that names neither option.
+
+## D28 · M1.1 closes with the cost row of its check open (owner, 2026-12-25)
+
+The owner's words, first-hand in the coordinator's session (2026-12-25, about 20:40 PST): "Name the cost row of #85 as
+an open exception, close M1.1 without it, and make the independent check a condition before the first public deployment
+(we will reevaluate this later - but for now there is no blocker)."
+
+- **The exception:** row 1 (cost) of `docs/THREATS.md` has not been checked by independent testers. The two started on
+  2026-12-25 were stopped by the safeguards of the model they ran on before they reported anything.
+- **What holds the row meanwhile,** by the project's own hand and not as a substitute: the permanent tests that count
+  rows at N and 4N (D26), the bounds the contract states, and the timed checks of the largest cases.
+- **The condition:** no public deployment, D24's AWS deployment included, before two independent testers have checked
+  row 1 and no high or medium finding is open. The owner looks at this again later.
+- **What it changes:** #85's gate ("two attackers for each row") for this row alone. Every other row stands as written.
