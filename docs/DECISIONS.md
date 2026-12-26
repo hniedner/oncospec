@@ -742,6 +742,8 @@ decision above.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
+**Its build side in this project is withdrawn by D29** (2026-12-25): OncoSpec builds no index of its own.
+
 Replaces D12's reading of "absorb all functionality" and its sentence "So this project builds no
 index of its own." The library takes the query side only, so D12's question whether "all
 functionality" means the MCP server's 28 tools is closed: it means neither those tools nor the
@@ -1047,7 +1049,8 @@ Only tsi's 1.0 freeze, expected on 29 to 30 December, has a date. For that reaso
 tsi-coordinator on 2026-12-23 at 13:44 PST, on the advisor's go-ahead, marked "no decision yet" (below).
 
 Adoption itself is decided by a measured spike on NCIt 26.09d against stated limits (D5's 1 s at p95 for search,
-per page), as D14 says ("decided by measurement"). If the spike fails, D14 stands.
+per page), as D14 says ("decided by measurement"). If the spike fails, D14 stands. (D29, 2026-12-25: it no longer
+does. tsi is made faster until it meets the rule; there is no fallback here.)
 
 **What tsi is** (read at `d842c76` on 2026-12-23: its docs, code and issues #53, #83 and #85; nothing run):
 
@@ -1404,3 +1407,28 @@ an open exception, close M1.1 without it, and make the independent check a condi
 - **The condition:** no public deployment, D24's AWS deployment included, before two independent testers have checked
   row 1 and no high or medium finding is open. The owner looks at this again later.
 - **What it changes:** #85's gate ("two attackers for each row") for this row alone. Every other row stands as written.
+
+## D29 · What a package can do is developed in the package, not here (owner, 2026-12-25)
+
+The owner's words, typed to executive-project-supervisor in the evening of 2026-12-25 and relayed by it: "I do not want
+redundant development. If we can develop a performant solution within oncospec then we can develop it within tsi and use
+tsi in oncospec. No effort should be wasted on oncospec that does not include the use of the 4 packages. all
+optimizations that should be made of package bound features should be done in the packages !" A few minutes earlier, on
+tsi and the speed rule of D21: "TSI must be tweaked until it does".
+
+The four packages are `sveltedt`, `sveltekg`, `datatables-backend` and `terminology-semantic-index` (tsi).
+
+**What follows** (the supervisor's reading, with which the coordinator agrees; the owner may correct it):
+- **D21's fallback is gone,** and with it D14's build side. OncoSpec builds no index for search by meaning. tsi's speed
+  (four users within 1 s, D21) is the main goal of tsi 1.1, after its 1.0.0.
+- **What stays OncoSpec's own:** reading the releases of NCIt and caDSR and serving their content by the contract
+  (states, concepts, hierarchy, relationships, value sets). No package has that subject. What M1.1 and M1.3 have begun
+  is finished.
+- **M1.2 (search and completion) does not start as planned.** First comes a page without code: each thing M1.2 needs
+  (match types, filters, completion, totals, order, speed) against what tsi's word search and `datatables-backend`'s
+  filters and full text do today; what fits, what the package lacks, and what only OncoSpec can own, with the reason.
+  What is missing and general becomes an issue in the package. The owner decides on that page.
+- **The same page comes before every later milestone** that touches tables, graphs or search.
+- **For that page to settle:** the `names` table and the store's queries for search and completion exist here since
+  milestone 0.3 and passed D5's check, but no route serves them. They stay as they are, and nothing is added to them,
+  until the owner has decided.
