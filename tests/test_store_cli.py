@@ -1,11 +1,14 @@
 """Behaviour of `oncospec load <state-dir>` and `oncospec activate <source@version>`, against the per-test
 database (`database`, tests/conftest.py), which the CLI reaches through the `PG*` environment variables."""
 
+import asyncio
 import os
 import secrets
+import signal
 import tempfile
 from typing import TYPE_CHECKING
 
+import asyncpg
 import pytest
 
 from oncospec import store
@@ -20,8 +23,6 @@ from tests.store_support import snapshot
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
-
-    import asyncpg
 
     from oncospec.store import State
 
@@ -211,4 +212,28 @@ def test_an_activate_postgresql_refuses_is_one_line_naming_the_state_and_returns
     assert len(err.strip().splitlines()) == 1
     assert 'permission denied' in err
     assert f'ncit@{FIXTURE_VERSION}:' in err
+    assert 'Traceback' not in err
+
+
+@pytest.mark.parametrize('command', ['load', 'activate'])
+def test_ctrl_c_of_load_or_activate_is_one_line_naming_the_signal_and_returns_130(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    """Given `load` or `activate` waiting for PostgreSQL, when Ctrl-C comes (INT), then exit status 130 (128 plus
+    the signal's number) and a single stderr line naming the command and the signal, not a traceback."""
+    argument = str(build_state(tmp_path / 'state')) if command == 'load' else f'ncit@{FIXTURE_VERSION}'
+
+    async def interrupted(*_args: object, **_kwargs: object) -> asyncpg.Connection:
+        signal.raise_signal(signal.SIGINT)
+        await asyncio.sleep(60)  # cancelled by `asyncio.run` on the signal, which then raises KeyboardInterrupt
+        raise AssertionError
+
+    monkeypatch.setattr(asyncpg, 'connect', interrupted)
+
+    assert main([command, argument]) == 128 + signal.SIGINT
+
+    err = capsys.readouterr().err
+    assert len(err.strip().splitlines()) == 1
+    assert err.startswith(f'{command}: ')
+    assert 'SIGINT' in err
     assert 'Traceback' not in err
