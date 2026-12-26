@@ -27,7 +27,9 @@ from tests.ncit_support import klass
 from tests.ncit_support import role
 from tests.service_support import CONTRACT
 from tests.service_support import answered
+from tests.service_support import assert_problem
 from tests.service_support import concept_path
+from tests.service_support import contract
 from tests.store_support import FIXTURE
 from tests.store_support import load_current
 
@@ -46,7 +48,9 @@ PARENT: Final = {
     'type': 'parent',
     'mark': 'hierarchical',
     'hierarchy': {'of': 'terminology'},
+    'edges': ['stated', 'defining'],
 }
+"""The terminology's own parents, with both kinds of edge A4 walks."""
 
 
 def _source(name: str) -> dict[str, object]:
@@ -124,11 +128,11 @@ def _declared_in_the_fixture(tag: str) -> list[tuple[str, str]]:
 
 
 @pytest.mark.usefixtures('loaded')
-def test_the_fixtures_kinds_are_the_stated_parents_then_every_declaration_with_d22s_marks(client: TestClient) -> None:
+def test_the_fixtures_kinds_are_the_own_parents_then_every_declaration_with_d22s_marks(client: TestClient) -> None:
     """Given the fixture (97 roles and 53 associations, used by its concepts or not), when the kinds are read, then 200
-    as the contract states: the state and licence, D22's classification, the stated parents and then every declared
-    role and association by code number, each with the file's label, D22's 16 codes with their marks and hierarchies,
-    every other one ordinary without `hierarchy`, and nothing unmatched."""
+    as the contract states: the state and licence, D22's classification, the terminology's own parents and then every
+    declared role and association by code number, each with the file's label, D22's 16 codes with their marks and
+    hierarchies, every other one ordinary without `hierarchy`, and nothing unmatched."""
     roles = _declared_in_the_fixture('ObjectProperty')
     associations = _declared_in_the_fixture('AnnotationProperty')
     assert (len(roles), len(associations)) == (97, 53)
@@ -136,8 +140,8 @@ def test_the_fixtures_kinds_are_the_stated_parents_then_every_declaration_with_d
     response = client.get(KINDS)
 
     assert response.status_code == 200, response.text
-    contract = schemathesis.openapi.from_path(CONTRACT)
-    _ = contract['/terminology/{t}@{v}/relationship-kinds']['GET'].validate_response(response)
+    described = schemathesis.openapi.from_path(CONTRACT)
+    _ = described['/terminology/{t}@{v}/relationship-kinds']['GET'].validate_response(response)
     concept = answered(client, concept_path('C12578'))
     expected = [kind(code, label, CLASSIFIED.get(code, ('', ORDINARY))[1]) for code, label in roles + associations]
     assert response.json() == {
@@ -152,9 +156,9 @@ def test_the_fixtures_kinds_are_the_stated_parents_then_every_declaration_with_d
 def test_roles_come_before_associations_each_by_code_number_labelled_as_written_and_used_or_not(
     database: Database, reader: Reader, tmp_path: Path
 ) -> None:
-    """Given a release declaring A10, A2, R100, R10 and R9 in that order, of which only R10 is used, R9 and A2 without
-    a label, when the kinds are read, then the stated parents, R9, R10, R100, A2 and A10, each label as written and
-    absent where there is none."""
+    """Given a release declaring A10, A2, R100, R10 and R9 in that order, of which only R10 is used, R9 and A2 without a
+    label, when the kinds are read, then the terminology's own parents, R9, R10, R100, A2 and A10, each label as written
+    and absent where there is none."""
     del reader
     used = (
         f'<rdfs:subClassOf><owl:Restriction><owl:onProperty rdf:resource="{NS}R10"/>'
@@ -182,12 +186,12 @@ def test_roles_come_before_associations_each_by_code_number_labelled_as_written_
     ]
 
 
-def test_a_release_without_a_declaration_lists_the_stated_parents_and_every_classified_code_as_undeclared(
+def test_a_release_without_a_declaration_lists_its_own_parents_and_every_classified_code_as_undeclared(
     database: Database, reader: Reader, tmp_path: Path
 ) -> None:
-    """Given a release that declares no role and no association, when the kinds are read, then `kinds` holds the stated
-    parents alone and `unmatched` D22's 16 codes, roles then associations by code number, each with the expected label
-    and `undeclared`."""
+    """Given a release that declares no role and no association, when the kinds are read, then `kinds` holds the
+    terminology's own parents alone and `unmatched` D22's 16 codes, roles then associations by code number, each with
+    the expected label and `undeclared`."""
     del reader
 
     with serving_release(database, tmp_path) as client:
@@ -273,3 +277,14 @@ def test_a_label_that_names_a_parent_or_an_exclusion_marks_nothing(
         found: list[dict[str, Any]] = answered(client, KINDS)['kinds']
 
     assert found == [PARENT, *(kind(code, label) for code, label in labels.items())]
+
+
+@pytest.mark.usefixtures('loaded')
+def test_the_own_parents_entry_names_every_edge_a4_serves_and_is_no_kind_a5_takes(client: TestClient) -> None:
+    """Given the entry of the terminology's own parents, then its `edges` are those of the contract's `Edge`, which A4's
+    items name, and A5 refuses its `code` as a `kind`, 400 `invalid-request`, instead of answering an empty list."""
+    entry = answered(client, KINDS)['kinds'][0]
+
+    assert entry['edges'] == contract()['components']['schemas']['Edge']['enum']
+    problem = client.get(f'{concept_path("C12578")}/relationships', params={'kind': entry['code']})
+    assert 'kind' in assert_problem(problem, '/problems/invalid-request')['detail']
