@@ -77,6 +77,18 @@ def test_the_apps_routes_are_the_contracts_routes() -> None:
     assert app_routes() == contract_routes()
 
 
+def _keys(node: object) -> Iterator[str]:
+    for key, child in _children(node):
+        yield key
+        yield from _keys(child)
+
+
+def test_the_contract_gives_no_example_that_no_test_holds() -> None:
+    """The contract has no `example` or `examples`. The first one it gains fails here until a test holds it against the
+    service (#87)."""
+    assert {'example', 'examples', 'externalValue'}.isdisjoint(_keys(contract()))
+
+
 def test_every_operation_the_contract_names_is_in_scope_and_named_once() -> None:
     """Given the contract's `x-operation` and `operationId`, then each `x-operation` is an operation of
     `spec/operations.yaml` with `scope: in`, and no operationId occurs twice."""

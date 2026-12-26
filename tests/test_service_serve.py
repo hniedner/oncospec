@@ -8,11 +8,13 @@ import os
 import socket
 import subprocess
 import sys
-import threading
 from typing import TYPE_CHECKING
 from typing import Final
 
 import pytest
+
+from tests.service_support import free_port
+from tests.service_support import serving_process
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -24,38 +26,15 @@ FORWARDED: Final = '203.0.113.7'
 """An address of the documentation range (RFC 5737), which no connection here comes from."""
 
 
-def _free_port() -> int:
-    with socket.create_server(('127.0.0.1', 0)) as listener:
-        return int(listener.getsockname()[1])
-
-
 @contextmanager
 def served() -> Generator[tuple[int, list[bytes]]]:
     """`oncospec serve` on a free port, in an environment that would trust forwarded headers from any peer: its port,
     and, once the block has ended and the process has stopped, the lines it wrote."""
-    port = _free_port()
+    port = free_port()
     command = [sys.executable, '-c', 'from oncospec.cli import main; raise SystemExit(main())']
-    lines: list[bytes] = []
-    process = subprocess.Popen(  # noqa: S603
-        [*command, 'serve', '--port', str(port)],
-        env=os.environ | {'FORWARDED_ALLOW_IPS': '*', 'PYTHONUNBUFFERED': '1'},
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-    )
-    watchdog = threading.Timer(30, process.kill)
-    watchdog.start()
-    try:
-        assert process.stdout is not None
-        while not (lines and b'Uvicorn running on' in lines[-1]):
-            line = process.stdout.readline()
-            assert line, f'the service did not start: {b"".join(lines)!r}'
-            lines.append(line)
+    env = os.environ | {'FORWARDED_ALLOW_IPS': '*'}
+    with serving_process([*command, 'serve', '--port', str(port)], env) as lines:
         yield port, lines
-    finally:
-        process.terminate()
-        rest, _ = process.communicate(timeout=20)
-        watchdog.cancel()
-        lines += rest.splitlines(keepends=True)
 
 
 def send(port: int, target: bytes, *headers: bytes) -> bytes:
