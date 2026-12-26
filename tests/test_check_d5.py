@@ -6,8 +6,9 @@
 Each failure the check must detect is shown by changing one thing and expecting exit 1 with the failure naming it:
 the store or the reference answers differently (patched in this process), the descendants' pages do not add up or
 repeat a code, a closure row of the loaded state is altered, a recorded concept is absent from our results with no
-reason, an A2 answer over HTTP is not 200. No test asserts a time: limits are judged on the full run only, and
-`--untimed` is what the tests use, so a missed limit is not tested here.
+reason, an A2 answer over HTTP is not 200. What the run measures and reports is pinned too: the depth and filters of
+the timed requests, the passes and percentiles, and the order of the recordings. No test asserts a real time: limits
+are judged on the full run only, and `--untimed` is what most tests use.
 
 Not seen by these tests: the full release (the run on it is recorded by hand), the limits themselves.
 """
@@ -17,6 +18,7 @@ from collections import Counter
 from dataclasses import replace
 import gc
 import json
+from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -28,6 +30,7 @@ from typing import final
 import pytest
 
 from oncospec import queries
+from oncospec import store
 from oncospec.queries import Hit
 from oncospec.queries import QueryError
 from oncospec.queries import Reached
@@ -40,12 +43,12 @@ from scripts.reference_queries import Reference
 from tests.service_support import ROOT
 from tests.service_support import serving
 from tests.service_support import sql
+from tests.store_support import build_state
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable
     from collections.abc import Callable
     from collections.abc import Iterator
-    from pathlib import Path
 
     from starlette.types import ASGIApp
     from starlette.types import Receive
@@ -177,6 +180,70 @@ def test_the_timed_queries_are_every_prefix_of_the_recorded_terms_every_match_ty
     refused = ' '.join(report['parts']['A8']['refused'])
     assert not {'search-property-value', 'search-property-no-match', 'search-property-typeahead'} & set(refused.split())
     assert {'A4 C3262 depth None page 1', 'A4 C4817 depth 2 page 1'} <= set(report['parts']['A4']['queries'])
+
+
+def load_changed_fixture(database: Database, tmp_path: Path, old: str, new: str) -> None:
+    """The committed fixture with `old` replaced by `new`, built into `tmp_path / 'state'` (where `run` reads it) and
+    loaded."""
+    state_dir = build_state(tmp_path / 'state', replace=(old, new))
+    database.run(lambda connection: store.load(connection, state_dir))
+
+
+def _class(code: str, parent: str | None = None) -> str:
+    iri = 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#'
+    above = '' if parent is None else f'<rdfs:subClassOf rdf:resource="{iri}{parent}"/>'
+    return f'<owl:Class rdf:about="{iri}{code}"><NHC0>{code}</NHC0><P108>{code}</P108>{above}</owl:Class>'
+
+
+def test_a4_walks_c4817_only_to_depth_2_and_c3262_to_its_last_page(
+    database: Database, tmp_path: Path, recordings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given C3262 and C4817 made concepts, C3262 put below C4817, so that C4817 has six descendants, one of them
+    (C3810) at depth 3, when the check walks them one a page, then the report times five pages of C4817 (those within
+    depth 2) and two of C3262 (all it has)."""
+    classes = _class('C4817') + _class('C3262', 'C4817')
+    load_changed_fixture(database, tmp_path, '</rdf:RDF>', f'{classes}</rdf:RDF>')
+    monkeypatch.setattr(check_d5, 'A4_PAGE', 1)
+    status, report = run(tmp_path, recordings)
+    assert set(report['parts']['A4']['queries']) == {
+        *(f'A4 C3262 depth None page {page}' for page in (1, 2)),
+        *(f'A4 C4817 depth 2 page {page}' for page in (1, 2, 3, 4, 5)),
+    }
+    assert report['failures'] == []
+    assert status == 0
+
+
+WITHOUT_RETIRED: Final = (
+    "update {release} set document = jsonb_set(document, '{{conceptStatuses}}',"
+    " (document->'conceptStatuses') - 'Retired_Concept')"
+)
+
+
+def test_each_recorded_searchs_status_and_value_set_narrow_its_timed_query(
+    database: Database, loaded: State, tmp_path: Path, recordings: Path
+) -> None:
+    """Given a release without the concept status Retired_Concept (and, as the fixture, without the subset C157225),
+    when the check runs, then exactly the searches recorded with one of the two are refused alike and listed as such,
+    on each match type: a search that lost its filter would be answered and timed as a different query. The subset
+    search for any value set and the retired term searched without a status are still answered."""
+    sql(database, WITHOUT_RETIRED.format(release=f'"{loaded.schema}".release'))
+    release = tmp_path / 'state' / 'release.json'
+    document = json.loads(release.read_text(encoding='utf-8'))
+    document['conceptStatuses'].remove('Retired_Concept')
+    _ = release.write_text(json.dumps(document), encoding='utf-8')
+    status, report = run(tmp_path, recordings)
+    refused = {entry for entry in report['parts']['A8']['refused'] if entry.endswith(': refused')}
+    with_text = (
+        'search-retired-only',
+        'search-retired-typeahead',
+        'search-subset-page-1',
+        'search-subset-typeahead',
+    )
+    assert refused == {f'A8 {name} {match}: refused' for name in with_text for match in queries.MATCHES} | {
+        'A8 search-property-subset-empty words: refused'
+    }
+    assert report['failures'] == []
+    assert status == 0
 
 
 # --- a store function differs from the reference evaluation ---
@@ -442,15 +509,32 @@ def test_a_closure_row_altered_in_the_loaded_state_fails_the_closure_check(
     assert status == 1
 
 
+C3262_DEPTH_CHANGED: Final = (
+    "update {closure} set document = jsonb_set(document, '{{depth}}', '5')"
+    " where ancestor = 'C3262' and descendant = 'C3810'"
+)
+C3262_ALTERATIONS: Final = {
+    'a row deleted': (
+        "delete from {closure} where ancestor = 'C3262' and descendant = 'C3263'",
+        'closure, descendants of C3262: 0 stored rows not derived, 1 derived rows not stored',
+    ),
+    'a depth changed': (
+        C3262_DEPTH_CHANGED,
+        'closure, descendants of C3262: 1 stored rows not derived, 1 derived rows not stored',
+    ),
+}
+
+
+@pytest.mark.parametrize('alteration', list(C3262_ALTERATIONS))
 def test_a_closure_row_of_c3262s_descendants_altered_fails_the_closure_check_naming_them(
-    database: Database, loaded: State, tmp_path: Path, recordings: Path
+    database: Database, loaded: State, tmp_path: Path, recordings: Path, alteration: str
 ) -> None:
     """C3262 is no concept of the fixture but its descendants' closure rows are in the state: the check reads them by
-    the code, so a row gone from them is found, and the report counts the rows of both closure checks."""
-    deleted = "delete from {closure} where ancestor = 'C3262' and descendant = 'C3263'"
-    sql(database, deleted.format(closure=f'"{loaded.schema}".closure'))
+    the code, so a row gone from them, or a row whose depth is not the shortest path over `parents`, is found."""
+    statement, failure = C3262_ALTERATIONS[alteration]
+    sql(database, statement.format(closure=f'"{loaded.schema}".closure'))
     status, report = run(tmp_path, recordings)
-    assert any('descendants of C3262' in failure for failure in report['failures']), report['failures']
+    assert failure in report['failures'], report['failures']
     assert status == 1
 
 
@@ -901,6 +985,26 @@ def test_a_recording_of_another_terminology_is_skipped_and_the_ones_after_it_are
     assert status == 1
 
 
+def test_the_recordings_are_reported_in_the_order_of_their_names_however_the_directory_lists_them(
+    loaded: State, tmp_path: Path, recordings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given three recordings of a concept we lack and a filesystem that lists them last name first (no order is
+    promised by one), when the check runs, then the report lists the absences by recording name, so two runs on two
+    machines report alike."""
+    del loaded
+    names = ['search-a', 'search-b', 'search-c']
+    for name in names:
+        write_search(recordings, name, Search('malignant', 'contains', ['C4835']))
+    listing = Path.glob
+
+    def backwards(directory: Path, pattern: str) -> Iterator[Path]:
+        return iter(sorted(listing(directory, pattern), reverse=True))
+
+    monkeypatch.setattr(Path, 'glob', backwards)
+    _, report = run(tmp_path, recordings)
+    assert [entry['recording'] for entry in report['parts']['A8']['explained']] == names
+
+
 @pytest.mark.parametrize('property_name', ['Neoplastic_Status', 'P363'])
 def test_a_recorded_property_is_run_on_its_p_code_whether_recorded_by_label_or_by_code(
     loaded: State, tmp_path: Path, recordings: Path, property_name: str
@@ -1143,6 +1247,42 @@ def test_each_query_runs_once_to_warm_up_and_then_once_a_pass_each_pass_timed_by
     for part in ('A15', 'A8', 'A4'):
         summaries = report['parts'][part]['queries'].values()
         assert {(summary['n'], summary['p50'], summary['max']) for summary in summaries} == {(3, 250.0, 250.0)}, part
+
+
+@final
+class Scripted:
+    """A clock under which the timed passes last, in turn, the given numbers of milliseconds."""
+
+    def __init__(self, milliseconds: list[int]) -> None:
+        self.readings: Iterator[float] = (
+            reading for index, lasts in enumerate(milliseconds) for reading in (index, index + lasts / 1000)
+        )
+
+    def perf_counter(self) -> float:
+        return next(self.readings)
+
+
+def test_the_report_gives_the_passes_and_each_percentile_of_them_per_query_and_per_part(
+    loaded: State, tmp_path: Path, recordings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given 100 passes of two completions, lasting 1 to 100 ms and 101 to 200 ms, when the check runs, then the report
+    says 100 passes and gives p50, p95, p99 and max (nearest rank; p50 the median) of each query's 100 passes and of the
+    part's 200, all four apart."""
+    del loaded
+    monkeypatch.setattr(check_d5, 'A15_TEXTS', ('ewing', 'aspirin'))
+    monkeypatch.setattr(check_d5, 'A8_REQUESTS', ())
+    monkeypatch.setattr(check_d5, 'A4_REQUESTS', ())
+    monkeypatch.setattr(check_d5, 'time', Scripted(list(range(1, 201))))
+    _, report = run(tmp_path, recordings, '--passes', '100')
+    assert report['passes'] == 100
+    part = dict(report['parts']['A15'])
+    queries_timed = part.pop('queries')
+    del part['refused']
+    assert queries_timed == {
+        'ewing': {'n': 100, 'p50': 50.5, 'p95': 95.0, 'p99': 99.0, 'max': 100.0},
+        'aspirin': {'n': 100, 'p50': 150.5, 'p95': 195.0, 'p99': 199.0, 'max': 200.0},
+    }
+    assert part == {'n': 200, 'p50': 100.5, 'p95': 190.0, 'p99': 198.0, 'max': 200.0}
 
 
 # --- A2 over HTTP, what it reads and reports ---
