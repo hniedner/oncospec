@@ -2,16 +2,18 @@
 
 The brief of M1.1's full check. Each row names what a caller or a release file controls and what must never happen.
 Two attackers work on each row, apart, with the contract (`spec/openapi.yaml`, also served at `/openapi.json`), the
-running service and this page only. Which test holds each row, and what the attack found, are added after the attack.
+running service and this page only. The last table names the tests that hold each row. What the attack found is not
+on this page: findings stay private until a release holds their fixes (the owner's rule).
 
 ## What a caller controls
 
-- **Routes:** every path of the contract, A1, A2, A4, A5, P1 and P5, by GET and HEAD, and any other method; any
-  path that is not in the contract (a trailing or doubled slash, dot segments, a docs path).
+- **Routes:** every path of the contract, A1, A2, A4, A5, A6, A9, P1 and P5, by GET and HEAD, A3 by POST, and any
+  other method; any path that is not in the contract (a trailing or doubled slash, dot segments, a docs path).
 - **Several requests at once.**
-- **Path parts:** `{t}`, `{v}` (with `@`) and `{code}`, written any way: encoded (`%00`, `%2F`, non-ASCII,
+- **Path parts:** `{t}`, `{v}` (with `@`), `{code}` and `{id}`, written any way: encoded (`%00`, `%2F`, non-ASCII,
   overlong), empty, long.
 - **Query:** `view`, `cursor`, `maxDepth`, `kind`, `direction`, unknown parameters, a parameter given twice.
+- **Body:** the batch read's JSON (A3): its codes, their number, its size and its media type.
 - **Headers:** `If-None-Match`, `traceparent`, `Origin` and preflight headers, and any other header.
 - **Release files** (the loader, run by an operator): an NCIt `Thesaurus.owl`, its
   `subset_cumulative_history_<v>.zip`, and caDSR's `releasedCDEsXML-OD.zip`, given to `oncospec build`.
@@ -31,15 +33,28 @@ running service and this page only. Which test holds each row, and what the atta
 Rows 3 and 5 run against a scratch database and scratch state directories, never the shared ones. Row 1's times count
 only on a quiet machine; its row counts do not depend on load.
 
+## What holds each row
+
+| Row | Checked by | Held by |
+| --- | --- | --- |
+| 1. Cost | **Open:** no independent check (D28) | `test_queries_cost.py`, `test_queries_value_sets.py` (rows at N and 4N); the contract's bounds (`test_contract.py`); the timed checks `scripts/check_a3.py` to `check_a9.py` |
+| 2. Cursors and forged values | two testers | `test_service_cursors.py`, `test_service_problems.py`, `test_service_schemathesis.py`, `test_service_batch.py`, `test_service_value_sets.py` |
+| 3. Caches | two testers | `test_service_two_states.py`, `test_service_http.py` |
+| 4. Errors and logs | two testers | `test_service_problems.py`, `test_service_serve.py`; the reader's rights: `test_service_reader.py` |
+| 5. The loader | two testers, and a third for the fixes | `test_build_sources.py`, `test_build_ncit*.py`, `test_build_cadsr.py`, `test_store_sources.py`, `test_store_cli.py` |
+| 6. Correctness | `scripts/compare_release.py`, a reader of the release file that shares no code with the service, over every concept; the checks of A3 to A9, each against a reading of its own | the same scripts, run on the full release at a milestone's close (`docs/evidence/`) |
+| 7. Cross-origin | two testers | `test_service_http.py`, `test_service_batch.py` |
+
 ## Gaps said openly, not attacked now
 
 - **Row 1 (cost) has had no independent check.** M1.1 closes without it by the owner's decision (D28); it is a
   condition before the first public deployment.
-- The attack runs on #92's head 2997f8b, not yet reviewed. If #92 changes in review, the rows its changes touch are
-  run again before the gate counts them.
 - The trust boundary of `oncospec load`: a state directory is the operator's own build. Its files are checked
   against the manifest and the manifest against the state's own record; one re-hashed after its rows were edited loads.
 - Slow or very many connections and oversized headers: a front door takes them over on AWS (D24).
-- What a contract-only attacker cannot see: that the reader role cannot write, and that no secret reaches a log. Each
-  gets the test that holds it on this page after the attack.
+- **The testers saw A1, A2, A4, A5, P1 and P5.** A3, A6 and A9 were merged after them. Those three are held by their
+  tests, their checks and the shared rules (the two-states crawl, the bound on every text of a URL, the problem types)
+  until the next milestone's close, when the rows are attacked again.
+- What a contract-only attacker cannot see is held by tests: that the reader role cannot write
+  (`test_service_reader.py`), and that a failure of the store names nothing of it (`test_service_problems.py`).
 - What stays unproven: an attack finds faults, it cannot show there are none. Every gap found is named here.
