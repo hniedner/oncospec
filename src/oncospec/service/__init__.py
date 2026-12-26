@@ -1,10 +1,11 @@
-"""The HTTP service: the built operations of `spec/operations.yaml` (A1, A2, A4 but its paths, A5, A9, P1, P5), as
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1, A2, A3, A4, A5, A9, P1, P5), as
 `spec/openapi.yaml` states them.
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, encoded slashes, CORS,
 internal errors, D17; the trace and the logger in `tracing`), `reads` (the reader role, the time limits, a read within
 its limit and the listing of states), `answers` (the parameters, the query check, caching and tags), and the routes by
-area, `terminology` (A1, A2), `hierarchy` (A4), `relationships` (A5), `value_sets` (A9) and `platform` (P1, P5).
+area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4), `relationships` (A5), `value_sets` (A9) and
+`platform` (P1, P5).
 """
 
 import asyncio
@@ -21,6 +22,7 @@ from starlette.exceptions import HTTPException
 import uvicorn
 from uvicorn.config import LOGGING_CONFIG
 
+from oncospec.service import batch
 from oncospec.service.hierarchy import Hierarchy
 from oncospec.service.middleware import EncodedSlashes
 from oncospec.service.middleware import InternalErrors
@@ -71,7 +73,7 @@ def create_app() -> FastAPI:
     app.add_middleware(TraceContext)
     concepts = '/terminology/{t}@{v}/concepts/{code}'
     value_sets = ValueSets(reads)
-    reads_by_path = {
+    reading = {
         '/openapi.json': served_contract,
         '/platform/limits': platform.list_limits,
         '/platform/states': platform.list_states,
@@ -88,8 +90,9 @@ def create_app() -> FastAPI:
         '/terminology/{t}@{v}/value-sets/{id}': value_sets.get_value_set,
         '/terminology/{t}@{v}/value-sets/{id}/members': value_sets.get_members,
     }
-    for path, route in reads_by_path.items():
+    for path, route in reading.items():
         app.add_api_route(path, route, methods=['GET', 'HEAD'])
+    app.add_api_route(batch.ROUTE, batch.Batch(reads).get_concepts, methods=['POST'])
     return app
 
 

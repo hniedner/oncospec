@@ -1,8 +1,9 @@
 """Around the routes (D17): every response carries a W3C `traceparent` (X13, its parsing in `tracing`); a path that
 holds an encoded slash is no route; the terminology routes, the contract and the platform routes allow cross-origin
-reads (X14); what a route raises unhandled is the `internal` problem."""
+reads (X14), and the batch read (A3) a cross-origin POST; what a route raises unhandled is the `internal` problem."""
 
 from http import HTTPStatus
+import re
 from typing import TYPE_CHECKING
 from typing import Final
 from typing import cast
@@ -32,6 +33,8 @@ if TYPE_CHECKING:
 # contract and the two platform routes, by their exact paths.
 _CORS_ROOT: Final = '/terminology'
 _CORS_PATHS: Final = frozenset({'/openapi.json', '/platform/states', '/platform/limits'})
+_POSTED: Final = re.compile(r'/terminology/[^/]+/concepts:batchGet')
+"""The routes that take a POST (A3), on which CORS grants POST alone; every other route GET and HEAD alone."""
 _BODY_HEADERS: Final = frozenset({'content-length', 'content-type'})
 _REFUSED: Final = 'Disallowed CORS '
 """How Starlette's refusal of a preflight begins; the rest names what was refused."""
@@ -86,30 +89,22 @@ class EncodedSlashes:
             await self.app(scope, receive, send)
 
 
-class PublicCORS(CORSMiddleware):
-    """Starlette's CORS with X14's policy on the routes its rule note names (`_cross_origin`), with a refused preflight
-    as a problem. Starlette grants the CORS-safelisted request headers besides those allowed; `Content-Type` is not
-    granted, as no route takes a request body."""
+class _ProblemCORS(CORSMiddleware):
+    """Starlette's CORS with X14's policy for `methods`, with a refused preflight as a problem. Starlette grants the
+    CORS-safelisted request headers besides those allowed; `Content-Type` only where the route takes a body."""
 
-    def __init__(self, app: ASGIApp, routes: list[BaseRoute]) -> None:
+    def __init__(self, app: ASGIApp, methods: list[str], *, body: bool) -> None:
         super().__init__(
             app,
             allow_origins=['*'],
-            allow_methods=['GET', 'HEAD'],
+            allow_methods=methods,
             allow_headers=['If-None-Match', 'traceparent', 'tracestate'],
             expose_headers=['ETag', 'Content-Location', 'traceparent'],
             max_age=600,
         )
-        self.allow_headers: list[str] = [name for name in self.allow_headers if name != 'content-type']
-        self.preflight_headers['Access-Control-Allow-Headers'] = ', '.join(self.allow_headers)
-        self.routes: Final = routes
-
-    @override
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope['type'] == 'http' and _cross_origin(scope, self.routes):
-            await super().__call__(scope, receive, send)
-        else:
-            await self.app(scope, receive, send)
+        if not body:
+            self.allow_headers: list[str] = [name for name in self.allow_headers if name != 'content-type']
+            self.preflight_headers['Access-Control-Allow-Headers'] = ', '.join(self.allow_headers)
 
     @override
     def preflight_response(self, request_headers: Headers) -> Response:
@@ -122,6 +117,25 @@ class PublicCORS(CORSMiddleware):
             detail = f'the preflight is refused: this service does not allow its {refused}'
             return problem(ProblemError('invalid-request', detail), headers=kept)
         return response
+
+
+class PublicCORS:
+    """CORS on the routes X14's rule note names (`_cross_origin`): POST alone, with a JSON body, on a route that takes
+    one (`_POSTED`), GET and HEAD alone on the others, so that a preflight grants only what the route offers."""
+
+    def __init__(self, app: ASGIApp, routes: list[BaseRoute]) -> None:
+        self.app: Final = app
+        self.routes: Final = routes
+        self.reads: Final = _ProblemCORS(app, ['GET', 'HEAD'], body=False)
+        self.posts: Final = _ProblemCORS(app, ['POST'], body=True)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope['type'] != 'http' or not _cross_origin(scope, self.routes):
+            await self.app(scope, receive, send)
+        elif _POSTED.fullmatch(cast('str', scope['path'])):
+            await self.posts(scope, receive, send)
+        else:
+            await self.reads(scope, receive, send)
 
 
 class InternalErrors:
