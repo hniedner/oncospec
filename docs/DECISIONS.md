@@ -733,7 +733,12 @@ decision above.
   3,200 pages max 14.7 ms, A2 p95 1.8 ms and max 7.7 ms, every answer equal to the reference. An earlier run at a load
   of 55 to 78 missed the 300 ms limit on 3 of 3,200 descendants pages (C3262, unbounded). Those were pauses of the
   checker's own garbage collector over its in-memory reference, not the store, so `check_d5` now times each pass with
-  Python's collector off (#97).
+  Python's collector off (#97). The build bounds the closure as a whole at `MAX_CLOSURE`, 16,000,000 rows (about ten
+  times 26.09d's 1,640,321), refused while it is computed with the count reached, beside `MAX_PATH_WORK` for one
+  concept's paths, since the closure of a chain grows as the square of its length. A4's children page costs about
+  N log N in a concept's children, every page alike (57 ms at 50,000 children and 260 to 290 ms at 200,000 on a loaded
+  machine, 2026-12-25), against 3,234 at most in 26.09d; it is
+  not bounded, as a wide root is real content in other terminologies (D20), and stays within A4's limits there.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
@@ -1285,6 +1290,9 @@ This narrows D2's "cloud second" to AWS.
 - **Open, the collation (#40, from #90's review):** A4's and A5's text orders follow the database's collation.
   `oncospec_full` is created builtin `C.UTF-8`. The AWS database is created the same way, or the queries say
   `collate "C"`.
+- **Open, the build's memory:** a release whose closure stays just under `MAX_CLOSURE` builds at about twice the peak
+  of 26.09d's (4.6 GB measured on 2026-12-25 against 2.4 GB). The AWS build runs on a machine sized to the bound, not
+  to 26.09d.
 
 ## D25 · MedDRA-coded rows of caDSR's public export may be shown, served and committed (owner, 2026-12-24)
 
