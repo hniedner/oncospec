@@ -1,5 +1,5 @@
 """The relationship kinds route (A6): every role and association the release declares, each marked excluding,
-hierarchical or ordinary, and the stated parents as the terminology's own hierarchy.
+hierarchical or ordinary, after one entry for the terminology's own parents, over both edges A4 walks.
 
 The marks are this project's classification (docs/DECISIONS.md, D22), for the release publishes none. They are keyed
 by code: a label is compared with the one the classification was decided on, and never decides a mark. A code of the
@@ -14,6 +14,7 @@ from fastapi import Request  # noqa: TC002 (FastAPI resolves a route's annotatio
 from fastapi.responses import Response  # noqa: TC002 (as above)
 
 from oncospec import kinds
+from oncospec import queries
 from oncospec.service.answers import TerminologyParam
 from oncospec.service.answers import VersionParam
 from oncospec.service.answers import check_query
@@ -47,11 +48,12 @@ def _source(name: str) -> dict[str, str]:
 
 
 _CLASSIFICATION: Final = {'by': 'oncospec', 'decision': 'D22', 'decided': '2026-12-23'}
-_STATED_PARENTS: Final[dict[str, object]] = {
+_OWN_PARENTS: Final[dict[str, object]] = {
     'code': 'rdfs:subClassOf',
     'type': 'parent',
     'mark': 'hierarchical',
     'hierarchy': {'of': 'terminology'},
+    'edges': queries.EDGES,
 }
 _CLASSED: Final = {
     'R135': _Classed('Disease_Excludes_Primary_Anatomic_Site'),
@@ -109,7 +111,7 @@ class Kinds:
             'state': answer,
             'license': license_of(answer),
             'classification': _CLASSIFICATION,
-            'kinds': [_STATED_PARENTS, *(_item(kind) for kind in declared)],
+            'kinds': [_OWN_PARENTS, *(_item(kind) for kind in declared)],
             'unmatched': _unmatched(declared),
         }
         return tagged(request, body, read_headers(request, v, f'/terminology/{t}@{state.version}/relationship-kinds'))

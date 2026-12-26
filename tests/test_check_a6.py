@@ -108,7 +108,13 @@ def answer() -> Body:
         'license': {'spdx': 'CC-BY-4.0'},
         'classification': {'by': 'oncospec', 'decision': 'D22', 'decided': '2026-12-23'},
         'kinds': [
-            {'code': 'rdfs:subClassOf', 'type': 'parent', 'mark': 'hierarchical', 'hierarchy': {'of': 'terminology'}},
+            {
+                'code': 'rdfs:subClassOf',
+                'type': 'parent',
+                'mark': 'hierarchical',
+                'hierarchy': {'of': 'terminology'},
+                'edges': ['stated', 'defining'],
+            },
             role('R2', 'Has_Part'),
             role('R10', None),
             *(role(code, label, 'excluding') for code, label in _EXCLUDING.items()),

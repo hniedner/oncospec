@@ -2447,7 +2447,7 @@ components:
               const: '2026-12-23'
         kinds:
           description: >-
-            The stated parent edge first, then the release's roles, then its associations, each by code number. A
+            The terminology's own parents first, then the release's roles, then its associations, each by code number. A
             release that declares more than 1,000 roles and associations is not built, so the list is never cut.
           type: 'array'
           minItems: 1
@@ -2470,15 +2470,14 @@ components:
         code:
           description: >-
             The code the release declares, an R-code for a role and an A-code for an association, as A5's `kind` takes
-            it; `rdfs:subClassOf` for the stated parents. Those are not all of the terminology's own parents: A4 also
-            follows the parents a concept's definition names (its `defining` edges), many concepts have no other, and
-            no entry stands for them here. A walk of the terminology's own hierarchy is A4's, both edges together.
+            it; `rdfs:subClassOf` for the terminology's own parents, which are no `kind` A5 takes: A4 serves them, over
+            both edges `edges` names.
           type: 'string'
         type:
           type: 'string'
           enum: ['parent', 'role', 'association']
         label:
-          description: 'The label as the release spells it; absent where it declares none, as for the stated parents.'
+          description: 'The label as the release spells it; absent where it declares none, as for the terminology''s own parents.'
           type: 'string'
         mark:
           description: >-
@@ -2488,6 +2487,14 @@ components:
           enum: ['excluding', 'hierarchical', 'ordinary']
         hierarchy:
           $ref: '#/components/schemas/KindHierarchy'
+        edges:
+          description: >-
+            The kinds of edge that are this one link, as A4's items name them, given exactly for the type `parent`.
+            Many concepts have `defining` parents alone, so a walk of `stated` edges alone loses them.
+          type: 'array'
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Edge'
     KindHierarchy:
       description: >-
         Which hierarchy a hierarchical kind belongs to, given exactly for those: the terminology's own (`terminology`),

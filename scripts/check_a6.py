@@ -97,6 +97,7 @@ _PARENT: Final = {
     'type': 'parent',
     'mark': 'hierarchical',
     'hierarchy': {'of': 'terminology'},
+    'edges': ['stated', 'defining'],
 }
 _CLASSIFICATION: Final = {'by': 'oncospec', 'decision': 'D22', 'decided': '2026-12-23'}
 _MEMBERS: Final = ('classification', 'kinds', 'license', 'state', 'unmatched')
