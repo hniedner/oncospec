@@ -1,10 +1,11 @@
-"""The HTTP service: the built operations of `spec/operations.yaml` (A1, A2, A3, A4, A5, P1, P5), as
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1, A2, A3, A4, A5, A9, P1, P5), as
 `spec/openapi.yaml` states them.
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, encoded slashes, CORS,
 internal errors, D17; the trace and the logger in `tracing`), `reads` (the reader role, the time limits, a read within
 its limit and the listing of states), `answers` (the parameters, the query check, caching and tags), and the routes by
-area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4), `relationships` (A5) and `platform` (P1, P5).
+area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4), `relationships` (A5), `value_sets` (A9) and
+`platform` (P1, P5).
 """
 
 import asyncio
@@ -38,6 +39,7 @@ from oncospec.service.reads import ServiceError
 from oncospec.service.reads import Store
 from oncospec.service.relationships import Relationships
 from oncospec.service.terminology import Terminology
+from oncospec.service.value_sets import ValueSets
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -70,6 +72,7 @@ def create_app() -> FastAPI:
     app.add_middleware(EncodedSlashes)
     app.add_middleware(TraceContext)
     concepts = '/terminology/{t}@{v}/concepts/{code}'
+    value_sets = ValueSets(reads)
     reading = {
         '/openapi.json': served_contract,
         '/platform/limits': platform.list_limits,
@@ -84,6 +87,8 @@ def create_app() -> FastAPI:
         f'{concepts}/descendants': hierarchy.get_descendants,
         f'{concepts}/paths': hierarchy.get_paths,
         f'{concepts}/relationships': Relationships(reads).get_relationships,
+        '/terminology/{t}@{v}/value-sets/{id}': value_sets.get_value_set,
+        '/terminology/{t}@{v}/value-sets/{id}/members': value_sets.get_members,
     }
     for path, route in reading.items():
         app.add_api_route(path, route, methods=['GET', 'HEAD'])

@@ -274,6 +274,13 @@ def test_a5_is_published_with_a_limit_of_two_seconds(client: TestClient) -> None
     assert published.get('A5') == 2.0
 
 
+def test_a9_is_published_with_a_limit_of_two_seconds(client: TestClient) -> None:
+    """Given the design's two seconds for A9 (#45), when the limits are read, then A9's `timeLimitSeconds` is 2.0."""
+    published = {entry['operation']: entry['timeLimitSeconds'] for entry in client.get(LIMITS).json()['limits']}
+
+    assert published.get('A9') == 2.0
+
+
 @pytest.mark.usefixtures('loaded')
 def test_the_limits_published_are_the_limits_the_service_holds_reads_to(monkeypatch: pytest.MonkeyPatch) -> None:
     """Given the service's one mapping of operation to seconds with A1 set to 1.5, when the limits are read, then A1

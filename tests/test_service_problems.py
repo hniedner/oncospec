@@ -58,27 +58,43 @@ ANCESTORS: Final = C + '/ancestors'
 DESCENDANTS: Final = C + '/descendants'
 PATHS: Final = C + '/paths'
 RELATIONSHIPS: Final = C + '/relationships'
-INVALID: Final = {
-    'a code that is not a code (X1)': concept_path('X1'),
-    'a code with a leading zero': concept_path('C0123'),
-    'a terminology with an at sign': '/terminology/n@x@26.09d/concepts/C12578',
-    'a terminology in upper case': '/terminology/NCIT@26.09d/concepts/C12578',
-    'a version that starts with a hyphen': concept_path('C12578', '-x'),
-    'a view that is not listed': C + '?view=brief',
-    'an empty view': C + '?view=',
-    'the view twice': C + '?view=full&view=summary',
-    'a query parameter the contract does not have': C + '?color=blue',
-    'a query parameter on the contract document': '/openapi.json?color=blue',
-} | {
-    f'{route} {case}': f'{bad}/{route}'
-    for route in ('parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships')
-    for case, bad in (
-        ('of a code that is not a code', concept_path('X1')),
-        ('of a code with a leading zero', concept_path('C0123')),
-        ('in a version that starts with a hyphen', concept_path('C12578', '-x')),
-        ('in a terminology in upper case', '/terminology/NCIT@26.09d/concepts/C12578'),
-    )
-}
+VALUE_SET: Final = '/terminology/ncit@26.09d/value-sets/C126659'
+MEMBERS: Final = VALUE_SET + '/members'
+"""A value set of the fixture, `P372` `Yes` with three members."""
+INVALID: Final = (
+    {
+        'a code that is not a code (X1)': concept_path('X1'),
+        'a code with a leading zero': concept_path('C0123'),
+        'a terminology with an at sign': '/terminology/n@x@26.09d/concepts/C12578',
+        'a terminology in upper case': '/terminology/NCIT@26.09d/concepts/C12578',
+        'a version that starts with a hyphen': concept_path('C12578', '-x'),
+        'a view that is not listed': C + '?view=brief',
+        'an empty view': C + '?view=',
+        'the view twice': C + '?view=full&view=summary',
+        'a query parameter the contract does not have': C + '?color=blue',
+        'a query parameter on the contract document': '/openapi.json?color=blue',
+    }
+    | {
+        f'{route} {case}': f'{bad}/{route}'
+        for route in ('parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships')
+        for case, bad in (
+            ('of a code that is not a code', concept_path('X1')),
+            ('of a code with a leading zero', concept_path('C0123')),
+            ('in a version that starts with a hyphen', concept_path('C12578', '-x')),
+            ('in a terminology in upper case', '/terminology/NCIT@26.09d/concepts/C12578'),
+        )
+    }
+    | {
+        f'{name} {case}': path.replace(old, new)
+        for name, path in (('value set', VALUE_SET), ('members', MEMBERS))
+        for case, old, new in (
+            ('of an id that is not a code', 'C126659', 'X1'),
+            ('of an id with a leading zero', 'C126659', 'C0123'),
+            ('in a version that starts with a hyphen', '26.09d', '-x'),
+            ('in a terminology in upper case', 'ncit', 'NCIT'),
+        )
+    }
+)
 UNKNOWN_ROUTES: Final = {
     'the root': '/',
     'a trailing slash on a concept path': C + '/',
@@ -125,6 +141,8 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         (concept_path('C12578', '99.99z') + '/descendants', 'ncit@99.99z'),
         (concept_path('C12578', '99.99z') + '/paths', 'ncit@99.99z'),
         (concept_path('C12578', '99.99z') + '/relationships', 'ncit@99.99z'),
+        (VALUE_SET.replace('26.09d', '99.99z'), 'ncit@99.99z'),
+        (MEMBERS.replace('26.09d', '99.99z'), 'ncit@99.99z'),
     ],
     ids=[
         'a version never loaded',
@@ -136,6 +154,8 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         'descendants of a version never loaded',
         'paths of a version never loaded',
         'relationships of a version never loaded',
+        'a value set of a version never loaded',
+        'members of a version never loaded',
     ],
 )
 def test_a_state_that_is_not_loaded_is_an_unknown_state_with_no_state_in_the_body(
@@ -226,6 +246,8 @@ def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(
         DESCENDANTS,
         PATHS,
         RELATIONSHIPS,
+        VALUE_SET,
+        MEMBERS,
         STATES,
     ],
     ids=[
@@ -239,6 +261,8 @@ def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(
         'descendants',
         'paths',
         'relationships',
+        'value set',
+        'members',
         'P1',
     ],
 )
@@ -296,8 +320,8 @@ def test_an_unexpected_failure_keeps_the_trace_and_the_origin_grant_and_is_logge
 
 @pytest.mark.parametrize(
     'path',
-    [C, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS, PATHS, RELATIONSHIPS],
-    ids=['A2', 'parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships'],
+    [C, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS, PATHS, RELATIONSHIPS, VALUE_SET, MEMBERS],
+    ids=['A2', 'parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships', 'value set', 'members'],
 )
 def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
     database: Database, loaded: State, path: str
@@ -316,8 +340,20 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
 
 @pytest.mark.parametrize(
     'path',
-    [C, VERSIONS, STATES, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS, PATHS, RELATIONSHIPS],
-    ids=['A2', 'A1', 'P1', 'parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships'],
+    [C, VERSIONS, STATES, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS, PATHS, RELATIONSHIPS, VALUE_SET, MEMBERS],
+    ids=[
+        'A2',
+        'A1',
+        'P1',
+        'parents',
+        'children',
+        'ancestors',
+        'descendants',
+        'paths',
+        'relationships',
+        'value set',
+        'members',
+    ],
 )
 def test_a_store_that_goes_away_is_an_unavailable_problem_that_names_nothing_of_it(
     database: Database, reader: Reader, client: TestClient, path: str
@@ -552,8 +588,10 @@ def locked_concepts(database: Database, state: State) -> Generator[Callable[[], 
         ('A4', DESCENDANTS),
         ('A4', PATHS),
         ('A5', RELATIONSHIPS),
+        ('A9', VALUE_SET),
+        ('A9', MEMBERS),
     ],
-    ids=['A2', 'parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships'],
+    ids=['A2', 'parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships', 'value set', 'members'],
 )
 def test_a_read_that_outlasts_the_time_limit_is_unavailable_with_its_state_and_the_next_is_answered(  # noqa: PLR0913, PLR0917 - fixtures and the case
     database: Database,
@@ -674,6 +712,8 @@ READS: Final = {
     'A4 descendants': ('A4', DESCENDANTS),
     'A4 paths': ('A4', PATHS),
     'A5': ('A5', RELATIONSHIPS),
+    'A9 value set': ('A9', VALUE_SET),
+    'A9 members': ('A9', MEMBERS),
 }
 """The reads that ask the store, each with its operation id."""
 
@@ -686,13 +726,20 @@ def test_a_read_is_held_to_its_own_operations_limit(
     caplog: pytest.LogCaptureFixture,
     read: tuple[str, str],
 ) -> None:
-    """Given the catalogue's table (and, for A2, A4 and A5, the state's `concepts` table) held locked, every limit
+    """Given the catalogue's table (and, for A2, A4, A5 and A9, the state's `concepts` table) held locked, every limit
     but this operation's set far past the lock's end and this operation's to half a second, when the operation is read,
     then 503 `store-unavailable` and the warning names half a second: the read runs under its own limit, not another's
     (under another's it would wait for the lock to end and be 200)."""
     operation, path = read
     concepts = f'"{loaded.schema}".concepts'
-    tables = {'A1': 'oncospec.states', 'A2': concepts, 'A4': concepts, 'A5': concepts, 'P1': 'oncospec.states'}
+    tables = {
+        'A1': 'oncospec.states',
+        'A2': concepts,
+        'A4': concepts,
+        'A5': concepts,
+        'A9': concepts,
+        'P1': 'oncospec.states',
+    }
     for other in service.TIME_LIMITS:
         monkeypatch.setitem(service.TIME_LIMITS, other, BACKSTOP * 6)
     monkeypatch.setitem(service.TIME_LIMITS, operation, 0.5)
@@ -778,7 +825,12 @@ def test_an_encoded_at_sign_is_read_as_the_at_sign(loaded: State) -> None:
     assert (response.status_code, response.json()) == (200, plain.json())
 
 
-PARTS: Final = {'terminology': ('{t}', '', 'n'), 'version': ('{v}', '', '2'), 'code': ('{code}', 'C', '1')}
+PARTS: Final = {
+    'terminology': ('{t}', '', 'n'),
+    'version': ('{v}', '', '2'),
+    'code': ('{code}', 'C', '1'),
+    'valueSet': ('{id}', 'C', '1'),
+}
 """Each path parameter of the contract: its place in a path, and the start and the repeated character of a value of its
 form."""
 
@@ -796,7 +848,7 @@ def _bound(parameter: str) -> int:
 
 def _paths_with(place: str, value: str) -> list[str]:
     """Every path of the contract that has `place`, with `value` there and short values elsewhere."""
-    short = {'{t}': 'ncit', '{v}': '26.09d', '{code}': 'C12578'} | {place: value}
+    short = {'{t}': 'ncit', '{v}': '26.09d', '{code}': 'C12578', '{id}': 'C12578'} | {place: value}
     paths = [path for path in contract()['paths'] if place in path]
     assert paths
     for name, text in short.items():

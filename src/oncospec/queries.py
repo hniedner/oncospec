@@ -241,13 +241,13 @@ async def usage(  # noqa: PLR0913 - the two states, the code, its filters and th
     Refused (`QueryError`): a role not in `ROLES`, no role, a limit below one, a terminology state not in layout 4 or a
     registry state not in layout 3, and, as in A4, a code the terminology state has no concept for. So the uses of a
     code the registry marks as an NCIt reference but the release lacks cannot be read here."""
-    _readable(terminology, limit)
+    readable(terminology, limit)
     _check_roles(roles)
     if registry.layout != REGISTRY_LAYOUT:
         layout = f'table layout {registry.layout}; S4 reads {REGISTRY_LAYOUT}'
         raise QueryError(f'state {registry.source}@{registry.version}: {layout}')
     key = (int(after[0]), [int(number) for number in after[1].split('.')]) if after is not None else (None, None)
-    query = _USAGE.format(terminology=_quoted(terminology), registry=_quoted(registry))
+    query = _USAGE.format(terminology=quoted(terminology), registry=quoted(registry))
     rows = await connection.fetch(query, code, descendants, sorted(roles), *key, limit + 1, list(ROLES))
     found = [cast('tuple[int, bool, str | None, str | None, str, str, str, str]', tuple(row)) for row in rows]
     total, known = found[0][:2]
@@ -290,9 +290,9 @@ async def _related(  # noqa: PLR0913 - the code, the edge's direction and the pa
 ) -> RelatedPage:
     """One page of the concepts linked to `code` by a parent edge whose column `columns[0]` is `code`; they are in
     `columns[1]`."""
-    _readable(state, limit)
+    readable(state, limit)
     of, to = columns
-    query = _RELATED.format(schema=_quoted(state), of=of, to=to)
+    query = _RELATED.format(schema=quoted(state), of=of, to=to)
     rows = await connection.fetch(query, code, after or '', limit + 1)
     found = [cast('tuple[int, bool, bool, str | None, list[bool] | None, str | None]', tuple(row)) for row in rows]
     total = _checked(code, *found[0][:3])
@@ -321,9 +321,9 @@ async def relationships(  # noqa: PLR0913 - the code, its two filters and the pa
     direction, type, kind, other code and place (a role's `{in, expression, nesting}` as JSON with sorted keys, '' for
     an association). A code the state has no concept for is refused (`QueryError`), an `after` that is no row of the
     list within the filters too (`UnlistedKeyError`)."""
-    _readable(state, limit)
+    readable(state, limit)
     key = _relationship_key(after)
-    rows = await connection.fetch(_RELATIONSHIPS.format(schema=_quoted(state)), code, kind, direction, *key, limit + 1)
+    rows = await connection.fetch(_RELATIONSHIPS.format(schema=quoted(state)), code, kind, direction, *key, limit + 1)
     found = [
         cast('tuple[int, bool, bool, Direction | None, KindType, str, str, str | None, str | None]', tuple(row))
         for row in rows
@@ -390,12 +390,12 @@ async def complete(connection: Connection, state: State, text: str, limit: int) 
     A concept's best row, and the order of the concepts, is by: (1) the row's words begin with the typed words, in
     order; (2) every typed word is a whole word of the row; (3) P108 before P90; (4) fewer words; (5) the code's
     number; within a concept, then its position."""
-    _readable(state, limit)
+    readable(state, limit)
     typed = words(text)
     if not typed:
         return []
     rows = await connection.fetch(
-        _COMPLETE.format(schema=_quoted(state)),
+        _COMPLETE.format(schema=quoted(state)),
         typed,
         _tsquery(typed, '&', ':*'),
         _tsquery(typed, '&'),
@@ -425,7 +425,7 @@ async def search(  # noqa: PLR0913 - the filters A8's recorded requests use, eac
     one of the concept's annotations of that property has exactly; `value_set`, a concept that is the target of the
     concept's A8 (Concept_In_Subset) association, or `ANY_VALUE_SET`. The population is every concept, active and
     retired. A status, property or value set the release does not have is refused (`QueryError`)."""
-    _readable(state, limit)
+    readable(state, limit)
     await _check_filters(connection, state, status=status, prop=prop, value=value, value_set=value_set)
     filters = (status, prop, value, value_set)
     key = astuple(after or SearchKey(-1, -1, -1, -1))
@@ -439,7 +439,7 @@ async def search(  # noqa: PLR0913 - the filters A8's recorded requests use, eac
         found = {'exact': phrase, 'phrase': phrase, 'words': _tsquery(terms, '&'), 'prefix': _tsquery(terms, '&', ':*')}
         searched = (json.dumps(terms), phrase, found['words'], found[match], match == 'exact')
         sql, arguments = _SEARCHED, (*filters, *key, limit + 1, *searched)
-    rows = await connection.fetch(sql.format(schema=_quoted(state), page=_PAGE), *arguments)
+    rows = await connection.fetch(sql.format(schema=quoted(state), page=_PAGE), *arguments)
     # Each row: the total, then a hit's code, kind, position, text and key; one row of nulls but the total if none.
     found = [cast('_SearchRow', tuple(row)) for row in rows]
     hits = [
@@ -479,8 +479,8 @@ async def paths(connection: Connection, state: State, code: str, *, offset: int 
     ordered step by step by code number from `code` up; `offset` paths are skipped. A path ends at a concept without
     parents or at a parent the state holds no concept of. A code the state has no concept for is refused
     (`QueryError`); an offset at or past the total gives a page without paths."""
-    _readable(state, limit)
-    rows = await connection.fetch(_PATHS.format(schema=_quoted(state)), code, offset, limit)
+    readable(state, limit)
+    rows = await connection.fetch(_PATHS.format(schema=quoted(state)), code, offset, limit)
     total, known, listed, documents = cast('tuple[int, bool, str, str]', tuple(rows[0]))
     if not known:
         raise QueryError(f'code {code!r}: the state has no such concept')
@@ -500,10 +500,10 @@ async def _reached(  # noqa: PLR0913 - the code, the closure's direction, the de
     limit: int,
 ) -> ReachedPage:
     """One page of the closure's rows whose column `columns[0]` is `code`; the concepts reached are in `columns[1]`."""
-    _readable(state, limit)
+    readable(state, limit)
     of, to = columns
     depth, code_after = after or (0, '')
-    query = _REACHED.format(schema=_quoted(state), of=of, to=to)
+    query = _REACHED.format(schema=quoted(state), of=of, to=to)
     # A depth past the closure's deepest row bounds nothing, so one beyond PostgreSQL's integer is the same as none.
     bound = None if max_depth is None or max_depth > DEEPEST else max_depth
     rows = await connection.fetch(query, code, bound, depth, code_after, limit + 1)
@@ -762,7 +762,7 @@ async def _check_filters(  # noqa: PLR0913 - the four filters of `search`
         raise QueryError(f'prop {prop!r} and value {value!r}: a property filter needs both')
     if status is None and prop is None and value_set is None:
         return
-    row = await connection.fetchrow(_CHECK.format(schema=_quoted(state)), status, prop, value_set)
+    row = await connection.fetchrow(_CHECK.format(schema=quoted(state)), status, prop, value_set)
     row = cast('asyncpg.Record', row)  # a loaded state has its one release row
     for name, given in (('status', status), ('prop', prop), ('value_set', value_set)):
         if not row[name]:
@@ -781,7 +781,7 @@ def _checked(code: str, total: int, known: bool, held: bool) -> int:
     return total
 
 
-def _readable(state: State, limit: int) -> None:
+def readable(state: State, limit: int) -> None:
     """Refuse a state these queries cannot read and a page that could hold nothing."""
     if state.layout != LAYOUT:
         raise QueryError(
@@ -791,7 +791,7 @@ def _readable(state: State, limit: int) -> None:
         raise QueryError(f'limit {limit}: a page holds at least one result')
 
 
-def _quoted(state: State) -> str:
+def quoted(state: State) -> str:
     return f'"{state.schema}"'
 
 

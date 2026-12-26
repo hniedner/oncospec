@@ -31,7 +31,16 @@ if TYPE_CHECKING:
 READABLE_LAYOUTS: Final = frozenset({store.TERMINOLOGY_LAYOUT})
 """The table layouts this service reads (`store.TERMINOLOGY_LAYOUT`); a state of another layout is answered 501."""
 
-TIME_LIMITS: Final[dict[str, float]] = {'A1': 2.0, 'A2': 2.0, 'A3': 2.0, 'A4': 2.0, 'A5': 2.0, 'P1': 2.0, 'P5': 2.0}
+TIME_LIMITS: Final[dict[str, float]] = {
+    'A1': 2.0,
+    'A2': 2.0,
+    'A3': 2.0,
+    'A4': 2.0,
+    'A5': 2.0,
+    'A9': 2.0,
+    'P1': 2.0,
+    'P5': 2.0,
+}
 """Each built operation's time limit in seconds (X10), published at `/platform/limits` and held to: one deadline over
 everything a read asks of the store; past it, 503 (D17). P5 reads nothing from the store, so it meets its own."""
 

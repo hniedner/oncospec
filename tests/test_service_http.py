@@ -56,6 +56,11 @@ HIERARCHY: Final = {
 """A4's pinned reads."""
 RELATIONSHIPS: Final = {'relationships': f'{concept_path("C4835")}/relationships'}
 """A5's pinned read."""
+VALUE_SETS: Final = {
+    'value set': '/terminology/ncit@26.09d/value-sets/C126659',
+    'members': '/terminology/ncit@26.09d/value-sets/C126659/members',
+}
+"""A9's pinned reads, of a value set of the fixture."""
 CURRENT_CHILDREN: Final = f'{concept_path("C4835", "current")}/children'
 TERMINOLOGY_ROUTES: Final = {
     'pinned': C,
@@ -63,6 +68,7 @@ TERMINOLOGY_ROUTES: Final = {
     **LISTS,
     **HIERARCHY,
     **RELATIONSHIPS,
+    **VALUE_SETS,
     'current children': CURRENT_CHILDREN,
 }
 """The routes under `/terminology`."""
@@ -72,9 +78,10 @@ exact paths, not `/platform/` as a prefix."""
 ROUTES: Final = TERMINOLOGY_ROUTES | PLATFORM
 READS: Final = (
     {'pinned': (C, PINNED_CACHE), 'current': (CURRENT, CURRENT_CACHE)}
-    | {name: (path, PINNED_CACHE) for name, path in (HIERARCHY | RELATIONSHIPS).items()}
+    | {name: (path, PINNED_CACHE) for name, path in (HIERARCHY | RELATIONSHIPS | VALUE_SETS).items()}
     | {name: (path, CURRENT_CACHE) for name, path in (LISTS | PLATFORM).items()}
     | {'current children': (CURRENT_CHILDREN, CURRENT_CACHE)}
+    | {'current value set': (VALUE_SETS['value set'].replace('@26.09d/', '@current/'), CURRENT_CACHE)}
 )
 
 
