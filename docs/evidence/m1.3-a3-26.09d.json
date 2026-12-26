@@ -1,0 +1,231 @@
+{
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpus": 16,
+    "load": {
+      "start": [
+        12.49169921875,
+        11.88818359375,
+        16.8828125
+      ],
+      "before": [
+        11.6513671875,
+        11.7236328125,
+        16.79541015625
+      ],
+      "after": [
+        11.6513671875,
+        11.7236328125,
+        16.79541015625
+      ]
+    }
+  },
+  "state": {
+    "terminology": "ncit",
+    "version": "26.09d"
+  },
+  "passes": 5,
+  "timed": true,
+  "limit_ms": 300.0,
+  "bound": {
+    "maxItems": 100,
+    "maxBytes": 2000000
+  },
+  "batches": [
+    {
+      "name": "largest 50",
+      "view": "summary",
+      "keys": 50,
+      "status": 200,
+      "bytes": 4773,
+      "n": 5,
+      "p50": 8.74,
+      "p95": 16.94,
+      "p99": 16.94,
+      "max": 16.94
+    },
+    {
+      "name": "largest 50",
+      "view": "full",
+      "keys": 50,
+      "status": 200,
+      "bytes": 865453,
+      "n": 5,
+      "p50": 12.67,
+      "p95": 12.89,
+      "p99": 12.89,
+      "max": 12.89
+    },
+    {
+      "name": "largest 100",
+      "view": "summary",
+      "keys": 100,
+      "status": 200,
+      "bytes": 9490,
+      "n": 5,
+      "p50": 13.29,
+      "p95": 20.95,
+      "p99": 20.95,
+      "max": 20.95
+    },
+    {
+      "name": "largest 100",
+      "view": "full",
+      "keys": 100,
+      "status": 200,
+      "bytes": 1389387,
+      "n": 5,
+      "p50": 21.14,
+      "p95": 21.27,
+      "p99": 21.27,
+      "max": 21.27
+    },
+    {
+      "name": "refusal: largest 200",
+      "view": "summary",
+      "keys": 200,
+      "status": 400,
+      "bytes": 137,
+      "n": 5,
+      "p50": 0.44,
+      "p95": 0.45,
+      "p99": 0.45,
+      "max": 0.45
+    },
+    {
+      "name": "refusal: largest 200",
+      "view": "full",
+      "keys": 200,
+      "status": 400,
+      "bytes": 137,
+      "n": 5,
+      "p50": 0.32,
+      "p95": 0.4,
+      "p99": 0.4,
+      "max": 0.4
+    },
+    {
+      "name": "refusal: largest 400",
+      "view": "summary",
+      "keys": 400,
+      "status": 400,
+      "bytes": 137,
+      "n": 5,
+      "p50": 0.33,
+      "p95": 0.37,
+      "p99": 0.37,
+      "max": 0.37
+    },
+    {
+      "name": "refusal: largest 400",
+      "view": "full",
+      "keys": 400,
+      "status": 400,
+      "bytes": 137,
+      "n": 5,
+      "p50": 0.32,
+      "p95": 0.38,
+      "p99": 0.38,
+      "max": 0.38
+    },
+    {
+      "name": "refusal: the largest 100 times",
+      "view": "summary",
+      "keys": 100,
+      "status": 400,
+      "bytes": 145,
+      "n": 5,
+      "p50": 0.31,
+      "p95": 0.37,
+      "p99": 0.37,
+      "max": 0.37
+    },
+    {
+      "name": "refusal: the largest 100 times",
+      "view": "full",
+      "keys": 100,
+      "status": 400,
+      "bytes": 145,
+      "n": 5,
+      "p50": 0.31,
+      "p95": 0.35,
+      "p99": 0.35,
+      "max": 0.35
+    },
+    {
+      "name": "first 100",
+      "view": "summary",
+      "keys": 100,
+      "status": 200,
+      "bytes": 9067,
+      "n": 5,
+      "p50": 4.74,
+      "p95": 4.81,
+      "p99": 4.81,
+      "max": 4.81
+    },
+    {
+      "name": "first 100",
+      "view": "full",
+      "keys": 100,
+      "status": 200,
+      "bytes": 325847,
+      "n": 5,
+      "p50": 6.19,
+      "p95": 6.36,
+      "p99": 6.36,
+      "max": 6.36
+    },
+    {
+      "name": "mixed",
+      "view": null,
+      "keys": 30,
+      "status": 200,
+      "bytes": 2947,
+      "n": 5,
+      "p50": 2.29,
+      "p95": 2.34,
+      "p99": 2.34,
+      "max": 2.34
+    },
+    {
+      "name": "mixed",
+      "view": "summary",
+      "keys": 30,
+      "status": 200,
+      "bytes": 2947,
+      "n": 5,
+      "p50": 2.21,
+      "p95": 2.46,
+      "p99": 2.46,
+      "max": 2.46
+    },
+    {
+      "name": "mixed",
+      "view": "full",
+      "keys": 30,
+      "status": 200,
+      "bytes": 72349,
+      "n": 5,
+      "p50": 2.63,
+      "p95": 2.69,
+      "p99": 2.69,
+      "max": 2.69
+    }
+  ],
+  "all": {
+    "n": 45,
+    "p50": 6.19,
+    "p95": 21.14,
+    "p99": 21.27,
+    "max": 21.27
+  },
+  "bytes": 1389387,
+  "largest": {
+    "name": "largest 100",
+    "view": "full",
+    "keys": 100,
+    "bytes": 1389387
+  },
+  "failures": []
+}
