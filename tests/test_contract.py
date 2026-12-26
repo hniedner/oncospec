@@ -14,6 +14,7 @@ from typing import cast
 import zipfile
 
 from hatchling.builders.wheel import WheelBuilder
+import jsonschema_rs
 import pytest
 import yaml
 
@@ -75,6 +76,35 @@ def test_the_apps_routes_are_the_contracts_routes() -> None:
     """Given the app, when its routes are listed by method and path, then they equal the contract's, the contract
     document's own route (`/openapi.json`, P5) included."""
     assert app_routes() == contract_routes()
+
+
+def example_values(held: dict[str, Any]) -> list[object]:
+    """The values `held`'s own `example` and `examples` give."""
+    listed = held.get('examples', [])
+    if isinstance(listed, dict):
+        listed = [item['value'] for item in cast('dict[str, dict[str, object]]', listed).values() if 'value' in item]
+    return ([held['example']] if 'example' in held else []) + cast('list[object]', listed)
+
+
+def examples_in(node: object) -> Iterator[tuple[dict[str, Any], object]]:
+    """Each value an `example` or `examples` anywhere under `node` gives, with the schema it is an example of: the
+    `schema` beside it (a parameter, header or media type, whose `examples` are Example Objects), else the object that
+    holds it (a Schema Object). An `externalValue` is not fetched; a property of either name would be misread."""
+    if isinstance(node, dict):
+        held = cast('dict[str, Any]', node)
+        yield from ((held.get('schema', held), value) for value in example_values(held))
+        node = list(held.values())
+    if isinstance(node, list):
+        for item in cast('list[object]', node):
+            yield from examples_in(item)
+
+
+def test_every_example_the_contract_gives_is_valid_against_its_schema() -> None:
+    """Given the contract, when each `example` and `examples` value is validated against its schema, then none is
+    refused. The contract gives none today, so this holds the first one added."""
+    document = contract()
+    for schema, value in examples_in(document):
+        jsonschema_rs.validate({**schema, 'components': document['components']}, value)
 
 
 def test_every_operation_the_contract_names_is_in_scope_and_named_once() -> None:
