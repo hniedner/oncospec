@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import Counter
 import copy
+import hashlib
 import http.client
 from http.server import BaseHTTPRequestHandler
 from http.server import ThreadingHTTPServer
@@ -377,6 +378,79 @@ def test_a_property_of_another_namespace_is_named_by_its_prefix_or_else_its_iri(
     assert release.code_of('http://example.org/y#q') == 'http://example.org/y#q'
 
 
+TWO = '<owl:Class rdf:about="#C1"><P90>One</P90></owl:Class><owl:Class rdf:about="#C2"/>'
+
+
+def axiom(source: str, prop: str, target: str) -> str:
+    value = (
+        f'<owl:annotatedTarget rdf:resource="{target}"/>'
+        if target.startswith('#')
+        else (f'<owl:annotatedTarget>{target}</owl:annotatedTarget>')
+    )
+    return (
+        f'<owl:Axiom><owl:annotatedSource rdf:resource="{source}"/>'
+        + f'<owl:annotatedProperty rdf:resource="{prop}"/>{value}<P383>PT</P383></owl:Axiom>'
+    )
+
+
+@pytest.mark.parametrize(
+    ('source', 'prop', 'target'),
+    [('#C1', '#P90', 'Other'), ('#C1', '#P97', 'One'), ('#C2', '#P90', 'One'), ('#C7', '#P90', 'One')],
+    ids=['another-value', 'another-property', 'another-class', 'no-such-source'],
+)
+def test_an_axiom_on_an_annotation_nothing_states_is_refused(
+    tmp_path: Path, source: str, prop: str, target: str
+) -> None:
+    with pytest.raises(ValueError):
+        _ = rr.read_release(owl(tmp_path, TWO + axiom(source, prop, target)))
+
+
+@pytest.mark.parametrize(
+    'body',
+    [
+        axiom('#C1', '#P90', 'One') + TWO,
+        TWO + '<rdf:Description rdf:about="#C1"><P97>Apart.</P97></rdf:Description>' + axiom('#C1', '#P97', 'Apart.'),
+        TWO + axiom('#C8', '#P90', 'Eight') + '<rdf:Description rdf:about="#C8"><P90>Eight</P90></rdf:Description>',
+    ],
+    ids=['before-its-class', 'on-what-a-description-adds', 'on-a-description-of-no-class'],
+)
+def test_an_axiom_on_a_stated_annotation_is_read_wherever_it_stands(tmp_path: Path, body: str) -> None:
+    assert sorted(rr.read_release(owl(tmp_path, body)).concepts) == ['C1', 'C2']
+
+
+@pytest.mark.parametrize(
+    'association',
+    [
+        '<owl:Class rdf:about="#C1"><A8 rdf:resource="#C2"/></owl:Class><owl:Class rdf:about="#C2"/>',
+        TWO + '<rdf:Description rdf:about="#C1"><A8 rdf:resource="#C2"/></rdf:Description>',
+    ],
+    ids=['of-the-class', 'of-a-description'],
+)
+def test_an_axiom_on_an_association_is_refused(tmp_path: Path, association: str) -> None:
+    with pytest.raises(ValueError):
+        _ = rr.read_release(owl(tmp_path, association + axiom('#C1', '#A8', '#C2')))
+
+
+def test_an_axiom_on_no_concept_is_counted_as_skipped_not_refused(tmp_path: Path) -> None:
+    body = TWO + axiom('#A8', '#P97', 'What the property means.') + axiom('#P90', '#P97', 'Another.')
+    release = rr.read_release(owl(tmp_path, body))
+    assert release.skipped == {'owl:Axiom on no concept': 2}
+    assert sorted(release.concepts) == ['C1', 'C2']
+
+
+def test_an_association_a_description_adds_to_a_class_is_a_relationship_of_both_ends(tmp_path: Path) -> None:
+    body = TWO + '<rdf:Description rdf:about="#C1"><A8 rdf:resource="#C2"/></rdf:Description>'
+    release = rr.read_release(owl(tmp_path, body))
+    kind = {'code': 'A8', 'type': 'association'}
+    assert rr.relationships(release, 'C1') == [
+        {'direction': 'outgoing', 'kind': kind, 'concept': rr.item(release, 'C2')}
+    ]
+    assert rr.relationships(release, 'C2') == [
+        {'direction': 'incoming', 'kind': kind, 'concept': rr.item(release, 'C1')}
+    ]
+    assert 'A8' not in [entry['code'] for entry in cast('list[rr.Item]', rr.concept_view(release, 'C1')['properties'])]
+
+
 # The service compared, through a stub server.
 
 
@@ -387,8 +461,10 @@ class Stub(BaseHTTPRequestHandler):
     protocol_version: str = 'HTTP/1.1'
     answers: ClassVar[dict[str, tuple[int, object]]] = {}
     drops: ClassVar[Counter[str]] = Counter()
+    asked: ClassVar[Counter[str]] = Counter()
 
     def do_GET(self) -> None:
+        self.asked[self.path] += 1
         if self.drops[self.path] > 0:
             self.drops[self.path] -= 1
             self.close_connection = True
@@ -408,13 +484,15 @@ class Stub(BaseHTTPRequestHandler):
 @pytest.fixture
 def server() -> Iterator[str]:
     httpd = ThreadingHTTPServer(('127.0.0.1', 0), Stub)
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    # A short poll: `shutdown` waits for it, once per test.
+    thread = threading.Thread(target=httpd.serve_forever, args=(0.01,), daemon=True)
     thread.start()
     yield f'http://127.0.0.1:{httpd.server_address[1]}'
     httpd.shutdown()
     httpd.server_close()
     Stub.answers = {}
     Stub.drops = Counter()
+    Stub.asked = Counter()
 
 
 def paged(path: str, key: str, items: list[rr.Item], extra: dict[str, list[object]] | None = None) -> None:
@@ -444,8 +522,10 @@ def serve(release: rr.Release, prefix: str = '') -> None:
             items = route.expected(release, code)
             extra = {'concepts': path_pages(release, items)} if route.name == 'paths' else None
             paged(f'{base}/concepts/{code}/{route.name}', route.name, items, extra)
-    for code in rr.unknown_codes(release):
-        Stub.answers[f'{base}/concepts/{code}'] = (404, {'type': '/problems/unknown-concept'})
+    named = [*release.concepts, *rr.unknown_codes(release)]
+    for number in range(1, max(int(code[1:]) for code in named) + 1):
+        if f'C{number}' not in release.concepts:
+            Stub.answers[f'{base}/concepts/C{number}'] = (404, {'type': '/problems/unknown-concept'})
 
 
 def compare(tmp_path: Path, server: str, *options: str) -> tuple[int, rr.Item]:
@@ -465,7 +545,7 @@ def test_a_service_that_answers_as_the_file_reads_passes(tmp_path: Path, server:
     assert (exit_code, differences(document)) == (0, [])
     routes = cast('dict[str, dict[str, dict[str, int]]]', document['routes'])
     assert routes['parents']['edges'] == {'compared': 5, 'equal': 5}
-    assert routes['concept']['unknown'] == {'compared': 3, 'equal': 3}
+    assert routes['concept']['unknown'] == {'compared': 5, 'equal': 5}
     assert routes['paths']['response'] == {'compared': 5, 'equal': 5}
     assert set(routes) == {'concept', 'parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships'}
     assert document['sample'] is None
@@ -476,7 +556,8 @@ def test_a_service_that_answers_as_the_file_reads_passes(tmp_path: Path, server:
 def test_a_parents_page_written_by_hand_is_equal(tmp_path: Path, server: str, release: rr.Release) -> None:
     serve(release)
     by_hand = {'code': 'C1', 'name': 'Root', 'active': True, 'edges': ['stated']}
-    page = {'state': STATE, 'code': 'C2', 'parents': [by_hand], 'total': 1, 'next': None, 'nextCursor': None}
+    page = {'state': STATE, 'license': {}, 'code': 'C2', 'parents': [by_hand], 'total': 1}
+    page |= {'next': None, 'nextCursor': None}
     Stub.answers[f'{BASE}/concepts/C2/parents'] = (200, page)
     assert compare(tmp_path, server)[0] == 0
 
@@ -516,17 +597,33 @@ def _concept(code: str) -> rr.Item:
 
 
 class Mutation(NamedTuple):
-    """A change to a correct service's answers, and the one difference it must be reported as."""
+    """A change to a correct service's answers, and the difference it must be reported as.
+
+    `members`: the change also invents or drops a member of an object, so it is reported under `members` too.
+    """
 
     route: str
     field: str
     code: str
     mutate: Callable[[], object]
+    members: bool = False
+
+
+def _answer_of(code: str) -> rr.Item:
+    return answer(f'{BASE}/concepts/{code}?view=full')
+
+
+def _page(code: str, route: str) -> rr.Item:
+    return answer(f'{BASE}/concepts/{code}/{route}')
+
+
+def _item(code: str, route: str) -> rr.Item:
+    return first(f'{BASE}/concepts/{code}/{route}', route)
 
 
 MUTATIONS = [
     Mutation('concept', 'name', 'C2', lambda: _concept('C2').update(name='Other')),
-    Mutation('concept', 'deprecated', 'C3', lambda: _concept('C3').pop('deprecated')),
+    Mutation('concept', 'deprecated', 'C3', lambda: _concept('C3').pop('deprecated'), members=True),
     Mutation('concept', 'state', 'C1', lambda: answer(f'{BASE}/concepts/C1?view=full').update(state={})),
     Mutation('concept', 'synonyms', 'C2', lambda: cast('list[rr.Item]', _concept('C2')['synonyms'])[0].pop('axioms')),
     Mutation('concept', 'properties', 'C2', lambda: cast('list[object]', _concept('C2')['properties']).pop(0)),
@@ -545,8 +642,14 @@ MUTATIONS = [
         'children', 'active', 'C1', lambda: first(f'{BASE}/concepts/C1/children', 'children').update(active=False)
     ),
     Mutation('parents', 'active', 'C2', lambda: first(f'{BASE}/concepts/C2/parents', 'parents').update(active=1)),
-    Mutation('children', 'name', 'C4', lambda: first(f'{BASE}/concepts/C4/children', 'children').update(name=None)),
-    Mutation('concept', 'name', 'C5', lambda: _concept('C5').update(name=None)),
+    Mutation(
+        'children',
+        'name',
+        'C4',
+        lambda: first(f'{BASE}/concepts/C4/children', 'children').update(name=None),
+        members=True,
+    ),
+    Mutation('concept', 'name', 'C5', lambda: _concept('C5').update(name=None), members=True),
     Mutation('parents', 'state', 'C2', lambda: answer(f'{BASE}/concepts/C2/parents').update(state={})),
     Mutation('concept', 'synonyms', 'C5', lambda: _concept('C5').update(synonyms=['Nameless'])),
     Mutation('concept', 'unknown', 'C10', lambda: Stub.answers.update({f'{BASE}/concepts/C10': (404, b'')})),
@@ -571,7 +674,49 @@ MUTATIONS = [
     Mutation('concept', 'response', 'C5', lambda: Stub.answers.pop(f'{BASE}/concepts/C5?view=full')),
     Mutation('concept', 'response', 'C4', lambda: Stub.answers.update({f'{BASE}/concepts/C4?view=full': (200, b'')})),
     Mutation('concept', 'unknown', 'C9', lambda: Stub.answers.update({f'{BASE}/concepts/C9': (200, {})})),
+    Mutation('concept', 'unknown', 'C6', lambda: Stub.answers.update({f'{BASE}/concepts/C6': (200, {})})),
+    # An object with a member the file and the contract do not give it, or without one they do.
+    Mutation('concept', 'members', 'C2', lambda: _answer_of('C2').update(total=1)),
+    Mutation('concept', 'members', 'C2', lambda: _answer_of('C2').pop('license')),
+    Mutation('concept', 'members', 'C2', lambda: _concept('C2').update(semanticType=[])),
+    Mutation('concept', 'members', 'C2', lambda: _concept('C2').update(active=True)),
+    Mutation('concept', 'code', 'C2', lambda: _concept('C2').pop('code'), members=True),
+    Mutation('concept', 'name', 'C2', lambda: _concept('C2').pop('name'), members=True),
+    Mutation('concept', 'synonyms', 'C2', lambda: _concept('C2').pop('synonyms'), members=True),
+    Mutation('parents', 'members', 'C2', lambda: _page('C2', 'parents').update(concepts=[])),
+    Mutation('children', 'members', 'C1', lambda: _page('C1', 'children').update(kind='A8')),
+    Mutation('ancestors', 'members', 'C5', lambda: _page('C5', 'ancestors').update(maxDepth=1)),
+    Mutation('descendants', 'members', 'C1', lambda: _page('C1', 'descendants').update(maxDepth=2)),
+    Mutation('paths', 'members', 'C5', lambda: _page('C5', 'paths').update(direction='outgoing')),
+    Mutation('relationships', 'members', 'C4', lambda: _page('C4', 'relationships').update(kind='R100')),
+    Mutation('relationships', 'members', 'C4', lambda: _page('C4', 'relationships').update(direction='outgoing')),
+    Mutation('parents', 'members', 'C2', lambda: _page('C2', 'parents').pop('license')),
+    Mutation('parents', 'members', 'C2', lambda: _page('C2', 'parents').pop('next')),
+    Mutation('parents', 'members', 'C2', lambda: _page('C2', 'parents').pop('nextCursor')),
+    Mutation('parents', 'total', 'C2', lambda: _page('C2', 'parents').pop('total'), members=True),
+    Mutation('parents', 'state', 'C2', lambda: _page('C2', 'parents').pop('state'), members=True),
+    Mutation('parents', 'paging', 'C2', lambda: _page('C2', 'parents').pop('code'), members=True),
+    Mutation('parents', 'members', 'C4', lambda: _item('C4', 'parents').update(depth=1)),
+    Mutation('children', 'members', 'C1', lambda: _item('C1', 'children').update(note='x')),
+    Mutation('ancestors', 'members', 'C5', lambda: _item('C5', 'ancestors').update(edges=['stated'])),
+    Mutation('descendants', 'members', 'C1', lambda: _item('C1', 'descendants').update(note=None)),
+    Mutation('paths', 'members', 'C5', lambda: _item('C5', 'paths').update(note='x')),
+    Mutation('relationships', 'members', 'C4', lambda: _item('C4', 'relationships').update(note='x')),
+    Mutation('parents', 'active', 'C2', lambda: _item('C2', 'parents').pop('active'), members=True),
 ]
+
+
+def assert_reported(tmp_path: Path, server: str, case: Mutation) -> None:
+    """Change the served answers as the case says; exactly its difference is reported."""
+    _ = case.mutate()
+    exit_code, document = compare(tmp_path, server)
+    fields = [case.field, 'members'] if case.members else [case.field]
+    assert (exit_code, sorted(differences(document))) == (1, sorted((case.route, f, case.code) for f in fields))
+    for field in fields:
+        count = cast('dict[str, dict[str, dict[str, int]]]', document['routes'])[case.route][field]
+        assert count['compared'] - count['equal'] == 1
+    for found in cast('list[rr.Item]', document['differences']):
+        assert str(found['request']).startswith(f'{BASE}/concepts/{case.code}')
 
 
 @pytest.mark.parametrize('case', MUTATIONS, ids=[f'{m.route}-{m.field}-{m.code}' for m in MUTATIONS])
@@ -579,13 +724,146 @@ def test_each_field_that_differs_is_reported_with_its_code_and_request(
     tmp_path: Path, server: str, release: rr.Release, case: Mutation
 ) -> None:
     serve(release)
-    _ = case.mutate()
+    assert_reported(tmp_path, server, case)
+
+
+# C2 between C1 and C3, all three named, with a status and deprecated, so that every item of every list of C2 holds
+# every member it can; C2 has a synonym, a definition and a role on C3.
+MARKS = '<P310>Retired_Concept</P310>' + f'<owl:deprecated rdf:datatype="{BOOLEAN}">true</owl:deprecated>'
+PINNED = (
+    f'<owl:Class rdf:about="#C1"><P108>One</P108>{MARKS}</owl:Class>'
+    + f'<owl:Class rdf:about="#C2"><rdfs:subClassOf rdf:resource="#C1"/><P108>Two</P108>{MARKS}'
+    + '<P90>Two</P90><P97>Between.</P97><rdfs:subClassOf><owl:Restriction><owl:onProperty rdf:resource="#R100"/>'
+    + '<owl:someValuesFrom rdf:resource="#C3"/></owl:Restriction></rdfs:subClassOf></owl:Class>'
+    + f'<owl:Class rdf:about="#C3"><rdfs:subClassOf rdf:resource="#C2"/><P108>Three</P108>{MARKS}</owl:Class>'
+)
+SUMMARY = {'code': 'C9', 'name': 'Other', 'status': ['Other'], 'deprecated': False, 'active': True}
+ITEM_VALUES: dict[str, dict[str, object]] = {
+    'parents': {**SUMMARY, 'edges': ['defining']},
+    'children': {**SUMMARY, 'edges': ['defining']},
+    'ancestors': {**SUMMARY, 'depth': 9},
+    'descendants': {**SUMMARY, 'depth': 9},
+    'paths': {'codes': ['C2']},
+    'relationships': {
+        'direction': 'incoming',
+        'kind': {'code': 'R999', 'type': 'role'},
+        'concept': {**SUMMARY, 'code': 'C3', 'deprecated': True, 'active': False},
+        'in': 'equivalentClass',
+        'expression': 9,
+        'nesting': [{'operator': 'unionOf', 'member': 0}],
+    },
+}
+
+
+def _served_item(route: str, field: str) -> Mutation:
+    return Mutation(route, field, 'C2', lambda: _item('C2', route).update({field: ITEM_VALUES[route][field]}))
+
+
+def _served_entry(field: str) -> Mutation:
+    entry = {'code': 'P999', 'type': 'other', 'value': 'other'}
+    return Mutation('concept', field, 'C2', lambda: cast('list[object]', _concept('C2')[field]).append(entry))
+
+
+def _served_concept(field: str) -> Mutation:
+    return Mutation('concept', field, 'C2', lambda: _concept('C2').update({field: SUMMARY[field]}))
+
+
+def _served_page(route: str, field: str, member: str, value: object) -> Mutation:
+    return Mutation(route, field, 'C2', lambda: _page('C2', route).update({member: value}))
+
+
+PINS = [
+    *[_served_concept(field) for field in ('code', 'name', 'status', 'deprecated')],
+    *[_served_entry(field) for field in ('synonyms', 'definitions', 'properties')],
+    *[_served_item(route, field) for route, values in ITEM_VALUES.items() for field in values],
+    Mutation('paths', 'concepts', 'C2', lambda: first(f'{BASE}/concepts/C2/paths', 'concepts').update(name='Other')),
+    *[_served_page(route, 'state', 'state', {}) for route in ITEM_VALUES],
+    *[_served_page(route, 'total', 'total', 9) for route in ITEM_VALUES],
+    *[_served_page(route, 'paging', 'next', 'elsewhere') for route in ITEM_VALUES],
+]
+
+
+@pytest.mark.parametrize('case', PINS, ids=[f'{m.route}-{m.field}' for m in PINS])
+def test_every_compared_field_of_every_route_catches_a_wrong_value(tmp_path: Path, server: str, case: Mutation) -> None:
+    serve(rr.read_release(owl(tmp_path, PINNED)))
+    assert_reported(tmp_path, server, case)
+
+
+LISTED = ('response', 'paging', 'total', 'state', 'members')
+ITEM_SUMMARY = ('code', 'name', 'status', 'deprecated', 'active')
+FIELDS = {
+    'concept': {
+        *('response', 'state', 'members', 'code', 'name', 'status', 'deprecated', 'unknown'),
+        *('synonyms', 'definitions', 'properties', 'associations-in-properties'),
+    },
+    'parents': {*LISTED, *ITEM_SUMMARY, 'edges'},
+    'children': {*LISTED, *ITEM_SUMMARY, 'edges'},
+    'ancestors': {*LISTED, *ITEM_SUMMARY, 'depth'},
+    'descendants': {*LISTED, *ITEM_SUMMARY, 'depth'},
+    'paths': {*LISTED, 'codes', 'concepts'},
+    'relationships': {*LISTED, 'direction', 'kind', 'concept', 'in', 'expression', 'nesting'},
+}
+
+
+def test_the_report_counts_exactly_these_fields_of_each_route(tmp_path: Path, server: str, release: rr.Release) -> None:
+    serve(release)
+    _, document = compare(tmp_path, server)
+    routes = cast('dict[str, dict[str, object]]', document['routes'])
+    assert {route: set(fields) for route, fields in routes.items()} == FIELDS
+
+
+def paging(document: rr.Item) -> object:
+    [found] = [d for d in cast('list[rr.Item]', document['differences']) if d['field'] == 'paging']
+    return cast('rr.Item', found['difference'])['served']
+
+
+@pytest.mark.parametrize('value', [{}, None, 'none'], ids=['object', 'null', 'text'])
+@pytest.mark.parametrize('route', ['parents', 'children', 'ancestors', 'descendants', 'relationships'])
+def test_a_page_s_list_that_is_no_list_is_reported_where_the_file_expects_no_item(
+    tmp_path: Path, server: str, route: str, value: object
+) -> None:
+    serve(rr.read_release(owl(tmp_path, '<owl:Class rdf:about="#C1"/>')))
+    assert _page('C1', route)[route] == []
+    _page('C1', route)[route] = value
     exit_code, document = compare(tmp_path, server)
-    assert (exit_code, differences(document)) == (1, [(case.route, case.field, case.code)])
-    count = cast('dict[str, dict[str, dict[str, int]]]', document['routes'])[case.route][case.field]
-    assert count['compared'] - count['equal'] == 1
-    found = cast('list[rr.Item]', document['differences'])[0]
-    assert str(found['request']).startswith(f'{BASE}/concepts/{case.code}')
+    assert (exit_code, differences(document)) == (1, [(route, 'paging', 'C1')])
+    assert paging(document) == [f'page 0: no list of `{route}`']
+
+
+def test_a_page_without_its_list_is_reported_under_paging_and_members(
+    tmp_path: Path, server: str, release: rr.Release
+) -> None:
+    serve(release)
+    assert _page('C1', 'parents').pop('parents') == []
+    exit_code, document = compare(tmp_path, server)
+    found = sorted(differences(document))
+    assert (exit_code, found) == (1, [('parents', 'members', 'C1'), ('parents', 'paging', 'C1')])
+    assert paging(document) == ['page 0: no list of `parents`']
+
+
+@pytest.mark.parametrize('value', [{}, None], ids=['object', 'null'])
+def test_a_paths_page_s_concepts_that_are_no_list_are_named_in_paging(
+    tmp_path: Path, server: str, release: rr.Release, value: object
+) -> None:
+    serve(release)
+    _page('C5', 'paths')['concepts'] = value
+    exit_code, document = compare(tmp_path, server)
+    found = sorted(differences(document))
+    assert (exit_code, found) == (1, [('paths', 'concepts', 'C5'), ('paths', 'paging', 'C5')])
+    assert paging(document) == ['page 0: no list of `concepts`']
+
+
+@pytest.mark.parametrize('value', [{}, None, 'none'], ids=['object', 'null', 'text'])
+@pytest.mark.parametrize('empty', [('C1', 'synonyms'), ('C1', 'definitions'), ('C5', 'properties')], ids='-'.join)
+def test_entries_that_are_no_list_are_reported_where_the_file_has_none(
+    tmp_path: Path, server: str, release: rr.Release, empty: tuple[str, str], value: object
+) -> None:
+    code, field = empty
+    serve(release)
+    assert _concept(code)[field] == []
+    _concept(code)[field] = value
+    exit_code, document = compare(tmp_path, server)
+    assert (exit_code, differences(document)) == (1, [('concept', field, code)])
 
 
 def test_the_order_of_entries_axioms_and_keys_is_not_compared_but_their_content_is(
@@ -612,6 +890,8 @@ def test_the_order_of_entries_axioms_and_keys_is_not_compared_but_their_content_
 def test_an_empty_list_of_entries_may_be_absent(tmp_path: Path, server: str, release: rr.Release) -> None:
     serve(release)
     assert _concept('C1').pop('synonyms') == []
+    assert _concept('C1').pop('definitions') == []
+    assert _concept('C5').pop('properties') == []
     assert compare(tmp_path, server)[0] == 0
 
 
@@ -660,11 +940,71 @@ def test_the_report_names_the_release_the_service_and_the_counts(
     serve(release)
     exit_code, document = compare(tmp_path, server, '--workers', '2')
     path = str(tmp_path / 'Thesaurus.owl')
-    assert document['release'] == {'file': path, 'version': '26.09d', 'date': 'September 28, 2026'}
-    assert (document['service'], document['concepts'], document['checked']) == (server, 5, 5)
+    sha256 = hashlib.sha256((tmp_path / 'Thesaurus.owl').read_bytes()).hexdigest()
+    assert document['release'] == {'file': path, 'version': '26.09d', 'date': 'September 28, 2026', 'sha256': sha256}
+    assert (document['service'], document['concepts'], document['checked']) == ([server], 5, 5)
     assert document['skipped'] == {'owl:disjointWith': 2}
     assert capsys.readouterr().out == f'5 concepts checked, 0 differences: {tmp_path / "report.json"}\n'
     assert exit_code == 0
+
+
+def asked(prefix: str, code: str) -> tuple[int, int]:
+    """How often A2 was asked for the code under the prefix: the full view, and the bare code."""
+    path = f'{prefix}{BASE}/concepts/{code}'
+    return Stub.asked[f'{path}?view=full'], Stub.asked[path]
+
+
+def test_every_code_number_without_a_class_is_asked_for_once(tmp_path: Path, server: str, release: rr.Release) -> None:
+    serve(release)
+    exit_code, document = compare(tmp_path, server)
+    assert {f'C{n}': asked('', f'C{n}')[1] for n in range(6, 12)} == {
+        **dict.fromkeys(('C6', 'C7', 'C8', 'C9', 'C10'), 1),
+        'C11': 0,
+    }
+    assert exit_code == 0
+    assert any('highest' in line for line in cast('list[str]', document['notCompared']))
+
+
+def test_a_code_number_between_two_classes_must_be_unknown(tmp_path: Path, server: str) -> None:
+    release = rr.read_release(owl(tmp_path, '<owl:Class rdf:about="#C1"/><owl:Class rdf:about="#C3"/>'))
+    serve(release)
+    Stub.answers[f'{BASE}/concepts/C2'] = (404, {'type': '/problems/unknown-route'})
+    exit_code, document = compare(tmp_path, server)
+    assert (exit_code, differences(document)) == (1, [('concept', 'unknown', 'C2')])
+
+
+def test_a_sample_asks_only_for_the_codes_the_file_names_without_a_class(
+    tmp_path: Path, server: str, release: rr.Release
+) -> None:
+    serve(release)
+    exit_code, document = compare(tmp_path, server, '--sample', '2')
+    routes = cast('dict[str, dict[str, dict[str, int]]]', document['routes'])
+    assert (exit_code, routes['concept']['unknown']) == (0, {'compared': 3, 'equal': 3})
+    assert (asked('', 'C6'), asked('', 'C7')) == ((0, 0), (0, 0))
+
+
+def test_two_services_share_the_concepts_and_the_report_adds_their_parts(
+    tmp_path: Path, server: str, release: rr.Release
+) -> None:
+    urls = [f'{server}/a', f'{server}/b']
+    for prefix in ('/a', '/b'):
+        serve(release, prefix)
+        for code in release.concepts:
+            answer(f'{prefix}{BASE}/concepts/{code}?view=full')['state'] = {}
+        Stub.answers[f'{prefix}{BASE}/concepts/C6'] = (200, {})
+    _, alone = compare(tmp_path, urls[0])
+    Stub.asked.clear()
+    report = tmp_path / 'two.json'
+    exit_code = cr.main([str(tmp_path / 'Thesaurus.owl'), *urls, str(report)])
+    both = cast('rr.Item', json.loads(report.read_text(encoding='utf-8')))
+    wrong = [('concept', 'state', f'C{n}') for n in range(1, 6)] + [('concept', 'unknown', 'C6')]
+    assert (exit_code, sorted(differences(both))) == (1, sorted(wrong))
+    assert both['routes'] == alone['routes']
+    assert (both['service'], both['concepts'], both['checked']) == (urls, 5, 5)
+    for n in range(1, 11):
+        full, bare = map(sum, zip(asked('/a', f'C{n}'), asked('/b', f'C{n}'), strict=True))
+        assert (full, bare) == ((1, 0) if n <= 5 else (0, 1)), n
+    assert all(any(asked(prefix, code)[0] for code in release.concepts) for prefix in ('/a', '/b'))
 
 
 def test_a_base_url_with_a_path_prefixes_every_request(tmp_path: Path, server: str, release: rr.Release) -> None:
@@ -715,9 +1055,46 @@ def test_a_page_of_the_wrong_size_or_without_its_cursor_breaks_the_paging(tmp_pa
     assert exit_code == 1
     assert cast('rr.Item', found[0]['difference'])['served'] == [
         'page 0: 99 items',
-        'page 0: `next` lacks the cursor',
+        'page 0: `next` is not the path of the next page',
         'the pages differ in `total` or `code`',
     ]
+
+
+@pytest.mark.parametrize(
+    'wrong',
+    [
+        '/terminology/ncit@current/concepts/C1/children?cursor=p1',
+        f'{BASE}/concepts/C2/children?cursor=p1',
+        f'{BASE}/concepts/C1/descendants?cursor=p1',
+        f'{BASE}/concepts/C1/children?cursor=p1&kind=A8',
+        f'{BASE}/concepts/C1/children?cursor=p12',
+        f'http://elsewhere.invalid{BASE}/concepts/C1/children?cursor=p1',
+    ],
+    ids=['current', 'another-concept', 'another-list', 'another-parameter', 'another-cursor', 'another-host'],
+)
+def test_next_is_exactly_the_list_s_pinned_path_with_the_cursor(tmp_path: Path, server: str, wrong: str) -> None:
+    serve(rr.read_release(owl(tmp_path, f'<owl:Class rdf:about="#C1"/>{WIDE}')))
+    _page('C1', 'children')['next'] = wrong
+    exit_code, document = compare(tmp_path, server)
+    assert (exit_code, differences(document)) == (1, [('children', 'paging', 'C1')])
+    assert paging(document) == ['page 0: `next` is not the path of the next page']
+
+
+@pytest.mark.parametrize(
+    ('member', 'value', 'field'),
+    [('note', 'x', 'members'), ('children', None, 'paging')],
+    ids=['members', 'no-list'],
+)
+def test_the_second_page_is_held_to_the_same_shape(
+    tmp_path: Path, server: str, member: str, value: object, field: str
+) -> None:
+    serve(rr.read_release(owl(tmp_path, f'<owl:Class rdf:about="#C1"/>{WIDE}')))
+    answer(f'{BASE}/concepts/C1/children?cursor=p1')[member] = value
+    exit_code, document = compare(tmp_path, server)
+    assert exit_code == 1
+    assert ('children', field, 'C1') in differences(document)
+    if field == 'paging':
+        assert paging(document) == ['page 1: no list of `children`']
 
 
 def test_a_walk_that_does_not_end_stops_and_is_reported(tmp_path: Path, server: str, release: rr.Release) -> None:
@@ -730,7 +1107,7 @@ def test_a_walk_that_does_not_end_stops_and_is_reported(tmp_path: Path, server: 
     assert exit_code == 1
     assert cast('rr.Item', found['paging'])['served'] == [
         'page 0: 1 items',
-        'page 0: `next` lacks the cursor',
+        'page 0: `next` is not the path of the next page',
         'the last page read holds more than a page, or names a next one',
     ]
     assert cast('rr.Item', found['code'])['servedLength'] == 2
