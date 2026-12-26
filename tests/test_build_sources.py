@@ -505,12 +505,22 @@ def test_a_build_leaves_its_callers_signal_handlers_as_they_were(tmp_path: Path,
     handling ends with the build."""
     _ = (tmp_path / SOURCE).write_text(RELEASE, encoding='utf-8')
     target = _inside_a_state(tmp_path) if refused else tmp_path / 'state'
-    before = {stop: signal.getsignal(stop) for stop in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)}
+    stops = (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
 
-    status = main(['build', 'ncit', str(tmp_path / SOURCE), str(target), '--without-history'])
+    def own(_number: int, _frame: object) -> None:
+        """The caller's own handler, set before the build: not the one pytest or a runner left."""
+
+    previous = {stop: signal.signal(stop, own) for stop in stops}
+    try:
+        status = main(['build', 'ncit', str(tmp_path / SOURCE), str(target), '--without-history'])
+
+        after = {stop: signal.getsignal(stop) for stop in stops}
+    finally:
+        for stop, handler in previous.items():
+            _ = signal.signal(stop, handler)
 
     assert status == (1 if refused else 0)
-    assert {stop: signal.getsignal(stop) for stop in before} == before
+    assert after == dict.fromkeys(stops, own)
 
 
 def test_of_three_builds_into_one_target_one_publishes_and_the_others_say_why_on_one_line(tmp_path: Path) -> None:
