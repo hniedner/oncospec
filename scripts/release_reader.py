@@ -459,7 +459,8 @@ def unknown_codes(release: Release) -> list[str]:
 
 
 def absent_codes(release: Release) -> list[str]:
-    """Every code up to the highest of a class that no class has, and `unknown_codes`."""
-    highest = max((int(code[1:]) for code in release.concepts if CODE.fullmatch(code)), default=0)
-    absent = {f'C{number}' for number in range(1, highest + 1)} - set(release.concepts)
-    return sorted(absent.union(unknown_codes(release)), key=order)
+    """Every code no class has, up to the highest the file names, `unknown_codes` among them."""
+    unknown = unknown_codes(release)
+    named = [code for code in (*release.concepts, *unknown) if CODE.fullmatch(code)]
+    highest = max((int(code[1:]) for code in named), default=0)
+    return [code for code in (f'C{number}' for number in range(1, highest + 1)) if code not in release.concepts]

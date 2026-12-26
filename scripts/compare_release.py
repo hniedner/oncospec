@@ -248,8 +248,8 @@ def check_concept_view(release: rr.Release, client: Client, base: str, code: str
 
 
 def _members(concept: Item) -> list[str]:
-    """The members of A2's concept, without the lists of entries that are empty: those may be absent."""
-    return sorted(name for name, value in concept.items() if name not in ENTRY_LISTS or value != [])
+    """The members of A2's concept, without its lists of entries that hold none: those may be absent."""
+    return sorted(name for name, value in concept.items() if name not in ENTRY_LISTS or _list_of(value))
 
 
 @dataclasses.dataclass(slots=True)
