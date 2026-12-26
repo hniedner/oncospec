@@ -4,13 +4,14 @@ A local implementation of the target-state API for NCI Thesaurus (EVS) and caDSR
 terminology, registry, the bridge between them, and the platform functions they share. The
 target is the one the NCI SIP MCP project specifies.
 
-**Status:** milestones 0.2 and 0.3 are complete: an NCIt release builds into a content state and
-loads into PostgreSQL, the full 26.09d release is built and measured (D13), and `oncospec serve`
-serves A2, a concept by code, and A1, the terminologies with their versions and channels, with
-the rules they apply tested (cache validators, trace context and cross-origin access among them).
-M0.4 is in progress (the milestones on GitHub). This is an independent
-project; it is not an NCI service and holds no content of its own. Everything it serves is built
-from files that EVS and caDSR publish.
+**Status:** the foundations and milestone 1.1 are built, and part of 1.3. An NCIt release and a
+caDSR export build into content states and load into PostgreSQL. `oncospec serve` answers for NCIt:
+its terminologies and versions (A1), a concept (A2) and a batch of them (A3), the hierarchy (A4),
+relationships (A5) and their kinds (A6), value sets (A9), and the loaded states and the service's
+limits (P1, P5). There is no search, completion or concept history yet, no route for caDSR, and no
+release. The milestones on GitHub hold the plan. This is an independent project; it is not an NCI
+service and holds no content of its own. Everything it serves is built from files that EVS and caDSR
+publish.
 
 ## Where things are
 

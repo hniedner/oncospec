@@ -1,0 +1,60 @@
+# Threats: who can send what, and what must never happen (#85, D26)
+
+The brief of M1.1's full check. Each row names what a caller or a release file controls and what must never happen.
+Two attackers work on each row, apart, with the contract (`spec/openapi.yaml`, also served at `/openapi.json`), the
+running service and this page only. The last table names the tests that hold each row. What the attack found is not
+on this page: findings stay private until a release holds their fixes (the owner's rule).
+
+## What a caller controls
+
+- **Routes:** every path of the contract, A1, A2, A4, A5, A6, A9, P1 and P5, by GET and HEAD, A3 by POST, and any
+  other method; any path that is not in the contract (a trailing or doubled slash, dot segments, a docs path).
+- **Several requests at once.**
+- **Path parts:** `{t}`, `{v}` (with `@`), `{code}` and `{id}`, written any way: encoded (`%00`, `%2F`, non-ASCII,
+  overlong), empty, long.
+- **Query:** `view`, `cursor`, `maxDepth`, `kind`, `direction`, unknown parameters, a parameter given twice.
+- **Body:** the batch read's JSON (A3): its codes, their number, its size and its media type.
+- **Headers:** `If-None-Match`, `traceparent`, `Origin` and preflight headers, and any other header.
+- **Release files** (the loader, run by an operator): an NCIt `Thesaurus.owl`, its
+  `subset_cumulative_history_<v>.zip`, and caDSR's `releasedCDEsXML-OD.zip`, given to `oncospec build`.
+
+## Rows
+
+| Row | What must never happen |
+| --- | --- |
+| 1. Cost | A small request makes the service do work far beyond what its answer needs. A parameter at 4N costs much more than 4 times its cost at N, or an unclear or missing limit serves more rows instead of a refusal. An answer is larger than the contract states for its route. A handful of costly requests at once makes other requests fail in any way but the contract's 503, or leaves the service failing after they end. |
+| 2. Cursors and forged values | A cursor that was forged, replayed, taken from another list, release or filter, or changed in any part is followed. A value at or past an integer bound, malformed or over-long input, or an injection through a path part, a cursor or a filter changes what is read. The service answers 500 or echoes input unsafely. |
+| 3. Caches | One content state answers for another: `current` after an activation, or a pinned release, served from an entry, `ETag` or `Cache-Control` of the other. Within one release, the `ETag` of one request answers 304 for another (another page, filter, view or concept; HEAD against GET). |
+| 4. Errors and logs | A failure is anything but an RFC 9457 problem of the contract's closed list. An answer, or a log line a caller can cause, shows a stack, SQL, a path or a secret. |
+| 5. The loader | A damaged or hostile release file (truncated, oversized, malformed, crafted, entity expansion, an external entity or DTD, a zip bomb, member names with paths or links, a member of the wrong name, an HTML page in place of the file) builds a state, leaves a partial one, changes a published one, extracts a file by its name, or makes the build fetch anything from the network. `oncospec load` takes a state directory whose files were changed after the build (manifest and files disagree), or a second build writes into a directory that holds a state. |
+| 6. Correctness | An answer of M1.1 differs from the release file: content invented, defaulted, dropped or changed. |
+| 7. Cross-origin | An `Origin` gets more than the contract allows, or credentials are allowed. |
+
+Rows 3 and 5 run against a scratch database and scratch state directories, never the shared ones. Row 1's times count
+only on a quiet machine; its row counts do not depend on load.
+
+## What holds each row
+
+| Row | Checked by | Held by |
+| --- | --- | --- |
+| 1. Cost | **Open:** no independent check (D28, #107) | `test_queries_cost.py`, `test_queries_value_sets.py` (rows at N and 4N); the contract's bounds (`test_contract.py`); the timed checks `scripts/check_a3.py` to `check_a9.py` |
+| 2. Cursors and forged values | two testers | `test_service_cursors.py`, `test_service_problems.py`, `test_service_schemathesis.py`, `test_service_batch.py`, `test_service_value_sets.py` |
+| 3. Caches | two testers | `test_service_two_states.py`, `test_service_http.py` |
+| 4. Errors and logs | two testers | `test_service_problems.py`, `test_service_serve.py`; the reader's rights: `test_service_reader.py` |
+| 5. The loader | two testers, and a third for the fixes | `test_build_sources.py`, `test_build_ncit*.py`, `test_build_cadsr.py`, `test_store_sources.py`, `test_store_cli.py` |
+| 6. Correctness | `scripts/compare_release.py`, a reader of the release file that shares no code with the service, over every concept and every code number below the highest; A6's check, against the release file too. The checks of A4, A5 and A9 read the builder's state files and A3's reads A2's answers, so they hold the service to the state, not to the release file | the same scripts, run on the full release at a milestone's close (`docs/evidence/`) |
+| 7. Cross-origin | two testers | `test_service_http.py`, `test_service_batch.py` |
+
+## Gaps said openly, not attacked now
+
+- **Row 1 (cost) has had no independent check.** M1.1 closes without it by the owner's decision (D28); it is a
+  condition before the first public deployment (#107).
+- The trust boundary of `oncospec load`: a state directory is the operator's own build. Its files are checked
+  against the manifest and the manifest against the state's own record; one re-hashed after its rows were edited loads.
+- Slow or very many connections and oversized headers: a front door takes them over on AWS (D24).
+- **The testers saw A1, A2, A4, A5, P1 and P5.** A3, A6 and A9 were merged after them. Those three are held by their
+  tests, their checks and the shared rules (the two-states crawl, the bound on every text of a URL, the problem types)
+  until M1.3's close, when fresh testers attack them too (#108).
+- What a contract-only attacker cannot see is held by tests: that the reader role cannot write
+  (`test_service_reader.py`), and that a failure of the store names nothing of it (`test_service_problems.py`).
+- What stays unproven: an attack finds faults, it cannot show there are none. Every gap found is named here.
