@@ -756,6 +756,11 @@ decision above.
     of the database that is no content state.
   - **Conditions:** the 1-minute load average was 12.5 at the start, above 10, from other sessions' work; it was 10.2
     after A6, 7.6 when A9 started and 2.9 at the end. So `TIME_LIMITS` stays 2 s for A3, A6 and A9.
+- **M1.1's answers equal the release file (#85, row 6).** `scripts/compare_release.py` read `Thesaurus.owl` 26.09d on
+  its own and compared A2's full view, A4's five lists and A5's relationships of all 213,524 concepts through HTTP,
+  every page: 14,092,585 comparisons, no difference (`docs/evidence/m1.1-reader-26.09d.json`, 2026-12-25, 25 min).
+  The report names what it does not compare. The earlier run's six 503 answers did not come back, at a load of up to
+  39. The concepts were dealt out to four processes, each with its own server; the checks are the script's.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
