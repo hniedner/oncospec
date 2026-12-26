@@ -189,17 +189,18 @@ def _grandchildren(count: int, text: str) -> str:
     return ''.join(_class(code, f'{_stated(parent)}        <P108>Synthetic {code}</P108>\n') for code, parent in links)
 
 
-def build_hierarchy_state(
+def build_hierarchy_state(  # noqa: PLR0913 - one switch for each optional part of the state
     directory: Path,
     *,
     version: str = FIXTURE_VERSION,
     declared: bool = False,
     grandchildren: int = 0,
     even: bool = False,
+    extra: str = '',
 ) -> Path:
     """Build the fixture with the synthetic classes, under `version`, into the state directory `directory`; with
     `declared`, `BROAD`, `BOUNDED` and `DEEP` are concepts of it too; with `grandchildren`, C20 has that many
-    children; with `even`, `EVEN` is a concept of it."""
+    children; with `even`, `EVEN` is a concept of it; `extra` is more classes, as OWL text."""
     text = FIXTURE.read_text(encoding='utf-8')
     for code in (TOP, HUNDRED, MANY, FEW, ABSENT, APEX, STEP, MIDDLE, SHORTCUT, BELOW, DEEP, EVEN, *CHILDREN):
         assert f'#{code}"' not in text, f'the fixture already names {code}'
@@ -208,6 +209,7 @@ def build_hierarchy_state(
     source = directory.parent / f'{directory.name}.owl'
     classes = _classes() + (_declared() if declared else '') + _grandchildren(grandchildren, text)
     classes += _class(EVEN, ''.join(map(_stated, HUNDRED_CHILDREN))) if even else ''
+    classes += extra
     _ = source.write_text(text.replace('</rdf:RDF>', classes + '</rdf:RDF>'), encoding='utf-8')
     build(source, directory, history=HISTORY if version == FIXTURE_VERSION else None)
     return directory

@@ -62,6 +62,32 @@ FIRST_PAGES: Final = (
 )
 ONE_PAGE: Final = frozenset({(TOP, ''), (RICH, '?view=full')})
 
+VALUE_SET: Final = 'C700000'
+MEMBERS: Final = {
+    version: [f'C{number}' for number in range(700001, 700102 + (version == SYNTHETIC_VERSION))] for version in PINNED
+}
+"""A value set of more than a page of members in each state, one member more in the synthetic one, so that the two
+states' answers of it differ."""
+VALUE_SET_READS: Final = ('', '/members')
+"""A9's reads of `VALUE_SET`, as what follows its path; the members have a second page."""
+_NS: Final = 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#'
+
+
+def _value_set(version: str) -> str:
+    """`VALUE_SET` and its members of `version`, as OWL classes."""
+    head = f'    <owl:Class rdf:about="{_NS}{VALUE_SET}">\n        <P372>Yes</P372>\n'
+    lines = [head + f'        <NHC0>{VALUE_SET}</NHC0>\n    </owl:Class>\n']
+    member = (
+        '    <owl:Class rdf:about="{ns}{code}">\n        <A8 rdf:resource="{ns}{of}"/>\n        <NHC0>{code}</NHC0>\n'
+    )
+    lines += [member.format(ns=_NS, code=code, of=VALUE_SET) + '    </owl:Class>\n' for code in MEMBERS[version]]
+    return ''.join(lines)
+
+
+def value_set_path(version: str, rest: str = '') -> str:
+    return f'/terminology/ncit@{version}/value-sets/{VALUE_SET}{rest}'
+
+
 # The reads that name no one state but say which is current, and those that say nothing of any state.
 LISTINGS: Final = ('/terminology', '/terminology/ncit/versions', '/terminology/ncit/channels', '/platform/states')
 STATELESS: Final = ('/platform/limits', '/openapi.json')
@@ -101,6 +127,13 @@ def crawl(client: TestClient, version: str) -> dict[str, Page]:
         cursor = first.answer.json()['nextCursor']
         assert cursor is not None, f'{url} has no second page'
         pages[f'{code}{rest} page 2'] = got(client, with_query(url, f'cursor={cursor}'))
+    for rest in VALUE_SET_READS:
+        url = value_set_path(version, rest)
+        first = pages[f'{VALUE_SET}{rest}'] = got(client, url)
+        if rest == '/members':
+            cursor = first.answer.json()['nextCursor']
+            assert cursor is not None, f'{url} has no second page'
+            pages[f'{VALUE_SET}{rest} page 2'] = got(client, with_query(url, f'cursor={cursor}'))
     return pages
 
 
@@ -121,7 +154,10 @@ def activate(database: Database, version: str) -> None:
 def client(database: Database, reader: Reader, tmp_path: Path) -> Iterator[TestClient]:
     """The service over the synthetic hierarchy as 26.09d (current) and as the synthetic version."""
     del reader
-    states = [build_hierarchy_state(tmp_path / version, version=version, even=True) for version in PINNED]
+    states = [
+        build_hierarchy_state(tmp_path / version, version=version, even=True, extra=_value_set(version))
+        for version in PINNED
+    ]
     _ = load_current(database, *states)
     with TestClient(create_app(), follow_redirects=False) as running:
         yield running
@@ -235,6 +271,7 @@ def _missed(paths: list[str]) -> list[str]:
     `FIRST_PAGES` follows (a concept's read and its tail), every other only as a listing or a stateless read, unless
     it is named in `NOT_CRAWLED` with its reason."""
     templates = {_CONCEPT + urlsplit(rest).path for _, rest in FIRST_PAGES}
+    templates |= {'/terminology/{t}@{v}/value-sets/{id}' + rest for rest in VALUE_SET_READS}
     crawled = {*LISTINGS, *STATELESS}
     return [
         path
@@ -252,7 +289,7 @@ def test_every_path_of_the_contract_is_crawled() -> None:
 def test_a_path_naming_a_state_is_crawled_only_as_the_template_read() -> None:
     """Given a path naming a state that is no concept's read (no `{code}`), or a concept's read whose tail no first page
     follows, then it is not taken as crawled: only the very template a read follows counts."""
-    assert _missed(['/terminology/{t}@{v}/value-sets/{id}', f'{_CONCEPT}/siblings', _CONCEPT]) == [
-        '/terminology/{t}@{v}/value-sets/{id}',
+    assert _missed(['/terminology/{t}@{v}/subsets/{id}', f'{_CONCEPT}/siblings', _CONCEPT]) == [
+        '/terminology/{t}@{v}/subsets/{id}',
         f'{_CONCEPT}/siblings',
     ]
