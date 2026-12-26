@@ -134,6 +134,14 @@ it does not expect, naming the line (a `modify` line, for example, which only th
 writes, means EVS changed the subset file's form), and on an archive that holds anything but the one member
 `subset_cumulative_history_<v>.txt`. Such a release is built with `--without-history` until the reader is changed.
 
+A build writes into a temporary directory `.<name>.<random>` beside its target and renames it into place at the end. It
+refuses a target inside a published state: any directory above it holding an entry `manifest.json` is taken as one
+(symbolic links followed), so build elsewhere than under another tool's `manifest.json`. Refused, stopped by Ctrl-C,
+HUP (a closed terminal) or TERM, or refused a file by the system, it removes its temporary directory and says why on
+one line. A build stopped at once (QUIT, KILL, a power cut) can leave `.<name>.<random>` behind, which is safe to
+remove. An NCIt build refuses a release whose closure (every ancestor and descendant pair) passes 16,000,000 rows,
+about ten times that of 26.09d, naming the count it reached.
+
 The full NCIt 26.09d release (`data/ncit/26.09d/Thesaurus.owl`, unzipped from the EVS file server's
 `Thesaurus_26.09d.OWL.zip`) builds in about 36 s (2.4 GB at its peak) and loads in about 14 s (on the workstation of 2026-12-20). It is also
 version 26.09d, so it goes into a database of its own on the same server, beside the fixture's:

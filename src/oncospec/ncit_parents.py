@@ -9,24 +9,34 @@ def number(code: str) -> int:
     return int(code[1:])
 
 
-def closure(parents: dict[str, list[tuple[str, bool]]]) -> list[tuple[str, str, int]]:
+def closure(parents: dict[str, list[tuple[str, bool]]], bound: int) -> list[tuple[str, str, int]]:
     """Every (ancestor, descendant, depth) over the parent edges of both kinds, without the self pair, `depth` the
-    fewest edges; ordered by ancestor number, depth and descendant number. A cycle fails the build."""
+    fewest edges; ordered by ancestor number, depth and descendant number. A cycle fails the build, and so do more
+    than `bound` rows, counted as each concept's ancestors are added: a small file cannot make the build hold more."""
     up = {code: [parent for parent, _ in edges] for code, edges in parents.items()}
     rows: list[tuple[str, str, int]] = []
-    for descendant, nearest in up.items():
-        depths: dict[str, int] = {}
-        frontier, depth = nearest, 1
-        while frontier:
-            found = [code for code in dict.fromkeys(frontier) if code not in depths]
-            if descendant in found:
-                raise BuildError(f'{descendant}: a cycle of parents leads back to it')
-            for code in found:
-                depths[code] = depth
-            frontier, depth = [parent for code in found for parent in up.get(code, [])], depth + 1
-        rows.extend((ancestor, descendant, at) for ancestor, at in depths.items())
+    for descendant in up:
+        rows.extend((ancestor, descendant, at) for ancestor, at in _ancestors(descendant, up).items())
+        if len(rows) > bound:
+            raise BuildError(
+                f'the closure of the parent edges passes {bound} rows: {len(rows)} counted at {descendant}'
+            )
     rows.sort(key=lambda row: (number(row[0]), row[2], number(row[1])))
     return rows
+
+
+def _ancestors(descendant: str, up: dict[str, list[str]]) -> dict[str, int]:
+    """`descendant`'s ancestors, each at the fewest edges up to it; a cycle back to it fails the build."""
+    depths: dict[str, int] = {}
+    frontier, depth = up[descendant], 1
+    while frontier:
+        found = [code for code in dict.fromkeys(frontier) if code not in depths]
+        if descendant in found:
+            raise BuildError(f'{descendant}: a cycle of parents leads back to it')
+        for code in found:
+            depths[code] = depth
+        frontier, depth = [parent for code in found for parent in up.get(code, [])], depth + 1
+    return depths
 
 
 def check_path_work(parents: dict[str, list[tuple[str, bool]]], bound: int) -> None:

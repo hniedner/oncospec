@@ -346,6 +346,46 @@ def test_a_concept_whose_paths_work_is_past_the_bound_fails_the_build(tmp_path: 
     _refused(tmp_path, _lattice(layers), 'C1:', str(ncit.MAX_PATH_WORK))
 
 
+def _chain(length: int) -> str:
+    """A release whose concepts C1 to C<length> each have the next as their one parent: its closure holds
+    length * (length - 1) / 2 rows."""
+    return document(
+        ''.join(klass(f'C{n}', *([parent(f'C{n + 1}')] if n < length else [])) for n in range(1, length + 1))
+    )
+
+
+def test_a_release_whose_closure_is_within_its_bound_builds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given a chain whose closure holds exactly MAX_CLOSURE rows (a bound patched small for the test), then the
+    release builds and its closure holds them all."""
+    monkeypatch.setattr(ncit, 'MAX_CLOSURE', 45)
+
+    state = build_document(tmp_path, _chain(10))
+
+    assert len((state / 'closure.jsonl').read_text(encoding='utf-8').splitlines()) == 45
+
+
+def test_a_release_whose_closure_passes_its_bound_fails_the_build_while_it_is_computed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a chain of 2,000 concepts (a closure of 1,999,000 rows: a small file making huge work) and MAX_CLOSURE
+    patched to 45, then the build fails naming the bound and the rows counted when it stopped, which are within one
+    concept's ancestors of the bound: the closure is refused while it is computed, never held whole."""
+    monkeypatch.setattr(ncit, 'MAX_CLOSURE', 45)
+
+    with pytest.raises(BuildError) as refusal:
+        _ = build_document(tmp_path, _chain(2000))
+
+    found = re.fullmatch(r'the closure of the parent edges passes 45 rows: (\d+) counted at C\d+', str(refusal.value))
+    assert found is not None, str(refusal.value)
+    assert 45 < int(found[1]) <= 45 + 2000
+
+
+def test_the_closures_bound_is_ten_times_that_of_nci_thesaurus_26_09d() -> None:
+    """The bound is named beside the others: about ten times the 1,640,321 rows of 26.09d's closure, so a real
+    terminology that outgrows it is refused with its count, and the bound is raised with that evidence."""
+    assert ncit.MAX_CLOSURE == 16_000_000
+
+
 @pytest.mark.parametrize(
     ('declarations', 'code'),
     [
