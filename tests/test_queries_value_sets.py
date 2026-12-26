@@ -171,7 +171,11 @@ def test_a_page_of_members_starts_after_the_code_given_and_names_its_last_code_w
     assert (found.total, found.after) == (207, None if last else expected[-1])
 
 
-@pytest.mark.parametrize('after', ['C11', f'C{10**30}', 'C12578'], ids=['no member', 'past every member', 'a concept'])
+@pytest.mark.parametrize(
+    'after',
+    ['C11', f'C{10**30}', 'C12578', 'C800103'],
+    ids=['no member', 'past every member', 'a concept', 'a source of another association to the value set'],
+)
 def test_a_page_of_members_after_a_code_that_is_no_member_is_refused(
     database: Database, state: State, after: str
 ) -> None:

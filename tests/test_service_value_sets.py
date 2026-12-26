@@ -269,6 +269,20 @@ def test_a_cursor_issued_for_another_value_set_list_or_release_is_an_invalid_req
     assert synthetic.get(with_query(issued, f'cursor={cursor}')).status_code == 200
 
 
+def test_a_cursor_of_one_value_set_is_refused_on_another_that_holds_its_last_code_too(synthetic: TestClient) -> None:
+    """Given a cursor of MAIN's members whose last code (C9) is a member of UNFLAGGED too, with one after it there,
+    when it is sent to UNFLAGGED's members, then 400 `invalid-request` naming both value sets: a cursor continues only
+    the value set it was issued for, not every one that shares its key."""
+    parts = parts_of(cursor_of(synthetic, members_of(MAIN)))
+    shared = cursor_holding([*parts[:-1], 'C9'])
+    assert 'C9' in MAIN_MEMBERS
+    assert 'C9' in UNFLAGGED_MEMBERS[:-1]
+
+    body = assert_problem(synthetic.get(members_of(UNFLAGGED), params={'cursor': shared}), '/problems/invalid-request')
+
+    assert body['detail'] == f'the cursor continues the members of {MAIN}, not of {UNFLAGGED}'
+
+
 @pytest.mark.parametrize('cursor', BAD_CURSORS.values(), ids=BAD_CURSORS.keys())
 def test_a_cursor_that_does_not_decode_or_breaks_the_contracts_form_is_an_invalid_request(
     synthetic: TestClient, cursor: str
