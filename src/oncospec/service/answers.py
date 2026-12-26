@@ -47,6 +47,15 @@ def check_query(request: Request, allowed: frozenset[str]) -> None:
         raise ProblemError('invalid-request', f'the query takes {takes}')
 
 
+def read_headers(request: Request, asked: str, pinned: str) -> dict[str, str]:
+    """The caching headers of a read of one release: `pinned` is its path with the release's version, which a `current`
+    read (`asked`) names as its `Content-Location`, with the request's query."""
+    if asked != 'current':
+        return {'Cache-Control': PINNED_CACHE}
+    query = f'?{request.url.query}' if request.url.query else ''
+    return {'Content-Location': f'{pinned}{query}', 'Cache-Control': CURRENT_CACHE}
+
+
 def tagged(request: Request, body: Mapping[str, object], headers: dict[str, str]) -> Response:
     """`body` with `headers` and its strong tag (X11): 304 without a body when `If-None-Match` names the tag."""
     answer = JSONResponse(body)
