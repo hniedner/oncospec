@@ -1,11 +1,11 @@
-"""The HTTP service: the built operations of `spec/operations.yaml` (A1, A2, A3, A4, A5, A9, P1, P5), as
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1, A2, A3, A4, A5, A6, A9, P1, P5), as
 `spec/openapi.yaml` states them.
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, encoded slashes, CORS,
 internal errors, D17; the trace and the logger in `tracing`), `reads` (the reader role, the time limits, a read within
 its limit and the listing of states), `answers` (the parameters, the query check, caching and tags), and the routes by
-area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4), `relationships` (A5), `value_sets` (A9) and
-`platform` (P1, P5).
+area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4), `relationships` (A5), `kinds` (A6),
+`value_sets` (A9) and `platform` (P1, P5).
 """
 
 import asyncio
@@ -24,6 +24,7 @@ from uvicorn.config import LOGGING_CONFIG
 
 from oncospec.service import batch
 from oncospec.service.hierarchy import Hierarchy
+from oncospec.service.kinds import Kinds
 from oncospec.service.middleware import EncodedSlashes
 from oncospec.service.middleware import InternalErrors
 from oncospec.service.middleware import PublicCORS
@@ -87,6 +88,7 @@ def create_app() -> FastAPI:
         f'{concepts}/descendants': hierarchy.get_descendants,
         f'{concepts}/paths': hierarchy.get_paths,
         f'{concepts}/relationships': Relationships(reads).get_relationships,
+        '/terminology/{t}@{v}/relationship-kinds': Kinds(reads).get_relationship_kinds,
         '/terminology/{t}@{v}/value-sets/{id}': value_sets.get_value_set,
         '/terminology/{t}@{v}/value-sets/{id}/members': value_sets.get_members,
     }

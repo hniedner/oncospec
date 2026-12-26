@@ -1251,6 +1251,18 @@ so it is set by the owner here, keyed by stable code (#39). The owner chose on 2
 - **Read by code, never by label.** A label is never read to decide the mark. A release that lacks one of these codes
   or labels it differently is reported, and the list is not extended until the owner decides. The answer says the
   classification is this project's, set by D22.
+- **As A6 serves it** (#40, 2026-12-25; the coordinator's form, by the plan the advisor approved):
+  - The first entry is the terminology's own parents, `rdfs:subClassOf` with the type `parent`, so that hierarchy stands
+    beside the others in one list. Then every role and association the release declares, used or not.
+  - That entry covers both of A4's edges, `stated` and `defining`, and names them. This is the advisor's reading of
+    D22 (2026-12-25; the owner may overrule it): a named class in a definition's intersection is a superclass by OWL's
+    meaning, the same link written in another place of the file, and EVS serves both as parents. A second entry would
+    tell a client of two hierarchies where there is one. 24,164 concepts of 26.09d have defining parents alone.
+  - `unmatched` is the report the entry above asks for: a listed code the release does not declare, or labels
+    otherwise. A code labelled otherwise keeps its mark, for the mark is read by code. 26.09d has none.
+  - A5's `kind` is held to the same declarations: one the release does not declare is refused (400), no longer an
+    empty list. A declared kind a concept does not use is still an empty list.
+  - On 26.09d: 151 entries in 14,692 bytes. The build fails past 1,000 declared kinds, so the list is never cut.
 
 ## D23 · A4 states whether a concept is active, by one rule (advisor's ruling, 2026-12-23; the owner may overrule)
 

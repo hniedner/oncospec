@@ -32,13 +32,12 @@ from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route'
 from oncospec import queries
 from oncospec import store
 from oncospec.contract import pattern
-from oncospec.service.answers import CURRENT_CACHE
-from oncospec.service.answers import PINNED_CACHE
 from oncospec.service.answers import CodeParam
 from oncospec.service.answers import CursorParam
 from oncospec.service.answers import TerminologyParam
 from oncospec.service.answers import VersionParam
 from oncospec.service.answers import check_query
+from oncospec.service.answers import read_headers
 from oncospec.service.answers import tagged
 from oncospec.service.problems import ProblemError
 from oncospec.service.reads import Read
@@ -327,12 +326,7 @@ def list_answer(  # noqa: PLR0913 - the request, the list, the read, the page, i
         'next': None if next_cursor is None else f'{pinned}?{kept}cursor={next_cursor}',
         'nextCursor': next_cursor,
     }
-    headers: dict[str, str] = {}
-    if listed.version == 'current':
-        query = f'?{request.url.query}' if request.url.query else ''
-        headers['Content-Location'] = f'{pinned}{query}'
-    headers['Cache-Control'] = CURRENT_CACHE if listed.version == 'current' else PINNED_CACHE
-    return tagged(request, body, headers)
+    return tagged(request, body, read_headers(request, listed.version, pinned))
 
 
 def cursor_text(parts: list[object]) -> str:

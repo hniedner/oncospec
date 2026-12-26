@@ -24,12 +24,11 @@ from oncospec import queries
 from oncospec import value_sets
 from oncospec.contract import max_length
 from oncospec.contract import pattern
-from oncospec.service.answers import CURRENT_CACHE
-from oncospec.service.answers import PINNED_CACHE
 from oncospec.service.answers import CursorParam
 from oncospec.service.answers import TerminologyParam
 from oncospec.service.answers import VersionParam
 from oncospec.service.answers import check_query
+from oncospec.service.answers import read_headers
 from oncospec.service.answers import tagged
 from oncospec.service.hierarchy import PAGE
 from oncospec.service.hierarchy import Listed
@@ -120,11 +119,7 @@ class ValueSets:
             'members': count,
             **({'publish': publish[0]} if publish else {}),
         }
-        headers: dict[str, str] = {}
-        if v == 'current':
-            headers['Content-Location'] = f'/terminology/{t}@{state.version}/value-sets/{id}'
-        headers['Cache-Control'] = CURRENT_CACHE if v == 'current' else PINNED_CACHE
-        return tagged(request, body, headers)
+        return tagged(request, body, read_headers(request, v, f'/terminology/{t}@{state.version}/value-sets/{id}'))
 
     async def get_members(
         self,

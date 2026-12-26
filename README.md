@@ -213,6 +213,13 @@ uv run python -m scripts.check_a5 data/states/ncit-26.09d data/recordings/evs-26
   --base-url http://127.0.0.1:8000
 ```
 
+A6's check compares the relationship kinds with the release file's own declarations and D22's list, reading neither
+the state nor the builder's code:
+
+```bash
+uv run python -m scripts.check_a6 data/ncit/26.09d/Thesaurus.owl a6.json --base-url http://127.0.0.1:8000
+```
+
 ## Sources of the specification
 
 - "EVS and caDSR APIs: target state, gaps and serving architecture", NCI Semantic

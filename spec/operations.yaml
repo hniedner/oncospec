@@ -123,9 +123,6 @@ terminology:
     mcp_tools: [list_relationships, expand_cohort]
     scope: in
     source: ncit-release
-    open: >-
-      NCIt does not mark which roles exclude. The classification by stable code needs a
-      published source or an owner-approved list; it is not inferred from role names.
   - id: A7
     title: History and replacements
     form:

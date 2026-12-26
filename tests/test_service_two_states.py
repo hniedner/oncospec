@@ -4,8 +4,9 @@
 """One cache entry never serves two content states (#86, D26): every read of a state, its `current` and its pinned
 URL, under two loaded states of `ncit` and across an activation between them, through the service.
 
-The two states hold the same hierarchy and differ in their version alone, so whatever would tell their answers apart
-by content cannot hide a tag, a location or a cursor that is not bound to the release. The URLs are listed here: a
+The two states hold the same hierarchy, so whatever would tell a concept's answers apart by content cannot hide a
+tag, a location or a cursor that is not bound to the release; their value sets and their declared kinds differ, so an
+answer of one release served for the other shows. The URLs are listed here: a
 route added to the contract fails `test_every_path_of_the_contract_is_crawled` until it is listed here.
 """
 
@@ -25,6 +26,7 @@ from tests.hierarchy_support import EVEN
 from tests.hierarchy_support import MANY
 from tests.hierarchy_support import TOP
 from tests.hierarchy_support import build_hierarchy_state
+from tests.ncit_support import role
 from tests.service_support import assert_problem
 from tests.service_support import concept_path
 from tests.service_support import with_query
@@ -84,6 +86,21 @@ def _value_set(version: str) -> str:
     return ''.join(lines)
 
 
+KINDS_PATH: Final = '/relationship-kinds'
+ONLY_SYNTHETIC: Final = 'R901'
+"""A role only the synthetic version declares."""
+
+
+def _declarations(version: str) -> str:
+    """R900, labelled after `version`, and in the synthetic version `ONLY_SYNTHETIC`."""
+    only = role(ONLY_SYNTHETIC, 'only synthetic') if version == SYNTHETIC_VERSION else ''
+    return role('R900', f'kind of {version}') + only
+
+
+def kinds_path(version: str) -> str:
+    return f'/terminology/ncit@{version}{KINDS_PATH}'
+
+
 def value_set_path(version: str, rest: str = '') -> str:
     return f'/terminology/ncit@{version}/value-sets/{VALUE_SET}{rest}'
 
@@ -121,7 +138,7 @@ def got(client: TestClient, url: str) -> Page:
 def crawl(client: TestClient, version: str) -> dict[str, Page]:
     """The first page of every read in `FIRST_PAGES` under `version`, and the second page of each list, by a name that
     does not depend on the version."""
-    pages: dict[str, Page] = {}
+    pages: dict[str, Page] = {KINDS_PATH: got(client, kinds_path(version))}
     for code, rest in FIRST_PAGES:
         url = concept_path(code, version) + rest
         first = pages[f'{code}{rest}'] = got(client, url)
@@ -158,7 +175,9 @@ def client(database: Database, reader: Reader, tmp_path: Path) -> Iterator[TestC
     """The service over the synthetic hierarchy as 26.09d (current) and as the synthetic version."""
     del reader
     states = [
-        build_hierarchy_state(tmp_path / version, version=version, even=True, extra=_value_set(version))
+        build_hierarchy_state(
+            tmp_path / version, version=version, even=True, extra=_value_set(version) + _declarations(version)
+        )
         for version in PINNED
     ]
     _ = load_current(database, *states)
@@ -184,6 +203,22 @@ def test_no_tag_of_one_release_validates_a_read_of_the_other(client: TestClient)
                 wrong.append(f'{other.url} with the tag of {page.url}: {crossed}')
 
     assert not wrong, '\n'.join(wrong)
+
+
+def test_each_release_answers_the_kinds_it_declares_and_holds_a5s_kind_to_them(client: TestClient) -> None:
+    """Given two releases that label R900 differently and of which one alone declares R901, when the kinds of each are
+    read and a concept's relationships are asked for R901, then each lists its own declarations, and R901 is an empty
+    list where it is declared and `invalid-request` where it is not."""
+    for version in (*PINNED, FIXTURE_VERSION):  # the first again, after the other was read
+        labels = {
+            entry['code']: entry.get('label') for entry in got(client, kinds_path(version)).answer.json()['kinds']
+        }
+        assert labels['R900'] == f'kind of {version}', version
+        assert (ONLY_SYNTHETIC in labels) == (version == SYNTHETIC_VERSION), version
+    asked = f'/relationships?kind={ONLY_SYNTHETIC}'
+
+    assert got(client, concept_path(RICH, SYNTHETIC_VERSION) + asked).answer.json()['total'] == 0
+    _ = assert_problem(client.get(concept_path(RICH, FIXTURE_VERSION) + asked), '/problems/invalid-request')
 
 
 def test_current_names_the_current_release_and_its_pinned_url(client: TestClient, database: Database) -> None:
@@ -275,6 +310,7 @@ def _missed(paths: list[str]) -> list[str]:
     it is named in `NOT_CRAWLED` with its reason."""
     templates = {_CONCEPT + urlsplit(rest).path for _, rest in FIRST_PAGES}
     templates |= {'/terminology/{t}@{v}/value-sets/{id}' + rest for rest in VALUE_SET_READS}
+    templates.add('/terminology/{t}@{v}' + KINDS_PATH)
     crawled = {*LISTINGS, *STATELESS}
     return [
         path

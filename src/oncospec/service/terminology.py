@@ -17,11 +17,11 @@ from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route'
 
 from oncospec import store
 from oncospec.service.answers import CURRENT_CACHE
-from oncospec.service.answers import PINNED_CACHE
 from oncospec.service.answers import CodeParam
 from oncospec.service.answers import TerminologyParam
 from oncospec.service.answers import VersionParam
 from oncospec.service.answers import check_query
+from oncospec.service.answers import read_headers
 from oncospec.service.answers import tagged
 from oncospec.service.problems import ProblemError
 from oncospec.service.reads import Store
@@ -103,13 +103,8 @@ class Terminology:
         """A2: the concept `code` of the state `t@v` in the view asked for."""
         check_query(request, _QUERY)
         document, state = await self._read(t, v, code)
-        headers: dict[str, str] = {}
-        if v == 'current':
-            query = f'?{request.url.query}' if request.url.query else ''
-            headers['Content-Location'] = f'/terminology/{t}@{state["version"]}/concepts/{code}{query}'
-        headers['Cache-Control'] = CURRENT_CACHE if v == 'current' else PINNED_CACHE
         body = {'state': state, 'license': license_of(state), 'concept': concept_view(document, view)}
-        return tagged(request, body, headers)
+        return tagged(request, body, read_headers(request, v, f'/terminology/{t}@{state["version"]}/concepts/{code}'))
 
     async def list_terminologies(self, request: Request) -> Response:
         """A1: each terminology with a loaded state, by name, with the version its `current` names, if any."""
