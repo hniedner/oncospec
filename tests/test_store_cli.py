@@ -229,9 +229,14 @@ def test_ctrl_c_of_load_or_activate_is_one_line_naming_the_signal_and_returns_13
         raise AssertionError
 
     monkeypatch.setattr(asyncpg, 'connect', interrupted)
+    # Ctrl-C as an interactive shell delivers it, whatever pytest was started with (a job started with `&` ignores INT).
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        status = main([command, argument])
+    finally:
+        _ = signal.signal(signal.SIGINT, previous)
 
-    assert main([command, argument]) == 128 + signal.SIGINT
-
+    assert status == 128 + signal.SIGINT
     err = capsys.readouterr().err
     assert len(err.strip().splitlines()) == 1
     assert err.startswith(f'{command}: ')
