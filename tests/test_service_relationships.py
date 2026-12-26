@@ -228,11 +228,12 @@ def test_a_kind_the_release_does_not_declare_is_an_invalid_request_before_the_co
 ) -> None:
     """Given a `kind` of the right form that the release does not declare, when the relationships of a concept, or of
     a code the state holds no concept of, are asked for it, then 400 `invalid-request` whose detail names `kind` and
-    the code asked as the kind."""
+    the code asked as the kind, with the `state` it was resolved in."""
     body = assert_problem(synthetic.get(path(code, f'kind={kind}')), '/problems/invalid-request')
 
     assert 'kind' in body['detail']
     assert kind in body['detail']
+    assert body['state'] == answered(synthetic, path(CROWD))['state']
 
 
 def test_a_declared_kind_of_a_code_that_is_no_concept_is_still_an_unknown_concept(synthetic: TestClient) -> None:

@@ -49,7 +49,8 @@ def declared(element: str, code: str, label: str | None) -> str:
 
 
 def owl(roles: dict[str, str | None], associations: dict[str, str | None], late: str = '') -> str:
-    """A release of these declarations, then one concept, then `late`."""
+    """A release of these declarations, then one concept, then `late`. An annotation property among them and a class
+    before the concept have no code, so neither is read."""
     return ''.join(
         [
             '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"',
@@ -57,8 +58,10 @@ def owl(roles: dict[str, str | None], associations: dict[str, str | None], late:
             '<owl:Ontology><owl:versionInfo>26.09d</owl:versionInfo></owl:Ontology>',
             declared('AnnotationProperty', 'P90', 'FULL_SYN'),
             declared('AnnotationProperty', 'hasDbXref', None),
+            declared('AnnotationProperty', 'Alternate_Name', None),
             *(declared('AnnotationProperty', code, label) for code, label in associations.items()),
             *(declared('ObjectProperty', code, label) for code, label in roles.items()),
+            '<owl:Class/>',
             '<owl:Class rdf:about="http://example.org/Thesaurus.owl#C12">',
             '<owl:Class rdf:about="http://example.org/Thesaurus.owl#C99"/></owl:Class>',
             declared('Class', 'C13', None),
@@ -203,7 +206,8 @@ def failed(run: Run, *failures: str, release: str | None = None) -> None:
 
 def test_a_service_that_agrees_passes_and_the_report_holds_the_figures(check: Run) -> None:
     """Given a service that answers what the file declares, when the check runs, then it exits 0 and reports the file's
-    roles and associations, those without a label, the unmatched codes and the answer's size."""
+    roles and associations, those without a label, the unmatched codes, the answer's size, the reading's duration and
+    the limit. What the file holds without a code is neither a kind nor the concept."""
     status, report = check('--passes', '2')
 
     assert (status, report['failures']) == (0, [])
@@ -212,6 +216,8 @@ def test_a_service_that_agrees_passes_and_the_report_holds_the_figures(check: Ru
     assert report['unmatched'] == answer()['unmatched']
     assert report['bytes'] == len(json.dumps(answer()))
     assert report['read']['n'] == 2
+    assert report['limit_ms'] == 300
+    assert report['reading_seconds'] >= 0
     assert check.front.urls().count(PINNED) == 4  # warm GET, HEAD and the two passes
 
 
@@ -269,7 +275,11 @@ FAULTS: Final[dict[str, tuple[Edit, list[str]]]] = {
         ['kinds A2: served twice'],
     ),
     'a kind in the wrong place': (moved, ['kinds A54: in the wrong place']),
-    'a label': (lambda body: entry(body, 'R2').update(label='Part'), ["kinds R2: label 'Part'"]),
+    'a label': (lambda body: entry(body, 'R2').update(label='Part'), ["kinds R2: label 'Part', expected 'Has_Part'"]),
+    'a member the file lacks, null': (
+        lambda body: entry(body, 'R10').update(label=None),
+        ["kinds R10: label None, expected '(absent)'"],
+    ),
     'a label invented': (lambda body: entry(body, 'R10').update(label=''), ["kinds R10: label ''"]),
     'a mark': (lambda body: entry(body, 'R142').update(mark='ordinary'), ["kinds R142: mark 'ordinary'"]),
     'a mark read from the label': (
@@ -293,7 +303,7 @@ FAULTS: Final[dict[str, tuple[Edit, list[str]]]] = {
     ),
     'unmatched out of order': (lambda body: body['unmatched'].reverse(), ['unmatched A3: in the wrong place']),
     'kinds no list': (lambda body: body.update(kinds=None), ['kinds: not a list']),
-    'the classification': (lambda body: body['classification'].update(decision='D2'), ['classification']),
+    'the classification': (lambda body: body['classification'].update(decision='D2'), ["'decision': 'D2', 'decided'"]),
     'no licence': (lambda body: body.pop('license'), ['members', 'no license']),
     'a member more': (lambda body: body.update(total=21), ['members']),
 }
