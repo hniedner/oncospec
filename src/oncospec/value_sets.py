@@ -1,5 +1,5 @@
-"""The read store's queries for value sets (A9) over a loaded layout-2 state, beside `queries` (which holds A4's, A5's
-and A8's, and is at its module length).
+"""The read store's queries for value sets (A9) over a loaded state of `store.TERMINOLOGY_LAYOUT`, beside `queries`
+(which holds A4's, A5's and A8's, and is at its module length).
 
 A value set is a concept that is the target of at least one `A8` (Concept_In_Subset) association, or that holds `P372`
 (Publish_Value_Set) `Yes`. Its direct members are the codes whose `A8` association targets it. Each function refuses a
