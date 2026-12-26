@@ -1250,7 +1250,9 @@ so it is set by the owner here, keyed by stable code (#39). The owner chose on 2
   classification is this project's, set by D22.
 - **As A6 serves it** (#40, 2026-12-25; the coordinator's form, by the plan the advisor approved):
   - The stated parents are the first entry, `rdfs:subClassOf` with the type `parent`, so the terminology's own hierarchy
-    stands beside the others in one list. Then every role and association the release declares, used or not.
+    stands beside the others in one list. The parents a definition names (A4's `defining` edges) belong to the same
+    hierarchy, and 24,164 concepts of 26.09d have no other. D22 lists the stated parents alone, so they get no entry; the
+    contract says so and sends a reader to A4 for the walk. Then every role and association the release declares, used or not.
   - `unmatched` is the report the entry above asks for: a listed code the release does not declare, or labels
     otherwise. A code labelled otherwise keeps its mark, for the mark is read by code. 26.09d has none.
   - A5's `kind` is held to the same declarations: one the release does not declare is refused (400), no longer an

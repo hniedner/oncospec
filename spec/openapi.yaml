@@ -1010,7 +1010,9 @@ paths:
         The kinds a relationship (A5) can have, as the release declares them, whether or not a concept uses them. The
         list is whole: it takes no filter and is not paged. `mark` is this project's classification, not the
         release's, set by its owner and keyed by code (`classification`); a label is never read to decide it. A code
-        of the classification that the release does not declare, or labels otherwise, is named in `unmatched`.
+        of the classification that the release does not declare, or labels otherwise, is named in `unmatched`. The
+        marks change only with this service, not with the release: after such a change a stored pinned answer can
+        show the earlier marks until its lifetime ends.
       parameters:
         - $ref: '#/components/parameters/terminology'
         - $ref: '#/components/parameters/version'
@@ -2468,7 +2470,9 @@ components:
         code:
           description: >-
             The code the release declares, an R-code for a role and an A-code for an association, as A5's `kind` takes
-            it; `rdfs:subClassOf` for the stated parents, which A4 serves.
+            it; `rdfs:subClassOf` for the stated parents. Those are not all of the terminology's own parents: A4 also
+            follows the parents a concept's definition names (its `defining` edges), many concepts have no other, and
+            no entry stands for them here. A walk of the terminology's own hierarchy is A4's, both edges together.
           type: 'string'
         type:
           type: 'string'
