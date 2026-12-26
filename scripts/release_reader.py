@@ -175,7 +175,7 @@ def _read_logical(concept: Concept, element: ET.Element, place: str, expression:
     """
     resource = element.get(RESOURCE)
     if resource is not None:
-        _stated(concept, resource, place)
+        _whole(concept, resource, place)
         return
     for sub in element:
         concept.roles.extend(_roles(sub, place, expression, ()))
@@ -183,7 +183,7 @@ def _read_logical(concept: Concept, element: ET.Element, place: str, expression:
         _add_parent(concept, parent, 'defining')
 
 
-def _stated(concept: Concept, resource: str, place: str) -> None:
+def _whole(concept: Concept, resource: str, place: str) -> None:
     """A named class as a whole element: `rdfs:subClassOf` it is the stated parent edge."""
     if place != 'subClassOf':
         raise ValueError('an owl:equivalentClass of a named class is not read')
@@ -201,10 +201,7 @@ def _read_class(release: Release, element: ET.Element, about: str) -> None:
         elif child.tag == SKIPPED:
             release.skipped['owl:disjointWith'] = release.skipped.get('owl:disjointWith', 0) + 1
         else:
-            annotation = _annotation(child)
-            concept.annotations.append(annotation)
-            if annotation.resource:
-                concept.associations.append((release.code_of(annotation.prop), local(annotation.value)))
+            concept.annotations.append(_annotation(child))
     release.concepts[concept.code] = concept
 
 
@@ -290,9 +287,34 @@ def _merge_described(release: Release) -> None:
         release.concepts[code].annotations.extend(release.described.pop(code))
 
 
+def _account_for_axioms(release: Release) -> None:
+    """An `owl:Axiom` on a concept is read as qualifiers on a text it states; one that is not would be dropped, so it is
+    refused. One on anything else (a property's declaration) is in no answer about a concept, and is counted."""
+    unread = set(release.axioms)
+    for code, concept in release.concepts.items():
+        unread.difference_update(_stated(code, concept.annotations))
+    for code, described in release.described.items():
+        unread.difference_update(_stated(code, described))
+    dropped = [key for key in unread if CODE.fullmatch(key[0])]
+    if dropped:
+        raise ValueError(
+            f'an owl:Axiom on an association, or on nothing its concept states, is not read: {min(dropped)}'
+        )
+    elsewhere = sum(len(axioms) for key, axioms in release.axioms.items() if not CODE.fullmatch(key[0]))
+    if elsewhere:
+        release.skipped['owl:Axiom on no concept'] = elsewhere
+
+
+def _stated(code: str, annotations: list[Annotation]) -> Iterator[tuple[str, str, str]]:
+    return ((code, a.prop, a.value) for a in annotations if not a.resource)
+
+
 def _index(release: Release) -> None:
     _merge_described(release)
+    _account_for_axioms(release)
     for concept in release.concepts.values():
+        links = [annotation for annotation in concept.annotations if annotation.resource]
+        concept.associations = [(release.code_of(link.prop), local(link.value)) for link in links]
         for parent, edges in concept.parents.items():
             release.children.setdefault(parent, {})[concept.code] = edges
         for role in concept.roles:
@@ -434,3 +456,10 @@ def unknown_codes(release: Release) -> list[str]:
     """Concept codes the file names (a parent, a target, a description) but declares no class of."""
     named = set(release.children) | set(release.incoming) | set(release.described)
     return sorted((code for code in named - set(release.concepts) if CODE.fullmatch(code)), key=order)
+
+
+def absent_codes(release: Release) -> list[str]:
+    """Every code up to the highest of a class that no class has, and `unknown_codes`."""
+    highest = max((int(code[1:]) for code in release.concepts if CODE.fullmatch(code)), default=0)
+    absent = {f'C{number}' for number in range(1, highest + 1)} - set(release.concepts)
+    return sorted(absent.union(unknown_codes(release)), key=order)

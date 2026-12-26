@@ -1,11 +1,14 @@
 """Compare the service's M1.1 answers with the NCIt release file itself (#85, row 6, correctness).
 
-Usage: uv run python -m scripts.compare_release <Thesaurus.owl> <base-url> <report.json> [--sample N --seed S]
+Usage: uv run python -m scripts.compare_release <Thesaurus.owl> <base-url>... <report.json> [--sample N --seed S]
        [--workers W]
 
 The release is read by `scripts/release_reader.py`, which shares no code with the service or the builder. Each
 concept's A2 full view, its A4 lists (parents, children, ancestors, descendants, paths) and its A5 relationships
-are read through HTTP from `<base-url>/terminology/ncit@<version>/...`, every page, and compared field by field.
+are read through HTTP from `<base-url>/terminology/ncit@<version>/...`, every page, and compared field by field;
+`members` compares which members each object has, so that one the file does not give is a difference. Without a
+sample, every code number up to the file's highest that no class has is asked for too, and must be unknown. With
+several base URLs the concepts are dealt out, one process for each URL, `--workers` at a time in each.
 The report counts, per route and field, what was compared and what was equal, and lists every difference with its
 code and request. The exit code is 1 on any difference.
 """
@@ -14,9 +17,11 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures import ThreadPoolExecutor
 import dataclasses
 import functools
+import hashlib
 import http.client
 import json
 from pathlib import Path
@@ -36,9 +41,12 @@ if TYPE_CHECKING:
 type Item = rr.Item
 ABSENT = '<absent>'
 SCALARS = ('code', 'name', 'status', 'deprecated')
+ENTRY_LISTS = ('synonyms', 'definitions', 'properties')
+PAGE_MEMBERS = ('state', 'license', 'code', 'total', 'next', 'nextCursor')
 NOT_COMPARED = (
     "A2's summary view: only the full view is read; the summary fields are compared inside it and in A4's items.",
-    '`license`: the release file states none (D16).',
+    "`license`'s content: the release file states none (D16). That each answer has the member is compared.",
+    "A concept above the file's highest code number: only the numbers up to it are asked for.",
     'The filters `maxDepth` (descendants), `kind` and `direction` (relationships): only the unfiltered walks.',
     'The order of the entries of `synonyms`, `definitions` and `properties`, and of the axioms on one: the contract '
     + 'states none, so they are compared as multisets; the qualifiers of an axiom are compared in file order.',
@@ -122,8 +130,10 @@ def _listed(at: At, field: str, expected: list[object], served: list[object]) ->
     return Observation(at, field, None if _same(expected, served) else _first_difference(expected, served))
 
 
-def _multiset(at: At, field: str, expected: list[object], served: list[object]) -> Observation:
-    return Observation(at, field, _multiset_difference(expected, served))
+def _multiset(at: At, field: str, expected: list[object], served: object) -> Observation:
+    if not isinstance(served, list):
+        return Observation(at, field, {'expected': 'a list', 'served': served})
+    return Observation(at, field, _multiset_difference(expected, cast('list[object]', served)))
 
 
 class Client:
@@ -225,16 +235,21 @@ def check_concept_view(release: rr.Release, client: Client, base: str, code: str
     expected = rr.concept_view(release, code)
     out = [response, _scalar(at, 'state', _state(release), answer.get('state', ABSENT))]
     out += [_scalar(at, name, expected.get(name, ABSENT), served.get(name, ABSENT)) for name in SCALARS]
-    entries = [cast('Item', entry) for entry in _list_of(served.get('properties'))]
+    members = [['concept', 'license', 'state'], _members(expected)]
+    out.append(_scalar(at, 'members', members, [sorted(answer), _members(served)]))
+    lists = {name: served.get(name, []) for name in ENTRY_LISTS}
+    entries = [cast('Item', entry) for entry in _list_of(lists['properties'])]
     associations: list[object] = [entry for entry in entries if entry.get('code') in release.association_codes]
-    served_lists: dict[str, list[object]] = {
-        'synonyms': _list_of(served.get('synonyms')),
-        'definitions': _list_of(served.get('definitions')),
-        'properties': [entry for entry in entries if entry.get('code') not in release.association_codes],
-    }
-    out += [_multiset(at, name, _list_of(expected[name]), values) for name, values in served_lists.items()]
+    if associations:
+        lists['properties'] = [entry for entry in entries if entry.get('code') not in release.association_codes]
+    out += [_multiset(at, name, _list_of(expected[name]), values) for name, values in lists.items()]
     out.append(_multiset(at, 'associations-in-properties', [], associations))
     return out
+
+
+def _members(concept: Item) -> list[str]:
+    """The members of A2's concept, without the lists of entries that are empty: those may be absent."""
+    return sorted(name for name, value in concept.items() if name not in ENTRY_LISTS or value != [])
 
 
 @dataclasses.dataclass(slots=True)
@@ -260,32 +275,39 @@ def walk(client: Client, request: str, limit: int) -> Walk:
         cursor = cast('Item', body).get('nextCursor')
         if not isinstance(cursor, str) or len(result.pages) >= limit:
             return result
-        url = f'{request}?cursor={urllib.parse.quote(cursor)}'
+        url = _next_page(request, cursor)
+
+
+def _next_page(request: str, cursor: str) -> str:
+    return f'{request}?cursor={urllib.parse.quote(cursor)}'
 
 
 def _page_items(page: Item, key: str) -> list[object]:
     return _list_of(page.get(key))
 
 
-def _paging_problems(pages: list[Item], key: str, code: str) -> list[str]:
-    """What the pages break of X4: the page size, `next` and `nextCursor`, one `total`, the concept, the end."""
+def _paging_problems(at: At, pages: list[Item], keys: list[str]) -> list[str]:
+    """What the pages break of X4: the lists, their size, `next` and `nextCursor`, one `total`, the concept, the end."""
+    key = keys[0]
     problems = [
+        f'page {i}: no list of `{k}`' for i, p in enumerate(pages) for k in keys if not isinstance(p.get(k), list)
+    ]
+    problems += [
         f'page {i}: {len(_page_items(p, key))} items'
         for i, p in enumerate(pages[:-1])
         if len(_page_items(p, key)) != rr.PAGE
     ]
-    problems += [f'page {i}: `next` lacks the cursor' for i, p in enumerate(pages[:-1]) if not _carries_cursor(p)]
+    problems += [
+        f'page {i}: `next` is not the path of the next page'
+        for i, p in enumerate(pages[:-1])
+        if p.get('next') != _next_page(at.request, cast('str', p['nextCursor']))
+    ]
     last = pages[-1]
     if len(_page_items(last, key)) > rr.PAGE or last.get('next') is not None or last.get('nextCursor') is not None:
         problems.append('the last page read holds more than a page, or names a next one')
-    if len({json.dumps(p.get('total')) for p in pages}) != 1 or any(p.get('code') != code for p in pages):
+    if len({json.dumps(p.get('total')) for p in pages}) != 1 or any(p.get('code') != at.code for p in pages):
         problems.append('the pages differ in `total` or `code`')
     return problems
-
-
-def _carries_cursor(page: Item) -> bool:
-    nxt, cursor = page.get('next'), page.get('nextCursor')
-    return isinstance(nxt, str) and isinstance(cursor, str) and f'cursor={cursor}' in nxt
 
 
 def check_list(release: rr.Release, client: Client, base: str, code: str, route: ListRoute) -> list[Observation]:
@@ -298,11 +320,14 @@ def check_list(release: rr.Release, client: Client, base: str, code: str, route:
         return [response]
     pages = result.pages
     served = [cast('Item', i) for page in pages for i in _page_items(page, route.name)]
+    keys = [route.name, 'concepts'] if route.name == 'paths' else [route.name]
+    members = [sorted([*PAGE_MEMBERS, *keys])] * len(pages) + [sorted(item) for item in expected]
     out = [
         response,
-        _scalar(at, 'paging', [], _paging_problems(pages, route.name, code)),
+        _scalar(at, 'paging', [], _paging_problems(at, pages, keys)),
         _scalar(at, 'total', len(expected), pages[0].get('total')),
         _scalar(at, 'state', [_state(release)] * len(pages), [p.get('state') for p in pages]),
+        _listed(at, 'members', list(members), [sorted(held) for held in [*pages, *served]]),
     ]
     out += [_listed(at, field, _field(expected, field), _field(served, field)) for field in route.fields]
     if route.name == 'paths':
@@ -330,7 +355,7 @@ def check_concept(release: rr.Release, client: Client, code: str) -> list[Observ
 
 
 def check_unknown(release: rr.Release, client: Client, code: str) -> Observation:
-    """A code the file names without declaring a class of it: A2 answers `unknown-concept`."""
+    """A code no class of the file has: A2 answers `unknown-concept`."""
     at = At('concept', code, f'/terminology/ncit@{release.version}/concepts/{code}')
     status, body = client.get(at.request)
     kind = cast('Item', body).get('type') if isinstance(body, dict) else None
@@ -353,6 +378,14 @@ class Report:
                 continue
             at = dataclasses.asdict(seen.at)
             self.differences.append({**at, 'field': seen.field, 'difference': seen.difference})
+
+    def merge(self, other: Report) -> None:
+        for route, fields in other.counts.items():
+            for field, (compared, equal) in fields.items():
+                count = self.counts.setdefault(route, {}).setdefault(field, [0, 0])
+                count[0] += compared
+                count[1] += equal
+        self.differences += other.differences
 
     def document(self, header: Item) -> Item:
         routes = {
@@ -377,7 +410,7 @@ class Arguments:
     """The command line."""
 
     owl: Path = Path()
-    base_url: str = ''
+    base_urls: list[str] = dataclasses.field(default_factory=list)
     report: Path = Path()
     sample: int | None = None
     seed: int = 0
@@ -387,43 +420,64 @@ class Arguments:
 def _arguments(argv: Sequence[str] | None) -> Arguments:
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     _ = parser.add_argument('owl', type=Path, help='the release file, Thesaurus.owl')
-    _ = parser.add_argument('base_url', help='the service, e.g. http://127.0.0.1:8085')
+    _ = parser.add_argument(
+        'base_urls', nargs='+', help='the service, e.g. http://127.0.0.1:8085; one process for each'
+    )
     _ = parser.add_argument('report', type=Path, help='where the JSON report is written')
     _ = parser.add_argument('--sample', type=int, help='check a seeded random draw of this many concepts')
     _ = parser.add_argument('--seed', type=int, help='the seed of the draw (0 by default)')
-    _ = parser.add_argument('--workers', type=int, help='concepts checked at a time (8 by default)')
+    _ = parser.add_argument('--workers', type=int, help='concepts checked at a time by each process (8 by default)')
     return parser.parse_args(argv, namespace=Arguments())
 
 
-def run(release: rr.Release, client: Client, codes: list[str], workers: int) -> Report:
-    """Check every code, `workers` at a time, and the codes the file names without a class."""
+def run(release: rr.Release, client: Client, codes: list[str], absent: list[str], workers: int) -> Report:
+    """Check every code, `workers` at a time, and the codes no class has."""
     report = Report()
     with ThreadPoolExecutor(workers) as pool:
         for done, observations in enumerate(pool.map(functools.partial(check_concept, release, client), codes), 1):
             report.add(observations)
             if done % 1000 == 0:
                 _ = sys.stderr.write(f'{done} of {len(codes)} concepts, {len(report.differences)} differences\n')
-        report.add(list(pool.map(functools.partial(check_unknown, release, client), rr.unknown_codes(release))))
+        report.add(list(pool.map(functools.partial(check_unknown, release, client), absent)))
     return report
+
+
+def run_part(args: Arguments, part: int) -> tuple[Item, Report]:
+    """The report's header, and the report of the concepts dealt to the base URL number `part`."""
+    release = rr.read_release(args.owl)
+    codes = draw(release, args.sample, args.seed)
+    absent = rr.absent_codes(release) if args.sample is None else rr.unknown_codes(release)
+    deal = slice(part, None, len(args.base_urls))
+    report = run(release, Client(args.base_urls[part]), codes[deal], absent[deal], args.workers)
+    header: Item = {
+        'release': {'file': str(args.owl), 'version': release.version, 'date': release.date},
+        'service': args.base_urls,
+        'concepts': len(release.concepts),
+        'checked': len(codes),
+        'sample': None if args.sample is None else {'size': len(codes), 'seed': args.seed, 'draw': codes},
+        'skipped': release.skipped,
+    }
+    return header, report
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _arguments(argv)
-    release = rr.read_release(args.owl)
-    codes = draw(release, args.sample, args.seed)
-    report = run(release, Client(args.base_url), codes, args.workers)
-    sample = None if args.sample is None else {'size': len(codes), 'seed': args.seed, 'draw': codes}
-    header: Item = {
-        'release': {'file': str(args.owl), 'version': release.version, 'date': release.date},
-        'service': args.base_url,
-        'concepts': len(release.concepts),
-        'checked': len(codes),
-        'sample': sample,
-        'skipped': release.skipped,
-    }
+    parts = range(len(args.base_urls))
+    if len(parts) == 1:
+        results = [run_part(args, 0)]
+    else:
+        with ProcessPoolExecutor(len(parts)) as pool:
+            results = list(pool.map(functools.partial(run_part, args), parts))
+    header, report = results[0]
+    for _, other in results[1:]:
+        report.merge(other)
+    with args.owl.open('rb') as file:
+        cast('Item', header['release'])['sha256'] = hashlib.file_digest(file, 'sha256').hexdigest()
     text = json.dumps(report.document(header), indent=2, ensure_ascii=False)
     _ = args.report.write_text(text + '\n', encoding='utf-8')
-    _ = sys.stdout.write(f'{len(codes)} concepts checked, {len(report.differences)} differences: {args.report}\n')
+    _ = sys.stdout.write(
+        f'{header["checked"]} concepts checked, {len(report.differences)} differences: {args.report}\n'
+    )
     return 1 if report.differences else 0
 
 

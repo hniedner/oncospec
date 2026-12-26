@@ -42,7 +42,7 @@ only on a quiet machine; its row counts do not depend on load.
 | 3. Caches | two testers | `test_service_two_states.py`, `test_service_http.py` |
 | 4. Errors and logs | two testers | `test_service_problems.py`, `test_service_serve.py`; the reader's rights: `test_service_reader.py` |
 | 5. The loader | two testers, and a third for the fixes | `test_build_sources.py`, `test_build_ncit*.py`, `test_build_cadsr.py`, `test_store_sources.py`, `test_store_cli.py` |
-| 6. Correctness | `scripts/compare_release.py`, a reader of the release file that shares no code with the service, over every concept; the checks of A3 to A9, each against a reading of its own | the same scripts, run on the full release at a milestone's close (`docs/evidence/`) |
+| 6. Correctness | `scripts/compare_release.py`, a reader of the release file that shares no code with the service, over every concept and every code number below the highest; A6's check, against the release file too. The checks of A4, A5 and A9 read the builder's state files and A3's reads A2's answers, so they hold the service to the state, not to the release file | the same scripts, run on the full release at a milestone's close (`docs/evidence/`) |
 | 7. Cross-origin | two testers | `test_service_http.py`, `test_service_batch.py` |
 
 ## Gaps said openly, not attacked now
