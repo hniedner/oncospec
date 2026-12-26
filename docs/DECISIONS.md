@@ -750,9 +750,9 @@ decision above.
   - **A9, the value sets** (`docs/evidence/m1.3-a9-26.09d.json`): the ten value sets with the most members, the recorded
     ones and those without a member, of 2,844, equal the reference reading on every page. p95 13.9 ms over 11,600 timed
     requests (max 23.6); C61410, the largest with 33,183 members on 332 pages, 14.7 ms.
-  - **A9 at 4N** (D26): a members page counts the whole set each time, so its cost grows with the set. C61410's first
-    page had a p95 of 18.6 ms at its 33,183 members and 44.4 ms at 132,732, the second page 18.7 and 45.1, over 200
-    rounds asked in turn. The larger set is C61410 with further concepts of the release as members, in a scratch copy
+  - **A9 at 4N** (D26, `docs/evidence/m1.3-a9-4n-26.09d.json`): a members page counts the whole set each time, so its
+    cost grows with the set. C61410's first page had a p95 of 18.6 ms at its 33,183 members and 44.4 ms at 132,732,
+    the second page 18.7 and 45.1, over 200 rounds asked in turn. The larger set is C61410 with further concepts of the release as members, in a scratch copy
     of the database that is no content state.
   - **Conditions:** the 1-minute load average was 12.5 at the start, above 10, from other sessions' work; it was 10.2
     after A6, 7.6 when A9 started and 2.9 at the end. So `TIME_LIMITS` stays 2 s for A3, A6 and A9.
