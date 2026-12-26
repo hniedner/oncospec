@@ -570,11 +570,13 @@ def command(
     run_with: Callable[[argparse.Namespace], dict[str, Any]],
     *,
     cut: bool = True,
+    source: str = 'state_dir',
 ) -> int:
     """A check's command line: `<state-dir> <cut.json> <report.json> --base-url URL [--passes N] [--untimed]`, without
-    `<cut.json>` for a check that reads no recordings; its report written by `reports.finish`."""
+    `<cut.json>` for a check that reads no recordings; `source` names the first argument where it is not a state's
+    directory. Its report is written by `reports.finish`."""
     parser = argparse.ArgumentParser(description=description)
-    _ = parser.add_argument('state_dir', type=Path)
+    _ = parser.add_argument('state_dir', type=Path, metavar=source)
     if cut:
         _ = parser.add_argument('cut', type=Path)
     _ = parser.add_argument('report', type=Path)
