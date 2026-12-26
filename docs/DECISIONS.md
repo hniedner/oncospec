@@ -1417,7 +1417,7 @@ an open exception, close M1.1 without it, and make the independent check a condi
 - **What holds the row meanwhile,** by the project's own hand and not as a substitute: the permanent tests that count
   rows at N and 4N (D26), the bounds the contract states, and the timed checks of the largest cases.
 - **The condition:** no public deployment, D24's AWS deployment included, before two independent testers have checked
-  row 1 and no high or medium finding is open. The owner looks at this again later.
+  row 1 and no high or medium finding is open. The owner looks at this again later. Issue #107 holds the open check.
 - **What it changes:** #85's gate ("two attackers for each row") for this row alone. Every other row stands as written.
 
 ## D29 · What a package can do is developed in the package, not here (owner, 2026-12-25)
