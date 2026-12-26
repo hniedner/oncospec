@@ -61,6 +61,7 @@ RELATIONSHIPS: Final = C + '/relationships'
 VALUE_SET: Final = '/terminology/ncit@26.09d/value-sets/C126659'
 MEMBERS: Final = VALUE_SET + '/members'
 """A value set of the fixture, `P372` `Yes` with three members."""
+KINDS: Final = '/terminology/ncit@26.09d/relationship-kinds'
 INVALID: Final = (
     {
         'a code that is not a code (X1)': concept_path('X1'),
@@ -94,6 +95,13 @@ INVALID: Final = (
             ('in a terminology in upper case', 'ncit', 'NCIT'),
         )
     }
+    | {
+        'relationship kinds in a version that starts with a hyphen': KINDS.replace('26.09d', '-x'),
+        'relationship kinds in a terminology in upper case': KINDS.replace('ncit', 'NCIT'),
+        'relationship kinds with a parameter': f'{KINDS}?color=blue',
+        'relationship kinds with a kind': f'{KINDS}?kind=A2',
+        'relationship kinds with a cursor': f'{KINDS}?cursor=AAAA',
+    }
 )
 UNKNOWN_ROUTES: Final = {
     'the root': '/',
@@ -105,6 +113,8 @@ UNKNOWN_ROUTES: Final = {
     'a concept in an empty terminology': '/terminology/@26.09d/concepts/C1',
     'a concept in an empty version': '/terminology/ncit@/concepts/C1',
     'an empty code': '/terminology/ncit@26.09d/concepts/',
+    'relationship kinds in an empty terminology': '/terminology/@26.09d/relationship-kinds',
+    'relationship kinds in an empty version': '/terminology/ncit@/relationship-kinds',
 } | {
     f'{route} {case}': f'{bad}/{route}'
     for route in ('parents', 'children', 'ancestors', 'descendants')
@@ -143,6 +153,7 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         (concept_path('C12578', '99.99z') + '/relationships', 'ncit@99.99z'),
         (VALUE_SET.replace('26.09d', '99.99z'), 'ncit@99.99z'),
         (MEMBERS.replace('26.09d', '99.99z'), 'ncit@99.99z'),
+        (KINDS.replace('26.09d', '99.99z'), 'ncit@99.99z'),
     ],
     ids=[
         'a version never loaded',
@@ -156,6 +167,7 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         'relationships of a version never loaded',
         'a value set of a version never loaded',
         'members of a version never loaded',
+        'relationship kinds of a version never loaded',
     ],
 )
 def test_a_state_that_is_not_loaded_is_an_unknown_state_with_no_state_in_the_body(
@@ -248,6 +260,7 @@ def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(
         RELATIONSHIPS,
         VALUE_SET,
         MEMBERS,
+        KINDS,
         STATES,
     ],
     ids=[
@@ -263,6 +276,7 @@ def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(
         'relationships',
         'value set',
         'members',
+        'relationship kinds',
         'P1',
     ],
 )
@@ -320,8 +334,19 @@ def test_an_unexpected_failure_keeps_the_trace_and_the_origin_grant_and_is_logge
 
 @pytest.mark.parametrize(
     'path',
-    [C, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS, PATHS, RELATIONSHIPS, VALUE_SET, MEMBERS],
-    ids=['A2', 'parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships', 'value set', 'members'],
+    [C, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS, PATHS, RELATIONSHIPS, VALUE_SET, MEMBERS, KINDS],
+    ids=[
+        'A2',
+        'parents',
+        'children',
+        'ancestors',
+        'descendants',
+        'paths',
+        'relationships',
+        'value set',
+        'members',
+        'relationship kinds',
+    ],
 )
 def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
     database: Database, loaded: State, path: str
@@ -340,7 +365,7 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
 
 @pytest.mark.parametrize(
     'path',
-    [C, VERSIONS, STATES, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS, PATHS, RELATIONSHIPS, VALUE_SET, MEMBERS],
+    [C, VERSIONS, STATES, PARENTS, CHILDREN, ANCESTORS, DESCENDANTS, PATHS, RELATIONSHIPS, VALUE_SET, MEMBERS, KINDS],
     ids=[
         'A2',
         'A1',
@@ -353,6 +378,7 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
         'relationships',
         'value set',
         'members',
+        'relationship kinds',
     ],
 )
 def test_a_store_that_goes_away_is_an_unavailable_problem_that_names_nothing_of_it(
@@ -426,6 +452,7 @@ def test_an_invalid_request_that_breaks_two_parameters_names_each_in_turn(client
         (C + '?&view=full', 'only view, each at most once'),
         (C + '?view=full&&', 'only view, each at most once'),
         (LIMITS + '?&&', 'no parameters'),
+        (KINDS + '?kind=A2', 'no parameters'),
     ],
     ids=[
         'unknown',
@@ -436,6 +463,7 @@ def test_an_invalid_request_that_breaks_two_parameters_names_each_in_turn(client
         'an empty part before',
         'two empty parts',
         'empty parts on a route that takes none',
+        'relationship kinds take none',
     ],
 )
 def test_a_query_outside_the_contract_is_refused_naming_what_the_query_takes(
@@ -590,8 +618,20 @@ def locked_concepts(database: Database, state: State) -> Generator[Callable[[], 
         ('A5', RELATIONSHIPS),
         ('A9', VALUE_SET),
         ('A9', MEMBERS),
+        ('A6', KINDS),
     ],
-    ids=['A2', 'parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships', 'value set', 'members'],
+    ids=[
+        'A2',
+        'parents',
+        'children',
+        'ancestors',
+        'descendants',
+        'paths',
+        'relationships',
+        'value set',
+        'members',
+        'relationship kinds',
+    ],
 )
 def test_a_read_that_outlasts_the_time_limit_is_unavailable_with_its_state_and_the_next_is_answered(  # noqa: PLR0913, PLR0917 - fixtures and the case
     database: Database,
@@ -602,11 +642,12 @@ def test_a_read_that_outlasts_the_time_limit_is_unavailable_with_its_state_and_t
     operation: str,
     path: str,
 ) -> None:
-    """Given a state whose `concepts` table another session holds locked, when a concept is read with the limit
-    lowered to half a second, then 503 `store-unavailable` naming the loaded state, and while the lock is still held
-    no session of the reader waits on it (the query was cancelled on the server, not left behind); once the lock is
-    let go, the next read on the same client, under the limit it had, is 200."""
-    with locked_concepts(database, loaded) as release:
+    """Given a state whose `concepts` table (for A6, `kinds`) another session holds locked, when it is read with the
+    limit lowered to half a second, then 503 `store-unavailable` naming the loaded state, and while the lock is still
+    held no session of the reader waits on it (the query was cancelled on the server, not left behind); once the lock
+    is let go, the next read on the same client, under the limit it had, is 200."""
+    table = 'kinds' if operation == 'A6' else 'concepts'
+    with locked_table(database, f'"{loaded.schema}".{table}') as release:
         with monkeypatch.context() as patch:
             patch.setitem(service.TIME_LIMITS, operation, 0.5)
             response = client.get(path)
@@ -714,6 +755,7 @@ READS: Final = {
     'A5': ('A5', RELATIONSHIPS),
     'A9 value set': ('A9', VALUE_SET),
     'A9 members': ('A9', MEMBERS),
+    'A6': ('A6', KINDS),
 }
 """The reads that ask the store, each with its operation id."""
 
@@ -726,10 +768,10 @@ def test_a_read_is_held_to_its_own_operations_limit(
     caplog: pytest.LogCaptureFixture,
     read: tuple[str, str],
 ) -> None:
-    """Given the catalogue's table (and, for A2, A4, A5 and A9, the state's `concepts` table) held locked, every limit
-    but this operation's set far past the lock's end and this operation's to half a second, when the operation is read,
-    then 503 `store-unavailable` and the warning names half a second: the read runs under its own limit, not another's
-    (under another's it would wait for the lock to end and be 200)."""
+    """Given the catalogue's table (for A2, A4, A5 and A9 the state's `concepts` table, for A6 its `kinds`) held
+    locked, every limit but this operation's set far past the lock's end and this operation's to half a second, when
+    the operation is read, then 503 `store-unavailable` and the warning names half a second: the read runs under its
+    own limit, not another's (under another's it would wait for the lock to end and be 200)."""
     operation, path = read
     concepts = f'"{loaded.schema}".concepts'
     tables = {
@@ -738,6 +780,7 @@ def test_a_read_is_held_to_its_own_operations_limit(
         'A4': concepts,
         'A5': concepts,
         'A9': concepts,
+        'A6': f'"{loaded.schema}".kinds',
         'P1': 'oncospec.states',
     }
     for other in service.TIME_LIMITS:
@@ -899,8 +942,8 @@ def _assert_retry_after(response: Response) -> None:
 
 @pytest.mark.parametrize(
     'path',
-    [C, VERSIONS, PARENTS, PATHS, RELATIONSHIPS, STATES],
-    ids=['A2', 'versions', 'parents', 'paths', 'relationships', 'P1'],
+    [C, VERSIONS, PARENTS, PATHS, RELATIONSHIPS, KINDS, STATES],
+    ids=['A2', 'versions', 'parents', 'paths', 'relationships', 'relationship kinds', 'P1'],
 )
 def test_a_store_that_cannot_be_reached_is_answered_with_when_to_retry(
     database: Database, loaded: State, reader: Reader, path: str
