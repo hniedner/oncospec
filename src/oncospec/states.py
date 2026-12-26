@@ -24,15 +24,29 @@ class BuildError(Exception):
 
 
 def check_target(state_dir: Path) -> None:
-    """Refuse a state directory that is a symbolic link, a file, under a file, or holds anything."""
+    """Refuse a state directory that is a symbolic link, a file, under a file or a dangling symbolic link, inside a
+    published state, or holds anything."""
     if state_dir.is_symlink():
         raise BuildError(f'{state_dir} is a symbolic link; a state is written into a directory of its own')
+    dangling = next((path for path in state_dir.parents if path.is_symlink() and not path.exists()), None)
+    if dangling is not None:
+        raise BuildError(f'{state_dir} is under {dangling}, a symbolic link to nothing')
     existing = next((path for path in (state_dir, *state_dir.parents) if path.exists()), state_dir)
     if not existing.is_dir():
         where = '' if existing == state_dir else f' under {existing}, which'
         raise BuildError(f'{state_dir}{where} is not a directory')
+    check_outside_states(state_dir)
     if existing == state_dir and any(state_dir.iterdir()):
         raise BuildError(f'{state_dir} is not empty: a built state is never changed')
+
+
+def check_outside_states(state_dir: Path) -> None:
+    """Refuse a state directory inside a published state (a directory holding `manifest.json`), by its real path, so
+    that a symbolic link on the way does not hide one."""
+    held = next((path for path in state_dir.resolve().parents if (path / 'manifest.json').exists()), None)
+    if held is not None:
+        rule = f'a directory holding {held / "manifest.json"} is taken as one'
+        raise BuildError(f'{state_dir} is inside the published state {held}: a built state is never changed ({rule})')
 
 
 def json_line(value: object) -> bytes:
@@ -57,6 +71,7 @@ def publishing(state_dir: Path) -> Generator[Path]:
     temporary = Path(tempfile.mkdtemp(prefix=f'.{state_dir.name}.', dir=state_dir.parent))
     try:
         yield temporary
+        check_outside_states(state_dir)  # again at the rename: a state may have been published around it meanwhile
         _ = temporary.replace(state_dir)
     except BaseException:
         shutil.rmtree(temporary, ignore_errors=True)
