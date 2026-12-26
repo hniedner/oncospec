@@ -191,3 +191,27 @@ def test_every_text_a_url_carries_is_bounded_by_the_contract() -> None:
     )
 
     assert unbounded == []
+
+
+def _references(node: object, where: str = '') -> Iterator[tuple[str, str]]:
+    for key, child in _children(node):
+        if key == '$ref' and isinstance(child, str):
+            yield where, child
+        else:
+            yield from _references(child, f'{where}/{key}')
+
+
+def _names_a_part(reference: str) -> bool:
+    """Whether a `$ref` is a pointer into the contract that something stands at."""
+    found: object = contract()
+    for step in reference.removeprefix('#/').split('/'):
+        if not isinstance(found, dict) or step not in found:
+            return False
+        found = cast('dict[str, object]', found)[step]
+    return reference.startswith('#/')
+
+
+def test_every_reference_of_the_contract_names_a_part_it_holds() -> None:
+    """Every `$ref` points at a part of the contract that is there: a reader's tool would otherwise fail on it, or
+    leave what it names unchecked."""
+    assert [(where, reference) for where, reference in _references(contract()) if not _names_a_part(reference)] == []
