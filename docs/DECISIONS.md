@@ -739,6 +739,23 @@ decision above.
   N log N in a concept's children, every page alike (57 ms at 50,000 children and 260 to 290 ms at 200,000 on a loaded
   machine, 2026-12-25), against 3,234 at most in 26.09d; it is
   not bounded, as a wide root is real content in other terminologies (D20), and stays within A4's limits there.
+- **A3, A6 and A9 through HTTP keep D5's limit on 26.09d (#46, #40, #45).** Each check ran alone, one after the other,
+  through `oncospec serve` on layout 4 (2026-12-25, 22:19 to 22:22 PST). No failure in any of them:
+  - **A3, the batch read** (`docs/evidence/m1.3-a3-26.09d.json`): every result equals A2's answer for the same concept
+    and view. p95 21.1 ms over 45 timed answers (max 21.3). The largest answer a batch can have, the 100 concepts with
+    the largest full view, is 1,389,387 bytes, under the 2 MB bound. Twice and four times the 100 keys are refused in
+    under 1 ms.
+  - **A6, the kinds** (`docs/evidence/m1.1-a6-26.09d.json`): 97 roles, 53 associations and the parents' entry, 151 in
+    all, equal the release file; 14,692 bytes, p95 2.1 ms over 200 reads (max 2.5).
+  - **A9, the value sets** (`docs/evidence/m1.3-a9-26.09d.json`): the ten value sets with the most members, the recorded
+    ones and those without a member, of 2,844, equal the reference reading on every page. p95 13.9 ms over 11,600 timed
+    requests (max 23.6); C61410, the largest with 33,183 members on 332 pages, 14.7 ms.
+  - **A9 at 4N** (D26): a members page counts the whole set each time, so its cost grows with the set. C61410's first
+    page had a p95 of 18.6 ms at its 33,183 members and 44.4 ms at 132,732, the second page 18.7 and 45.1, over 200
+    rounds asked in turn. The larger set is C61410 with further concepts of the release as members, in a scratch copy
+    of the database that is no content state.
+  - **Conditions:** the 1-minute load average was 12.5 at the start, above 10, from other sessions' work; it was 10.2
+    after A6, 7.6 when A9 started and 2.9 at the end. So `TIME_LIMITS` stays 2 s for A3, A6 and A9.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
 
