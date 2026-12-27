@@ -1513,3 +1513,51 @@ page.
 **What stays in OncoSpec:** the routes and their contract, the cursor, the bounds on a text and a page, the time
 limit, which releases get a build, the records handed to tsi, the refusal of a filter value the release lacks, the
 list by filter alone, and the check of tsi's answers (`scripts/reference_queries.py` and D5's query set).
+
+## D31 · The first web pages: the concept page starts before search, for curators, on the owner's computer (owner, 2026-12-26)
+
+The owner's words, first-hand in the coordinator's session (2026-12-26, about 21:30 PST), on the page that D29 asks for
+before M4: "Yes to all three recommendations. Show me the estimate before any page is built."
+
+**The three recommendations:**
+1. **The concept page may start before M1.2.** On 2026-12-24 the owner had agreed to start once M1.1 and M1.2 are
+   closed; since D30, M1.2 waits for tsi. Nothing in the first step needs search to be built. The pages are not released
+   to others before a concept can be found by its name.
+2. **They are first for people who curate or look up NCIt concepts.** Data modellers follow with the data element page.
+   Developers get the API request behind each page.
+3. **They run at first on the owner's computer only,** with two or three people trying them there. Others get them once
+   search is there and two attackers and a fresh tester have been through them (D26).
+
+**The condition:** the owner sees the estimate before any page is built. It is on the issues of milestone M4 (#112 to
+#119): 30 to 49 agent hours for step 1, without the attack and the repairs before a release to others.
+
+**The word to start.** Shown the estimate and asked for the top concepts, the owner answered the same evening, about
+21:40 PST, first-hand in the same session: "Start step 1, and yes to the public list of top concepts. Show me the design
+with the curators' tasks before you build the first page."
+- Step 1 starts. No page is built before the owner has seen the design sheet with the tasks (#112).
+- **The catalogue gains a public read of a terminology's top concepts,** `GET /terminology/{t}@{v}/top-concepts`, as
+  OncoSpec's own addition: nci-sip-mcp's harmonization milestone has no such read (its 107 issues were searched on
+  2026-12-26). It comes with #113.
+
+**What the owner had answered on 2026-12-24,** partly through the advisor, and what this milestone keeps:
+- The order: the concept page as a thin slice, then the data element, then the data elements of a concept.
+- The mockup of the concept page is approved. Approved with it: a table that lists relations, and five arrangements the
+  user chooses by icon buttons with tooltips: side by side, graph above table, table above graph, table only, graph
+  only.
+- Left out of what fairdata's view has (D20): centrality, communities, weighting by similarity and free resizing. A
+  divider between graph and table, which the page of 2026-12-26 lists, sets their two sizes.
+
+**An instruction of 2026-12-24 that this changes.** On #85 the rows of `docs/THREATS.md` were to be attacked again before
+M4's thin slice, with the page in front of it, by two attackers a row. The coordinator's and the advisor's reading: the
+owner's yes to recommendation 3 moves this to the point before others get the pages. #119's one attacker is a first
+look and no substitute.
+
+**The pages use only the public API.** What a page needs and the contract lacks becomes a public read by the contract's
+rules, never a private one.
+
+**When the arrangement changes,** graph and table both stay in the page and are hidden by style, never removed, so what a
+user has set in them survives; the page restores scroll places and focus (three advisors, 2026-12-24).
+
+**Step 1** is a start page and the concept page with parents and children, as text, table and graph. **Step 2** adds
+roles and outgoing associations, once SvelteKG can write a relation's name on its line and mark a line from outside.
+A gap in a package is repaired in the package (D29).
