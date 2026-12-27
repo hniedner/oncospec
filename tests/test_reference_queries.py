@@ -12,12 +12,12 @@ from typing import Any
 
 import pytest
 
-from oncospec.queries import PathPage
+from oncospec.hierarchy import PathPage
+from oncospec.hierarchy import Reached
+from oncospec.hierarchy import ReachedPage
+from oncospec.hierarchy import Related
+from oncospec.hierarchy import RelatedPage
 from oncospec.queries import QueryError
-from oncospec.queries import Reached
-from oncospec.queries import ReachedPage
-from oncospec.queries import Related
-from oncospec.queries import RelatedPage
 from oncospec.queries import Relationship
 from oncospec.queries import RelationshipPage
 from oncospec.queries import SearchKey

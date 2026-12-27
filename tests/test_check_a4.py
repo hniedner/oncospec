@@ -48,12 +48,12 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from oncospec import queries
-from oncospec.queries import PathPage
+from oncospec import hierarchy as stored_hierarchy
+from oncospec.hierarchy import PathPage
+from oncospec.hierarchy import ReachedPage
+from oncospec.hierarchy import Related
+from oncospec.hierarchy import RelatedPage
 from oncospec.queries import QueryError
-from oncospec.queries import ReachedPage
-from oncospec.queries import Related
-from oncospec.queries import RelatedPage
 from oncospec.service import create_app
 from oncospec.service import hierarchy
 from scripts import check_a4
@@ -1147,9 +1147,9 @@ def test_a_service_that_ignores_max_depth_fails_naming_the_walk_it_left_unbounde
     read within depth 2. (C7's walk within its deepest depth leaves nothing out, so it cannot show this.)"""
     reference = Reference(check.directory / 'hierarchy')
     assert [code for depth, code in reference.below(BOUNDED) if depth > 2] == [DEEP]
-    original = queries.descendants
+    original = stored_hierarchy.descendants
 
-    async def unbounded(  # noqa: PLR0913 - the signature of `queries.descendants`
+    async def unbounded(  # noqa: PLR0913 - the signature of `stored_hierarchy.descendants`
         connection: PoolConnectionProxy,
         state: State,
         code: str,
@@ -1161,7 +1161,7 @@ def test_a_service_that_ignores_max_depth_fails_naming_the_walk_it_left_unbounde
         del max_depth
         return await original(connection, state, code, after=after, limit=limit)
 
-    monkeypatch.setattr(queries, 'descendants', unbounded)
+    monkeypatch.setattr(stored_hierarchy, 'descendants', unbounded)
 
     status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
 

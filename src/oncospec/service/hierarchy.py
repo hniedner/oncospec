@@ -29,6 +29,7 @@ from fastapi import Query
 from fastapi import Request
 from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route's annotations at run time)
 
+from oncospec import hierarchy
 from oncospec import queries
 from oncospec import store
 from oncospec.contract import pattern
@@ -105,15 +106,15 @@ async def _page(
 ) -> tuple[list[dict[str, object]], int, _Key | None]:
     """One page of the list asked for: its items, the list's total and the key of the next page."""
     if asked.name in _RELATED:
-        read = queries.parents if asked.name == 'parents' else queries.children
+        read = hierarchy.parents if asked.name == 'parents' else hierarchy.children
         related = await read(connection, state, asked.code, after=cast('str | None', after), limit=PAGE)
         items = [{**item_summary(item.code, item.document), 'edges': list(item.edges)} for item in related.related]
         return items, related.total, related.after
     key = cast('tuple[int, str] | None', after)
     if asked.name == 'ancestors':
-        reached = await queries.ancestors(connection, state, asked.code, after=key, limit=PAGE)
+        reached = await hierarchy.ancestors(connection, state, asked.code, after=key, limit=PAGE)
     else:
-        reached = await queries.descendants(
+        reached = await hierarchy.descendants(
             connection, state, asked.code, max_depth=asked.max_depth, after=key, limit=PAGE
         )
     items = [{**item_summary(item.code, item.document), 'depth': item.depth} for item in reached.reached]
@@ -233,7 +234,7 @@ class Hierarchy:
             state, answer = await resolved(read, t, v)
             offset = 0 if cursor is None else cast('int', _after(cursor, asked, state, answer))
             try:
-                page = await queries.paths(read.connection, state, code, offset=offset, limit=PAGE)
+                page = await hierarchy.paths(read.connection, state, code, offset=offset, limit=PAGE)
             except queries.QueryError as error:
                 raise unknown_concept(state, code, answer) from error
         if offset >= page.total:

@@ -19,8 +19,8 @@ from fastapi.testclient import TestClient
 import pytest
 
 from oncospec import store
-from oncospec.queries import ReachedPage
-from oncospec.queries import RelatedPage
+from oncospec.hierarchy import ReachedPage
+from oncospec.hierarchy import RelatedPage
 from oncospec.service import create_app
 from scripts.reference_queries import Reference
 from tests.hierarchy_support import ABSENT

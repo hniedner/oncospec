@@ -17,6 +17,7 @@ from typing import cast
 
 import pytest
 
+from oncospec import hierarchy
 from oncospec import queries
 from tests.hierarchy_support import Sized
 from tests.hierarchy_support import load_sized
@@ -32,9 +33,9 @@ if TYPE_CHECKING:
 
     import asyncpg
 
+    from oncospec.hierarchy import ReachedPage
+    from oncospec.hierarchy import RelatedPage
     from oncospec.queries import Connection
-    from oncospec.queries import ReachedPage
-    from oncospec.queries import RelatedPage
     from oncospec.queries import SearchPage
     from oncospec.queries import UsagePage
     from oncospec.store import State
@@ -67,9 +68,9 @@ class Recorder:
 
 
 def _entries(page: Page) -> int:
-    if isinstance(page, queries.RelatedPage):
+    if isinstance(page, hierarchy.RelatedPage):
         return len(page.related)
-    if isinstance(page, queries.ReachedPage):
+    if isinstance(page, hierarchy.ReachedPage):
         return len(page.reached)
     if isinstance(page, queries.SearchPage):
         return len(page.hits)
@@ -95,25 +96,25 @@ type Ask = Callable[[Page | None], Callable[[Connection], Awaitable[Page]]]
 
 PAGED: Final[dict[str, tuple[Query, int]]] = {
     'parents': (
-        lambda c, state, sized, last: queries.parents(
+        lambda c, state, sized, last: hierarchy.parents(
             c, state, sized.sink, after=cast('RelatedPage', last).after if last else None, limit=LIMIT
         ),
         1,
     ),
     'children': (
-        lambda c, state, sized, last: queries.children(
+        lambda c, state, sized, last: hierarchy.children(
             c, state, sized.hub, after=cast('RelatedPage', last).after if last else None, limit=LIMIT
         ),
         1,
     ),
     'ancestors': (
-        lambda c, state, sized, last: queries.ancestors(
+        lambda c, state, sized, last: hierarchy.ancestors(
             c, state, sized.sink, after=cast('ReachedPage', last).after if last else None, limit=LIMIT
         ),
         1,
     ),
     'descendants': (
-        lambda c, state, sized, last: queries.descendants(
+        lambda c, state, sized, last: hierarchy.descendants(
             c, state, sized.hub, after=cast('ReachedPage', last).after if last else None, limit=LIMIT
         ),
         1,
