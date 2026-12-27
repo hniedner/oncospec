@@ -503,8 +503,16 @@ def test_a_folder_without_the_shell_is_refused_at_start(
         ("default-src 'self'; script-src 'self'; script-src-elem 'self' 'unsafe-inline'", 'unsafe-inline'),
         ("default-src 'self'; script-src 'self'; script-src-attr 'unsafe-inline'", 'unsafe-inline'),
         ("default-src 'self'; style-src 'self'", 'script-src'),
+        ("default-src 'self'; script-src *", '*'),
+        ("default-src 'self'; script-src 'self' data:", 'data:'),
+        ("default-src 'self'; script-src 'self' 'unsafe-eval'", 'unsafe-eval'),
+        ("default-src 'self'; script-src 'self'; script-src-elem https://cdn.example.org", 'https://cdn.example.org'),
+        ("default-src 'self'; script-src 'self' 'sha256-\u00f6'", 'ASCII'),
     ],
-    ids=['no policy', 'inline scripts', 'inline script elements', 'inline handlers', 'no script-src'],
+    ids=[
+        *('no policy', 'inline scripts', 'inline script elements', 'inline handlers', 'no script-src'),
+        *('any origin', 'data addresses', 'eval', 'another origin for elements', 'a letter no header can hold'),
+    ],
 )
 def test_a_shell_without_a_policy_that_holds_scripts_is_refused_at_start(
     tmp_path: Path,
@@ -513,8 +521,8 @@ def test_a_shell_without_a_policy_that_holds_scripts_is_refused_at_start(
     policy: str | None,
     named: str,
 ) -> None:
-    """Given an `index.html` with no policy, or one that allows `'unsafe-inline'` for scripts or has no `script-src`,
-    then the command refuses to start and says which."""
+    """Given an `index.html` with no policy, or one that lets in scripts other than the service's own files and the
+    hashed one of the shell, or cannot be sent as a header, then the command refuses to start and says which."""
     folder = built(tmp_path / 'pages', shell(policy))
 
     assert_refused(monkeypatch, capsys, folder, 'index.html', named)
@@ -547,6 +555,42 @@ def test_a_folder_with_a_link_that_leaves_it_is_refused_at_start(
     (pages / link).symlink_to(pages.parent / target)
 
     assert_refused(monkeypatch, capsys, pages, link.rsplit('/', 1)[-1])
+
+
+@pytest.mark.usefixtures('reader')
+def test_a_shell_that_is_not_utf_8_is_refused_at_start(
+    pages: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given an `index.html` whose bytes are not UTF-8, then the command refuses to start and names the file."""
+    _ = (pages / 'index.html').write_bytes(shell().replace('\u00b7'.encode(), b'\xff'))
+
+    assert_refused(monkeypatch, capsys, pages, 'index.html')
+
+
+@pytest.mark.usefixtures('reader')
+@pytest.mark.parametrize('name', ['{x:path}', '{x:nope}.js'])
+def test_a_file_whose_name_would_be_read_as_a_pattern_is_refused_at_start(
+    pages: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    """Given a file below `_app/` with braces in its name, which the router would take for a pattern that answers other
+    paths, then the command refuses to start and names it."""
+    _ = (pages / '_app' / name).write_bytes(SECRET)
+
+    assert_refused(monkeypatch, capsys, pages, name)
+
+
+@pytest.mark.usefixtures('reader')
+def test_a_policy_over_several_lines_goes_out_as_one_and_no_frame_directive_of_its_own_counts(pages: Path) -> None:
+    """Given a shell whose policy is written over two lines and allows framing, then the header is one line, and its
+    first `frame-ancestors`, the one browsers follow, is `'none'`."""
+    _ = (pages / 'index.html').write_bytes(shell("default-src 'none';\n  script-src 'self'; frame-ancestors *"))
+
+    with TestClient(app_with(pages), follow_redirects=False) as client:
+        policy = client.get('/').headers['content-security-policy']
+
+    assert '\n' not in policy
+    framing = [part.strip() for part in policy.split(';') if part.strip().startswith('frame-ancestors')]
+    assert framing[0] == "frame-ancestors 'none'"
 
 
 @pytest.mark.usefixtures('reader')

@@ -30,7 +30,6 @@
 		"vitest": "5.1.2"
 	},
 	"dependencies": {
-		"@coding_doc/sveltedt": "1.4.2",
 		"svelte": "5.61.1"
 	},
 	"overrides": {
@@ -42,7 +41,7 @@
 		"dev": "vite dev",
 		"build": "vite build",
 		"types": "openapi-typescript ../spec/openapi.yaml --output src/lib/api-types.ts",
-		"static": "prettier --check . && eslint . && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+		"static": "prettier --check . && eslint . --max-warnings 0 && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
 		"test": "vitest run --coverage",
 		"test:browser": "playwright test",
 		"prestatic": "npm run --silent types && svelte-kit sync",

@@ -64,6 +64,8 @@ jobs:
   # `oncospec serve --pages` answers them over the fixture, in Chromium, Firefox and WebKit. No install script runs.
   web:
     runs-on: ubuntu-latest
+    env:
+      UV_NO_DEV: 1 # the service alone, also where Playwright starts it
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,14 +82,14 @@ jobs:
       - run: npm run build
         working-directory: web
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: uv sync --locked --no-dev
+      - run: uv sync --locked
       - uses: ./.github/actions/postgres # zizmor: ignore[self-repository] actionlint knows no $/ yet
       - name: Load the fixture
         run: |
-          uv run --frozen --no-dev oncospec build ncit tests/fixtures/ncit/ncit-26.09d-fixture.owl "$RUNNER_TEMP/state" \
+          uv run --frozen oncospec build ncit tests/fixtures/ncit/ncit-26.09d-fixture.owl "$RUNNER_TEMP/state" \
             --history tests/fixtures/ncit/subset_cumulative_history_26.09d-fixture.zip
-          uv run --frozen --no-dev oncospec load "$RUNNER_TEMP/state"
-          uv run --frozen --no-dev oncospec activate ncit@26.09d
+          uv run --frozen oncospec load "$RUNNER_TEMP/state"
+          uv run --frozen oncospec activate ncit@26.09d
       - run: npx --no-install playwright install --with-deps chromium firefox webkit
         working-directory: web
       - run: npm run test:browser

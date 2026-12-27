@@ -11,6 +11,7 @@ the contract: what it shows it asks of the API.
 from dataclasses import dataclass
 from html.parser import HTMLParser
 import mimetypes
+import re
 from typing import TYPE_CHECKING
 from typing import Final
 from typing import final
@@ -32,7 +33,9 @@ if TYPE_CHECKING:
     from fastapi import Request
 
 _SHELL: Final = 'index.html'
-_FRAMED: Final = "frame-ancestors 'none'"  # counts only in a header, so the web build cannot write it into the shell
+_FRAMED: Final = "frame-ancestors 'none'"  # counts only in a header; first, since the first of two is followed
+_SCRIPTS: Final = re.compile(r"'self'|'none'|'sha(?:256|384|512)-[a-z0-9+/_-]+={0,2}'")
+"""The sources a script may have: the service's own files, and what the shell's policy names by its hash."""
 _HASHED: Final = '_app/immutable/'  # the web build names these files by their content
 _METHODS: Final = ['GET', 'HEAD']
 _TYPES: Final = mimetypes.MimeTypes()  # Python's own table, not the machine's
@@ -97,18 +100,29 @@ def add_pages(app: FastAPI, folder: Path) -> None:
 def _shell(folder: Path) -> _File:
     try:
         content = (folder / _SHELL).read_bytes()
+        text = content.decode()
     except OSError as error:
         raise ServiceError(f'{folder}: no {_SHELL} to read there; build the pages first') from error
+    except UnicodeDecodeError as error:
+        raise ServiceError(f'{folder}: {_SHELL} is not UTF-8') from error
     parser = _Policy()
-    parser.feed(content.decode())
-    policy = parser.found or ''
-    directives = {part.split()[0].lower() for part in policy.split(';') if part.split()}
-    if "'unsafe-inline'" in policy.lower():
-        raise ServiceError(f"{folder}: the policy in {_SHELL} allows 'unsafe-inline'")
-    if 'script-src' not in directives:
-        raise ServiceError(f'{folder}: {_SHELL} has no policy with a script-src')
-    headers = {'Content-Security-Policy': f'{policy.rstrip("; ")}; {_FRAMED}', **_headers(_SHELL)}
-    return _File(content, 'text/html', headers)
+    parser.feed(text)
+    policy = ' '.join((parser.found or '').split())
+    if fault := _policy_fault(policy):
+        raise ServiceError(f'{folder}: the policy in {_SHELL} {fault}')
+    return _File(content, 'text/html', {'Content-Security-Policy': f'{_FRAMED}; {policy}', **_headers(_SHELL)})
+
+
+def _policy_fault(policy: str) -> str | None:
+    """Why the policy may let in a script that is neither a file of the service nor hashed, or cannot be sent."""
+    if not policy.isascii():
+        return 'is not ASCII, as a header must be'
+    directives = [part.lower().split() for part in policy.split(';') if part.strip()]
+    if 'script-src' not in [name for name, *_ in directives]:
+        return 'has no script-src'
+    sources = [source for name, *listed in directives if name.startswith('script-src') for source in listed]
+    refused = [source for source in sources if not _SCRIPTS.fullmatch(source)]
+    return f'lets in scripts by {refused[0]}' if refused else None
 
 
 def _headers(name: str) -> dict[str, str]:
@@ -125,6 +139,8 @@ def _files(folder: Path) -> dict[str, _File]:
         if not path.resolve().is_relative_to(root):
             raise ServiceError(f'{folder}: {name} is a link out of the folder')
         if path.is_file() and (name == 'favicon.svg' or name.startswith('_app/')):
+            if '{' in name or '}' in name:  # the router would read a pattern, which answers other paths too
+                raise ServiceError(f'{folder}: {name} has a brace in its name')
             media_type = _TYPES.guess_type(name)[0] or 'application/octet-stream'
             found[name] = _File(path.read_bytes(), media_type, _headers(name))
     return found

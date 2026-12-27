@@ -13,6 +13,11 @@ const bans = [
 	['SvelteMustacheTag[kind="raw"]', '{@html}: write the value as text, {value}'],
 	['SvelteStyleDirective', 'a style: directive: use a class'],
 	['SvelteAttribute[key.name=/^style$/i]', 'a style attribute: use a class'],
+	['SvelteShorthandAttribute[key.name=/^style$/i]', 'a style attribute: use a class'],
+	[
+		'SvelteDirective[kind="Binding"][key.name.name=/^(innerHTML|outerHTML)$/i]',
+		'bind:innerHTML: write the value as text'
+	],
 	[
 		'AssignmentExpression[left.property.name=/^(innerHTML|outerHTML|srcdoc|cssText)$/]',
 		'innerHTML and its kin: set textContent'
@@ -51,5 +56,13 @@ export default ts.config(
 			'vitest/valid-expect': 'error'
 		}
 	},
-	{ ...playwright.configs['flat/recommended'], files: ['browser/**/*.ts'] }
+	{
+		...playwright.configs['flat/recommended'],
+		files: ['browser/**/*.ts'],
+		rules: {
+			...playwright.configs['flat/recommended'].rules,
+			// Only to weigh a page: all it loads must have arrived. Elsewhere a test waits for what it expects.
+			'playwright/no-networkidle': 'off'
+		}
+	}
 );
