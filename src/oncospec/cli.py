@@ -97,7 +97,8 @@ def _stopping(_signal_number: int, _frame: object) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the command; 0 on success, 1 with the reason on stderr when it is refused, PostgreSQL cannot be reached or
-    the system refuses a file, and 128 plus the signal's number, with one line, when INT or TERM stops it."""
+    the system refuses a file, and 128 plus the signal's number, with one line, when INT or TERM stops it. After a
+    stopped build, HUP, INT and TERM stay blocked in the calling thread, and a process it starts later inherits that."""
     args = _parser().parse_args(argv, namespace=_Arguments())
     try:
         _run(args)
