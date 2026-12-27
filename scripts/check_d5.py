@@ -43,6 +43,7 @@ from urllib.parse import urlsplit
 
 import asyncpg
 
+from oncospec import hierarchy
 from oncospec import queries
 from oncospec import store
 from oncospec.queries import QueryError
@@ -340,7 +341,7 @@ class _Check:
         after: tuple[int, str] | None = None
         for number in range(1, 10**6):
             arguments = {'max_depth': depth, 'after': after, 'limit': A4_PAGE}
-            store_call = partial(queries.descendants, self.connection, self.state, code, **arguments)
+            store_call = partial(hierarchy.descendants, self.connection, self.state, code, **arguments)
             page = await self.timed(timer, f'A4 {code} depth {depth} page {number}', store_call)
             reference = _reference(partial(self.reference.descendants, code, **arguments))
             self.expect(f'A4 {code} page {number}', page, reference)

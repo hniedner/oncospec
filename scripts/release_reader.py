@@ -351,8 +351,21 @@ def parents(release: Release, code: str) -> dict[str, list[str]]:
 
 
 def related(release: Release, edges: dict[str, list[str]]) -> list[Item]:
-    """Parents or children: each with its edges, by code number."""
-    return [{**item(release, code), 'edges': edges[code]} for code in sorted(edges, key=order)]
+    """Parents or children: each with its edges and, where a class has it, the number of its own children, by code
+    number."""
+    return [{**counted(release, code), 'edges': edges[code]} for code in sorted(edges, key=order)]
+
+
+def counted(release: Release, code: str) -> Item:
+    """A concept as a parents, children or top concepts item holds it: with `childCount` where a class has the code."""
+    below = {'childCount': len(release.children.get(code, {}))} if code in release.summaries else {}
+    return {**item(release, code), **below}
+
+
+def top_concepts(release: Release) -> list[Item]:
+    """The classes without a parent edge of either kind, by code number."""
+    tops = [code for code, concept in release.concepts.items() if not concept.parents]
+    return [counted(release, code) for code in sorted(tops, key=order)]
 
 
 def reached(release: Release, code: str, step: dict[str, dict[str, list[str]]] | None) -> list[Item]:

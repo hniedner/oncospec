@@ -13,6 +13,7 @@ from typing import Final
 
 import pytest
 
+from oncospec import hierarchy
 from oncospec import queries
 from scripts.reference_queries import Reference
 from tests.hierarchy_support import ABSENT
@@ -49,9 +50,9 @@ if TYPE_CHECKING:
 
     import asyncpg
 
-    from oncospec.queries import PathPage
-    from oncospec.queries import ReachedPage
-    from oncospec.queries import RelatedPage
+    from oncospec.hierarchy import PathPage
+    from oncospec.hierarchy import ReachedPage
+    from oncospec.hierarchy import RelatedPage
     from oncospec.store import State
     from tests.hierarchy_support import Depths
     from tests.store_support import Database
@@ -74,10 +75,10 @@ EDGE: Final = {'s': ('stated',), 'd': ('defining',)}
 
 
 def ask(database: Database, state: State, route: str) -> Ask:
-    """`queries.parents` or `queries.children` on the state, one connection each call."""
+    """`hierarchy.parents` or `hierarchy.children` on the state, one connection each call."""
 
     def call(code: str, *, after: str | None = None, limit: int = BIG) -> RelatedPage:
-        query = queries.parents if route == 'parents' else queries.children
+        query = hierarchy.parents if route == 'parents' else hierarchy.children
 
         async def run(connection: asyncpg.Connection) -> RelatedPage:
             return await query(connection, state, code, after=after, limit=limit)
@@ -254,14 +255,34 @@ ORACLE_STATES: Final[dict[str, tuple[Callable[[Database, Path], State], str, str
 """How each state is loaded, the directory it is built into, and a code it only names as a parent."""
 
 
+# --- the top concepts (#113) ---
+
+
+def test_counted_concepts_come_in_the_order_asked_each_with_its_code_document_and_number_of_children(
+    database: Database, tree: State
+) -> None:
+    """Given concepts of the synthetic state asked for out of code-number order, when they are counted, then each comes
+    in the order asked, with its code, its stored document and the number of concepts that are its children."""
+    documents = stored_documents(database, tree)
+    asked = [HUNDRED, TOP, APEX]
+
+    async def run(connection: asyncpg.Connection) -> list[hierarchy.Top]:
+        return await hierarchy.counted(connection, tree, asked)
+
+    found = database.run(run)
+
+    assert [(item.code, item.children) for item in found] == [(HUNDRED, 100), (TOP, len(CHILDREN)), (APEX, 2)]
+    assert [item.document for item in found] == [documents[code] for code in asked]
+
+
 # --- ancestors and descendants (#36) ---
 
 
 def reached(database: Database, state: State, route: str) -> Callable[..., ReachedPage]:
-    """`queries.ancestors` or `queries.descendants` on the state, one connection each call."""
+    """`hierarchy.ancestors` or `hierarchy.descendants` on the state, one connection each call."""
 
     def call(code: str, *, after: tuple[int, str] | None = None, limit: int = BIG, **within: int | None) -> ReachedPage:
-        query = queries.ancestors if route == 'ancestors' else queries.descendants
+        query = hierarchy.ancestors if route == 'ancestors' else hierarchy.descendants
 
         async def run(connection: asyncpg.Connection) -> ReachedPage:
             return await query(connection, state, code, after=after, limit=limit, **within)
@@ -451,9 +472,9 @@ def test_a_concept_is_a_descendant_of_another_at_a_depth_exactly_when_that_other
         upward: set[tuple[str, str, int]] = set()
         downward: set[tuple[str, str, int]] = set()
         for code in codes:
-            above = await queries.ancestors(connection, tree, code, limit=BIG)
+            above = await hierarchy.ancestors(connection, tree, code, limit=BIG)
             upward |= {(item.code, code, item.depth) for item in above.reached if item.code in codes}
-            below = await queries.descendants(connection, tree, code, limit=BIG)
+            below = await hierarchy.descendants(connection, tree, code, limit=BIG)
             downward |= {(code, item.code, item.depth) for item in below.reached}
         return upward, downward
 
@@ -483,8 +504,8 @@ async def reached_page(
                 return source.ancestors(code, after=after, limit=limit)
             return source.descendants(code, max_depth=max_depth, after=after, limit=limit)
         if route == 'ancestors':
-            return await queries.ancestors(source, state, code, after=after, limit=limit)
-        return await queries.descendants(source, state, code, max_depth=max_depth, after=after, limit=limit)
+            return await hierarchy.ancestors(source, state, code, after=after, limit=limit)
+        return await hierarchy.descendants(source, state, code, max_depth=max_depth, after=after, limit=limit)
     except queries.QueryError:
         return None
 
@@ -549,7 +570,7 @@ async def walked(
     """Walk one list, `listing` its route and code, holding each of the store's pages to the reference's: the number
     of its items, or None where both refuse the code."""
     route, code = listing
-    query = queries.parents if route == 'parents' else queries.children
+    query = hierarchy.parents if route == 'parents' else hierarchy.children
     items, after = 0, None
     while True:
         found = await outcome(query(connection, state, code, after=after, limit=limit))
@@ -591,10 +612,10 @@ def test_every_page_of_every_concepts_parents_and_children_equals_the_references
 
 
 def asked_paths(database: Database, state: State, code: str, **page: int) -> PathPage:
-    """`queries.paths` on the state, on a connection of its own; `limit` defaults to more than any concept has."""
+    """`hierarchy.paths` on the state, on a connection of its own; `limit` defaults to more than any concept has."""
 
     async def run(connection: asyncpg.Connection) -> PathPage:
-        return await queries.paths(connection, state, code, **{'limit': BIG, **page})
+        return await hierarchy.paths(connection, state, code, **{'limit': BIG, **page})
 
     return database.run(run)
 
@@ -738,7 +759,7 @@ def test_every_page_of_every_concepts_paths_equals_the_references(
         for code in sorted(reference.concepts):
             offset: int | None = 0
             while offset is not None:
-                found = await queries.paths(connection, state, code, offset=offset, limit=limit)
+                found = await hierarchy.paths(connection, state, code, offset=offset, limit=limit)
                 assert found == reference.paths(code, offset=offset, limit=limit), f'{code} at {offset}'
                 offset = found.after
             walked += 1

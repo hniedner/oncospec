@@ -1541,6 +1541,12 @@ with the curators' tasks before you build the first page."
 - **The catalogue gains a public read of a terminology's top concepts,** `GET /terminology/{t}@{v}/top-concepts`, as
   OncoSpec's own addition: nci-sip-mcp's harmonization milestone has no such read (its 107 issues were searched on
   2026-12-26). It comes with #113.
+- **A parent and a child carry the number of their children** (`childCount`), on A4's two lists and the top concepts: also
+  OncoSpec's own addition, ruled additive by the advisor the same day (#113). It is the `total` of that concept's own
+  children list. The semantic type is not added: it is one property among many, and A3 reads it in a batch.
+- **The top concepts are searched for once for each state** and their codes kept in the service's memory. Finding them
+  reads every edge of the release; done for each request, eight at once exhausted PostgreSQL's shared memory (#113's
+  review). For AWS (D24): each process does its own search, and nothing is stored outside it.
 
 **What the owner had answered on 2026-12-24,** partly through the advisor, and what this milestone keeps:
 - The order: the concept page as a thin slice, then the data element, then the data elements of a concept.
