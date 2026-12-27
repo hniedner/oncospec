@@ -119,6 +119,9 @@ def _run(args: _Arguments) -> None:
         callers = {stop: signal.signal(stop, _stop) for stop in _STOPS}
         try:
             _build(args)
+        except _Stopped:  # a further stop is held back until the process ends: the caller's handlers must not take it
+            _ = signal.pthread_sigmask(signal.SIG_BLOCK, _STOPS)
+            raise
         finally:  # the build's removal of its temporary directory has run by now; the caller's handlers come back
             for stop, handler in callers.items():
                 _ = signal.signal(stop, handler)
