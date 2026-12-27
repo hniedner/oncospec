@@ -85,9 +85,9 @@ cd web && npm ci --ignore-scripts && npm run build && cd ..
 uv run --env-file .env oncospec serve --pages web/build   # http://127.0.0.1:8000/
 ```
 
-Their checks, in `web/`: `npm run static` (format, lint, types), `npm run test` (unit tests with coverage) and, with the
-fixture loaded and the browsers installed (`npx playwright install`), `uv run --env-file ../.env npm run test:browser`
-in Chromium, Firefox and WebKit.
+Their checks, in `web/`: `npm run static` (format, lint, types), `npm run test` (unit tests with coverage) and, on the
+built pages with the browsers installed (`npx --no-install playwright install`),
+`uv run --env-file ../.env npm run test:browser` in Chromium, Firefox and WebKit, over two small releases of its own.
 
 The read-only role is made when the server's volume is first created (`db/init/10-reader.sh`). A volume made before
 the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then recreate the volume with
