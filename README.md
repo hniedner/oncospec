@@ -240,7 +240,8 @@ The milestones and issues on GitHub hold the plan and its progress (D18). In out
 3. **Registry.** Data elements, their parts, permissible values with concept references
    checked against a named NCIt release, keyword search, usage by exact code, the filter lists.
 4. **Bridge.** Usage with descendants, value resolution, alignment, unified lexical search.
-5. **Browsing interface**, then the **curator interface**.
+5. **Browsing interface**, then the **curator interface**. The first page, a concept with its parents and children,
+   starts earlier (D31).
 6. **Remaining faces and operations**, then the **cloud version**.
 
 ## Licence
