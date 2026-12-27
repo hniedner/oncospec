@@ -1072,6 +1072,16 @@ def test_a_part_adds_the_fields_that_the_first_part_never_reached() -> None:
     assert whole.counts == first_part.counts
 
 
+def test_a_run_of_a_thousand_concepts_checks_every_one(server: str, release: rr.Release) -> None:
+    """Given a thousand concepts to check, when the run passes the thousandth, then it goes on and counts them all."""
+    serve(release)
+
+    report = cr.run(release, cr.Client(server), ['C2'] * 1000, [], 8, top=False)
+
+    assert report.counts['concept']['response'] == [1000, 1000]
+    assert report.differences == []
+
+
 def test_a_worker_keeps_one_connection_and_no_more_workers_run_than_asked_for(
     tmp_path: Path, server: str, release: rr.Release
 ) -> None:
