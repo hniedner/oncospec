@@ -1,7 +1,7 @@
-# Other terminologies: a proposal
+# Other terminologies: a design note
 
-Draft of 27 December 2026 for D32. Nothing of it is built. It says how OncoSpec could later serve the terminologies that
-NCIt maps to, and what must not stand in their way until then.
+Written on 27 December 2026 for D32, whose three recommendations the owner agreed to. Nothing of it is built. It says
+how OncoSpec could later serve the terminologies that NCIt maps to, and what must not stand in their way until then.
 
 ## What NCIt maps to
 
@@ -26,7 +26,7 @@ NCIt also carries single codes of others as properties or beside its synonyms:
 NCIt's own licence is CC BY 4.0. [Its terms](https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/ThesaurusTermsofUse.htm) say
 nothing about the codes of others inside the file.
 
-## The proposal
+## The design
 
 1. **Mappings are records of their own:** source and target, each with terminology, release and code; the kind (synonym,
    broader, narrower, related); and who states it. They are served also when the target is not loaded, and then
@@ -38,27 +38,28 @@ nothing about the codes of others inside the file.
 4. **Licensed terminologies are an option, off by default.** An adopter loads them from files of its own, under its own
    licence. Nothing of them is in the repository, an image, a fixture, a log or a public demo.
 5. **Who may see them:** at first an installation with licensed content is closed as a whole, in front of the service,
-   and its answers are not kept in shared caches. Access for each terminology within one installation can be added later.
-   Search, counts, completion, graph, export, caches and logs must then show nothing to a user without the right, tested
-   with two users.
+   and its answers are not kept in shared caches. Access for each terminology within one installation can be added
+   later. Search, counts, completion, graph, export, caches and logs must then show nothing to a user without the
+   right, tested with two users.
 6. **One search index for each content state.** A search across terminologies asks each index the user may see and joins
    the lists. A shared index would let licensed content into the totals, the order and the completion of others. Its
    cost has to be measured against the speed goal (D24).
 
 ## What must hold from now on
 
-A check of the code and of the first pages (27 December) found the stored layout and the published addresses ready for a
-second terminology: `{terminology}@{version}` in every address, one schema for each state, codes stored as text. To write
-down before the first release:
+A check of the code and of the first pages (27 December) found the stored layout and the published addresses ready for
+a second terminology: `{terminology}@{version}` in every address, one schema for each state, codes stored as text. To
+write down before the first release:
 - **In the contract:** value lists and the order of codes are those of the terminology named in `state`; another one may
   add values, and orders its codes its own way.
 - **For the search package:** one build for each content state, and ties ordered by the code as text, not as a number.
 
-To change with the second loader, and not before: the pattern for codes, the sorting by a code's number, the licence that
-is written into the service and the page, and paths for codes with a slash, such as `8000/3`.
+To change with the second loader, and not before: the pattern for codes, the sorting by a code's number, the licence
+that is written into the service and the page, and paths for codes with a slash, such as `8000/3`.
 
 ## Order
 
 1. The mappings that NCIt itself holds (A10), without loading a target.
-2. A first free terminology with codes of another form.
+2. A first free terminology with codes of another form: ICD-10-CM, if its licence proves to be free, otherwise the Gene
+   Ontology.
 3. An option for licensed ones, when an adopter asks for it.
