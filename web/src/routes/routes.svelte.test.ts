@@ -164,6 +164,22 @@ test.each([
 	if ('release' in error) expect(links).toEqual(['/ncit@26.09d/concepts/C15', '/ncit@26.08e/concepts/C15']);
 });
 
+test('two terminologies with one version are each offered for a release that is not loaded', () => {
+	const other: Release = { terminology: 'mged', version: now.version, current: true };
+	Object.assign(kit.page, {
+		error: { release: 'ncit@26.07a', message: 'x' },
+		data: { releases: [now, other] },
+		params: { code: 'C15' }
+	});
+
+	render(Failure);
+
+	expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+		'/ncit@26.09d/concepts/C15',
+		'/mged@26.09d/concepts/C15'
+	]);
+});
+
 test('without any release the page says that none is loaded, and offers no choice', () => {
 	Object.assign(kit.page, { error: { message: 'x' } });
 	render(Failure);

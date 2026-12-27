@@ -11,6 +11,14 @@ export const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 
 export const region = (page: Page, name: string | RegExp) => page.getByRole('region', { name });
 
+/** The one table of a concept's page: its parents and children. */
+export const table = (page: Page) => page.getByRole('table');
+
+/** The table's rows below the heads: the first group of rows is the heads'. */
+export const bodyRows = (page: Page) => table(page).getByRole('rowgroup').nth(1).getByRole('row');
+
+export const filterField = (page: Page) => page.getByRole('searchbox', { name: 'Filter by name or code' });
+
 export const codeField = (page: Page) => page.getByRole('textbox', { name: 'Open a code' });
 
 export async function openCode(page: Page, code: string): Promise<void> {

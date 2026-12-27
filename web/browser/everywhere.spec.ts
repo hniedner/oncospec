@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { at, heading, region } from './support';
+import { at, bodyRows, heading, region, table } from './support';
 
 /** Opens everything that is folded on C15's page, each part once it is there. */
 async function unfolded(page: Page): Promise<void> {
@@ -22,6 +22,22 @@ async function opened(page: Page, address: string, name: string): Promise<void> 
 	await expect(heading(page)).toHaveText(name);
 }
 
+async function ordered(page: Page): Promise<void> {
+	await opened(page, `${at('C400')}?filter=Member&order=-type&page=2`, 'Large Family');
+	await expect(table(page).getByRole('columnheader', { name: 'Semantic type' })).toHaveAttribute(
+		'aria-sort',
+		'descending'
+	);
+	await expect(bodyRows(page)).toHaveCount(50);
+}
+
+async function untyped(page: Page): Promise<void> {
+	await page.route(/concepts(:|%3A)batchGet/, (route) => route.abort());
+	await opened(page, at('C400'), 'Large Family');
+	await expect(table(page)).toContainText('not loaded');
+	await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+}
+
 const pages: readonly { called: string; open: (page: Page) => Promise<void> }[] = [
 	{
 		called: 'the start page',
@@ -31,6 +47,8 @@ const pages: readonly { called: string; open: (page: Page) => Promise<void> }[] 
 		}
 	},
 	{ called: "C15's page with everything unfolded", open: unfolded },
+	{ called: 'a table of several pages, ordered and filtered', open: ordered },
+	{ called: 'a table whose semantic types did not come', open: untyped },
 	{
 		called: "a retired code's page",
 		open: async (page) => {

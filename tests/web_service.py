@@ -62,10 +62,18 @@ def _statuses() -> str:
     )
 
 
-def _concept(code: str, name: str | None, *edges: str, synonyms: tuple[str, ...] = (), extra: str = '') -> str:
+def _concept(
+    code: str,
+    name: str | None,
+    *edges: str,
+    synonyms: tuple[str, ...] = (),
+    extra: str = '',
+    types: tuple[str, ...] = ('Neoplastic Process',),
+) -> str:
     named = '' if name is None else f'<P108>{escape(name)}</P108><P90>{escape(name)}</P90>'
     held = ''.join(f'<P90>{escape(synonym)}</P90>' for synonym in synonyms)
-    return klass(code, *edges, '<P106>Neoplastic Process</P106>', named, held, extra)
+    typed = ''.join(f'<P106>{escape(kind)}</P106>' for kind in types)
+    return klass(code, *edges, typed, named, held, extra)
 
 
 def _definition(code: str, prop: str, text: str, source: str) -> str:
@@ -137,6 +145,64 @@ def _many_paths() -> str:
     return ''.join((*crossing, _concept('C100', 'Crossroads', *map(parent, layers[-1]))))
 
 
+def _listed() -> str:
+    """Task 3 (docs/CONCEPT-PAGE.md): C300's children are filtered by "recurrent", the one found, C301, is opened, and
+    its children are filtered again, to C302."""
+    return ''.join(
+        (
+            _concept('C300', 'Listed Sarcoma', parent('C11')),
+            _concept('C301', 'Recurrent Listed Sarcoma', parent('C300')),
+            _concept('C302', 'Recurrent Soft Tissue Listed Sarcoma', parent('C301')),
+            _concept('C303', 'Metastatic Listed Sarcoma', parent('C300')),
+            _concept('C304', 'Recurrent Bone Listed Sarcoma', parent('C301')),
+            _concept('C305', 'Localized Listed Sarcoma', parent('C300')),
+        )
+    )
+
+
+def _large_family() -> str:
+    """C400, with two parents and 105 children. C4001 has no name, C4002 no semantic type, C4003 is obsolete and C4004
+    retired; C4005 to C4105 are "Member 005" to "Member 105". C4005 has two semantic types; C4101 and C4102, on the
+    third page of a table, have the first and the last type by name. C4104, on that page too, has 12 children."""
+    family = parent('C400')
+    special = {
+        'C4005': ('Finding', 'Neoplastic Process'),
+        'C4101': ('Anatomical Abnormality',),
+        'C4102': ('Virus',),
+    }
+    return ''.join(
+        (
+            _concept('C400', 'Large Family', parent('C11'), parent('C16')),
+            _concept('C4001', None, family),
+            _concept('C4002', 'Typeless Case', family, types=()),
+            _concept('C4003', 'Obsolete Case', family, extra=_status('Obsolete_Concept')),
+            _concept('C4004', 'Retired Case', family, extra=_status('Retired_Concept') + DEPRECATED),
+            *(
+                _concept(
+                    f'C{4000 + at}',
+                    f'Member {at:03}',
+                    family,
+                    types=special.get(f'C{4000 + at}', ('Neoplastic Process',)),
+                )
+                for at in range(5, 106)
+            ),
+            *(_concept(f'C{4200 + at}', f'Grandchild {at:02}', parent('C4104')) for at in range(1, 13)),
+        )
+    )
+
+
+def _very_large_family() -> str:
+    """C500, with 1,005 children, C5001 to C6005: more than a table holds. C700 has 101 of them as its parents: more
+    than a page of the API."""
+    return ''.join(
+        (
+            _concept('C500', 'Very Large Family', parent('C11')),
+            *(_concept(f'C{at}', f'Kin {at}', parent('C500')) for at in range(5001, 6006)),
+            _concept('C700', 'Many Parents', *(parent(f'C{at}') for at in range(5001, 5102))),
+        )
+    )
+
+
 HISTORY: Final = (
     'C14|create|12-Aug-03|null',
     'C14|merge|31-Aug-26|C14',
@@ -174,7 +240,7 @@ def build_releases(directory: Path) -> tuple[Path, Path]:
     earlier.mkdir()
     current.mkdir()
     history = write_history(current, *HISTORY, version=CURRENT)
-    whole = _WALK + _SPECIAL + _many_paths()
+    whole = _WALK + _SPECIAL + _many_paths() + _listed() + _large_family() + _very_large_family()
     return (
         build_document(earlier, release(EARLIER, _WALK)),
         build_document(current, release(CURRENT, whole), history=history),
