@@ -22,6 +22,8 @@ NCIt also carries single codes of others as properties or beside its synonyms:
 - **A licence or registration needed:** UMLS (122,852 concepts), SNOMED CT (458 codes), KEGG (239 concepts; free for
   academic use of its website).
 - **Unknown:** OMIM, UNII, CAS numbers, LOINC, the NCI Metathesaurus.
+- **The Gene Ontology** (CC BY 4.0) is no target of `Maps_To`. NCIt names its terms on 1,320 concepts (`GO_Annotation`),
+  and NCI publishes a small mapping file, `GO-NCIt_Mapping.txt`, beside the release.
 
 NCIt's own licence is CC BY 4.0. [Its terms](https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/ThesaurusTermsofUse.htm) say
 nothing about the codes of others inside the file.
@@ -43,19 +45,21 @@ nothing about the codes of others inside the file.
    right, tested with two users.
 6. **One search index for each content state.** A search across terminologies asks each index the user may see and joins
    the lists. A shared index would let licensed content into the totals, the order and the completion of others. Its
-   cost has to be measured against the speed goal (D24).
+   cost has to be measured against the speed goal (D24), and the order of a joined list is open, since the ranks of two
+   indexes cannot be compared as they are.
 
 ## What must hold from now on
 
 A check of the code and of the first pages (27 December) found the stored layout and the published addresses ready for
 a second terminology: `{terminology}@{version}` in every address, one schema for each state, codes stored as text. To
-write down before the first release:
+write down before the first release (#129, #130):
 - **In the contract:** value lists and the order of codes are those of the terminology named in `state`; another one may
   add values, and orders its codes its own way.
 - **For the search package:** one build for each content state, and ties ordered by the code as text, not as a number.
 
 To change with the second loader, and not before: the pattern for codes, the sorting by a code's number, the licence
-that is written into the service and the page, and paths for codes with a slash, such as `8000/3`.
+that is written into the service and the page, and paths for codes with a slash, such as `8000/3`. A terminology
+without a hierarchy makes every concept a top concept, and the service keeps that list in memory and walks it.
 
 ## Order
 

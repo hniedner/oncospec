@@ -1583,8 +1583,15 @@ terminology, licensed ones off by default and loaded by the adopter, and one sea
 (2026-12-27, about 13:15 PST): "agreed to the 3 recommendations for oncospec."
 1. **What comes first:** the mappings that NCIt itself holds (A10), and then ICD-10-CM, if its licence proves to be
    free; otherwise the Gene Ontology (CC BY 4.0).
-2. **The codes of others that NCIt itself publishes** (ICD-O-3, SNOMED CT, LOINC) may be served on the owner's computer,
-   as D25 allows for MedDRA. Before a public installation, the owner asks NCI EVS whether NCIt's licence covers them.
-   The rule on what is committed stays as it is (`AGENTS.md`).
+2. **The codes of others that NCIt itself publishes** (ICD-O-3, SNOMED CT, LOINC) may be served on the owner's computer.
+   Before a public installation, the owner asks NCI EVS whether NCIt's licence covers them. This settles D4's open
+   proposal on licensed codes for the owner's computer only. D25 is unchanged: MedDRA rows of a caDSR or NCIt record
+   may be public. The rule on what is committed stays as it is (`AGENTS.md`).
+   *The coordinator's reading, not the owner's words:* the same holds for the other codes in NCIt that need a licence
+   or whose licence is unknown (identifiers of UMLS, ICD-10, ICD-9-CM, ICD-10-CM, KEGG, CAS, OMIM, UNII and the like),
+   which the service on the owner's computer serves today with NCIt's whole records. The question to NCI EVS names them too.
 3. **An installation with licensed content is closed as a whole** at first. Access for each terminology within one
    installation can come later.
+
+**Two rules to hold before the first release** have an issue each: value lists and code order in the contract (#129), and one
+search build for each content state (#130).
