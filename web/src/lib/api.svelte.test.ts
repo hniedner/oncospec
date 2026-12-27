@@ -37,6 +37,7 @@ test("the API's problem is told by its type and detail", async () => {
 
 test.each([
 	['an error that is no problem', answering('<html>', 502), '/a: HTTP 502'],
+	['an answer cut off on its way', answering('{"total":'), '/a: no answer'],
 	['no answer at all', new Api(() => Promise.reject(new TypeError('refused'))), 'refused']
 ])('%s has no type', async (_case, api, message) => {
 	const failure = await api.read('/a').catch((error: unknown) => error);

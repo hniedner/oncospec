@@ -45,10 +45,10 @@ export class Api {
 		let answer: Response;
 		try {
 			answer = await this.#fetch(path, request);
+			if (answer.ok) return (await answer.json()) as T;
 		} catch (error) {
-			throw new ProblemError(`${path}: no answer (${String(error)})`);
+			throw new ProblemError(`${path}: no answer (${String(error)})`); // or one cut off on its way
 		}
-		if (answer.ok) return (await answer.json()) as T;
 		const problem = (await answer.json().catch(() => ({}))) as Partial<Problem>;
 		throw new ProblemError(problem.detail ?? `${path}: HTTP ${String(answer.status)}`, problem.type);
 	}
