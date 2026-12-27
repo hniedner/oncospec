@@ -929,7 +929,7 @@ A2 (pages 10, 11 and 17), so these are this project's.
   `https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/ThesaurusTermsofUse.htm`, read on 2026-12-19 at 23:54 UTC, says: "The
   NCI Thesaurus™ is released under the Creative Commons Attribution 4.0 International license (CC BY 4.0)." So
   `license` is this project's statement of that page (`statedBy`), kept in one place in the service; its attribution
-  is built from the release's version and date.
+  is built from the release's version and date. A7's also names the release's history file (#48).
 - **The reader role.** The service connects as a login role of its own, never the loader's: not a superuser, with
   `default_transaction_read_only` on, and read access only by default privileges that the loader's role grants once
   per database (`db/reader.sql`), so the reader sees only what the loader creates. PostgreSQL's `pg_read_all_data`

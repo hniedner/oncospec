@@ -12,6 +12,7 @@ from fastapi import Request  # noqa: TC002 (FastAPI resolves a route's annotatio
 from fastapi.responses import Response  # noqa: TC002 (as above)
 
 from oncospec import history
+from oncospec import ncit_history
 from oncospec.service.answers import CodeParam
 from oncospec.service.answers import TerminologyParam
 from oncospec.service.answers import VersionParam
@@ -30,9 +31,11 @@ if TYPE_CHECKING:
 _NOT_INCLUDED: Final = ['modify']
 
 
-def _license(answer: dict[str, str], file: str) -> dict[str, str]:
-    """The release's licence statement, its attribution naming the history file too (the owner's answer, #48)."""
+def _license(answer: dict[str, str]) -> dict[str, str]:
+    """The release's licence statement, its attribution naming the history file too (the owner's answer, #48), as EVS
+    names it: the builder checks the member of that name, not what the operator called the zip."""
     statement = license_of(answer)
+    file = ncit_history.file_name(answer['version'])
     return {**statement, 'attribution': f'{statement["attribution"]}; history from {file}'}
 
 
@@ -66,7 +69,7 @@ class Histories:
             raise ProblemError('unknown-concept', f'{name} holds no concept and no history of {code}', answer)
         body = {
             'state': answer,
-            'license': _license(answer, found.file),
+            'license': _license(answer),
             'concept': item_summary(code, found.document),
             'events': [_event(event) for event in found.events],
             'notIncluded': _NOT_INCLUDED,

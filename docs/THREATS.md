@@ -37,7 +37,7 @@ only on a quiet machine; its row counts do not depend on load.
 
 | Row | Checked by | Held by |
 | --- | --- | --- |
-| 1. Cost | **Open:** no independent check (D28, #107) | `test_queries_cost.py`, `test_queries_value_sets.py` (rows at N and 4N); the contract's bounds (`test_contract.py`); the timed checks `scripts/check_a3.py` to `check_a9.py` |
+| 1. Cost | **Open:** no independent check (D28, #107) | `test_queries_cost.py`, `test_queries_value_sets.py`, `test_service_history.py` (rows at N and 4N); the contract's bounds (`test_contract.py`); the timed checks `scripts/check_a3.py` to `check_a9.py` |
 | 2. Cursors and forged values | two testers | `test_service_cursors.py`, `test_service_problems.py`, `test_service_schemathesis.py`, `test_service_batch.py`, `test_service_value_sets.py`, `test_service_history.py` |
 | 3. Caches | two testers | `test_service_two_states.py`, `test_service_http.py` |
 | 4. Errors and logs | two testers | `test_service_problems.py`, `test_service_serve.py`; the reader's rights: `test_service_reader.py` |
@@ -54,7 +54,8 @@ only on a quiet machine; its row counts do not depend on load.
 - Slow or very many connections and oversized headers: a front door takes them over on AWS (D24).
 - **The testers saw A1, A2, A4, A5, P1 and P5.** A3, A6, A7 and A9 were merged after them. Those are held by their
   tests, their checks and the shared rules (the two-states crawl, the bound on every text of a URL, the problem types)
-  until M1.3's close, when fresh testers attack them too (#108).
+  until M1.3's close, when fresh testers attack them too (#108). A7 has no check script yet: it comes with its second
+  route (#48).
 - What a contract-only attacker cannot see is held by tests: that the reader role cannot write
   (`test_service_reader.py`), and that a failure of the store names nothing of it (`test_service_problems.py`).
 - What stays unproven: an attack finds faults, it cannot show there are none. Every gap found is named here.

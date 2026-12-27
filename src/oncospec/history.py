@@ -2,7 +2,7 @@
 `value_sets` and `queries`.
 
 The rows are those of the release's own history file, as the builder read them (`oncospec.ncit_history`); the state's
-manifest names that file, or the one the state was built without. The query refuses a state of another table layout
+manifest names the file the state was built without, if it was. The query refuses a state of another table layout
 than `store.TERMINOLOGY_LAYOUT` and is one round trip: it reads the code's rows, which the builder bounds
 (`ncit_history.MAX_ROWS`), and the concepts they refer to.
 """
@@ -52,10 +52,9 @@ class Event:
 
 @dataclass(frozen=True)
 class History:
-    """A code's history: the name of the file it is from, the code's stored document (None where the state holds no
-    concept of it), and its rows in the file's order."""
+    """A code's history: its stored document (None where the state holds no concept of it), and its rows in the file's
+    order."""
 
-    file: str
     document: dict[str, object] | None
     events: list[Event]
 
@@ -75,7 +74,7 @@ async def history(connection: Connection, state: State, code: str) -> History | 
         raise NoHistoryFileError(file['absent'])
     document = _document(found[0][1])
     events = [_event(event, _document(referred)) for _, _, event, referred in found if event is not None]
-    return History(file['name'], document, events) if events or document is not None else None
+    return History(document, events) if events or document is not None else None
 
 
 def _event(stored: str, referred: dict[str, object] | None) -> Event:

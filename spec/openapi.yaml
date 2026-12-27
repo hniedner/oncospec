@@ -1014,8 +1014,8 @@ paths:
 
 
         A code is answered where the release holds a concept or a row of it. The file names codes the release holds no
-        concept of: `concept` is then the code alone, which is the only sign of it. A concept without a row has no
-        `events`. A code with neither is `/problems/unknown-concept`. Where the content state was built without the
+        concept of: `concept` is then the code alone, which is the only sign of it. For a concept without a row,
+        `events` is empty. A code with neither is `/problems/unknown-concept`. Where the content state was built without the
         history file, every code is `/problems/history-not-published`, whether or not the release holds the concept.
       parameters:
         - $ref: '#/components/parameters/terminology'
