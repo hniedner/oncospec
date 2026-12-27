@@ -7,11 +7,11 @@ target is the one the NCI SIP MCP project specifies.
 **Status:** the foundations and milestone 1.1 are built, and part of 1.3. An NCIt release and a
 caDSR export build into content states and load into PostgreSQL. `oncospec serve` answers for NCIt:
 its terminologies and versions (A1), a concept (A2) and a batch of them (A3), the hierarchy (A4),
-relationships (A5) and their kinds (A6), value sets (A9), and the loaded states and the service's
-limits (P1, P5). There is no search, completion or concept history yet, no route for caDSR, and no
-release. The milestones on GitHub hold the plan. This is an independent project; it is not an NCI
-service and holds no content of its own. Everything it serves is built from files that EVS and caDSR
-publish.
+relationships (A5) and their kinds (A6), a code's history (A7, without its replacements yet), value
+sets (A9), and the loaded states and the service's limits (P1, P5). There is no search or completion
+yet, no route for caDSR, and no release. The milestones on GitHub hold the plan. This is an
+independent project; it is not an NCI service and holds no content of its own. Everything it serves
+is built from files that EVS and caDSR publish.
 
 ## Where things are
 
@@ -133,7 +133,8 @@ publishes it with the release (issue #47 lists the files; some archived releases
 release that has none; one of the two is required. The build reads the zip without extracting it and fails on any line
 it does not expect, naming the line (a `modify` line, for example, which only the full `cumulative_history` file
 writes, means EVS changed the subset file's form), and on an archive that holds anything but the one member
-`subset_cumulative_history_<v>.txt`. Such a release is built with `--without-history` until the reader is changed.
+`subset_cumulative_history_<v>.txt`, or more than 100 rows for one code. Such a release is built with
+`--without-history` until the reader is changed.
 
 A build writes into a temporary directory `.<name>.<random>` beside its target and renames it into place at the end. It
 refuses a target inside a published state: any directory above it holding an entry `manifest.json` is taken as one

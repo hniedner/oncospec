@@ -7,7 +7,7 @@ on this page: findings stay private until a release holds their fixes (the owner
 
 ## What a caller controls
 
-- **Routes:** every path of the contract, A1, A2, A4, A5, A6, A9, P1 and P5, by GET and HEAD, A3 by POST, and any
+- **Routes:** every path of the contract, A1, A2, A4, A5, A6, A7, A9, P1 and P5, by GET and HEAD, A3 by POST, and any
   other method; any path that is not in the contract (a trailing or doubled slash, dot segments, a docs path).
 - **Several requests at once.**
 - **Path parts:** `{t}`, `{v}` (with `@`), `{code}` and `{id}`, written any way: encoded (`%00`, `%2F`, non-ASCII,
@@ -38,7 +38,7 @@ only on a quiet machine; its row counts do not depend on load.
 | Row | Checked by | Held by |
 | --- | --- | --- |
 | 1. Cost | **Open:** no independent check (D28, #107) | `test_queries_cost.py`, `test_queries_value_sets.py` (rows at N and 4N); the contract's bounds (`test_contract.py`); the timed checks `scripts/check_a3.py` to `check_a9.py` |
-| 2. Cursors and forged values | two testers | `test_service_cursors.py`, `test_service_problems.py`, `test_service_schemathesis.py`, `test_service_batch.py`, `test_service_value_sets.py` |
+| 2. Cursors and forged values | two testers | `test_service_cursors.py`, `test_service_problems.py`, `test_service_schemathesis.py`, `test_service_batch.py`, `test_service_value_sets.py`, `test_service_history.py` |
 | 3. Caches | two testers | `test_service_two_states.py`, `test_service_http.py` |
 | 4. Errors and logs | two testers | `test_service_problems.py`, `test_service_serve.py`; the reader's rights: `test_service_reader.py` |
 | 5. The loader | two testers, and a third for the fixes | `test_build_sources.py`, `test_build_ncit*.py`, `test_build_cadsr.py`, `test_store_sources.py`, `test_store_cli.py` |
@@ -52,7 +52,7 @@ only on a quiet machine; its row counts do not depend on load.
 - The trust boundary of `oncospec load`: a state directory is the operator's own build. Its files are checked
   against the manifest and the manifest against the state's own record; one re-hashed after its rows were edited loads.
 - Slow or very many connections and oversized headers: a front door takes them over on AWS (D24).
-- **The testers saw A1, A2, A4, A5, P1 and P5.** A3, A6 and A9 were merged after them. Those three are held by their
+- **The testers saw A1, A2, A4, A5, P1 and P5.** A3, A6, A7 and A9 were merged after them. Those are held by their
   tests, their checks and the shared rules (the two-states crawl, the bound on every text of a URL, the problem types)
   until M1.3's close, when fresh testers attack them too (#108).
 - What a contract-only attacker cannot see is held by tests: that the reader role cannot write

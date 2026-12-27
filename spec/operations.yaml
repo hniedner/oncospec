@@ -132,7 +132,10 @@ terminology:
     mcp_tools: [resolve_retired_code]
     scope: in
     source: ncit-release
-    open: Which EVS history file supplies replacement events, and whether it is published per release.
+    note: >-
+      From the release's own subset_cumulative_history_<v>.zip, which the EVS file server publishes with most releases
+      (#47): create, merge, split and retire, without edits. A release built without the file says so. The history
+      gives dated events, not the releases that held a code, so CRh-EVS-04 is answered only in part.
   - id: A8
     title: Search with defined match types and checked filters
     form:

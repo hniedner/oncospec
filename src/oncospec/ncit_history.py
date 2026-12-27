@@ -7,9 +7,11 @@ whatever the zip's header claims; the file must be a regular file, with no bytes
 and the file writes two more, always empty. The actions are the four the subset file holds (create, merge, split,
 retire). A date `dd-Mon-yy` is read with English month names, never through the process's locale, `yy` as 20yy,
 and none may lie after the release's own date. A row written again, however its reference is spaced, is one row,
-where it first stood. Any other line fails the build, naming its number, and so does a file with no row.
+where it first stood. Any other line fails the build, naming its number, and so does a file with no row, or with more
+than `MAX_ROWS` for one code.
 """
 
+from collections import Counter
 from dataclasses import dataclass
 from dataclasses import field
 from datetime import date
@@ -37,6 +39,9 @@ MAX_HISTORY_BYTES = 64 * 1024 * 1024
 MAX_UNREAD_LINES = 100
 """The most lines read as no row, each repeat counted (a UUID's create; 26.09d writes 5); past it the build fails, so
 a file of a new form cannot pass as mostly unread, and the line numbers listed stay few."""
+MAX_ROWS = 100
+"""The most rows one code may have (26.09d: 58): the contract's bound on the list A7 serves whole. Past it the build
+fails, so the list is never cut."""
 
 _MONTHS: Final = (
     'January',
@@ -154,8 +159,8 @@ class _Reading:
 
 def _read(handle: IO[bytes], name: str, version: str, bounds: tuple[date, re.Pattern[str]]) -> _Reading:
     """The rows of the history file `name` of the release `version`, open as `handle`, each dated no later than the
-    first of `bounds`, each code and reference one that the second matches; at least one. An encrypted member, or one
-    compressed by a method zipfile lacks, is as unreadable as a damaged one."""
+    first of `bounds`, each code and reference one that the second matches; at least one, and at most `MAX_ROWS` of one
+    code. An encrypted member, or one compressed by a method zipfile lacks, is as unreadable as a damaged one."""
     member = _member(version)
     check_zip_start(handle, name)
     try:
@@ -170,9 +175,16 @@ def _read(handle: IO[bytes], name: str, version: str, bounds: tuple[date, re.Pat
         raise BuildError(f'{name}: not a readable history archive: {error}') from error
     except _LineError as error:
         raise BuildError(f'{name}: {error}') from error
-    if not reading.rows:
-        raise BuildError(f'{name}: holds no row; a release without history is built --without-history')
+    _check_rows(reading.rows, name)
     return reading
+
+
+def _check_rows(rows: list[dict[str, object]], name: str) -> None:
+    if not rows:
+        raise BuildError(f'{name}: holds no row; a release without history is built --without-history')
+    [(code, count)] = Counter(str(row['code']) for row in rows).most_common(1)
+    if count > MAX_ROWS:
+        raise BuildError(f'{name}: holds {count} rows of {code}, more than the {MAX_ROWS} a code may have')
 
 
 # A create line of a UUID: no concept's history, read as no row and listed (26.09d writes five, from 2017 and 2018).
