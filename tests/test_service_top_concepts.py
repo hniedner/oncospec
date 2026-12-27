@@ -63,6 +63,7 @@ if TYPE_CHECKING:
     from tests.store_support import Database
 
 PAGE: Final = 100
+STATE: Final = {'terminology': 'ncit', 'version': '26.09d', 'date': 'September 28, 2026'}
 
 
 def top(version: str = '26.09d') -> str:
@@ -222,6 +223,22 @@ def test_exactly_a_page_of_top_concepts_has_no_next(database: Database, reader: 
     assert (body['total'], body['next'], body['nextCursor']) == (100, None, None)
 
 
+def test_one_top_concept_more_than_a_page_is_reached_by_next(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given 101 top concepts, when they are read and `next` is followed, then the second page holds the last one alone
+    and names no further page."""
+    del reader
+    roots = [*HUNDRED_CHILDREN, 'C200']
+    _ = load_current(database, _build(tmp_path / 'more', _paged(roots, {})))
+
+    with TestClient(create_app(), follow_redirects=False) as client:
+        second = answered(client, answered(client, top())['next'])
+
+    assert [item['code'] for item in second['topConcepts']] == ['C200']
+    assert (second['total'], second['next']) == (101, None)
+
+
 # --- the cursor ---
 
 FOREIGN_CURSORS: Final = {
@@ -235,12 +252,14 @@ FOREIGN_CURSORS: Final = {
 @pytest.mark.parametrize(('issued', 'sent'), FOREIGN_CURSORS.values(), ids=FOREIGN_CURSORS.keys())
 def test_a_cursor_of_another_list_or_release_is_an_invalid_request(tree: TestClient, issued: str, sent: str) -> None:
     """Given a cursor that continues one list, when it is sent to another list or release, then 400 `invalid-request`
-    whose detail names the cursor; where it was issued it is answered."""
+    whose detail names the cursor, the problem naming the state that was resolved; where it was issued it is
+    answered."""
     cursor = cursor_of(tree, issued)
 
     body = assert_problem(tree.get(with_query(sent, f'cursor={cursor}')), '/problems/invalid-request')
 
     assert 'cursor' in body['detail']
+    assert body['state'] == STATE
     assert tree.get(with_query(issued, f'cursor={cursor}')).status_code == 200
 
 
@@ -272,10 +291,13 @@ def test_a_cursor_whose_key_is_no_top_concept_with_one_after_it_is_an_invalid_re
     tree: TestClient, key: str
 ) -> None:
     """Given an issued cursor whose key is replaced by one the service never issues, when it is sent, then 400
-    `invalid-request` whose detail names the cursor, not an empty or a shifted page."""
+    `invalid-request` whose detail names the cursor, not an empty or a shifted page, the problem naming the state that
+    was resolved."""
     refused = tree.get(top(), params={'cursor': _rekeyed(tree, key)})
 
-    assert 'cursor' in assert_problem(refused, '/problems/invalid-request')['detail']
+    body = assert_problem(refused, '/problems/invalid-request')
+    assert 'cursor' in body['detail']
+    assert body['state'] == STATE
 
 
 @pytest.mark.parametrize('cursor', BAD_CURSORS.values(), ids=BAD_CURSORS.keys())

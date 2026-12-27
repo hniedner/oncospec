@@ -255,6 +255,26 @@ ORACLE_STATES: Final[dict[str, tuple[Callable[[Database, Path], State], str, str
 """How each state is loaded, the directory it is built into, and a code it only names as a parent."""
 
 
+# --- the top concepts (#113) ---
+
+
+def test_counted_concepts_come_in_the_order_asked_each_with_its_code_document_and_number_of_children(
+    database: Database, tree: State
+) -> None:
+    """Given concepts of the synthetic state asked for out of code-number order, when they are counted, then each comes
+    in the order asked, with its code, its stored document and the number of concepts that are its children."""
+    documents = stored_documents(database, tree)
+    asked = [HUNDRED, TOP, APEX]
+
+    async def run(connection: asyncpg.Connection) -> list[hierarchy.Top]:
+        return await hierarchy.counted(connection, tree, asked)
+
+    found = database.run(run)
+
+    assert [(item.code, item.children) for item in found] == [(HUNDRED, 100), (TOP, len(CHILDREN)), (APEX, 2)]
+    assert [item.document for item in found] == [documents[code] for code in asked]
+
+
 # --- ancestors and descendants (#36) ---
 
 
