@@ -1105,8 +1105,8 @@ does. tsi is made faster until it meets the rule; there is no fallback here.)
 - **The content states (D13) and `current`.** A tsi build is made from a content state's files and is never the
   source of truth. Builds are made only for the states the owner names, not for every loaded state. A read by
   meaning of a state without a build is a stated absence.
-- **S1's lexical mode,** from the `names` table, as D5 measured it. (D30, 2026-12-26: no longer; search by words goes to
-  tsi too.)
+- **S1's lexical mode,** from the `names` table, as D5 measured it. (D30, 2026-12-26: search by words is to go to
+  tsi too, under D30's condition; nothing is replaced yet.)
 - **The embedding provider** (a local model; nothing calls EVS or a hosted model at request time without the owner's
   approval), its cache per text, and the model's licence.
 - **The records fed to tsi** (grouping `names.jsonl` by code), and the evaluation sets and floors on our data,
@@ -1491,8 +1491,9 @@ before anything is built there."
 3. **Our store functions for search and completion stay unserved and unchanged,** as the yardstick for tsi, and are
    removed once tsi passes D5's check. Only the list by filter alone stays and gets a route.
 
-**The condition:** tsi estimates the effort first, and the owner decides again before anything is built there. Until
-then no issue for these parts is filed in tsi.
+**The condition:** tsi estimates the effort first, and the owner decides again before anything is built there. The
+coordinator's reading: the estimate is asked for now, and issues for building these parts are filed in tsi only after
+that second decision.
 
 **What tsi 1.0.0rc3 lacks for M1.2,** by its public docs (nothing measured), and what is to be estimated:
 1. match rules for a search by words: all words, phrase, exact only and word beginnings, each within one text;
