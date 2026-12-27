@@ -1,0 +1,155 @@
+# The first web pages: design sheet
+
+What the start page and the concept page of milestone M4, step 1, are held to (#112; decisions: D7, D20, D31). For
+people who curate or look up NCIt concepts. The owner approved the tasks and the design on 2026-12-26 (D31). Every
+figure from NCIt is from release 26.09d.
+
+## Tasks
+
+The pages are judged by these five. Each names a real case, what the user does, and when it is done. #119 has a fresh
+tester walk them with only the page.
+
+| # | Question | Case | What the user does | Done when they can say |
+| --- | --- | --- | --- | --- |
+| 1 | **What is this code, and is it still in use?** | A data file says C4817 | Types the code, reads | Ewing Sarcoma, NCI's definition of it, and that it is in use |
+| 2 | **Where does it stand?** | C4817 again | Opens all paths; opens a parent in the graph to see what stands beside it | It has 2 parents and 4 paths to the top, and which concepts share a parent with it |
+| 3 | **Which concept is the most exact?** | A record says "recurrent soft tissue sarcoma", the user starts at Sarcoma, C9118 | Filters its 27 children by "recurrent", opens the one found, filters again | C139002, Recurrent Soft Tissue Sarcoma |
+| 4 | **What became of this old code?** | Older data say C6642 | Types the code, reads the notice, follows its link | It was merged into C6606, Mediastinal Sarcoma, on 2026-08-31, and C6606 is in use |
+| 5 | **How do I get there without a code?** | The user wants malignant neoplasms | Walks down from the top concepts | C9305, after five choices: Disease, Disorder or Finding; Disease or Disorder; Neoplasm; Neoplasm by Special Category; Malignant Neoplasm |
+
+Each task ends with something to take along: a button copies the code with its name, another a link to the same view
+of the same release. Each can be done by keyboard alone, and without the graph. Task 4 also holds for a code that only
+the history file knows, such as C227507, merged into C191688.
+
+Search by name is not in step 1 (D30). Task 5 is the way round it and no replacement.
+
+## The two pages
+
+**Start.** A field for a code, the top concepts with their numbers of children, the choice of the release. It says that
+search by name comes later.
+
+**Concept,** from top to bottom:
+1. Name, code, semantic type, and whether it is in use or retired: A4's `active` (D23). The release's own status words
+   stand beside it. 3,180 concepts are not retired and have the status Obsolete_Concept; the page then says
+   "Obsolete" and not "In use". For a retired code a notice says when and into what.
+2. The definition of NCI first, other sources' definitions folded. Synonyms. History, folded.
+3. Where it stands: two paths, the others folded, with their exact number. More than half of all concepts have one
+   path, 2,189 have more than 100, and one has 2,061. They unfold in pages of 100, as the API gives them.
+4. Parents and children: table and graph, linked, in one of five arrangements. A neighbour without children is said to
+   have none, in words, and looks like an end in the graph: a bare 0 reads as unknown.
+5. The API requests behind the page, folded.
+
+Beside the name stand two buttons: copy the code with its name (`C4817 Ewing Sarcoma`), and copy the link.
+
+In a release built without its history file the page says that its history is not published. Task 4 cannot be done
+there.
+
+Every page names its release, carries the licence with its attribution (the history route's, which names the history
+file, where history is shown), and says that OncoSpec is no NCI service. What the release lacks is said to be absent,
+never filled in.
+
+**The graph** shows parents above and children below. Pointing and choosing go both ways between graph and table.
+Opening a neighbour adds its own parents and children, up to 500 concepts in all; then the page says that the graph is
+full and offers to open the neighbour as a page. What is opened is not in the address, and the page says so.
+
+**When the arrangement changes,** both views stay in the page and are hidden, never removed (D31).
+
+## Addresses
+
+A page's address is the API's address of the same thing, without `/terminology`:
+
+| Page | Address |
+| --- | --- |
+| Start | `/` |
+| A concept | `/ncit@26.09d/concepts/C4817` |
+| Later, a data element | `/cadsr@2026-07-01/data-elements/...`, by the form its API route gets |
+
+- **The release is always in it.** `/ncit@current/concepts/C4817` is accepted and replaced by the address with the
+  release of today, also in the browser's history, so Back does not loop and a copied link never changes its meaning.
+- **Parameters,** only where they differ from the default:
+
+  | Name | Values | Default |
+  | --- | --- | --- |
+  | `view` | `side`, `graph-table`, `table-graph`, `table`, `graph` | `side` |
+  | `filter` | text, at most 200 characters | none |
+  | `order` | `relation`, `name`, `type`, `children`, with `-` before it for descending | the API's order |
+  | `page` | a whole number from 1 | 1 |
+
+  An unknown parameter or value is not followed: the default is shown, and the page says so.
+- **Not in it:** the divider's place, and what was opened or moved in the graph.
+- **What the server answers.** A page is one built shell. The server gives it for `/` and for a GET whose first part has
+  the form `{terminology}@{version}`. The built files lie under `/_app/`, beside `/favicon.svg`. These are reserved, as
+  the API's `/terminology`, `/platform`, `/registry` and `/openapi.json` are. Every other path keeps the API's
+  `unknown-route` problem.
+- **A code or a release that does not exist** gets the shell with status 200, and the page's own message. That is enough
+  on the owner's computer and is looked at again before others get the pages.
+
+## Large concepts
+
+Of 213,524 concepts, 285 have more than 100 children and five more than 1,000; US County, C107687, has 3,234.
+
+- **The table loads up to 1,000 children,** in pages of 100, then sorts and filters all it has. Beyond that it says
+  "1,000 of 3,234 children loaded" beside the filter.
+- **The graph draws the first 100** and says so. Any other is brought in from the table. A hundred boxes without
+  names say little, so #118 tries fewer, with names, against the hundred, and the clearer picture wins.
+- **A filter narrows the table alone,** and the page says that the graph still shows all.
+- **Semantic types come second,** by batch read: first those of the rows in sight, the rest only when the user orders or
+  filters by type. For all 923 children of Monoclonal Antibody that is ten requests and 1.75 MB, since only the full
+  view holds the type. If #119 finds that too slow, the answer is a general one in the API, for the owner to decide.
+
+## Limits
+
+Proposals, to be confirmed by measurement in #114 and #119, on the owner's Mac against the whole release, at the 95th
+percentile, with an empty browser cache. Sizes are compressed with gzip.
+
+| What | At most |
+| --- | --- |
+| Script for the concept page until its text and table stand | 100 kB |
+| Styles | 20 kB |
+| Script for the graph, loaded after the text and only where a graph is drawn | 190 kB |
+| Name, definition and paths on the screen | 1 s |
+| A table of up to 100 relations | 1 s |
+| A table of 1,000 children | 2 s |
+| The same, ordered by semantic type for the first time | 3 s |
+| The graph, after its data are there | 0.5 s |
+| A filter or an order in a table of 1,000 | 0.1 s |
+| From a choice in the graph to the table, and back | 0.1 s |
+
+By the packages' own figures the table takes 29.5 kB and Svelte 14.2 kB, so SvelteKit and our own pages have 56 kB of
+the first line. The graph is SvelteKG's 18 kB and its drawing of 168 kB. #114 begins by measuring an empty SvelteKit
+page.
+
+**Runtime dependencies** (D20): Svelte, SvelteKit, SvelteDT, SvelteKG, and what these bring. Each further one is
+justified in its pull request.
+
+## Accessibility
+
+WCAG 2.2, level AA.
+
+- Whatever the graph can do can also be done from the table or the graph as text.
+- No meaning rests on colour alone: "Retired" is a word, a parent is called a parent.
+- After a move to another concept the focus is on its heading. A change of arrangement keeps focus and scroll places.
+- The divider moves by arrow keys. Each arrangement has a name for a screen reader and a tooltip.
+- At 400 % zoom, or in a window under 900 px, the views stand one below the other and the page scrolls.
+- Reduced motion and the system's light or dark setting are followed.
+- **Open:** a test by a person with a screen reader on Windows. Nobody has been found for it yet.
+
+## Safety
+
+- A release's text is shown as text and never as page code; links are made only from codes and addresses of our own
+  form.
+- **The policy, from the first day, as a header:** `default-src 'self'; script-src 'self'; style-src 'self';
+  object-src 'none'; base-uri 'none'; frame-ancestors 'none'`, with `X-Content-Type-Options: nosniff`. Two allowances
+  by hash, never `'unsafe-inline'`: SvelteKit's own style attribute, which both packages' guides describe, and the
+  script in its built shell, to be confirmed in #114. A browser test plants an inline script and sees that it does not
+  run. No source outside the service is loaded.
+- The pages use only the public API (D31), read only, with no account and no cookie. The browser keeps the divider's
+  place for each arrangement, and nothing else.
+
+## Built with
+
+SvelteKit with TypeScript, built to static files (`adapter-static`), served by `oncospec serve` when asked for (#114).
+SvelteKit, because ONTOPRISM's pages, the model for these (D7), use it, and because it brings addresses, history and
+the announcement of a new page to screen readers, which plain Svelte would leave to us. If its weight breaks the first
+limit, that choice is looked at again before a page is built on it. Look and colours follow ONTOPRISM; the arrangement
+follows the mockup the owner approved.
