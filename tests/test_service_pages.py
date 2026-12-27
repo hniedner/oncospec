@@ -316,6 +316,20 @@ def test_a_built_file_is_served_byte_for_byte_with_its_media_type(pages: Path, n
 
 
 @pytest.mark.usefixtures('reader')
+def test_a_built_file_of_an_unknown_kind_is_served_as_plain_bytes(pages: Path) -> None:
+    """Given a file below `_app/` whose name says no media type, such as a source map, when it is read, then its
+    bytes as `application/octet-stream`."""
+    name, content = '_app/immutable/entry/start.C2EVYGvs.js.map', b'{"version":3}'
+    _ = (pages / name).write_bytes(content)
+
+    with site(pages) as running:
+        response = running.get(f'/{name}')
+
+    assert (response.status_code, response.content) == (200, content)
+    assert response.headers['content-type'] == 'application/octet-stream'
+
+
+@pytest.mark.usefixtures('reader')
 @pytest.mark.parametrize(
     'target',
     [

@@ -192,14 +192,20 @@ def test_a_service_that_agrees_passes_and_the_report_holds_the_figures(check: Ru
             ('C100', 0, 0),
             ('C5', 1, 102),
         ),
+        (
+            {**{child: [5] for child in (*range(100, 200), 1000)}, 2000: [1000], 2001: [1000]},
+            ('C5', 1, 2),
+            ('C100', 0, 101),
+        ),
     ],
-    ids=['the lower code number', 'the earlier page', 'a later page of parents'],
+    ids=['the lower code number', 'the earlier page', 'a later page of parents', 'pages by code number, not by text'],
 )
 def test_the_worst_page_of_each_direction_is_chosen_by_the_rule(
     check: Run, edges: Edges, children: tuple[str, int, int], parents: tuple[str, int, int]
 ) -> None:
-    """Given pages with as many children together, or a heavier page after the first, when the check runs, then it
-    takes the lower code number, then the earlier page, and walks to the page it takes."""
+    """Given pages with as many children together, a heavier page after the first, or codes of different lengths, when
+    the check runs, then it cuts the pages by code number, takes the lower code number, then the earlier page, and walks
+    to the page it takes."""
     check.fake.state(check.directory, edges)
 
     status, report = check('--passes', '1', '--untimed')
