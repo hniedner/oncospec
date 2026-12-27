@@ -119,7 +119,7 @@ def built(folder: Path, index: bytes | None = None) -> Path:
 
 def app_with(pages: Path | None) -> FastAPI:
     """`create_app` with a pages folder, in one place."""
-    return create_app(pages=pages)  # pyright: ignore[reportCallIssue, reportUnknownVariableType] (red: #114)
+    return create_app(pages=pages)
 
 
 @pytest.fixture

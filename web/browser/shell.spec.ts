@@ -58,7 +58,9 @@ test('scripts and styles stay within the design sheet: 100 kB and 20 kB, compres
 	const sizes = { script: 0, stylesheet: 0 };
 	page.on('response', async (response) => {
 		const kind = response.request().resourceType();
-		if (kind === 'script' || kind === 'stylesheet') sizes[kind] += gzipSync(await response.body()).length;
+		if (kind !== 'script' && kind !== 'stylesheet') return;
+		const size = gzipSync(await response.body()).length; // before the sum is read: answers come side by side
+		sizes[kind] += size;
 	});
 
 	await page.goto('/', { waitUntil: 'load' });
