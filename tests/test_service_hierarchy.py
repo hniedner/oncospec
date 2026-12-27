@@ -9,17 +9,21 @@ The rules these routes share with the others (tag, 304, lifetime, HEAD, trace co
 in test_service_http.py and test_service_problems.py.
 """
 
+import json
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
+from typing import cast
 from urllib.parse import parse_qsl
 from urllib.parse import urlsplit
 
+import asyncpg
 from fastapi.testclient import TestClient
 import pytest
 
 from oncospec import store
 from oncospec.hierarchy import ReachedPage
+from oncospec.hierarchy import Related
 from oncospec.hierarchy import RelatedPage
 from oncospec.service import create_app
 from scripts.reference_queries import Reference
@@ -42,11 +46,16 @@ from tests.hierarchy_support import MANY
 from tests.hierarchy_support import MANY_ANCESTORS
 from tests.hierarchy_support import MANY_PARENTS
 from tests.hierarchy_support import MANY_PATHS
+from tests.hierarchy_support import MIDDLE
 from tests.hierarchy_support import SHORTCUT
 from tests.hierarchy_support import STEP
 from tests.hierarchy_support import TOP
 from tests.hierarchy_support import TOP_DESCENDANTS
 from tests.hierarchy_support import load_hierarchy
+from tests.ncit_support import build_document
+from tests.ncit_support import document as release
+from tests.ncit_support import klass
+from tests.ncit_support import parent
 from tests.service_support import BAD_CURSORS
 from tests.service_support import OUTSIDE_THE_CONTRACTS_FORM
 from tests.service_support import answered
@@ -60,10 +69,13 @@ from tests.service_support import parts_of
 from tests.service_support import walk
 from tests.service_support import with_query
 from tests.store_support import SYNTHETIC_VERSION
+from tests.store_support import load_current
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable
     from collections.abc import Callable
     from collections.abc import Iterator
+    from collections.abc import Mapping
     from pathlib import Path
 
     from oncospec.store import State
@@ -90,6 +102,12 @@ def tree(database: Database, reader: Reader, tmp_path: Path) -> Iterator[TestCli
         yield running
 
 
+def _near_extra(reference: Reference, entry: Related) -> dict[str, object]:
+    """What a parents or children item holds beside its summary: its edges and, for a concept, its `childCount`."""
+    edges: dict[str, object] = {'edges': list(entry.edges)}
+    return edges if entry.document is None else edges | {'childCount': reference.children(entry.code, limit=1).total}
+
+
 @pytest.mark.parametrize('route', ROUTES)
 def test_every_fixture_concepts_list_is_the_references_answered_as_the_contract_states_with_a2s_summaries(
     client: TestClient, loaded: State, tmp_path: Path, route: str
@@ -97,7 +115,8 @@ def test_every_fixture_concepts_list_is_the_references_answered_as_the_contract_
     """Given every concept of the fixture (no list of which is longer than a page), when one of its lists is read, then
     200 as the contract states, with A2's `state` and `license` of that concept and its `code`; the items are those
     `scripts/reference_queries.py` reads from the state's files, in its order and with its edges or depths, each with
-    A2's summary of that concept and `active` (its `code` alone beside them where the reference has no document);
+    A2's summary of that concept and `active` (its `code` alone beside them where the reference has no document), and,
+    on parents and children, `childCount` the reference's number of that concept's children where it has a document;
     `total` is the reference's, and there is no next page."""
     del loaded
     reference = Reference(tmp_path / 'state')
@@ -115,7 +134,7 @@ def test_every_fixture_concepts_list_is_the_references_answered_as_the_contract_
         if route in NEAR:
             page = queried[route](code, limit=limit)
             assert isinstance(page, RelatedPage)
-            expected = [(entry.code, {'edges': list(entry.edges)}, entry.document) for entry in page.related]
+            expected = [(entry.code, _near_extra(reference, entry), entry.document) for entry in page.related]
         else:
             page = queried[route](code, limit=limit)
             assert isinstance(page, ReachedPage)
@@ -188,6 +207,7 @@ def test_a_list_names_each_related_concept_with_its_edges(client: TestClient) ->
             'status': ['Header_Concept'],
             'active': True,
             'edges': ['defining'],
+            'childCount': 1,
         },
         {'code': 'C27574', 'edges': ['defining']},
     ]
@@ -224,14 +244,14 @@ def test_active_is_false_exactly_on_a_deprecated_concept_and_absent_where_there_
 
 def test_retired_deprecated_unnamed_and_twice_linked_children_are_shown_as_a2_shows_them(tree: TestClient) -> None:
     """Given C7's children with a retired and deprecated one (C20), one with two statuses (C22), one without a
-    preferred name (C23) and one linked by both kinds (C188), then each item is A2's summary of it plus its edges and
-    `active`, and
+    preferred name (C23) and one linked by both kinds (C188), then each item is A2's summary of it plus its edges,
+    `childCount` and `active`, and
     C188 comes once."""
     children = answered(tree, path(TOP, 'children'))['children']
     by_code = {item['code']: item for item in children}
 
-    for code in ('C20', 'C22', 'C23'):
-        assert by_code[code] == item_of(tree, code, {'edges': ['stated']})
+    for code, count in (('C20', 1), ('C22', 0), ('C23', 0)):
+        assert by_code[code] == item_of(tree, code, {'edges': ['stated'], 'childCount': count})
     assert by_code['C20']['deprecated'] is True
     assert 'name' not in by_code['C23']
     assert [item['edges'] for item in children if item['code'] == BOTH] == [['stated', 'defining']]
@@ -662,6 +682,133 @@ def test_a_max_depth_that_is_no_integer_of_at_least_one_is_an_invalid_request(tr
     `maxDepth=1` is answered."""
     _ = assert_problem(tree.get(f'{path(APEX, "descendants")}?{query}'), '/problems/invalid-request')
     assert answered(tree, path(APEX, 'descendants') + '?maxDepth=1')['total'] == 2
+
+
+# --- childCount on parents and children (#113) ---
+
+NONE: Final = 'no childCount'
+CHILD_COUNTS: Final[dict[str, tuple[str, str, Mapping[str, int | str]]]] = {
+    "C7's children": (
+        TOP,
+        'children',
+        # C20 is a parent of C6; C30 of C8; C100 of C6, and of C8 by both kinds; C101 to C199 of C6.
+        dict.fromkeys(CHILDREN, 0)
+        | {'C20': 1, 'C30': 1}
+        | dict.fromkeys(HUNDRED_CHILDREN, 1)
+        | {'C100': 2, 'C1000': 1},
+    ),
+    # C7 has 205 children, one of them retired (C20) and one linked by both kinds (C188).
+    "C100's parents": ('C100', 'parents', {TOP: 205, HUNDRED: 100}),
+    "C8's parents, one of them no concept though it has a child": (
+        FEW,
+        'parents',
+        {'C30': 1, 'C100': 2, ABSENT: NONE, 'C1000': 1},
+    ),
+    "C2000's parents": (SHORTCUT, 'parents', {APEX: 2, MIDDLE: 1}),
+    "C3's children, one of them deprecated": (APEX, 'children', {SHORTCUT: 1, STEP: 1}),
+}
+"""A list, and each of its items' `childCount` worked out from `hierarchy_support`'s description."""
+
+
+@pytest.mark.parametrize(('code', 'route', 'expected'), CHILD_COUNTS.values(), ids=CHILD_COUNTS.keys())
+def test_each_parent_and_child_states_how_many_children_its_own_list_has(
+    tree: TestClient, code: str, route: str, expected: Mapping[str, int | str]
+) -> None:
+    """Given a parents or children list, when every page is read, then each item's `childCount` is the number of that
+    concept's children (0 for a leaf, a child of both kinds once, retired ones counted), the `total` of its own children
+    list, and an item whose code the release holds no concept of has no `childCount`."""
+    listed = path(code, route)
+    found = walk(tree, listed, route, len(expected))
+
+    assert {item['code']: item.get('childCount', NONE) for item in found} == expected
+    last = found[-1]
+    assert answered(tree, path(last['code'], 'children'))['total'] == last['childCount']
+
+
+UNRELATED: Final = (4_000, 16_000)
+"""Concepts, each with a parent edge, that no list read here names: the release at N and 4N."""
+SCANNED_AT_MOST: Final = 1_000
+"""Rows of the store one page of ten items with three or four children may read: far under the smaller release."""
+
+
+def _wide(unrelated: int) -> str:
+    """C900001 with ten children, each with three; C900002 with ten parents, each with three more children; and
+    `unrelated` concepts beside them."""
+    classes = [klass('C900001'), klass('C900002', *(parent(f'C{930_000 + index}') for index in range(10)))]
+    for index in range(10):
+        child, above = f'C{910_000 + index}', f'C{930_000 + index}'
+        classes += [klass(child, parent('C900001')), klass(above)]
+        classes += [klass(f'C{920_000 + 10 * index + at}', parent(child)) for at in range(3)]
+        classes += [klass(f'C{940_000 + 10 * index + at}', parent(above)) for at in range(3)]
+    classes += [klass(f'C{1_000_000 + index}', parent(f'C{2_000_000 + index}')) for index in range(unrelated)]
+    return ''.join(classes)
+
+
+def queries_sent(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, tuple[object, ...]]]:
+    """From now on, each query any asyncpg connection sends, with its arguments."""
+    sent: list[tuple[str, tuple[object, ...]]] = []
+    execute = cast('Callable[..., Awaitable[object]]', getattr(asyncpg.Connection, '_execute'))  # noqa: B009
+
+    async def recorded(connection: object, query: str, args: tuple[object, ...], *rest: object, **kw: object) -> object:
+        sent.append((query, tuple(args)))
+        return await execute(connection, query, args, *rest, **kw)
+
+    monkeypatch.setattr(asyncpg.Connection, '_execute', recorded)
+    return sent
+
+
+def _scanned(node: dict[str, Any]) -> int:
+    """The table rows a plan read: those each scan of a relation returned or threw away, over its loops."""
+    own = 0
+    if 'Relation Name' in node:
+        passed = node['Actual Rows'] + node.get('Rows Removed by Filter', 0)
+        own = round((passed + node.get('Rows Removed by Index Recheck', 0)) * node['Actual Loops'])
+    return own + sum(_scanned(child) for child in node.get('Plans', []))
+
+
+def rows_scanned(database: Database, sent: list[tuple[str, tuple[object, ...]]]) -> int:
+    """The table rows PostgreSQL reads to answer the queries of `sent`, each run again under `explain analyze`."""
+
+    async def explain(connection: asyncpg.Connection) -> int:
+        total = 0
+        for query, args in sent:
+            plan = await connection.fetchval(f'explain (analyze, format json) {query}', *args)
+            total += _scanned(json.loads(plan)[0]['Plan'])
+        return total
+
+    return database.run(explain)
+
+
+@pytest.mark.parametrize('unrelated', UNRELATED, ids=['N', '4N'])
+@pytest.mark.parametrize(('code', 'route', 'count'), [('C900001', 'children', 3), ('C900002', 'parents', 4)])
+def test_counting_the_children_of_a_pages_items_reads_their_children_not_the_release(  # noqa: PLR0913, PLR0917
+    database: Database,
+    reader: Reader,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    unrelated: int,
+    code: str,
+    route: str,
+    count: int,
+) -> None:
+    """Given a release of N or 4N concepts beside a list of ten items with a few children each, when the list is read,
+    then it takes the queries an ancestors list takes (none per item), PostgreSQL reads rows for the items' children and
+    not for the release (D26: rows, never time), and each item states its `childCount`."""
+    del reader
+    _ = load_current(database, build_document(tmp_path, release(_wide(unrelated))))
+
+    with TestClient(create_app(), follow_redirects=False) as client:
+        sent = queries_sent(monkeypatch)
+        _ = answered(client, path(code, 'ancestors'))
+        other = len(sent)
+        sent.clear()
+        items = answered(client, path(code, route))[route]
+        page = list(sent)
+
+    assert len(page) == other, f'{len(page)} queries for a page of {route}, {other} for one of ancestors'
+    scanned = rows_scanned(database, page)
+    assert 0 < scanned <= SCANNED_AT_MOST, f'{scanned} rows read beside {unrelated} unrelated concepts'
+    assert [item.get('childCount') for item in items] == [count] * 10
 
 
 # --- paths (#37) ---
