@@ -16,8 +16,8 @@ tester walk them with only the page.
 | 4 | **What became of this old code?** | Older data say C6642 | Types the code, reads the notice, follows its link | It was merged into C6606, Mediastinal Sarcoma, on 2026-08-31, and C6606 is in use |
 | 5 | **How do I get there without a code?** | The user wants malignant neoplasms | Walks down from the top concepts | C9305, after five choices: Disease, Disorder or Finding; Disease or Disorder; Neoplasm; Neoplasm by Special Category; Malignant Neoplasm |
 
-Each task ends with a link that shows a colleague the same view of the same release. Each can be done by keyboard
-alone, and without the graph. Task 4 also holds for a code that only the history file knows, such as C227507, merged
+Each task ends with something to take along: a button copies the code with its name, another a link to the same view
+of the same release. Each can be done by keyboard alone, and without the graph. Task 4 also holds for a code that only the history file knows, such as C227507, merged
 into C191688.
 
 Search by name is not in step 1 (D30). Task 5 is the way round it and no replacement.
@@ -34,8 +34,11 @@ search by name comes later.
 2. The definition of NCI first, other sources' definitions folded. Synonyms. History, folded.
 3. Where it stands: two paths, the others folded, with their exact number. More than half of all concepts have one
    path, 2,189 have more than 100, and one has 2,061. They unfold in pages of 100, as the API gives them.
-4. Parents and children: table and graph, linked, in one of five arrangements.
+4. Parents and children: table and graph, linked, in one of five arrangements. A neighbour without children is said to
+   have none, in words, and looks like an end in the graph: a bare 0 reads as unknown.
 5. The API requests behind the page, folded.
+
+Beside the name stand two buttons: copy the code with its name (`C4817 Ewing Sarcoma`), and copy the link.
 
 In a release built without its history file the page says that its history is not published. Task 4 cannot be done
 there.
@@ -86,7 +89,8 @@ Of 213,524 concepts, 285 have more than 100 children and five more than 1,000; U
 
 - **The table loads up to 1,000 children,** in pages of 100, then sorts and filters all it has. Beyond that it says
   "1,000 of 3,234 children loaded" beside the filter.
-- **The graph draws the first 100** and says so. Any other is brought in from the table.
+- **The graph draws the first 100** and says so. Any other is brought in from the table. A hundred boxes without
+  names say little, so #118 tries fewer, with names, against the hundred, and the clearer picture wins.
 - **A filter narrows the table alone,** and the page says that the graph still shows all.
 - **Semantic types come second,** by batch read: first those of the rows in sight, the rest only when the user orders or
   filters by type. For all 923 children of Monoclonal Antibody that is ten requests and 1.75 MB, since only the full
