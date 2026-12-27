@@ -60,11 +60,11 @@ A page's address is the API's address of the same thing, without `/terminology`:
 
 | Page | Address |
 | --- | --- |
-| Start | `/` |
+| Start | `/` for the current release, `/ncit@26.09d` for a chosen one |
 | A concept | `/ncit@26.09d/concepts/C4817` |
 | Later, a data element | `/cadsr@2026-07-01/data-elements/...`, by the form its API route gets |
 
-- **The release is always in it.** `/ncit@current/concepts/C4817` is accepted and replaced by the address with the
+- **The release is always in it,** but for the start page of the current one. `/ncit@current/concepts/C4817` is accepted and replaced by the address with the
   release of today, also in the browser's history, so Back does not loop and a copied link never changes its meaning.
 - **Parameters,** only where they differ from the default:
 

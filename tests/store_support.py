@@ -2,10 +2,13 @@
 """Helpers for the tests of `oncospec.store`: a database of the test's own, built states, a snapshot of the store."""
 
 import asyncio
+from contextlib import contextmanager
 from dataclasses import dataclass
 import hashlib
 import json
+import os
 from pathlib import Path
+import secrets
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -20,6 +23,7 @@ from oncospec.ncit import build
 if TYPE_CHECKING:
     from collections.abc import Awaitable
     from collections.abc import Callable
+    from collections.abc import Generator
 
     from oncospec.store import State
 
@@ -76,6 +80,39 @@ class Database:
                 await connection.close()
 
         return asyncio.run(connected())
+
+
+async def _administer(statement: str, database: str | None) -> None:
+    connection = await asyncpg.connect(database=database)
+    try:
+        _ = await connection.execute(statement)
+    finally:
+        await connection.close()
+
+
+@contextmanager
+def made_database() -> Generator[Database]:
+    """A new database on the PostgreSQL server the standard `PG*` variables name (default template, so the cluster's
+    encoding and collation), dropped at the end, even after a failure. Without a reachable server this fails; a test is
+    never skipped. Leftover `oncospec_test_*` databases are not cleaned up automatically, since that would race with
+    parallel workers."""
+    name = f'oncospec_test_{os.getpid()}_{secrets.token_hex(4)}'
+    # The database to administer from, read before PGDATABASE is pointed at the new one: the drop at the end must never
+    # connect to the database it drops.
+    admin = os.environ.get('PGDATABASE')
+    if not admin:
+        message = 'PGDATABASE is not set: the tests need an existing database to create and drop their own from'
+        raise RuntimeError(message)
+    try:
+        asyncio.run(_administer(f'create database "{name}"', admin))
+    except (OSError, asyncpg.PostgresError) as error:
+        host, port = os.environ.get('PGHOST', 'localhost'), os.environ.get('PGPORT', '5432')
+        message = f'PostgreSQL server at {host}:{port} cannot be reached or refused the test database: {error!r}'
+        raise RuntimeError(message) from error
+    try:
+        yield Database(name)
+    finally:
+        asyncio.run(_administer(f'drop database if exists "{name}" with (force)', admin))
 
 
 def build_state(directory: Path, *, replace: tuple[str, str] | None = None) -> Path:
