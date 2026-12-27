@@ -1570,3 +1570,34 @@ user has set in them survives; the page restores scroll places and focus (three 
 **Step 1** is a start page and the concept page with parents and children, as text, table and graph. **Step 2** adds
 roles and outgoing associations, once SvelteKG can write a relation's name on its line and mark a line from outside.
 A gap in a package is repaired in the package (D29).
+
+## D32 · Later also the terminologies that NCIt maps to, licensed ones as an option (owner, 2026-12-27)
+
+The owner's words, to the executive project supervisor, who relayed them (2026-12-27, about 09:44 PST): "I also want to
+emphasize that oncospec should not just provide access to NCIt and caDSR but also other terminologies mapped in NCIt (as
+much as we can without specific licence restricted terminologies - even thouse should be optionally included if a licence
+is provided). This must not be in the next version but is important to get the architecture right."
+
+**What it settles.** D20 left open which other terminologies come, and when: those mapped in NCIt, and later than the next
+version. D20's rule stays: nothing in the store, the routes or the interface assumes a single terminology. No value of the
+catalogue changes, and nothing is built for another terminology yet.
+
+**The design note** is `docs/TERMINOLOGIES.md`: what NCIt 26.11e maps to, mappings as records of their own, a loader for each
+terminology, licensed ones off by default and loaded by the adopter, and one search index for each content state.
+
+**Three recommendations, all agreed.** The owner's words, to the executive project supervisor, who relayed them
+(2026-12-27, about 13:15 PST): "agreed to the 3 recommendations for oncospec."
+1. **What comes first:** the mappings that NCIt itself holds (A10), and then ICD-10-CM, if its licence proves to be
+   free; otherwise the Gene Ontology (CC BY 4.0).
+2. **The codes of others that NCIt itself publishes** (ICD-O-3, SNOMED CT, LOINC) may be served on the owner's computer.
+   Before a public installation, the owner asks NCI EVS whether NCIt's licence covers them. This settles D4's open
+   proposal on licensed codes for the owner's computer only. D25 is unchanged: MedDRA rows of a caDSR or NCIt record
+   may be public. The rule on what is committed stays as it is (`AGENTS.md`).
+   *The coordinator's reading, not the owner's words:* the same holds for the other codes in NCIt that need a licence
+   or whose licence is unknown (identifiers of UMLS, ICD-10, ICD-9-CM, ICD-10-CM, KEGG, CAS, OMIM, UNII and the like),
+   which the service on the owner's computer serves today with NCIt's whole records. The question to NCI EVS names them too.
+3. **An installation with licensed content is closed as a whole** at first. Access for each terminology within one
+   installation can come later.
+
+**Two rules to hold before the first release** have an issue each: value lists and code order in the contract (#129), and one
+search build for each content state (#130).
