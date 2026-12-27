@@ -96,7 +96,7 @@ Of 213,524 concepts, 285 have more than 100 children and five more than 1,000; U
   names say little, so #118 tries fewer, with names, against the hundred, and the clearer picture wins.
 - **A filter narrows the table alone,** and the page says that the graph still shows all.
 - **Semantic types come second,** by batch read: first those of the rows in sight, the rest only when the user orders
-  by type (the filter is by name and code, as in the approved mockup). For all 923 children of Monoclonal Antibody that
+  by type (the filter is by name and code, accents ignored, as in the approved mockup). For all 923 children of Monoclonal Antibody that
   is ten requests and 1.75 MB, since only the full view holds the type. If #119 finds that too slow, the answer is a
   general one in the API, for the owner to decide.
 

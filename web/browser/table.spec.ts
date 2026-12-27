@@ -1,5 +1,16 @@
 import { expect, test, type Page, type Request, type Route } from '@playwright/test';
-import { at, bodyRows, fakeClipboard, filterField, heading, holding, openCode, table, twoFrames } from './support';
+import {
+	at,
+	bodyRows,
+	fakeClipboard,
+	filterField,
+	heading,
+	holding,
+	openCode,
+	region,
+	table,
+	twoFrames
+} from './support';
 
 // The one table of a concept's parents and children (#116), over the concepts of tests/web_service.py.
 // C400 "Large Family" has 2 parents and 105 children: 107 rows, in the API's order by code number.
@@ -376,4 +387,42 @@ test('a page number past the end shows the first page and leaves the address', a
 
 	await expect(bodyRows(page)).toHaveCount(4);
 	await expect(page).toHaveURL(at('C300'));
+});
+
+test('a move that is under way is not undone when the table is ready and writes its address', async ({ page }) => {
+	const children = await hold(page, nextChildren);
+	const next = await hold(page, /\/concepts\/C11(\/|\?)/);
+	await page.goto(`${at('C400')}?page=9`); // past the end: the table will write the address anew
+	await expect.poll(() => children.waiting.length).toBeGreaterThan(0);
+
+	await region(page, 'Where it stands').getByRole('link', { name: 'Neoplasm', exact: true }).first().click();
+	await expect.poll(() => next.waiting.length).toBeGreaterThan(0);
+	await children.release();
+	await expect(section(page)).toContainText('of 107 rows');
+	await twoFrames(page);
+	await next.release();
+
+	await expect(heading(page)).toHaveText('Neoplasm');
+	await expect(page).toHaveURL(at('C11'));
+});
+
+test('a filter typed while Back is under way stays with neither the address nor the table of the other concept', async ({
+	page
+}) => {
+	await page.goto(at('C300'));
+	await table(page).getByRole('link', { name: 'Recurrent Listed Sarcoma' }).click();
+	await expect(heading(page)).toHaveText('Recurrent Listed Sarcoma');
+	const back = await hold(page, /\/concepts\/C300(\/|\?)/);
+
+	await page.goBack();
+	await expect.poll(() => back.waiting.length).toBeGreaterThan(0);
+	await filterField(page).fill('bone');
+	await expect(bodyRows(page)).toHaveCount(1);
+	await twoFrames(page);
+	await back.release();
+
+	await expect(heading(page)).toHaveText('Listed Sarcoma');
+	await expect(page).toHaveURL(at('C300'));
+	await expect(filterField(page)).toHaveValue('');
+	await expect(bodyRows(page)).toHaveCount(4);
 });

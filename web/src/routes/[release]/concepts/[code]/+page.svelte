@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import AbsentPage from '#lib/AbsentPage.svelte';
 	import { conceptPath, readTableAddress, tableSearch, type TableAddress } from '#lib/address.ts';
 	import ConceptPage from '#lib/ConceptPage.svelte';
@@ -23,8 +23,12 @@
 		const written = tableSearch(shown);
 		if (written === search) return;
 		search = written;
-		// A moment later: the router is not yet there while the first page is being made.
-		setTimeout(() => void goto(path + written, { shallow: true, replace: true }));
+		const of = path;
+		// A moment later: the router is not yet there while the first page is being made. Nothing is written once the reader
+		// moves on: it would undo the move, or stand at another concept.
+		setTimeout(() => {
+			if (navigating.to === null && of === path) void goto(of + written, { shallow: true, replace: true });
+		});
 	}
 </script>
 

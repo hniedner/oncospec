@@ -12,10 +12,11 @@ const types = { results: ['C1', 'C2', 'C3'].map((key) => ({ key, outcome: 'not-f
 /** The API, whose further page or batch read fails while `away` names it. */
 function api() {
 	const away = new Set<string>();
-	const read = new Api((path) => {
+	const read = new Api(async (path) => {
+		if (path === '/more') await new Promise((resolve) => setTimeout(resolve, 20)); // after any batch
 		const what = path === '/more' ? 'page' : 'batch';
-		if (away.has(what)) return Promise.reject(new Error('away'));
-		return Promise.resolve(Response.json(what === 'page' ? more : types));
+		if (away.has(what)) throw new Error('away');
+		return Response.json(what === 'page' ? more : types);
 	});
 	return { read, away };
 }
@@ -52,6 +53,23 @@ test('an order by type is given once every row has its type, and only the latest
 
 	expect(apply.mock.calls).toEqual([[second]]);
 	expect(relations.wanted).toBeUndefined();
+});
+
+test('an order by type asked for while a failed list is read again waits for its new rows', async () => {
+	const { read, away } = api();
+	away.add('page');
+	const relations = new Relations(read, release, parents, children);
+	await vi.waitFor(() => {
+		expect(relations.failed).toBe(true);
+	});
+	away.clear();
+	let held = 0;
+
+	void relations.read(false);
+	await relations.orderByType({ sort: [], offset: 0 }, () => (held = relations.rows.length));
+
+	expect(held).toBe(3);
+	expect(relations.types.has(['C1', 'C2', 'C3'])).toBe(true);
 });
 
 test('an order whose types do not come waits, and says no longer that it is loading', async () => {

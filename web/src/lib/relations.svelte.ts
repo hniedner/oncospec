@@ -45,7 +45,7 @@ export class Relations {
 		this.#parents = parents;
 		this.#children = children;
 		if (parents.next === null && (children.next === null || children.items.length >= CHILDREN)) this.#show();
-		else this.#done = this.read(false);
+		else void this.read(false);
 	}
 
 	/** An order by type waits for its types, unless one of them did not come. */
@@ -58,7 +58,12 @@ export class Relations {
 	}
 
 	/** Reads the lists on; with `typed`, the new rows come with their types. */
-	async read(typed: boolean): Promise<void> {
+	read(typed: boolean): Promise<void> {
+		this.#done = this.#read(typed);
+		return this.#done;
+	}
+
+	async #read(typed: boolean): Promise<void> {
 		this.reading = true;
 		const wanted = () => !this.#left;
 		const api = this.#api;
@@ -79,7 +84,7 @@ export class Relations {
 		this.wanted = wanted;
 		await this.#done;
 		const all = await this.types.read(this.codes);
-		if (this.wanted !== wanted || !all || this.#left) return;
+		if (this.wanted !== wanted || !all) return;
 		this.wanted = undefined;
 		apply(wanted);
 	}

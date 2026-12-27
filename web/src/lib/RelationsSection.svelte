@@ -79,7 +79,6 @@
 	const readShown = (rows: readonly Row[]) => types.read(rows.map(({ code }) => code));
 	// The types of the rows in sight
 	$effect(() => {
-		if (loading) return;
 		const rows = source.table.rows;
 		untrack(() => {
 			void readShown(rows);

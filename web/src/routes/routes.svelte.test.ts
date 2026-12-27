@@ -18,10 +18,11 @@ import StartRoute from './+page.svelte';
 // SvelteKit's router runs in a browser alone, where the browser tests meet it. Here its place is taken by what it gives.
 const kit = vi.hoisted(() => ({
 	page: { params: {}, url: new URL('http://localhost/'), data: {}, error: null },
+	navigating: { to: null },
 	arrivals: [] as ((navigation: { type: string; shallow?: boolean }) => void)[],
 	goto: vi.fn(() => Promise.resolve())
 }));
-vi.mock('$app/state', () => ({ page: kit.page }));
+vi.mock('$app/state', () => ({ page: kit.page, navigating: kit.navigating }));
 vi.mock('$app/navigation', () => ({
 	goto: kit.goto,
 	afterNavigate: (arrived: (navigation: { type: string; shallow?: boolean }) => void) => kit.arrivals.push(arrived)
