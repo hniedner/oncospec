@@ -18,7 +18,7 @@ import StartRoute from './+page.svelte';
 // SvelteKit's router runs in a browser alone, where the browser tests meet it. Here its place is taken by what it gives.
 const kit = vi.hoisted(() => ({
 	page: { params: {}, url: new URL('http://localhost/'), data: {}, error: null },
-	navigating: { to: null },
+	navigating: { to: null as object | null },
 	arrivals: [] as ((navigation: { type: string; shallow?: boolean }) => void)[],
 	goto: vi.fn(() => Promise.resolve())
 }));
@@ -53,6 +53,7 @@ beforeEach(() => {
 	Object.assign(kit.page, { params: {}, url: at('/'), data: {}, error: null });
 	kit.arrivals.length = 0;
 	kit.goto.mockClear();
+	kit.navigating.to = null;
 });
 
 test('the releases are read once; a service that is away is left for the page to say', async () => {
@@ -276,4 +277,25 @@ test('a concept follows its address, and writes what the reader changes back wit
 		expect(document.body.textContent).toContain('concepts:batchGet');
 	});
 	vi.unstubAllGlobals();
+});
+
+test.each([
+	['while a move is under way', { to: {} }, 'C9'],
+	['when another concept has just taken its place', { to: null }, 'C8']
+])('a table writes no address %s', async (_when, moving, next) => {
+	const lists = { total: 1, next: null, paths: [], concepts: [], license, events: [], children: [] };
+	const answer = { ...lists, concept: { code: 'C9' }, parents: [{ code: 'C1', name: 'Part', edges: [] }], results: [] };
+	const fetcher = () => Promise.resolve(Response.json(answer));
+	const data = await run(loadConcept, { fetch: fetcher, parent: parent({ release: now }), params: { code: 'C9' } });
+	const { rerender } = render(ConceptRoute, { props: { data: data as never, params: {} as never } });
+	await new Promise((resolve) => setTimeout(resolve));
+	kit.goto.mockClear();
+
+	const typed = fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'part' } });
+	Object.assign(kit.navigating, moving);
+	await typed;
+	await rerender({ data: { ...data, code: next } as never });
+	await new Promise((resolve) => setTimeout(resolve, 5));
+
+	expect(kit.goto).not.toHaveBeenCalled();
 });

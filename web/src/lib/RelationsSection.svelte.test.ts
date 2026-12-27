@@ -103,7 +103,7 @@ function large(view: Partial<TableAddress> = {}, waits = false) {
 	const api = new Api(async (_, request) => {
 		if (service.waits) await new Promise<void>((resolve) => held.push(resolve));
 		if (service.away) throw new Error('away');
-		const { codes } = JSON.parse(String(request?.body)) as { codes: string[] };
+		const { codes } = JSON.parse(request?.body as string) as { codes: string[] };
 		return Response.json({ results: codes.map((code) => concept(code, code === 'C220' ? 'Anatomy' : 'Virus')) });
 	});
 	const items = Array.from({ length: 120 }, (_, at) => item(`C${String(101 + at)}`, `Member ${String(999 - at)}`));
@@ -185,7 +185,7 @@ test('a row that "Try again" brings takes its place in an order by type, also fr
 			if (broken) return Promise.reject(new Error('away'));
 			return Promise.resolve(Response.json({ children: [item('C300', 'Late')], total: 61, next: null }));
 		}
-		const { codes } = JSON.parse(String(request?.body)) as { codes: string[] };
+		const { codes } = JSON.parse(request?.body as string) as { codes: string[] };
 		const results = codes.map((code) => concept(code, code === 'C300' ? 'Virus' : 'Finding'));
 		return Promise.resolve(Response.json({ results }));
 	});
@@ -204,7 +204,9 @@ test('a row that "Try again" brings takes its place in an order by type, also fr
 
 	await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
-	await settled('Late');
+	await waitFor(() => {
+		expect(firstRow()).toContain('Late');
+	});
 });
 
 test('a second press on the order by type asks again for the types that did not come', async () => {
