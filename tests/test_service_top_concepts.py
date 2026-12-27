@@ -10,6 +10,8 @@ in test_service_http.py and test_service_problems.py; two loaded states are in t
 The releases are synthetic and hold only what is written here; every expected value is worked out from that.
 """
 
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import json
 from typing import TYPE_CHECKING
 from typing import Any
@@ -21,6 +23,7 @@ from fastapi.testclient import TestClient
 import pytest
 import schemathesis
 
+from oncospec import hierarchy
 from oncospec.service import create_app
 from tests.hierarchy_support import CHILDREN
 from tests.hierarchy_support import HUNDRED_CHILDREN
@@ -54,6 +57,8 @@ if TYPE_CHECKING:
 
     from httpx2 import Response
 
+    from oncospec.queries import Connection
+    from oncospec.store import State
     from tests.service_support import Reader
     from tests.store_support import Database
 
@@ -333,19 +338,18 @@ def test_a_query_parameter_the_route_does_not_take_is_an_invalid_request(tree: T
 # --- the cost (D26) ---
 
 SLACK: Final = 10
-"""Rows a page's read may hand back besides the page itself: the state, its date, the row past the page, the key."""
+"""Rows a page's read may hand back besides the page itself: the state, its date, the key."""
 SIZES: Final = (150, 600)
 
 
 @pytest.mark.parametrize('size', SIZES, ids=['N', '4N'])
-def test_a_page_of_top_concepts_takes_a_lists_round_trips_and_hands_back_no_more_than_a_page(
+def test_the_top_concepts_are_searched_for_once_and_every_later_read_costs_a_page(
     database: Database, reader: Reader, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, size: int
 ) -> None:
     """Given N or 4N top concepts, the first with as many children and each other of the first page with two, when the
-    first page and the next are read and a cursor of no top concept is refused, then each page takes exactly the queries
-    a children list's page takes (none per item) and hands the service at most a page and a few rows, however many
-    children are counted (D26: rows handed back, never time; finding the concepts without a parent reads the edges,
-    which is PostgreSQL's work and is not counted)."""
+    list is read twice, then its second page, then with a cursor of no top concept, then only the first read makes the
+    search that reads every edge: one query more than a page of children takes. Each later read takes no more queries
+    than that page and hands the service at most a page and a few rows, none per item or child (D26)."""
     del reader
     roots = [f'C{100_000 + index}' for index in range(size)]
     counts = {roots[0]: size} | dict.fromkeys(roots[1:PAGE], 2)
@@ -357,13 +361,47 @@ def test_a_page_of_top_concepts_takes_a_lists_round_trips_and_hands_back_no_more
         a_list = len(handed)
         handed.clear()
         first = answered(client, top())
-        first_reads = list(handed)
+        searching = list(handed)
+        handed.clear()
+        assert answered(client, top()) == first
+        again = list(handed)
         handed.clear()
         second = answered(client, first['next'])
-        second_reads = list(handed)
+        following = list(handed)
+        handed.clear()
+        no_top = cursor_holding([*parts_of(first['nextCursor'])[:-1], 'C50000'])
+        assert client.get(top(), params={'cursor': no_top}).status_code == 400
+        refused = list(handed)
 
     assert [item['childCount'] for item in first['topConcepts']] == [size] + [2] * (PAGE - 1)
     assert [item['code'] for item in second['topConcepts']] == roots[PAGE : 2 * PAGE]
-    for reads in (first_reads, second_reads):
-        assert len(reads) == a_list, f'{len(reads)} queries for a page of top concepts, {a_list} for one of children'
-        assert sum(reads) <= PAGE + SLACK, f'{sum(reads)} rows read for a page of {PAGE}'
+    assert searching.count(size) == 1
+    assert len(searching) == a_list + 1
+    for later in (again, following, refused):
+        assert len(later) <= a_list
+        assert sum(later) <= PAGE + SLACK
+
+
+def test_requests_that_come_together_make_one_search(
+    database: Database, reader: Reader, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a service that has not been asked yet and a search that takes a while, when eight reads of the list come at
+    once, then all are answered alike and one search was made: eight at once exhausted PostgreSQL's shared memory on the
+    whole release (#113)."""
+    del reader
+    _ = load_current(database, _build(tmp_path / 'together', _paged(ROOTS, {})))
+    search = hierarchy.top_codes
+    searches: list[str] = []
+
+    async def slow(connection: Connection, state: State) -> tuple[str, ...]:
+        searches.append(state.schema)
+        await asyncio.sleep(0.3)  # the other seven arrive meanwhile
+        return await search(connection, state)
+
+    monkeypatch.setattr(hierarchy, 'top_codes', slow)
+    with TestClient(create_app(), follow_redirects=False) as client, ThreadPoolExecutor(8) as pool:
+        answers = list(pool.map(client.get, [top()] * 8))
+
+    assert {answer.status_code for answer in answers} == {200}
+    assert len({answer.text for answer in answers}) == 1
+    assert len(searches) == 1

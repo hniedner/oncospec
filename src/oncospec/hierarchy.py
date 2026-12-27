@@ -13,12 +13,13 @@ from typing import cast
 
 from oncospec.queries import DEEPEST
 from oncospec.queries import QueryError
-from oncospec.queries import UnlistedKeyError
 from oncospec.queries import checked
 from oncospec.queries import quoted
 from oncospec.queries import readable
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from oncospec.queries import Connection
     from oncospec.store import State
 
@@ -93,16 +94,6 @@ class Top:
     children: int
 
 
-@dataclass(frozen=True)
-class TopPage:
-    """A page of the top concepts, `total` the number in the whole list, `after` the last code to pass for the next
-    page (None on the last)."""
-
-    total: int
-    top: list[Top]
-    after: str | None
-
-
 async def parents(
     connection: Connection, state: State, code: str, *, after: str | None = None, limit: int
 ) -> RelatedPage:
@@ -144,21 +135,19 @@ async def _related(  # noqa: PLR0913 - the code, the edge's direction and the pa
     return RelatedPage(total, related, related[-1].code if len(rows) > limit else None)
 
 
-async def top(connection: Connection, state: State, *, after: str | None = None, limit: int) -> TopPage:
-    """A17: the concepts of the state without a parent edge of either kind, by code number; `after` is the previous
-    page's last code (keyset), and one that is no row of the list is refused (`UnlistedKeyError`)."""
-    readable(state, limit)
-    rows = await connection.fetch(_TOP.format(schema=quoted(state)), after or '', limit + 1)
-    found = [cast('tuple[int, bool, str | None, str, int]', tuple(row)) for row in rows]
-    total, held = found[0][:2]
-    if not held:
-        raise UnlistedKeyError(f'after: {after!r} is no top concept')
-    listed = [
-        Top(code, cast('dict[str, object]', json.loads(document)), below)
-        for _, _, code, document, below in found[:limit]
-        if code is not None
-    ]
-    return TopPage(total, listed, listed[-1].code if len(rows) > limit else None)
+async def top_codes(connection: Connection, state: State) -> tuple[str, ...]:
+    """A17: the codes of the state's concepts without a parent edge of either kind, by code number. It reads every
+    concept's code and every edge, so a caller asks once for a state, which never changes."""
+    readable(state, 1)
+    rows = await connection.fetch(_TOP_CODES.format(schema=quoted(state)))
+    return tuple(cast('str', row[0]) for row in rows)
+
+
+async def counted(connection: Connection, state: State, codes: Sequence[str]) -> list[Top]:
+    """The concepts of `codes`, each of which the state holds, in their order, with the number of their children."""
+    rows = await connection.fetch(_COUNTED.format(schema=quoted(state)), codes)
+    found = [cast('tuple[str, str, int]', tuple(row)) for row in rows]
+    return [Top(code, cast('dict[str, object]', json.loads(document)), below) for code, document, below in found]
 
 
 async def descendants(  # noqa: PLR0913 - the code, its depth and the page: each a parameter of its own
@@ -272,21 +261,18 @@ from (select) as one left join lateral (
 # `below` counts the children of a concept of the page alone, by an index of the edges.
 
 
-_TOP = """
-with top as materialized (
-    select concept.code from {schema}.concepts concept
-    where not exists (select from {schema}.parents edge where edge.code = concept.code)
-)
-select (select count(*) from top) as total, ($1 = '' or exists (select from top where code = $1)) as held,
-    page.code, concept.document,
-    (select count(distinct below.code) from {schema}.parents below where below.parent = page.code) as below
-from (select) as one left join lateral (
-    select code from top where (length(code), code) > (length($1), $1) order by length(code), code limit $2
-) page on true left join {schema}.concepts concept on concept.code = page.code
-order by length(page.code), page.code
+_TOP_CODES = """
+select concept.code from {schema}.concepts concept
+where not exists (select from {schema}.parents edge where edge.code = concept.code)
+order by length(concept.code), concept.code
 """
-# The concepts without a row of their own among the edges, after the code $1 ('' for the first page), the page size
-# plus one $2. Finding them reads every concept's code and every edge once; the documents are the page's alone.
+
+_COUNTED = """
+select asked.code, concept.document,
+    (select count(distinct below.code) from {schema}.parents below where below.parent = asked.code) as below
+from unnest($1::text[]) with ordinality as asked (code, place) join {schema}.concepts concept using (code)
+order by asked.place
+"""
 
 
 _REACHED = """

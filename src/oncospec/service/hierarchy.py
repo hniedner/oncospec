@@ -16,6 +16,7 @@ cursor is followed only as this service writes it (`cursor_text`), with a key th
 depth and a row after it; any other is not one this service issued.
 """
 
+import asyncio
 import base64
 from dataclasses import dataclass
 import json
@@ -206,10 +207,20 @@ def _after(cursor: str, asked: _Asked, state: store.State, answer: dict[str, str
 
 
 class Hierarchy:
-    """The hierarchy routes over the reader's store."""
+    """The hierarchy routes over the reader's store. A state's top concepts are found once, by the first request for
+    them, and their codes kept: finding them reads every edge of the release, which no small request may ask for again
+    and again (D26), and a state never changes."""
 
     def __init__(self, reads: Store) -> None:
         self.reads: Final = reads
+        self._tops: Final[dict[str, tuple[str, ...]]] = {}
+        self._finding: Final = asyncio.Lock()
+
+    async def _top_codes(self, connection: PoolConnectionProxy, state: store.State) -> tuple[str, ...]:
+        async with self._finding:  # requests that come together wait for one search, not one each
+            if state.schema not in self._tops:
+                self._tops[state.schema] = await hierarchy.top_codes(connection, state)
+            return self._tops[state.schema]
 
     async def get_parents(
         self, request: Request, t: TerminologyParam, v: VersionParam, code: CodeParam, cursor: CursorParam = None
@@ -279,19 +290,19 @@ class Hierarchy:
         async with within(self.reads, 'A17') as read:
             state, answer = await resolved(read, t, v)
             after = None if cursor is None else cast('str', _after(cursor, asked, state, answer))
-            try:
-                page = await hierarchy.top(read.connection, state, after=after, limit=PAGE)
-            except queries.UnlistedKeyError as error:
-                raise ProblemError('invalid-request', NOT_ISSUED, answer) from error
-        if after is not None and not page.top:
-            raise ProblemError('invalid-request', NOT_ISSUED, answer)
+            codes = await self._top_codes(read.connection, state)
+            if after is not None and after not in codes[:-1]:  # no row of the list, or one with none after it
+                raise ProblemError('invalid-request', NOT_ISSUED, answer)
+            start = 0 if after is None else codes.index(after) + 1
+            page = codes[start : start + PAGE]
+            found = await hierarchy.counted(read.connection, state, page)
         pinned = f'/terminology/{t}@{state.version}/top-concepts'
-        next_cursor = cursor_text_of(asked, state, page.after)
+        next_cursor = cursor_text_of(asked, state, page[-1] if start + PAGE < len(codes) else None)
         body = {
             'state': answer,
             'license': license_of(answer),
-            'topConcepts': [{**item_summary(it.code, it.document), **_counted(it.children)} for it in page.top],
-            'total': page.total,
+            'topConcepts': [{**item_summary(it.code, it.document), **_counted(it.children)} for it in found],
+            'total': len(codes),
             'next': None if next_cursor is None else f'{pinned}?cursor={next_cursor}',
             'nextCursor': next_cursor,
         }
