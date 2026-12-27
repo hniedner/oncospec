@@ -1,7 +1,8 @@
 # The first web pages: design sheet
 
 What the start page and the concept page of milestone M4, step 1, are held to (#112; decisions: D7, D20, D31). For
-people who curate or look up NCIt concepts. Every figure from NCIt is from release 26.09d.
+people who curate or look up NCIt concepts. The owner approved the tasks and the design on 2026-12-26 (D31). Every
+figure from NCIt is from release 26.09d.
 
 ## Tasks
 
@@ -17,8 +18,8 @@ tester walk them with only the page.
 | 5 | **How do I get there without a code?** | The user wants malignant neoplasms | Walks down from the top concepts | C9305, after five choices: Disease, Disorder or Finding; Disease or Disorder; Neoplasm; Neoplasm by Special Category; Malignant Neoplasm |
 
 Each task ends with something to take along: a button copies the code with its name, another a link to the same view
-of the same release. Each can be done by keyboard alone, and without the graph. Task 4 also holds for a code that only the history file knows, such as C227507, merged
-into C191688.
+of the same release. Each can be done by keyboard alone, and without the graph. Task 4 also holds for a code that only
+the history file knows, such as C227507, merged into C191688.
 
 Search by name is not in step 1 (D30). Task 5 is the way round it and no replacement.
 

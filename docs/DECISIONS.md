@@ -1535,6 +1535,9 @@ before M4: "Yes to all three recommendations. Show me the estimate before any pa
 21:40 PST, first-hand in the same session: "Start step 1, and yes to the public list of top concepts. Show me the design
 with the curators' tasks before you build the first page."
 - Step 1 starts. No page is built before the owner has seen the design sheet with the tasks (#112).
+- **The design is approved.** Shown the sheet (`docs/CONCEPT-PAGE.md`) and a static design with real data, the owner
+  answered the same evening, about 22:30 PST: "Yes to the tasks and the design. Add a button that copies the code and the
+  name." The pages are built to it.
 - **The catalogue gains a public read of a terminology's top concepts,** `GET /terminology/{t}@{v}/top-concepts`, as
   OncoSpec's own addition: nci-sip-mcp's harmonization milestone has no such read (its 107 issues were searched on
   2026-12-26). It comes with #113.
