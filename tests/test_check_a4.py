@@ -500,6 +500,10 @@ def _edges(body: Body) -> None:
     body['parents'][0]['edges'] = ['stated']
 
 
+def _count(body: Body) -> None:
+    body['children'][1]['childCount'] += 1
+
+
 def _name(body: Body) -> None:
     body['children'][1]['name'] = 'Something else'
 
@@ -527,6 +531,7 @@ def _cut_short(body: Body) -> None:
 DIFFERENCES: Final[dict[str, tuple[str, str, str, Callable[[Body], None]]]] = {
     'an item of the second page dropped': ('C7', 'children', CHILDREN[100], _drop),
     'edges changed': (BOTH, 'parents', 'C7', _edges),
+    'a number of children off by one': ('C7', 'children', 'C20', _count),
     'a name changed on the second page': ('C7', 'children', CHILDREN[100], _name),
     'deprecation left out': ('C7', 'children', 'C20', _not_deprecated),
     'a name for a code without a concept': ('C3810', 'parents', 'C3263', _invented_name),

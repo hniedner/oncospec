@@ -427,7 +427,12 @@ class Reference:
         page = later[:limit]
         documents = self._documents(set(page))
         related = [
-            Related(other, tuple(kind for kind in EDGES if kind in linked[other]), documents.get(other))
+            Related(
+                other,
+                tuple(kind for kind in EDGES if kind in linked[other]),
+                documents.get(other),
+                len(self._children.get(other, {})) if other in documents else None,
+            )
             for other in page
         ]
         return RelatedPage(len(ordered), related, page[-1] if len(later) > limit else None)

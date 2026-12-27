@@ -1,5 +1,5 @@
 """The read store's queries for NCIt's own hierarchy (A4) over a loaded state of `store.TERMINOLOGY_LAYOUT`, beside
-`queries`: parents and children, ancestors and descendants, and the paths up to a root.
+`queries`: parents and children, ancestors and descendants, the paths up to a root, and the top concepts (A17).
 
 Each function refuses a state of another table layout than `store.TERMINOLOGY_LAYOUT` and a limit below one, and is one
 round trip to PostgreSQL.
@@ -13,6 +13,7 @@ from typing import cast
 
 from oncospec.queries import DEEPEST
 from oncospec.queries import QueryError
+from oncospec.queries import UnlistedKeyError
 from oncospec.queries import checked
 from oncospec.queries import quoted
 from oncospec.queries import readable
@@ -64,12 +65,13 @@ class in the `owl:equivalentClass` intersection (the builder's `defining`)."""
 
 @dataclass(frozen=True)
 class Related:
-    """A concept a parent edge links to: its code, the kinds of edge in `EDGES` order, and its stored document (None
-    where the state holds no concept of that code)."""
+    """A concept a parent edge links to: its code, the kinds of edge in `EDGES` order, its stored document and the
+    `total` of its own children list (both None where the state holds no concept of that code)."""
 
     code: str
     edges: tuple[Edge, ...]
     document: dict[str, object] | None
+    children: int | None
 
 
 @dataclass(frozen=True)
@@ -79,6 +81,25 @@ class RelatedPage:
 
     total: int
     related: list[Related]
+    after: str | None
+
+
+@dataclass(frozen=True)
+class Top:
+    """A concept without a parent edge: its code, its stored document and the `total` of its children list."""
+
+    code: str
+    document: dict[str, object]
+    children: int
+
+
+@dataclass(frozen=True)
+class TopPage:
+    """A page of the top concepts, `total` the number in the whole list, `after` the last code to pass for the next
+    page (None on the last)."""
+
+    total: int
+    top: list[Top]
     after: str | None
 
 
@@ -108,14 +129,36 @@ async def _related(  # noqa: PLR0913 - the code, the edge's direction and the pa
     of, to = columns
     query = _RELATED.format(schema=quoted(state), of=of, to=to)
     rows = await connection.fetch(query, code, after or '', limit + 1)
-    found = [cast('tuple[int, bool, bool, str | None, list[bool] | None, str | None]', tuple(row)) for row in rows]
+    found = [cast('tuple[int, bool, bool, str | None, list[bool] | None, str | None, int]', tuple(row)) for row in rows]
     total = checked(code, *found[0][:3])
     related = [
-        Related(near, tuple(EDGES[int(kind)] for kind in kinds), None if document is None else json.loads(document))
-        for _, _, _, near, kinds, document in found[:limit]
+        Related(
+            near,
+            tuple(EDGES[int(kind)] for kind in kinds),
+            None if document is None else json.loads(document),
+            None if document is None else below,
+        )
+        for _, _, _, near, kinds, document, below in found[:limit]
         if near is not None and kinds is not None
     ]
     return RelatedPage(total, related, related[-1].code if len(rows) > limit else None)
+
+
+async def top(connection: Connection, state: State, *, after: str | None = None, limit: int) -> TopPage:
+    """A17: the concepts of the state without a parent edge of either kind, by code number; `after` is the previous
+    page's last code (keyset), and one that is no row of the list is refused (`UnlistedKeyError`)."""
+    readable(state, limit)
+    rows = await connection.fetch(_TOP.format(schema=quoted(state)), after or '', limit + 1)
+    found = [cast('tuple[int, bool, str | None, str, int]', tuple(row)) for row in rows]
+    total, held = found[0][:2]
+    if not held:
+        raise UnlistedKeyError(f'after: {after!r} is no top concept')
+    listed = [
+        Top(code, cast('dict[str, object]', json.loads(document)), below)
+        for _, _, code, document, below in found[:limit]
+        if code is not None
+    ]
+    return TopPage(total, listed, listed[-1].code if len(rows) > limit else None)
 
 
 async def descendants(  # noqa: PLR0913 - the code, its depth and the page: each a parameter of its own
@@ -213,7 +256,8 @@ _RELATED = """
 select (select count(distinct {to}) from {schema}.parents where {of} = $1) as total,
     exists (select from {schema}.concepts where code = $1) as known,
     ($2 = '' or exists (select from {schema}.parents where {of} = $1 and {to} = $2)) as held,
-    page.near, page.kinds, page.document
+    page.near, page.kinds, page.document,
+    (select count(distinct below.code) from {schema}.parents below where below.parent = page.near) as below
 from (select) as one left join lateral (
     select edge.near, edge.kinds, concept.document from (
         select {to} as near, array_agg(distinct defining order by defining) as kinds from {schema}.parents
@@ -225,6 +269,24 @@ from (select) as one left join lateral (
 """
 # Parents or children of the code $1 after the code $2 ('' for the first page; `held` looks it up by an index of
 # the edges), the page size plus one $3. The edges of a pair are its rows' `defining` in order, false (stated) first.
+# `below` counts the children of a concept of the page alone, by an index of the edges.
+
+
+_TOP = """
+with top as materialized (
+    select concept.code from {schema}.concepts concept
+    where not exists (select from {schema}.parents edge where edge.code = concept.code)
+)
+select (select count(*) from top) as total, ($1 = '' or exists (select from top where code = $1)) as held,
+    page.code, concept.document,
+    (select count(distinct below.code) from {schema}.parents below where below.parent = page.code) as below
+from (select) as one left join lateral (
+    select code from top where (length(code), code) > (length($1), $1) order by length(code), code limit $2
+) page on true left join {schema}.concepts concept on concept.code = page.code
+order by length(page.code), page.code
+"""
+# The concepts without a row of their own among the edges, after the code $1 ('' for the first page), the page size
+# plus one $2. Finding them reads every concept's code and every edge once; the documents are the page's alone.
 
 
 _REACHED = """

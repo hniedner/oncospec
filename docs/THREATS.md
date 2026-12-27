@@ -7,8 +7,8 @@ on this page: findings stay private until a release holds their fixes (the owner
 
 ## What a caller controls
 
-- **Routes:** every path of the contract, A1, A2, A4, A5, A6, A7, A9, P1 and P5, by GET and HEAD, A3 by POST, and any
-  other method; any path that is not in the contract (a trailing or doubled slash, dot segments, a docs path).
+- **Routes:** every path of the contract, A1, A2, A4, A5, A6, A7, A9, A17, P1 and P5, by GET and HEAD, A3 by POST, and
+  any other method; any path that is not in the contract (a trailing or doubled slash, dot segments, a docs path).
 - **Several requests at once.**
 - **Path parts:** `{t}`, `{v}` (with `@`), `{code}` and `{id}`, written any way: encoded (`%00`, `%2F`, non-ASCII,
   overlong), empty, long.
@@ -52,8 +52,8 @@ only on a quiet machine; its row counts do not depend on load.
 - The trust boundary of `oncospec load`: a state directory is the operator's own build. Its files are checked
   against the manifest and the manifest against the state's own record; one re-hashed after its rows were edited loads.
 - Slow or very many connections and oversized headers: a front door takes them over on AWS (D24).
-- **The testers saw A1, A2, A4, A5, P1 and P5.** A3, A6, A7 and A9 were merged after them. Those are held by their
-  tests, their checks and the shared rules (the two-states crawl, the bound on every text of a URL, the problem types)
+- **The testers saw A1, A2, A4, A5, P1 and P5.** A3, A6, A7, A9 and A17 were merged after them. Those are held by
+  their tests, their checks and the shared rules (the two-states crawl, the bound on every text of a URL, the problem types)
   until M1.3's close, when fresh testers attack them too (#108). A7 has no check script yet: it comes with its second
   route (#48).
 - What a contract-only attacker cannot see is held by tests: that the reader role cannot write
