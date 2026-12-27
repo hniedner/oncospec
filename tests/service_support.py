@@ -62,6 +62,7 @@ PROBLEMS: Final = {
     '/problems/unknown-state': (404, 'Unknown content state'),
     '/problems/unknown-concept': (404, 'Unknown concept'),
     '/problems/unknown-value-set': (404, 'Unknown value set'),
+    '/problems/history-not-published': (404, 'History not published'),
     '/problems/method-not-allowed': (405, 'Method not allowed'),
     '/problems/internal': (500, 'Internal error'),
     '/problems/unreadable-layout': (501, 'Unreadable content state'),

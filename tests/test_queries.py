@@ -14,7 +14,9 @@ from typing import final
 
 import pytest
 
+from oncospec import kinds
 from oncospec import queries
+from oncospec.history import history
 from oncospec.queries import SearchKey
 from scripts.reference_queries import Reference
 from tests.queries_support import CASES
@@ -529,6 +531,9 @@ def test_a_state_of_another_table_layout_is_refused_by_every_query(database: Dat
         lambda connection: queries.children(connection, old, 'C4835', limit=10),
         lambda connection: queries.paths(connection, old, 'C4835', limit=10),
         lambda connection: queries.relationships(connection, old, 'C4835', limit=10),
+        lambda connection: history(connection, old, 'C4835'),
+        lambda connection: kinds.kinds(connection, old),
+        lambda connection: kinds.declared(connection, old, 'R101'),
     ]
     for ask in asks:
         with pytest.raises(queries.QueryError, match='layout 2'):

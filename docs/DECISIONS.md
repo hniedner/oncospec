@@ -923,12 +923,13 @@ A2 (pages 10, 11 and 17), so these are this project's.
   and a repository URL would tie the contract to where the code lives. Making the types absolute later is a contract
   change. The paths are not routes. Every problem is `Cache-Control: no-store`.
   On 2026-12-25 the list gains `payload-too-large` 413 and `unsupported-media-type` 415, for the batch read's
-  body (A3, #46; coordinator, advisor agreeing).
+  body (A3, #46; coordinator, advisor agreeing). On 2026-12-26 it gains `history-not-published` 404, for a state built
+  without its release's history file (A7, #48; the advisor's ruling of 2026-12-24): no code is called unknown there.
 - **The licence statement.** NCIt's release file states no licence. EVS's terms of use page,
   `https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/ThesaurusTermsofUse.htm`, read on 2026-12-19 at 23:54 UTC, says: "The
   NCI Thesaurus™ is released under the Creative Commons Attribution 4.0 International license (CC BY 4.0)." So
   `license` is this project's statement of that page (`statedBy`), kept in one place in the service; its attribution
-  is built from the release's version and date.
+  is built from the release's version and date. A7's also names the release's history file (#48).
 - **The reader role.** The service connects as a login role of its own, never the loader's: not a superuser, with
   `default_transaction_read_only` on, and read access only by default privileges that the loader's role grants once
   per database (`db/reader.sql`), so the reader sees only what the loader creates. PostgreSQL's `pg_read_all_data`
@@ -1433,6 +1434,8 @@ mapped, so no word from the owner was needed.
 - **Every other shape fails the build**, naming the line, and so does a file with no row at all, or one whose member
   is encrypted or compressed by a method the reader lacks. A later release whose file changes form must be read
   anew: it fails, and until the reader is changed it is built `--without-history` (README).
+- **At most 100 rows for one code** (26.09d: 58, C71070, then 13), repeats not counted (2026-12-26, advisor agreeing). A
+  release with more is not built, so A7 serves a code's whole history unpaged and never cuts it.
 - **A release without the file** is built with `--without-history`. The manifest's `history` is
   `{absent: <the file's name>}`, and `history.jsonl` is empty. The CLI refuses a build that names neither option.
 
