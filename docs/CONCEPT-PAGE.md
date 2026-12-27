@@ -116,8 +116,8 @@ percentile, with an empty browser cache. Sizes are compressed with gzip.
 | From a choice in the graph to the table, and back | 0.1 s |
 
 By the packages' own figures the table takes 29.5 kB and Svelte 14.2 kB, so SvelteKit and our own pages have 56 kB of
-the first line. The graph is SvelteKG's 18 kB and its drawing of 168 kB. #114 begins by measuring an empty SvelteKit
-page.
+the first line. An empty SvelteKit page was measured in #114: 33 kB with Svelte, which leaves about 37 kB for our own
+pages. The graph is SvelteKG's 18 kB and its drawing of 168 kB.
 
 **Runtime dependencies** (D20): Svelte, SvelteKit, SvelteDT, SvelteKG, and what these bring. Each further one is
 justified in its pull request.
@@ -141,7 +141,7 @@ WCAG 2.2, level AA.
 - **The policy, from the first day, as a header:** `default-src 'self'; script-src 'self'; style-src 'self';
   object-src 'none'; base-uri 'none'; frame-ancestors 'none'`, with `X-Content-Type-Options: nosniff`. Two allowances
   by hash, never `'unsafe-inline'`: SvelteKit's own style attribute, which both packages' guides describe, and the
-  script in its built shell, to be confirmed in #114. A browser test plants an inline script and sees that it does not
+  script in its built shell (SvelteKit writes that hash itself). A browser test plants an inline script and sees that it does not
   run. No source outside the service is loaded.
 - The pages use only the public API (D31), read only, with no account and no cookie. The browser keeps the divider's
   place for each arrangement, and nothing else.

@@ -39,6 +39,7 @@ class _Arguments(argparse.Namespace):
     state: tuple[str, str] = ('', '')
     host: str = ''
     port: int = 0
+    pages: Path | None = None
 
 
 def _state(text: str) -> tuple[str, str]:
@@ -70,6 +71,7 @@ def _parser() -> argparse.ArgumentParser:
     server.set_defaults(command='serve')
     _ = server.add_argument('--host', default='127.0.0.1')
     _ = server.add_argument('--port', type=int, default=8000)
+    _ = server.add_argument('--pages', type=Path, help='also answer the web pages built in this folder (web/build)')
     return parser
 
 
@@ -126,7 +128,7 @@ def _run(args: _Arguments) -> None:
             for stop, handler in callers.items():
                 _ = signal.signal(stop, handler)
     elif args.command == 'serve':
-        service.serve(args.host, args.port)
+        service.serve(args.host, args.port, args.pages)
     else:
         asyncio.run(_store(args))
 

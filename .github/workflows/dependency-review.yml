@@ -13,7 +13,8 @@ concurrency:
 jobs:
   # Licences only: fails a pull request that adds a dependency, in runtime or development scope, whose licence is not
   # on the list or is not detected. Known vulnerabilities are the `Audit` workflow's job (`uv audit` on every change to
-  # uv.lock, and daily), so this check does not repeat them. GitHub's dependency graph reads uv.lock.
+  # uv.lock, and daily), so this check does not repeat them. GitHub's dependency graph reads uv.lock and
+  # web/package-lock.json.
   # An exception for one package goes into `allow-dependencies-licenses`, with a comment saying why; the steps are never
   # relaxed.
   dependency-review:
@@ -27,9 +28,11 @@ jobs:
         with:
           vulnerability-check: false
           fail-on-scopes: runtime, development
+          # BlueOak-1.0.0, BSD-2-Clause-Views and CC0-1.0 came with the web pages' development tools (web/): permissive
+          # licences, on sveltedt's list too.
           allow-licenses: >-
-            MIT, MIT-0, Apache-2.0, BSD-2-Clause, BSD-3-Clause, 0BSD, ISC, PSF-2.0, Python-2.0, Python-2.0.1, MPL-2.0,
-            Unlicense
+            MIT, MIT-0, Apache-2.0, BSD-2-Clause, BSD-2-Clause-Views, BSD-3-Clause, 0BSD, BlueOak-1.0.0, CC0-1.0, ISC,
+            PSF-2.0, Python-2.0, Python-2.0.1, MPL-2.0, Unlicense
           # pylint (GPL-2.0-or-later) and astroid, its parser (LGPL-2.1-or-later): a development tool the pre-commit hooks
           # run on the code. Nothing imports them, and they are never shipped with the project, so their licences place no
           # condition on it.
