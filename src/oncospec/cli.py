@@ -97,7 +97,8 @@ def _stopping(_signal_number: int, _frame: object) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the command; 0 on success, 1 with the reason on stderr when it is refused, PostgreSQL cannot be reached or
-    the system refuses a file, and 128 plus the signal's number, with one line, when INT or TERM stops it."""
+    the system refuses a file, and 128 plus the signal's number, with one line, when INT or TERM stops it. After a
+    stopped build, HUP, INT and TERM stay blocked in the calling thread, and a process it starts later inherits that."""
     args = _parser().parse_args(argv, namespace=_Arguments())
     try:
         _run(args)
@@ -121,6 +122,9 @@ def _run(args: _Arguments) -> None:
         callers = {stop: signal.signal(stop, _stop) for stop in _STOPS}
         try:
             _build(args)
+        except _Stopped:  # a further stop is held back until the process ends: the caller's handlers must not take it
+            _ = signal.pthread_sigmask(signal.SIG_BLOCK, _STOPS)
+            raise
         finally:  # the build's removal of its temporary directory has run by now; the caller's handlers come back
             for stop, handler in callers.items():
                 _ = signal.signal(stop, handler)
