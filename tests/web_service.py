@@ -87,6 +87,7 @@ _TEXTS: Final = (
 )
 # C10 Disorder > C11 Neoplasm > C12 Neoplasm by Category > C13 Malignant Neoplasm > C14 Sarcoma > C15 Ewing Sarcoma.
 # C14 is below C16 too, C15 below C17 too: C15 has two parents and three paths. C21 was merged into C14 and retired.
+# C15 holds one synonym twice, as a release does where two sources give the same words.
 _WALK: Final = ''.join(
     (
         _concept('C10', 'Disorder'),
@@ -98,7 +99,7 @@ _WALK: Final = ''.join(
         _concept('C14', 'Sarcoma', defining('C13'), defining('C16'), extra='<P97>A malignant connective tumor.</P97>'),
         _concept(
             *('C15', 'Ewing Sarcoma', defining('C14'), defining('C17')),
-            synonyms=("Ewing's Tumor", 'Ewing Tumor'),
+            synonyms=("Ewing's Tumor", 'Ewing Tumor', 'Ewing Tumor'),
             extra=''.join(f'<{prop}>{text}</{prop}>' for prop, text, _ in _TEXTS),
         ),
         *(_definition('C15', prop, text, source) for prop, text, source in _TEXTS),
@@ -144,9 +145,10 @@ HISTORY: Final = (
     'C24|retire|10-Jan-05|C13',
     'C22|create|10-Jan-05|null',
     'C22|merge|29-Jun-06|C15',
+    'C22|merge|29-Jun-06|C14',
 )
-"""C22 is known to the history file alone. C14 has the row of the concept that remains after a merge. A retire names the
-old superconcept, which replaces nothing."""
+"""C22 is known to the history file alone, and merged into two concepts. C14 has the row of the concept that remains
+after a merge. A retire names the old superconcept, which replaces nothing."""
 
 
 def release(version: str, body: str) -> str:
