@@ -1531,6 +1531,14 @@ before M4: "Yes to all three recommendations. Show me the estimate before any pa
 **The condition:** the owner sees the estimate before any page is built. It is on the issues of milestone M4 (#112 to
 #119): 30 to 49 agent hours for step 1, without the attack and the repairs before a release to others.
 
+**The word to start.** Shown the estimate and asked for the top concepts, the owner answered the same evening, about
+21:40 PST, first-hand in the same session: "Start step 1, and yes to the public list of top concepts. Show me the design
+with the curators' tasks before you build the first page."
+- Step 1 starts. No page is built before the owner has seen the design sheet with the tasks (#112).
+- **The catalogue gains a public read of a terminology's top concepts,** `GET /terminology/{t}@{v}/top-concepts`, as
+  OncoSpec's own addition: nci-sip-mcp's harmonization milestone has no such read (its 107 issues were searched on
+  2026-12-26). It comes with #113.
+
 **What the owner had answered on 2026-12-24,** partly through the advisor, and what this milestone keeps:
 - The order: the concept page as a thin slice, then the data element, then the data elements of a concept.
 - The mockup of the concept page is approved. Approved with it: a table that lists relations, and five arrangements the
