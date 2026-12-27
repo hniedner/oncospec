@@ -90,6 +90,13 @@ Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
     public XML export; `oncospec load` and `oncospec activate cadsr@<version>` load it and make it current.
   - `uv run --env-file .env oncospec serve` serves the loaded states at http://127.0.0.1:8000 as the reader role
     (`ONCOSPEC_READER_USER`, `ONCOSPEC_READER_PASSWORD` in `.env`; never the loader's `PGUSER`).
+  - The web pages (`web/`, Node 26 or later), in `web/`: `npm ci --ignore-scripts` installs the locked packages (no
+    install script runs) and `npm run build` builds the pages into `web/build`, which
+    `uv run --env-file .env oncospec serve --pages web/build`, in the repository's root, serves beside the API.
+  - Their checks, in `web/`, as CI's `web` job runs them: `npm run static` (format, lint, types), `npm run test` (unit
+    tests, coverage at least 95 %) and, on the built pages with the NCIt fixture loaded and active,
+    `uv run --env-file ../.env npm run test:browser` in Chromium, Firefox and WebKit
+    (`npx --no-install playwright install` once installs the three).
   - Each test makes a database `oncospec_test_<pid>_<hex>` (and the service and role tests a role
     `oncospec_test_role_<hex>`) and drops it; what a killed run left behind (mutmut kills mutants
     on timeout) is dropped, only while no test or mutmut run is in progress, by

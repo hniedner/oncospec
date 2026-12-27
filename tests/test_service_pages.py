@@ -75,6 +75,8 @@ NOT_PAGES: Final = (
     '/1ncit@1',
     '/ncit@-1',
     '/ncit@1@2',
+    f'/{"n" * 33}@1',
+    f'/ncit@{"1" * 33}',
     '/concepts/C1',
     '/ncit@26.09d/',
     f'{PAGE}/',
@@ -507,11 +509,15 @@ def test_a_folder_without_the_shell_is_refused_at_start(
         ("default-src 'self'; script-src 'self' data:", 'data:'),
         ("default-src 'self'; script-src 'self' 'unsafe-eval'", 'unsafe-eval'),
         ("default-src 'self'; script-src 'self'; script-src-elem https://cdn.example.org", 'https://cdn.example.org'),
+        ("default-src 'self'; script-src 'self' 'nonce-c2VjcmV0'", 'nonce-'),
+        ("default-src 'self'; script-src 'self' 'strict-dynamic'", 'strict-dynamic'),
+        ("default-src 'self'; script-src 'self' 'sha256-'", 'sha256-'),
         ("default-src 'self'; script-src 'self' 'sha256-\u00f6'", 'ASCII'),
     ],
     ids=[
         *('no policy', 'inline scripts', 'inline script elements', 'inline handlers', 'no script-src'),
-        *('any origin', 'data addresses', 'eval', 'another origin for elements', 'a letter no header can hold'),
+        *('any origin', 'data addresses', 'eval', 'another origin for elements', 'a nonce anyone can read'),
+        *('what a trusted script loads', 'a hash without a value', 'a letter no header can hold'),
     ],
 )
 def test_a_shell_without_a_policy_that_holds_scripts_is_refused_at_start(
