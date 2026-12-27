@@ -11,6 +11,10 @@ export const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 
 export const region = (page: Page, name: string | RegExp) => page.getByRole('region', { name });
 
+/** A word that stands by itself on the screen and outside the table, as a concept's status or semantic type does. */
+export const word = (page: Page, text: string) =>
+	page.getByRole('main').getByText(text, { exact: true }).and(page.locator(':not(table *)')).filter({ visible: true });
+
 /** The one table of a concept's page: its parents and children. */
 export const table = (page: Page) => page.getByRole('table');
 

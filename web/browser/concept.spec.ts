@@ -1,9 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { at, bodyRows, fakeClipboard, heading, holding, openCode, region, twoFrames } from './support';
-
-/** A word that stands by itself on the screen, as a status or a semantic type does. */
-const word = (page: Page, text: string) =>
-	page.getByRole('main').getByText(text, { exact: true }).filter({ visible: true });
+import { at, bodyRows, fakeClipboard, heading, holding, openCode, region, twoFrames, word } from './support';
 
 const paths = (page: Page) => region(page, /^Where it stands/);
 

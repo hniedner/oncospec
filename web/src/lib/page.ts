@@ -20,12 +20,12 @@ function pathsOf({ paths, concepts, total, next }: Schemas['PathList']): ListPag
 	return { items, total, next };
 }
 
-const childrenOf = ({ children, total, next }: Schemas['ChildList']): ListPage<Item> => ({
+export const childrenOf = ({ children, total, next }: Schemas['ChildList']): ListPage<Item> => ({
 	items: children,
 	total,
 	next
 });
-const parentsOf = ({ parents, total, next }: Schemas['ParentList']): ListPage<Item> => ({
+export const parentsOf = ({ parents, total, next }: Schemas['ParentList']): ListPage<Item> => ({
 	items: parents,
 	total,
 	next
@@ -35,20 +35,19 @@ const parentsOf = ({ parents, total, next }: Schemas['ParentList']): ListPage<It
 export async function loadConcept(fetcher: typeof fetch, release: Release, code: string) {
 	const api = new Api(fetcher);
 	const at = `/terminology/${release.terminology}@${release.version}/concepts/${code}`;
-	const list = async <T>(name: string, count: number, pageAt: (path: string) => Promise<ListPage<T>>) =>
-		new Growing(await pageAt(`${at}/${name}`), count, pageAt);
+	const pageAt = async (path: string) => pathsOf(await api.read(path));
 
 	const held = await unless('/problems/unknown-concept', api.read<Schemas['ConceptAnswer']>(`${at}?view=full`));
 	const history = await loadHistory(api, at);
 	const common = { release, code, asked: api.asked, history };
 	if (!held) return { kind: 'absent' as const, ...common, attribution: history?.attribution };
 	const [paths, parents, children] = await Promise.all([
-		list('paths', 2, async (path) => pathsOf(await api.read(path))),
-		list('parents', 100, async (path) => parentsOf(await api.read(path))),
-		list('children', 100, async (path) => childrenOf(await api.read(path)))
+		pageAt(`${at}/paths`).then((first) => new Growing(first, 2, pageAt)),
+		api.read<Schemas['ParentList']>(`${at}/parents`).then(parentsOf),
+		api.read<Schemas['ChildList']>(`${at}/children`).then(childrenOf)
 	]);
 	const attribution = history?.attribution ?? held.license.attribution;
-	return { kind: 'concept' as const, ...common, concept: held.concept, paths, parents, children, attribution };
+	return { kind: 'concept' as const, ...common, api, concept: held.concept, paths, parents, children, attribution };
 }
 
 /** The history of the code at `at`; nothing where neither the release nor its history file knows the code. */

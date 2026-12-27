@@ -18,13 +18,13 @@ import StartRoute from './+page.svelte';
 // SvelteKit's router runs in a browser alone, where the browser tests meet it. Here its place is taken by what it gives.
 const kit = vi.hoisted(() => ({
 	page: { params: {}, url: new URL('http://localhost/'), data: {}, error: null },
-	arrivals: [] as ((navigation: { type: string }) => void)[],
+	arrivals: [] as ((navigation: { type: string; shallow?: boolean }) => void)[],
 	goto: vi.fn(() => Promise.resolve())
 }));
 vi.mock('$app/state', () => ({ page: kit.page }));
 vi.mock('$app/navigation', () => ({
 	goto: kit.goto,
-	afterNavigate: (arrived: (navigation: { type: string }) => void) => kit.arrivals.push(arrived)
+	afterNavigate: (arrived: (navigation: { type: string; shallow?: boolean }) => void) => kit.arrivals.push(arrived)
 }));
 
 const now: Release = { terminology: 'ncit', version: '26.09d', current: true };
@@ -225,4 +225,54 @@ test.each([
 	await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
 
 	expect(kit.goto.mock.calls).toEqual([[target]]);
+});
+
+test('after a move the reader stands at the heading; an address the table writes is no move', () => {
+	layout({});
+	const heading = document.querySelector('main')?.appendChild(document.createElement('h1'));
+	if (!heading) throw new Error('no main');
+	heading.tabIndex = -1;
+
+	for (const arrived of kit.arrivals) arrived({ type: 'goto', shallow: true });
+	expect(document.activeElement).not.toBe(heading);
+	for (const arrived of kit.arrivals) arrived({ type: 'link' });
+
+	expect(document.activeElement).toBe(heading);
+});
+
+test('a concept follows its address, and writes what the reader changes back without a new step', async () => {
+	const concept = { license, concept: { code: 'C9', name: 'Anatomy' } };
+	const lists = { total: 0, next: null, paths: [], concepts: [], license, events: [] };
+	const parents = { ...lists, total: 1, parents: [{ code: 'C1', name: 'Part', edges: [] }] };
+	const fetcher = (path: string) =>
+		Promise.resolve(
+			Response.json(
+				path.includes('batchGet')
+					? { results: [] }
+					: path.endsWith('?view=full')
+						? concept
+						: path.endsWith('/parents')
+							? parents
+							: { ...lists, children: [] }
+			)
+		);
+	const data = await run(loadConcept, { fetch: fetcher, parent: parent({ release: now }), params: { code: 'C9' } });
+	const writeText = vi.fn(() => Promise.resolve());
+	vi.stubGlobal('navigator', { clipboard: { writeText } });
+	kit.page.url = at('/?filter=pa&size=1');
+	render(ConceptRoute, { props: { data: data as never, params: {} as never } });
+	expect(document.body.textContent).toContain('a part this page does not know: size.');
+	expect(screen.getByText('Show the API requests')).toBeTruthy();
+
+	await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'part' } });
+	await waitFor(() => {
+		expect(kit.goto).toHaveBeenCalledWith('/ncit@26.09d/concepts/C9?filter=part', { shallow: true, replace: true });
+	});
+	await fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+
+	expect(writeText).toHaveBeenCalledWith('http://localhost/ncit@26.09d/concepts/C9?filter=part');
+	await waitFor(() => {
+		expect(document.body.textContent).toContain('concepts:batchGet');
+	});
+	vi.unstubAllGlobals();
 });

@@ -356,3 +356,24 @@ test('the batch reads are among the API requests, with their codes shortened and
 	await expect(asked).not.toContainText('C4025');
 	await expect(asked.getByRole('link')).toHaveCount(0);
 });
+
+test('Back to a concept shows the table as its address was left', async ({ page }) => {
+	await page.goto(at('C300'));
+	await filterField(page).pressSequentially('recurrent');
+	await expect(page).toHaveURL(`${at('C300')}?filter=recurrent`);
+	await table(page).getByRole('link', { name: 'Recurrent Listed Sarcoma' }).click();
+	await expect(heading(page)).toHaveText('Recurrent Listed Sarcoma');
+	await expect(filterField(page)).toHaveValue('');
+
+	await page.goBack();
+
+	await expect(filterField(page)).toHaveValue('recurrent');
+	await expect(bodyRows(page)).toHaveCount(1);
+});
+
+test('a page number past the end shows the first page and leaves the address', async ({ page }) => {
+	await page.goto(`${at('C300')}?page=3`);
+
+	await expect(bodyRows(page)).toHaveCount(4);
+	await expect(page).toHaveURL(at('C300'));
+});

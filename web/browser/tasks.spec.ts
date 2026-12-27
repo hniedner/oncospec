@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { at, bodyRows, codeField, fakeClipboard, filterField, heading, region, table, tabTo } from './support';
+import { at, bodyRows, codeField, fakeClipboard, filterField, heading, region, table, tabTo, word } from './support';
 
 // The design sheet's tasks that need no graph (docs/CONCEPT-PAGE.md), each by keyboard alone.
 
@@ -14,7 +14,7 @@ test('task 1: type a code, read what it is and that it is in use, take it along'
 	await expect(heading(page)).toHaveText('Ewing Sarcoma');
 	await expect(heading(page)).toBeFocused();
 	await expect(region(page, 'Definition')).toContainText('A small round cell tumor of bone or soft tissue.');
-	await expect(page.getByRole('main').getByText('In use', { exact: true })).toBeVisible();
+	await expect(word(page, 'In use')).toBeVisible();
 	await tabTo(page, browserName, page.getByRole('button', { name: 'Copy code and name' }));
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('status').filter({ hasText: 'Copied' })).toBeVisible();
@@ -77,7 +77,7 @@ test('task 4: type a retired code, read the notice, follow its link to the conce
 	await expect(page).toHaveURL(at('C14'));
 	await expect(heading(page)).toHaveText('Sarcoma');
 	await expect(heading(page)).toBeFocused();
-	await expect(page.getByRole('main').getByText('In use', { exact: true })).toBeVisible();
+	await expect(word(page, 'In use')).toBeVisible();
 });
 
 test('task 5: walk down from the top concepts without a code, and Back returns', async ({

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import type { Release } from './address';
+	import type { Release, TableAddress } from './address';
+	import type { Api } from './api.svelte';
 	import {
 		counted,
 		definitionsOf,
@@ -13,12 +14,12 @@
 	} from './concept';
 	import ConceptLink from './ConceptLink.svelte';
 	import CopyButtons from './CopyButtons.svelte';
-	import type { Growing } from './growing.svelte';
+	import type { Growing, ListPage } from './growing.svelte';
 	import HistoryList from './HistoryList.svelte';
-	import ItemList from './ItemList.svelte';
 	import Merges from './Merges.svelte';
 	import More from './More.svelte';
 	import type { History, Path } from './page';
+	import RelationsSection from './RelationsSection.svelte';
 	import Requests from './Requests.svelte';
 
 	interface Props {
@@ -26,12 +27,15 @@
 		concept: Concept;
 		history: History | undefined;
 		paths: Growing<Path>;
-		parents: Growing<Item>;
-		children: Growing<Item>;
+		parents: ListPage<Item>;
+		children: ListPage<Item>;
+		api: Api;
 		asked: string[];
 		address: string;
+		view: TableAddress & { unknown: string[] };
+		onview: (view: TableAddress) => void;
 	}
-	let { release, concept, history, paths, parents, children, asked, address }: Props = $props();
+	let { release, concept, history, paths, parents, children, api, asked, address, view, onview }: Props = $props();
 
 	let { code } = $derived(concept);
 	let name = $derived(concept.name ?? code);
@@ -116,18 +120,5 @@
 	</section>
 </div>
 
-<div class="halves">
-	<section aria-labelledby="parents">
-		<h2 id="parents">Parents</h2>
-		<p class="quiet">{counted(parents.total, 'parent', 'parents')}</p>
-		<ItemList {release} items={parents.shown} />
-		<More list={parents} one="parent" many="parents" />
-	</section>
-	<section aria-labelledby="children">
-		<h2 id="children">Children</h2>
-		<p class="quiet">{counted(children.total, 'child', 'children')}</p>
-		<ItemList {release} items={children.shown} />
-		<More list={children} one="child" many="children" />
-	</section>
-</div>
+<RelationsSection {release} {named} {parents} {children} {api} {view} {onview} />
 <Requests {asked} />

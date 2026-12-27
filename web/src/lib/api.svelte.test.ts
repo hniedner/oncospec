@@ -12,6 +12,20 @@ test('an answer is read, and what was asked is remembered in order', async () =>
 	expect(api.asked).toEqual(['/a', '/b']);
 });
 
+test('a batch read sends the codes and is remembered with the first of them', async () => {
+	const sent: (RequestInit | undefined)[] = [];
+	const api = new Api((_, request) => {
+		sent.push(request);
+		return Promise.resolve(new Response('{}'));
+	});
+
+	await api.readBatch('/b', ['C1', 'C2', 'C3', 'C4', 'C5']);
+	await api.readBatch('/b', ['C1']);
+
+	expect(sent[0]).toMatchObject({ method: 'POST', body: '{"codes":["C1","C2","C3","C4","C5"]}' });
+	expect(api.asked).toEqual(['POST /b (codes C1, C2, C3 and 2 more)', 'POST /b (codes C1)']);
+});
+
 test("the API's problem is told by its type and detail", async () => {
 	const problem = { type: '/problems/unknown-concept', title: 'Unknown concept', status: 404, detail: 'no C9' };
 
