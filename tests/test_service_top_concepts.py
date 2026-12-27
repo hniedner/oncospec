@@ -24,6 +24,7 @@ import pytest
 import schemathesis
 
 from oncospec import hierarchy
+from oncospec import store
 from oncospec.service import create_app
 from tests.hierarchy_support import CHILDREN
 from tests.hierarchy_support import HUNDRED_CHILDREN
@@ -402,6 +403,34 @@ def test_the_top_concepts_are_searched_for_once_and_every_later_read_costs_a_pag
     for later in (again, following, refused):
         assert len(later) <= a_list
         assert sum(later) <= PAGE + SLACK
+
+
+@pytest.mark.parametrize('order', [('26.09d', SYNTHETIC_VERSION), (SYNTHETIC_VERSION, '26.09d')], ids=' then '.join)
+def test_one_service_keeps_the_top_concepts_of_two_releases_apart(
+    database: Database, reader: Reader, tmp_path: Path, order: tuple[str, str]
+) -> None:
+    """Given two loaded releases, C10 a top concept in 26.09d and a child of C9 in the other, when one running service
+    is asked for both, in either order and twice, and for `current` before and after the other one is activated, then
+    each answer is the list of its own release (D26: two data sources, one cache)."""
+    del reader
+    first = _build(tmp_path / 'first', klass('C9') + klass('C10'))
+    second = _build(tmp_path / 'second', klass('C9') + klass('C10', parent('C9')), SYNTHETIC_VERSION)
+    _ = load_current(database, first, second)
+    tops = {'26.09d': ['C9', 'C10'], SYNTHETIC_VERSION: ['C9']}
+
+    def read(client: TestClient, version: str) -> tuple[str, list[str]]:
+        body = answered(client, top(version))
+        return body['state']['version'], [item['code'] for item in body['topConcepts']]
+
+    with TestClient(create_app(), follow_redirects=False) as client:
+        pinned = [read(client, version) for version in order * 2]
+        before = read(client, 'current')
+        database.run(lambda connection: store.activate(connection, 'ncit', SYNTHETIC_VERSION))
+        after = read(client, 'current')
+
+    assert pinned == [(version, tops[version]) for version in order * 2]
+    assert before == ('26.09d', tops['26.09d'])
+    assert after == (SYNTHETIC_VERSION, tops[SYNTHETIC_VERSION])
 
 
 def test_requests_that_come_together_make_one_search(

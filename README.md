@@ -92,7 +92,8 @@ in Chromium, Firefox and WebKit.
 The read-only role is made when the server's volume is first created (`db/init/10-reader.sh`). A volume made before
 the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then recreate the volume with
 `docker compose down --volumes` and `up` again, and reload the states (the volume holds nothing that is not rebuilt
-from the state directories).
+from the state directories). Restart `oncospec serve` after that: a running one could give the old list of top
+concepts for a new state.
 
 The reader is read-only by privilege: in each database `db/reader.sql` runs in, it may connect, use the loader's
 schemas and read their tables, and nothing else (no temporary table, large object or advisory lock), and
