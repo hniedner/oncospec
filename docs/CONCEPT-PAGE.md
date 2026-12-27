@@ -32,8 +32,8 @@ search by name comes later.
    stand beside it. 3,180 concepts are not retired and have the status Obsolete_Concept; the page then says
    "Obsolete" and not "In use". For a retired code a notice says when and into what.
 2. The definition of NCI first, other sources' definitions folded. Synonyms. History, folded.
-3. Where it stands: two paths, the others folded, with their exact number. More than half of all concepts have one path, 2,189
-   have more than 100, and one has 2,061. They unfold in pages of 100, as the API gives them.
+3. Where it stands: two paths, the others folded, with their exact number. More than half of all concepts have one
+   path, 2,189 have more than 100, and one has 2,061. They unfold in pages of 100, as the API gives them.
 4. Parents and children: table and graph, linked, in one of five arrangements.
 5. The API requests behind the page, folded.
 
