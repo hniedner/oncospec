@@ -1106,7 +1106,8 @@ does. tsi is made faster until it meets the rule; there is no fallback here.)
 - **The content states (D13) and `current`.** A tsi build is made from a content state's files and is never the
   source of truth. Builds are made only for the states the owner names, not for every loaded state. A read by
   meaning of a state without a build is a stated absence.
-- **S1's lexical mode,** from the `names` table, as D5 measured it.
+- **S1's lexical mode,** from the `names` table, as D5 measured it. (D30, 2026-12-26: search by words is to go to
+  tsi too, under D30's condition; nothing is replaced yet.)
 - **The embedding provider** (a local model; nothing calls EVS or a hosted model at request time without the owner's
   approval), its cache per text, and the model's licence.
 - **The records fed to tsi** (grouping `names.jsonl` by code), and the evaluation sets and floors on our data,
@@ -1476,4 +1477,39 @@ The four packages are `sveltedt`, `sveltekg`, `datatables-backend` and `terminol
 - **The same page comes before every later milestone** that touches tables, graphs or search.
 - **For that page to settle:** the `names` table and the store's queries for search and completion exist here since
   milestone 0.3 and passed D5's check, but no route serves them. They stay as they are, and nothing is added to them,
-  until the owner has decided.
+  until the owner has decided. (D30: decided on 2026-12-26.)
+
+## D30 · Search by words and completion are built in tsi, and M1.2 waits for them (owner, 2026-12-26)
+
+The owner's words, first-hand in the coordinator's session (2026-12-26, about 16:20 PST), on the comparison page that
+D29 asked for: "Yes to all three recommendations on the M1.2 page. tsi first estimates the effort, and I decide again
+before anything is built there."
+
+**The three recommendations:**
+1. **The missing parts go into tsi.** Search by words and by meaning then share one rule for words. This replaces
+   D21's line that S1's lexical mode stays on the `names` table.
+2. **M1.2 waits for them,** and M1.3, which needs no search, goes first. Serving our own store functions meanwhile was
+   the alternative: their single letters and their bound on rows read (#41, #43) would then be optimized here, which
+   D29 rules out, and matching could change under users later.
+3. **Our store functions for search and completion stay unserved and unchanged,** as the yardstick for tsi, and are
+   removed once tsi passes D5's check. Only the list by filter alone stays and gets a route.
+
+**The condition:** tsi estimates the effort first, and the owner decides again before anything is built there. The
+coordinator's reading: the estimate is asked for now, and issues for building these parts are filed in tsi only after
+that second decision.
+
+**What tsi 1.0.0rc3 lacks for M1.2,** by its public docs (nothing measured), and what is to be estimated:
+1. match rules for a search by words: all words, phrase, exact only and word beginnings, each within one text;
+2. completion: word beginnings in any order, for a short list;
+3. a ranking by the strength of the match, beside the present one;
+4. the matched text in each hit, not only its kind;
+5. speed on PostgreSQL, with D5's limits (200 ms for completion, 1 s for search, at the 95th percentile) on a whole
+   NCIt release;
+6. later: a build for words only, which needs no model.
+
+`datatables-backend` needs no change for M1.2, and `sveltedt` and `sveltekg` have no part in it, since M1.2 has no
+page.
+
+**What stays in OncoSpec:** the routes and their contract, the cursor, the bounds on a text and a page, the time
+limit, which releases get a build, the records handed to tsi, the refusal of a filter value the release lacks, the
+list by filter alone, and the check of tsi's answers (`scripts/reference_queries.py` and D5's query set).
