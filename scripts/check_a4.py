@@ -16,9 +16,10 @@ untimed, then `--passes` times (default 5), each page timed (`time.perf_counter`
 
 A failure is:
 - an answer that is not 200;
-- a page that is not the reference's page after the same code (`reference_queries.Reference.parents`/`children`,
-  limit 100): the items' codes and edges, each item's summary (A2's projection of the reference's document, or `code`
-  and `edges` alone where it has none), the total, and `nextCursor` agreeing with `next`;
+- a page that is not the reference's page after the same code (`reference_queries.Reference.parents`/`children`, limit
+  100): the items' codes and edges, each item's summary and `childCount` (A2's projection of the reference's document
+  and the number of its children in `parents.jsonl`, or `code` and `edges` alone where it has none), the total, and
+  `nextCursor` agreeing with `next`;
 - a walk that repeats a code, does not hold the total, or whose `next` goes on past the pages its total needs;
 - for a recorded concept whose recording holds `parents` or `children`: our parents as (code, defining) pairs, one per
   edge, that are not the recorded pairs (a recorded pair without `defining` reads as false), or our children's codes
@@ -103,7 +104,7 @@ from typing import Final
 from typing import cast
 from urllib.parse import urlsplit
 
-from oncospec.queries import ReachedPage
+from oncospec.hierarchy import ReachedPage
 from oncospec.service.hierarchy import PAGE
 from oncospec.service.terminology import concept_view
 from scripts.reference_queries import Reference
@@ -114,8 +115,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from collections.abc import Sequence
 
-    from oncospec.queries import PathPage
-    from oncospec.queries import RelatedPage
+    from oncospec.hierarchy import PathPage
+    from oncospec.hierarchy import RelatedPage
 
 LIMIT_MS: Final = 300.0
 """D5's limit for an A4 page, at the 95th percentile."""
@@ -260,7 +261,14 @@ def reference_item(code: str, document: dict[str, Any] | None) -> dict[str, Any]
 def _expected(page: RelatedPage | ReachedPage) -> list[dict[str, Any]]:
     if isinstance(page, ReachedPage):
         return [{**reference_item(item.code, item.document), 'depth': item.depth} for item in page.reached]
-    return [{**reference_item(item.code, item.document), 'edges': list(item.edges)} for item in page.related]
+    return [
+        {
+            **reference_item(item.code, item.document),
+            **({} if item.children is None else {'childCount': item.children}),
+            'edges': list(item.edges),
+        }
+        for item in page.related
+    ]
 
 
 def _path(root: str, walk: _Walk) -> str:

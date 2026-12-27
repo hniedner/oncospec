@@ -27,11 +27,12 @@ from typing import final
 
 import pytest
 
+from oncospec import hierarchy
 from oncospec import queries
+from oncospec.hierarchy import Reached
+from oncospec.hierarchy import ReachedPage
 from oncospec.queries import Hit
 from oncospec.queries import QueryError
-from oncospec.queries import Reached
-from oncospec.queries import ReachedPage
 from oncospec.service import create_app
 from scripts import check_d5
 from scripts import reports
@@ -274,18 +275,18 @@ def descendants_of_the_fixtures_c4835(monkeypatch: pytest.MonkeyPatch) -> Instal
     """Make A4's two codes (C3262 and C4817, which the fixture lacks) answer as C4835 (two descendants), in the store
     and in the reference alike, each page passed through `tamper`: so store and reference agree and only the pages'
     own consistency is left to fail (or, given `reference_tamper`, only the reference is passed through that one
-    instead). It patches the attributes `oncospec.queries.descendants` and `Reference.descendants`: the script must
+    instead). It patches the attributes `oncospec.hierarchy.descendants` and `Reference.descendants`: the script must
     call both through them."""
 
     def install(tamper: Tamper, reference_tamper: Tamper | None = None) -> None:
         def mapped(code: str) -> str:
             return 'C4835' if code in {'C3262', 'C4817'} else code
 
-        stored = queries.descendants
+        stored = hierarchy.descendants
         referenced = Reference.descendants
         asked = 0
 
-        async def store(  # noqa: PLR0913 - the parameters of `queries.descendants`
+        async def store(  # noqa: PLR0913 - the parameters of `hierarchy.descendants`
             connection: Connection,
             state: State,
             code: str,
@@ -312,7 +313,7 @@ def descendants_of_the_fixtures_c4835(monkeypatch: pytest.MonkeyPatch) -> Instal
             page = referenced(self, mapped(code), max_depth=max_depth, after=after, limit=limit)
             return (reference_tamper or tamper)(page)
 
-        monkeypatch.setattr(queries, 'descendants', store)
+        monkeypatch.setattr(hierarchy, 'descendants', store)
         monkeypatch.setattr(Reference, 'descendants', reference)
 
     return install
@@ -405,7 +406,7 @@ def test_the_last_page_of_a_long_list_of_descendants_is_compared_like_the_first(
         return _long_page(after)
 
     monkeypatch.setattr(check_d5, 'A4_PAGE', 1)
-    monkeypatch.setattr(queries, 'descendants', stored)
+    monkeypatch.setattr(hierarchy, 'descendants', stored)
     monkeypatch.setattr(Reference, 'descendants', referenced)
 
     status, report = run(tmp_path, recordings)

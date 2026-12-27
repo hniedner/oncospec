@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 N = 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#'
 BOOLEAN = 'http://www.w3.org/2001/XMLSchema#boolean'
 BASE = '/terminology/ncit@26.09d'
+TOP = f'{BASE}/top-concepts'
 STATE = {'terminology': 'ncit', 'version': '26.09d', 'date': 'September 28, 2026'}
 
 HEAD = """<?xml version="1.0"?>
@@ -252,13 +253,31 @@ def test_a_class_without_a_name_has_none_and_takes_a_description_s_annotations(r
 
 def test_parents_carry_the_stated_and_the_defining_edge_by_code_number(release: rr.Release) -> None:
     assert rr.related(release, rr.parents(release, 'C4')) == [
-        {'code': 'C1', 'name': 'Root', 'active': True, 'edges': ['stated']},
-        {'code': 'C2', 'name': 'Child', 'status': ['Header_Concept'], 'active': True, 'edges': ['stated', 'defining']},
+        {'code': 'C1', 'name': 'Root', 'active': True, 'childCount': 3, 'edges': ['stated']},
+        {
+            **{'code': 'C2', 'name': 'Child', 'status': ['Header_Concept'], 'active': True},
+            **{'childCount': 1, 'edges': ['stated', 'defining']},
+        },
         {'code': 'C9', 'edges': ['stated']},
         {'code': 'C10', 'edges': ['stated']},
     ]
     children = rr.related(release, release.children['C2'])
     assert [(child['code'], child['edges']) for child in children] == [('C4', ['stated', 'defining'])]
+
+
+def test_the_top_concepts_are_the_classes_without_a_parent_edge_by_code_number(tmp_path: Path) -> None:
+    defined = '<owl:equivalentClass><owl:Class><owl:intersectionOf rdf:parseType="Collection">'
+    defined += '<rdf:Description rdf:about="#C9"/></owl:intersectionOf></owl:Class></owl:equivalentClass>'
+    classes = (
+        '<owl:Class rdf:about="#C10"/><owl:Class rdf:about="#C9"/>'
+        + '<owl:Class rdf:about="#C2"><rdfs:subClassOf rdf:resource="#C9"/></owl:Class>'
+        + f'<owl:Class rdf:about="#C3">{defined}</owl:Class>'
+        + '<owl:Class rdf:about="#C4"><rdfs:subClassOf rdf:resource="#C5"/></owl:Class>'
+    )
+    assert rr.top_concepts(rr.read_release(owl(tmp_path, classes))) == [
+        {'code': 'C9', 'active': True, 'childCount': 2},
+        {'code': 'C10', 'active': True, 'childCount': 0},
+    ]
 
 
 def test_a_named_class_inside_a_union_or_a_subclass_intersection_is_no_parent(release: rr.Release) -> None:
@@ -509,12 +528,16 @@ def server() -> Iterator[str]:
     Stub.clients = set()
 
 
-def paged(path: str, key: str, items: list[rr.Item], extra: dict[str, list[object]] | None = None) -> None:
-    """The pages of one list, as X4 serves them: 100 at a time, `next` and `nextCursor` null on the last."""
+def paged(
+    path: str, key: str, items: list[rr.Item], extra: dict[str, list[object]] | None = None, *, of: bool = True
+) -> None:
+    """The pages of one list, as X4 serves them: 100 at a time, `next` and `nextCursor` null on the last. `of`: the list
+    is of a concept, which each page names."""
     chunks = [items[start : start + rr.PAGE] for start in range(0, len(items), rr.PAGE)] or [[]]
     for number, chunk in enumerate(chunks):
         cursor = f'p{number + 1}' if number + 1 < len(chunks) else None
-        body: rr.Item = {'state': STATE, 'license': {}, 'code': path.split('/')[-2], key: chunk, 'total': len(items)}
+        body: rr.Item = {'state': STATE, 'license': {}, key: chunk, 'total': len(items)}
+        body |= {'code': path.split('/')[-2]} if of else {}
         body |= {'next': f'{path}?cursor={cursor}' if cursor else None, 'nextCursor': cursor}
         body |= {name: values[number] for name, values in (extra or {}).items()}
         Stub.answers[path if number == 0 else f'{path}?cursor=p{number}'] = (200, body)
@@ -536,6 +559,7 @@ def serve(release: rr.Release, prefix: str = '') -> None:
             items = route.expected(release, code)
             extra = {'concepts': path_pages(release, items)} if route.name == 'paths' else None
             paged(f'{base}/concepts/{code}/{route.name}', route.name, items, extra)
+    paged(f'{base}/top-concepts', 'topConcepts', rr.top_concepts(release), {}, of=False)
     named = [*release.concepts, *rr.unknown_codes(release)]
     for number in range(1, max(int(code[1:]) for code in named) + 1):
         if f'C{number}' not in release.concepts:
@@ -561,7 +585,8 @@ def test_a_service_that_answers_as_the_file_reads_passes(tmp_path: Path, server:
     assert routes['parents']['edges'] == {'compared': 5, 'equal': 5}
     assert routes['concept']['unknown'] == {'compared': 5, 'equal': 5}
     assert routes['paths']['response'] == {'compared': 5, 'equal': 5}
-    assert set(routes) == {'concept', 'parents', 'children', 'ancestors', 'descendants', 'paths', 'relationships'}
+    assert routes['topConcepts']['response'] == {'compared': 1, 'equal': 1}
+    assert set(routes) == set(FIELDS)
     assert document['sample'] is None
     assert document['notCompared']
     assert document['assumptions']
@@ -569,7 +594,7 @@ def test_a_service_that_answers_as_the_file_reads_passes(tmp_path: Path, server:
 
 def test_a_parents_page_written_by_hand_is_equal(tmp_path: Path, server: str, release: rr.Release) -> None:
     serve(release)
-    by_hand = {'code': 'C1', 'name': 'Root', 'active': True, 'edges': ['stated']}
+    by_hand = {'code': 'C1', 'name': 'Root', 'active': True, 'childCount': 3, 'edges': ['stated']}
     page = {'state': STATE, 'license': {}, 'code': 'C2', 'parents': [by_hand], 'total': 1}
     page |= {'next': None, 'nextCursor': None}
     Stub.answers[f'{BASE}/concepts/C2/parents'] = (200, page)
@@ -730,7 +755,7 @@ def assert_reported(tmp_path: Path, server: str, case: Mutation) -> None:
         count = cast('dict[str, dict[str, dict[str, int]]]', document['routes'])[case.route][field]
         assert count['compared'] - count['equal'] == 1
     for found in cast('list[rr.Item]', document['differences']):
-        assert str(found['request']).startswith(f'{BASE}/concepts/{case.code}')
+        assert str(found['request']).startswith(f'{BASE}/concepts/{case.code}' if case.code else TOP)
 
 
 @pytest.mark.parametrize('case', MUTATIONS, ids=[f'{m.route}-{m.field}-{m.code}' for m in MUTATIONS])
@@ -753,8 +778,8 @@ PINNED = (
 )
 SUMMARY = {'code': 'C9', 'name': 'Other', 'status': ['Other'], 'deprecated': False, 'active': True}
 ITEM_VALUES: dict[str, dict[str, object]] = {
-    'parents': {**SUMMARY, 'edges': ['defining']},
-    'children': {**SUMMARY, 'edges': ['defining']},
+    'parents': {**SUMMARY, 'childCount': 9, 'edges': ['defining']},
+    'children': {**SUMMARY, 'childCount': 9, 'edges': ['defining']},
     'ancestors': {**SUMMARY, 'depth': 9},
     'descendants': {**SUMMARY, 'depth': 9},
     'paths': {'codes': ['C2']},
@@ -782,6 +807,10 @@ def _served_concept(field: str) -> Mutation:
     return Mutation('concept', field, 'C2', lambda: _concept('C2').update({field: SUMMARY[field]}))
 
 
+def _served_top(field: str, value: object) -> Mutation:
+    return Mutation('topConcepts', field, '', lambda: first(TOP, 'topConcepts').update({field: value}))
+
+
 def _served_page(route: str, field: str, member: str, value: object) -> Mutation:
     return Mutation(route, field, 'C2', lambda: _page('C2', route).update({member: value}))
 
@@ -794,6 +823,12 @@ PINS = [
     *[_served_page(route, 'state', 'state', {}) for route in ITEM_VALUES],
     *[_served_page(route, 'total', 'total', 9) for route in ITEM_VALUES],
     *[_served_page(route, 'paging', 'next', 'elsewhere') for route in ITEM_VALUES],
+    *[_served_top(field, value) for field, value in {**SUMMARY, 'childCount': 9}.items()],
+    Mutation('topConcepts', 'state', '', lambda: answer(TOP).update(state={})),
+    Mutation('topConcepts', 'total', '', lambda: answer(TOP).update(total=9)),
+    Mutation('topConcepts', 'paging', '', lambda: answer(TOP).update(next='elsewhere')),
+    Mutation('topConcepts', 'members', '', lambda: first(TOP, 'topConcepts').update(edges=[])),
+    Mutation('topConcepts', 'response', '', lambda: Stub.answers.pop(TOP)),
 ]
 
 
@@ -810,8 +845,9 @@ FIELDS = {
         *('response', 'state', 'members', 'code', 'name', 'status', 'deprecated', 'unknown'),
         *('synonyms', 'definitions', 'properties', 'associations-in-properties'),
     },
-    'parents': {*LISTED, *ITEM_SUMMARY, 'edges'},
-    'children': {*LISTED, *ITEM_SUMMARY, 'edges'},
+    'parents': {*LISTED, *ITEM_SUMMARY, 'childCount', 'edges'},
+    'children': {*LISTED, *ITEM_SUMMARY, 'childCount', 'edges'},
+    'topConcepts': {*LISTED, *ITEM_SUMMARY, 'childCount'},
     'ancestors': {*LISTED, *ITEM_SUMMARY, 'depth'},
     'descendants': {*LISTED, *ITEM_SUMMARY, 'depth'},
     'paths': {*LISTED, 'codes', 'concepts'},

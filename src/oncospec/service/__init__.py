@@ -1,10 +1,10 @@
-"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A7, A9, P1, P5; of A7 its history), as
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A7, A9, A17, P1, P5; of A7 its history), as
 `spec/openapi.yaml` states them.
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, encoded slashes, CORS,
 internal errors, D17; the trace and the logger in `tracing`), `reads` (the reader role, the time limits, a read within
 its limit and the listing of states), `answers` (the parameters, the query check, caching and tags), and the routes by
-area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4), `relationships` (A5), `kinds` (A6),
+area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4, A17), `relationships` (A5), `kinds` (A6),
 `history` (A7), `value_sets` (A9) and `platform` (P1, P5); and `pages`, the web pages' built files, only when asked
 for.
 """
@@ -94,6 +94,7 @@ def create_app(pages: Path | None = None) -> FastAPI:
         f'{concepts}/paths': hierarchy.get_paths,
         f'{concepts}/relationships': Relationships(reads).get_relationships,
         f'{concepts}/history': Histories(reads).get_history,
+        '/terminology/{t}@{v}/top-concepts': hierarchy.get_top_concepts,
         '/terminology/{t}@{v}/relationship-kinds': Kinds(reads).get_relationship_kinds,
         '/terminology/{t}@{v}/value-sets/{id}': value_sets.get_value_set,
         '/terminology/{t}@{v}/value-sets/{id}/members': value_sets.get_members,
