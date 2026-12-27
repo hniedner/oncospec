@@ -1513,3 +1513,31 @@ page.
 **What stays in OncoSpec:** the routes and their contract, the cursor, the bounds on a text and a page, the time
 limit, which releases get a build, the records handed to tsi, the refusal of a filter value the release lacks, the
 list by filter alone, and the check of tsi's answers (`scripts/reference_queries.py` and D5's query set).
+
+## D31 · The first web pages: the concept page starts before search, for curators, on the owner's computer (owner, 2026-12-26)
+
+The owner's words, first-hand in the coordinator's session (2026-12-26, about 21:30 PST), on the page that D29 asks for
+before M4: "Yes to all three recommendations. Show me the estimate before any page is built."
+
+**The three recommendations:**
+1. **The concept page may start before M1.2.** On 2026-12-24 the owner had agreed to start once M1.1 and M1.2 are
+   closed; since D30, M1.2 waits for tsi. Nothing in the first step needs search to be built. The pages are not released
+   to others before a concept can be found by its name.
+2. **They are first for people who curate or look up NCIt concepts.** Data modellers follow with the data element page.
+   Developers get the API request behind each page.
+3. **They run at first on the owner's computer only,** with two or three people trying them there. Others get them once
+   search is there and two attackers and a fresh tester have been through them (D26).
+
+**The condition:** the owner sees the estimate before any page is built. It is on the issues of milestone M4 (#112 to
+#119): 28 to 46 agent hours for step 1, without the attack and the repairs before a release to others.
+
+**What the owner had answered on 2026-12-24,** partly through the advisor, and what this milestone keeps:
+- The order: the concept page as a thin slice, then the data element, then the data elements of a concept.
+- The mockup of the concept page is approved, with a table that lists relations and with five arrangements the user
+  chooses by icon buttons with tooltips: side by side, graph above table, table above graph, table only, graph only.
+- Left out of what fairdata's view has (D20): centrality, communities, weighting by similarity and free resizing. A
+  divider between graph and table, which the page of 2026-12-26 lists, sets their two sizes.
+
+**Step 1** is a start page and the concept page with parents and children, as text, table and graph. **Step 2** adds
+roles and outgoing associations, once SvelteKG can write a relation's name on its line and mark a line from outside.
+A gap in a package is repaired in the package (D29).
