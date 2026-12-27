@@ -1,0 +1,34 @@
+<script lang="ts">
+	import { releaseName, type Release } from './address';
+	import HistoryList from './HistoryList.svelte';
+	import Merges from './Merges.svelte';
+	import type { History } from './page';
+	import Requests from './Requests.svelte';
+
+	interface Props {
+		release: Release;
+		code: string;
+		/** What the release's history file knows of the code, if it does. */
+		history: History | undefined;
+		asked: string[];
+	}
+	let { release, code, history, asked }: Props = $props();
+	let events = $derived(history?.events);
+	let heading = $derived(events ? code : `No concept ${code}`);
+</script>
+
+<svelte:head><title>{heading} · OncoSpec</title></svelte:head>
+
+<h1 tabindex="-1">{heading}</h1>
+{#if events}
+	<div role="note" class="notice">
+		<p>
+			<strong>{releaseName(release)} holds no concept with this code.</strong> Its history file knows the code.
+		</p>
+		<Merges {release} {code} {events} />
+	</div>
+	<HistoryList {release} {code} {events} />
+{:else}
+	<p>{releaseName(release)} holds no concept with this code.</p>
+{/if}
+<Requests {asked} />

@@ -29,9 +29,9 @@ export default defineConfig({
 		environment: 'jsdom',
 		include: ['src/**/*.test.ts'],
 		coverage: {
-			include: ['src/**/*.{ts,svelte}'],
-			// +layout.ts holds one constant that SvelteKit reads while building; the browser tests see its effect.
-			exclude: ['src/**/*.test.ts', 'src/lib/api-types.ts', 'src/routes/+layout.ts'],
+			// The modules, which decide. The components and routes only show what these give; the browser tests hold them.
+			include: ['src/lib/**/*.ts'],
+			exclude: ['src/**/*.test.ts', 'src/lib/api-types.ts'],
 			thresholds: { lines: 95, branches: 95, functions: 95, statements: 95 }
 		}
 	}

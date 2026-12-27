@@ -40,9 +40,16 @@ export default ts.config(
 	},
 	...svelte.configs.recommended,
 	{
-		files: ['**/*.svelte'],
+		files: ['**/*.svelte', '**/*.svelte.ts'],
 		languageOptions: { parserOptions: { parser: ts.parser } },
-		rules: { 'svelte/comment-directive': 'off' }
+		rules: {
+			'svelte/comment-directive': 'off',
+			// The pages stand at the root of their address, so a path needs no base; `address.ts` writes every one.
+			'svelte/no-navigation-without-resolve': 'off',
+			// `let` for what Svelte may write to, such as a component's properties; this rule knows them
+			'prefer-const': 'off',
+			'svelte/prefer-const': 'error'
+		}
 	},
 	{ linterOptions, rules: { 'no-restricted-syntax': ['error', ...bans] } },
 	{
