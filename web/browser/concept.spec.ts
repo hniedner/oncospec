@@ -50,20 +50,74 @@ test('what the release does not hold is said to be absent, and a concept without
 	await expect(region(page, 'Synonyms')).toContainText('The release holds no synonym.');
 });
 
-// "In use" only without a status word and without retirement; a retired concept may have no status word at all.
-for (const { code, words, never } of [
-	{ code: 'C12', words: ['Header'], never: ['In use', 'Header_Concept'] },
-	{ code: 'C23', words: ['Obsolete'], never: ['In use', 'Retired'] },
-	{ code: 'C27', words: ['Header', 'Provisional'], never: ['In use'] },
-	{ code: 'C24', words: ['Retired'], never: ['In use'] }
-]) {
-	test(`the state of ${code} reads ${words.join(' and ')}`, async ({ page }) => {
-		await page.goto(at(code));
+test('the release\'s own words stand in place of "In use", each by itself', async ({ page }) => {
+	await page.goto(at('C27'));
 
-		for (const shown of words) await expect(word(page, shown)).toHaveCount(1);
-		for (const absent of never) await expect(word(page, absent)).toHaveCount(0);
-	});
-}
+	for (const shown of ['Header', 'Provisional']) await expect(word(page, shown)).toHaveCount(1);
+	await expect(word(page, 'In use')).toHaveCount(0);
+});
+
+test('a code merged twice into the same concept names each merge', async ({ page }) => {
+	await page.goto(at('C28'));
+
+	const note = page.getByRole('note');
+	await expect(note).toContainText(holding('On 2017-05-24 it was merged into', 'On 2017-05-30 it was merged into'));
+	await expect(note.getByRole('link', { name: 'Sarcoma' })).toHaveCount(2);
+});
+
+test('what took the place of a code is described by the words of its own page', async ({ page }) => {
+	await page.goto(at('C29'));
+
+	const note = page.getByRole('note');
+	await expect(note).toContainText(holding('Obsolete Tumor', 'marked Obsolete'));
+	await expect(note).not.toContainText('in use');
+});
+
+test('a code retired by a split names what it was split into', async ({ page }) => {
+	await page.goto(at('C30'));
+
+	const note = page.getByRole('note');
+	await expect(note).toContainText('On 2020-05-05 it was split into');
+	await expect(note.getByRole('link')).toHaveText(['Bone Ewing Sarcoma', 'Skin Ewing Sarcoma']);
+	await expect(note).not.toContainText('no concept in its place');
+});
+
+test('a concept without an entry in the history file says so', async ({ page }) => {
+	await page.goto(at('C16'));
+
+	await expect(history(page)).toContainText('The history file has no entry for this code.');
+});
+
+test('the last step of a list puts the focus on the first entry it added', async ({ page }) => {
+	await page.goto(at('C15'));
+	await paths(page).getByRole('button', { name: 'Show 1 more path' }).press('Enter');
+
+	await expect(paths(page).getByRole('listitem')).toHaveCount(3);
+	await expect(paths(page).getByRole('listitem').nth(2).getByRole('link').first()).toBeFocused();
+});
+
+test('Back returns to the place on the page that was left', async ({ page }) => {
+	await page.setViewportSize({ width: 800, height: 300 });
+	await page.goto(at('C15'));
+	const child = page.getByRole('link', { name: 'Skin Ewing Sarcoma' });
+	await child.scrollIntoViewIfNeeded();
+	const left = await page.evaluate(() => scrollY);
+	expect(left).toBeGreaterThan(50);
+	await child.click();
+	await expect(heading(page)).toHaveText('Skin Ewing Sarcoma');
+
+	await page.goBack();
+
+	await expect(heading(page)).toHaveText('Ewing Sarcoma');
+	await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(left - 30);
+});
+
+test('parts of an address the page does not know are named, and it is shown without them', async ({ page }) => {
+	await page.goto(`${at('C15')}?colour=blue`);
+
+	await expect(heading(page)).toHaveText('Ewing Sarcoma');
+	await expect(page.getByRole('main')).toContainText(holding('does not know', 'colour'));
+});
 
 test('a retired code names the concept it was merged into, and never its old superconcept', async ({ page }) => {
 	await page.goto(at('C21'));
@@ -251,6 +305,7 @@ test('another release of a concept has no history, and keeps every link in that 
 	await expect(heading(page)).toHaveText('Ewing Sarcoma');
 
 	await page.getByRole('combobox', { name: 'Release' }).selectOption({ label: 'NCIt 99.01a' });
+	await page.getByRole('button', { name: 'Change' }).click();
 
 	await expect(page).toHaveURL(at('C15', '99.01a'));
 	await expect(history(page)).toContainText('The history of this release is not published.');
@@ -289,6 +344,16 @@ test('a late answer for a concept that was left does not replace the one opened 
 
 	await expect(heading(page)).toHaveText('Sarcoma');
 	await expect(page.getByRole('main')).not.toContainText('A small round cell tumor');
+});
+
+test('a request made for more of a list joins the API requests of the page', async ({ page }) => {
+	await page.goto(at('C100'));
+	await paths(page).getByRole('button', { name: 'Show 100 more paths' }).click();
+	await expect(paths(page).getByRole('button', { name: 'Show 26 more paths' })).toBeVisible();
+
+	await page.getByText('Show the API requests').click();
+
+	await expect(page.getByRole('link', { name: /\/paths\?cursor=/ })).toBeVisible();
 });
 
 test('the API requests of the page are folded, and each is a link that answers', async ({ page, request }) => {

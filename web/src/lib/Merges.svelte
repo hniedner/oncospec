@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Release } from './address';
-	import { mergesOf, type Event } from './concept';
+	import { standing, successorsOf, type Event } from './concept';
 	import ConceptLink from './ConceptLink.svelte';
 
 	interface Props {
@@ -10,14 +10,12 @@
 		events: Event[] | undefined;
 	}
 	let { release, code, events }: Props = $props();
-	let merges = $derived(mergesOf(events ?? [], code));
 </script>
 
-{#each merges as { date, into } (into.code)}
+{#each successorsOf(events ?? [], code) as { date, how, into }, at (at)}
 	<p>
-		On {date} it was merged into <ConceptLink {release} concept={into} /> <code>{into.code}</code>,
-		{#if into.active === undefined}which this release does not hold.
-		{:else}which is {into.active ? 'in use' : 'retired'}.{/if}
+		On {date} it was {how}
+		<ConceptLink {release} concept={into} /> <code>{into.code}</code>, {standing(into)}.
 	</p>
 {:else}
 	{#if events}<p>The release names no concept in its place.</p>

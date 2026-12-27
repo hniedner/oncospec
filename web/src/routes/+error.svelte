@@ -8,14 +8,16 @@
 		const [terminology = '', version] = (page.error?.release ?? '').split('@');
 		return version ? { terminology, version } : undefined;
 	});
-	let missing = $derived(page.status === 404);
-	let heading = $derived(
-		!missing
-			? 'The service does not answer just now'
-			: named
-				? `${releaseName(named)} is not loaded`
-				: 'No page at this address'
+	const FAILURES = {
+		away: ['The service does not answer just now', 'The content could not be read. It may be back in a moment.'],
+		refused: ['The service cannot give this content', ''],
+		fault: ['This page failed', 'The fault is in the page, not in the content. Trying again may not help.']
+	} as const;
+	let failure = $derived(page.error?.failure);
+	let missing = $derived(
+		named ? `${releaseName(named)} is not loaded` : releases.length ? 'No page at this address' : 'No release is loaded'
 	);
+	let heading = $derived(failure ? FAILURES[failure][0] : missing);
 
 	/** The same page in a release the service holds. */
 	const inside = (release: Release) => {
@@ -27,8 +29,8 @@
 <svelte:head><title>{heading} · OncoSpec</title></svelte:head>
 
 <h1 tabindex="-1">{heading}</h1>
-{#if !missing}
-	<p>The content could not be read. It may be back in a moment.</p>
+{#if failure}
+	<p>{FAILURES[failure][1] || page.error?.message}</p>
 	<button
 		type="button"
 		onclick={() => {

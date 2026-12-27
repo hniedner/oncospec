@@ -12,7 +12,10 @@
 </script>
 
 <section aria-label="History">
-	{#if events}
+	{#if events?.length === 0}
+		<h2>History</h2>
+		<p class="quiet">The history file has no entry for this code.</p>
+	{:else if events}
 		<details>
 			<summary><h2>History ({events.length})</h2></summary>
 			<ul>

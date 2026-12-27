@@ -2,7 +2,7 @@ import type { components } from './api-types';
 
 type Problem = components['schemas']['Problem'];
 
-/** An answer of the API that is no content: its problem's type, or none where something else answered. */
+/** No content: the API's problem by its type, or no type where something else answered, or nothing. */
 export class ProblemError extends Error {
 	readonly type: string | undefined;
 
@@ -11,11 +11,16 @@ export class ProblemError extends Error {
 		this.name = 'ProblemError';
 		this.type = type;
 	}
+
+	/** The service or its store is away and may be back in a moment. */
+	get passing(): boolean {
+		return this.type === undefined || this.type === '/problems/store-unavailable';
+	}
 }
 
 /** Reads the public API and remembers what was asked, for "Show the API requests". */
 export class Api {
-	readonly asked: string[] = [];
+	readonly asked = $state<string[]>([]);
 	readonly #fetch: typeof fetch;
 
 	constructor(fetcher: typeof fetch) {

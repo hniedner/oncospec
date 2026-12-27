@@ -30,5 +30,8 @@
 	<HistoryList {release} {code} {events} />
 {:else}
 	<p>{releaseName(release)} holds no concept with this code.</p>
+	{#if history}
+		<p>The history of this release is not published, so it cannot say whether the code was ever used.</p>
+	{/if}
 {/if}
 <Requests {asked} />

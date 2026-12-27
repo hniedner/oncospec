@@ -31,6 +31,16 @@ test('a list grows from what is loaded first, then by the next pages, to its end
 	expect(list.shown).toEqual(Array.from({ length: 228 }, (_, at) => at));
 });
 
+test('a second press while a page loads adds nothing of its own', async () => {
+	const { list, asked } = numbers(328, 100);
+
+	await Promise.all([list.more(), list.more()]);
+	await list.more();
+
+	expect(asked).toEqual(['100', '200']);
+	expect(list.shown).toEqual(Array.from({ length: 300 }, (_, at) => at));
+});
+
 test('a list shorter than what is to be shown has no next step', () => {
 	const { list } = numbers(2, 100);
 

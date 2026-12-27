@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { at, heading, holding, region } from './support';
+import { at, heading, holding, openCode, region } from './support';
 
 test('a code the release does not hold is named', async ({ page }) => {
 	await page.goto(at('C999'));
@@ -40,8 +40,50 @@ test('a release that is not loaded offers those that are', async ({ page }) => {
 	for (const release of ['99.02b', '99.01a']) {
 		await expect(
 			page.getByRole('main').getByRole('link', { name: new RegExp(release.replace('.', '\\.')) })
-		).toHaveAttribute('href', new RegExp(`^/ncit@${release.replace('.', '\\.')}(/concepts/C15)?$`));
+		).toHaveAttribute('href', new RegExp(`^/ncit@${release.replace('.', '\\.')}/concepts/C15$`));
 	}
+});
+
+test('a release without its history says that it cannot tell about a code it does not hold', async ({ page }) => {
+	await page.goto(at('C22', '99.01a'));
+
+	await expect(heading(page)).toHaveText('No concept C22');
+	await expect(page.getByRole('main')).toContainText('The history of this release is not published');
+});
+
+test('a page that is none keeps the release of its address in the header', async ({ page }) => {
+	await page.goto('/ncit@99.01a/concepts/x1');
+	await expect(page.getByRole('option', { name: 'NCIt 99.01a', selected: true })).toHaveCount(1);
+
+	await openCode(page, 'C14');
+
+	await expect(page).toHaveURL(at('C14', '99.01a'));
+});
+
+test('an address with an encoded "@" leads to the plain one', async ({ page }) => {
+	await page.goto('/ncit%40current/concepts/C15?view=side');
+
+	await expect(page).toHaveURL(`${at('C15')}?view=side`);
+	await expect(heading(page)).toHaveText('Ewing Sarcoma');
+});
+
+test('a fault of the page is not told as a service that is away', async ({ page }) => {
+	await page.route(/\/concepts\/C15\?/, (route) => route.fulfill({ json: {} }));
+
+	await page.goto(at('C15'));
+
+	await expect(heading(page)).toHaveText('This page failed');
+});
+
+test('once the service is back, the way to the start page works again', async ({ page }) => {
+	await page.route('/platform/states', (route) => route.abort());
+	await page.goto('/');
+	await expect(heading(page)).toHaveText(/not answer/i);
+	await page.unroute('/platform/states');
+
+	await page.getByRole('link', { name: 'OncoSpec', exact: true }).click();
+
+	await expect(page.getByRole('heading', { name: 'Top concepts' })).toBeVisible();
 });
 
 for (const address of ['/ncit@99.02b/nothing', '/ncit@99.02b/concepts/x1']) {

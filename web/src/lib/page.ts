@@ -1,6 +1,6 @@
 import type { components } from './api-types';
 import type { Release } from './address';
-import { Api, ProblemError, unless } from './api';
+import { Api, ProblemError, unless } from './api.svelte';
 import type { Event, Item } from './concept';
 import { Growing, type ListPage } from './growing.svelte';
 

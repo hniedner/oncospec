@@ -3,10 +3,11 @@ import {
 	counted,
 	definitionsOf,
 	eventText,
-	mergesOf,
 	semanticTypes,
 	sourcesOf,
+	standing,
 	statusWords,
+	successorsOf,
 	synonymsOf,
 	type Event
 } from './concept';
@@ -62,10 +63,32 @@ const event = (action: Event['action'], reference?: Event['reference']): Event =
 	...(reference && { reference })
 });
 
-test("only a merge into another concept replaces a code: not its own row, nor a retire's old superconcept", () => {
-	const events = [event('create'), event('merge', { code: 'C21' }), event('merge', sarcoma), event('retire', sarcoma)];
+test("merges and splits into others replace a code: not its own row, nor a retire's old superconcept", () => {
+	const events = [
+		event('create'),
+		event('merge', { code: 'C21' }),
+		event('merge', sarcoma),
+		event('split', sarcoma),
+		event('retire', sarcoma)
+	];
 
-	expect(mergesOf(events, 'C21')).toEqual([{ date: '2026-08-31', into: sarcoma }]);
+	expect(successorsOf(events, 'C21')).toEqual([
+		{ date: '2026-08-31', how: 'merged into', into: sarcoma },
+		{ date: '2026-08-31', how: 'split into', into: sarcoma }
+	]);
+});
+
+test.each([
+	[{ active: true }, 'which is in use'],
+	[{ active: false, deprecated: true as const, status: ['Retired_Concept' as const] }, 'which is retired'],
+	[{ active: true, status: ['Obsolete_Concept' as const] }, 'which the release has marked Obsolete'],
+	[
+		{ active: true, status: ['Header_Concept' as const, 'Provisional_Concept' as const] },
+		'which the release has marked Header and Provisional'
+	],
+	[{}, 'which this release does not hold']
+])('a concept that is %o is one %s', (concept, told) => {
+	expect(standing({ code: 'C14', ...concept })).toBe(told);
 });
 
 test.each([

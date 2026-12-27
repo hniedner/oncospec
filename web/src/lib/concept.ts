@@ -10,7 +10,7 @@ export type Item = Schemas['Related'] | Schemas['TopConcept'];
  * The words for a concept's standing: "Retired" where the release marks it so; otherwise the release's own words, where
  * it gives any; "In use" only where it gives none (docs/CONCEPT-PAGE.md, the two pages).
  */
-export function statusWords({ deprecated, status }: Pick<Concept, 'deprecated' | 'status'>): string[] {
+export function statusWords({ deprecated, status }: Pick<Schemas['PathConcept'], 'deprecated' | 'status'>): string[] {
 	if (deprecated) return ['Retired'];
 	if (!status?.length) return ['In use'];
 	return status.map((word) =>
@@ -40,11 +40,21 @@ export function definitionsOf({ definitions = [] }: Concept): { own: Entry[]; ot
 export const synonymsOf = ({ synonyms = [] }: Concept) =>
 	[...new Set(synonyms.map(({ value }) => value))].sort((a, b) => a.localeCompare(b, 'en'));
 
-/** The merges of `code` into another concept. */
-export const mergesOf = (events: Event[], code: string) =>
+/** What took the place of `code`: each merge into another concept, and each part it was split into. */
+export const successorsOf = (events: Event[], code: string) =>
 	events.flatMap(({ action, date, reference }) =>
-		action === 'merge' && reference && reference.code !== code ? [{ date, into: reference }] : []
+		(action === 'merge' || action === 'split') && reference && reference.code !== code
+			? [{ date, how: action === 'merge' ? 'merged into' : 'split into', into: reference }]
+			: []
 	);
+
+/** A sentence's end that says how a concept another one refers to stands now, by the words of its own page. */
+export function standing(concept: Schemas['PathConcept']): string {
+	if (concept.active === undefined) return 'which this release does not hold';
+	const [first = '', ...more] = statusWords(concept);
+	if (first === 'Retired' || first === 'In use') return `which is ${first.toLowerCase()}`;
+	return `which the release has marked ${[first, ...more].join(' and ')}`;
+}
 
 /** What an event of `code` says; `into` is the other concept it leads to, never a retire's old superconcept. */
 export function eventText({ action, reference }: Event, code: string): { text: string; into?: Event['reference'] } {

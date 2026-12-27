@@ -44,7 +44,7 @@ Beside the name stand two buttons: copy the code with its name (`C4817 Ewing Sar
 In a release built without its history file the page says that its history is not published. Task 4 cannot be done
 there.
 
-Every page names its release, carries the licence with its attribution (the history route's, which names the history
+Every page that shows content names its release, carries the licence with its attribution (the history route's, which names the history
 file, where history is shown), and says that OncoSpec is no NCI service. What the release lacks is said to be absent,
 never filled in.
 

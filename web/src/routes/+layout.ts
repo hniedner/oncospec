@@ -1,6 +1,6 @@
 import type { components } from '#lib/api-types.ts';
 import { releasesOf, type Release } from '#lib/address.ts';
-import { Api } from '#lib/api.ts';
+import { Api } from '#lib/api.svelte.ts';
 import type { LayoutLoad } from './$types';
 
 // The pages are files: nothing is rendered on a server, and the address is read in the browser.

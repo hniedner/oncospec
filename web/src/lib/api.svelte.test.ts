@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { Api, ProblemError, unless } from './api';
+import { Api, ProblemError, unless } from './api.svelte';
 
 const answering = (body: string, status = 200) => new Api(() => Promise.resolve(new Response(body, { status })));
 
@@ -30,6 +30,14 @@ test.each([
 	expect(failure).toBeInstanceOf(ProblemError);
 	expect((failure as ProblemError).type).toBeUndefined();
 	expect((failure as ProblemError).message).toContain(message);
+});
+
+test.each([
+	[undefined, true],
+	['/problems/store-unavailable', true],
+	['/problems/unreadable-layout', false]
+])('a problem of type %s may pass: %s', (type, passing) => {
+	expect(new ProblemError('x', type).passing).toBe(passing);
 });
 
 test('only the named problem is taken for nothing', async () => {

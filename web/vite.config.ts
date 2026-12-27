@@ -29,10 +29,13 @@ export default defineConfig({
 		environment: 'jsdom',
 		include: ['src/**/*.test.ts'],
 		coverage: {
-			// The modules, which decide. The components and routes only show what these give; the browser tests hold them.
-			include: ['src/lib/**/*.ts'],
+			include: ['src/**/*.{ts,svelte}'],
 			exclude: ['src/**/*.test.ts', 'src/lib/api-types.ts'],
-			thresholds: { lines: 95, branches: 95, functions: 95, statements: 95 }
+			thresholds: {
+				'**/*.ts': { lines: 95, branches: 95, functions: 95, statements: 95 },
+				// No figure for branches: Svelte's compiler adds some that no input reaches, such as a fallback for each text.
+				'**/*.svelte': { lines: 95, functions: 95, statements: 95 }
+			}
 		}
 	}
 });

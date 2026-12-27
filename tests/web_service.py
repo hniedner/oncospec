@@ -117,6 +117,11 @@ _SPECIAL: Final = ''.join(
         _concept('C25', HOSTILE, parent('C11'), extra=f'<P97>{escape(HOSTILE)}</P97>'),
         _concept('C26', None, parent('C11')),
         _concept('C27', 'Two Marks', parent('C11'), extra=_status('Header_Concept') + _status('Provisional_Concept')),
+        # Retired: merged into C14 twice, merged into the obsolete C23, and split into C18 and C19.
+        *(
+            _concept(code, name, parent('C26'), extra=_status('Retired_Concept') + DEPRECATED)
+            for code, name in (('C28', 'Twice Merged'), ('C29', 'Merged Into Obsolete'), ('C30', 'Split Up'))
+        ),
     )
 )
 
@@ -143,12 +148,19 @@ HISTORY: Final = (
     'C21|retire|31-Aug-26|C13',
     'C24|create|12-Aug-03|null',
     'C24|retire|10-Jan-05|C13',
+    'C28|merge|24-May-17|C14',
+    'C28|merge|30-May-17|C14',
+    'C28|retire|30-May-17|C13',
+    'C29|merge|30-May-17|C23',
+    'C30|split|05-May-20|C18',
+    'C30|split|05-May-20|C19',
+    'C30|retire|05-May-20|C13',
     'C22|create|10-Jan-05|null',
     'C22|merge|29-Jun-06|C15',
     'C22|merge|29-Jun-06|C14',
 )
 """C22 is known to the history file alone, and merged into two concepts. C14 has the row of the concept that remains
-after a merge. A retire names the old superconcept, which replaces nothing."""
+after a merge. A retire names the old superconcept, which replaces nothing. C16 has no row."""
 
 
 def release(version: str, body: str) -> str:

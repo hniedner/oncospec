@@ -13,6 +13,7 @@ export class Growing<T> {
 	#loaded = $state.raw<T[]>([]);
 	#count = $state(0);
 	#next: string | null;
+	#growing: Promise<void> | undefined;
 	readonly #pageAt: (path: string) => Promise<ListPage<T>>;
 	readonly shown = $derived(this.#loaded.slice(0, this.#count));
 	/** How many the next step adds; 0 when all are shown. */
@@ -26,7 +27,15 @@ export class Growing<T> {
 		this.#pageAt = pageAt;
 	}
 
-	async more(): Promise<void> {
+	/** The next step. A second call while one runs is that one. */
+	more(): Promise<void> {
+		this.#growing ??= this.#grow().finally(() => {
+			this.#growing = undefined;
+		});
+		return this.#growing;
+	}
+
+	async #grow(): Promise<void> {
 		const wanted = this.#count + this.step;
 		while (this.#loaded.length < wanted && this.#next !== null) {
 			const page = await this.#pageAt(this.#next);

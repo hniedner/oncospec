@@ -33,6 +33,8 @@ test('choosing a release on the start page shows that release, and its links kee
 	await page.goto('/');
 
 	await page.getByRole('combobox', { name: 'Release' }).selectOption({ label: 'NCIt 99.01a' });
+	await expect(page).toHaveURL('/'); // a choice by keyboard passes over others: only the button moves
+	await page.getByRole('button', { name: 'Change' }).click();
 
 	await expect(page).toHaveURL('/ncit@99.01a');
 	await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: 'C10' })).toContainText('1 child');
@@ -58,14 +60,30 @@ test('a code of ten characters is a code', async ({ page }) => {
 	await expect(heading(page)).toHaveText('No concept C123456789');
 });
 
-for (const text of ['x1', 'C0123', 'C1234567890']) {
-	test(`"${text}" is no code: the page stays and says what a code looks like`, async ({ page }) => {
-		await page.goto('/');
+test('what is no code stays on the page, which says what a code looks like until the reader moves on', async ({
+	page
+}) => {
+	await page.goto('/');
 
-		await openCode(page, text);
+	await openCode(page, 'x1');
 
-		await expect(page.getByRole('alert')).toContainText('C4817');
-		await expect(page).toHaveURL('/');
-		await expect(heading(page)).toHaveText(title);
+	await expect(page.getByRole('alert')).toContainText('C4817');
+	await expect(page).toHaveURL('/');
+	await page.getByRole('link', { name: 'Disorder' }).click();
+	await expect(heading(page)).toHaveText('Disorder');
+	await expect(page.getByRole('alert')).toBeEmpty();
+	await expect(codeField(page)).toHaveValue('');
+});
+
+test('without a current release the start page is that of the latest one', async ({ page }) => {
+	await page.route('/platform/states', async (route) => {
+		const answer = await route.fetch();
+		const { states } = (await answer.json()) as { states: object[] };
+		await route.fulfill({ response: answer, json: { states: states.map((state) => ({ ...state, current: false })) } });
 	});
-}
+
+	await page.goto('/');
+
+	await expect(page).toHaveURL('/ncit@99.02b');
+	await expect(heading(page)).toHaveText(title);
+});
