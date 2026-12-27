@@ -230,6 +230,22 @@ def test_the_licence_is_the_concepts_with_the_history_file_named_in_its_attribut
     assert FILE_NAME in licence['attribution']
 
 
+def test_the_attribution_names_the_file_as_evs_does_whatever_the_operator_called_it(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given a release built from its history file under another name, when a history is read, then the attribution
+    names the file as EVS publishes it, and not the name on the operator's disk."""
+    del reader
+    renamed = write_history(tmp_path, *LINES).rename(tmp_path / 'history (1).zip')
+    _ = load_current(database, build_document(tmp_path, _release(), history=renamed))
+
+    with TestClient(create_app(), follow_redirects=False) as running:
+        attribution = answered(running, history_path(SUBJECT))['license']['attribution']
+
+    assert FILE_NAME in attribution
+    assert 'history (1)' not in attribution
+
+
 def test_exactly_a_hundred_rows_of_one_code_are_all_served(released: TestClient) -> None:
     """Given a code with 100 rows, the most a release is built with, when its history is read, then all of them in the
     file's order."""
