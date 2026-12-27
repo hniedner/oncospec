@@ -222,6 +222,13 @@ the state nor the builder's code:
 uv run python -m scripts.check_a6 data/ncit/26.09d/Thesaurus.owl a6.json --base-url http://127.0.0.1:8000
 ```
 
+A17's check compares the top concepts, and the pages of parents and children whose items have the most children, with a
+count from the state's files, timed:
+
+```bash
+uv run python -m scripts.check_a17 data/states/ncit-26.09d a17.json --base-url http://127.0.0.1:8000
+```
+
 ## Sources of the specification
 
 - "EVS and caDSR APIs: target state, gaps and serving architecture", NCI Semantic
