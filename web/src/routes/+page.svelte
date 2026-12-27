@@ -1,6 +1,8 @@
-<svelte:head><title>OncoSpec</title></svelte:head>
+<script lang="ts">
+	import Start from '#lib/Start.svelte';
+	import type { PageProps } from './$types';
 
-<main>
-	<h1>OncoSpec</h1>
-	<p>OncoSpec is an independent project. It is not a service of the National Cancer Institute.</p>
-</main>
+	let { data }: PageProps = $props();
+</script>
+
+<Start release={data.release} answer={data.answer} asked={data.asked} />

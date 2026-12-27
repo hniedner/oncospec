@@ -13,8 +13,8 @@ from typing import Final
 from fastapi import Request  # noqa: TC002 (FastAPI resolves a route's annotations at run time)
 from fastapi.responses import Response  # noqa: TC002 (as above)
 
+from oncospec import hierarchy
 from oncospec import kinds
-from oncospec import queries
 from oncospec.service.answers import TerminologyParam
 from oncospec.service.answers import VersionParam
 from oncospec.service.answers import check_query
@@ -53,7 +53,7 @@ _OWN_PARENTS: Final[dict[str, object]] = {
     'type': 'parent',
     'mark': 'hierarchical',
     'hierarchy': {'of': 'terminology'},
-    'edges': queries.EDGES,
+    'edges': hierarchy.EDGES,
 }
 _CLASSED: Final = {
     'R135': _Classed('Disease_Excludes_Primary_Anatomic_Site'),

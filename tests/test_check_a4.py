@@ -48,12 +48,12 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from oncospec import queries
-from oncospec.queries import PathPage
+from oncospec import hierarchy as stored_hierarchy
+from oncospec.hierarchy import PathPage
+from oncospec.hierarchy import ReachedPage
+from oncospec.hierarchy import Related
+from oncospec.hierarchy import RelatedPage
 from oncospec.queries import QueryError
-from oncospec.queries import ReachedPage
-from oncospec.queries import Related
-from oncospec.queries import RelatedPage
 from oncospec.service import create_app
 from oncospec.service import hierarchy
 from scripts import check_a4
@@ -500,6 +500,10 @@ def _edges(body: Body) -> None:
     body['parents'][0]['edges'] = ['stated']
 
 
+def _count(body: Body) -> None:
+    body['children'][1]['childCount'] += 1
+
+
 def _name(body: Body) -> None:
     body['children'][1]['name'] = 'Something else'
 
@@ -527,6 +531,7 @@ def _cut_short(body: Body) -> None:
 DIFFERENCES: Final[dict[str, tuple[str, str, str, Callable[[Body], None]]]] = {
     'an item of the second page dropped': ('C7', 'children', CHILDREN[100], _drop),
     'edges changed': (BOTH, 'parents', 'C7', _edges),
+    'a number of children off by one': ('C7', 'children', 'C20', _count),
     'a name changed on the second page': ('C7', 'children', CHILDREN[100], _name),
     'deprecation left out': ('C7', 'children', 'C20', _not_deprecated),
     'a name for a code without a concept': ('C3810', 'parents', 'C3263', _invented_name),
@@ -1147,9 +1152,9 @@ def test_a_service_that_ignores_max_depth_fails_naming_the_walk_it_left_unbounde
     read within depth 2. (C7's walk within its deepest depth leaves nothing out, so it cannot show this.)"""
     reference = Reference(check.directory / 'hierarchy')
     assert [code for depth, code in reference.below(BOUNDED) if depth > 2] == [DEEP]
-    original = queries.descendants
+    original = stored_hierarchy.descendants
 
-    async def unbounded(  # noqa: PLR0913 - the signature of `queries.descendants`
+    async def unbounded(  # noqa: PLR0913 - the signature of `stored_hierarchy.descendants`
         connection: PoolConnectionProxy,
         state: State,
         code: str,
@@ -1161,7 +1166,7 @@ def test_a_service_that_ignores_max_depth_fails_naming_the_walk_it_left_unbounde
         del max_depth
         return await original(connection, state, code, after=after, limit=limit)
 
-    monkeypatch.setattr(queries, 'descendants', unbounded)
+    monkeypatch.setattr(stored_hierarchy, 'descendants', unbounded)
 
     status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
 

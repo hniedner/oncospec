@@ -14,6 +14,7 @@ from typing import final
 
 import pytest
 
+from oncospec import hierarchy
 from oncospec import kinds
 from oncospec import queries
 from oncospec.history import history
@@ -34,11 +35,11 @@ if TYPE_CHECKING:
 
     import asyncpg
 
+    from oncospec.hierarchy import PathPage
+    from oncospec.hierarchy import ReachedPage
+    from oncospec.hierarchy import RelatedPage
     from oncospec.queries import Hit
     from oncospec.queries import Match
-    from oncospec.queries import PathPage
-    from oncospec.queries import ReachedPage
-    from oncospec.queries import RelatedPage
     from oncospec.queries import RelationshipPage
     from oncospec.queries import SearchPage
     from oncospec.store import State
@@ -91,28 +92,28 @@ class Store:
         self, code: str, *, max_depth: int | None = None, after: tuple[int, str] | None = None, limit: int = BIG
     ) -> ReachedPage:
         return self._database.run(
-            lambda connection: queries.descendants(
+            lambda connection: hierarchy.descendants(
                 connection, self._state, code, max_depth=max_depth, after=after, limit=limit
             )
         )
 
     def ancestors(self, code: str, *, after: tuple[int, str] | None = None, limit: int = BIG) -> ReachedPage:
         return self._database.run(
-            lambda connection: queries.ancestors(connection, self._state, code, after=after, limit=limit)
+            lambda connection: hierarchy.ancestors(connection, self._state, code, after=after, limit=limit)
         )
 
     def parents(self, code: str, *, after: str | None = None, limit: int = BIG) -> RelatedPage:
         return self._database.run(
-            lambda connection: queries.parents(connection, self._state, code, after=after, limit=limit)
+            lambda connection: hierarchy.parents(connection, self._state, code, after=after, limit=limit)
         )
 
     def children(self, code: str, *, after: str | None = None, limit: int = BIG) -> RelatedPage:
         return self._database.run(
-            lambda connection: queries.children(connection, self._state, code, after=after, limit=limit)
+            lambda connection: hierarchy.children(connection, self._state, code, after=after, limit=limit)
         )
 
     def paths(self, code: str, *, limit: int = BIG) -> PathPage:
-        return self._database.run(lambda connection: queries.paths(connection, self._state, code, limit=limit))
+        return self._database.run(lambda connection: hierarchy.paths(connection, self._state, code, limit=limit))
 
     def relationships(self, code: str, *, limit: int = BIG) -> RelationshipPage:
         return self._database.run(lambda connection: queries.relationships(connection, self._state, code, limit=limit))
@@ -525,11 +526,11 @@ def test_a_state_of_another_table_layout_is_refused_by_every_query(database: Dat
     asks: list[Callable[[asyncpg.Connection], Awaitable[object]]] = [
         lambda connection: queries.complete(connection, old, 'ewing', 10),
         lambda connection: queries.search(connection, old, text='ewing', match='words', limit=10),
-        lambda connection: queries.descendants(connection, old, 'C4835', limit=10),
-        lambda connection: queries.ancestors(connection, old, 'C4835', limit=10),
-        lambda connection: queries.parents(connection, old, 'C4835', limit=10),
-        lambda connection: queries.children(connection, old, 'C4835', limit=10),
-        lambda connection: queries.paths(connection, old, 'C4835', limit=10),
+        lambda connection: hierarchy.descendants(connection, old, 'C4835', limit=10),
+        lambda connection: hierarchy.ancestors(connection, old, 'C4835', limit=10),
+        lambda connection: hierarchy.parents(connection, old, 'C4835', limit=10),
+        lambda connection: hierarchy.children(connection, old, 'C4835', limit=10),
+        lambda connection: hierarchy.paths(connection, old, 'C4835', limit=10),
         lambda connection: queries.relationships(connection, old, 'C4835', limit=10),
         lambda connection: history(connection, old, 'C4835'),
         lambda connection: kinds.kinds(connection, old),

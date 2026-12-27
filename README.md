@@ -6,8 +6,8 @@ target is the one the NCI SIP MCP project specifies.
 
 **Status:** the foundations and milestone 1.1 are built, and part of 1.3. An NCIt release and a
 caDSR export build into content states and load into PostgreSQL. `oncospec serve` answers for NCIt:
-its terminologies and versions (A1), a concept (A2) and a batch of them (A3), the hierarchy (A4),
-relationships (A5) and their kinds (A6), a code's history (A7, without its replacements yet), value
+its terminologies and versions (A1), a concept (A2) and a batch of them (A3), the hierarchy (A4)
+and its top concepts (A17), relationships (A5) and their kinds (A6), a code's history (A7, without its replacements yet), value
 sets (A9), and the loaded states and the service's limits (P1, P5). There is no search or completion
 yet, no route for caDSR, and no release. The milestones on GitHub hold the plan. This is an
 independent project; it is not an NCI service and holds no content of its own. Everything it serves
@@ -85,14 +85,15 @@ cd web && npm ci --ignore-scripts && npm run build && cd ..
 uv run --env-file .env oncospec serve --pages web/build   # http://127.0.0.1:8000/
 ```
 
-Their checks, in `web/`: `npm run static` (format, lint, types), `npm run test` (unit tests with coverage) and, with the
-fixture loaded and the browsers installed (`npx playwright install`), `uv run --env-file ../.env npm run test:browser`
-in Chromium, Firefox and WebKit.
+Their checks, in `web/`: `npm run static` (format, lint, types), `npm run test` (unit tests with coverage) and, on the
+built pages with the browsers installed (`npx --no-install playwright install`),
+`uv run --env-file ../.env npm run test:browser` in Chromium, Firefox and WebKit, over two small releases of its own.
 
 The read-only role is made when the server's volume is first created (`db/init/10-reader.sh`). A volume made before
 the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then recreate the volume with
 `docker compose down --volumes` and `up` again, and reload the states (the volume holds nothing that is not rebuilt
-from the state directories).
+from the state directories). Restart `oncospec serve` after that: a running one could give the old list of top
+concepts for a new state.
 
 The reader is read-only by privilege: in each database `db/reader.sql` runs in, it may connect, use the loader's
 schemas and read their tables, and nothing else (no temporary table, large object or advisory lock), and
@@ -232,6 +233,13 @@ the state nor the builder's code:
 
 ```bash
 uv run python -m scripts.check_a6 data/ncit/26.09d/Thesaurus.owl a6.json --base-url http://127.0.0.1:8000
+```
+
+A17's check compares the top concepts, and the pages of parents and children whose items have the most children, with a
+count from the state's files, timed:
+
+```bash
+uv run python -m scripts.check_a17 data/states/ncit-26.09d a17.json --base-url http://127.0.0.1:8000
 ```
 
 ## Sources of the specification

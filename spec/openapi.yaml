@@ -20,8 +20,8 @@ info:
     `/problems/unknown-route`: an encoded slash never stands for a separator of the path.
 
 
-    Paging (X4). A list of A4 is read in pages of 100 by an opaque cursor, and states its `total`. Parents and
-    children are ordered by code number; ancestors and descendants by depth, then code number; paths step by step
+    Paging (X4). A list of A4, and the top concepts (A17), are read in pages of 100 by an opaque cursor and state their
+    `total`. Parents, children and top concepts are ordered by code number; ancestors and descendants by depth, then code number; paths step by step
     by code number from the concept up. Its `next` and `nextCursor` name the next page and are null on the last
     one, so a list never ends silently. A cursor is bound to its list, its concept, the release read and, for
     descendants, its `maxDepth`, so a walk that began on `current` stays on that release. It is taken only as
@@ -1072,6 +1072,99 @@ paths:
       responses:
         '200':
           description: 'The headers of the history answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/terminology/{t}@{v}/top-concepts':
+    get:
+      operationId: 'getTopConcepts'
+      x-operation: 'A17'
+      summary: 'A page of the concepts at the top of the terminology''s own hierarchy, by code number.'
+      description: >-
+        Where a walk down the hierarchy begins: every concept of the release without a parent edge of either kind
+        (`Edge`). A concept whose only parent the release holds no concept of has a parent, and is not listed. This
+        project adds the list (docs/DECISIONS.md, D31); it is derived from the release's own edges.
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the top concepts, in the content state it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopConceptList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headTopConcepts'
+      x-operation: 'A17'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the top concepts answer, without its body.'
           headers:
             ETag:
               $ref: '#/components/headers/ETag'
@@ -2159,12 +2252,62 @@ components:
           $ref: '#/components/schemas/Concept/properties/deprecated'
         active:
           $ref: '#/components/schemas/Reached/properties/active'
+        childCount:
+          description: >-
+            The number of the concept's children: the `total` of its own children list, 0 for a leaf. Absent where the
+            release holds no concept of the code, which has no such list. This project's addition, derived from the
+            release's own edges.
+          type: 'integer'
+          minimum: 0
         edges:
           type: 'array'
           minItems: 1
           uniqueItems: true
           items:
             $ref: '#/components/schemas/Edge'
+    TopConcept:
+      description: >-
+        A concept without a parent: its summary as A2 projects it (absent fields as there), whether it is active, and
+        the number of its children.
+      type: 'object'
+      additionalProperties: false
+      required: ['code', 'active', 'childCount']
+      properties:
+        code:
+          type: 'string'
+        name:
+          $ref: '#/components/schemas/Concept/properties/name'
+        status:
+          $ref: '#/components/schemas/Concept/properties/status'
+        deprecated:
+          $ref: '#/components/schemas/Concept/properties/deprecated'
+        active:
+          $ref: '#/components/schemas/Reached/properties/active'
+        childCount:
+          $ref: '#/components/schemas/Related/properties/childCount'
+    TopConceptList:
+      description: >-
+        A page of the concepts without a parent. See `ChildList` for paging; the list is of the release and names no
+        concept.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'topConcepts', 'total', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        topConcepts:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/TopConcept'
+        total:
+          $ref: '#/components/schemas/ChildList/properties/total'
+        next:
+          $ref: '#/components/schemas/ChildList/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/ChildList/properties/nextCursor'
     ParentList:
       description: >-
         A page of the concepts the concept has a parent edge to. See `ChildList` for paging.
