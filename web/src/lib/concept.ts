@@ -1,0 +1,77 @@
+import type { components } from './api-types';
+
+type Schemas = components['schemas'];
+export type Concept = Schemas['Concept'];
+export type Entry = NonNullable<Concept['definitions']>[number];
+export type Event = Schemas['HistoryEvent'];
+export type Item = Schemas['Related'] | Schemas['TopConcept'];
+
+/**
+ * The words for a concept's standing: "Retired" where the release marks it so; otherwise the release's own words, where
+ * it gives any; "In use" only where it gives none (docs/CONCEPT-PAGE.md, the two pages).
+ */
+export function statusWords({ deprecated, status }: Pick<Schemas['PathConcept'], 'deprecated' | 'status'>): string[] {
+	if (deprecated) return ['Retired'];
+	if (!status?.length) return ['In use'];
+	return status.map((word) =>
+		word
+			.replace(/^Concept_/, '')
+			.replace(/_Concept$/, '')
+			.replaceAll('_', ' ')
+	);
+}
+
+export const semanticTypes = ({ properties = [] }: Concept) =>
+	properties.filter(({ type }) => type === 'Semantic_Type').map(({ value }) => value);
+
+/** Where a definition comes from, as the release states it. */
+export const sourcesOf = ({ axioms = [] }: Entry) =>
+	axioms.flat().flatMap(({ type, value }) => (type === 'Definition Source' ? [value] : []));
+
+/** The definitions: NCI's own first, then the others. */
+export function definitionsOf({ definitions = [] }: Concept): { own: Entry[]; others: Entry[] } {
+	return {
+		own: definitions.filter(({ type }) => type === 'DEFINITION'),
+		others: definitions.filter(({ type }) => type !== 'DEFINITION')
+	};
+}
+
+/** Each synonym once: the release repeats one for each of its sources. */
+export const synonymsOf = ({ synonyms = [] }: Concept) =>
+	[...new Set(synonyms.map(({ value }) => value))].sort((a, b) => a.localeCompare(b, 'en'));
+
+/** What took the place of `code`: each merge into another concept, and each part it was split into. */
+export const successorsOf = (events: Event[], code: string) =>
+	events.flatMap(({ action, date, reference }) =>
+		(action === 'merge' || action === 'split') && reference && reference.code !== code
+			? [{ date, how: action === 'merge' ? 'merged into' : 'split into', into: reference }]
+			: []
+	);
+
+/** A sentence's end that says how a concept another one refers to stands now, by the words of its own page. */
+export function standing(concept: Schemas['PathConcept']): string {
+	if (concept.active === undefined) return 'which this release does not hold';
+	const [first = '', ...more] = statusWords(concept);
+	if (first === 'Retired' || first === 'In use') return `which is ${first.toLowerCase()}`;
+	return `which the release has marked ${[first, ...more].join(' and ')}`;
+}
+
+/** What an event of `code` says; `into` is the other concept it leads to, never a retire's old superconcept. */
+export function eventText({ action, reference }: Event, code: string): { text: string; into?: Event['reference'] } {
+	const other = reference && reference.code !== code ? { into: reference } : {};
+	switch (action) {
+		case 'create':
+			return { text: 'Created' };
+		case 'retire':
+			return { text: 'Retired' };
+		case 'merge':
+			return other.into ? { text: 'Merged into', ...other } : { text: 'Another concept was merged into this one' };
+		case 'split':
+			return other.into ? { text: 'Split into', ...other } : { text: 'Split; a part keeps this code' };
+	}
+}
+
+export function counted(count: number, one: string, many: string): string {
+	if (count === 0) return `no ${many}`;
+	return `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`;
+}

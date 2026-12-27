@@ -44,9 +44,9 @@ Beside the name stand two buttons: copy the code with its name (`C4817 Ewing Sar
 In a release built without its history file the page says that its history is not published. Task 4 cannot be done
 there.
 
-Every page names its release, carries the licence with its attribution (the history route's, which names the history
-file, where history is shown), and says that OncoSpec is no NCI service. What the release lacks is said to be absent,
-never filled in.
+Every page that shows content names its release, carries the licence with its attribution (the history route's, which
+names the history file, where history is shown), and says that OncoSpec is no NCI service. What the release lacks is
+said to be absent, never filled in.
 
 **The graph** shows parents above and children below. Pointing and choosing go both ways between graph and table.
 Opening a neighbour adds its own parents and children, up to 500 concepts in all; then the page says that the graph is
@@ -60,12 +60,13 @@ A page's address is the API's address of the same thing, without `/terminology`:
 
 | Page | Address |
 | --- | --- |
-| Start | `/` |
+| Start | `/` for the current release, `/ncit@26.09d` for a chosen one |
 | A concept | `/ncit@26.09d/concepts/C4817` |
 | Later, a data element | `/cadsr@2026-07-01/data-elements/...`, by the form its API route gets |
 
-- **The release is always in it.** `/ncit@current/concepts/C4817` is accepted and replaced by the address with the
-  release of today, also in the browser's history, so Back does not loop and a copied link never changes its meaning.
+- **The release is always in it,** but for the start page of the current one. `/ncit@current/concepts/C4817` is accepted
+  and replaced by the address with the release of today, also in the browser's history, so Back does not loop and a
+  copied link never changes its meaning.
 - **Parameters,** only where they differ from the default:
 
   | Name | Values | Default |
@@ -138,11 +139,11 @@ WCAG 2.2, level AA.
 
 - A release's text is shown as text and never as page code; links are made only from codes and addresses of our own
   form.
-- **The policy, from the first day, as a header:** `default-src 'self'; script-src 'self'; style-src 'self';
-  object-src 'none'; base-uri 'none'; frame-ancestors 'none'`, with `X-Content-Type-Options: nosniff`. Two allowances
-  by hash, never `'unsafe-inline'`: SvelteKit's own style attribute, which both packages' guides describe, and the
-  script in its built shell (SvelteKit writes that hash itself). A browser test plants an inline script and sees that it does not
-  run. No source outside the service is loaded.
+- **The policy, from the first day, as a header:** `default-src 'self'; script-src 'self'; style-src 'self'; object-src
+  'none'; base-uri 'none'; frame-ancestors 'none'`, with `X-Content-Type-Options: nosniff`. Two allowances by hash,
+  never `'unsafe-inline'`: SvelteKit's own style attribute, which both packages' guides describe, and the script in its
+  built shell (SvelteKit writes that hash itself). A browser test plants an inline script and sees that it does not run.
+  No source outside the service is loaded.
 - The pages use only the public API (D31), read only, with no account and no cookie. The browser keeps the divider's
   place for each arrangement, and nothing else.
 
