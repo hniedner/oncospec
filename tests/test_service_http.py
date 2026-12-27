@@ -63,6 +63,8 @@ VALUE_SETS: Final = {
 """A9's pinned reads, of a value set of the fixture."""
 RELATIONSHIP_KINDS: Final = {'relationship kinds': '/terminology/ncit@26.09d/relationship-kinds'}
 """A6's pinned read."""
+HISTORY: Final = {'history': f'{concept_path("C4835")}/history'}
+"""A7's pinned read."""
 CURRENT_CHILDREN: Final = f'{concept_path("C4835", "current")}/children'
 TERMINOLOGY_ROUTES: Final = {
     'pinned': C,
@@ -72,6 +74,7 @@ TERMINOLOGY_ROUTES: Final = {
     **RELATIONSHIPS,
     **VALUE_SETS,
     **RELATIONSHIP_KINDS,
+    **HISTORY,
     'current children': CURRENT_CHILDREN,
 }
 """The routes under `/terminology`."""
@@ -83,7 +86,7 @@ READS: Final = (
     {'pinned': (C, PINNED_CACHE), 'current': (CURRENT, CURRENT_CACHE)}
     | {
         name: (path, PINNED_CACHE)
-        for name, path in (HIERARCHY | RELATIONSHIPS | VALUE_SETS | RELATIONSHIP_KINDS).items()
+        for name, path in (HIERARCHY | RELATIONSHIPS | VALUE_SETS | RELATIONSHIP_KINDS | HISTORY).items()
     }
     | {name: (path, CURRENT_CACHE) for name, path in (LISTS | PLATFORM).items()}
     | {'current children': (CURRENT_CHILDREN, CURRENT_CACHE)}
@@ -94,6 +97,7 @@ READS: Final = (
             CURRENT_CACHE,
         )
     }
+    | {'current history': (HISTORY['history'].replace('@26.09d/', '@current/'), CURRENT_CACHE)}
 )
 
 
@@ -433,8 +437,9 @@ REFUSED_HEADS: Final = {
     'ancestors with an empty cursor': f'{HIERARCHY["ancestors"]}?cursor=',
     'descendants with maxDepth 0': f'{HIERARCHY["descendants"]}?maxDepth=0',
     'relationship kinds with a parameter': f'{RELATIONSHIP_KINDS["relationship kinds"]}?color=blue',
+    'history with a parameter': f'{HISTORY["history"]}?color=blue',
 }
-"""A request A1, one of A4's four lists or A6 refuses."""
+"""A request A1, one of A4's four lists, A6 or A7 refuses."""
 
 
 @pytest.fixture

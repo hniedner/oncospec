@@ -22,6 +22,7 @@ from tests.ncit_support import history_bytes
 from tests.ncit_support import klass
 from tests.ncit_support import write_history
 from tests.ncit_support import write_zip
+from tests.service_support import contract
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -164,6 +165,48 @@ def test_a_release_built_without_history_names_the_file_it_lacks(tmp_path: Path)
     assert _rows(state) == []
     assert manifest['files']['history.jsonl'] == hashlib.sha256(b'').hexdigest()
     assert 'history' not in _json(state, 'release.json'), 'a release without the file counts no history rows'
+
+
+# --- the most rows a code may have (#48) ----------------------------------------------------------------------------
+
+
+def _events_bound() -> int:
+    """The contract's `maxItems` of a history answer's `events`, which is never cut."""
+    return contract()['components']['schemas']['HistoryAnswer']['properties']['events']['maxItems']
+
+
+def _rows_of(code: str, count: int) -> list[str]:
+    return [f'{code}|split|12-Aug-03|C{number}' for number in range(2000000, 2000000 + count)]
+
+
+def test_more_rows_of_one_code_than_the_contract_serves_fail_the_build(tmp_path: Path) -> None:
+    """Given a code with one distinct row more than the contract's `maxItems` of `events` (101), another code's row
+    between them and one of them written again, then the build fails naming the file, the code and the count of its
+    distinct rows, and leaves nothing."""
+    past = _events_bound() + 1
+    rows = _rows_of('C900007', past)
+    history = write_history(tmp_path, *rows[:50], GOOD, *rows[50:], rows[0])
+
+    _refused(tmp_path, history, history.name, 'C900007', str(past))
+
+
+def test_as_many_rows_of_one_code_as_the_contract_serves_build_however_often_one_is_written(tmp_path: Path) -> None:
+    """Given a code with exactly the contract's `maxItems` of distinct rows and one of them written again, then the
+    build holds them all."""
+    rows = _rows_of('C900007', _events_bound())
+
+    state = _built(tmp_path, *rows, rows[0])
+
+    assert len(_rows(state)) == _events_bound()
+
+
+def test_the_bound_on_rows_is_each_codes_own(tmp_path: Path) -> None:
+    """Given one row more than the bound spread over two codes, then the build holds them all."""
+    past = _events_bound() + 1
+
+    state = _built(tmp_path, *_rows_of('C900007', past // 2), *_rows_of('C900008', past - past // 2))
+
+    assert len(_rows(state)) == past
 
 
 # --- dates --------------------------------------------------------------------------------------------------------

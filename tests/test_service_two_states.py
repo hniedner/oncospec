@@ -5,8 +5,8 @@
 URL, under two loaded states of `ncit` and across an activation between them, through the service.
 
 The two states hold the same hierarchy, so whatever would tell a concept's answers apart by content cannot hide a
-tag, a location or a cursor that is not bound to the release; their value sets and their declared kinds differ, so an
-answer of one release served for the other shows. The URLs are listed here: a
+tag, a location or a cursor that is not bound to the release; their value sets, their declared kinds and `RICH`'s
+history differ, so an answer of one release served for the other shows. The URLs are listed here: a
 route added to the contract fails `test_every_path_of_the_contract_is_crawled` until it is listed here.
 """
 
@@ -27,6 +27,7 @@ from tests.hierarchy_support import MANY
 from tests.hierarchy_support import TOP
 from tests.hierarchy_support import build_hierarchy_state
 from tests.ncit_support import role
+from tests.ncit_support import write_history
 from tests.service_support import assert_problem
 from tests.service_support import concept_path
 from tests.service_support import with_query
@@ -47,7 +48,7 @@ PINNED: Final = (FIXTURE_VERSION, SYNTHETIC_VERSION)
 OTHER: Final = {FIXTURE_VERSION: SYNTHETIC_VERSION, SYNTHETIC_VERSION: FIXTURE_VERSION}
 RICH: Final = 'C176985'  # the fixture's concept with more than a page of relationships, most of one kind (A31)
 
-# Every read that names a state, as (code, what follows the code): A2's two views, A4's five lists and A5.
+# Every read that names a state, as (code, what follows the code): A2's two views, A4's five lists, A5 and A7.
 FIRST_PAGES: Final = (
     (TOP, ''),
     (RICH, '?view=full'),
@@ -61,8 +62,9 @@ FIRST_PAGES: Final = (
     (RICH, '/relationships?kind=A31'),
     (RICH, '/relationships?direction=outgoing'),
     (RICH, '/relationships?kind=A31&direction=outgoing'),
+    (RICH, '/history'),
 )
-ONE_PAGE: Final = frozenset({(TOP, ''), (RICH, '?view=full')})
+ONE_PAGE: Final = frozenset({(TOP, ''), (RICH, '?view=full'), (RICH, '/history')})
 
 VALUE_SET: Final = 'C700000'
 MEMBERS: Final = {
@@ -174,9 +176,15 @@ def activate(database: Database, version: str) -> None:
 def client(database: Database, reader: Reader, tmp_path: Path) -> Iterator[TestClient]:
     """The service over the synthetic hierarchy as 26.09d (current) and as the synthetic version."""
     del reader
+    # 26.09d takes the fixture's history, which has a create row of RICH; the synthetic version's own says more.
+    own = write_history(tmp_path, f'{RICH}|retire|01-Jan-20|null', version=SYNTHETIC_VERSION)
     states = [
         build_hierarchy_state(
-            tmp_path / version, version=version, even=True, extra=_value_set(version) + _declarations(version)
+            tmp_path / version,
+            version=version,
+            even=True,
+            extra=_value_set(version) + _declarations(version),
+            history=own if version == SYNTHETIC_VERSION else None,
         )
         for version in PINNED
     ]

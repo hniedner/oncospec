@@ -17,6 +17,14 @@ VERSION: Final = '26.09d'
 DATE: Final = 'September 28, 2026'
 MEMBER: Final = f'subset_cumulative_history_{VERSION}.txt'
 DEPRECATED: Final = '<owl:deprecated rdf:datatype="http://www.w3.org/2001/XMLSchema#boolean">true</owl:deprecated>'
+STATUS_LIST: Final = (
+    f'    <rdfs:Datatype rdf:about="{NS}Concept_Status-enum"><owl:equivalentClass><rdfs:Datatype><owl:oneOf>'
+    '<rdf:Description><rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#List"/>'
+    '<rdf:first>Retired_Concept</rdf:first>'
+    '<rdf:rest rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"/></rdf:Description>'
+    '</owl:oneOf></rdfs:Datatype></owl:equivalentClass></rdfs:Datatype>\n'
+)
+"""The release's own list of statuses (the datatype `Concept_Status-enum`), holding `Retired_Concept` alone."""
 
 
 def document(body: str, *, version: str = VERSION, date: str | None = DATE) -> str:
@@ -88,7 +96,11 @@ def history_bytes(*lines: str) -> bytes:
     return ''.join('{}||{}|{}|{}|\n'.format(*line.split('|')) for line in lines).encode()
 
 
-def write_history(directory: Path, *lines: str, data: bytes | None = None, member: str = MEMBER) -> Path:
-    """`subset_cumulative_history_26.09d.zip` in `directory`, holding `lines` (see `history_bytes`) or `data`."""
+def write_history(
+    directory: Path, *lines: str, data: bytes | None = None, member: str | None = None, version: str = VERSION
+) -> Path:
+    """`subset_cumulative_history_<version>.zip` in `directory`, holding `lines` (see `history_bytes`) or `data`, as
+    the member named for `version` unless `member` names another."""
     content = history_bytes(*lines) if data is None else data
-    return write_zip(directory / f'subset_cumulative_history_{VERSION}.zip', [(member, content)])
+    name = f'subset_cumulative_history_{version}'
+    return write_zip(directory / f'{name}.zip', [(member or f'{name}.txt', content)])

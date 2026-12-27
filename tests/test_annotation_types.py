@@ -17,7 +17,7 @@ from oncospec.ncit import build
 from oncospec.service import create_app
 from oncospec.states import BuildError
 from tests.ncit_support import DEPRECATED
-from tests.ncit_support import NS
+from tests.ncit_support import STATUS_LIST
 from tests.ncit_support import build_document
 from tests.ncit_support import declaration
 from tests.ncit_support import document
@@ -56,13 +56,6 @@ LABELS: Final = {
     RDFS_COMMENT: 'Note',
     OWL_DEPRECATED: 'Obsolete',
 }
-ENUM: Final = (
-    f'    <rdfs:Datatype rdf:about="{NS}Concept_Status-enum"><owl:equivalentClass><rdfs:Datatype><owl:oneOf>'
-    '<rdf:Description><rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#List"/>'
-    '<rdf:first>Retired_Concept</rdf:first>'
-    '<rdf:rest rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"/></rdf:Description>'
-    '</owl:oneOf></rdfs:Datatype></owl:equivalentClass></rdfs:Datatype>\n'
-)
 ANNOTATIONS: Final = (
     '<P108>Retired Thing</P108><P90>Old Gadget</P90><P97>A thing.</P97><P310>Retired_Concept</P310>'
     '<oboInOwl:hasDbXref xmlns:oboInOwl="http://www.geneontology.org/formats/oboInOwl#">X:1</oboInOwl:hasDbXref>'
@@ -76,7 +69,7 @@ def _release(labels: dict[str, str]) -> str:
     declared = ''.join(declaration('owl:AnnotationProperty', about, label) for about, label in labels.items())
     declared += declaration('owl:AnnotationProperty', 'A8', 'Label_of_A8')
     classes = klass(RETIRED, parent(ROOT_CODE), link('A8', ROOT_CODE), ANNOTATIONS)
-    return document(declared + ENUM + classes + klass(ROOT_CODE, '<P108>Root Thing</P108>'))
+    return document(declared + STATUS_LIST + classes + klass(ROOT_CODE, '<P108>Root Thing</P108>'))
 
 
 def _entries(state: Path, code: str) -> list[dict[str, Any]]:
