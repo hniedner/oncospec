@@ -69,6 +69,7 @@ EXCEPTED: Final = {
     'installs the locked tools from the network; the tests run inside its result': r'uv sync',
     'starts the server the tests already run on; a test must not restart it': r'docker compose up --detach --wait',
     "every check of the repository, CI's `pre-commit` job": r'uv run pre-commit run --all-files',
+    "builds the web pages, as CI's `web` job does": r'cd web && npm ci --ignore-scripts && npm run build && cd \.\.',
     'the test suite itself': r'uv run --env-file \.env pytest --cov',
     "names nci-sip-mcp's recordings, which are not committed": r'EVS=\S+',
     'lists those recordings': r'ls \$EVS/concepts \| sed .* > data/\S+',

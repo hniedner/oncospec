@@ -58,7 +58,11 @@ def read_headers(request: Request, asked: str, pinned: str) -> dict[str, str]:
 
 def tagged(request: Request, body: Mapping[str, object], headers: dict[str, str]) -> Response:
     """`body` with `headers` and its strong tag (X11): 304 without a body when `If-None-Match` names the tag."""
-    answer = JSONResponse(body)
+    return tagged_answer(request, JSONResponse(body), headers)
+
+
+def tagged_answer(request: Request, answer: Response, headers: dict[str, str]) -> Response:
+    """`answer` as `tagged` gives it, whatever its media type."""
     headers['ETag'] = f'"{hashlib.sha256(answer.body).hexdigest()}"'
     if _matches(request.headers.getlist('if-none-match'), headers['ETag']):
         return Response(status_code=304, headers=headers)

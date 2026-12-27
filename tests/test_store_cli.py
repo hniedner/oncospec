@@ -125,6 +125,31 @@ def test_a_server_that_cannot_be_reached_is_one_line_naming_it_and_returns_one(
     assert 'Traceback' not in err
 
 
+@pytest.mark.parametrize(
+    ('variables', 'named'),
+    [({}, 'localhost:5432'), ({'PGHOST': 'db.example.org', 'PGPORT': '6543'}, 'db.example.org:6543')],
+    ids=['neither set', 'both set'],
+)
+def test_the_refusal_names_the_server_of_pghost_and_pgport_or_libpqs_defaults(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, variables: dict[str, str], named: str
+) -> None:
+    """Given PostgreSQL refusing the connection, when `oncospec activate` runs, then its line names the host and port
+    of `PGHOST` and `PGPORT`, and `localhost` and `5432` where they are not set."""
+
+    async def refused(*_args: object, **_kwargs: object) -> asyncpg.Connection:
+        raise ConnectionRefusedError('refused')
+
+    monkeypatch.setattr(asyncpg, 'connect', refused)
+    for variable in ('PGHOST', 'PGPORT'):
+        monkeypatch.delenv(variable, raising=False)
+    for variable, value in variables.items():
+        monkeypatch.setenv(variable, value)
+
+    assert main(['activate', f'ncit@{FIXTURE_VERSION}']) == 1
+
+    assert f'cannot connect to PostgreSQL at {named}: ' in capsys.readouterr().err
+
+
 @pytest.mark.parametrize('command', ['load', 'activate'])
 @pytest.mark.usefixtures('database')
 def test_a_database_that_does_not_exist_is_one_line_naming_the_server_and_returns_one(
