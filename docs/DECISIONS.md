@@ -1564,3 +1564,25 @@ user has set in them survives; the page restores scroll places and focus (three 
 **Step 1** is a start page and the concept page with parents and children, as text, table and graph. **Step 2** adds
 roles and outgoing associations, once SvelteKG can write a relation's name on its line and mark a line from outside.
 A gap in a package is repaired in the package (D29).
+
+## D32 · Later also the terminologies that NCIt maps to, licensed ones as an option (owner, 2026-12-27; DRAFT)
+
+The owner's words, to the executive project supervisor, who relayed them (2026-12-27, about 09:44 PST): "I also want to
+emphasize that oncospec should not just provide access to NCIt and caDSR but also other terminologies mapped in NCIt (as
+much as we can without specific licence restricted terminologies - even thouse should be optionally included if a licence
+is provided). This must not be in the next version but is important to get the architecture right."
+
+**What it settles.** D20 left open which other terminologies come, and when: those mapped in NCIt, and later than the next
+version. D20's rule stays: nothing in the store, the routes or the interface assumes a single terminology. No value of the
+catalogue changes, and nothing is built for another terminology yet.
+
+**The proposal** is in `docs/TERMINOLOGIES.md`: what NCIt 26.11e maps to, mappings as records of their own, a loader for each
+terminology, licensed ones off by default and loaded by the adopter, and one search index for each content state.
+
+**Open, for the owner:**
+1. What comes first? Recommended: the mappings that NCIt itself holds (A10), and then ICD-10-CM, if its licence proves to
+   be free; otherwise the Gene Ontology (CC BY 4.0).
+2. May the codes of others that NCIt itself publishes (ICD-O-3, SNOMED CT, LOINC) be served, as D25 allows for MedDRA?
+   Recommended: yes on the owner's computer; before a public installation, NCI EVS is asked whether NCIt's licence covers
+   them.
+3. Is it enough at first that an installation with licensed content is closed as a whole? Recommended: yes.
