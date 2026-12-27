@@ -23,6 +23,7 @@ _PROBLEMS: Final = {
     'unknown-state': (404, 'Unknown content state'),
     'unknown-concept': (404, 'Unknown concept'),
     'unknown-value-set': (404, 'Unknown value set'),
+    'history-not-published': (404, 'History not published'),
     'method-not-allowed': (405, 'Method not allowed'),
     'payload-too-large': (413, 'Payload too large'),
     'unsupported-media-type': (415, 'Unsupported media type'),
