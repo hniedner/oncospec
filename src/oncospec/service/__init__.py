@@ -5,7 +5,8 @@ Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (tr
 internal errors, D17; the trace and the logger in `tracing`), `reads` (the reader role, the time limits, a read within
 its limit and the listing of states), `answers` (the parameters, the query check, caching and tags), and the routes by
 area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4, A17), `relationships` (A5), `kinds` (A6),
-`history` (A7), `value_sets` (A9) and `platform` (P1, P5).
+`history` (A7), `value_sets` (A9) and `platform` (P1, P5); and `pages`, the web pages' built files, only when asked
+for.
 """
 
 import asyncio
@@ -30,6 +31,7 @@ from oncospec.service.middleware import EncodedSlashes
 from oncospec.service.middleware import InternalErrors
 from oncospec.service.middleware import PublicCORS
 from oncospec.service.middleware import TraceContext
+from oncospec.service.pages import add_pages
 from oncospec.service.platform import Platform
 from oncospec.service.platform import served_contract
 from oncospec.service.problems import ProblemError
@@ -45,12 +47,14 @@ from oncospec.service.value_sets import ValueSets
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
+    from pathlib import Path
 
 __all__ = ['TIME_LIMITS', 'ServiceError', 'create_app', 'serve']
 
 
-def create_app() -> FastAPI:
-    """The service as an ASGI app; its lifespan opens the reader's connection pool and checks the role."""
+def create_app(pages: Path | None = None) -> FastAPI:
+    """The service as an ASGI app; its lifespan opens the reader's connection pool and checks the role. With `pages`, it
+    also answers the web pages built in that folder."""
     reads = Store()
 
     @asynccontextmanager
@@ -98,6 +102,8 @@ def create_app() -> FastAPI:
     for path, route in reading.items():
         app.add_api_route(path, route, methods=['GET', 'HEAD'])
     app.add_api_route(batch.ROUTE, batch.Batch(reads).get_concepts, methods=['POST'])
+    if pages is not None:
+        add_pages(app, pages)
     return app
 
 
@@ -109,12 +115,14 @@ async def _check() -> None:
         await reads.close()
 
 
-def serve(host: str, port: int) -> None:
-    """Run the service with uvicorn until it is stopped. Before anything starts, the reader's connection is opened and
-    checked once, so a refusal is a ServiceError to the caller and not a failed startup inside uvicorn. Forwarded
-    headers are not read (`FORWARDED_ALLOW_IPS` notwithstanding): the client logged is the connection's peer."""
+def serve(host: str, port: int, pages: Path | None = None) -> None:
+    """Run the service with uvicorn until it is stopped. Before anything starts, the pages are read and the reader's
+    connection is opened and checked once, so a refusal is a ServiceError to the caller and not a failed startup
+    inside uvicorn. Forwarded headers are not read (`FORWARDED_ALLOW_IPS` notwithstanding): the client logged is the
+    connection's peer."""
+    app = create_app(pages)
     asyncio.run(_check())
-    uvicorn.run(create_app(), host=host, port=port, log_config=_log_config(), proxy_headers=False)
+    uvicorn.run(app, host=host, port=port, log_config=_log_config(), proxy_headers=False)
 
 
 class _Printable(logging.Filter):

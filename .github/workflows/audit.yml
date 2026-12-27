@@ -1,8 +1,9 @@
 name: Audit
 
-# Checks every package uv.lock pins (all extras and dependency groups) against the OSV advisory database. An advisory
-# appears without any commit here, so the daily run is the trigger that matters; a pull request runs it only when it
-# changes the lock or this file. In a public repository GitHub disables scheduled workflows after 60 days without
+# Checks every package uv.lock pins (all extras and dependency groups) against the OSV advisory database, and every
+# package web/package-lock.json pins against npm's. An advisory appears without any
+# commit here, so the daily run is the trigger that matters; a pull request runs it only when it changes a lock or this
+# file. In a public repository GitHub disables scheduled workflows after 60 days without
 # repository activity, and re-enabling is a manual step.
 #
 # Deliberately not a required check and not part of ci.yml's `gate`: it can turn red with no change in the
@@ -20,7 +21,7 @@ name: Audit
 # `uv audit` is experimental and this job installs the latest uv, so a uv release can change or break the command.
 on:
   pull_request:
-    paths: [uv.lock, .github/workflows/audit.yml]
+    paths: [uv.lock, web/package-lock.json, .github/workflows/audit.yml]
   push:
     branches: [main]
   schedule:
@@ -50,3 +51,16 @@ jobs:
           enable-cache: false
       # --locked also fails when uv.lock no longer matches pyproject.toml.
       - run: uv audit --locked
+
+  # The web pages' packages; `npm audit` reads the lock and installs nothing.
+  audit-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: npm audit --package-lock-only
+        working-directory: web

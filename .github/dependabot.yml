@@ -36,6 +36,24 @@ updates:
       uv-security:
         applies-to: security-updates
         patterns: ["*"]
+  # The web pages' packages (web/package-lock.json).
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    groups:
+      npm-minor:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
   # The PostgreSQL image in compose.yaml, pinned by digest; CI starts the server from that file too.
   - package-ecosystem: docker-compose
     directory: /

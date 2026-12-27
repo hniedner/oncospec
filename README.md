@@ -77,6 +77,18 @@ traceparent: 00-ead317ba648b8b7d098483ac865c28ea-5cfb8571e876bac6-00
 
 The contract the service answers by is served at `/openapi.json` (`spec/openapi.yaml`).
 
+**The web pages** (`web/`, being built; `docs/CONCEPT-PAGE.md` says what they are held to) need Node 26. They are built
+into files, which the service answers beside the API when it is asked to:
+
+```sh
+cd web && npm ci --ignore-scripts && npm run build && cd ..
+uv run --env-file .env oncospec serve --pages web/build   # http://127.0.0.1:8000/
+```
+
+Their checks, in `web/`: `npm run static` (format, lint, types), `npm run test` (unit tests with coverage) and, with the
+fixture loaded and the browsers installed (`npx playwright install`), `uv run --env-file ../.env npm run test:browser`
+in Chromium, Firefox and WebKit.
+
 The read-only role is made when the server's volume is first created (`db/init/10-reader.sh`). A volume made before
 the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then recreate the volume with
 `docker compose down --volumes` and `up` again, and reload the states (the volume holds nothing that is not rebuilt
