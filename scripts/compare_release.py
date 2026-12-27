@@ -4,13 +4,13 @@ Usage: uv run python -m scripts.compare_release <Thesaurus.owl> <base-url>... <r
        [--workers W]
 
 The release is read by `scripts/release_reader.py`, which shares no code with the service or the builder. Each
-concept's A2 full view, its A4 lists (parents, children, ancestors, descendants, paths) and its A5 relationships
-are read through HTTP from `<base-url>/terminology/ncit@<version>/...`, every page, and compared field by field;
-`members` compares which members each object has, so that one the file does not give is a difference. Without a
-sample, every code number up to the file's highest that no class has is asked for too, and must be unknown. With
-several base URLs the concepts are dealt out, one process for each URL, `--workers` at a time in each.
-The report counts, per route and field, what was compared and what was equal, and lists every difference with its
-code and request. The exit code is 1 on any difference.
+concept's A2 full view, its A4 lists (parents, children, ancestors, descendants, paths) and its A5 relationships, and
+the release's top concepts (A17), are read through HTTP from `<base-url>/terminology/ncit@<version>/...`, every page,
+and compared field by field; `members` compares which members each object has, so that one the file does not give is a
+difference. Without a sample, every code number up to the file's highest that no class has is asked for too, and must
+be unknown. With several base URLs the concepts are dealt out, one process for each URL, `--workers` at a time in
+each. The report counts, per route and field, what was compared and what was equal, and lists every difference with
+its code and request. The exit code is 1 on any difference.
 """
 
 from __future__ import annotations
@@ -86,8 +86,12 @@ class ListRoute:
 
 SUMMARY_FIELDS = ('name', 'status', 'deprecated', 'active')
 LIST_ROUTES = (
-    ListRoute('parents', ('code', 'edges', *SUMMARY_FIELDS), lambda r, c: rr.related(r, rr.parents(r, c))),
-    ListRoute('children', ('code', 'edges', *SUMMARY_FIELDS), lambda r, c: rr.related(r, r.children.get(c, {}))),
+    ListRoute(
+        'parents', ('code', 'edges', 'childCount', *SUMMARY_FIELDS), lambda r, c: rr.related(r, rr.parents(r, c))
+    ),
+    ListRoute(
+        'children', ('code', 'edges', 'childCount', *SUMMARY_FIELDS), lambda r, c: rr.related(r, r.children.get(c, {}))
+    ),
     ListRoute('ancestors', ('code', 'depth', *SUMMARY_FIELDS), lambda r, c: rr.reached(r, c, None)),
     ListRoute('descendants', ('code', 'depth', *SUMMARY_FIELDS), lambda r, c: rr.reached(r, c, r.children)),
     ListRoute('paths', ('codes',), lambda r, c: [{'codes': path} for path in rr.paths(r, c)]),
@@ -97,11 +101,13 @@ LIST_ROUTES = (
         rr.relationships,
     ),
 )
+TOP_CONCEPTS = ListRoute('topConcepts', ('code', 'childCount', *SUMMARY_FIELDS), lambda r, _: rr.top_concepts(r))
+"""A17's list, of the release and of no concept: its answers name none."""
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class At:
-    """Where an observation is made: the route, the concept and the request."""
+    """Where an observation is made: the route, the concept ('' for the release's own list) and the request."""
 
     route: str
     code: str
@@ -305,15 +311,19 @@ def _paging_problems(at: At, pages: list[Item], keys: list[str]) -> list[str]:
     last = pages[-1]
     if len(_page_items(last, key)) > rr.PAGE or last.get('next') is not None or last.get('nextCursor') is not None:
         problems.append('the last page read holds more than a page, or names a next one')
-    if len({json.dumps(p.get('total')) for p in pages}) != 1 or any(p.get('code') != at.code for p in pages):
+    if len({json.dumps(p.get('total')) for p in pages}) != 1 or any(p.get('code', '') != at.code for p in pages):
         problems.append('the pages differ in `total` or `code`')
     return problems
 
 
-def check_list(release: rr.Release, client: Client, base: str, code: str, route: ListRoute) -> list[Observation]:
-    """One list of one concept, every page, against the file."""
+def check_top_concepts(release: rr.Release, client: Client) -> list[Observation]:
+    return check_list(release, client, f'/terminology/ncit@{release.version}/top-concepts', '', TOP_CONCEPTS)
+
+
+def check_list(release: rr.Release, client: Client, request: str, code: str, route: ListRoute) -> list[Observation]:
+    """One list of one concept, or the release's own (`code` ''), every page, against the file."""
     expected = route.expected(release, code)
-    result = walk(client, f'{base}/concepts/{code}/{route.name}', len(expected) // rr.PAGE + 2)
+    result = walk(client, request, len(expected) // rr.PAGE + 2)
     at = At(route.name, code, result.request)
     response = _scalar(at, 'response', [200, None], [result.status, result.stopped])
     if response.difference is not None:
@@ -321,7 +331,8 @@ def check_list(release: rr.Release, client: Client, base: str, code: str, route:
     pages = result.pages
     served = [cast('Item', i) for page in pages for i in _page_items(page, route.name)]
     keys = [route.name, 'concepts'] if route.name == 'paths' else [route.name]
-    members = [sorted([*PAGE_MEMBERS, *keys])] * len(pages) + [sorted(item) for item in expected]
+    page_members = [member for member in PAGE_MEMBERS if code or member != 'code']
+    members = [sorted([*page_members, *keys])] * len(pages) + [sorted(item) for item in expected]
     out = [
         response,
         _scalar(at, 'paging', [], _paging_problems(at, pages, keys)),
@@ -350,7 +361,7 @@ def check_concept(release: rr.Release, client: Client, code: str) -> list[Observ
     base = f'/terminology/ncit@{release.version}'
     out = check_concept_view(release, client, base, code)
     for route in LIST_ROUTES:
-        out += check_list(release, client, base, code, route)
+        out += check_list(release, client, f'{base}/concepts/{code}/{route.name}', code, route)
     return out
 
 
@@ -430,8 +441,10 @@ def _arguments(argv: Sequence[str] | None) -> Arguments:
     return parser.parse_args(argv, namespace=Arguments())
 
 
-def run(release: rr.Release, client: Client, codes: list[str], absent: list[str], workers: int) -> Report:
-    """Check every code, `workers` at a time, and the codes no class has."""
+def run(  # noqa: PLR0913 - the file, the service, what this part checks and how many at a time
+    release: rr.Release, client: Client, codes: list[str], absent: list[str], workers: int, *, top: bool
+) -> Report:
+    """Check every code, `workers` at a time, the codes no class has and, for `top`, the release's top concepts."""
     report = Report()
     with ThreadPoolExecutor(workers) as pool:
         for done, observations in enumerate(pool.map(functools.partial(check_concept, release, client), codes), 1):
@@ -439,6 +452,8 @@ def run(release: rr.Release, client: Client, codes: list[str], absent: list[str]
             if done % 1000 == 0:
                 _ = sys.stderr.write(f'{done} of {len(codes)} concepts, {len(report.differences)} differences\n')
         report.add(list(pool.map(functools.partial(check_unknown, release, client), absent)))
+        if top:
+            report.add(pool.submit(check_top_concepts, release, client).result())
     return report
 
 
@@ -448,7 +463,7 @@ def run_part(args: Arguments, part: int) -> tuple[Item, Report]:
     codes = draw(release, args.sample, args.seed)
     absent = rr.absent_codes(release) if args.sample is None else rr.unknown_codes(release)
     deal = slice(part, None, len(args.base_urls))
-    report = run(release, Client(args.base_urls[part]), codes[deal], absent[deal], args.workers)
+    report = run(release, Client(args.base_urls[part]), codes[deal], absent[deal], args.workers, top=part == 0)
     header: Item = {
         'release': {'file': str(args.owl), 'version': release.version, 'date': release.date},
         'service': args.base_urls,

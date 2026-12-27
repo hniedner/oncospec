@@ -71,7 +71,8 @@ MEMBERS: Final = {
     version: [f'C{number}' for number in range(700001, 700102 + (version == SYNTHETIC_VERSION))] for version in PINNED
 }
 """A value set of more than a page of members in each state, one member more in the synthetic one, so that the two
-states' answers of it differ."""
+states' answers of it differ. None of these classes has a parent, so they are top concepts (A17) too: more than a page
+of them, one more in the synthetic state."""
 VALUE_SET_READS: Final = ('', '/members')
 """A9's reads of `VALUE_SET`, as what follows its path; the members have a second page."""
 _NS: Final = 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#'
@@ -97,6 +98,13 @@ def _declarations(version: str) -> str:
     """R900, labelled after `version`, and in the synthetic version `ONLY_SYNTHETIC`."""
     only = role(ONLY_SYNTHETIC, 'only synthetic') if version == SYNTHETIC_VERSION else ''
     return role('R900', f'kind of {version}') + only
+
+
+TOP_PATH: Final = '/top-concepts'
+
+
+def top_path(version: str) -> str:
+    return f'/terminology/ncit@{version}{TOP_PATH}'
 
 
 def kinds_path(version: str) -> str:
@@ -149,6 +157,10 @@ def crawl(client: TestClient, version: str) -> dict[str, Page]:
         cursor = first.answer.json()['nextCursor']
         assert cursor is not None, f'{url} has no second page'
         pages[f'{code}{rest} page 2'] = got(client, with_query(url, f'cursor={cursor}'))
+    top = pages[TOP_PATH] = got(client, top_path(version))
+    cursor = top.answer.json()['nextCursor']
+    assert cursor is not None, f'{top.url} has no second page'
+    pages[f'{TOP_PATH} page 2'] = got(client, with_query(top.url, f'cursor={cursor}'))
     for rest in VALUE_SET_READS:
         url = value_set_path(version, rest)
         first = pages[f'{VALUE_SET}{rest}'] = got(client, url)
@@ -318,7 +330,7 @@ def _missed(paths: list[str]) -> list[str]:
     it is named in `NOT_CRAWLED` with its reason."""
     templates = {_CONCEPT + urlsplit(rest).path for _, rest in FIRST_PAGES}
     templates |= {'/terminology/{t}@{v}/value-sets/{id}' + rest for rest in VALUE_SET_READS}
-    templates.add('/terminology/{t}@{v}' + KINDS_PATH)
+    templates |= {'/terminology/{t}@{v}' + rest for rest in (KINDS_PATH, TOP_PATH)}
     crawled = {*LISTINGS, *STATELESS}
     return [
         path
