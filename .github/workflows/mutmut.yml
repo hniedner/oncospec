@@ -3,6 +3,10 @@ name: Mutation
 # Stock mutmut (pyproject.toml, [tool.mutmut]) split over parallel runners, started by hand (AGENTS.md, "Commands").
 # The selected mutants are dealt out by name to the parts (scripts/mutmut_parts.py); each part runs its share against
 # its own PostgreSQL, and `merge` fails unless every selected mutant has a result and every part has at least one.
+#
+# It runs the code of any ref it is given. That is safe while only someone with write access can start it, no secret
+# exists, the token only reads, and no cache is written: a cache from here would lie in main's scope, where CI reads it.
+# Before a secret or another trigger is added, look at CodeQL's alerts 1 to 3 (untrusted checkout) again.
 on:
   workflow_dispatch:
     inputs:
@@ -53,6 +57,8 @@ jobs:
       - id: sha
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false # see the top
       - run: uv sync --locked
       # The steps of `mutmut run` (3.10, uv.lock) before it collects the tests' stats, which needs the database.
       - name: Generate the mutants
@@ -114,6 +120,8 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.select.outputs.sha }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false # see the top
       - run: uv sync --locked
       # The read store from compose.yaml, as CI's tests job starts it: same image, initdb arguments and reader role.
       - name: Start PostgreSQL
@@ -175,6 +183,8 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.select.outputs.sha }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false # see the top
       - run: uv sync --locked
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
