@@ -323,3 +323,13 @@ test.each([
 
 	expect(screen.getByRole('main').textContent).toContain(told);
 });
+
+test('the code of a page that failed can be opened again', async () => {
+	Object.assign(kit.page, { error: { message: 'away' } });
+	layout({ release: 'ncit@26.09d', code: 'C15' });
+
+	await fireEvent.input(screen.getByRole('textbox', { name: 'Open a code' }), { target: { value: 'C15' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+
+	expect(kit.goto.mock.calls).toEqual([['/ncit@26.09d/concepts/C15']]);
+});

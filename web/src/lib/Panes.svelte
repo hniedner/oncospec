@@ -34,7 +34,7 @@
 
 	function down(event: PointerEvent & { currentTarget: HTMLElement }) {
 		if (share === undefined || event.button !== 0) return;
-		event.preventDefault(); // or the drag selects text
+		event.preventDefault(); // or the drag selects text in Safari; it also keeps the focus away, so that is given here
 		event.currentTarget.focus({ preventScroll: true });
 		event.currentTarget.setPointerCapture(event.pointerId);
 		drag = { x: event.clientX, y: event.clientY, from: share, dragged: false };
@@ -62,11 +62,11 @@
 	let tablePane = $state<HTMLDivElement>();
 	let place = { left: 0, top: 0 };
 	$effect.pre(() => {
-		const arranged = view; // runs before each change of the arrangement
+		const hides = view === 'graph'; // read here, so that this runs before each change of the arrangement
 		const box = tablePane?.querySelector('.sdt-region');
 		if (!box) return;
 		if (box.getClientRects().length) place = { left: box.scrollLeft, top: box.scrollTop };
-		if (arranged === 'graph') return;
+		if (hides) return;
 		void tick().then(() => {
 			box.scrollLeft = place.left;
 			box.scrollTop = place.top;

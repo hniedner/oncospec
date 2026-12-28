@@ -111,6 +111,22 @@ test('beside the heading five buttons name the arrangements, with a picture and 
 	await expect.poll(() => stand(title, group(page))).toBe('first left of second');
 });
 
+test('the chosen arrangement is told by a line under its picture, not by colour alone', async ({ page }) => {
+	await open(page, at('C400'));
+	await choose(page, 'Table only');
+
+	for (const { name } of arrangements) {
+		const line = () =>
+			button(page, name)
+				.locator('svg')
+				.evaluate((picture) => {
+					const { borderBottomColor, borderBottomWidth } = getComputedStyle(picture);
+					return borderBottomColor === 'rgba(0, 0, 0, 0)' ? 0 : Number.parseFloat(borderBottomWidth);
+				});
+		await expect.poll(line).toBe(name === 'Table only' ? 3 : 0);
+	}
+});
+
 test("the graph's pane says that the graph is not built yet", async ({ page }) => {
 	await open(page, at('C400'));
 
@@ -752,6 +768,22 @@ test('a press without a move takes the divider on to 70, then 30, then 50', asyn
 	await choose(page, 'Graph above table');
 	await divider(page).click();
 	await expect(divider(page)).toHaveAttribute(...valued(70));
+});
+
+test('a press puts the focus on the divider, so that its keys go on from there', async ({ page }) => {
+	await open(page, at('C400'));
+
+	await divider(page).click();
+
+	await expect(divider(page)).toBeFocused();
+	await page.keyboard.press('ArrowLeft');
+	await expect(divider(page)).toHaveAttribute(...valued(68));
+});
+
+test('a finger on the divider moves it and does not scroll the page', async ({ page }) => {
+	await open(page, at('C400'));
+
+	await expect(divider(page)).toHaveCSS('touch-action', 'none');
 });
 
 test('a drag that ends 3 px from where it began counts as a press', async ({ page }) => {
