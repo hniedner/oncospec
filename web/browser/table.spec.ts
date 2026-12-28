@@ -298,7 +298,7 @@ test('the address follows the table without new history entries, and "Copy link"
 });
 
 test('values of the address that are not known are named, and the table is shown without them', async ({ page }) => {
-	await page.goto(`${at('C400')}?filter=${'a'.repeat(201)}&order=size&page=0&view=table`);
+	await page.goto(`${at('C400')}?filter=${'a'.repeat(201)}&order=size&page=0&view=grid`);
 
 	const main = page.getByRole('main');
 	await expect(main).toContainText('The address holds a part this page does not know:');

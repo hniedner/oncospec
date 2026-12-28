@@ -5,9 +5,11 @@
 	import { onDestroy, untrack } from 'svelte';
 	import type { TableAddress, Release } from './address';
 	import type { Api } from './api.svelte';
+	import Arrangements from './Arrangements.svelte';
 	import { counted, statusWords, type Item } from './concept';
 	import ConceptLink from './ConceptLink.svelte';
 	import type { ListPage } from './growing.svelte';
+	import Panes from './Panes.svelte';
 	import { Relations, type Wanted } from './relations.svelte';
 	import { orderOf, rowKey, sortOf, type Row } from './relations';
 
@@ -26,6 +28,7 @@
 	// The page is made anew for another concept, so what it was given is read once.
 	const initial = untrack(() => ({ view, relations: new Relations(api, release, parents, children) }));
 	const relations = initial.relations;
+	let arrangement = $state(initial.view.view);
 	const { types } = relations;
 	onDestroy(() => {
 		relations.leave();
@@ -89,6 +92,7 @@
 		const waiting = relations.ordering ? relations.wanted : undefined;
 		const { search: filter, sort: sorted, offset } = source.query;
 		const shown = {
+			view: arrangement,
 			filter,
 			order: orderOf(waiting?.sort ?? sorted),
 			page: Math.floor((waiting?.offset ?? offset) / LIMIT) + 1
@@ -163,27 +167,35 @@
 		<span class="quiet">
 			{counted(parents.total, 'parent', 'parents')}, {counted(children.total, 'child', 'children')}
 		</span>
+		{#if total > 0}<Arrangements bind:chosen={arrangement} />{/if}
 	</div>
 	{#if view.unknown.length}
 		<p class="quiet">The address holds a part this page does not know: {view.unknown.join(', ')}.</p>
 	{/if}
 	{#if total > 0}
-		<DataTable
-			{...source.table}
-			{columns}
-			getRowId={({ row }) => rowKey(row)}
-			caption="Parents and children of {named}"
-			regionLabel="Table of parents and children"
-			messages={words}
-			maxLength={200}
-			status={loading ? 'loading' : source.table.status}
-			onsort={sort}
-			onsearch={search}
-			onreset={undefined}
-			actions={notes}
-		/>
-		{#if !loading && source.pager}
-			<Pagination {...source.pager} label="Pages of parents and children" />
-		{/if}
+		<Panes view={arrangement}>
+			{#snippet table()}
+				<DataTable
+					{...source.table}
+					{columns}
+					getRowId={({ row }) => rowKey(row)}
+					caption="Parents and children of {named}"
+					regionLabel="Table of parents and children"
+					messages={words}
+					maxLength={200}
+					status={loading ? 'loading' : source.table.status}
+					onsort={sort}
+					onsearch={search}
+					onreset={undefined}
+					actions={notes}
+				/>
+				{#if !loading && source.pager}
+					<Pagination {...source.pager} label="Pages of parents and children" />
+				{/if}
+			{/snippet}
+			{#snippet graph()}
+				<p class="quiet">The graph of the parents and children is not built yet. The table holds them all.</p>
+			{/snippet}
+		</Panes>
 	{/if}
 </section>

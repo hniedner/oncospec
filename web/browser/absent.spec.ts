@@ -61,9 +61,9 @@ test('a page that is none keeps the release of its address in the header', async
 });
 
 test('an address with an encoded "@" leads to the plain one', async ({ page }) => {
-	await page.goto('/ncit%40current/concepts/C15?view=side');
+	await page.goto('/ncit%40current/concepts/C15?view=table');
 
-	await expect(page).toHaveURL(`${at('C15')}?view=side`);
+	await expect(page).toHaveURL(`${at('C15')}?view=table`);
 	await expect(heading(page)).toHaveText('Ewing Sarcoma');
 });
 
