@@ -269,6 +269,34 @@ def test_a_cursor_issued_for_another_value_set_list_or_release_is_an_invalid_req
     assert synthetic.get(with_query(issued, f'cursor={cursor}')).status_code == 200
 
 
+@pytest.mark.parametrize(
+    ('issued', 'sent', 'said'),
+    [
+        (CHILDREN, members_of(MAIN), f'the cursor continues the children of {MAIN}, not the members of {MAIN}'),
+        (members_of(MAIN), CHILDREN, f'the cursor continues the members of {MAIN}, not the children of {MAIN}'),
+        (
+            RELATIONSHIPS,
+            members_of(MAIN),
+            f'the cursor continues the relationships of {MAIN}, not the members of {MAIN}',
+        ),
+        (
+            members_of(MAIN),
+            RELATIONSHIPS,
+            f'the cursor continues the members of {MAIN}, not the relationships of {MAIN}',
+        ),
+    ],
+    ids=['children on members', 'members on children', 'relationships on members', 'members on relationships'],
+)
+def test_a_cursor_sent_to_or_from_the_members_says_which_list_it_continues(
+    synthetic: TestClient, issued: str, sent: str, said: str
+) -> None:
+    """Given a cursor the service issued for a list of the concept, when it is sent to the members of the same code's
+    value set, or the other way round, then the detail names both lists; never that the service did not issue it."""
+    refused = synthetic.get(with_query(sent, f'cursor={cursor_of(synthetic, issued)}'))
+
+    assert assert_problem(refused, '/problems/invalid-request')['detail'] == said
+
+
 def test_a_cursor_of_one_value_set_is_refused_on_another_that_holds_its_last_code_too(synthetic: TestClient) -> None:
     """Given a cursor of MAIN's members whose last code (C9) is a member of UNFLAGGED too, with one after it there,
     when it is sent to UNFLAGGED's members, then 400 `invalid-request` naming both value sets: a cursor continues only
@@ -280,7 +308,7 @@ def test_a_cursor_of_one_value_set_is_refused_on_another_that_holds_its_last_cod
 
     body = assert_problem(synthetic.get(members_of(UNFLAGGED), params={'cursor': shared}), '/problems/invalid-request')
 
-    assert body['detail'] == f'the cursor continues the members of {MAIN}, not of {UNFLAGGED}'
+    assert body['detail'] == f'the cursor continues the members of {MAIN}, not the members of {UNFLAGGED}'
 
 
 @pytest.mark.parametrize('cursor', BAD_CURSORS.values(), ids=BAD_CURSORS.keys())

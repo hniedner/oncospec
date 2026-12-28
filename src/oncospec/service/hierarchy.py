@@ -71,11 +71,11 @@ _CODE: Final = re.compile(pattern('code'))
 # A cursor's parts are checked by form before any is echoed in a problem's detail: one this service did not issue may
 # hold any text, a lone surrogate among it, which no answer can carry.
 _TEXT_FORMS: Final = (
-    re.compile('parents|children|ancestors|descendants|paths|relationships|top-concepts'),
+    re.compile('parents|children|ancestors|descendants|paths|relationships|members|top-concepts'),
     re.compile(pattern('terminology')),
     re.compile(pattern('version')),
 )
-_CURSOR_PARTS: Final = 6
+_NAMING_PARTS: Final = 4
 NOT_ISSUED: Final = 'the cursor is not one this service issued'
 
 # `maxDepth` as the contract writes an integer of at least 1: decimal digits, no sign, space, underscore or leading
@@ -159,36 +159,36 @@ def _key(name: _List, part: object) -> _Key | None:
     return depth, code
 
 
-def _issued(cursor: str) -> tuple[list[str], str | None, object, object] | None:
-    """The parts of a cursor of six, those of the lists named in `_TEXT_FORMS`: its list, terminology and version, its
-    code (None for the top concepts) and, not yet checked, what it was filtered by and its key; None if it has not the
-    form this service issues."""
+def _issued(cursor: str) -> tuple[list[str], str | None, list[object]] | None:
+    """The parts of a cursor: its list, terminology and version, its code (None for the top concepts) and, not yet
+    checked, the rest; None if it does not begin as every cursor this service issues."""
     parts = cursor_parts(cursor) or []
-    if len(parts) != _CURSOR_PARTS or not all(
+    if len(parts) < _NAMING_PARTS or not all(
         isinstance(part, str) and form.fullmatch(part) for part, form in zip(parts[:3], _TEXT_FORMS, strict=True)
     ):
         return None
     texts, code = cast('list[str]', parts[:3]), parts[3]
     if not (code is None if texts[0] == 'top-concepts' else isinstance(code, str) and _CODE.fullmatch(code)):
         return None
-    return texts, cast('str | None', code), parts[4], parts[5]
+    return texts, cast('str | None', code), parts[4:]
 
 
-def continued(
-    cursor: str, name: str, code: str | None, state: store.State, answer: dict[str, str]
-) -> tuple[object, object]:
-    """What a cursor of the list `name` of `code` in `state` was filtered by, and its key, neither checked: their form
-    is each list's own. A problem saying why where the cursor is another list's, concept's or release's."""
+def continued(cursor: str, name: str, code: str | None, state: store.State, answer: dict[str, str]) -> list[object]:
+    """What a cursor of the list `name` of `code` in `state` holds besides, not checked, since its form is each list's
+    own: what it was filtered by (but for `members`, which has no such part) and its key. A problem saying why where
+    the cursor is another list's, concept's or release's."""
     issued = _issued(cursor)
     if issued is None:
         raise ProblemError('invalid-request', NOT_ISSUED, answer)
-    (of_list, terminology, version), of, filtered, key = issued
+    (of_list, terminology, version), of, besides = issued
     if (of_list, of) != (name, code):
         detail = f'the cursor continues {_of(of_list, of)}, not {_of(name, code)}'
     elif (terminology, version) != (state.source, state.version):
         detail = f'the cursor continues {terminology}@{version}, not {state.source}@{state.version}'
+    elif len(besides) != (1 if name == 'members' else 2):
+        detail = NOT_ISSUED
     else:
-        return filtered, key
+        return besides
     raise ProblemError('invalid-request', detail, answer)
 
 

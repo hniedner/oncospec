@@ -16,7 +16,7 @@ info:
     `properties`. An entry's `type` is the label the release declares for its property; a property the release does
     not declare (in 26.09d `rdfs:label`, `rdfs:comment` and `owl:deprecated`) is typed by its local name. Nothing
     is defaulted: what the release does not hold is absent, never null.
-    The closed lists of values (a concept's status, the source of a synonym) and the order of codes are those of the
+    The closed lists of values (a concept's status, the source of a hierarchy) and the order of codes are those of the
     terminology named in `state`: another terminology may add values, and orders its codes its own way.
     A path is matched as decoded (`%40` reads as `@`), but one that holds an encoded slash (`%2F`) is
     `/problems/unknown-route`: an encoded slash never stands for a separator of the path.
