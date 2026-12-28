@@ -46,7 +46,7 @@
 </script>
 
 {#snippet definition(entry: Entry)}
-	{@const sources = sourcesOf(entry)}
+	{const sources = $derived(sourcesOf(entry))}
 	<p class="text">
 		{entry.value}
 		{#if sources.length}<span class="quiet">({sources.join(', ')})</span>{/if}
