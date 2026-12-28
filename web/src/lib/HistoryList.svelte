@@ -20,7 +20,7 @@
 			<summary><h2>History ({events.length})</h2></summary>
 			<ul>
 				{#each events as event, at (at)}
-					{@const { text, into } = eventText(event, code)}
+					{const { text, into } = $derived(eventText(event, code))}
 					<li>
 						{event.date}
 						{text}

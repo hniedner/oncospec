@@ -142,7 +142,7 @@
 {/snippet}
 
 {#snippet type({ row }: { row: Row })}
-	{@const held = types.held.get(row.code)}
+	{const held = $derived(types.held.get(row.code))}
 	{#if held}
 		{held.length ? held.join(', ') : 'none'}
 	{:else if types.failed.has(row.code)}
