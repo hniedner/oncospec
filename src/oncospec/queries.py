@@ -577,6 +577,11 @@ def quoted(state: State) -> str:
     return f'"{state.schema}"'
 
 
+def document_of(stored: str | None) -> dict[str, object] | None:
+    """A stored document, or None where the read found no row for it."""
+    return None if stored is None else cast('dict[str, object]', json.loads(stored))
+
+
 def _tsquery(terms: list[str], operator: str, suffix: str = '') -> str:
     """A tsquery's text from words, which hold letters and digits only (`words`), so quoting each is enough."""
     return f' {operator} '.join(f"'{term}'{suffix}" for term in terms)

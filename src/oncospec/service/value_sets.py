@@ -30,9 +30,10 @@ from oncospec.service.answers import VersionParam
 from oncospec.service.answers import check_query
 from oncospec.service.answers import read_headers
 from oncospec.service.answers import tagged
+from oncospec.service.hierarchy import NOT_ISSUED
 from oncospec.service.hierarchy import PAGE
 from oncospec.service.hierarchy import Listed
-from oncospec.service.hierarchy import cursor_parts
+from oncospec.service.hierarchy import continued
 from oncospec.service.hierarchy import cursor_text
 from oncospec.service.hierarchy import item_summary
 from oncospec.service.hierarchy import list_answer
@@ -49,40 +50,15 @@ ValueSetParam = Annotated[str, Path(pattern=pattern('valueSet'), max_length=max_
 
 _NAME: Final = 'members'
 _PUBLISH: Final = 'P372'
-_TEXT_FORMS: Final = (
-    re.compile(pattern('terminology')),
-    re.compile(pattern('version')),
-    re.compile(pattern('valueSet')),
-    re.compile(pattern('valueSet')),
-)
-_CURSOR_PARTS: Final = 5
-_NOT_ISSUED: Final = 'the cursor is not one this service issued'
-
-
-def _texts(cursor: str) -> list[str] | None:
-    """A members cursor's terminology, version, value set and last code, if it has the form this service issues."""
-    parts = cursor_parts(cursor) or []
-    if len(parts) != _CURSOR_PARTS or parts[0] != _NAME:
-        return None
-    texts = parts[1:]
-    if not all(isinstance(part, str) and form.fullmatch(part) for part, form in zip(texts, _TEXT_FORMS, strict=True)):
-        return None
-    return cast('list[str]', texts)
+_CODE: Final = re.compile(pattern('valueSet'))
 
 
 def _after(cursor: str, code: str, state: store.State, answer: dict[str, str]) -> str:
     """The last member served before, from a cursor of this value set and release; else the problem saying why."""
-    texts = _texts(cursor)
-    if texts is None:
-        raise ProblemError('invalid-request', _NOT_ISSUED, answer)
-    terminology, version, of, last = texts
-    if of != code:
-        detail = f'the cursor continues the members of {of}, not of {code}'
-    elif (terminology, version) != (state.source, state.version):
-        detail = f'the cursor continues {terminology}@{version}, not {state.source}@{state.version}'
-    else:
-        return last
-    raise ProblemError('invalid-request', detail, answer)
+    (last,) = continued(cursor, _NAME, code, state, answer)
+    if not isinstance(last, str) or not _CODE.fullmatch(last):
+        raise ProblemError('invalid-request', NOT_ISSUED, answer)
+    return last
 
 
 def _unknown(state: store.State, code: str, answer: dict[str, str]) -> ProblemError:
@@ -137,11 +113,11 @@ class ValueSets:
             try:
                 page = await value_sets.members(read.connection, state, id, after=after, limit=PAGE)
             except queries.UnlistedKeyError as error:
-                raise ProblemError('invalid-request', _NOT_ISSUED, answer) from error
+                raise ProblemError('invalid-request', NOT_ISSUED, answer) from error
         if page is None:
             raise _unknown(state, id, answer)
         if after is not None and not page.members:
-            raise ProblemError('invalid-request', _NOT_ISSUED, answer)
+            raise ProblemError('invalid-request', NOT_ISSUED, answer)
         items = [item_summary(member.code, member.document) for member in page.members]
         following = None if page.after is None else cursor_text([_NAME, state.source, state.version, id, page.after])
         listed = Listed(t, v, id, _NAME, {}, resource='value-sets', key='id')

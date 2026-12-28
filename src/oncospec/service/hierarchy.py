@@ -71,11 +71,11 @@ _CODE: Final = re.compile(pattern('code'))
 # A cursor's parts are checked by form before any is echoed in a problem's detail: one this service did not issue may
 # hold any text, a lone surrogate among it, which no answer can carry.
 _TEXT_FORMS: Final = (
-    re.compile('parents|children|ancestors|descendants|paths|top-concepts'),
+    re.compile('parents|children|ancestors|descendants|paths|relationships|members|top-concepts'),
     re.compile(pattern('terminology')),
     re.compile(pattern('version')),
 )
-_CURSOR_PARTS: Final = 6
+_FEWEST_PARTS: Final = 5
 NOT_ISSUED: Final = 'the cursor is not one this service issued'
 
 # `maxDepth` as the contract writes an integer of at least 1: decimal digits, no sign, space, underscore or leading
@@ -159,23 +159,37 @@ def _key(name: _List, part: object) -> _Key | None:
     return depth, code
 
 
-def _decoded(cursor: str, name: _List) -> tuple[list[str], str | None, int | None, _Key] | None:
-    """A cursor's list, terminology and version, its code, its maxDepth and its key, if it has the form this service
-    issues for the list `name`."""
+def _issued(cursor: str) -> tuple[list[str], str | None, list[object]] | None:
+    """The parts of a cursor: its list, terminology and version, its code (None for the top concepts) and, not yet
+    checked, the rest; None if it does not begin as every cursor this service issues."""
     parts = cursor_parts(cursor) or []
-    if len(parts) != _CURSOR_PARTS or not all(
+    if len(parts) < _FEWEST_PARTS or not all(
         isinstance(part, str) and form.fullmatch(part) for part, form in zip(parts[:3], _TEXT_FORMS, strict=True)
     ):
         return None
-    code, depth = parts[3:5]
-    if not (code is None if parts[0] == 'top-concepts' else isinstance(code, str) and _CODE.fullmatch(code)):
+    texts, code = cast('list[str]', parts[:3]), parts[3]
+    if not (code is None if texts[0] == 'top-concepts' else isinstance(code, str) and _CODE.fullmatch(code)):
         return None
-    key = _key(name, parts[5]) if depth is None or type(depth) is int else None
-    return (
-        None
-        if key is None
-        else ((cast('list[str]', parts[:3]), cast('str | None', code), cast('int | None', depth), key))
-    )
+    return texts, cast('str | None', code), parts[4:]
+
+
+def continued(cursor: str, name: str, code: str | None, state: store.State, answer: dict[str, str]) -> list[object]:
+    """What a cursor of the list `name` of `code` in `state` holds besides, not checked, since its form is each list's
+    own: what it was filtered by (but for `members`, which has no such part) and its key. A problem saying why where
+    the cursor is another list's, concept's or release's."""
+    issued = _issued(cursor)
+    if issued is None:
+        raise ProblemError('invalid-request', NOT_ISSUED, answer)
+    (of_list, terminology, version), of, besides = issued
+    if (of_list, of) != (name, code):
+        detail = f'the cursor continues {_of(of_list, of)}, not {_of(name, code)}'
+    elif (terminology, version) != (state.source, state.version):
+        detail = f'the cursor continues {terminology}@{version}, not {state.source}@{state.version}'
+    elif len(besides) != (1 if name == 'members' else 2):
+        detail = NOT_ISSUED
+    else:
+        return besides
+    raise ProblemError('invalid-request', detail, answer)
 
 
 def _walk(max_depth: int | None) -> str:
@@ -191,19 +205,14 @@ def _of(name: str, code: str | None) -> str:
 def _after(cursor: str, asked: _Asked, state: store.State, answer: dict[str, str]) -> _Key:
     """The last key served before, from a cursor of this list, concept, release and depth; else the problem saying
     why."""
-    decoded = _decoded(cursor, asked.name)
-    if decoded is None:
+    depth, part = continued(cursor, asked.name, asked.code, state, answer)
+    key = _key(asked.name, part)
+    if key is None or not (depth is None or type(depth) is int):
         raise ProblemError('invalid-request', NOT_ISSUED, answer)
-    (issued, terminology, version), of, depth, key = decoded
-    if (issued, of) != (asked.name, asked.code):
-        detail = f'the cursor continues {_of(issued, of)}, not {_of(asked.name, asked.code)}'
-    elif (terminology, version) != (state.source, state.version):
-        detail = f'the cursor continues {terminology}@{version}, not {state.source}@{state.version}'
-    elif depth != asked.max_depth:
+    if depth != asked.max_depth:
         detail = f'the cursor continues {_walk(depth)}, not one {_walk(asked.max_depth).removeprefix("a walk ")}'
-    else:
-        return key
-    raise ProblemError('invalid-request', detail, answer)
+        raise ProblemError('invalid-request', detail, answer)
+    return key
 
 
 class Hierarchy:
@@ -213,14 +222,14 @@ class Hierarchy:
 
     def __init__(self, reads: Store) -> None:
         self.reads: Final = reads
-        self._tops: Final[dict[str, tuple[str, ...]]] = {}
+        self._tops: Final[dict[store.State, tuple[str, ...]]] = {}
         self._finding: Final = asyncio.Lock()
 
     async def _top_codes(self, connection: PoolConnectionProxy, state: store.State) -> tuple[str, ...]:
         async with self._finding:  # requests that come together wait for one search, not one each
-            if state.schema not in self._tops:
-                self._tops[state.schema] = await hierarchy.top_codes(connection, state)
-            return self._tops[state.schema]
+            if state not in self._tops:
+                self._tops[state] = await hierarchy.top_codes(connection, state)
+            return self._tops[state]
 
     async def get_parents(
         self, request: Request, t: TerminologyParam, v: VersionParam, code: CodeParam, cursor: CursorParam = None

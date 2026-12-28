@@ -240,6 +240,28 @@ def test_one_top_concept_more_than_a_page_is_reached_by_next(
     assert (second['total'], second['next']) == (101, None)
 
 
+def test_a_database_loaded_afresh_under_a_running_service_is_read_afresh(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given a service that has served a release's top concepts, when the store is emptied and another release
+    is loaded, whose schema gets the same name, then the other release's top concepts, not those kept from the first."""
+    del reader
+    old = load_current(database, _build(tmp_path / 'old', klass('C9')))
+
+    with TestClient(create_app(), follow_redirects=False) as client:
+        assert [item['code'] for item in answered(client, top())['topConcepts']] == ['C9']
+        empty = f'drop schema {old.schema} cascade; truncate oncospec.states, oncospec.current restart identity'
+        _ = database.run(lambda connection: connection.execute(empty))
+        afresh = _build(tmp_path / 'new', klass('C10'), SYNTHETIC_VERSION)
+        _ = database.run(lambda connection: store.load(connection, afresh))
+        new = database.run(lambda connection: store.resolve(connection, 'ncit', SYNTHETIC_VERSION, kind='terminology'))
+        body = answered(client, top(SYNTHETIC_VERSION))
+
+    assert new is not None
+    assert new.schema == old.schema, 'the case this test is about did not come up'
+    assert [item['code'] for item in body['topConcepts']] == ['C10']
+
+
 # --- the cursor ---
 
 FOREIGN_CURSORS: Final = {
