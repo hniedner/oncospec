@@ -94,9 +94,9 @@ Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
     install script runs) and `npm run build` builds the pages into `web/build`, which
     `uv run --env-file .env oncospec serve --pages web/build`, in the repository's root, serves beside the API.
   - Their checks, in `web/`, as CI's `web` job runs them: `npm run static` (format, lint, types), `npm run test` (unit
-    tests, coverage at least 95 %) and, on the built pages with the NCIt fixture loaded and active,
-    `uv run --env-file ../.env npm run test:browser` in Chromium, Firefox and WebKit
-    (`npx --no-install playwright install` once installs the three).
+    tests, coverage at least 95 %) and, on the built pages, `uv run --env-file ../.env npm run test:browser` in
+    Chromium, Firefox and WebKit (`npx --no-install playwright install` once installs the three). It serves two small
+    releases of its own (`tests/web_service.py`), so no state needs to be loaded.
   - Each test makes a database `oncospec_test_<pid>_<hex>` (and the service and role tests a role
     `oncospec_test_role_<hex>`) and drops it; what a killed run left behind (mutmut kills mutants
     on timeout) is dropped, only while no test or mutmut run is in progress, by

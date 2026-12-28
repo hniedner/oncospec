@@ -65,6 +65,15 @@ def parent(code: str) -> str:
     return f'<rdfs:subClassOf rdf:resource="{NS}{code}"/>'
 
 
+def defining(code: str) -> str:
+    """A parent edge of the other kind: `code` as a named class of the `owl:equivalentClass` intersection."""
+    return (
+        '<owl:equivalentClass><owl:Class><owl:intersectionOf rdf:parseType="Collection">'
+        f'<rdf:Description rdf:about="{NS}{code}"/>'
+        '</owl:intersectionOf></owl:Class></owl:equivalentClass>'
+    )
+
+
 def link(association_code: str, target: str) -> str:
     return f'<{association_code} rdf:resource="{NS}{target}"/>'
 

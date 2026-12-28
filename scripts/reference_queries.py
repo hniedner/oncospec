@@ -35,21 +35,21 @@ from typing import Final
 from typing import NamedTuple
 from typing import final
 
+from oncospec.hierarchy import EDGES
+from oncospec.hierarchy import PathPage
+from oncospec.hierarchy import Reached
+from oncospec.hierarchy import ReachedPage
+from oncospec.hierarchy import Related
+from oncospec.hierarchy import RelatedPage
 from oncospec.queries import ALL_ROLES
 from oncospec.queries import ANY_VALUE_SET
 from oncospec.queries import DIRECTIONS
-from oncospec.queries import EDGES
 from oncospec.queries import MATCHES
 from oncospec.queries import ROLES
 from oncospec.queries import Hit
 from oncospec.queries import Match
 from oncospec.queries import Name
-from oncospec.queries import PathPage
 from oncospec.queries import QueryError
-from oncospec.queries import Reached
-from oncospec.queries import ReachedPage
-from oncospec.queries import Related
-from oncospec.queries import RelatedPage
 from oncospec.queries import Relationship
 from oncospec.queries import RelationshipPage
 from oncospec.queries import SearchKey
@@ -63,8 +63,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
+    from oncospec.hierarchy import Edge
     from oncospec.queries import Direction
-    from oncospec.queries import Edge
     from oncospec.queries import KindType
 
 _STATUS: Final = 'P310'
@@ -383,13 +383,13 @@ class Reference:
     def descendants(
         self, code: str, *, max_depth: int | None = None, after: tuple[int, str] | None = None, limit: int
     ) -> ReachedPage:
-        """`oncospec.queries.descendants`, evaluated over the files: the rows of `closure.jsonl` with `code` as
+        """`oncospec.hierarchy.descendants`, evaluated over the files: the rows of `closure.jsonl` with `code` as
         ancestor, within `max_depth` if given."""
         self._check(code, limit)
         return self._reached(self.below(code, max_depth), after, limit)
 
     def ancestors(self, code: str, *, after: tuple[int, str] | None = None, limit: int) -> ReachedPage:
-        """`oncospec.queries.ancestors`, evaluated over the files: the rows of `closure.jsonl` with `code` as
+        """`oncospec.hierarchy.ancestors`, evaluated over the files: the rows of `closure.jsonl` with `code` as
         descendant."""
         self._check(code, limit)
         return self._reached(self._up.get(code, []), after, limit)
@@ -409,12 +409,12 @@ class Reference:
         return ReachedPage(len(rows), reached, page[-1] if len(later) > limit else None)
 
     def parents(self, code: str, *, after: str | None = None, limit: int) -> RelatedPage:
-        """`oncospec.queries.parents`, evaluated over the files: the concepts a row of `parents.jsonl` names as a
+        """`oncospec.hierarchy.parents`, evaluated over the files: the concepts a row of `parents.jsonl` names as a
         parent of `code`."""
         return self._related(code, self._parents, after, limit)
 
     def children(self, code: str, *, after: str | None = None, limit: int) -> RelatedPage:
-        """`oncospec.queries.children`, evaluated over the files: the concepts a row of `parents.jsonl` gives `code`
+        """`oncospec.hierarchy.children`, evaluated over the files: the concepts a row of `parents.jsonl` gives `code`
         as a parent."""
         return self._related(code, self._children, after, limit)
 
@@ -427,13 +427,18 @@ class Reference:
         page = later[:limit]
         documents = self._documents(set(page))
         related = [
-            Related(other, tuple(kind for kind in EDGES if kind in linked[other]), documents.get(other))
+            Related(
+                other,
+                tuple(kind for kind in EDGES if kind in linked[other]),
+                documents.get(other),
+                len(self._children.get(other, {})) if other in documents else None,
+            )
             for other in page
         ]
         return RelatedPage(len(ordered), related, page[-1] if len(later) > limit else None)
 
     def paths(self, code: str, *, offset: int = 0, limit: int) -> PathPage:
-        """`oncospec.queries.paths`, evaluated over the files: the paths from `code` up `parents.jsonl`'s parents (a
+        """`oncospec.hierarchy.paths`, evaluated over the files: the paths from `code` up `parents.jsonl`'s parents (a
         pair held by both kinds of edge is one step) to a concept without parents or a parent the state holds no
         concept of, in the order of their codes' numbers; the `limit` paths after `offset`, each code's document."""
         self._check(code, limit)

@@ -12,12 +12,12 @@ from typing import Any
 
 import pytest
 
-from oncospec.queries import PathPage
+from oncospec.hierarchy import PathPage
+from oncospec.hierarchy import Reached
+from oncospec.hierarchy import ReachedPage
+from oncospec.hierarchy import Related
+from oncospec.hierarchy import RelatedPage
 from oncospec.queries import QueryError
-from oncospec.queries import Reached
-from oncospec.queries import ReachedPage
-from oncospec.queries import Related
-from oncospec.queries import RelatedPage
 from oncospec.queries import Relationship
 from oncospec.queries import RelationshipPage
 from oncospec.queries import SearchKey
@@ -127,19 +127,19 @@ def test_the_reference_parents_are_ordered_by_code_number_with_their_documents(
     assert reference.parents('C4835', limit=BIG) == RelatedPage(
         3,
         [
-            Related('C4817', ('defining',), None),
-            Related('C9312', ('defining',), None),
-            Related('C35871', ('defining',), None),
+            Related('C4817', ('defining',), None, None),
+            Related('C9312', ('defining',), None, None),
+            Related('C35871', ('defining',), None, None),
         ],
         None,
     )
     assert reference.parents('C3810', limit=BIG) == RelatedPage(
         2,
-        [Related('C3263', ('defining',), _document(state, 'C3263')), Related('C27574', ('defining',), None)],
+        [Related('C3263', ('defining',), _document(state, 'C3263'), 1), Related('C27574', ('defining',), None, None)],
         None,
     )
     assert reference.parents('C36779', limit=BIG) == RelatedPage(
-        2, [Related('C12917', ('stated',), None), Related('C36807', ('stated',), None)], None
+        2, [Related('C12917', ('stated',), None, None), Related('C36807', ('stated',), None, None)], None
     )
 
 
@@ -148,13 +148,13 @@ def test_the_reference_children_name_the_concepts_with_the_code_as_parent(refere
     assert reference.children('C4835', limit=BIG) == RelatedPage(
         2,
         [
-            Related('C6621', ('defining',), _document(state, 'C6621')),
-            Related('C6622', ('defining',), _document(state, 'C6622')),
+            Related('C6621', ('defining',), _document(state, 'C6621'), 0),
+            Related('C6622', ('defining',), _document(state, 'C6622'), 0),
         ],
         None,
     )
     assert reference.children('C3263', limit=BIG) == RelatedPage(
-        1, [Related('C3810', ('defining',), _document(state, 'C3810'))], None
+        1, [Related('C3810', ('defining',), _document(state, 'C3810'), 0)], None
     )
     assert reference.children('C27291', limit=BIG) == RelatedPage(0, [], None)
 
@@ -177,10 +177,10 @@ def test_the_reference_lists_a_pair_with_both_kinds_of_edge_once(tmp_path: Path)
     state = build_state(tmp_path / 'state', replace=(about, f'{about}\n        {stated}'))
     reference = Reference(state)
     assert reference.parents('C27291', limit=BIG) == RelatedPage(
-        1, [Related('C3264', ('stated', 'defining'), _document(state, 'C3264'))], None
+        1, [Related('C3264', ('stated', 'defining'), _document(state, 'C3264'), 1)], None
     )
     assert reference.children('C3264', limit=BIG) == RelatedPage(
-        1, [Related('C27291', ('stated', 'defining'), _document(state, 'C27291'))], None
+        1, [Related('C27291', ('stated', 'defining'), _document(state, 'C27291'), 0)], None
     )
 
 

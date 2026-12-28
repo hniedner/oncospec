@@ -106,7 +106,9 @@ terminology:
     mcp_tools: [get_concept_hierarchy, expand_cohort]
     scope: in
     source: derived
-    note: Each descendant carries shortest-path depth, status and an active flag; the list states a total.
+    note: >-
+      Each descendant carries shortest-path depth, status and an active flag; the list states a total. OncoSpec's own
+      addition (D31): each parent and child carries the number of its children.
   - id: A5
     title: Relationships of a concept
     form:
@@ -213,6 +215,17 @@ terminology:
     scope: in
     source: derived
     note: Each typed word matches the beginning of a word in a name or synonym, in any order; each result says what matched.
+  - id: A17
+    title: The top concepts of a terminology
+    form:
+      - GET /terminology/{t}@{v}/top-concepts?cursor=
+    requests: []
+    mcp_tools: []
+    scope: in
+    source: derived
+    note: >-
+      OncoSpec's own addition (docs/DECISIONS.md, D31; owner, 2026-12-26): the tracker has no such read. A16 is kept
+      for a release's closed lists (#49).
 
 registry:
   - id: B1

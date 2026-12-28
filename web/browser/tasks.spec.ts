@@ -1,0 +1,109 @@
+import { expect, test } from '@playwright/test';
+import { at, bodyRows, codeField, fakeClipboard, filterField, heading, region, table, tabTo, word } from './support';
+
+// The design sheet's tasks that need no graph (docs/CONCEPT-PAGE.md), each by keyboard alone.
+
+test('task 1: type a code, read what it is and that it is in use, take it along', async ({ page, browserName }) => {
+	const copied = await fakeClipboard(page);
+	await page.goto('/');
+
+	await tabTo(page, browserName, codeField(page));
+	await page.keyboard.type('C15');
+	await page.keyboard.press('Enter');
+
+	await expect(heading(page)).toHaveText('Ewing Sarcoma');
+	await expect(heading(page)).toBeFocused();
+	await expect(region(page, 'Definition')).toContainText('A small round cell tumor of bone or soft tissue.');
+	await expect(word(page, 'In use')).toBeVisible();
+	await tabTo(page, browserName, page.getByRole('button', { name: 'Copy code and name' }));
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('status').filter({ hasText: 'Copied' })).toBeVisible();
+	await expect.poll(copied).toEqual(['C15 Ewing Sarcoma']);
+});
+
+test('task 2: open all paths, then a parent to see what is below it', async ({ page, browserName }) => {
+	await page.goto(at('C15'));
+	const paths = region(page, /^Where it stands/);
+	await expect(paths).toContainText(/(?<!\d)3 paths/);
+
+	await tabTo(page, browserName, paths.getByRole('button', { name: 'Show 1 more path' }));
+	await page.keyboard.press('Enter');
+	await expect(paths.getByRole('link', { name: 'Small Cell Tumor' })).toBeVisible();
+	await expect(bodyRows(page).filter({ hasText: 'Parent' })).toHaveCount(2);
+	await tabTo(page, browserName, table(page).getByRole('link', { name: 'Sarcoma', exact: true }));
+	await page.keyboard.press('Enter');
+
+	await expect(page).toHaveURL(at('C14'));
+	await expect(heading(page)).toHaveText('Sarcoma');
+	await expect(heading(page)).toBeFocused();
+	await expect(table(page).getByRole('link')).toHaveText([
+		'Malignant Neoplasm',
+		'Soft Tissue Neoplasm',
+		'Ewing Sarcoma'
+	]);
+});
+
+test('task 3: filter the children, open the one found, filter again', async ({ page, browserName }) => {
+	await page.goto(at('C300'));
+
+	await tabTo(page, browserName, filterField(page));
+	await page.keyboard.type('recurrent');
+	await expect(bodyRows(page)).toHaveCount(1);
+	await tabTo(page, browserName, table(page).getByRole('link', { name: 'Recurrent Listed Sarcoma' }));
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(at('C301'));
+	await expect(heading(page)).toBeFocused();
+	await expect(filterField(page)).toHaveValue('');
+	await tabTo(page, browserName, filterField(page));
+	await page.keyboard.type('tissue recurrent');
+
+	await expect(bodyRows(page)).toHaveText([/Recurrent Soft Tissue Listed Sarcoma[\s\S]*C302/]);
+});
+
+test('task 4: type a retired code, read the notice, follow its link to the concept in use', async ({
+	page,
+	browserName
+}) => {
+	await page.goto('/');
+
+	await tabTo(page, browserName, codeField(page));
+	await page.keyboard.type('C21');
+	await page.keyboard.press('Enter');
+	await expect(heading(page)).toHaveText('Old Sarcoma');
+	await expect(page.getByRole('note')).toContainText('On 2026-08-31 it was merged into');
+	await tabTo(page, browserName, page.getByRole('note').getByRole('link'));
+	await page.keyboard.press('Enter');
+
+	await expect(page).toHaveURL(at('C14'));
+	await expect(heading(page)).toHaveText('Sarcoma');
+	await expect(heading(page)).toBeFocused();
+	await expect(word(page, 'In use')).toBeVisible();
+});
+
+test('task 5: walk down from the top concepts without a code, and Back returns', async ({
+	page,
+	browserName,
+	baseURL
+}) => {
+	const copied = await fakeClipboard(page);
+	await page.goto('/');
+
+	await tabTo(page, browserName, page.getByRole('main').getByRole('link', { name: /Disorder/ }));
+	await page.keyboard.press('Enter');
+	await expect(heading(page)).toHaveText('Disorder');
+	await expect(heading(page)).toBeFocused();
+	for (const name of ['Neoplasm', 'Neoplasm by Category', 'Malignant Neoplasm']) {
+		const child = table(page).getByRole('link', { name, exact: true });
+		await tabTo(page, browserName, child);
+		await page.keyboard.press('Enter');
+		await expect(heading(page)).toHaveText(name);
+		await expect(heading(page)).toBeFocused();
+	}
+	await tabTo(page, browserName, page.getByRole('button', { name: 'Copy link' }));
+	await page.keyboard.press('Enter');
+	await expect.poll(copied).toEqual([`${String(baseURL)}${at('C13')}`]);
+
+	await page.goBack();
+	await expect(page).toHaveURL(at('C12'));
+	await expect(heading(page)).toHaveText('Neoplasm by Category');
+});

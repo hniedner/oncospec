@@ -498,6 +498,79 @@ def test_a_second_signal_while_a_stopped_build_cleans_up_does_not_stop_the_clean
     assert sorted(path.name for path in tmp_path.iterdir()) == [SOURCE]
 
 
+_STOPPED_AGAIN: Final = """
+import os
+import signal
+import sys
+
+from oncospec.cli import main
+
+
+class Late:
+    def write(self, text):
+        written = os.write(2, text.encode())
+        for stop in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+            os.kill(os.getpid(), stop)
+        return written
+
+    def flush(self):
+        pass
+
+
+def held(*_, **__):
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
+import oncospec.cli
+oncospec.cli._build = held
+sys.stderr = Late()
+sys.exit(main(sys.argv[1:]))
+"""
+"""`oncospec` whose build is sent TERM, and which is sent HUP, INT and TERM once it has said that it was stopped."""
+
+
+def test_a_signal_after_a_stopped_build_has_cleaned_up_does_not_change_its_exit(tmp_path: Path) -> None:
+    """Given a build stopped by TERM that has cleaned up and said so, when further signals come before the process has
+    ended, then it still exits 143 with its one line."""
+    build = subprocess.run(  # noqa: S603 - this interpreter, the test's own arguments
+        [sys.executable, '-c', _STOPPED_AGAIN, 'build', 'ncit', str(tmp_path / SOURCE), str(tmp_path / 'state')],
+        capture_output=True,
+        text=True,
+        timeout=_HANG_GUARD_SECONDS,
+        check=False,
+    )
+
+    assert build.returncode == 143
+    assert build.stderr == 'build: stopped by SIGTERM, nothing left half done\n'
+
+
+def test_a_stopped_build_holds_further_stops_back_from_its_callers_handlers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given a caller with its own handler of TERM, when a build it runs is stopped by TERM and a second TERM comes
+    after the build has returned, then the second one is held back, not given to that handler, which would change how
+    the process ends."""
+    came: list[int] = []
+
+    def stopped(_args: object) -> None:
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    monkeypatch.setattr('oncospec.cli._build', stopped)
+    mask = signal.pthread_sigmask(signal.SIG_BLOCK, ())
+    previous = signal.signal(signal.SIGTERM, lambda number, _frame: came.append(number))
+    try:
+        status = main(['build', 'ncit', SOURCE, 'state', '--without-history'])
+        os.kill(os.getpid(), signal.SIGTERM)
+        held = cast('set[signal.Signals]', signal.sigpending())
+        before = list(came)
+    finally:
+        _ = signal.pthread_sigmask(signal.SIG_SETMASK, mask)  # the held one comes now, while the handler is the test's
+        _ = signal.signal(signal.SIGTERM, previous)
+
+    assert status == 143
+    assert signal.SIGTERM in held
+    assert before == []
+    assert came == [signal.SIGTERM]
+
+
 @pytest.mark.parametrize('refused', [False, True], ids=['built', 'refused'])
 def test_a_build_leaves_its_callers_signal_handlers_as_they_were(tmp_path: Path, refused: bool) -> None:
     """Given a process with its own handlers of HUP, INT and TERM, when it runs a build in itself (a test, a script),

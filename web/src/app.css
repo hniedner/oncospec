@@ -1,0 +1,287 @@
+:root {
+	color-scheme: light dark;
+	--page: light-dark(#f7f8f9, #121212);
+	--surface: light-dark(#ffffff, #1d1d1d);
+	--text: light-dark(#1d1f21, #ececec);
+	--quiet: light-dark(#525252, #b0b0b0);
+	--line: light-dark(#d3d7db, #3a3a3a);
+	--edge: light-dark(#6b7075, #8a8a8a);
+	--accent: light-dark(#006a9e, #6fc0ea);
+	--on-accent: light-dark(#ffffff, #121212);
+	--retired: light-dark(#a3261c, #f49a92);
+	--retired-soft: light-dark(#fdecea, #3a1d1b);
+
+	/* SvelteDT's colours and shapes, from the page's own */
+	--sdt-text: var(--text);
+	--sdt-surface: var(--surface);
+	--sdt-border: var(--line);
+	--sdt-header-border: var(--edge);
+	--sdt-control-border: var(--edge);
+	--sdt-button-text: var(--text);
+	--sdt-focus: var(--accent);
+	--sdt-progress: var(--accent);
+	--sdt-radius: 0.4rem;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--page);
+	color: var(--text);
+	font:
+		1rem/1.5 -apple-system,
+		BlinkMacSystemFont,
+		'Segoe UI',
+		Roboto,
+		'Helvetica Neue',
+		Arial,
+		sans-serif;
+	overflow-wrap: anywhere;
+}
+
+a {
+	color: var(--accent);
+}
+
+code {
+	color: var(--quiet);
+	font:
+		0.9em ui-monospace,
+		'SF Mono',
+		Menlo,
+		Consolas,
+		monospace;
+}
+
+:focus-visible {
+	outline: 3px solid var(--accent);
+	outline-offset: 2px;
+}
+
+h1:focus-visible {
+	outline: none; /* the page moves the focus here; it is no control */
+}
+
+header,
+main,
+footer {
+	padding: 0.75rem 1.25rem;
+}
+
+header {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 1.5rem;
+	align-items: center;
+	background: var(--surface);
+	border-bottom: 1px solid var(--line);
+}
+
+header > :last-child {
+	margin-inline-start: auto;
+}
+
+.home {
+	font-size: 1.15rem;
+	font-weight: 700;
+	text-decoration: none;
+}
+
+main {
+	max-width: 94rem;
+	margin: auto;
+}
+
+footer {
+	max-width: 94rem;
+	margin: 1rem auto 0;
+	border-top: 1px solid var(--line);
+	color: var(--quiet);
+	font-size: 0.85rem;
+}
+
+h1 {
+	margin: 0.5rem 0 0.25rem;
+	font-size: 1.7rem;
+	line-height: 1.25;
+}
+
+h2 {
+	margin: 1.25rem 0 0.25rem;
+	font-size: 1.1rem;
+}
+
+p,
+ul {
+	margin: 0.35rem 0;
+}
+
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	align-items: center;
+}
+
+input,
+select,
+button {
+	min-height: 2.25rem;
+	max-width: 100%;
+	padding: 0.25rem 0.7rem;
+	border: 1px solid var(--edge);
+	border-radius: 0.4rem;
+	background: var(--surface);
+	color: inherit;
+	font: inherit;
+}
+
+input {
+	width: 9rem;
+}
+
+button {
+	border-color: var(--accent);
+	background: var(--accent);
+	color: var(--on-accent);
+	cursor: pointer;
+}
+
+.step {
+	margin: 0 0.4rem;
+	color: var(--quiet);
+}
+
+.title {
+	gap: 0.25rem 0.75rem;
+}
+
+.plain {
+	border-color: var(--edge);
+	background: var(--surface);
+	color: inherit;
+}
+
+[role='alert'] {
+	color: var(--retired);
+}
+
+.quiet {
+	color: var(--quiet);
+	font-size: 0.9rem;
+}
+
+.tag {
+	padding: 0 0.6rem;
+	border: 1px solid var(--edge);
+	border-radius: 1rem;
+	font-size: 0.85rem;
+}
+
+.retired {
+	border-color: var(--retired);
+	color: var(--retired);
+	font-weight: 600;
+}
+
+.notice {
+	max-width: 60rem;
+	margin: 0.75rem 0;
+	padding: 0.4rem 1rem;
+	border-inline-start: 5px solid var(--retired);
+	background: var(--retired-soft);
+}
+
+.text {
+	max-width: 85ch;
+}
+
+.halves {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+	gap: 0 2rem;
+}
+
+summary {
+	color: var(--accent);
+	cursor: pointer;
+}
+
+.items .beside {
+	white-space: nowrap;
+}
+
+.cards .beside {
+	display: block;
+}
+
+summary h2 {
+	display: inline-block;
+	margin: 0.75rem 0 0.25rem;
+}
+
+.items,
+.inline,
+.paths {
+	padding: 0;
+	list-style: none;
+}
+
+.items li,
+.paths li {
+	padding: 0.2rem 0;
+}
+
+.inline li {
+	display: inline;
+}
+
+.inline li:not(:last-child)::after {
+	content: ' · ';
+}
+
+.cards .items {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+	gap: 0.6rem;
+}
+
+.cards li {
+	padding: 0.6rem 0.9rem;
+	border: 1px solid var(--line);
+	border-radius: 0.5rem;
+	background: var(--surface);
+}
+
+.requests {
+	margin-top: 1.5rem;
+}
+
+/* Words that are wrapped, not cut: where a table is wider than the page, it scrolls within its region. */
+.sdt-table {
+	overflow-wrap: break-word;
+}
+
+.sdt input[type='search'] {
+	width: 18rem;
+}
+
+.relations .row {
+	align-items: baseline;
+}
+
+.relations code {
+	margin-inline-start: 0.5rem;
+}
+
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}

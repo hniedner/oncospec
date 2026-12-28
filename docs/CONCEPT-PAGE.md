@@ -30,8 +30,9 @@ search by name comes later.
 
 **Concept,** from top to bottom:
 1. Name, code, semantic type, and whether it is in use or retired: A4's `active` (D23). The release's own status words
-   stand beside it. 3,180 concepts are not retired and have the status Obsolete_Concept; the page then says
-   "Obsolete" and not "In use". For a retired code a notice says when and into what.
+   stand in place of "In use"; where `active` is false the word is "Retired" alone. 3,180 concepts are not retired and
+   have the status Obsolete_Concept; the page then says "Obsolete" and not "In use". For a retired code a notice says
+   when and into what.
 2. The definition of NCI first, other sources' definitions folded. Synonyms. History, folded.
 3. Where it stands: two paths, the others folded, with their exact number. More than half of all concepts have one
    path, 2,189 have more than 100, and one has 2,061. They unfold in pages of 100, as the API gives them.
@@ -44,9 +45,9 @@ Beside the name stand two buttons: copy the code with its name (`C4817 Ewing Sar
 In a release built without its history file the page says that its history is not published. Task 4 cannot be done
 there.
 
-Every page names its release, carries the licence with its attribution (the history route's, which names the history
-file, where history is shown), and says that OncoSpec is no NCI service. What the release lacks is said to be absent,
-never filled in.
+Every page that shows content names its release, carries the licence with its attribution (the history route's, which
+names the history file, where history is shown), and says that OncoSpec is no NCI service. What the release lacks is
+said to be absent, never filled in.
 
 **The graph** shows parents above and children below. Pointing and choosing go both ways between graph and table.
 Opening a neighbour adds its own parents and children, up to 500 concepts in all; then the page says that the graph is
@@ -60,12 +61,13 @@ A page's address is the API's address of the same thing, without `/terminology`:
 
 | Page | Address |
 | --- | --- |
-| Start | `/` |
+| Start | `/` for the current release, `/ncit@26.09d` for a chosen one |
 | A concept | `/ncit@26.09d/concepts/C4817` |
 | Later, a data element | `/cadsr@2026-07-01/data-elements/...`, by the form its API route gets |
 
-- **The release is always in it.** `/ncit@current/concepts/C4817` is accepted and replaced by the address with the
-  release of today, also in the browser's history, so Back does not loop and a copied link never changes its meaning.
+- **The release is always in it,** but for the start page of the current one. `/ncit@current/concepts/C4817` is accepted
+  and replaced by the address with the release of today, also in the browser's history, so Back does not loop and a
+  copied link never changes its meaning.
 - **Parameters,** only where they differ from the default:
 
   | Name | Values | Default |
@@ -93,9 +95,10 @@ Of 213,524 concepts, 285 have more than 100 children and five more than 1,000; U
 - **The graph draws the first 100** and says so. Any other is brought in from the table. A hundred boxes without
   names say little, so #118 tries fewer, with names, against the hundred, and the clearer picture wins.
 - **A filter narrows the table alone,** and the page says that the graph still shows all.
-- **Semantic types come second,** by batch read: first those of the rows in sight, the rest only when the user orders or
-  filters by type. For all 923 children of Monoclonal Antibody that is ten requests and 1.75 MB, since only the full
-  view holds the type. If #119 finds that too slow, the answer is a general one in the API, for the owner to decide.
+- **Semantic types come second,** by batch read: first those of the rows in sight, the rest only when the user orders by
+  type (the filter is by name and code, accents ignored, as in the approved mockup). For all 923 children of Monoclonal
+  Antibody that is ten requests and 1.75 MB, since only the full view holds the type. If #119 finds that too slow, the
+  answer is a general one in the API, for the owner to decide.
 
 ## Limits
 
@@ -119,6 +122,17 @@ By the packages' own figures the table takes 29.5 kB and Svelte 14.2 kB, so Svel
 the first line. An empty SvelteKit page was measured in #114: 33 kB with Svelte, which leaves about 37 kB for our own
 pages. The graph is SvelteKG's 18 kB and its drawing of 168 kB.
 
+Measured for the table (#116) on 27 December 2026, on the owner's Mac against release 26.09d, in headless Chromium,
+10 times each with an empty cache, 95th percentile:
+
+| What | Measured |
+| --- | --- |
+| Script of the concept page with its table; styles | 82 kB; 4.6 kB |
+| The table of C4817 (12 rows) and of C9118 (29 rows) | 0.08 s and 0.06 s |
+| 1,000 children of C107687 | 0.15 s |
+| The same, ordered by semantic type for the first time | 0.08 s |
+| A filter there | 0.03 s |
+
 **Runtime dependencies** (D20): Svelte, SvelteKit, SvelteDT, SvelteKG, and what these bring. Each further one is
 justified in its pull request.
 
@@ -138,11 +152,11 @@ WCAG 2.2, level AA.
 
 - A release's text is shown as text and never as page code; links are made only from codes and addresses of our own
   form.
-- **The policy, from the first day, as a header:** `default-src 'self'; script-src 'self'; style-src 'self';
-  object-src 'none'; base-uri 'none'; frame-ancestors 'none'`, with `X-Content-Type-Options: nosniff`. Two allowances
-  by hash, never `'unsafe-inline'`: SvelteKit's own style attribute, which both packages' guides describe, and the
-  script in its built shell (SvelteKit writes that hash itself). A browser test plants an inline script and sees that it does not
-  run. No source outside the service is loaded.
+- **The policy, from the first day, as a header:** `default-src 'self'; script-src 'self'; style-src 'self'; object-src
+  'none'; base-uri 'none'; frame-ancestors 'none'`, with `X-Content-Type-Options: nosniff`. Two allowances by hash,
+  never `'unsafe-inline'`: SvelteKit's own style attribute, which both packages' guides describe, and the script in its
+  built shell (SvelteKit writes that hash itself). A browser test plants an inline script and sees that it does not run.
+  No source outside the service is loaded.
 - The pages use only the public API (D31), read only, with no account and no cookie. The browser keeps the divider's
   place for each arrangement, and nothing else.
 
