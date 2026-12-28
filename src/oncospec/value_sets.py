@@ -13,6 +13,7 @@ from typing import Final
 from typing import cast
 
 from oncospec.queries import UnlistedKeyError
+from oncospec.queries import document_of
 from oncospec.queries import quoted
 from oncospec.queries import readable
 
@@ -95,9 +96,5 @@ async def members(
         return None
     if not listed:
         raise UnlistedKeyError(f'after: no row of the list of {code!r}')
-    page = [
-        Member(member, None if document is None else cast('dict[str, object]', json.loads(document)))
-        for _, _, _, member, document in found[:limit]
-        if member is not None
-    ]
+    page = [Member(member, document_of(document)) for _, _, _, member, document in found[:limit] if member is not None]
     return MemberPage(total, page, page[-1].code if len(found) > limit else None)

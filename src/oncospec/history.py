@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from typing import Final
 from typing import cast
 
+from oncospec.queries import document_of
 from oncospec.queries import quoted
 from oncospec.queries import readable
 
@@ -59,10 +60,6 @@ class History:
     events: list[Event]
 
 
-def _document(value: str | None) -> dict[str, object] | None:
-    return None if value is None else cast('dict[str, object]', json.loads(value))
-
-
 async def history(connection: Connection, state: State, code: str) -> History | None:
     """The history of `code`, or None where the state holds neither a concept nor a history row of it; a state built
     without the history file is refused (`NoHistoryFileError`), whatever the code."""
@@ -72,8 +69,8 @@ async def history(connection: Connection, state: State, code: str) -> History | 
     file = cast('dict[str, str]', json.loads(found[0][0]))
     if 'absent' in file:
         raise NoHistoryFileError(file['absent'])
-    document = _document(found[0][1])
-    events = [_event(event, _document(referred)) for _, _, event, referred in found if event is not None]
+    document = document_of(found[0][1])
+    events = [_event(event, document_of(referred)) for _, _, event, referred in found if event is not None]
     return History(document, events) if events or document is not None else None
 
 

@@ -397,3 +397,34 @@ def test_a_cursor_holding_a_real_code_at_a_depth_the_list_holds_it_not_is_refuse
     )
 
     _ = refused(lists, path(name), cursor_holding(parts(name, list(forged))))
+
+
+NAMED: Final = {
+    'parents': (f'{concept_path(MANY)}/parents', f'parents of {MANY}'),
+    'children': (f'{concept_path(TOP)}/children', f'children of {TOP}'),
+    'ancestors': (f'{concept_path(MANY)}/ancestors', f'ancestors of {MANY}'),
+    'descendants': (f'{concept_path(TOP)}/descendants', f'descendants of {TOP}'),
+    'paths': (f'{concept_path(MANY)}/paths', f'paths of {MANY}'),
+    'relationships': (path('relationships'), f'relationships of {CROWD}'),
+    'top-concepts': (f'/terminology/ncit@{FIXTURE_VERSION}/top-concepts', 'top-concepts'),
+}
+"""Each list whose cursor has six parts, and how a detail names it."""
+
+
+@pytest.mark.parametrize('sent', NAMED)
+def test_a_cursor_sent_to_another_list_says_which_list_it_continues(lists: TestClient, sent: str) -> None:
+    """Given a cursor as the service issues it for each of the other lists, when it is sent to this one, then 400
+    `invalid-request` whose detail names both lists; never that the service did not issue it."""
+    # Neither state has a second page of top concepts, so that cursor is written here, in the form of an issued one.
+    cursors = {
+        issued: cursor_holding(['top-concepts', 'ncit', FIXTURE_VERSION, None, None, TOP])
+        if issued == 'top-concepts'
+        else cursor_of(lists, url)
+        for issued, (url, _) in NAMED.items()
+        if issued != sent
+    }
+    url, asked = NAMED[sent]
+
+    said = {issued: refused(lists, url, cursor)['detail'] for issued, cursor in cursors.items()}
+
+    assert said == {issued: f'the cursor continues the {NAMED[issued][1]}, not the {asked}' for issued in cursors}

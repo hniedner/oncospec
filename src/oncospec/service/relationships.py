@@ -35,7 +35,7 @@ from oncospec.service.answers import check_query
 from oncospec.service.hierarchy import NOT_ISSUED
 from oncospec.service.hierarchy import PAGE
 from oncospec.service.hierarchy import Listed
-from oncospec.service.hierarchy import cursor_parts
+from oncospec.service.hierarchy import continued
 from oncospec.service.hierarchy import cursor_text
 from oncospec.service.hierarchy import item_summary
 from oncospec.service.hierarchy import list_answer
@@ -50,18 +50,11 @@ type _Key = tuple[str, str, str, str, str]
 
 _NAME: Final = 'relationships'
 _QUERY: Final = frozenset({'kind', 'direction', 'cursor'})
-_TEXT_FORMS: Final = (
-    re.compile('parents|children|ancestors|descendants|relationships'),
-    re.compile(pattern('terminology')),
-    re.compile(pattern('version')),
-    re.compile(pattern('code')),
-)
 _KIND: Final = re.compile(pattern('kind'))
 _CODE: Final = re.compile(pattern('code'))
 _TYPES: Final = ('role', 'association')
 _INS: Final = ('subClassOf', 'equivalentClass')
 _OPERATORS: Final = ('intersectionOf', 'unionOf')
-_CURSOR_PARTS: Final = 6
 _FILTERS: Final = 2
 _KEY_PARTS: Final = 5
 
@@ -125,26 +118,6 @@ def _filters(part: object) -> tuple[str | None, str | None] | None:
     return kind, cast('str | None', way)
 
 
-def _decoded(cursor: str, code: str, answer: dict[str, str]) -> tuple[list[str], tuple[str | None, str | None], _Key]:
-    """A relationships cursor's texts, filters and key, each checked by form; else the problem saying why."""
-    parts = cursor_parts(cursor) or []
-    texts = len(parts) == _CURSOR_PARTS and all(
-        isinstance(part, str) and form.fullmatch(part) for part, form in zip(parts[:4], _TEXT_FORMS, strict=True)
-    )
-    if not texts:
-        raise ProblemError('invalid-request', NOT_ISSUED, answer)
-    name, _, _, of = cast('list[str]', parts[:4])
-    if name != _NAME:
-        raise ProblemError(
-            'invalid-request', f'the cursor continues the {name} of {of}, not the {_NAME} of {code}', answer
-        )
-    issued = _filters(parts[4])
-    key = _key(parts[5]) if issued is not None else None
-    if issued is None or key is None:
-        raise ProblemError('invalid-request', NOT_ISSUED, answer)
-    return cast('list[str]', parts[:4]), issued, key
-
-
 def _walk(filters: tuple[str | None, str | None]) -> str:
     """A walk of relationships, by its `kind` and `direction`, as a detail names it."""
     kind, direction = filters
@@ -159,16 +132,14 @@ def _after(
     answer: dict[str, str],
 ) -> _Key:
     """The last key served before, from a cursor of this concept, release and filters; else the problem saying why."""
-    (_, terminology, version, of), issued, key = _decoded(cursor, code, answer)
-    if of != code:
-        detail = f'the cursor continues the relationships of {of}, not of {code}'
-    elif (terminology, version) != (state.source, state.version):
-        detail = f'the cursor continues {terminology}@{version}, not {state.source}@{state.version}'
-    elif issued != filters:
-        detail = f'the cursor continues {_walk(issued)}, not one {_walk(filters).removeprefix("a walk ")}'
-    else:
-        return key
-    raise ProblemError('invalid-request', detail, answer)
+    filtered, part = continued(cursor, _NAME, code, state, answer)
+    walked, key = _filters(filtered), _key(part)
+    if walked is None or key is None:
+        raise ProblemError('invalid-request', NOT_ISSUED, answer)
+    if walked != filters:
+        detail = f'the cursor continues {_walk(walked)}, not one {_walk(filters).removeprefix("a walk ")}'
+        raise ProblemError('invalid-request', detail, answer)
+    return key
 
 
 def _item(row: queries.Relationship) -> dict[str, object]:

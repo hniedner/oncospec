@@ -4,7 +4,6 @@ A concept answer names its content state (X1) and carries the licence statement 
 request's state is resolved names that state. A2's read of the store has one time limit, past which it is 503.
 """
 
-import json
 from typing import TYPE_CHECKING
 from typing import Annotated
 from typing import Final
@@ -16,6 +15,7 @@ from fastapi import Request
 from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route's annotations at run time)
 
 from oncospec import store
+from oncospec.queries import document_of
 from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import CodeParam
 from oncospec.service.answers import TerminologyParam
@@ -80,10 +80,6 @@ def concept_view(document: dict[str, object], view: str) -> dict[str, object]:
         concept['definitions'] = [entry for entry in entries if entry['code'] in _DEFINITIONS]
         concept['properties'] = [entry for entry in entries if entry['code'] not in _SYNONYMS | _DEFINITIONS]
     return concept
-
-
-def _document(value: str | None) -> dict[str, object] | None:
-    return None if value is None else cast('dict[str, object]', json.loads(value))
 
 
 class Terminology:
@@ -151,7 +147,7 @@ class Terminology:
             read.state = state_answer(state)
             row = cast('asyncpg.Record', await read.connection.fetchrow(_CONCEPT.format(schema=state.schema), code))
         date, stored = cast('tuple[str | None, str | None]', tuple(row))
-        document = _document(stored)
+        document = document_of(stored)
         answer = state_answer(state, date)
         if document is None:
             raise ProblemError('unknown-concept', f'{state.source}@{state.version} holds no concept {code}', answer)
