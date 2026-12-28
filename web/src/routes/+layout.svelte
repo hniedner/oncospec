@@ -14,11 +14,15 @@
 	);
 	// Whose content the page beside it shows.
 	let { attribution } = $derived(page.data as { attribution?: string });
-	let unknown = $derived([...new Set(page.url.searchParams.keys())]);
+	// A concept's page reads its parameters itself and says which it does not know.
+	let unknown = $derived(
+		(page.data as { kind?: string }).kind === 'concept' ? [] : [...new Set(page.url.searchParams.keys())]
+	);
 
 	// After a move the reader stands at the new page's heading; Back also returns to the place on the page.
-	afterNavigate(({ type }) => {
-		if (type === 'enter') return;
+	afterNavigate(({ type, shallow }) => {
+		// A shallow `goto` moves nowhere: it is a table that writes the address while the reader types.
+		if (type === 'enter' || (type === 'goto' && shallow)) return;
 		document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: type === 'popstate' });
 	});
 </script>

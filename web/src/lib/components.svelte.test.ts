@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 import AbsentPage from './AbsentPage.svelte';
+import { Api } from './api.svelte';
 import type { Concept, Event } from './concept';
 import ConceptPage from './ConceptPage.svelte';
 import CopyButtons from './CopyButtons.svelte';
@@ -14,6 +15,7 @@ import Start from './Start.svelte';
 const release = { terminology: 'ncit', version: '26.09d', current: true };
 const all = <T>(items: T[]) =>
 	new Growing({ items, total: items.length, next: null }, 2, () => Promise.reject(new Error()));
+const none = { items: [], total: 0, next: null };
 const shown = () => document.body.textContent.replace(/\s+/g, ' ').trim();
 const merge: Event = { action: 'merge', date: '2026-08-31', reference: { code: 'C14', name: 'Sarcoma', active: true } };
 
@@ -28,8 +30,11 @@ function concept(changed: Partial<Concept>, events: Event[] | undefined = []) {
 		concept: { code: 'C15', ...changed },
 		history: { events, attribution: undefined },
 		paths: all(names.map((name, at) => [{ code: `C${String(at + 1)}`, name }, { code: 'C15' }])),
-		parents: all([]),
-		children: all([]),
+		parents: none,
+		children: none,
+		api: new Api(() => Promise.reject(new Error())),
+		view: { filter: '', order: '', page: 1, unknown: [] },
+		onview: () => undefined,
 		asked: ['/terminology'],
 		address: 'http://localhost/'
 	});

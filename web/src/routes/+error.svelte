@@ -42,7 +42,7 @@
 {:else if named}
 	<p>The releases this service holds:</p>
 	<ul>
-		{#each releases as release (release.version)}
+		{#each releases as release (`${release.terminology}@${release.version}`)}
 			<li><a href={inside(release)}>{releaseName(release)}</a></li>
 		{/each}
 	</ul>

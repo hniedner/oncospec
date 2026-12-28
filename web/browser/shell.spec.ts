@@ -30,6 +30,17 @@ test('the start page opens under the policy without a complaint', async ({ page 
 	expect(found).toEqual([]);
 });
 
+test('a table that is paged and ordered breaks nothing of the policy', async ({ page }) => {
+	const found = await complaints(page);
+	await page.goto('/ncit@99.02b/concepts/C400');
+
+	await page.getByRole('button', { name: 'Next page' }).click();
+	await page.getByRole('columnheader', { name: 'Concept' }).getByRole('button', { name: 'Concept' }).click();
+
+	await expect(page.getByRole('columnheader', { name: 'Concept' })).toHaveAttribute('aria-sort', 'ascending');
+	expect(found).toEqual([]);
+});
+
 test('the policy is the one of the design sheet, and the shell names one script by its hash', async ({ request }) => {
 	const answer = await request.get('/ncit@26.09d/concepts/C4817');
 
@@ -73,6 +84,7 @@ test('scripts and styles stay within the design sheet: 100 kB and 20 kB, compres
 	await page.goto('/ncit@99.02b/concepts/C15', { waitUntil: 'networkidle' });
 
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ewing Sarcoma');
+	await expect(page.getByRole('table')).toBeVisible(); // the weight is that of the page with its table
 	const scripts = await total('script');
 	expect(scripts).toBeGreaterThan(20_000); // the scripts were seen at all
 	expect(scripts).toBeLessThanOrEqual(100_000);

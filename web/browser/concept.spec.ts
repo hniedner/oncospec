@@ -1,9 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { at, fakeClipboard, heading, holding, openCode, region, twoFrames } from './support';
-
-/** A word that stands by itself on the screen, as a status or a semantic type does. */
-const word = (page: Page, text: string) =>
-	page.getByRole('main').getByText(text, { exact: true }).filter({ visible: true });
+import { at, bodyRows, fakeClipboard, heading, holding, openCode, region, twoFrames, word } from './support';
 
 const paths = (page: Page) => region(page, /^Where it stands/);
 
@@ -237,31 +233,12 @@ test('a second press while the next paths load adds nothing twice', async ({ pag
 	await expect.poll(different(page)).toBe(102);
 });
 
-test('parents and children are linked, each with its exact number of children', async ({ page }) => {
-	await page.goto(at('C15'));
-
-	const parents = region(page, /^Parents(?! and)/);
-	await expect(parents).toContainText(/(?<![\dC])2(?!\d)/);
-	await expect(parents.getByRole('listitem')).toHaveText([
-		holding('Sarcoma', 'C14', '1 child'),
-		holding('Small Cell Tumor', 'C17', '1 child')
-	]);
-	await expect(parents.getByRole('link', { name: /Small Cell Tumor/ })).toHaveAttribute('href', at('C17'));
-	const children = region(page, /^Children/);
-	await expect(children).toContainText(/(?<![\dC])2(?!\d)/);
-	await expect(children.getByRole('listitem')).toHaveText([
-		holding('Bone Ewing Sarcoma', 'C18', 'no children'),
-		holding('Skin Ewing Sarcoma', 'C19', 'no children')
-	]);
-	await expect(children.getByRole('link', { name: /Bone/ })).toHaveAttribute('href', at('C18'));
-});
-
 test('a retired neighbour is marked "Retired"', async ({ page }) => {
 	await page.goto(at('C20'));
 
-	await expect(region(page, /^Children/).getByRole('listitem')).toHaveText([
-		holding('Old Sarcoma', 'C21', 'Retired', 'no children'),
-		holding('Unmarked Old Tumor', 'C24', 'Retired', 'no children')
+	await expect(bodyRows(page)).toHaveText([
+		holding('Child', 'Old Sarcoma', 'C21', 'Retired', 'no children'),
+		holding('Child', 'Unmarked Old Tumor', 'C24', 'Retired', 'no children')
 	]);
 });
 
@@ -311,7 +288,7 @@ test('another release of a concept has no history, and keeps every link in that 
 	await expect(history(page)).toContainText('The history of this release is not published.');
 	await expect(page.getByRole('contentinfo')).toContainText('NCI Thesaurus 99.01a');
 	await expect(page.getByRole('contentinfo')).not.toContainText('history from');
-	await expect(region(page, /^Children/).getByRole('listitem')).toHaveCount(2);
+	await expect(bodyRows(page)).toHaveCount(4);
 	const concepts = page.getByRole('main').locator('a[href*="/concepts/"]:not([href^="/terminology/"])');
 	// The address is what the claim is about, so the links are taken by their address, not by their name.
 	await expect

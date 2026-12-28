@@ -42,3 +42,39 @@ export const NAMES: Record<string, string> = { ncit: 'NCIt' };
 
 export const releaseName = ({ terminology, version }: Pick<Release, 'terminology' | 'version'>) =>
 	`${NAMES[terminology] ?? terminology} ${version}`;
+
+/** How a table's order is written in an address: a column's name, with `-` before it for descending. */
+export type Order = '' | `${'' | '-'}${'relation' | 'name' | 'type' | 'children'}`;
+
+/** What an address says about the table of a concept's page (docs/CONCEPT-PAGE.md, Addresses). */
+export interface TableAddress {
+	filter: string;
+	order: Order;
+	page: number;
+}
+
+const ORDER = /^-?(relation|name|type|children)$/;
+
+/** The table's part of an address, and the names of the parameters that are not followed. */
+export function readTableAddress(params: URLSearchParams): TableAddress & { unknown: string[] } {
+	const read: TableAddress = { filter: '', order: '', page: 1 };
+	const unknown: string[] = [];
+	for (const name of new Set(params.keys())) {
+		const value = params.get(name) ?? '';
+		if (name === 'filter' && Array.from(value).length <= 200) read.filter = value;
+		else if (name === 'order' && ORDER.test(value)) read.order = value as Order;
+		else if (name === 'page' && /^[1-9]\d{0,5}$/.test(value)) read.page = Number(value);
+		else unknown.push(name);
+	}
+	return { ...read, unknown };
+}
+
+/** The end of an address for the table: only what differs from the default. */
+export function tableSearch({ filter, order, page }: TableAddress): string {
+	const params = new URLSearchParams();
+	if (filter) params.set('filter', filter);
+	if (order) params.set('order', order);
+	if (page > 1) params.set('page', String(page));
+	const written = params.toString();
+	return written && `?${written}`;
+}

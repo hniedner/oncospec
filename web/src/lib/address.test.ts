@@ -1,5 +1,15 @@
 import { expect, test } from 'vitest';
-import { conceptPath, namedRelease, releaseName, releasesOf, startPath, typedCode, type Release } from './address';
+import {
+	conceptPath,
+	namedRelease,
+	readTableAddress,
+	releaseName,
+	releasesOf,
+	startPath,
+	tableSearch,
+	typedCode,
+	type Release
+} from './address';
 
 const earlier: Release = { terminology: 'ncit', version: '26.08e', current: false };
 const now: Release = { terminology: 'ncit', version: '26.09d', current: true };
@@ -51,4 +61,52 @@ test.each([
 	['', undefined]
 ])('typed as a code, "%s" is %s', (text, code) => {
 	expect(typedCode(text)).toBe(code);
+});
+
+const DEFAULTS = { filter: '', order: '', page: 1 } as const;
+const read = (search: string) => readTableAddress(new URLSearchParams(search));
+
+test.each([
+	['', {}],
+	['filter=soft+tissue', { filter: 'soft tissue' }],
+	[`filter=${'a'.repeat(200)}`, { filter: 'a'.repeat(200) }],
+	['order=relation', { order: 'relation' }],
+	['order=-children', { order: '-children' }],
+	['order=name&page=3', { order: 'name', page: 3 }],
+	['order=-type', { order: '-type' }]
+])('"%s" of an address is followed', (search, part) => {
+	expect(read(search)).toEqual({ ...DEFAULTS, ...part, unknown: [] });
+});
+
+test.each([
+	['order=status', 'order'],
+	['order=--name', 'order'],
+	['order=-', 'order'],
+	['order=constructor', 'order'],
+	['page=0', 'page'],
+	['page=-1', 'page'],
+	['page=1.5', 'page'],
+	['page=1e3', 'page'],
+	['page=two', 'page'],
+	['page=', 'page'],
+	[`filter=${'a'.repeat(201)}`, 'filter'],
+	['view=table', 'view'],
+	['__proto__=1', '__proto__']
+])('"%s" of an address is not followed, and is named', (search, name) => {
+	const { unknown, ...state } = read(search);
+
+	expect(state).toEqual(DEFAULTS);
+	expect(unknown).toHaveLength(1);
+	expect(unknown[0]).toContain(name);
+});
+
+test('what is not followed leaves the rest of the address followed', () => {
+	expect(read('order=size&filter=bone')).toMatchObject({ filter: 'bone', order: '' });
+});
+
+test('only what differs from the default is written, and reads back as it was', () => {
+	expect(tableSearch(DEFAULTS)).toBe('');
+	expect(tableSearch({ ...DEFAULTS, page: 2 })).toBe('?page=2');
+	const state = { filter: 'a&b = #c+d', order: '-name', page: 4 } as const;
+	expect(read(tableSearch(state).slice(1))).toEqual({ ...state, unknown: [] });
 });
