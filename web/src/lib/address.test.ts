@@ -63,7 +63,7 @@ test.each([
 	expect(typedCode(text)).toBe(code);
 });
 
-const DEFAULTS = { filter: '', order: '', page: 1 } as const;
+const DEFAULTS = { view: 'side', filter: '', order: '', page: 1 } as const;
 const read = (search: string) => readTableAddress(new URLSearchParams(search));
 
 test.each([
@@ -73,7 +73,12 @@ test.each([
 	['order=relation', { order: 'relation' }],
 	['order=-children', { order: '-children' }],
 	['order=name&page=3', { order: 'name', page: 3 }],
-	['order=-type', { order: '-type' }]
+	['order=-type', { order: '-type' }],
+	['view=side', {}],
+	['view=graph-table', { view: 'graph-table' }],
+	['view=table-graph', { view: 'table-graph' }],
+	['view=table', { view: 'table' }],
+	['view=graph', { view: 'graph' }]
 ])('"%s" of an address is followed', (search, part) => {
 	expect(read(search)).toEqual({ ...DEFAULTS, ...part, unknown: [] });
 });
@@ -90,7 +95,9 @@ test.each([
 	['page=two', 'page'],
 	['page=', 'page'],
 	[`filter=${'a'.repeat(201)}`, 'filter'],
-	['view=table', 'view'],
+	['view=grid', 'view'],
+	['view=Table', 'view'],
+	['view=', 'view'],
 	['__proto__=1', '__proto__']
 ])('"%s" of an address is not followed, and is named', (search, name) => {
 	const { unknown, ...state } = read(search);
@@ -107,6 +114,12 @@ test('what is not followed leaves the rest of the address followed', () => {
 test('only what differs from the default is written, and reads back as it was', () => {
 	expect(tableSearch(DEFAULTS)).toBe('');
 	expect(tableSearch({ ...DEFAULTS, page: 2 })).toBe('?page=2');
-	const state = { filter: 'a&b = #c+d', order: '-name', page: 4 } as const;
+	const state = { view: 'table-graph', filter: 'a&b = #c+d', order: '-name', page: 4 } as const;
 	expect(read(tableSearch(state).slice(1))).toEqual({ ...state, unknown: [] });
+});
+
+test('the arrangement is written first, before filter, order and page', () => {
+	const state = { page: 2, order: 'name', filter: 'bone', view: 'graph' } as const;
+
+	expect(tableSearch(state)).toBe('?view=graph&filter=bone&order=name&page=2');
 });
