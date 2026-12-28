@@ -78,6 +78,7 @@ A page's address is the API's address of the same thing, without `/terminology`:
   | `page` | a whole number from 1 | 1 |
 
   An unknown parameter or value is not followed: the default is shown, and the page says so.
+- **The arrangement goes along** to the next concept and to another release; filter, order and page do not.
 - **Not in it:** the divider's place, and what was opened or moved in the graph.
 - **What the server answers.** A page is one built shell. The server gives it for `/` and for a GET whose first part has
   the form `{terminology}@{version}`. The built files lie under `/_app/`, beside `/favicon.svg`. These are reserved, as
@@ -143,6 +144,8 @@ WCAG 2.2, level AA.
 - Whatever the graph can do can also be done from the table or the graph as text.
 - No meaning rests on colour alone: "Retired" is a word, a parent is called a parent.
 - After a move to another concept the focus is on its heading. A change of arrangement keeps focus and scroll places.
+- With the graph above the table, Tab reaches the table first. This is a known departure from WCAG 2.4.3: moving the
+  elements would lose what the user has set in them (D31).
 - The divider moves by arrow keys. Each arrangement has a name for a screen reader and a tooltip.
 - At 400 % zoom, or in a window under 900 px, the views stand one below the other and the page scrolls.
 - Reduced motion and the system's light or dark setting are followed.

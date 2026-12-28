@@ -265,8 +265,15 @@ summary h2 {
 	overflow-wrap: break-word;
 }
 
+/* In a narrow pane the filter wraps under its label, and does not stand out of the pane. */
+.sdt > .sdt-search {
+	min-width: 0;
+	max-width: 100%;
+}
+
 .sdt input[type='search'] {
 	width: 18rem;
+	scroll-margin-block: 0.5rem; /* brought into view, its focus ring is not cut */
 }
 
 .relations .row {
@@ -284,4 +291,172 @@ summary h2 {
 	overflow: hidden;
 	clip-path: inset(50%);
 	white-space: nowrap;
+}
+
+.arrangements {
+	display: flex;
+	align-self: center;
+	margin-inline-start: auto;
+}
+
+.arrangements button {
+	position: relative;
+	padding: 0.3rem 0.55rem 0.15rem;
+	border-color: var(--edge);
+	border-radius: 0;
+	background: var(--surface);
+	color: inherit;
+}
+
+.arrangements button + button {
+	border-inline-start-width: 0;
+}
+
+.arrangements button:first-child {
+	border-radius: 0.4rem 0 0 0.4rem;
+}
+
+.arrangements button:last-child {
+	border-radius: 0 0.4rem 0.4rem 0;
+}
+
+.arrangements button[aria-pressed='true'] {
+	background: var(--accent);
+	color: var(--on-accent);
+}
+
+.arrangements button:focus-visible {
+	z-index: 1; /* its ring lies over the neighbours */
+}
+
+/* The chosen one is told by more than colour: a thick line under its picture. */
+.arrangements svg {
+	display: block;
+	width: 1.5rem;
+	height: 1.4rem;
+	padding-bottom: 0.1rem;
+	border-bottom: 3px solid transparent;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.4;
+}
+
+.arrangements [aria-pressed='true'] svg {
+	border-bottom-color: currentColor;
+}
+
+/* Small windows: the panes stand one below the other at their own height, and the page scrolls. */
+.panes {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	margin-top: 0.5rem;
+}
+
+.panes[data-view='graph-table'] {
+	flex-direction: column-reverse; /* the page's order, and Tab's, stays table before graph */
+}
+
+.pane {
+	min-width: 0;
+	min-height: 0;
+	padding: 0.5rem 0.75rem;
+	border: 1px solid var(--line);
+	border-radius: 0.5rem;
+	background: var(--surface);
+}
+
+.pane h3 {
+	margin: 0;
+	font-size: 1rem;
+}
+
+.panes[data-view='table'] > .graph,
+.panes[data-view='graph'] > .table,
+.divider {
+	display: none;
+}
+
+@media (width >= 900px) and (height >= 600px) {
+	.panes {
+		height: min(35rem, 100vh);
+		gap: 0;
+	}
+
+	.panes[data-view='side'] {
+		flex-direction: row;
+	}
+
+	.panes[data-view='graph-table'],
+	.panes[data-view='table-graph'] {
+		height: min(47.5rem, 100vh);
+	}
+
+	.pane {
+		flex: 1 1 0;
+		overflow: auto;
+	}
+
+	/* The left or upper pane has its share of what the divider leaves, the other the rest. */
+	.pane.first {
+		flex: 0 0 calc((100% - 1.5rem) * var(--first));
+	}
+
+	/* The table scrolls within its pane, between its filter and its pager. */
+	.pane.table {
+		display: flex;
+		flex-direction: column;
+		padding-inline: 0.25rem; /* at its narrowest it leaves the table 240 px */
+	}
+
+	.pane.table > .sdt {
+		flex: 1 1 0;
+		flex-flow: column;
+		min-height: 0;
+	}
+
+	.pane.table > .sdt > * {
+		flex: none;
+		align-self: stretch;
+	}
+
+	.pane.table > .sdt > :where(.sdt-search, .sdt-button, span, button) {
+		align-self: flex-end;
+	}
+
+	.pane.table > .sdt > .sdt-region {
+		flex: 1 1 0;
+		min-height: 3rem;
+		overflow-anchor: none; /* rows that wrap anew as the divider moves do not move the place */
+	}
+
+	.pane.table .sdt-region:focus-visible {
+		outline-offset: -3px; /* the pane would cut a ring outside */
+	}
+
+	.divider {
+		display: grid;
+		flex: 0 0 1.5rem;
+		place-items: center;
+		cursor: row-resize;
+		touch-action: none; /* a finger moves it, and does not scroll */
+		user-select: none;
+	}
+
+	.divider::after {
+		content: '';
+		width: 2.75rem;
+		height: 4px;
+		border-radius: 2px;
+		background: var(--edge);
+	}
+
+	.panes[data-view='side'] > .divider {
+		cursor: col-resize;
+	}
+
+	.panes[data-view='side'] > .divider::after {
+		width: 4px;
+		height: 2.75rem;
+	}
 }

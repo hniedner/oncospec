@@ -299,3 +299,37 @@ test.each([
 
 	expect(kit.goto).not.toHaveBeenCalled();
 });
+
+test('the code of the open concept goes nowhere; another takes the arrangement of the address along', async () => {
+	layout({ release: 'ncit@26.09d', code: 'C15' }, '?view=table');
+	const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Open a code' });
+
+	await fireEvent.input(field, { target: { value: ' c15 ' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+	expect([field.value, kit.goto.mock.calls]).toEqual(['', []]);
+	await fireEvent.input(field, { target: { value: 'C9' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+
+	expect(kit.goto.mock.calls).toEqual([['/ncit@26.09d/concepts/C9?view=table']]);
+});
+
+test.each([
+	['?view=graph&size=1', 'without them: size.'],
+	['?view=grid', 'without them: view.']
+])('the page of a code the release does not hold, at %s, ends "%s"', (search, told) => {
+	Object.assign(kit.page, { params: { code: 'C999' }, url: at(`/${search}`), data: { kind: 'absent' } });
+	const data = { releases: [now] };
+	render(Layout, { props: { data: data as never, params: {} as never, children: (() => undefined) as never } });
+
+	expect(screen.getByRole('main').textContent).toContain(told);
+});
+
+test('the code of a page that failed can be opened again', async () => {
+	Object.assign(kit.page, { error: { message: 'away' } });
+	layout({ release: 'ncit@26.09d', code: 'C15' });
+
+	await fireEvent.input(screen.getByRole('textbox', { name: 'Open a code' }), { target: { value: 'C15' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+
+	expect(kit.goto.mock.calls).toEqual([['/ncit@26.09d/concepts/C15']]);
+});

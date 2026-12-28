@@ -38,6 +38,13 @@ async function untyped(page: Page): Promise<void> {
 	await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
 }
 
+async function arranged(page: Page, view: string, name: string): Promise<void> {
+	await opened(page, `${at('C400')}?view=${view}`, 'Large Family');
+	await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+	// The rows and their types are there, or the check would read a page half made.
+	await expect(page.getByRole('main')).not.toContainText('being read');
+}
+
 const pages: readonly { called: string; open: (page: Page) => Promise<void> }[] = [
 	{
 		called: 'the start page',
@@ -49,6 +56,18 @@ const pages: readonly { called: string; open: (page: Page) => Promise<void> }[] 
 	{ called: "C15's page with everything unfolded", open: unfolded },
 	{ called: 'a table of several pages, ordered and filtered', open: ordered },
 	{ called: 'a table whose semantic types did not come', open: untyped },
+	...(
+		[
+			['side', 'Side by side'],
+			['graph-table', 'Graph above table'],
+			['table-graph', 'Table above graph'],
+			['table', 'Table only'],
+			['graph', 'Graph only']
+		] as const
+	).map(([view, name]) => ({
+		called: `a concept's page in the arrangement "${name}"`,
+		open: (page: Page) => arranged(page, view, name)
+	})),
 	{
 		called: "a retired code's page",
 		open: async (page) => {

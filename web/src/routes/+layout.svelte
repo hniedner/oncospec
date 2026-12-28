@@ -2,7 +2,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import '../app.css';
-	import { namedRelease } from '#lib/address.ts';
+	import { namedRelease, readTableAddress } from '#lib/address.ts';
 	import CodeForm from '#lib/CodeForm.svelte';
 	import ReleaseChoice from '#lib/ReleaseChoice.svelte';
 	import type { LayoutProps } from './$types';
@@ -14,10 +14,21 @@
 	);
 	// Whose content the page beside it shows.
 	let { attribution } = $derived(page.data as { attribution?: string });
-	// A concept's page reads its parameters itself and says which it does not know.
-	let unknown = $derived(
-		(page.data as { kind?: string }).kind === 'concept' ? [] : [...new Set(page.url.searchParams.keys())]
+	// The code in the address of a page that opened.
+	let open = $derived(page.error ? undefined : page.params.code);
+	// What a concept's address says of the arrangement; no other page has one. `page.shallow` as on the concept's page.
+	let arrangement = $derived(
+		page.params.code ? readTableAddress((page.shallow?.url ?? page.url).searchParams).view : 'side'
 	);
+	// A concept's page reads its parameters itself and says which it does not know. The page of a code that the release
+	// does not hold keeps a known `view`, to carry it on.
+	let unknown = $derived.by(() => {
+		const { kind } = page.data as { kind?: string };
+		if (kind === 'concept') return [];
+		const names = [...new Set(page.url.searchParams.keys())];
+		if (kind !== 'absent' || readTableAddress(page.url.searchParams).unknown.includes('view')) return names;
+		return names.filter((name) => name !== 'view');
+	});
 
 	// After a move the reader stands at the new page's heading; Back also returns to the place on the page.
 	afterNavigate(({ type, shallow }) => {
@@ -29,8 +40,13 @@
 
 <header>
 	<a class="home" href="/" data-sveltekit-reload={data.away ? '' : 'off'}>OncoSpec</a>
-	{#if release}<CodeForm {release} />{/if}
-	{#if data.releases.length}<ReleaseChoice releases={data.releases} {release} code={page.params.code} />{/if}
+	{#if release}<CodeForm {release} {open} {arrangement} />{/if}
+	{#if data.releases.length}<ReleaseChoice
+			releases={data.releases}
+			{release}
+			code={page.params.code}
+			{arrangement}
+		/>{/if}
 </header>
 
 <main>

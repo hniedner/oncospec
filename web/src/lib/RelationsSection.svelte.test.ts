@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { expect, test, vi } from 'vitest';
 import type { TableAddress } from './address';
 import { Api } from './api.svelte';
@@ -29,7 +30,7 @@ function section(view: Partial<TableAddress> = {}, next: string | null = null) {
 			parents: { items: [item('C1', 'Zeta', 1)], total: 1, next: null },
 			children: { items: [item('C2', 'Alpha')], total: next ? 2 : 1, next },
 			api,
-			view: { filter: '', order: '', page: 1, unknown: [], ...view },
+			view: { view: 'side', filter: '', order: '', page: 1, unknown: [], ...view },
 			onview
 		});
 	return { service, onview, mount };
@@ -50,7 +51,7 @@ test('an order by name or type is shown and told to the address', async () => {
 	await fireEvent.click(header('Semantic type'));
 
 	expect(firstRow()).toContain('Finding');
-	expect(onview).toHaveBeenLastCalledWith({ filter: '', order: 'type', page: 1 });
+	expect(onview).toHaveBeenLastCalledWith({ view: 'side', filter: '', order: 'type', page: 1 });
 	await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'zeta' } });
 	await waitFor(() => {
 		expect(rows()).toHaveLength(1);
@@ -114,7 +115,7 @@ function large(view: Partial<TableAddress> = {}, waits = false) {
 		parents: { items: [], total: 0, next: null },
 		children: { items, total: 120, next: null },
 		api,
-		view: { filter: '', order: '', page: 1, unknown: [], ...view },
+		view: { view: 'side', filter: '', order: '', page: 1, unknown: [], ...view },
 		onview
 	});
 	const open = async () => {
@@ -144,7 +145,7 @@ test('an order by type starts at the first page, and shows no pager until it is 
 	expect(pager()).toBeNull();
 	await open();
 	await settled('Anatomy');
-	expect(onview).toHaveBeenLastCalledWith({ filter: '', order: 'type', page: 1 });
+	expect(onview).toHaveBeenLastCalledWith({ view: 'side', filter: '', order: 'type', page: 1 });
 	expect(pager()).not.toBeNull();
 });
 
@@ -161,7 +162,7 @@ test('an order asked for while the types are read takes the place of the one by 
 	await waitFor(() => {
 		expect(firstRow()).toContain('Anatomy');
 	});
-	expect(onview).toHaveBeenLastCalledWith({ filter: '', order: 'name', page: 1 });
+	expect(onview).toHaveBeenLastCalledWith({ view: 'side', filter: '', order: 'name', page: 1 });
 	expect(screen.getByRole('columnheader', { name: 'Semantic type' }).getAttribute('aria-sort')).toBeNull();
 });
 
@@ -170,12 +171,12 @@ test('a filter typed while an address waits for its order by type is kept, and s
 
 	await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'member' } });
 	await waitFor(() => {
-		expect(onview).toHaveBeenLastCalledWith({ filter: 'member', order: 'type', page: 1 });
+		expect(onview).toHaveBeenLastCalledWith({ view: 'side', filter: 'member', order: 'type', page: 1 });
 	});
 	await open();
 
 	await settled('Anatomy');
-	expect(onview).toHaveBeenLastCalledWith({ filter: 'member', order: 'type', page: 1 });
+	expect(onview).toHaveBeenLastCalledWith({ view: 'side', filter: 'member', order: 'type', page: 1 });
 });
 
 test('a row that "Try again" brings takes its place in an order by type, also from a page out of sight', async () => {
@@ -196,7 +197,7 @@ test('a row that "Try again" brings takes its place in an order by type, also fr
 		parents: { items: [], total: 0, next: null },
 		children: { items, total: 61, next: '/more' },
 		api,
-		view: { filter: '', order: '-type', page: 1, unknown: [] },
+		view: { view: 'side', filter: '', order: '-type', page: 1, unknown: [] },
 		onview: vi.fn()
 	});
 	await settled('Finding');
@@ -231,11 +232,23 @@ test('one column orders the table, also with Shift; and the filter does not look
 
 	await fireEvent.click(header('Concept'), { shiftKey: true });
 
-	expect(onview).toHaveBeenLastCalledWith({ filter: '', order: 'name', page: 1 });
+	expect(onview).toHaveBeenLastCalledWith({ view: 'side', filter: '', order: 'name', page: 1 });
 	expect(document.querySelectorAll('th[aria-sort]')).toHaveLength(1);
 	await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'virus' } });
 	await waitFor(() => {
 		expect(screen.queryByText('C220')).toBeNull();
 		expect(screen.getByRole('table').textContent).toMatch(/no matching/i);
 	});
+});
+
+test('the pressed arrangement is told to the address, with what the table shows', () => {
+	const { mount, onview } = section({ view: 'table' });
+	mount();
+	expect(header('Table only').getAttribute('aria-pressed')).toBe('true');
+
+	header('Graph above table').click();
+	flushSync();
+
+	expect(header('Graph above table').getAttribute('aria-pressed')).toBe('true');
+	expect(onview).toHaveBeenLastCalledWith({ view: 'graph-table', filter: '', order: '', page: 1 });
 });

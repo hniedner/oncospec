@@ -33,7 +33,7 @@ function concept(changed: Partial<Concept>, events: Event[] | undefined = []) {
 		parents: none,
 		children: none,
 		api: new Api(() => Promise.reject(new Error())),
-		view: { filter: '', order: '', page: 1, unknown: [] },
+		view: { view: 'side', filter: '', order: '', page: 1, unknown: [] },
 		onview: () => undefined,
 		asked: ['/terminology'],
 		address: 'http://localhost/'

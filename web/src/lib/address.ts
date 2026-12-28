@@ -27,8 +27,9 @@ export function namedRelease(releases: Release[], part: string): Release | undef
 
 export const startPath = ({ terminology, version, current }: Release) => (current ? '/' : `/${terminology}@${version}`);
 
-export const conceptPath = ({ terminology, version }: Release, code: string) =>
-	`/${terminology}@${version}/concepts/${code}`;
+/** A concept's page, in the arrangement the reader is in, so that it goes along. */
+export const conceptPath = ({ terminology, version }: Release, code: string, view: View = 'side') =>
+	`/${terminology}@${version}/concepts/${code}${tableSearch({ view, filter: '', order: '', page: 1 })}`;
 
 export const isCode = (text: string) => /^C[1-9][0-9]{0,8}$/.test(text);
 
@@ -46,8 +47,13 @@ export const releaseName = ({ terminology, version }: Pick<Release, 'terminology
 /** How a table's order is written in an address: a column's name, with `-` before it for descending. */
 export type Order = '' | `${'' | '-'}${'relation' | 'name' | 'type' | 'children'}`;
 
+/** How the table and the graph's pane are arranged (docs/CONCEPT-PAGE.md, Addresses). */
+export const VIEWS = ['side', 'graph-table', 'table-graph', 'table', 'graph'] as const;
+export type View = (typeof VIEWS)[number];
+
 /** What an address says about the table of a concept's page (docs/CONCEPT-PAGE.md, Addresses). */
 export interface TableAddress {
+	view: View;
 	filter: string;
 	order: Order;
 	page: number;
@@ -55,23 +61,27 @@ export interface TableAddress {
 
 const ORDER = /^-?(relation|name|type|children)$/;
 
+/** Takes one parameter into what was read, and says whether it is followed. */
+function follow(read: TableAddress, name: string, value: string): boolean {
+	if (name === 'view' && (VIEWS as readonly string[]).includes(value)) read.view = value as View;
+	else if (name === 'filter' && Array.from(value).length <= 200) read.filter = value;
+	else if (name === 'order' && ORDER.test(value)) read.order = value as Order;
+	else if (name === 'page' && /^[1-9]\d{0,5}$/.test(value)) read.page = Number(value);
+	else return false;
+	return true;
+}
+
 /** The table's part of an address, and the names of the parameters that are not followed. */
-export function readTableAddress(params: URLSearchParams): TableAddress & { unknown: string[] } {
-	const read: TableAddress = { filter: '', order: '', page: 1 };
-	const unknown: string[] = [];
-	for (const name of new Set(params.keys())) {
-		const value = params.get(name) ?? '';
-		if (name === 'filter' && Array.from(value).length <= 200) read.filter = value;
-		else if (name === 'order' && ORDER.test(value)) read.order = value as Order;
-		else if (name === 'page' && /^[1-9]\d{0,5}$/.test(value)) read.page = Number(value);
-		else unknown.push(name);
-	}
+export function readTableAddress(params: Pick<URLSearchParams, 'get' | 'keys'>): TableAddress & { unknown: string[] } {
+	const read: TableAddress = { view: 'side', filter: '', order: '', page: 1 };
+	const unknown = [...new Set(params.keys())].filter((name) => !follow(read, name, params.get(name) ?? ''));
 	return { ...read, unknown };
 }
 
 /** The end of an address for the table: only what differs from the default. */
-export function tableSearch({ filter, order, page }: TableAddress): string {
+export function tableSearch({ view, filter, order, page }: TableAddress): string {
 	const params = new URLSearchParams();
+	if (view !== 'side') params.set('view', view);
 	if (filter) params.set('filter', filter);
 	if (order) params.set('order', order);
 	if (page > 1) params.set('page', String(page));
