@@ -41,6 +41,7 @@ test.each([
 
 test('a concept keeps its release in the address; the start page only where it is not the current one', () => {
 	expect(conceptPath(now, 'C4817')).toBe('/ncit@26.09d/concepts/C4817');
+	expect(conceptPath(now, 'C4817', 'graph')).toBe('/ncit@26.09d/concepts/C4817?view=graph');
 	expect(startPath(now)).toBe('/');
 	expect(startPath(earlier)).toBe('/ncit@26.08e');
 });

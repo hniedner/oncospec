@@ -234,9 +234,9 @@ test('an unknown arrangement is named, and the page opens side by side', async (
 
 test('every link to a concept leads there in the present arrangement', async ({ page }) => {
 	await open(page, at('C15'));
-	const path = region(page, /^Where it stands/)
-		.getByRole('link', { name: 'Small Cell Tumor' })
-		.first();
+	const paths = region(page, /^Where it stands/);
+	await paths.getByRole('button', { name: 'Show 1 more path' }).click();
+	const path = paths.getByRole('link', { name: 'Small Cell Tumor' }).first();
 	const row = table(page).getByRole('link', { name: 'Small Cell Tumor' });
 
 	await choose(page, 'Graph above table');
