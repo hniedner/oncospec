@@ -365,14 +365,16 @@ def test_a_cursor_with_a_key_the_service_cannot_have_issued_is_an_invalid_reques
     synthetic: TestClient, key: str
 ) -> None:
     """Given an issued cursor whose key (its last part, the last code served) is replaced by one the service never
-    writes there, then 400 `invalid-request` whose detail names the cursor: never a server error, never an empty
-    page."""
+    writes there, then 400 `invalid-request` whose detail names the cursor and which names the state that was resolved:
+    never a server error, never an empty page."""
     parts = parts_of(cursor_of(synthetic, members_of(MAIN)))
     assert parts[-1] == MAIN_MEMBERS[99]
 
     refused = synthetic.get(members_of(MAIN), params={'cursor': cursor_holding([*parts[:-1], key])})
 
-    assert 'cursor' in assert_problem(refused, '/problems/invalid-request')['detail']
+    body = assert_problem(refused, '/problems/invalid-request')
+    assert 'cursor' in body['detail']
+    assert body['state'] == answered(synthetic, members_of(MAIN))['state']
 
 
 @pytest.mark.parametrize(

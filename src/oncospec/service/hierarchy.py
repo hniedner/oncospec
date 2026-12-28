@@ -75,7 +75,7 @@ _TEXT_FORMS: Final = (
     re.compile(pattern('terminology')),
     re.compile(pattern('version')),
 )
-_NAMING_PARTS: Final = 4
+_FEWEST_PARTS: Final = 5
 NOT_ISSUED: Final = 'the cursor is not one this service issued'
 
 # `maxDepth` as the contract writes an integer of at least 1: decimal digits, no sign, space, underscore or leading
@@ -163,7 +163,7 @@ def _issued(cursor: str) -> tuple[list[str], str | None, list[object]] | None:
     """The parts of a cursor: its list, terminology and version, its code (None for the top concepts) and, not yet
     checked, the rest; None if it does not begin as every cursor this service issues."""
     parts = cursor_parts(cursor) or []
-    if len(parts) < _NAMING_PARTS or not all(
+    if len(parts) < _FEWEST_PARTS or not all(
         isinstance(part, str) and form.fullmatch(part) for part, form in zip(parts[:3], _TEXT_FORMS, strict=True)
     ):
         return None
