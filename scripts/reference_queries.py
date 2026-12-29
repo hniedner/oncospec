@@ -448,7 +448,7 @@ class Reference:
         codes = dict.fromkeys(step for path in page for step in path)
         documents = self._documents(set(codes))
         after = offset + limit if offset + limit < total else None
-        below = {step: self.children(step, limit=1).total for step in codes if documents.get(step) is not None}
+        below = {step: len(self._children.get(step, {})) for step in codes if documents.get(step) is not None}
         return PathPage(total, page, {step: documents.get(step) for step in codes}, after, below)
 
     def _steps(self, code: str) -> list[str]:
