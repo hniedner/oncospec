@@ -227,6 +227,7 @@ button {
 	background: currentColor;
 	clip-path: polygon(0 0, 100% 50%, 0 100%);
 	content: '';
+	forced-color-adjust: none; /* its colour is the text's there too */
 }
 
 .fold[aria-expanded='true']::before {
