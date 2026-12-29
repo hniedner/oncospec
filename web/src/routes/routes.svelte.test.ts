@@ -46,7 +46,7 @@ const answering = ((path: string) =>
 
 /** Runs a load function with what SvelteKit would hand it. */
 async function run<T>(load: (event: never) => T, event: object) {
-	return await load({ fetch: answering, ...event } as never);
+	return await load({ depends: vi.fn(), fetch: answering, ...event } as never);
 }
 const parent = (data: object) => () => Promise.resolve(data);
 const at = (path: string) => new URL(path, 'http://localhost');
@@ -58,7 +58,7 @@ beforeEach(() => {
 	kit.navigating.to = null;
 });
 
-test('the releases are read once; a service that is away is left for the page to say', async () => {
+test('the releases are read; a service that is away is left for the page to say', async () => {
 	expect(await run(loadReleases, { url: at('/') })).toEqual({ releases: [now] });
 
 	const away = await run(loadReleases, { url: at('/'), fetch: () => Promise.reject(new Error('refused')) });
