@@ -10,6 +10,9 @@ import {
 	region,
 	table,
 	tabTo,
+	tabToTreeRow,
+	treeRow,
+	treeRows,
 	word
 } from './support';
 
@@ -35,24 +38,21 @@ test('task 1: type a code, read what it is and that it is in use, take it along'
 
 test('task 2: open all paths, then a parent to see what is below it', async ({ page, browserName }) => {
 	await page.goto(at('C15'));
-	const paths = region(page, /^Hierarchy/);
-	await expect(paths).toContainText(/(?<!\d)3 paths/);
+	await expect(region(page, /^Hierarchy/)).toContainText(/(?<!\d)3 paths/);
+	await expect(treeRows(page).filter({ hasText: 'this concept' })).toHaveCount(3);
 
-	await tabTo(page, browserName, paths.getByRole('button', { name: 'Show 1 more path' }));
-	await page.keyboard.press('Enter');
-	await expect(paths.getByRole('link', { name: 'Small Cell Tumor' })).toBeVisible();
-	await expect(bodyRows(page).filter({ hasText: 'Parent' })).toHaveCount(2);
-	await tabTo(page, browserName, table(page).getByRole('link', { name: 'Sarcoma', exact: true }));
+	await tabToTreeRow(page, browserName, treeRows(page).filter({ hasText: 'this concept' }).first());
+	await page.keyboard.press('ArrowUp');
+	await expect(treeRow(page, 'Sarcoma').first()).toBeFocused();
 	await page.keyboard.press('Enter');
 
 	await expect(page).toHaveURL(at('C14'));
 	await expect(heading(page)).toHaveText('Sarcoma');
 	await expect(heading(page)).toBeFocused();
-	await expect(table(page).getByRole('link')).toHaveText([
-		'Malignant Neoplasm',
-		'Soft Tissue Neoplasm',
-		'Ewing Sarcoma'
-	]);
+	const place = treeRows(page).filter({ hasText: 'this concept' }).first();
+	await tabToTreeRow(page, browserName, place);
+	await page.keyboard.press('ArrowRight');
+	await expect(treeRow(page, 'Ewing Sarcoma')).toBeVisible();
 });
 
 test('task 2 in the graph: open all paths, then a parent to see what shares it', async ({ page, browserName }) => {
@@ -128,9 +128,14 @@ test('task 5: walk down from the top concepts without a code, and Back returns',
 	await page.keyboard.press('Enter');
 	await expect(heading(page)).toHaveText('Disorder');
 	await expect(heading(page)).toBeFocused();
+	// The name wanted is the first child each time: Right opens the concept, Right again goes to that child.
 	for (const name of ['Neoplasm', 'Neoplasm by Category', 'Malignant Neoplasm']) {
-		const child = table(page).getByRole('link', { name, exact: true });
-		await tabTo(page, browserName, child);
+		const place = treeRows(page).filter({ hasText: 'this concept' });
+		await tabToTreeRow(page, browserName, place);
+		await page.keyboard.press('ArrowRight');
+		await expect(treeRow(page, name)).toBeVisible();
+		await page.keyboard.press('ArrowRight');
+		await expect(treeRow(page, name)).toBeFocused();
 		await page.keyboard.press('Enter');
 		await expect(heading(page)).toHaveText(name);
 		await expect(heading(page)).toBeFocused();

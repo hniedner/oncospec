@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { expect, test, type Page, type Route } from '@playwright/test';
-import { at, bodyRows, filterField, heading, table, tabTo, twoFrames } from './support';
+import { expect, test, type Page } from '@playwright/test';
+import { at, bodyRows, filterField, heading, hold, table, tabTo, twoFrames } from './support';
 
 // The graph of a concept's parents and children, linked with the table (#118), over the concepts of
 // tests/web_service.py. C15 "Ewing Sarcoma" has the parents C14 and C17 and the children C18 and C19; C400 "Large
@@ -62,17 +62,6 @@ async function asText(page: Page): Promise<void> {
 async function openConcept(page: Page, name: string): Promise<void> {
 	await box(page, name).check();
 	await openButton(page).click();
-}
-
-async function hold(page: Page, pattern: RegExp) {
-	const waiting: Route[] = [];
-	let open = false;
-	await page.route(pattern, (route) => (open ? route.continue() : void waiting.push(route)));
-	const release = async () => {
-		open = true;
-		await Promise.all(waiting.map((route) => route.continue()));
-	};
-	return { waiting, release };
 }
 
 /**

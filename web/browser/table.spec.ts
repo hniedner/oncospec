@@ -394,7 +394,9 @@ test('a move that is under way is not undone when the table is ready and writes 
 	await page.goto(`${at('C400')}?page=9`); // past the end: the table will write the address anew
 	await expect.poll(() => children.waiting.length).toBeGreaterThan(0);
 
-	await region(page, 'Hierarchy').getByRole('link', { name: 'Neoplasm', exact: true }).first().click();
+	// The role "treeitem" hides the role "link", so the tree's link is found as the element it is.
+	const name = page.getByText('Neoplasm', { exact: true });
+	await region(page, 'Hierarchy').getByRole('tree').locator('a').filter({ has: name }).first().click();
 	await expect.poll(() => next.waiting.length).toBeGreaterThan(0);
 	await children.release();
 	await expect(section(page)).toContainText('of 107 rows');

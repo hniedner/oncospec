@@ -51,14 +51,13 @@ test('a concept with nothing but its code says what the release does not hold', 
 	expect(screen.queryByRole('note')).toBeNull();
 });
 
-test('a full concept shows its types, its synonyms and the first two of its paths', () => {
+test('a full concept shows its types and its synonyms', () => {
 	const properties = [{ code: 'P106', type: 'Semantic_Type', value: 'Neoplastic Process' }];
 	const synonyms = [{ code: 'P90', type: 'FULL_SYN', value: 'ES' }];
 	concept({ name: 'Sarcoma', status: ['Header_Concept'], properties, synonyms });
 
 	expect(shown()).toContain('Copy link Header Neoplastic Process');
 	expect(shown()).toContain('Synonyms ES');
-	expect(shown()).toContain('3 paths Disorder›C15Neoplasm›C15 Show 1 more path');
 });
 
 test("definitions that are not NCI's do not pass for it", () => {

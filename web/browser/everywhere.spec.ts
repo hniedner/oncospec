@@ -10,8 +10,9 @@ async function unfolded(page: Page): Promise<void> {
 		.getByText('History (1)')
 		.click();
 	await region(page, /^Hierarchy/)
-		.getByRole('button', { name: 'Show 1 more path' })
+		.getByRole('treeitem', { name: '7 more under Neoplasm', exact: true })
 		.click();
+	await expect(region(page, /^Hierarchy/).getByRole('treeitem', { name: /^Very Large Family/ })).toBeVisible();
 	await page.getByText('Show the API requests').click();
 	await expect(region(page, /^History/).getByRole('listitem')).toHaveCount(1);
 	await expect(page.getByRole('link', { name: /^(GET )?\/terminology/ }).first()).toBeVisible();
