@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { at, bodyRows, fakeClipboard, heading, holding, openCode, region, twoFrames, word } from './support';
 
-const paths = (page: Page) => region(page, /^Where it stands/);
+const paths = (page: Page) => region(page, /^Hierarchy/);
 
 const history = (page: Page) => region(page, /^History/);
 

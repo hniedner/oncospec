@@ -212,3 +212,14 @@ test('a page of parents that does not come fails the whole read', async () => {
 
 	await expect(read('C1')).rejects.toThrow(ProblemError);
 });
+
+test('a read that fails after "Start again" says nothing on the first picture', async () => {
+	const { graph, asked } = state();
+	const late = graph.open('C1');
+	graph.restart();
+
+	asked[0]?.fail();
+
+	await expect(late).resolves.toBe(false);
+	expect(graph.failed).toBeUndefined();
+});

@@ -23,7 +23,7 @@ test('task 1: type a code, read what it is and that it is in use, take it along'
 
 test('task 2: open all paths, then a parent to see what is below it', async ({ page, browserName }) => {
 	await page.goto(at('C15'));
-	const paths = region(page, /^Where it stands/);
+	const paths = region(page, /^Hierarchy/);
 	await expect(paths).toContainText(/(?<!\d)3 paths/);
 
 	await tabTo(page, browserName, paths.getByRole('button', { name: 'Show 1 more path' }));
@@ -45,7 +45,7 @@ test('task 2: open all paths, then a parent to see what is below it', async ({ p
 
 test('task 2 in the graph: open all paths, then a parent to see what shares it', async ({ page, browserName }) => {
 	await page.goto(at('C400'));
-	await expect(region(page, /^Where it stands/)).toContainText(/(?<!\d)2 paths/);
+	await expect(region(page, /^Hierarchy/)).toContainText(/(?<!\d)2 paths/);
 	const graph = page.getByRole('region', { name: 'Graph', exact: true });
 	const summary = graph.getByText(/^Graph as text: /);
 	await expect(summary).toHaveText('Graph as text: 43 nodes, 42 edges');

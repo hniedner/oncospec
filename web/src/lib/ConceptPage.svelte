@@ -100,8 +100,8 @@
 		</section>
 		{#if history}<HistoryList {release} {code} events={history.events} />{/if}
 	</div>
-	<section aria-labelledby="place">
-		<h2 id="place">Where it stands</h2>
+	<section aria-labelledby="hierarchy">
+		<h2 id="hierarchy">Hierarchy</h2>
 		<p class="quiet">{counted(paths.total, 'path', 'paths')}</p>
 		<ul class="paths">
 			{#each paths.shown as path, at (at)}

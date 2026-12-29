@@ -394,7 +394,7 @@ test('a move that is under way is not undone when the table is ready and writes 
 	await page.goto(`${at('C400')}?page=9`); // past the end: the table will write the address anew
 	await expect.poll(() => children.waiting.length).toBeGreaterThan(0);
 
-	await region(page, 'Where it stands').getByRole('link', { name: 'Neoplasm', exact: true }).first().click();
+	await region(page, 'Hierarchy').getByRole('link', { name: 'Neoplasm', exact: true }).first().click();
 	await expect.poll(() => next.waiting.length).toBeGreaterThan(0);
 	await children.release();
 	await expect(section(page)).toContainText('of 107 rows');

@@ -9,7 +9,7 @@ async function unfolded(page: Page): Promise<void> {
 	await region(page, /^History/)
 		.getByText('History (1)')
 		.click();
-	await region(page, /^Where it stands/)
+	await region(page, /^Hierarchy/)
 		.getByRole('button', { name: 'Show 1 more path' })
 		.click();
 	await page.getByText('Show the API requests').click();

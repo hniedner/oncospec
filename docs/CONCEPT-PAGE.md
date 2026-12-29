@@ -34,7 +34,7 @@ search by name comes later.
    have the status Obsolete_Concept; the page then says "Obsolete" and not "In use". For a retired code a notice says
    when and into what.
 2. The definition of NCI first, other sources' definitions folded. Synonyms. History, folded.
-3. Where it stands: two paths, the others folded, with their exact number. More than half of all concepts have one
+3. Hierarchy: two paths, the others folded, with their exact number. More than half of all concepts have one
    path, 2,189 have more than 100, and one has 2,061. They unfold in pages of 100, as the API gives them.
 4. Parents and children: table and graph, linked, in one of five arrangements. A neighbour without children is said to
    have none, in words, and looks like an end in the graph: a bare 0 reads as unknown.
@@ -170,6 +170,9 @@ WCAG 2.2, level AA.
   never `'unsafe-inline'`: SvelteKit's own style attribute, which both packages' guides describe, and the script in its
   built shell (SvelteKit writes that hash itself). A browser test plants an inline script and sees that it does not run.
   No source outside the service is loaded.
+- **The browser's console** holds no error and no refusal of the policy; a browser test holds that. The browsers' own
+  warnings about the drawing are not covered: Firefox tells of a WebGL context that is given back and of slower drawing,
+  headless Chromium of a wait for the graphics card. None has an effect that was seen (#118, told to SvelteKG).
 - The pages use only the public API (D31), read only, with no account and no cookie. The browser keeps the divider's
   place for each arrangement, and nothing else.
 
