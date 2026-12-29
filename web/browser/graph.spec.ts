@@ -1,6 +1,18 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { at, bodyRows, filterField, heading, hold, table, tabTo, twoFrames, writtenNames } from './support';
+import {
+	at,
+	bodyRows,
+	filterField,
+	heading,
+	hold,
+	invent,
+	type World,
+	table,
+	tabTo,
+	twoFrames,
+	writtenNames
+} from './support';
 
 // The graph of a concept's parents and children, linked with the table (#118), over the concepts of
 // tests/web_service.py. C15 "Ewing Sarcoma" has the parents C14 and C17 and the children C18 and C19; C400 "Large
@@ -57,6 +69,8 @@ async function asText(page: Page): Promise<void> {
 	await summary(page).click();
 	await expect(text(page).getByRole('listitem').first()).toBeVisible();
 }
+
+const divider = (page: Page) => page.getByRole('separator', { name: 'Divide table and graph' });
 
 /** Chooses the concept in the table and opens it by the button under the graph. */
 async function openConcept(page: Page, name: string): Promise<void> {
@@ -802,17 +816,74 @@ test('the drawing fills its pane: it grows as the divider gives the pane more', 
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await ewing(page);
 	await arrange(page, 'Graph above table');
-	const divider = page.getByRole('separator', { name: 'Divide table and graph' });
 	const height = async () => (await drawing(page).boundingBox())?.height ?? 0;
-	await divider.press('Home'); // the graph's pane at its smallest
-	await expect(divider).toHaveAttribute('aria-valuenow', '30');
+	await divider(page).press('Home'); // the graph's pane at its smallest
+	await expect(divider(page)).toHaveAttribute('aria-valuenow', '30');
 	await twoFrames(page);
 	const small = await height();
 
-	await divider.press('End');
+	await divider(page).press('End');
 
 	await expect.poll(height).toBeGreaterThan(small + 100);
 });
+
+/** A concept with a long-named parent, as NCIt's Ewing Sarcoma has one: in a low drawing its name finds no room. */
+function longNamed(): World {
+	const parents = ['Sarcoma', 'Ewing Sarcoma/Peripheral Primitive Neuroectodermal Tumor'].map((name, at) => ({
+		code: `C${String(90001 + at)}`,
+		name,
+		parents: ['C90000']
+	}));
+	const sites = ['Bone', 'Extraskeletal', 'Localized', 'Metastatic', 'Recurrent', 'Unresectable', 'Refractory'];
+	const children = [...sites, 'Atypical', 'Childhood', 'Head and Neck'].map((site, at) => ({
+		code: `C${String(90011 + at)}`,
+		name: `${site} Ewing Sarcoma`,
+		parents: ['C90010']
+	}));
+	return {
+		code: 'C90010',
+		concepts: [
+			{ code: 'C90000', name: 'Neoplasm', parents: [] },
+			...parents,
+			{ code: 'C90010', name: 'Ewing Sarcoma', parents: ['C90001', 'C90002'] },
+			...children
+		],
+		paths: [
+			['C90010', 'C90001', 'C90000'],
+			['C90010', 'C90002', 'C90000']
+		]
+	};
+}
+
+for (const [what, smaller, larger] of [
+	['the graph as text was open', (page: Page) => summary(page).click(), (page: Page) => summary(page).click()],
+	[
+		'the divider gave it less room',
+		(page: Page) => divider(page).press('End'),
+		async (page: Page) => {
+			for (let press = 0; press < 10; press += 1) await divider(page).press('ArrowLeft');
+			await expect(divider(page)).toHaveAttribute('aria-valuenow', '50');
+		}
+	]
+] as const) {
+	test(`after ${what}, every name is written again that was written before`, async ({ page, request }) => {
+		const names = await writtenNames(page);
+		await invent(page, request, longNamed());
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await drawn(page, at('C90010'), 13, 12);
+		// Its words, since a name can stand on one line or on two
+		const written = async () => (await names()).join(' ').split(/\s+/).toSorted().join(' ');
+		await expect.poll(written).toContain('Neuroectodermal');
+		const before = await written();
+
+		await smaller(page);
+		await page.evaluate(() => new Promise((done) => setTimeout(done, 500))); // longer than the size has to rest
+		await larger(page);
+
+		await page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
+		await expect.poll(written).toBe(before);
+	});
+}
 
 // Without WebGL2
 

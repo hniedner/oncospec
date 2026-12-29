@@ -7,6 +7,7 @@
 	import { childrenDrawn, MOST, type Edge, type Node } from './graph';
 	import { GRAPH_STYLE, TYPE_LABELS } from './graph-look';
 	import type { GraphState } from './graph.svelte';
+	import { Regrown } from './regrown';
 	import type { Row } from './relations';
 
 	interface Props {
@@ -43,11 +44,21 @@
 		return shown < all ? { shown, all } : undefined;
 	});
 
+	const regrown = new Regrown(() => drawing?.relayout());
+	function showAll() {
+		regrown.moved = false;
+		drawing?.fit();
+	}
+	function zoom(by: 'zoomIn' | 'zoomOut') {
+		regrown.moved = true;
+		drawing?.[by]();
+	}
+
 	const nameOf = (code: string) => nodes.get(code)?.data.name ?? rows.find((row) => row.code === code)?.name ?? code;
 	const written = (count: number) => count.toLocaleString('en-US');
 
 	async function open(code: string) {
-		if (await graph.open(code)) drawing?.fit();
+		if (await graph.open(code)) showAll();
 	}
 	/** For a button that goes with its own press: the focus stays in the graph. */
 	function pressed(act: () => void) {
@@ -55,13 +66,14 @@
 		act();
 	}
 
-	// The graph is laid out anew for the shape its pane has in another arrangement, or as the whole window; a move of the
-	// divider changes none.
+	// The graph is laid out anew for the shape its pane has in another arrangement, or as the whole window, whatever the
+	// reader has moved in it.
 	let shape = $derived(large ? 'window' : view);
 	let laid = untrack(() => shape);
 	$effect(() => {
 		if (shape === laid) return;
 		laid = shape;
+		regrown.moved = false;
 		if (view !== 'table') void tick().then(() => drawing?.relayout());
 	});
 </script>
@@ -71,7 +83,7 @@
 {/snippet}
 
 <div bind:this={root} class="concept-graph" tabindex="-1">
-	<div class="drawing">
+	<div class="drawing" {@attach regrown.attach}>
 		<GraphView
 			bind:this={drawing}
 			nodes={graph.picture.nodes}
@@ -104,13 +116,29 @@
 	<div class="told">
 		<!-- The package's own lie over the drawing, and there over names. -->
 		<div role="group" aria-label="View of the graph" class="row zoom">
-			<button type="button" class="plain" aria-label="Zoom in" title="Zoom in" onclick={() => drawing?.zoomIn()}>
+			<button
+				type="button"
+				class="plain"
+				aria-label="Zoom in"
+				title="Zoom in"
+				onclick={() => {
+					zoom('zoomIn');
+				}}
+			>
 				+
 			</button>
-			<button type="button" class="plain" aria-label="Zoom out" title="Zoom out" onclick={() => drawing?.zoomOut()}>
+			<button
+				type="button"
+				class="plain"
+				aria-label="Zoom out"
+				title="Zoom out"
+				onclick={() => {
+					zoom('zoomOut');
+				}}
+			>
 				−
 			</button>
-			<button type="button" class="plain" onclick={() => drawing?.fit()}>Show all</button>
+			<button type="button" class="plain" onclick={showAll}>Show all</button>
 		</div>
 		{#if chosen}
 			<p class="row chosen">
@@ -192,7 +220,7 @@
 						onclick={() => {
 							pressed(() => {
 								graph.restart();
-								drawing?.fit();
+								showAll();
 							});
 						}}
 					>
