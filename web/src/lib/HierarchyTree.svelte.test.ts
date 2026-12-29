@@ -11,14 +11,19 @@ const own = { code: 'C999', name: 'Own', childCount: 0 };
 /** The `at`th path: from the top through a concept of its own. */
 const path = (at: number): Path => [top, { code: `C${String(at + 2)}`, name: `Way ${String(at)}`, childCount: 1 }, own];
 
-function show(total: number, shown = 3, pageAt?: () => Promise<ListPage<Path>>) {
+function show(
+	total: number,
+	shown = 3,
+	pageAt?: () => Promise<ListPage<Path>>,
+	fetcher: typeof fetch = () => Promise.reject(new Error('away'))
+) {
 	const items = Array.from({ length: pageAt ? shown : total }, (_, at) => path(at));
 	const paths = new Growing(
 		{ items, total, next: pageAt ? '/next' : null },
 		shown,
 		pageAt ?? (() => Promise.reject(new Error()))
 	);
-	const api = new Api(() => Promise.reject(new Error('away')));
+	const api = new Api(fetcher);
 	render(HierarchyTree, { release, code: 'C999', paths, api, chosen: [] });
 }
 
@@ -112,4 +117,21 @@ test('the keys move through the tree, open, close and read, and other keys are l
 	expect(await press('q')).toBe(true);
 	expect(await press('Home', { metaKey: true })).toBe(true);
 	expect(here()).toContain('Try again');
+});
+
+test('further paths are told by the places they add, not by those the reader had opened already', async () => {
+	const children = (path: string) => (path.includes('/C1/') ? [{ code: 'C5', name: 'Way 3', childCount: 1 }] : [own]);
+	const fetcher = (path: string) => Promise.resolve(Response.json({ children: children(path), total: 1, next: null }));
+	show(5, 3, undefined, fetcher as typeof fetch);
+	await fireEvent.click(screen.getByRole('treeitem', { name: /more under Top/ }));
+	const line = (await screen.findByRole('treeitem', { name: /^Way 3/ })).parentElement;
+	const arrow = line?.querySelector('[data-testid="arrow"]');
+	if (!arrow) throw new Error('no arrow');
+	await fireEvent.click(arrow);
+	await screen.findByText('5 paths, 4 shown');
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Show 2 more paths' }));
+
+	await screen.findByText('5 paths');
+	expect(screen.getByText(/in the tree/).textContent).toBe('1 more path is in the tree.');
 });
