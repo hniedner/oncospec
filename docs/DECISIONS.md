@@ -1632,3 +1632,28 @@ database. What we have today and what is to be looked at, none of it checked aga
 - **Versions.** PostgreSQL 18 (`compose.yaml` pins 18.7), and at least 17 for the builtin collation `C.UTF-8` (D24). Search
   (D21, D30) will bring pgvector, tried as 1.0.0, and was measured with `pg_prewarm` and memory settings of our own. A
   managed service decides which versions it offers, and when it moves them.
+
+## D35 · A release's closed lists get a read route each (owner, 2026-12-24)
+
+The question put to the owner (#49): "May the catalogue gain a read route that serves a release's closed lists (concept
+status, semantic type), as A6 serves relationship kinds? It is an addition beyond nci-sip-mcp's catalogue." The owner's
+answer, typed to the executive project supervisor, who relayed it (2026-12-24, about 11:25 PST): "yes to ... #49".
+
+**What it settles.** Rule X7 asks that closed lists be published as data. The catalogue gains A16, one route for each list
+beside A6, as OncoSpec's own addition: `GET /terminology/{t}@{v}/concept-statuses` and `.../semantic-types`.
+
+**As built** (#49, 2026-12-29; the coordinator's form, by the plan the advisor approved):
+- **Each list is the release's own,** the datatypes `Concept_Status-enum` and `Semantic_Type-enum`, whole, in the
+  release's order, used or not. A release that declares no such list is answered without it: the member is absent, not
+  empty, and none is made from what the concepts hold.
+- **The types the list lacks stand apart** (`unlisted`). 26.09d lists 127 semantic types, and writes 5 others on 12
+  entries: Carbohydrate, Lipid, Neuroreactive Substance or Biogenic Amine, Organophosphorus Compound and Steroid. They
+  are found by comparing the two, each named once, in the order of their characters; the contract says so.
+- **State format 4 and table layout 5.** The builder read the list of semantic types and dropped it. `release.json` now
+  holds it (`semanticTypes`) and the types it lacks (`semanticTypesUnlisted`), so a request compares nothing. No table
+  changes. A state of format 3 is refused by the loader, one of layout 4 by the service (501), so every NCIt state is
+  built and loaded again. 26.09d built again differs from its format 3 state in those two members of `release.json` and
+  in the manifest's format and checksum of that file, and in nothing else.
+- **The builder refuses** a closed list that is declared twice, holds a value twice, holds more than a text, or has more
+  than 1,000 values, and a release that writes more than 1,000 types its list lacks. So the lists are not paged, and an
+  answer is never cut.

@@ -8,7 +8,7 @@ target is the one the NCI SIP MCP project specifies.
 caDSR export build into content states and load into PostgreSQL. `oncospec serve` answers for NCIt:
 its terminologies and versions (A1), a concept (A2) and a batch of them (A3), the hierarchy (A4)
 and its top concepts (A17), relationships (A5) and their kinds (A6), a code's history (A7, without its replacements yet), value
-sets (A9), and the loaded states and the service's limits (P1, P5). There is no search or completion
+sets (A9), the closed lists of concept statuses and semantic types (A16), and the loaded states and the service's limits (P1, P5). There is no search or completion
 yet, no route for caDSR, and no release. The milestones on GitHub hold the plan. This is an
 independent project; it is not an NCI service and holds no content of its own. Everything it serves
 is built from files that EVS and caDSR publish.
@@ -233,6 +233,13 @@ the state nor the builder's code:
 
 ```bash
 uv run python -m scripts.check_a6 data/ncit/26.09d/Thesaurus.owl a6.json --base-url http://127.0.0.1:8000
+```
+
+A16's check compares the two closed lists with the release file's own, and the semantic types outside its list with those
+its classes hold, reading neither the state nor the builder's code:
+
+```bash
+uv run python -m scripts.check_a16 data/ncit/26.09d/Thesaurus.owl a16.json --base-url http://127.0.0.1:8000
 ```
 
 A17's check compares the top concepts, and the pages of parents and children whose items have the most children, with a
