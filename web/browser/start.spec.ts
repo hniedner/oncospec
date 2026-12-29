@@ -71,23 +71,18 @@ test('a code is trimmed, set in capitals and opened in the release of the page',
 	await expect(heading(page)).toHaveText('Ewing Sarcoma');
 });
 
-test('a code of ten characters is a code', async ({ page }) => {
-	await page.goto('/');
+test('a code of ten characters has a page', async ({ page }) => {
+	await page.goto(at('C123456789'));
 
-	await openCode(page, 'C123456789');
-
-	await expect(page).toHaveURL(at('C123456789'));
 	await expect(heading(page)).toHaveText('No concept C123456789');
 });
 
-test('what is no code stays on the page, which says what a code looks like until the reader moves on', async ({
-	page
-}) => {
+test('an empty field stays on the page, which says what to type until the reader moves on', async ({ page }) => {
 	await page.goto('/');
 
-	await openCode(page, 'x1');
+	await openCode(page, ' ');
 
-	await expect(page.getByRole('alert')).toContainText('C4817');
+	await expect(page.getByRole('alert')).toHaveText('Type a name or a code.');
 	await expect(codeField(page)).toHaveAttribute('aria-invalid', 'true');
 	await expect(page).toHaveURL('/');
 	await page.getByRole('link', { name: 'Disorder' }).click();

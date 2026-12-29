@@ -218,6 +218,7 @@ test('the arrangement goes along from a concept, through a search, to the concep
 	await page.goto(`${at('C15')}?view=table`);
 
 	await find(page, 'shelf');
+	await expect(heading(page)).toHaveText('Search for “shelf”');
 	await links(page).first().click();
 
 	await expect(heading(page)).toHaveText(/^Shelf Item \d\d$/);
@@ -370,7 +371,10 @@ test('the reader who asked for more stands at the first new row, and what came i
 				.evaluate((row) => row.contains(document.activeElement))
 		)
 		.toBe(true);
-	await expect(page.getByRole('status').filter({ hasText: /\b(20|40)\b/ })).not.toHaveCount(0);
+	// The table's own live count, which has no role.
+	await expect(
+		main(page).locator('[aria-live]').filter({ hasText: '40 of 43 concepts are in the table.' })
+	).toHaveCount(1);
 });
 
 test('more rows that do not come are said to have failed, and a new press adds each of them once', async ({
