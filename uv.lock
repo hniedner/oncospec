@@ -767,6 +767,7 @@ dependencies = [
     { name = "defusedxml" },
     { name = "fastapi" },
     { name = "pyyaml" },
+    { name = "terminology-semantic-index" },
     { name = "uvicorn" },
 ]
 
@@ -797,6 +798,7 @@ requires-dist = [
     { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "fastapi", specifier = ">=0.168.3" },
     { name = "pyyaml", specifier = ">=6" },
+    { name = "terminology-semantic-index", specifier = "==1.0.0" },
     { name = "uvicorn", specifier = ">=0.58" },
 ]
 
@@ -1175,6 +1177,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/91/87/250059077b15ef8892c054aa12a5cf4c7dc9e546c5d91bc07ccfb04c6e56/starlette-1.11.2.tar.gz", hash = "sha256:1b1fea89bb142be4c71d5f5570ad4f113a418c5909c5bb351a69a041a4cd89dc", size = 2752172, upload-time = "2026-12-19T14:19:32.972Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/4f/c5/fe416a5a1e7666ad242bfe3fc875a3e0bc41636d0dbe55392ea6cabdda36/starlette-1.11.2-py3-none-any.whl", hash = "sha256:90b90d0111f9dee1411d613b4a57efb31e6cd8c3f506efddd5f7b15dd32e1aa1", size = 81601, upload-time = "2026-12-19T14:19:31.431Z" },
+]
+
+[[package]]
+name = "terminology-semantic-index"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/6f/e8/09847483d81f16a5aaa50e4af8aff974a8889abf9df09ab68abf3bbe2530/terminology_semantic_index-1.0.0.tar.gz", hash = "sha256:0567ce1d81272e19627244184031afea955d4140cac11fc4c72869c43e8bd7df", size = 673118, upload-time = "2026-12-29T17:07:15.754Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6a/ed/1e540f9a30b58b538699a12c01986c6ea2bf886cd9b342bb07f8bf6d4dad/terminology_semantic_index-1.0.0-py3-none-any.whl", hash = "sha256:df503f766e84ee545fbfd9f2280506f0eddc2e22d16b7d138c5f8cfe3cdc6180", size = 181129, upload-time = "2026-12-29T17:07:14.406Z" },
 ]
 
 [[package]]

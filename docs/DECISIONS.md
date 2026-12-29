@@ -1637,3 +1637,38 @@ database. What we have today and what is to be looked at, none of it checked aga
 - **Versions.** PostgreSQL 18 (`compose.yaml` pins 18.7), and at least 17 for the builtin collation `C.UTF-8` (D24). Search
   (D21, D30) will bring pgvector, tried as 1.0.0, and was measured with `pg_prewarm` and memory settings of our own. A
   managed service decides which versions it offers, and when it moves them.
+
+## D34 · Search by name starts on tsi 1.0.0; no code here that a package would later hold (owner, 2026-12-29)
+
+The owner's words, about 09:23 PST, to the executive project supervisor, who relayed them; the question was whether finding
+a concept by its name may start now, simpler than D30 planned: "yes, OncoSpec should be based on the tsi package and not
+write code that would later be replicated in the package - this is true for all 4 packages used by OncoSpec!"
+
+**What it changes.** D30's wait is over. The search starts with what `terminology-semantic-index` (tsi) 1.0.0 has: concepts
+with any of the words, best first. Match types, completion, the matched text, plurals and filters are asked of tsi and are
+added when it has them, without changing what is there. Pinned exactly, `==1.0.0`.
+
+**The rule for the four packages** (tsi, `sveltedt`, `sveltekg`, `datatables-backend`):
+- What a package lacks is asked for there and built there.
+- A stopgap here is a call of the package's own function in a few lines, and names the version that removes it.
+- Our own store functions for search and completion are a yardstick for tests only, never a way for a product. They go once
+  tsi's match types and completion pass D5's check.
+
+**The index is a file beside PostgreSQL,** one for each content state (#130), of tsi's SQLite store. D13 stands for the
+content. The index can move into PostgreSQL when tsi is fast there. An answer names the ranking that ordered it, in
+which the package names its store, since the order depends on it; it names no file and no place.
+- **The speed, tried by scripts that are not in this repository** (29 December, the owner's Mac under other load, all of
+  26.09d, one process, four at once as threads, which is how the service asks): 95 of 100 longer questions took at most
+  0.07 s alone and 0.27 s with four at once. The worst case is far slower, because the searches of one process take
+  turns: 20 questions of very common words, 100 hits each, took 0.18 s in the middle alone, and 0.96 s in the middle and
+  1.37 s at most with four at once (the advisor's figures, at a load of 60 to 70). In tsi's PostgreSQL store the longer
+  questions took 1.69 s and 1.82 s on 28 December (another machine and release).
+- **So D21's rule is not yet shown to hold,** four at once within 1 s for 95 of 100. The check script of A8 decides that
+  on a quiet machine, with its floors and its limit fixed before the run.
+- **It is built of tsi's kind `sample`,** with a stand-in for a model, because tsi 1.0.0 builds no index for words alone. Its
+  vectors are never searched. It ends with tsi's build for words alone, or with a real model for search by meaning.
+- **It is derived, never a source:** from the state's own `names.jsonl`, and bound to the state's manifest.
+- **Its SHA-256 lies beside it** and is compared when the service opens it. That finds a damaged or mixed-up file, not one
+  that somebody changed on purpose together with its digest; against that stand the rights on the folder.
+- **For AWS (D24):** the file is made in the deployment from the state's files (50 s of processor time, 154 MB) and lies where
+  the service may only read. Nothing here would be dear to undo.
