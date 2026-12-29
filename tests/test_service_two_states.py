@@ -5,9 +5,9 @@
 URL, under two loaded states of `ncit` and across an activation between them, through the service.
 
 The two states hold the same hierarchy, so whatever would tell a concept's answers apart by content cannot hide a
-tag, a location or a cursor that is not bound to the release; their value sets, their declared kinds and `RICH`'s
-history differ, so an answer of one release served for the other shows. The URLs are listed here: a
-route added to the contract fails `test_every_path_of_the_contract_is_crawled` until it is listed here.
+tag, a location or a cursor that is not bound to the release; their value sets, their declared kinds, their
+semantic types and `RICH`'s history differ, so an answer of one release served for the other shows. The URLs are
+listed here: a route added to the contract fails `test_every_path_of_the_contract_is_crawled` until it is listed here.
 """
 
 from dataclasses import dataclass
@@ -26,6 +26,7 @@ from tests.hierarchy_support import EVEN
 from tests.hierarchy_support import MANY
 from tests.hierarchy_support import TOP
 from tests.hierarchy_support import build_hierarchy_state
+from tests.ncit_support import closed_list
 from tests.ncit_support import role
 from tests.ncit_support import write_history
 from tests.service_support import assert_problem
@@ -95,9 +96,14 @@ ONLY_SYNTHETIC: Final = 'R901'
 
 
 def _declarations(version: str) -> str:
-    """R900, labelled after `version`, and in the synthetic version `ONLY_SYNTHETIC`."""
+    """R900, labelled after `version`, in the synthetic version `ONLY_SYNTHETIC`, and a list of one semantic type,
+    named after `version`."""
     only = role(ONLY_SYNTHETIC, 'only synthetic') if version == SYNTHETIC_VERSION else ''
-    return role('R900', f'kind of {version}') + only
+    return role('R900', f'kind of {version}') + only + closed_list('Semantic_Type-enum', f'type of {version}')
+
+
+CLOSED_LISTS: Final = ('/concept-statuses', '/semantic-types')
+"""A16's reads, as what follows the state."""
 
 
 TOP_PATH: Final = '/top-concepts'
@@ -148,7 +154,7 @@ def got(client: TestClient, url: str) -> Page:
 def crawl(client: TestClient, version: str) -> dict[str, Page]:
     """The first page of every read in `FIRST_PAGES` under `version`, and the second page of each list, by a name that
     does not depend on the version."""
-    pages: dict[str, Page] = {KINDS_PATH: got(client, kinds_path(version))}
+    pages = {rest: got(client, f'/terminology/ncit@{version}{rest}') for rest in (KINDS_PATH, *CLOSED_LISTS)}
     for code, rest in FIRST_PAGES:
         url = concept_path(code, version) + rest
         first = pages[f'{code}{rest}'] = got(client, url)
@@ -241,6 +247,13 @@ def test_each_release_answers_the_kinds_it_declares_and_holds_a5s_kind_to_them(c
     _ = assert_problem(client.get(concept_path(RICH, FIXTURE_VERSION) + asked), '/problems/invalid-request')
 
 
+def test_each_release_answers_its_own_list_of_semantic_types(client: TestClient) -> None:
+    """Given two releases whose lists of semantic types differ, when each is read, then it answers its own."""
+    for version in (*PINNED, FIXTURE_VERSION):  # the first again, after the other was read
+        body = got(client, f'/terminology/ncit@{version}/semantic-types').answer.json()
+        assert body['semanticTypes'] == [f'type of {version}'], version
+
+
 def test_current_names_the_current_release_and_its_pinned_url(client: TestClient, database: Database) -> None:
     """Given `current`, before and after an activation, then every read of it names the release current then, has the
     pinned URL of the same read as its `Content-Location` (that URL answers the same body and tag) and may be cached
@@ -330,7 +343,7 @@ def _missed(paths: list[str]) -> list[str]:
     it is named in `NOT_CRAWLED` with its reason."""
     templates = {_CONCEPT + urlsplit(rest).path for _, rest in FIRST_PAGES}
     templates |= {'/terminology/{t}@{v}/value-sets/{id}' + rest for rest in VALUE_SET_READS}
-    templates |= {'/terminology/{t}@{v}' + rest for rest in (KINDS_PATH, TOP_PATH)}
+    templates |= {'/terminology/{t}@{v}' + rest for rest in (KINDS_PATH, TOP_PATH, *CLOSED_LISTS)}
     crawled = {*LISTINGS, *STATELESS}
     return [
         path

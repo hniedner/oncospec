@@ -1,12 +1,12 @@
-"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A7, A9, A17, P1, P5; of A7 its history), as
-`spec/openapi.yaml` states them.
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A7, A9, A16, A17, P1, P5; of A7 its history),
+as `spec/openapi.yaml` states them.
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, encoded slashes, CORS,
 internal errors, D17; the trace and the logger in `tracing`), `reads` (the reader role, the time limits, a read within
 its limit and the listing of states), `answers` (the parameters, the query check, caching and tags), and the routes by
 area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4, A17), `relationships` (A5), `kinds` (A6),
-`history` (A7), `value_sets` (A9) and `platform` (P1, P5); and `pages`, the web pages' built files, only when asked
-for.
+`history` (A7), `value_sets` (A9), `closed_lists` (A16) and `platform` (P1, P5); and `pages`, the web pages' built
+files, only when asked for.
 """
 
 import asyncio
@@ -24,6 +24,7 @@ import uvicorn
 from uvicorn.config import LOGGING_CONFIG
 
 from oncospec.service import batch
+from oncospec.service.closed_lists import ClosedLists
 from oncospec.service.hierarchy import Hierarchy
 from oncospec.service.history import Histories
 from oncospec.service.kinds import Kinds
@@ -79,6 +80,7 @@ def create_app(pages: Path | None = None) -> FastAPI:
     app.add_middleware(TraceContext)
     concepts = '/terminology/{t}@{v}/concepts/{code}'
     value_sets = ValueSets(reads)
+    lists = ClosedLists(reads)
     reading = {
         '/openapi.json': served_contract,
         '/platform/limits': platform.list_limits,
@@ -96,6 +98,8 @@ def create_app(pages: Path | None = None) -> FastAPI:
         f'{concepts}/history': Histories(reads).get_history,
         '/terminology/{t}@{v}/top-concepts': hierarchy.get_top_concepts,
         '/terminology/{t}@{v}/relationship-kinds': Kinds(reads).get_relationship_kinds,
+        '/terminology/{t}@{v}/concept-statuses': lists.get_concept_statuses,
+        '/terminology/{t}@{v}/semantic-types': lists.get_semantic_types,
         '/terminology/{t}@{v}/value-sets/{id}': value_sets.get_value_set,
         '/terminology/{t}@{v}/value-sets/{id}/members': value_sets.get_members,
     }

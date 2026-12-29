@@ -67,6 +67,11 @@ HISTORY: Final = {'history': f'{concept_path("C4835")}/history'}
 """A7's pinned read."""
 TOP_CONCEPTS: Final = {'top concepts': '/terminology/ncit@26.09d/top-concepts'}
 """A17's pinned read."""
+CLOSED_LISTS: Final = {
+    'concept statuses': '/terminology/ncit@26.09d/concept-statuses',
+    'semantic types': '/terminology/ncit@26.09d/semantic-types',
+}
+"""A16's pinned reads."""
 CURRENT_CHILDREN: Final = f'{concept_path("C4835", "current")}/children'
 TERMINOLOGY_ROUTES: Final = {
     'pinned': C,
@@ -78,6 +83,7 @@ TERMINOLOGY_ROUTES: Final = {
     **RELATIONSHIP_KINDS,
     **HISTORY,
     **TOP_CONCEPTS,
+    **CLOSED_LISTS,
     'current children': CURRENT_CHILDREN,
 }
 """The routes under `/terminology`."""
@@ -89,7 +95,9 @@ READS: Final = (
     {'pinned': (C, PINNED_CACHE), 'current': (CURRENT, CURRENT_CACHE)}
     | {
         name: (path, PINNED_CACHE)
-        for name, path in (HIERARCHY | RELATIONSHIPS | VALUE_SETS | RELATIONSHIP_KINDS | HISTORY | TOP_CONCEPTS).items()
+        for name, path in (
+            HIERARCHY | RELATIONSHIPS | VALUE_SETS | RELATIONSHIP_KINDS | HISTORY | TOP_CONCEPTS | CLOSED_LISTS
+        ).items()
     }
     | {name: (path, CURRENT_CACHE) for name, path in (LISTS | PLATFORM).items()}
     | {'current children': (CURRENT_CHILDREN, CURRENT_CACHE)}
@@ -102,6 +110,7 @@ READS: Final = (
     }
     | {'current history': (HISTORY['history'].replace('@26.09d/', '@current/'), CURRENT_CACHE)}
     | {'current top concepts': (TOP_CONCEPTS['top concepts'].replace('@26.09d/', '@current/'), CURRENT_CACHE)}
+    | {f'current {name}': (path.replace('@26.09d/', '@current/'), CURRENT_CACHE) for name, path in CLOSED_LISTS.items()}
 )
 
 
@@ -443,8 +452,9 @@ REFUSED_HEADS: Final = {
     'relationship kinds with a parameter': f'{RELATIONSHIP_KINDS["relationship kinds"]}?color=blue',
     'history with a parameter': f'{HISTORY["history"]}?color=blue',
     'top concepts with a parameter': f'{TOP_CONCEPTS["top concepts"]}?color=blue',
+    **{f'{name} with a parameter': f'{path}?color=blue' for name, path in CLOSED_LISTS.items()},
 }
-"""A request A1, one of A4's four lists, A6, A7 or A17 refuses."""
+"""A request A1, one of A4's four lists, A6, A7, A16 or A17 refuses."""
 
 
 @pytest.fixture

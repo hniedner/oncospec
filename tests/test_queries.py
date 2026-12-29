@@ -17,6 +17,7 @@ import pytest
 from oncospec import hierarchy
 from oncospec import kinds
 from oncospec import queries
+from oncospec.closed_lists import closed_lists
 from oncospec.history import history
 from oncospec.queries import SearchKey
 from scripts.reference_queries import Reference
@@ -535,6 +536,7 @@ def test_a_state_of_another_table_layout_is_refused_by_every_query(database: Dat
         lambda connection: history(connection, old, 'C4835'),
         lambda connection: kinds.kinds(connection, old),
         lambda connection: kinds.declared(connection, old, 'R101'),
+        lambda connection: closed_lists(connection, old),
     ]
     for ask in asks:
         with pytest.raises(queries.QueryError, match='layout 2'):

@@ -81,11 +81,6 @@ terminology:
     mcp_tools: [get_concept]
     scope: in
     source: ncit-release
-    open: >-
-      X7 asks that closed lists be published as data. A concept's status comes from a list the
-      release itself publishes (the datatype Concept_Status-enum), and so does its semantic type
-      (Semantic_Type-enum), but no route of this catalogue serves a terminology's lists.
-      Adding one is the owner's decision.
   - id: A3
     title: Batch read that accounts for every key
     form:
@@ -215,6 +210,19 @@ terminology:
     scope: in
     source: derived
     note: Each typed word matches the beginning of a word in a name or synonym, in any order; each result says what matched.
+  - id: A16
+    title: The closed lists of values a release declares
+    form:
+      - GET /terminology/{t}@{v}/concept-statuses
+      - GET /terminology/{t}@{v}/semantic-types
+    requests: []
+    mcp_tools: []
+    scope: in
+    source: ncit-release
+    note: >-
+      OncoSpec's own addition, for rule X7 (docs/DECISIONS.md, D35; owner, 2026-12-24): nci-sip-mcp has no such
+      operation. One route for each list, as the release declares it (the datatypes Concept_Status-enum and
+      Semantic_Type-enum). The semantic types the release writes and its list lacks are named apart from it.
   - id: A17
     title: The top concepts of a terminology
     form:
@@ -224,8 +232,7 @@ terminology:
     scope: in
     source: derived
     note: >-
-      OncoSpec's own addition (docs/DECISIONS.md, D31; owner, 2026-12-26): the tracker has no such read. A16 is kept
-      for a release's closed lists (#49).
+      OncoSpec's own addition (docs/DECISIONS.md, D31; owner, 2026-12-26): the tracker has no such read.
 
 registry:
   - id: B1
