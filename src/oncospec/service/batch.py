@@ -19,9 +19,10 @@ from oncospec import store
 from oncospec.service.answers import TerminologyParam
 from oncospec.service.answers import VersionParam
 from oncospec.service.answers import check_query
-from oncospec.service.keys import CODE
+from oncospec.service.keys import code_keys
 from oncospec.service.keys import invalid
 from oncospec.service.keys import posted_keys
+from oncospec.service.keys import unfound
 from oncospec.service.reads import readable
 from oncospec.service.reads import state_answer
 from oncospec.service.reads import within
@@ -52,12 +53,9 @@ def _view(request: Request) -> str:
 
 
 def _result(key: str, documents: dict[str, dict[str, object]], view: str) -> dict[str, object]:
-    if CODE.fullmatch(key) is None:
-        return {'key': key, 'outcome': 'malformed'}
-    document = documents.get(key)
-    if document is None:
-        return {'key': key, 'outcome': 'not-found'}
-    return {'key': key, 'outcome': 'found', 'concept': concept_view(document, view)}
+    if key not in documents:
+        return unfound(key)
+    return {'key': key, 'outcome': 'found', 'concept': concept_view(documents[key], view)}
 
 
 class Batch:
@@ -75,7 +73,7 @@ class Batch:
         """A3: one result for each key of the body's `codes`, at its position, from the state `t@v`."""
         keys = await posted_keys(request)
         view = _view(request)
-        documents, state = await self._read(t, v, sorted(key for key in keys if CODE.fullmatch(key)))
+        documents, state = await self._read(t, v, code_keys(keys))
         body = {
             'state': state,
             'license': license_of(state),

@@ -20,6 +20,7 @@ from oncospec import service
 from oncospec import store
 from oncospec.service import create_app
 from tests.service_support import CONTRACT
+from tests.service_support import REPLACEMENTS_ROUTE
 from tests.service_support import assert_problem
 from tests.service_support import batch_bounds
 from tests.service_support import built_operations
@@ -222,8 +223,8 @@ def test_the_tag_is_the_sha_256_of_the_body_and_moves_when_a_state_is_made_curre
 def test_the_limits_list_exactly_the_built_operations_in_order_each_with_a_time_limit(client: TestClient) -> None:
     """Given the catalogue and the contract (the built operations are worked out from `spec/operations.yaml` and the
     `x-operation` values of `spec/openapi.yaml`), when the limits are read, then 200 JSON with one entry per built
-    operation, ordered by operation id, each exactly an `operation` and a positive `timeLimitSeconds`, and for A3,
-    which takes a batch in a body, also `maxItems` and `maxBodyBytes`."""
+    operation, ordered by operation id, each exactly an `operation` and a positive `timeLimitSeconds`, and for A3
+    and A7, which take a batch in a body, also `maxItems` and `maxBodyBytes`."""
     response = client.get(LIMITS)
 
     assert response.status_code == 200
@@ -232,7 +233,7 @@ def test_the_limits_list_exactly_the_built_operations_in_order_each_with_a_time_
     assert [entry['operation'] for entry in limits] == built_operations()
     assert len(limits) > 1
     for entry in limits:
-        bounds: set[str] = {'maxItems', 'maxBodyBytes'} if entry['operation'] == 'A3' else set()
+        bounds: set[str] = {'maxItems', 'maxBodyBytes'} if entry['operation'] in {'A3', 'A7'} else set()
         assert set(entry) == {'operation', 'timeLimitSeconds'} | bounds
         assert isinstance(entry['timeLimitSeconds'], int | float)
         assert entry['timeLimitSeconds'] > 0
@@ -288,11 +289,20 @@ def test_a6_is_published_with_a_limit_of_two_seconds(client: TestClient) -> None
     assert published.get('A6') == 2.0
 
 
-def test_a7_is_published_with_a_limit_of_two_seconds(client: TestClient) -> None:
-    """Given the design's two seconds for A7 (#48), when the limits are read, then A7's `timeLimitSeconds` is 2.0."""
-    published = {entry['operation']: entry['timeLimitSeconds'] for entry in client.get(LIMITS).json()['limits']}
+def test_a7_is_published_with_two_seconds_and_the_bounds_of_its_replacements_route(client: TestClient) -> None:
+    """Given the design's two seconds for A7 (#48) and the contract's bounds on `concepts:replacements` (`maxItems` of
+    `BatchRequest.codes`, its `x-maxBodyBytes`, which is that of the batch read: one published pair holds for both),
+    when the limits are read, then A7's entry is exactly those."""
+    published = {entry['operation']: entry for entry in client.get(LIMITS).json()['limits']}
+    bounds = batch_bounds(REPLACEMENTS_ROUTE)
 
-    assert published.get('A7') == 2.0
+    assert bounds == batch_bounds()
+    assert published.get('A7') == {
+        'operation': 'A7',
+        'timeLimitSeconds': 2.0,
+        'maxItems': bounds.items,
+        'maxBodyBytes': bounds.body_bytes,
+    }
 
 
 def test_a17_is_published_with_a_limit_of_two_seconds(client: TestClient) -> None:

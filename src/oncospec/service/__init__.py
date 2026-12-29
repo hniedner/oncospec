@@ -1,4 +1,4 @@
-"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A7, A9, A17, P1, P5; of A7 its history), as
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A7, A9, A17, P1, P5), as
 `spec/openapi.yaml` states them.
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, encoded slashes, CORS,
@@ -25,6 +25,7 @@ from uvicorn.config import LOGGING_CONFIG
 
 from oncospec.service import batch
 from oncospec.service.hierarchy import Hierarchy
+from oncospec.service.history import REPLACEMENTS
 from oncospec.service.history import Histories
 from oncospec.service.kinds import Kinds
 from oncospec.service.middleware import EncodedSlashes
@@ -79,6 +80,7 @@ def create_app(pages: Path | None = None) -> FastAPI:
     app.add_middleware(TraceContext)
     concepts = '/terminology/{t}@{v}/concepts/{code}'
     value_sets = ValueSets(reads)
+    histories = Histories(reads)
     reading = {
         '/openapi.json': served_contract,
         '/platform/limits': platform.list_limits,
@@ -93,7 +95,7 @@ def create_app(pages: Path | None = None) -> FastAPI:
         f'{concepts}/descendants': hierarchy.get_descendants,
         f'{concepts}/paths': hierarchy.get_paths,
         f'{concepts}/relationships': Relationships(reads).get_relationships,
-        f'{concepts}/history': Histories(reads).get_history,
+        f'{concepts}/history': histories.get_history,
         '/terminology/{t}@{v}/top-concepts': hierarchy.get_top_concepts,
         '/terminology/{t}@{v}/relationship-kinds': Kinds(reads).get_relationship_kinds,
         '/terminology/{t}@{v}/value-sets/{id}': value_sets.get_value_set,
@@ -102,6 +104,7 @@ def create_app(pages: Path | None = None) -> FastAPI:
     for path, route in reading.items():
         app.add_api_route(path, route, methods=['GET', 'HEAD'])
     app.add_api_route(batch.ROUTE, batch.Batch(reads).get_concepts, methods=['POST'])
+    app.add_api_route(REPLACEMENTS, histories.get_replacements, methods=['POST'])
     if pages is not None:
         add_pages(app, pages)
     return app

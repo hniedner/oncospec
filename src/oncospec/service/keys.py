@@ -1,4 +1,5 @@
-"""The keys a batch route reads from its body (A3): the body's rules, one set for every such route.
+"""The keys a batch route reads from its body (A3, and A7's replacements): one set of rules, bounds and
+refusals for both, and the result of a key that finds nothing.
 
 The checks run in the contract's order, the first that fails answering: the media type, the body's size (counted as it
 is read, so a body past the limit is never read whole), then the body's form and keys. A key sent twice is refused, so
@@ -30,7 +31,7 @@ MAX_BODY: Final = cast('dict[str, dict[str, dict[str, int]]]', contract.document
 ]['post']['x-maxBodyBytes']
 """The most bytes a body may have, as sent (`x-maxBodyBytes`)."""
 
-CODE: Final = re.compile(f'(?=.{{0,{contract.max_length("code")}}}\\Z){pattern("code")}')
+_CODE: Final = re.compile(f'(?=.{{0,{contract.max_length("code")}}}\\Z){pattern("code")}')
 """A2's code form: the contract's pattern, within its length."""
 _JSON: Final = 'application/json'
 
@@ -123,3 +124,13 @@ async def posted_keys(request: Request) -> list[str]:
     fails."""
     _check_media_type(request)
     return _codes(await _body(request))
+
+
+def code_keys(keys: list[str]) -> list[str]:
+    """Those of `keys` of A2's code form, the only ones the store is asked for."""
+    return [key for key in keys if _CODE.fullmatch(key)]
+
+
+def unfound(key: str) -> dict[str, object]:
+    """The result of a key the state holds nothing of."""
+    return {'key': key, 'outcome': 'not-found' if _CODE.fullmatch(key) else 'malformed'}
