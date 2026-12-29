@@ -6,7 +6,8 @@ page by a path pinned to the release read and by the bare cursor, both null on t
 of its concept with `active` (true exactly when the release does not mark it `owl:deprecated`, D23), or its code alone
 where the state holds no concept of it; parents and children add their edges and, as a top concept does, the number of
 their children (`childCount`); ancestors and descendants their depth.
-A page of paths holds each path's codes, from the concept up, and every concept on them once, as such an item.
+A page of paths holds each path's codes, from the concept up, and every concept on them once, as such an item with
+its `childCount`.
 
 A cursor is bound to its list, its concept, the release read and the `maxDepth` asked: the base64url, without padding,
 of the JSON array [list, terminology, version, code, maxDepth or null, the last key served] (the code null for the top
@@ -280,7 +281,10 @@ class Hierarchy:
         if offset >= page.total:
             raise ProblemError('invalid-request', NOT_ISSUED, answer)
         paths: list[dict[str, object]] = [{'codes': list(codes)} for codes in page.paths]
-        concepts = [item_summary(near, page.documents[near]) for near in sorted(page.documents, key=_number)]
+        concepts = [
+            {**item_summary(near, page.documents[near]), **_counted(page.below.get(near))}
+            for near in sorted(page.documents, key=_number)
+        ]
         return list_answer(
             request,
             Listed(t, v, code, 'paths', {}),
