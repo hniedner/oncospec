@@ -130,13 +130,15 @@ def test_the_timed_reads_are_the_rules_ones_as_often_as_asked(check: Check, fron
 
     urls = front.urls()
     assert [urls.count(f'{ROOT}/{code}/history') for code in (*MOST, 'C2')] == [5, 5, 5, 5, 1]
-    assert (report['history']['n'], report['replacements']['n']) == (3 * len(MOST), 3 * 2)
-    assert urls.count(BATCH) == 3 + 4 * 2
+    assert (report['history']['n'], report['replacements']['n']) == (3 * len(MOST), 3 * 3)
+    assert urls.count(BATCH) == 3 + 4 * 3
 
 
 PLANTED: Final[dict[str, tuple[str, Callable[[Body], object], tuple[str, ...]]]] = {
     'an event dropped': (f'{ROOT}/C3/history', lambda body: body['events'].pop(), ('history of C3:', 'events')),
     'a member more': (f'{ROOT}/C2/history', lambda body: body.update(total=0), ('history of C2:', 'total')),
+    'a member more, null': (f'{ROOT}/C2/history', lambda body: body.update(total=None), ('C2:', 'total None')),
+    'a member of the other route': (f'{ROOT}/C2/history', lambda body: body.update(results=[]), ('C2:', 'results')),
     'the concept': (f'{ROOT}/C900/history', lambda body: body['concept'].update(active=False), ('C900', 'concept')),
     'edits not named': (f'{ROOT}/C2/history', lambda body: body.pop('notIncluded'), ('C2', 'notIncluded')),
     'the licence': (f'{ROOT}/C2/history', lambda body: body['license'].pop('attribution'), ('C2', 'licence')),
@@ -215,7 +217,7 @@ def test_a_batch_a_cache_may_keep_fails(check: Check, front: Front) -> None:
     status, report = check('--passes', '1', '--untimed')
 
     assert status == 1
-    assert len(report['failures']) == 3 + 2
+    assert len(report['failures']) == 3 + 3
     assert all('replacements of' in failure and 'etag' in failure for failure in report['failures'])
 
 
@@ -247,4 +249,4 @@ def test_the_report_holds_the_load_before_the_work_and_around_the_passes(
 
     total = len(front.seen)
     load = report['machine']['load']
-    assert (load['start'][0], load['before'][0], load['after'][0]) == (0.0, total - len(MOST) - 2, total)
+    assert (load['start'][0], load['before'][0], load['after'][0]) == (0.0, total - len(MOST) - 3, total)

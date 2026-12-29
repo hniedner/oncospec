@@ -17,10 +17,11 @@ Compared, over every code that has a row in the file or is a concept of the rele
 Each answer is 200 (but that 404), its licence names the release's history file, and a batch's answer is
 `Cache-Control: no-store` without `ETag` or `Content-Location`.
 
-Timed, `--passes` times (default 5) on one kept-alive connection: the history of the ten codes with the most rows;
-of the codes a merge names twice or more; of those with a merge that the release holds as active; and the batches of
-the `BOUND` codes with the most rows, of the first `BOUND` with a replacement, and of a quarter of these. A failure is
-a difference, or, unless `--untimed`, a p95 over `LIMIT_MS` (D5) for either route.
+Timed, `--passes` times (default 5) on one kept-alive connection: the history of the ten codes with the most rows; of
+the codes a merge names twice or more; of those with a merge that the release holds as active; and the batches of the
+`BOUND` codes with the most rows, of the `BOUND` concepts with the most annotations, of the first `BOUND` with a
+replacement, and of a quarter of these. A failure is a difference, or, unless `--untimed`, a p95 over `LIMIT_MS` (D5)
+for either route.
 
 The report gives the machine with its load averages; `rows`; `codes`, those with a row; `without_row`, concepts
 without one; `without_concept`, codes with rows alone; `most`, the ten with the most rows and their number; `replaced`,
@@ -121,7 +122,11 @@ class Expected:
         twice = [code for code, found in self.replaced.items() if len(found) > 1]
         singles = dict.fromkeys([*self.most[:_MOST], *twice, *self.active])
         merged = tuple(self.replaced)
-        batches = dict.fromkeys([tuple(self.most[:BOUND]), merged[:BOUND], merged[: BOUND // 4]])
+        concepts = self.release.concepts
+        largest = sorted(concepts, key=lambda code: (-len(concepts[code].annotations), _number(code)))
+        batches = dict.fromkeys(
+            [tuple(self.most[:BOUND]), tuple(largest[:BOUND]), merged[:BOUND], merged[: BOUND // 4]]
+        )
         return [*((HISTORY, (code,)) for code in singles), *((REPLACEMENTS, codes) for codes in batches if codes)]
 
 
@@ -156,9 +161,9 @@ class _Check:
         if named not in body.pop('license', {}).get('attribution', ''):
             failures.append(f'the licence does not name {named}')
         failures += [
-            f'{name} {body.get(name)!r}, the files give {expected.get(name)!r}'
+            f'{name} {body.get(name, "absent")!r}, the files give {expected.get(name, "absent")!r}'
             for name in sorted(body.keys() | expected.keys())
-            if name != 'results' and body.get(name) != expected.get(name)
+            if name not in body or name not in expected or (name != 'results' and body[name] != expected[name])
         ]
         failures += _result_failures(body.get('results', []), expected.get('results', []))
         self.failures.extend(f'{where}: {failure}' for failure in failures)

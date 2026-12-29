@@ -161,8 +161,14 @@ def released(database: Database, reader: Reader, tmp_path: Path) -> Iterator[Tes
 def test_every_key_has_one_result_at_its_position_with_the_members_of_its_outcome(released: TestClient) -> None:
     """Given keys in no sorted order, held, only referred to, unheld and not of code form, when they are asked at once,
     then 200 as the contract states, exactly `state`, `license` and `results`, one result per key at its position, a
-    `found` one exactly `key`, `outcome`, `active` and `replacements`, the others exactly `key` and `outcome`."""
+    `found` one exactly `key`, `outcome`, `active` (but for a code without a concept) and `replacements`, the others
+    exactly `key` and `outcome`; a survivor the release holds no concept of is its code alone."""
     keys = [QUIET, ABSENT, 'not a code', MERGED_AWAY, 'C900999', 'c900001', INTO_ABSENT, GONE]
+    members = {
+        'found': {'key', 'outcome', 'active', 'replacements'},
+        'not-found': {'key', 'outcome'},
+        'malformed': {'key', 'outcome'},
+    }
 
     response = asked(released, keys)
 
@@ -171,21 +177,10 @@ def test_every_key_has_one_result_at_its_position_with_the_members_of_its_outcom
     body = response.json()
     assert set(body) == {'state', 'license', 'results'}
     assert body['state'] == STATE
-    assert found == [
-        {'key': QUIET, 'outcome': 'found', 'active': True, 'replacements': []},
-        {'key': ABSENT, 'outcome': 'not-found'},
-        {'key': 'not a code', 'outcome': 'malformed'},
-        {'key': MERGED_AWAY, 'outcome': 'found', 'replacements': [_replacement(BETA, 'Beta', '2015-02-01')]},
-        {'key': 'C900999', 'outcome': 'not-found'},
-        {'key': 'c900001', 'outcome': 'malformed'},
-        {
-            'key': INTO_ABSENT,
-            'outcome': 'found',
-            'active': True,
-            'replacements': [{'code': ABSENT, 'action': 'merge', 'date': '2019-04-06'}],
-        },
-        {'key': GONE, 'outcome': 'found', 'active': False, 'replacements': GONE_REPLACEMENTS},
-    ]
+    outcomes = ['found', 'not-found', 'malformed', 'found', 'not-found', 'malformed', 'found', 'found']
+    assert [(result['key'], result['outcome']) for result in found] == list(zip(keys, outcomes, strict=True))
+    assert [result['key'] for result in found if set(result) != members[result['outcome']]] == [MERGED_AWAY]
+    assert found[6]['replacements'] == [{'code': ABSENT, 'action': 'merge', 'date': '2019-04-06'}]
 
 
 def test_the_replacements_are_the_merges_into_another_code_one_per_survivor_and_date_in_the_files_order(

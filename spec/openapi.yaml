@@ -1120,8 +1120,10 @@ paths:
         `replacements` are the code's `merge` rows that name another code, in the file's order, each with the concept
         that remains, as this release holds it now. Only that direct one is served: where it was itself merged later,
         its `active` is false, and asking for it gives the next. A `split` and the old superconcept of a `retire` are no
-        replacements; they are in the code's history. Where the file names none, the list is empty. The file and the
-        release can disagree, and neither is corrected: a code can be `active` and have replacements.
+        replacements; they are in the code's history. Where the file names none, the list is empty. A row written again
+        is served once, but the same concept stands twice where the file names it on two dates: more than one replacement
+        does not mean more than one concept. The file and the release can disagree, and neither is corrected: a code can
+        be `active` and have replacements.
 
 
         `active` is the release's word on the code. It is absent where the release holds no concept of the code, only
