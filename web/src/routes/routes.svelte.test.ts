@@ -324,8 +324,9 @@ describe('a search', () => {
 		});
 		unmount();
 
-		expect(((await searched('kin', fetch))).search).toBe(data.search);
-		expect(((await searched('kith', fetch))).search).not.toBe(data.search);
+		const held = (data as unknown as { search: object }).search;
+		expect(await searched('kin', fetch)).toHaveProperty('search', held);
+		expect(await searched('kith', fetch)).not.toHaveProperty('search', held);
 	});
 });
 
