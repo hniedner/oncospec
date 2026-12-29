@@ -15,6 +15,7 @@ dependencies = [
     "defusedxml>=0.7.1",
     "fastapi>=0.168.3",
     "pyyaml>=6",
+    "terminology-semantic-index==1.0.0",
     "uvicorn>=0.58",
 ]
 
