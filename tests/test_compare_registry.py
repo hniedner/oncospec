@@ -71,7 +71,7 @@ COUNTS: Final[dict[str, Any]] = {
         'permissible_values.jsonl': 65,
     },
     'concept_usage': 278,
-    'limits': {'unequal-lists': 4, 'no-origin': 6, 'compound': 33},
+    'limits': {'unequal-lists': 4, 'no-origin': 6, 'compound': 33, 'other-source': 1},
 }
 ITEM_TABLES: Final = tuple(
     name.removesuffix('.jsonl') for name in COUNTS['items'] if not name.startswith('permissible')
@@ -663,6 +663,26 @@ def test_a_structured_concept_is_checked_against_ncit_only_with_the_ncit_origin(
     assert bool(run.naming('concept_usage', ELEMENT)) is ncit, run.report['failures']
 
 
+OTHER_SOURCE_PAIR: Final = '16318830@1'  # its object class holds C86041, of NCI Thesaurus by its origin and CTCAE_CODE
+
+
+@pytest.mark.parametrize(
+    'change',
+    ["(document - 'limits') || '{\"ncit\": false}'", "document - 'limits'"],
+    ids=['as before D4 was corrected', 'without its limit'],
+)
+def test_a_reference_of_another_source_is_ncit_by_its_origin_and_named(loaded_registry: Loaded, change: str) -> None:
+    """Given a use whose origin is NCI Thesaurus and whose source is another, when the store says it is none, or leaves
+    out its limit, then a failure names concept usage and the data element."""
+    loaded_registry.change(
+        f"update {{s}}.concept_usage set document = {change} where code = 'C86041'"  # noqa: S608 - a test's own text
+    )
+
+    run = loaded_registry.compare()
+
+    assert run.naming('concept_usage', OTHER_SOURCE_PAIR)
+
+
 STANDALONE_PAIR: Final = '6762857@1'  # no other data element has its property, representation or meanings
 
 
@@ -831,6 +851,11 @@ def test_a_reading_of_a_value_meanings_concept_lists_that_differs_is_named(loade
             """jsonb_set(document, '{counted_by_builder,limits,compound}', '34', false)""",
             'count limits.compound: the builder counted 34, the export holds 33',
             id='compound',
+        ),
+        pytest.param(
+            """jsonb_set(document, '{counted_by_builder,limits,other-source}', '0', false)""",
+            'count limits.other-source: the builder counted 0, the export holds 1',
+            id='other-source',
         ),
         pytest.param(
             """jsonb_set(document, '{counted_by_builder,concept_usage}', '279', false)""",

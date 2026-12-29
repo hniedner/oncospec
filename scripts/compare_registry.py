@@ -39,12 +39,14 @@ the export cannot have (`<path>#<type>`, `<path>#empty`).
 Concept usage is derived by D4's rules. A standalone code is `C` followed by digits and nothing else, after the text
 is trimmed; a compound code holds a `:` (`C45255::22`). A structured concept (of an object class, property or
 representation) gives its code (`PREFERRED_NAME`) trimmed, its `ORIGIN`, `EVS_SOURCE`, `PRIMARY_FLAG_IND` and
-`DISPLAY_ORDER` where they hold text, `ncit` true only for a standalone code with `EVS_SOURCE` `NCI_CONCEPT_CODE` and
-origin NCI Thesaurus, and the limit `compound` for a compound code. A value meaning's codes are split on commas and
+`DISPLAY_ORDER` where they hold text, `ncit` true only for a standalone code of the origin NCI Thesaurus, the limit
+`other-source` for such a code whose `EVS_SOURCE` is none or another than `NCI_CONCEPT_CODE`, and the limit `compound`
+for a compound code. A value meaning's codes are split on commas and
 trimmed, an origin or display order paired with a code by place only when its list has the codes' length, `ncit` true
 only for a standalone code labelled NCI Thesaurus, and the limits `no-origin`, `compound` and `unequal-lists`. Limits
 are compared as sets. The count of `compound` takes each distinct value meaning's compound tokens and each distinct
-object class's, property's and representation's compound codes, each concept once.
+object class's, property's and representation's compound codes, each concept once; that of `other-source` the latter
+alone.
 
 The report holds keys, paths, tags and counts, never the export's text, so it can be committed whatever the export
 holds. At most `SHOWN` differences of one kind are named; all are counted. Exit 1 if there is a failure.
@@ -279,12 +281,18 @@ class _Lists:
         return {'concepts': self.concepts()} | ({'limits': ['unequal-lists']} if self.unequal else {})
 
 
+def _other_source(concept: Element, code: str) -> bool:
+    """Whether a structured concept is a reference to NCIt (D4) whose source is none or another."""
+    ncit = _text(concept, 'ORIGIN') == _NCIT and _standalone(code)
+    return ncit and _text(concept, 'EVS_SOURCE') != 'NCI_CONCEPT_CODE'
+
+
 def _structured(concept: Element, code: str, role: str, item: Pair, element: Pair) -> dict[str, Any]:
     line: dict[str, Any] = {'code': code, 'role': role, 'item': list(item), 'data_element': list(element)}
     line |= {name: text for name, tag in _STRUCTURED.items() if (text := _text(concept, tag)) is not None}
-    labelled = _text(concept, 'EVS_SOURCE') == 'NCI_CONCEPT_CODE' and _text(concept, 'ORIGIN') == _NCIT
-    line['ncit'] = labelled and _standalone(code)
-    return line | ({'limits': ['compound']} if _compound(code) else {})
+    line['ncit'] = _text(concept, 'ORIGIN') == _NCIT and _standalone(code)
+    limits = ['compound'] * _compound(code) + ['other-source'] * _other_source(concept, code)
+    return line | ({'limits': limits} if limits else {})
 
 
 def _meant(concept: dict[str, Any], lists: _Lists, item: Pair, element: Pair) -> dict[str, Any]:
@@ -362,7 +370,9 @@ class _Export:
     keys: dict[str, set[Pair]] = field(default_factory=lambda: {table: set[Pair]() for table in _TABLES})
     values: int = 0  # the permissible values of the distinct value domains
     readings: dict[Pair, bytes | None] = field(default_factory=dict[Pair, bytes | None])
-    limits: Counter[str] = field(default_factory=lambda: Counter({'unequal-lists': 0, 'no-origin': 0, 'compound': 0}))
+    limits: Counter[str] = field(
+        default_factory=lambda: Counter(dict.fromkeys(('unequal-lists', 'no-origin', 'compound', 'other-source'), 0))
+    )
     usage: dict[Pair, set[bytes]] = field(default_factory=dict[Pair, set[bytes]])
     sampled: dict[Pair, _Sampled] = field(default_factory=dict[Pair, _Sampled])
     drawn: list[tuple[int, Pair]] = field(default_factory=list[tuple[int, Pair]])  # a heap, by the negated rank
@@ -400,8 +410,10 @@ class _Export:
         if pair in self.keys[table]:
             return
         self.keys[table].add(pair)
-        if table in _HELD_BY:  # a compound code counts once per distinct item's concept
-            self.limits['compound'] += sum(_compound(code) for _, code in _concepts(part))
+        if table in _HELD_BY:  # these limits count once per distinct item's concept
+            held = list(_concepts(part))
+            self.limits['compound'] += sum(_compound(code) for _, code in held)
+            self.limits['other-source'] += sum(_other_source(concept, code) for concept, code in held)
         if table == 'value_domains':
             for value in part.iterfind('PermissibleValues/PermissibleValues_ITEM'):
                 self._value(value)

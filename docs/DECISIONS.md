@@ -130,8 +130,8 @@ XML export. The live EVS and caDSR APIs are not harvested.
   - A standalone code is `C` followed by digits and nothing else, after the text is trimmed. A compound code
     (`C45255::22`) is not one, and neither is free text.
   - The rule is the same for structured concepts (of an object class, property or representation) and value meaning
-    tokens. A structured concept is an NCIt reference only when its `EVS_SOURCE` is `NCI_CONCEPT_CODE`, its `ORIGIN`
-    is NCI Thesaurus and its code is standalone.
+    tokens: an NCIt reference has the origin NCI Thesaurus and a standalone code. Until 2026-12-29 a structured
+    concept also needed the `EVS_SOURCE` `NCI_CONCEPT_CODE`; D36 took that back.
   - A structured concept's code in concept usage is trimmed, as a value meaning's tokens are. Its item keeps the
     export's text. A compound structured code has the limit `compound`, as a value meaning's has. The build's count
     of `compound` counts it once per distinct item's concept, beside the value meanings' tokens.
@@ -1672,3 +1672,30 @@ which the package names its store, since the order depends on it; it names no fi
   that somebody changed on purpose together with its digest; against that stand the rights on the folder.
 - **For AWS (D24):** the file is made in the deployment from the state's files (50 s of processor time, 154 MB) and lies where
   the service may only read. Nothing here would be dear to undo.
+
+## D36 · A structured concept is an NCIt reference by its origin, whatever its `EVS_SOURCE` (advisor's ruling, 2026-12-29)
+
+This corrects a bullet of D4. A concept of an object class, a property or a representation is a reference to NCIt when its
+`ORIGIN` is NCI Thesaurus and its code is standalone, as a value meaning's token is. The bullet had asked for the
+`EVS_SOURCE` `NCI_CONCEPT_CODE` as well. That test came with the first builder and went into D4 with #69 without a count.
+
+**The count,** over the distinct object classes, properties and representations of the export of 1 July 2026, of concepts
+with the origin NCI Thesaurus, a standalone code and another source:
+
+| `EVS_SOURCE` | Uses | Codes |
+| --- | --- | --- |
+| `CTCAE_CODE` | 1,085 | 322 |
+| `RADLEX_CODE` | 336 | 105 |
+| `UMLS_CUI` | 1 | 1 |
+
+All of these codes are in NCIt 26.09d. The export's name for them is NCIt's preferred name in every one but C41247, where
+it is a synonym. So the export says itself that they come from NCIt, and its source field names something else (RadLex for
+"Defense", C61556).
+
+- **`EVS_SOURCE` is served as written.** Where it is not `NCI_CONCEPT_CODE`, the use has the limit `other-source`, which the
+  build counts once for each distinct item's concept.
+- **What it changes:** usage by concept (S4, and B6 to come) joins only uses marked `ncit`, so it missed the data elements that
+  use these concepts. An export loaded before this is built and loaded again, into a new database; a state is not changed.
+- **What stays out,** because the export does not say NCI Thesaurus: 49 uses whose code and name also agree with 26.09d
+  (`UMLS_CUI` with C3099 18, no source 12, CTCAE 14, `VA_NDF` 3, `NCI_CONCEPT_CODE` without an origin 2), and the value
+  meanings' codes labelled CTCAE.
