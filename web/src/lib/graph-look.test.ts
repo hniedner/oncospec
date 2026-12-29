@@ -30,3 +30,10 @@ test("every node's colour stands out by 3:1 on the light and on the dark surface
 		expect(contrast(color, '#1d1d1d')).toBeGreaterThanOrEqual(3);
 	}
 });
+
+test('the mark of a chosen node stands out by 3:1 on both surfaces, and from no mark of a type', () => {
+	const { borderColor } = GRAPH_STYLE.states.node.selected;
+	expect(contrast(borderColor, '#ffffff')).toBeGreaterThanOrEqual(3);
+	expect(contrast(borderColor, '#1d1d1d')).toBeGreaterThanOrEqual(3);
+	expect(looks.map(({ color }) => color)).not.toContain(borderColor);
+});

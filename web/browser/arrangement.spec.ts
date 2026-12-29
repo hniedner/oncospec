@@ -1020,3 +1020,25 @@ test('at 320 by 256 px each arrangement shows its panes, and a reload keeps it',
 		await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 	}
 });
+
+test('in forced colours one arrangement alone has the line under its picture, and a chosen row its frame', async ({
+	page
+}) => {
+	await page.emulateMedia({ forcedColors: 'active' });
+	await page.goto(at('C15'));
+
+	const pictures = page.getByRole('group', { name: 'Arrangement' }).getByRole('button').locator('svg');
+	await expect(pictures).toHaveCount(5);
+	const lined = await pictures.evaluateAll((all) =>
+		all.map((svg) => {
+			const { borderBottomWidth, borderBottomColor } = getComputedStyle(svg);
+			return parseFloat(borderBottomWidth) > 0 && borderBottomColor !== 'rgba(0, 0, 0, 0)';
+		})
+	);
+	expect(lined).toEqual([true, false, false, false, false]);
+	await page.getByRole('checkbox', { name: 'Mark Bone Ewing Sarcoma in the graph' }).check();
+	await page.getByRole('checkbox', { name: 'Mark Sarcoma in the graph' }).check();
+	const row = page.getByRole('treeitem', { name: /^Sarcoma\b.*chosen/ }).first();
+	await expect(row).toBeVisible();
+	expect(await row.evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe('none');
+});

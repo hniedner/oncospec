@@ -50,6 +50,13 @@ test('a concept with nothing but its code says what the release does not hold', 
 	expect(screen.queryByRole('note')).toBeNull();
 });
 
+test('a semantic type or status that a release states twice stands once, and the page with it', () => {
+	const type = { code: 'P106', type: 'Semantic_Type', value: 'Neoplastic Process' };
+	concept({ name: 'Sarcoma', status: ['Header_Concept', 'Header_Concept'], properties: [type, type] });
+
+	expect(shown()).toContain('Copy link Header Neoplastic Process Definition');
+});
+
 test('a full concept shows its types and its synonyms', () => {
 	const properties = [{ code: 'P106', type: 'Semantic_Type', value: 'Neoplastic Process' }];
 	const synonyms = [{ code: 'P90', type: 'FULL_SYN', value: 'ES' }];
@@ -98,7 +105,7 @@ test.each([
 	[{ events: undefined, attribution: undefined }, 'No concept C22', 'cannot say whether the code was ever used'],
 	[{ events: [merge], attribution: 'NCIt' }, 'C22', 'Its history file knows the code.']
 ])('a code the release does not hold, with the history %o', (history, heading, told) => {
-	render(AbsentPage, { release, code: 'C22', history, asked: [] });
+	render(AbsentPage, { release, code: 'C22', history, asked: [], address: 'http://localhost/' });
 
 	expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading);
 	expect(shown()).toContain(told);

@@ -156,6 +156,7 @@
 			</p>
 		{/if}
 
+		<p class="sr-only" aria-live="polite">{graph.said}</p>
 		<div role="status">
 			{#if graph.full}
 				<p class="row">
@@ -181,7 +182,7 @@
 			{#if drawn < total}
 				<p class="quiet">{written(drawn)} of {written(total)} children drawn; choose others in the table</p>
 			{/if}
-			{#if filtered}<p class="quiet">The filter narrows the table; the graph shows all.</p>{/if}
+			{#if filtered}<p class="quiet">The filter narrows the table, not the graph.</p>{/if}
 			{#if graph.opened.length}
 				<p class="row">
 					<span class="quiet">What is opened here is not part of the address</span>

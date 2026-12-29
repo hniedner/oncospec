@@ -96,9 +96,12 @@ A page's address is the API's address of the same thing, without `/terminology`:
   | `order` | `relation`, `name`, `type`, `children`, with `-` before it for descending | the API's order |
   | `page` | a whole number from 1 | 1 |
 
-  An unknown parameter or value is not followed: the default is shown, and the page says so.
+  An unknown parameter or value is not followed: the default is shown, and the page says so. A name that is no short word
+  is not quoted, since it could say anything.
 - **The arrangement goes along** to the next concept and to another release; filter, order and page do not.
 - **Not in it:** the divider's place, and what was opened or moved in the graph.
+- **While the reader types a filter** the address is written at most four times a second: WebKit refuses more than 100
+  writes in 10 seconds, and then follows no link (#119).
 - **What the server answers.** A page is one built shell. The server gives it for `/` and for a GET whose first part has
   the form `{terminology}@{version}`. The built files lie under `/_app/`, beside `/favicon.svg`. These are reserved, as
   the API's `/terminology`, `/platform`, `/registry` and `/openapi.json` are. Every other path keeps the API's
@@ -110,8 +113,10 @@ A page's address is the API's address of the same thing, without `/terminology`:
 
 Of 213,524 concepts, 285 have more than 100 children and five more than 1,000; US County, C107687, has 3,234.
 
-- **The table loads up to 1,000 children,** in pages of 100, then sorts and filters all it has. Beyond that it says
-  "1,000 of 3,234 children loaded" beside the filter.
+- **The table loads all children, up to 5,000,** in pages of 100, then sorts and filters all it has. No concept of 26.09d
+  has more. One that had would say "5,000 of 6,000 children loaded" beside the filter, and a filter that finds nothing
+  says that it looked among those loaded. The first limit was 1,000: a tester (#119) filtered US County for a county that
+  exists, was told that no row matches, and believed it.
 - **The graph draws all parents and the first 40 children** and says so. Any other child is brought in from the table.
   Tried on 26.09d (#118) with 16 concepts, 307 names, in a window of 1,280 x 900 px: "Graph only" writes every name whole.
   Side by side long names end in "…", whole once pointed at, and one name had no room. With 99 children about half of the
@@ -119,8 +124,8 @@ Of 213,524 concepts, 285 have more than 100 children and five more than 1,000; U
 - **A filter narrows the table alone,** and the page says that the graph still shows all.
 - **Semantic types come second,** by batch read: first those of the rows in sight, the rest only when the user orders by
   type (the filter is by name and code, accents ignored, as in the approved mockup). For all 923 children of Monoclonal
-  Antibody that is ten requests and 1.75 MB, since only the full view holds the type. If #119 finds that too slow, the
-  answer is a general one in the API, for the owner to decide.
+  Antibody that is ten requests and 1.75 MB, since only the full view holds the type. For the 3,234 of US
+  County it takes 0.25 s here (#119), so nothing changes in the API.
 
 ## Limits
 
@@ -134,10 +139,10 @@ percentile, with an empty browser cache. Sizes are compressed with gzip.
 | Script for the graph, loaded after the text and only where a graph is drawn | 200 kB |
 | Name, definition and paths on the screen | 1 s |
 | A table of up to 100 relations | 1 s |
-| A table of 1,000 children | 2 s |
+| A table of all children, also of 3,234 | 2 s |
 | The same, ordered by semantic type for the first time | 3 s |
 | The graph, after its data are there | 0.5 s |
-| A filter or an order in a table of 1,000 | 0.1 s |
+| A filter or an order in that table | 0.1 s |
 | From a choice in the graph to the table, and back | 0.1 s |
 | The first 100 paths in the tree | 1 s |
 | A key in the tree, to the next row | 0.1 s |
@@ -160,6 +165,22 @@ Measured for the table (#116) on 27 December 2026, on the owner's Mac against re
 | 1,000 children of C107687 | 0.15 s |
 | The same, ordered by semantic type for the first time | 0.08 s |
 | A filter there | 0.03 s |
+
+Measured for the whole page (#119) on 29 December 2026, on the owner's Mac (M4 Max) against release 26.09d, in Chromium
+with the graphics card, 20 times each with an empty cache, 95th percentile:
+
+| What | Measured |
+| --- | --- |
+| Name, definition and paths: C4817, C9118, C20401, C107687, and C162272 with 2,061 paths | 0.08 to 0.13 s |
+| The table of C4817 and of C9118 | 0.08 s |
+| All 3,234 children of C107687 | 0.36 s |
+| The same, ordered by semantic type for the first time | 0.25 s |
+| A filter or an order there; a choice from table to graph, and back | 0.04 s; 0.03 s, 0.02 s |
+| The graph, after its data are there | 0.06 s |
+
+With the processor slowed four times, and in Firefox and WebKit, every limit held too. Without a graphics card the browser
+draws the graph by software, about 0.67 s after its data, which is over the limit. 490 views of 370 concepts, among them
+the largest, at 1,440 and 390 px, said what the API says, without an error.
 
 **Runtime dependencies** (D20): Svelte, SvelteKit, SvelteDT, SvelteKG, and what these bring. Each further one is
 justified in its pull request.

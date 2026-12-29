@@ -37,8 +37,10 @@ export async function loadConcept(fetcher: typeof fetch, release: Release, code:
 	const at = `/terminology/${release.terminology}@${release.version}/concepts/${code}`;
 	const pageAt = async (path: string) => pathsOf(await api.read(path));
 
-	const held = await unless('/problems/unknown-concept', api.read<Schemas['ConceptAnswer']>(`${at}?view=full`));
-	const history = await loadHistory(api, at);
+	const [held, history] = await Promise.all([
+		unless('/problems/unknown-concept', api.read<Schemas['ConceptAnswer']>(`${at}?view=full`)),
+		loadHistory(api, at)
+	]);
 	const common = { release, code, asked: api.asked, history };
 	if (!held) return { kind: 'absent' as const, ...common, attribution: history?.attribution };
 	const [paths, parents, children] = await Promise.all([

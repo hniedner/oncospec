@@ -39,7 +39,14 @@
 
 <form class="row" onsubmit={submit} novalidate>
 	<label for="code">Open a code</label>
-	<input id="code" bind:value={text} autocomplete="off" spellcheck="false" aria-describedby="refusal" />
+	<input
+		id="code"
+		bind:value={text}
+		autocomplete="off"
+		spellcheck="false"
+		aria-describedby="refusal"
+		aria-invalid={refusal !== ''}
+	/>
 	<button>Open</button>
 	<span id="refusal" role="alert">{refusal}</span>
 </form>

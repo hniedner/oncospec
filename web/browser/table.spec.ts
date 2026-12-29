@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Request, type Route } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Request, type Route } from '@playwright/test';
 import {
 	at,
 	bodyRows,
@@ -334,16 +334,69 @@ test('when a further page of children fails, the rows held are shown, and "Try a
 	await expect(section(page)).not.toContainText('children loaded');
 });
 
-test('of more than 1,000 children 1,000 are held, and the page says so', async ({ page }) => {
+test('all of more than 1,000 children are held: a filter misses none, and nothing is told to be left out', async ({
+	page
+}) => {
 	await page.goto(at('C500'));
 
 	await expect(section(page)).toContainText('1 parent, 1,005 children');
-	await expect(section(page)).toContainText('1,000 of 1,005 children loaded');
-	await expect(section(page)).toContainText('of 1,001 rows');
-	await filterField(page).fill('C6000');
-	await expect(bodyRows(page)).toHaveText([holding('Kin 6000', 'C6000')]);
-	await filterField(page).fill('C6001');
-	await expect(table(page)).toContainText(/no matching/i);
+	await expect(section(page)).toContainText('of 1,006 rows');
+	await expect(section(page)).not.toContainText('children loaded');
+	await filterField(page).fill('C6004');
+	await expect(bodyRows(page)).toHaveText([holding('Kin 6004', 'C6004')]);
+});
+
+for (const width of [1440, 900, 390]) {
+	test(`the button for the whole window covers no word of the table's notes, ${String(width)} px wide`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width, height: 800 });
+		await page.route(nextChildren, (route) => route.abort());
+		await page.goto(at('C400'));
+		const placeOf = (of: Locator) => of.evaluate((element) => element.getBoundingClientRect().toJSON() as DOMRect);
+		const button = page.getByRole('button', { name: 'Table in the whole window' });
+
+		for (const note of [
+			section(page).getByText('100 of 105 children loaded'),
+			section(page).getByRole('button', { name: 'Try again' }),
+			filterField(page)
+		]) {
+			await expect(note).toBeVisible();
+			const [covered, by] = [await placeOf(note), await placeOf(button)];
+			const beside = covered.right <= by.left || covered.left >= by.right;
+			expect(beside || covered.bottom <= by.top || covered.top >= by.bottom, await note.innerText()).toBe(true);
+		}
+	});
+}
+
+test('a key held in the filter writes the address now and then, not at each letter: links stay usable', async ({
+	page
+}) => {
+	// WebKit refuses more than 100 writes in 10 seconds, and with them the next page.
+	await page.addInitScript(() => {
+		const counted = window as unknown as { writes: number };
+		const replace = history.replaceState.bind(history);
+		counted.writes = 0;
+		history.replaceState = (...given) => {
+			counted.writes += 1;
+			replace(...given);
+		};
+	});
+	const writes = () => page.evaluate(() => (window as unknown as { writes: number }).writes);
+	await page.goto(at('C300'));
+	await expect(bodyRows(page).first()).toBeVisible();
+	await filterField(page).focus();
+	const before = await writes();
+	const start = Date.now();
+
+	await page.keyboard.type('x'.repeat(130), { delay: 15 });
+
+	const seconds = (Date.now() - start) / 1000;
+	expect((await writes()) - before).toBeLessThan(8 * seconds);
+	await expect(page).toHaveURL(`${at('C300')}?filter=${'x'.repeat(130)}`);
+	await filterField(page).fill('recurrent');
+	await table(page).getByRole('link', { name: 'Recurrent Listed Sarcoma' }).click();
+	await expect(page).toHaveURL(at('C301'));
 });
 
 test('parents are read to the end, past the first page of the API', async ({ page }) => {

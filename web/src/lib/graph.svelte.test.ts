@@ -70,6 +70,24 @@ test('an opening adds parents and children, chooses the concept and puts it in t
 	expect(looks(graph)).toMatchObject({ C9: 'this', C1: 'parent', C2: 'parent', C7: 'branch', C8: 'leaf' });
 });
 
+test('an opening is told as it begins, and with what it added; a concept opened again is held once', async () => {
+	const { graph, open } = state();
+	const opening = open('C1', aroundC1);
+	expect(graph.said).toBe('Reading the parents and children of Name C1…');
+	await opening;
+	const added = graph.picture.nodes.length - 5;
+	expect(graph.said).toBe(`${String(added)} concepts added around Name C1.`);
+
+	await open('C1', aroundC1);
+	expect(graph.said).toBe('Nothing new around Name C1: its parents and first children were there.');
+	expect(graph.opened).toEqual(['C1']);
+
+	await open('C2', 'fails');
+	expect(graph.said).toBe('');
+	graph.restart();
+	expect(graph.said).toBe('The graph is as it was at first.');
+});
+
 test('while an opening is read, another is not started', async () => {
 	const { graph, asked } = state();
 	const first = graph.open('C1');

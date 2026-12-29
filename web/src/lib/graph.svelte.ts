@@ -1,7 +1,7 @@
 import type { components } from './api-types';
 import type { Release } from './address';
 import { ProblemError, type Api } from './api.svelte';
-import type { Item } from './concept';
+import { counted, type Item } from './concept';
 import { around, fitted, homeOf, joined, merged, type Picture, type Subject } from './graph';
 import { childrenOf, parentsOf } from './page';
 import { readOn, type Row } from './relations';
@@ -45,6 +45,8 @@ export class GraphState {
 	/** The concept whose opening is being read, and the one whose read failed. */
 	reading = $state<string>();
 	failed = $state<string>();
+	/** The last opening, for a screen reader. */
+	said = $state('');
 	/** The graph had no room: `code` is the one concept that was to be added, if it was one. */
 	full = $state.raw<{ code: string | undefined }>();
 	#added = $state.raw<Picture>(EMPTY);
@@ -115,30 +117,44 @@ export class GraphState {
 	async open(code: string): Promise<boolean> {
 		const concept = this.picture.nodes.find(({ id }) => id === code)?.data;
 		if (this.reading !== undefined || !concept) return false;
+		const name = concept.name ?? code;
 		this.chosen = [code];
-		this.reading = code;
 		this.failed = this.full = undefined;
+		this.said = `Reading the parents and children of ${name}…`;
+		const got = await this.#ask(code);
+		if (!got) return false;
+		const before = this.picture.nodes.length;
+		if (!this.#add(around(concept, got.parents, got.children, this.#home))) {
+			this.full = { code };
+			this.said = '';
+			return false;
+		}
+		const added = this.picture.nodes.length - before;
+		this.said = added
+			? `${counted(added, 'concept', 'concepts')} added around ${name}.`
+			: `Nothing new around ${name}: its parents and first children were there.`;
+		if (!this.opened.includes(code)) this.opened = [...this.opened, code];
+		this.middle = [code];
+		return true;
+	}
+
+	/** A concept's neighbours; nothing where the read failed, or a restart or the leaving came first. */
+	async #ask(code: string): Promise<Neighbours | undefined> {
 		const era = this.#era;
-		let got: Neighbours;
+		this.reading = code;
+		let got: Neighbours | undefined;
 		try {
 			got = await this.#read(code);
 		} catch (error) {
 			if (!(error instanceof ProblemError)) throw error;
-			if (era === this.#era) {
-				this.reading = undefined;
-				this.failed = code;
-			}
-			return false;
 		}
-		if (era !== this.#era) return false;
+		if (era !== this.#era) return undefined;
 		this.reading = undefined;
-		if (!this.#add(around(concept, got.parents, got.children, this.#home))) {
-			this.full = { code };
-			return false;
+		if (!got) {
+			this.failed = code;
+			this.said = '';
 		}
-		this.opened = [...this.opened, code];
-		this.middle = [code];
-		return true;
+		return got;
 	}
 
 	/** Back to the first picture. */
@@ -149,6 +165,7 @@ export class GraphState {
 		this.middle = [this.#page.code];
 		this.chosen = [];
 		this.reading = this.failed = this.full = undefined;
+		this.said = 'The graph is as it was at first.';
 	}
 
 	leave(): void {

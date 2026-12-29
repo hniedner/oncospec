@@ -20,18 +20,28 @@
 	let address = $derived(new URL(path + search, page.url.origin).href);
 	setContext<Arrangement>(ARRANGEMENT, () => readTableAddress(new URLSearchParams(search)).view);
 
+	/** The least time between two writes of the address, in ms: WebKit refuses more than 100 in 10 s, and all links then. */
+	const PAUSE = 250;
+	let written = 0; // when it was last
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
 	/** The address follows the table, without a new step in the browser's history. */
 	function follow(shown: TableAddress) {
-		const written = tableSearch(shown);
-		if (written === search && !spelledOut) return;
+		const next = tableSearch(shown);
+		if (next === search && !spelledOut) return;
 		spelledOut = false;
-		search = written;
+		search = next;
 		const of = path;
 		// A moment later: the router is not yet there while the first page is being made. Nothing is written once the reader
 		// moves on: it would undo the move, or stand at another concept.
-		setTimeout(() => {
-			if (navigating.to === null && of === path) void goto(of + written, { shallow: true, replace: true });
-		});
+		clearTimeout(timer);
+		timer = setTimeout(
+			() => {
+				written = performance.now();
+				if (navigating.to === null && of === path) void goto(of + next, { shallow: true, replace: true });
+			},
+			Math.max(0, written + PAUSE - performance.now())
+		);
 	}
 </script>
 
@@ -39,6 +49,6 @@
 	{#if data.kind === 'concept'}
 		<ConceptPage {...data} {address} {view} onview={follow} />
 	{:else}
-		<AbsentPage {...data} />
+		<AbsentPage {...data} {address} />
 	{/if}
 {/key}

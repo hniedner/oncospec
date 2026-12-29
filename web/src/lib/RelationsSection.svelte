@@ -11,7 +11,7 @@
 	} from '@coding_doc/sveltedt';
 	import { createLocalSource } from '@coding_doc/sveltedt/local';
 	import { onDestroy, untrack } from 'svelte';
-	import type { TableAddress, Release } from './address';
+	import { partsTold, type TableAddress, type Release } from './address';
 	import type { Api } from './api.svelte';
 	import Arrangements from './Arrangements.svelte';
 	import { counted, statusWords, type Concept, type Item } from './concept';
@@ -156,14 +156,6 @@
 		{ id: 'type', label: 'Semantic type', cell: type, sortable: ['asc', 'desc'] },
 		{ id: 'children', label: 'Children', value: ({ row }) => childText(row), sortable: ['asc', 'desc'] }
 	];
-	let words = $derived({
-		searchLabel: 'Filter by name or code',
-		selectPage: 'Mark all rows of this page in the graph',
-		loading: relations.reading ? 'Loading the parents and children…' : 'Loading the semantic types…',
-		// The package's words also tell how to order by several columns, which this page does not offer.
-		sortDescription: ({ direction }: { direction: 'asc' | 'desc' | null }) =>
-			direction === null ? '' : `sorted ${direction === 'asc' ? 'ascending' : 'descending'}`
-	});
 	let total = $derived(parents.total + children.total);
 	/** What was not read of each list, in words. */
 	let partly = $derived(
@@ -176,6 +168,15 @@
 					.filter(({ held, total }) => held < total)
 					.map(({ held, total, one, many }) => `${held.toLocaleString('en-US')} of ${counted(total, one, many)} loaded`)
 	);
+	let words = $derived({
+		searchLabel: 'Filter by name or code',
+		selectPage: 'Mark all rows of this page in the graph',
+		noMatch: partly.length ? 'No matching rows among those loaded.' : 'No matching rows.',
+		loading: relations.reading ? 'Loading the parents and children…' : 'Loading the semantic types…',
+		// The package's words also tell how to order by several columns, which this page does not offer.
+		sortDescription: ({ direction }: { direction: 'asc' | 'desc' | null }) =>
+			direction === null ? '' : `sorted ${direction === 'asc' ? 'ascending' : 'descending'}`
+	});
 	let failed = $derived(!relations.reading && (relations.failed || types.failed.size > 0));
 </script>
 
@@ -209,7 +210,7 @@
 		{#if total > 0}<Arrangements bind:chosen={arrangement} />{/if}
 	</div>
 	{#if view.unknown.length}
-		<p class="quiet">The address holds a part this page does not know: {view.unknown.join(', ')}.</p>
+		<p class="quiet">The address holds a part this page does not know: {partsTold(view.unknown)}.</p>
 	{/if}
 	{#if total > 0}
 		<Panes view={arrangement}>

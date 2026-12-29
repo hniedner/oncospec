@@ -38,6 +38,8 @@ function section(view: Partial<TableAddress> = {}, next: string | null = null) {
 }
 const rows = () => screen.getAllByRole('row').slice(1);
 const firstRow = () => rows()[0]?.textContent ?? '';
+const many = (count: number) =>
+	Array.from({ length: count }, (_, at) => item(`C${String(1000 + at)}`, `Kin ${String(at)}`));
 const header = (name: string) => screen.getByRole('button', { name });
 
 test('an order by name or type is shown and told to the address', async () => {
@@ -254,4 +256,27 @@ test('the pressed arrangement is told to the address, with what the table shows'
 
 	expect(header('Graph above table').getAttribute('aria-pressed')).toBe('true');
 	expect(onview).toHaveBeenLastCalledWith({ view: 'graph-table', filter: '', order: '', page: 1 });
+});
+
+test('where not all children are held, a filter that finds none says that it looked at these alone', async () => {
+	const api = new Api(() => Promise.resolve(Response.json({ results: [] })));
+	render(RelationsSection, {
+		release,
+		concept: { code: 'C9', name: 'Anatomy' },
+		named: 'C9 Anatomy',
+		parents: { items: [], total: 0, next: null },
+		children: { items: many(5000), total: 5001, next: '/more' },
+		api,
+		view: { view: 'table', filter: 'none of these', order: '', page: 1, unknown: [] },
+		onview: vi.fn()
+	});
+
+	expect(screen.getByText('5,000 of 5,001 children loaded')).toBeTruthy();
+	expect(await screen.findByText('No matching rows among those loaded.')).toBeTruthy();
+});
+
+test('where all are held, a filter that finds none says no more than that', async () => {
+	section({ filter: 'none of these' }).mount();
+
+	expect(await screen.findByText('No matching rows.')).toBeTruthy();
 });

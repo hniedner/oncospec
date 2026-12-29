@@ -295,3 +295,25 @@ test("a release's text that looks like page code is shown as text", async ({ pag
 	await expect(page.locator('b', { hasText: /^bold$/ })).toHaveCount(0);
 	await expect(page.locator('html')).not.toHaveAttribute('data-ran');
 });
+
+test("a direction mark left open in a name turns none of the page's own words", async ({ page }) => {
+	const turned = 'Turned \u202e name';
+	await page.route(/\/concepts\/C15\?view=full$/, async (route) => {
+		const answer = await route.fetch();
+		const body = (await answer.json()) as { concept: { name: string } };
+		body.concept.name = turned;
+		await route.fulfill({ response: answer, json: body });
+	});
+	await page.route(/\/concepts\/C15\/parents$/, async (route) => {
+		const answer = await route.fetch();
+		const body = (await answer.json()) as { parents: { name: string }[] };
+		for (const parent of body.parents) parent.name = turned;
+		await route.fulfill({ response: answer, json: body });
+	});
+	await page.goto(at('C15'));
+	await expect(heading(page)).toHaveText(turned);
+
+	const names = [heading(page), page.getByRole('table').getByRole('link', { name: turned }).first()];
+	for (const name of names)
+		expect(await name.evaluate((element) => getComputedStyle(element).unicodeBidi)).toBe('isolate');
+});

@@ -761,8 +761,8 @@ test('another release starts anew: nothing chosen, nothing opened', async ({ pag
 
 // The filter and the arrangements
 
-test('while a filter is set the pane says that the graph shows all, and it does', async ({ page }) => {
-	const said = 'The filter narrows the table; the graph shows all.';
+test('while a filter is set the pane says that the graph is not narrowed, and it is not', async ({ page }) => {
+	const said = 'The filter narrows the table, not the graph.';
 	await ewing(page);
 	await expect(graph(page)).not.toContainText(said);
 

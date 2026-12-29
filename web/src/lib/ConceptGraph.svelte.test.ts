@@ -180,7 +180,7 @@ test('the lines say what is left out, of the page and of an opened concept', asy
 	const props = { graph, release, named: 'C9', view: 'side' as const, total: 41, filtered: true, rows };
 	render(ConceptGraph, { ...props, large: false, onfind: vi.fn() });
 	expect(screen.getByText('40 of 41 children drawn; choose others in the table')).toBeTruthy();
-	expect(screen.getByText('The filter narrows the table; the graph shows all.')).toBeTruthy();
+	expect(screen.getByText('The filter narrows the table, not the graph.')).toBeTruthy();
 
 	await graph.open('C1');
 	await tick();
@@ -202,6 +202,17 @@ test('the chosen concept is shown in the table on request, and "Choose none" let
 	await press('Choose none');
 
 	expect(graph.chosen).toEqual([]);
+});
+
+test('what an opening added is told to a screen reader, politely and in one place', async () => {
+	const { graph } = shown();
+
+	await graph.open('C1');
+	await tick();
+
+	const told = screen.getByText('1 concept added around Parent one.');
+	expect(told.getAttribute('aria-live')).toBe('polite');
+	expect(told.closest('[role="status"]')).toBeNull();
 });
 
 test('three buttons zoom the view and show all of the graph', async () => {

@@ -1048,3 +1048,24 @@ test('the large hierarchy is higher than the 36rem the small one stops at', asyn
 	await page.keyboard.press('Escape');
 	await expect.poll(async () => (await sizes(tree(page))()).height).toBeLessThanOrEqual(limit);
 });
+
+test('at 400 % zoom on a small screen the large table is all within reach: its filter, rows and pages', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 256 });
+	await ready(page, 'C400', '?view=table');
+	const [tile] = TILES;
+	await toggle(page, tile).click();
+	const dialog = large(page, tile);
+	await expect(dialog).toBeVisible();
+
+	const top = () => dialog.getByText('Filter by name or code').evaluate((label) => label.getBoundingClientRect().top);
+	await dialog.evaluate((element) => {
+		element.scrollTop = 0;
+	});
+	expect(await top()).toBeGreaterThanOrEqual(0);
+	expect(await scroller(page).evaluate((element) => element.clientHeight)).toBeGreaterThanOrEqual(90);
+	const pages = dialog.getByRole('navigation').getByRole('button').last();
+	await pages.scrollIntoViewIfNeeded();
+	await expect(pages).toBeInViewport({ ratio: 1 });
+});
