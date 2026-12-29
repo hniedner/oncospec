@@ -132,6 +132,9 @@ test('roles are told in words; what is excluded, an alternative, retired or not 
 		]);
 	});
 	expect(screen.getAllByTitle('Disease_Has_Finding')).toHaveLength(2);
+	await waitFor(() => {
+		expect(document.querySelector('[aria-live="polite"]')?.textContent).toMatch(/4 rows$/); // for a screen reader
+	});
 	expect(onview).toHaveBeenLastCalledWith(expect.objectContaining({ group: 'roles' }));
 });
 

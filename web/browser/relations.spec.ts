@@ -331,7 +331,10 @@ test('what other concepts state stands with the concept first and then its words
 
 	await expect(bodyRows(page)).toHaveCount(3);
 	await expect(cells(bodyRows(page).nth(0))).toHaveText([holding('Pointing Disease', 'C631'), 'has finding']);
-	await expect(cells(bodyRows(page).nth(1))).toHaveText([holding('Excluding Entity', 'C633'), /^Excludes\s*finding$/]);
+	await expect(cells(bodyRows(page).nth(1))).toHaveText([
+		holding('Excluding Entity', 'C633'),
+		/^Excludes\s*finding\s*$/
+	]);
 	await expect(cells(bodyRows(page).nth(2))).toHaveText([holding('Pointing Value', 'C632'), 'concept in subset']);
 });
 
@@ -391,12 +394,12 @@ test("the page says a kind in words, with the release's label as their title", a
 });
 
 for (const { code, label, tag, words } of [
-	{ code: 'C622', label: 'Disease_Excludes_Finding', tag: 'Excludes', words: /^Excludes\s*finding$/ },
+	{ code: 'C622', label: 'Disease_Excludes_Finding', tag: 'Excludes', words: /^Excludes\s*finding\s*$/ },
 	{
 		code: 'C623',
 		label: 'Allele_Absent_From_Wild-type_Chromosomal_Location',
 		tag: 'Absence',
-		words: /^Absence\s*absent from .*chromosomal location$/i
+		words: /^Absence\s*absent from .*chromosomal location\s*$/i
 	}
 ]) {
 	test(`a kind the release's marks exclude carries the red tag "${tag}" before its words`, async ({ page }) => {
@@ -493,7 +496,8 @@ test('until all rows are read the table says that it loads, and then all are sea
 test('what came is told to a screen reader', async ({ page }) => {
 	await openGroup(page, 'C620', 'Roles');
 
-	await expect(page.getByRole('status').filter({ hasText: /\b8\b/ })).not.toHaveCount(0);
+	// The table's own polite live region has no role a reader could ask for.
+	await expect(page.locator('[aria-live="polite"]').filter({ hasText: /\b8 rows\b/ })).toHaveCount(1);
 });
 
 for (const { total, told } of [
