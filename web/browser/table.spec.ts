@@ -399,6 +399,42 @@ test('a key held in the filter writes the address now and then, not at each lett
 	await expect(page).toHaveURL(at('C301'));
 });
 
+test('a filter typed just before a link is followed is there again after Back', async ({ page }) => {
+	await page.goto(at('C300'));
+	await expect(bodyRows(page).first()).toBeVisible();
+	await filterField(page).focus();
+
+	await page.keyboard.type('recurrent');
+	await table(page).getByRole('link', { name: 'Recurrent Listed Sarcoma' }).press('Enter');
+	await expect(page).toHaveURL(at('C301'));
+	await page.goBack();
+
+	await expect(page).toHaveURL(`${at('C300')}?filter=recurrent`);
+	await expect(filterField(page)).toHaveValue('recurrent');
+});
+
+for (const [way, leave] of [
+	['a link', (page: Page) => page.getByRole('link', { name: 'OncoSpec', exact: true }).press('Enter')],
+	['Back', (page: Page) => page.evaluate('history.back()')]
+] as const) {
+	test(`what was typed just before ${way} to the start page does not come over the start page's address`, async ({
+		page
+	}) => {
+		await page.goto('/');
+		await openCode(page, 'C300');
+		await expect(bodyRows(page).first()).toBeVisible();
+		await filterField(page).focus();
+
+		await page.keyboard.type('recurrent');
+		await leave(page);
+		await expect(page.getByRole('main').getByRole('link', { name: /Disorder/ })).toBeVisible();
+
+		// Longer than the pause between two writes
+		await page.evaluate(() => new Promise((done) => setTimeout(done, 400)));
+		await expect(page).toHaveURL('/');
+	});
+}
+
 test('parents are read to the end, past the first page of the API', async ({ page }) => {
 	await page.goto(at('C700'));
 

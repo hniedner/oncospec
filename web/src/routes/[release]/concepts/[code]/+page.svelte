@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { setContext, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { onDestroy, setContext, untrack } from 'svelte';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import AbsentPage from '#lib/AbsentPage.svelte';
 	import { conceptPath, readTableAddress, tableSearch, type TableAddress } from '#lib/address.ts';
@@ -24,6 +24,7 @@
 	const PAUSE = 250;
 	let written = 0; // when it was last
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	let waiting: { of: string; address: string } | undefined;
 
 	/** The address follows the table, without a new step in the browser's history. */
 	function follow(shown: TableAddress) {
@@ -31,18 +32,30 @@
 		if (next === search && !spelledOut) return;
 		spelledOut = false;
 		search = next;
-		const of = path;
-		// A moment later: the router is not yet there while the first page is being made. Nothing is written once the reader
-		// moves on: it would undo the move, or stand at another concept.
+		waiting = { of: path, address: path + next };
 		clearTimeout(timer);
-		timer = setTimeout(
-			() => {
-				written = performance.now();
-				if (navigating.to === null && of === path) void goto(of + next, { shallow: true, replace: true });
-			},
-			Math.max(0, written + PAUSE - performance.now())
-		);
+		// A moment later: the router is not yet there while the first page is being made.
+		timer = setTimeout(write, Math.max(0, written + PAUSE - performance.now()));
 	}
+
+	function write() {
+		const now = waiting;
+		waiting = undefined;
+		written = performance.now();
+		// Nothing during a move, which it would undo, nor at another concept.
+		if (now?.of === path && navigating.to === null) void goto(now.address, { shallow: true, replace: true });
+	}
+
+	// The reader moves on. What waits is written into the entry that is left, for Back; past the router, which is busy
+	// with the move. After the browser's own Back the entry is another one already.
+	beforeNavigate(({ type, shallow }) => {
+		if (shallow) return;
+		if (waiting && type !== 'popstate') history.replaceState(history.state, '', waiting.address);
+		waiting = undefined;
+	});
+	onDestroy(() => {
+		clearTimeout(timer);
+	});
 </script>
 
 {#key path}
