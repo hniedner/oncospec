@@ -1,5 +1,3 @@
-const STEP = 100;
-
 /** One page of a list as the API gives it: its items, the whole list's total and the next page's path. */
 export interface ListPage<T> {
 	items: T[];
@@ -16,8 +14,6 @@ export class Growing<T> {
 	#growing: Promise<void> | undefined;
 	readonly #pageAt: (path: string) => Promise<ListPage<T>>;
 	readonly shown = $derived(this.#loaded.slice(0, this.#count));
-	/** How many the next step adds; 0 when all are shown. */
-	readonly step = $derived.by(() => Math.min(STEP, this.total - this.shown.length));
 
 	constructor(first: ListPage<T>, count: number, pageAt: (path: string) => Promise<ListPage<T>>) {
 		this.total = first.total;
@@ -27,16 +23,16 @@ export class Growing<T> {
 		this.#pageAt = pageAt;
 	}
 
-	/** The next step. A second call while one runs is that one. */
-	more(): Promise<void> {
-		this.#growing ??= this.#grow().finally(() => {
+	/** Shows `step` more, or all that are left. A second call while one runs is that one. */
+	more(step: number): Promise<void> {
+		this.#growing ??= this.#grow(step).finally(() => {
 			this.#growing = undefined;
 		});
 		return this.#growing;
 	}
 
-	async #grow(): Promise<void> {
-		const wanted = this.#count + this.step;
+	async #grow(step: number): Promise<void> {
+		const wanted = Math.min(this.#count + step, this.total);
 		while (this.#loaded.length < wanted && this.#next !== null) {
 			const page = await this.#pageAt(this.#next);
 			this.#loaded = [...this.#loaded, ...page.items];

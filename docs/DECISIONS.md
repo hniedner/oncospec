@@ -1555,6 +1555,11 @@ with the curators' tasks before you build the first page."
   only.
 - Left out of what fairdata's view has (D20): centrality, communities, weighting by similarity and free resizing. A
   divider between graph and table, which the page of 2026-12-26 lists, sets their two sizes.
+- **The look of the graph, changed on 2026-12-28.** Asked through the executive project supervisor with pictures of real
+  concepts, the owner said yes, about 14:52 PST: the concept in the middle, parents above, children in columns left and
+  right, names only; code and number of children in a line for the chosen concept. The approved drawing had boxes with all
+  three, and the children below. The supervisor's condition, which the owner accepted: a parent carries a mark of its own
+  that the legend explains, wherever it stands.
 
 **An instruction of 2026-12-24 that this changes.** On #85 the rows of `docs/THREATS.md` were to be attacked again before
 M4's thin slice, with the page in front of it, by two attackers a row. The coordinator's and the advisor's reading: the

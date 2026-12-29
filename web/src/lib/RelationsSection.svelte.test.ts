@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { flushSync } from 'svelte';
+import { flushSync, tick } from 'svelte';
 import { expect, test, vi } from 'vitest';
 import type { TableAddress } from './address';
 import { Api } from './api.svelte';
@@ -26,6 +26,7 @@ function section(view: Partial<TableAddress> = {}, next: string | null = null) {
 	const mount = () =>
 		render(RelationsSection, {
 			release,
+			concept: { code: 'C9', name: 'Anatomy' },
 			named: 'C9 Anatomy',
 			parents: { items: [item('C1', 'Zeta', 1)], total: 1, next: null },
 			children: { items: [item('C2', 'Alpha')], total: next ? 2 : 1, next },
@@ -37,6 +38,8 @@ function section(view: Partial<TableAddress> = {}, next: string | null = null) {
 }
 const rows = () => screen.getAllByRole('row').slice(1);
 const firstRow = () => rows()[0]?.textContent ?? '';
+const many = (count: number) =>
+	Array.from({ length: count }, (_, at) => item(`C${String(1000 + at)}`, `Kin ${String(at)}`));
 const header = (name: string) => screen.getByRole('button', { name });
 
 test('an order by name or type is shown and told to the address', async () => {
@@ -111,6 +114,7 @@ function large(view: Partial<TableAddress> = {}, waits = false) {
 	const onview = vi.fn<(shown: TableAddress) => void>();
 	render(RelationsSection, {
 		release,
+		concept: { code: 'C9', name: 'Anatomy' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children: { items, total: 120, next: null },
@@ -193,6 +197,7 @@ test('a row that "Try again" brings takes its place in an order by type, also fr
 	const items = Array.from({ length: 60 }, (_, at) => item(`C${String(101 + at)}`, 'Member'));
 	render(RelationsSection, {
 		release,
+		concept: { code: 'C9', name: 'Anatomy' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children: { items, total: 61, next: '/more' },
@@ -251,4 +256,49 @@ test('the pressed arrangement is told to the address, with what the table shows'
 
 	expect(header('Graph above table').getAttribute('aria-pressed')).toBe('true');
 	expect(onview).toHaveBeenLastCalledWith({ view: 'graph-table', filter: '', order: '', page: 1 });
+});
+
+/** The section over some of a concept's children and a filter that finds none among them. */
+function filtered(children: { items: ReturnType<typeof item>[]; total: number; next: string | null }, more: unknown) {
+	const fetcher = (path: string) =>
+		path === '/more' ? Promise.resolve(more as Response) : Promise.resolve(Response.json({ results: [] }));
+	render(RelationsSection, {
+		release,
+		concept: { code: 'C9', name: 'Anatomy' },
+		named: 'C9 Anatomy',
+		parents: { items: [], total: 0, next: null },
+		children,
+		api: new Api(fetcher as typeof fetch),
+		view: { view: 'table', filter: 'none of these', order: '', page: 1, unknown: [] },
+		onview: vi.fn()
+	});
+}
+
+test.each([
+	['the concept has more than the table holds', many(5000), 6000, '/more', '5,000 of 6,000 children'],
+	['the service gives fewer than it counted', many(2), 3, null, '2 of 3 children'],
+	['the service counts some and gives none', [], 3, null, '0 of 3 children'],
+	['a page did not come', many(2), 3, '/more', '2 of 3 children']
+])('a filter that finds none says what was searched where %s', async (_case, items, total, next, held) => {
+	filtered({ items, total, next }, Response.json({}, { status: 503 }));
+
+	expect(await screen.findByText(`No matching rows. Only ${held} are loaded and searched.`)).toBeTruthy();
+	expect(screen.getByText(`${held} loaded`)).toBeTruthy();
+});
+
+test('while the children are still being read, no filter is said to find none', async () => {
+	const { promise, resolve } = Promise.withResolvers<Response>();
+	filtered({ items: many(2), total: 3, next: '/more' }, promise);
+	await tick();
+	expect(screen.queryByText(/no matching rows/i)).toBeNull();
+
+	resolve(Response.json({ children: [item('C1', 'One')], total: 3, next: null }));
+
+	expect(await screen.findByText('No matching rows.')).toBeTruthy();
+});
+
+test('where all are held, a filter that finds none says no more than that', async () => {
+	section({ filter: 'none of these' }).mount();
+
+	expect(await screen.findByText('No matching rows.')).toBeTruthy();
 });

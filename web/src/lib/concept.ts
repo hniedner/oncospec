@@ -13,7 +13,7 @@ export type Item = Schemas['Related'] | Schemas['TopConcept'];
 export function statusWords({ deprecated, status }: Pick<Schemas['PathConcept'], 'deprecated' | 'status'>): string[] {
 	if (deprecated) return ['Retired'];
 	if (!status?.length) return ['In use'];
-	return status.map((word) =>
+	return [...new Set(status)].map((word) =>
 		word
 			.replace(/^Concept_/, '')
 			.replace(/_Concept$/, '')
@@ -21,8 +21,10 @@ export function statusWords({ deprecated, status }: Pick<Schemas['PathConcept'],
 	);
 }
 
-export const semanticTypes = ({ properties = [] }: Concept) =>
-	properties.filter(({ type }) => type === 'Semantic_Type').map(({ value }) => value);
+/** Each semantic type once. */
+export const semanticTypes = ({ properties = [] }: Concept) => [
+	...new Set(properties.filter(({ type }) => type === 'Semantic_Type').map(({ value }) => value))
+];
 
 /** Where a definition comes from, as the release states it. */
 export const sourcesOf = ({ axioms = [] }: Entry) =>

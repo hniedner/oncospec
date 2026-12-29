@@ -126,7 +126,7 @@ ul {
 	align-items: center;
 }
 
-input,
+input:not([type='checkbox']),
 select,
 button {
 	min-height: 2.25rem;
@@ -139,7 +139,7 @@ button {
 	font: inherit;
 }
 
-input {
+input:not([type='checkbox']) {
 	width: 9rem;
 }
 
@@ -148,11 +148,6 @@ button {
 	background: var(--accent);
 	color: var(--on-accent);
 	cursor: pointer;
-}
-
-.step {
-	margin: 0 0.4rem;
-	color: var(--quiet);
 }
 
 .title {
@@ -205,6 +200,115 @@ button {
 	gap: 0 2rem;
 }
 
+/* The hierarchy: one line for each row, moved in by its level. */
+.tree {
+	position: relative;
+	max-height: 36rem;
+	overflow: auto;
+	container-type: inline-size;
+	border: 1px solid var(--line);
+	border-radius: 0.5rem;
+	background: var(--surface);
+}
+
+.line {
+	/* Smaller steps from the eighth level on, and none where a name would have less than 10rem. */
+	--indent: calc((min(var(--level), 7) - 1) * 1.25rem + max(var(--level) - 7, 0) * 0.5rem);
+	position: relative;
+	display: flex;
+	padding-inline: min(var(--indent), max(0rem, 100cqi - 13rem)) 0.5rem;
+	scroll-margin: 0.5rem;
+}
+
+.tree [role='treeitem'] {
+	flex: 1;
+	min-width: 0;
+	padding: 0.15rem 0.35rem;
+	border-radius: 0.3rem;
+	color: inherit;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.tree [role='treeitem']:not(.arrow + *) {
+	margin-inline-start: 1.75rem;
+}
+
+.tree [role='treeitem']:focus-visible {
+	outline-offset: -3px; /* the box would cut a ring outside */
+}
+
+.tree .name {
+	color: var(--accent);
+	text-decoration: underline;
+}
+
+.tree .rest {
+	color: var(--quiet);
+	font-size: 0.9rem;
+}
+
+.tree .rest u {
+	color: var(--accent);
+}
+
+.tree .failed {
+	color: var(--retired);
+}
+
+.arrow {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 1.75rem;
+	height: 1.8rem;
+	cursor: pointer;
+}
+
+.arrow::before {
+	width: 0.5rem;
+	height: 0.5rem;
+	border: solid var(--edge);
+	border-width: 0 2px 2px 0;
+	content: '';
+	transform: rotate(-45deg);
+}
+
+.arrow.open::before {
+	transform: rotate(45deg);
+}
+
+/* The page's own concept: a bar, and bold letters. */
+.own {
+	box-shadow: inset 4px 0 var(--accent);
+}
+
+.own .name {
+	font-weight: 700;
+}
+
+/* The mark of what is chosen in the table or the graph; it takes no room. */
+.chosen > [role='treeitem'] {
+	box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* Forced colours take shadows away. */
+@media (forced-colors: active) {
+	.chosen > [role='treeitem']:not(:focus-visible) {
+		outline: 2px dashed;
+		outline-offset: -2px;
+	}
+}
+
+/* A release's text keeps its writing direction to itself. */
+h1,
+main a,
+.name,
+.text,
+.inline li {
+	unicode-bidi: isolate;
+}
+
 summary {
 	color: var(--accent);
 	cursor: pointer;
@@ -224,14 +328,12 @@ summary h2 {
 }
 
 .items,
-.inline,
-.paths {
+.inline {
 	padding: 0;
 	list-style: none;
 }
 
-.items li,
-.paths li {
+.items li {
 	padding: 0.2rem 0;
 }
 
@@ -334,15 +436,103 @@ summary h2 {
 	display: block;
 	width: 1.5rem;
 	height: 1.4rem;
-	padding-bottom: 0.1rem;
-	border-bottom: 3px solid transparent;
+	padding-bottom: calc(0.1rem + 3px);
 	fill: none;
 	stroke: currentColor;
 	stroke-width: 1.4;
 }
 
 .arrangements [aria-pressed='true'] svg {
-	border-bottom-color: currentColor;
+	padding-bottom: 0.1rem;
+	border-bottom: 3px solid;
+}
+
+/* Seen only while it has the focus. */
+.skip:not(:focus) {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	min-height: 0;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* SvelteKG's colours, from the page's own */
+.concept-graph {
+	--skg-drawing: var(--surface);
+	--skg-label: var(--text);
+	--skg-surface: var(--surface);
+	--skg-text: var(--text);
+	--skg-border: var(--line);
+	--skg-link: var(--accent);
+	--skg-focus: var(--accent);
+	--skg-focus-inner: var(--surface);
+	scroll-margin: 0.5rem;
+}
+
+.concept-graph .zoom {
+	float: inline-end;
+	margin: 0.3rem 0 0 1rem;
+}
+
+.concept-graph .told p {
+	margin: 0.3rem 0 0;
+}
+
+/* The package's button over the current node has the node's size; the page's height for buttons would move its middle. */
+.skg-current {
+	min-height: 0;
+}
+
+.concept-graph .told button {
+	min-height: 2rem;
+	padding-block: 0.1rem;
+	font-size: 0.9rem;
+}
+
+/* A button that waits for its answer keeps the focus, so it is not `disabled`. */
+button[aria-disabled='true'] {
+	cursor: progress;
+	opacity: 0.6;
+}
+
+/* A tile that can take the whole window has its button for it in its upper right corner. */
+.tile {
+	position: relative;
+}
+
+.enlarge {
+	position: absolute;
+	z-index: 1; /* the graph's legend is beside the heading, over this corner */
+	inset: 0.4rem 0.4rem auto auto;
+	display: grid;
+	place-items: center;
+	width: 2rem;
+	min-height: 2rem;
+	padding: 0;
+}
+
+.enlarge svg {
+	width: 1rem;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.5;
+}
+
+.tile > h2 {
+	margin-inline-end: 2.5rem;
+}
+
+.hierarchy > .enlarge {
+	inset: 1rem 0 auto auto;
+}
+
+/* Beside the filter stands the button. */
+.pane.table .sdt > :where(.sdt-search, span, button) {
+	margin-inline-end: 2.5rem;
 }
 
 /* Small windows: the panes stand one below the other at their own height, and the page scrolls. */
@@ -367,7 +557,7 @@ summary h2 {
 }
 
 .pane h3 {
-	margin: 0;
+	margin: 0 2.5rem 0 0;
 	font-size: 1rem;
 }
 
@@ -434,6 +624,52 @@ summary h2 {
 		outline-offset: -3px; /* the pane would cut a ring outside */
 	}
 
+	/* The graph fills its pane: the lines under it have their room, the drawing the rest. */
+	.pane.graph {
+		display: flex;
+		flex-direction: column;
+		container-type: inline-size;
+	}
+
+	.concept-graph {
+		display: flex;
+		flex: 1 0 auto;
+		flex-direction: column;
+	}
+
+	/* Beside the pane's heading: each line that the drawing gets shows more names. */
+	.concept-graph > .legend {
+		order: -1;
+		min-height: 1.75rem;
+		margin: -1.75rem 2.5rem 0 4rem;
+		font-size: 0.8rem;
+	}
+
+	.concept-graph > .told {
+		flex: none;
+		min-height: 5.5rem;
+	}
+
+	/* In half a pane the names need smaller letters: with the usual ones a third of 16 large concepts lost names (#118). */
+	@container (width < 50rem) {
+		.concept-graph > .drawing {
+			font-size: 0.8rem;
+		}
+	}
+
+	/* In a wide pane what is told of a chosen concept is one line. */
+	@container (width >= 50rem) {
+		.concept-graph > .told {
+			min-height: 3.75rem;
+		}
+	}
+
+	.concept-graph > .drawing {
+		--skg-height: 100%;
+		flex: 1 1 0;
+		min-height: 14rem;
+	}
+
 	.divider {
 		display: grid;
 		flex: 0 0 1.5rem;
@@ -459,4 +695,82 @@ summary h2 {
 		width: 4px;
 		height: 2.75rem;
 	}
+}
+
+/* The large tile lies over the whole page, which stands still behind it. Its box, or its drawing, takes the room. */
+.tile.large {
+	position: fixed;
+	z-index: 10;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	padding: 0.5rem 0.75rem;
+	border: 0;
+	border-radius: 0; /* the page would be seen, and pressed, in the corners */
+	background: var(--surface);
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+
+.tile.large > * {
+	flex: none;
+}
+
+.large > h2 {
+	margin-top: 0;
+}
+
+.large > .enlarge {
+	inset: 0.4rem 0.75rem auto auto;
+}
+
+.pane.table > .enlarge {
+	top: 1rem; /* on the filter's line */
+}
+
+.large > .sdt {
+	flex: 1 1 0;
+	flex-flow: column;
+	min-height: 15rem; /* in a low window the tile scrolls */
+}
+
+.large > .sdt > * {
+	flex: none;
+	align-self: stretch;
+}
+
+.large > .sdt > .sdt-region {
+	flex: 1 1 0;
+	min-height: 6rem;
+}
+
+.large > .concept-graph {
+	display: flex;
+	flex: 1 0 auto;
+	flex-direction: column;
+}
+
+.large > .concept-graph > .drawing {
+	--skg-height: 100%;
+	flex: 1 1 0;
+	min-height: 14rem;
+}
+
+/* In a narrow window a choice takes more lines: they have their room before it, else the drawing moves under the finger. */
+@media (width < 900px) {
+	.large > .concept-graph > .told {
+		flex: none;
+		min-height: 9rem;
+	}
+}
+
+.large > .tree {
+	flex: 1 1 0;
+	min-height: 6rem;
+	max-height: none;
+}
+
+/* WebKit and Firefox let the wheel through to the page, whatever `overscroll-behavior` says. */
+.behind {
+	overflow: hidden;
 }
