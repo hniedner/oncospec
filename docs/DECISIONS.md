@@ -1692,10 +1692,10 @@ All of these codes are in NCIt 26.09d. The export's name for them is NCIt's pref
 it is a synonym. So the export says itself that they come from NCIt, and its source field names something else (RadLex for
 "Defense", C61556).
 
-- **`EVS_SOURCE` is served as written.** Where it is not `NCI_CONCEPT_CODE`, the use has the limit `other-source`, which the
-  build counts once for each distinct item's concept.
+- **`EVS_SOURCE` is served as written.** An NCIt reference that names no source or another than `NCI_CONCEPT_CODE` has the
+  limit `other-source`, which the build counts once for each distinct item's concept.
 - **What it changes:** usage by concept (S4, and B6 to come) joins only uses marked `ncit`, so it missed the data elements that
   use these concepts. An export loaded before this is built and loaded again, into a new database; a state is not changed.
 - **What stays out,** because the export does not say NCI Thesaurus: 49 uses whose code and name also agree with 26.09d
-  (`UMLS_CUI` with C3099 18, no source 12, CTCAE 14, `VA_NDF` 3, `NCI_CONCEPT_CODE` without an origin 2), and the value
+  (`UMLS_CUI` 18: C3099 15, C118701 2, C148560 1; no source 12, CTCAE 14, `VA_NDF` 3, `NCI_CONCEPT_CODE` without an origin 2), and the value
   meanings' codes labelled CTCAE.

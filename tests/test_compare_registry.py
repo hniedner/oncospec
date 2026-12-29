@@ -698,6 +698,7 @@ class Form:
     ncit: bool
     limits: list[str]
     reverted: str
+    source: str = 'NCI_CONCEPT_CODE'
 
 
 FORMS: Final = [
@@ -716,6 +717,19 @@ FORMS: Final = [
             """(document - 'limits') || '{"ncit": true}'""",
         ),
         id='compound',
+    ),
+    pytest.param(
+        Form(
+            'property',
+            'C15220',
+            'C45255::24',
+            'C45255::24',
+            False,
+            ['compound'],
+            """document || '{"limits": ["compound", "other-source"]}'""",
+            source='CTCAE_CODE',
+        ),
+        id='compound-of-another-source',
     ),
     pytest.param(
         Form(
@@ -754,9 +768,10 @@ def load_with_form(database: Database, directory: Path, form: Form) -> Loaded:
     around = '{}' if form.role == 'value meaning' else '<PREFERRED_NAME>{}</PREFERRED_NAME>'
     old, new = (around.format(code).encode() for code in (form.replaced, form.written))
     assert data[start:end].count(old) == 1
-    export = zipped(
-        directory / 'form.zip', {member.name: data[:start] + data[start:end].replace(old, new) + data[end:]}
-    )
+    before, after = data[start:end].split(old)
+    if form.source != 'NCI_CONCEPT_CODE':  # the source of the same concept, which follows its code
+        after = after.replace(b'>NCI_CONCEPT_CODE<', f'>{form.source}<'.encode(), 1)
+    export = zipped(directory / 'form.zip', {member.name: data[:start] + before + new + after + data[end:]})
     state_dir = directory / 'form-state'
     cadsr.build(export, state_dir)
     database.run(lambda connection: store.load(connection, state_dir))
@@ -777,13 +792,14 @@ def load_with_form(database: Database, directory: Path, form: Form) -> Loaded:
 def test_a_code_read_by_the_standalone_rule_is_no_failure(database: Database, tmp_path: Path, form: Form) -> None:
     """Given an export whose structured concept has a padded, compound or free-text code, or whose value meaning has a
     free-text one, and the store built from it, then there is no failure, and a compound one is counted among the
-    compound codes."""
+    compound codes, never among the references of another source."""
     loaded = load_with_form(database, tmp_path, form)
 
     run = loaded.compare()
 
     assert (run.code, run.report['failures']) == (0, [])
     assert run.report['counts']['limits']['compound'] == COUNTS['limits']['compound'] + len(form.limits)
+    assert run.report['counts']['limits']['other-source'] == COUNTS['limits']['other-source']
 
 
 @pytest.mark.parametrize('form', FORMS)
