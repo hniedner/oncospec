@@ -9,7 +9,6 @@ import { Growing } from './growing.svelte';
 import HistoryList from './HistoryList.svelte';
 import ItemList from './ItemList.svelte';
 import Merges from './Merges.svelte';
-import More from './More.svelte';
 import Start from './Start.svelte';
 
 const release = { terminology: 'ncit', version: '26.09d', current: true };
@@ -51,14 +50,20 @@ test('a concept with nothing but its code says what the release does not hold', 
 	expect(screen.queryByRole('note')).toBeNull();
 });
 
-test('a full concept shows its types, its synonyms and the first two of its paths', () => {
+test('a semantic type or status that a release states twice stands once, and the page with it', () => {
+	const type = { code: 'P106', type: 'Semantic_Type', value: 'Neoplastic Process' };
+	concept({ name: 'Sarcoma', status: ['Header_Concept', 'Header_Concept'], properties: [type, type] });
+
+	expect(shown()).toContain('Copy link Header Neoplastic Process Definition');
+});
+
+test('a full concept shows its types and its synonyms', () => {
 	const properties = [{ code: 'P106', type: 'Semantic_Type', value: 'Neoplastic Process' }];
 	const synonyms = [{ code: 'P90', type: 'FULL_SYN', value: 'ES' }];
 	concept({ name: 'Sarcoma', status: ['Header_Concept'], properties, synonyms });
 
 	expect(shown()).toContain('Copy link Header Neoplastic Process');
 	expect(shown()).toContain('Synonyms ES');
-	expect(shown()).toContain('3 paths Disorder›C15Neoplasm›C15 Show 1 more path');
 });
 
 test("definitions that are not NCI's do not pass for it", () => {
@@ -100,7 +105,7 @@ test.each([
 	[{ events: undefined, attribution: undefined }, 'No concept C22', 'cannot say whether the code was ever used'],
 	[{ events: [merge], attribution: 'NCIt' }, 'C22', 'Its history file knows the code.']
 ])('a code the release does not hold, with the history %o', (history, heading, told) => {
-	render(AbsentPage, { release, code: 'C22', history, asked: [] });
+	render(AbsentPage, { release, code: 'C22', history, asked: [], address: 'http://localhost/' });
 
 	expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading);
 	expect(shown()).toContain(told);
@@ -124,24 +129,6 @@ test('the start page lists the top concepts', () => {
 	render(Start, { release, answer: answer as never, asked: [] });
 
 	expect(screen.getByRole('link', { name: 'Anatomy' }).getAttribute('href')).toBe('/ncit@26.09d/concepts/C9');
-});
-
-test('a step that fails is said so, and the next one clears it', async () => {
-	let away = true;
-	const next = { items: ['b'], total: 2, next: null };
-	const pageAt = () => (away ? Promise.reject(new Error('away')) : Promise.resolve(next));
-	render(More, { list: new Growing({ items: ['a'], total: 2, next: '/2' }, 1, pageAt), one: 'path', many: 'paths' });
-	const button = screen.getByRole('button', { name: 'Show 1 more path' });
-
-	await fireEvent.click(button);
-	await screen.findByRole('alert');
-	away = false;
-	await fireEvent.click(button);
-
-	await waitFor(() => {
-		expect(screen.queryByRole('alert')).toBeNull();
-		expect(screen.queryByRole('button')).toBeNull();
-	});
 });
 
 test.each([

@@ -382,6 +382,33 @@ async def load(connection: asyncpg.Connection, state_dir: Path) -> None:
         _ = await connection.execute(kind.indexes.format(schema=f'"{schema}"'))
 
 
+@dataclass(frozen=True)
+class Built:
+    """A built state as its manifest names it, with the SHA-256 the loader would record for the manifest."""
+
+    source: str
+    version: str
+    manifest_sha256: str
+
+
+def built(state_dir: Path, name: str) -> tuple[Built, Iterator[dict[str, object]]]:
+    """The terminology state in `state_dir`, and the rows of its file `name`: StoreError at their end where the file is
+    not the one of the manifest."""
+    data = _read_manifest(state_dir)
+    manifest = _check_manifest(state_dir, data)
+    if manifest.kind != 'terminology':
+        raise StoreError(f'{state_dir}: holds a {manifest.kind}, not a terminology')
+    return Built(manifest.source, manifest.version, hashlib.sha256(data).hexdigest()), _rows(state_dir, name, manifest)
+
+
+def _rows(state_dir: Path, name: str, manifest: _Manifest) -> Iterator[dict[str, object]]:
+    stream = _Stream(state_dir, name, keyed=True, single=False)
+    with stream.open() as lines:
+        for (row,) in stream.records(lines):
+            yield _json(row.encode('utf-8'))
+    stream.check(manifest.checksums[name], stream.digest.hexdigest())
+
+
 async def activate(connection: asyncpg.Connection, source: str, version: str) -> None:
     """Make the loaded state `source@version`, of either kind, the one `source@current` resolves to."""
     async with connection.transaction():

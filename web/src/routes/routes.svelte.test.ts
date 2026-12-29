@@ -24,6 +24,8 @@ const kit = vi.hoisted(() => ({
 }));
 vi.mock('$app/state', () => ({ page: kit.page, navigating: kit.navigating }));
 vi.mock('$app/navigation', () => ({
+	onNavigate: vi.fn(),
+	beforeNavigate: vi.fn(),
 	goto: kit.goto,
 	afterNavigate: (arrived: (navigation: { type: string; shallow?: boolean }) => void) => kit.arrivals.push(arrived)
 }));
@@ -44,22 +46,30 @@ const answering = ((path: string) =>
 
 /** Runs a load function with what SvelteKit would hand it. */
 async function run<T>(load: (event: never) => T, event: object) {
-	return await load({ fetch: answering, ...event } as never);
+	return await load({ depends: vi.fn(), fetch: answering, ...event } as never);
 }
 const parent = (data: object) => () => Promise.resolve(data);
 const at = (path: string) => new URL(path, 'http://localhost');
 
 beforeEach(() => {
+	// jsdom has none; the sizes it would tell are all 0 here.
+	vi.stubGlobal(
+		'ResizeObserver',
+		class {
+			observe = vi.fn();
+			disconnect = vi.fn();
+		}
+	);
 	Object.assign(kit.page, { params: {}, url: at('/'), data: {}, error: null });
 	kit.arrivals.length = 0;
 	kit.goto.mockClear();
 	kit.navigating.to = null;
 });
 
-test('the releases are read once; a service that is away is left for the page to say', async () => {
-	expect(await run(loadReleases, {})).toEqual({ releases: [now] });
+test('the releases are read; a service that is away is left for the page to say', async () => {
+	expect(await run(loadReleases, { url: at('/') })).toEqual({ releases: [now] });
 
-	const away = await run(loadReleases, { fetch: () => Promise.reject(new Error('refused')) });
+	const away = await run(loadReleases, { url: at('/'), fetch: () => Promise.reject(new Error('refused')) });
 	expect(away).toMatchObject({ releases: [], away: { passing: true } });
 	for (const load of [loadStart, loadRelease]) {
 		await expect(run(load, { parent: parent(away as object), params: {}, url: at('/') })).rejects.toBeInstanceOf(
@@ -295,7 +305,7 @@ test.each([
 	Object.assign(kit.navigating, moving);
 	await typed;
 	await rerender({ data: { ...data, code: next } as never });
-	await new Promise((resolve) => setTimeout(resolve, 5));
+	await new Promise((resolve) => setTimeout(resolve, 300)); // longer than the pause between two writes
 
 	expect(kit.goto).not.toHaveBeenCalled();
 });

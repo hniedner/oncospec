@@ -9,8 +9,8 @@ import { SemanticTypes } from './semantic-types.svelte';
 
 type Schemas = components['schemas'];
 
-/** The most children the table holds. */
-const CHILDREN = 1000;
+/** The most children the table holds: more than any concept of NCIt has (3,234 in 26.09d). */
+const CHILDREN = 5000;
 
 /** An order by semantic type that waits for the types, and where its page starts. */
 export interface Wanted {

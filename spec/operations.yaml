@@ -386,8 +386,8 @@ bridge:
     source: own
     note: >-
       Lexical mode only in the first version. The modes `semantic` and `hybrid` are `later`:
-      they use the search by meaning that datatables-backend provides (docs/DECISIONS.md,
-      D12), and every result then names the model and its revision.
+      they use the search by meaning of terminology-semantic-index (docs/DECISIONS.md, D34,
+      which decides what D12 and D21 left open), and every result then names the model and its revision.
       Forms are not searched until they have a source (B8).
   - id: S2
     title: Match described entities to data elements

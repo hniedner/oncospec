@@ -34,6 +34,7 @@
 	},
 	"dependencies": {
 		"@coding_doc/sveltedt": "1.4.2",
+		"@coding_doc/sveltekg": "0.3.0",
 		"svelte": "5.63.0"
 	},
 	"overrides": {
