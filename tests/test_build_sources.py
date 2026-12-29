@@ -29,6 +29,7 @@ from tests.ncit_support import VERSION
 from tests.ncit_support import document
 from tests.ncit_support import klass
 from tests.ncit_support import write_history
+from tests.store_support import build_state
 from tests.test_build_cadsr import FIRST
 from tests.test_build_cadsr import SECOND
 from tests.test_build_cadsr import bare_row
@@ -477,6 +478,40 @@ def test_a_build_stopped_by_a_signal_leaves_nothing_and_says_so_on_one_line(
     assert error.count('\n') == 1
     assert 'Traceback' not in error
     assert sorted(path.name for path in tmp_path.iterdir()) == [SOURCE]
+
+
+_HELD_INDEX: Final = """
+import sys
+from oncospec import search
+from oncospec.cli import main
+publish = search.os.link
+def held(copy, path):
+    print('staged', flush=True)
+    sys.stdin.readline()
+    publish(copy, path)
+search.os.link = held
+sys.exit(main(sys.argv[1:]))
+"""
+"""`oncospec index` held once its index is built and its digest written, before the index takes its name."""
+
+
+def test_an_index_build_stopped_by_a_signal_leaves_nothing_and_says_so_on_one_line(tmp_path: Path) -> None:
+    state, directory = build_state(tmp_path / 'state'), tmp_path / 'index'
+    indexing = subprocess.Popen(  # noqa: S603 - this interpreter, the test's own arguments
+        [sys.executable, '-c', _HELD_INDEX, 'index', str(state), str(directory)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert cast('IO[str]', indexing.stdout).readline() == 'staged\n'
+
+    indexing.send_signal(signal.SIGTERM)
+    _, error = indexing.communicate(timeout=_HANG_GUARD_SECONDS)
+
+    assert indexing.returncode == 128 + signal.SIGTERM
+    assert error.count('\n') == 1
+    assert list(directory.iterdir()) == []
 
 
 @pytest.mark.parametrize('second', [signal.SIGINT, signal.SIGTERM, signal.SIGHUP], ids=['INT', 'TERM', 'HUP'])

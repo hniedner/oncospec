@@ -131,6 +131,13 @@ checks every file against the manifest's checksums and the manifest against the 
 re-hashed after its rows were edited loads as built. Locally, the database `oncospec` is replaced so, with the server up, and
 other databases on the server (such as `oncospec_full` below, which is replaced the same way) are kept:
 
+**The search index.** `uv run oncospec index <state-dir> <directory>` writes one file of
+[terminology-semantic-index](https://github.com/hniedner/terminology-semantic-index) with the names of a built NCIt state, and
+its SHA-256 beside it (`sha256sum --check` reads it). It takes about a minute for a whole release and no PostgreSQL. An index is
+never written over: another build of a state has another name. Give the service a folder it may only read, and start it again
+after a new index came. The vectors in it are placeholders, since the package builds no index for words alone yet; only words
+are searched.
+
 ```bash
 docker compose exec -T postgres bash -c 'dropdb -U "$POSTGRES_USER" oncospec && createdb -U "$POSTGRES_USER" oncospec &&
   psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d oncospec --set=loader="$POSTGRES_USER" \
