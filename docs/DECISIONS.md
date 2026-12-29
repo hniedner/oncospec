@@ -756,6 +756,14 @@ decision above.
     of the database that is no content state.
   - **Conditions:** the 1-minute load average was 12.5 at the start, above 10, from other sessions' work; it was 10.2
     after A6, 7.6 when A9 started and 2.9 at the end. So `TIME_LIMITS` stays 2 s for A3, A6 and A9.
+- **A7's two routes equal the release's own files on 26.09d (#48).** `scripts/check_a7.py` read `Thesaurus.owl` and the
+  history zip on its own and compared the history and the replacements of all 214,851 codes that either holds through
+  HTTP: no difference (`docs/evidence/m1.3-a7-26.09d.json`, 2026-12-29, 10:24 to 12:07 PST). 1,327 codes have rows and
+  no concept, 50 concepts have no row; 2,303 codes have a replacement, two at most, and 18 replacements are themselves
+  retired. Two codes with one, C141271 and C153410, are active.
+  - **The times do not count and the timed run is to be repeated on a quiet machine:** the 1-minute load was 87 at the
+    start and 67 at the timed passes. There, p95 was 35.6 ms over 95 histories and 78.1 ms over 15 batches of up to 100
+    codes, under D5's 300 ms. So `TIME_LIMITS` stays 2 s for A7.
 - **M1.1's answers equal the release file (#85, row 6).** `scripts/compare_release.py` read `Thesaurus.owl` 26.09d on
   its own and compared A2's full view, A4's five lists and A5's relationships of all 213,524 concepts through HTTP,
   every page: 15,602,704 comparisons, no difference (`docs/evidence/m1.1-reader-26.09d.json`, made at f2573c0 on
