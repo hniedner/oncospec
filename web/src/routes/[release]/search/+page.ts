@@ -1,15 +1,18 @@
 import { redirect } from '@sveltejs/kit';
-import { conceptPath, readTableAddress, typedCode } from '#lib/address.ts';
-import { knows, loadSearch } from '#lib/search.svelte.ts';
+import { conceptPath, readTableAddress, searchedText } from '#lib/address.ts';
+import { Api } from '#lib/api.svelte.ts';
+import { codeOf, heldSearch, loadSearch } from '#lib/search.svelte.ts';
+import { way } from '#lib/way.ts';
 import type { PageLoad } from './$types';
 
-/** What was typed is a code only where the release or its history knows it: "C1 Esterase Inhibitor" is a name. */
 export const load: PageLoad = async ({ fetch, parent, url }) => {
 	const { release } = await parent();
-	const text = (url.searchParams.get('q') ?? '').trim();
+	const text = searchedText(url);
 	const { view } = readTableAddress(url.searchParams);
-	const code = typedCode(text);
-	if (code && (await knows(fetch, release, code))) redirect(307, conceptPath(release, code, view));
-	const search = await loadSearch(fetch, release, text);
+	const held = way.back ? heldSearch(release, text) : undefined;
+	const api = new Api(fetch);
+	const code = held ? undefined : await codeOf(api, release, text);
+	if (code) redirect(307, conceptPath(release, code, view));
+	const search = held ?? (await loadSearch(api, release, text));
 	return { kind: 'search' as const, release, text, view, search, attribution: search.found && search.attribution };
 };

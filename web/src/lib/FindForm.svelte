@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
-	import { searchPath, typedCode, type Release, type View } from './address';
+	import { searchPath, spaced, type Release, type View } from './address';
 
 	interface Props {
 		release: Release;
@@ -24,11 +24,11 @@
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		refusal = '';
-		const wanted = text.trim();
+		const wanted = spaced(text);
 		if (!wanted) {
 			await tick(); // so that the same refusal is told again
 			refusal = 'Type a name or a code.';
-		} else if (open && typedCode(wanted) === open) {
+		} else if (open && wanted.toUpperCase() === open) {
 			// Going there would lose the table's filter, order and page.
 			text = '';
 			document.querySelector<HTMLElement>('main h1')?.focus();

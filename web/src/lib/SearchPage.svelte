@@ -3,6 +3,7 @@
 	import { DataTable, type DataTableColumn } from '@coding_doc/sveltedt';
 	import { setContext, tick, untrack } from 'svelte';
 	import { releaseName, type Release, type View } from './address';
+	import { ProblemError } from './api.svelte';
 	import { ARRANGEMENT, type Arrangement } from './arrangement';
 	import { counted, statusWords } from './concept';
 	import ConceptLink from './ConceptLink.svelte';
@@ -25,7 +26,10 @@
 	let heading = $derived(text ? `Search for “${text}”` : 'Find a concept');
 	let box = $state<HTMLElement>();
 	let growing = $state(false);
-	let failed = $state(false);
+	/** Why the next rows did not come: nothing answered, or the search is refused, as after its index was made anew. */
+	let failure = $state<'away' | 'refused'>();
+	let retrying = $state(false);
+	let title = $state<HTMLHeadingElement>();
 	const number = (count: number) => count.toLocaleString('en-US');
 
 	// The types of the rows in sight
@@ -36,27 +40,31 @@
 		});
 	});
 
-	async function more() {
+	async function more(button: HTMLButtonElement) {
 		if (growing || !found) return;
 		const before = hits.length;
-		failed = false;
+		failure = undefined;
 		growing = true;
 		try {
 			await found.hits.more(STEP);
-		} catch {
-			failed = true;
+		} catch (error) {
+			failure = error instanceof ProblemError && !error.passing ? 'refused' : 'away';
 			return;
 		} finally {
 			growing = false;
 		}
+		const free = document.activeElement === button || document.activeElement === document.body;
 		await tick();
-		box?.querySelectorAll<HTMLElement>('tbody a')[before]?.focus();
+		if (free) box?.querySelectorAll<HTMLElement>('tbody a')[before]?.focus();
 	}
 
 	async function retry() {
-		if (!found) return;
+		if (!found || retrying) return;
+		retrying = true; // the button stays as long, and with it the reader's place
 		found.types.forgetFailures();
-		await found.types.read(hits.map(({ code }) => code));
+		const all = await found.types.read(hits.map(({ code }) => code));
+		if (all) title?.focus();
+		retrying = false;
 	}
 
 	const columns: DataTableColumn<Hit>[] = [
@@ -86,7 +94,7 @@
 
 <svelte:head><title>{heading} · OncoSpec</title></svelte:head>
 
-<h1 tabindex="-1">{heading}</h1>
+<h1 tabindex="-1" bind:this={title}>{heading}</h1>
 {#if search.found}
 	{#if total === 0}<p><strong>No name holds any of these words.</strong></p>{/if}
 	<p class="quiet">
@@ -98,7 +106,7 @@
 		The names of this release cannot be searched: it has no search index. The code of a concept, typed above, opens it.
 	</p>
 {:else if search.reason === 'refused'}
-	<p>This text cannot be searched: at most 200 characters and 64 words.</p>
+	<p>This text cannot be searched: at most 200 characters and 64 words, and no control characters.</p>
 {:else}
 	<p>Type a name of a concept above, or a word of one, or its code, such as C4817.</p>
 {/if}
@@ -120,15 +128,35 @@
 			{total === 1 ? 'concept' : 'concepts'} with at least one of the words
 		</span>
 		{#if step > 0}
-			<button type="button" class="plain" aria-disabled={growing || undefined} onclick={more}>
+			<button
+				type="button"
+				class="plain"
+				aria-disabled={growing || undefined}
+				onclick={({ currentTarget }) => more(currentTarget)}
+			>
 				Show {step} more
 			</button>
 		{/if}
-		{#if found?.types.failed.size}
-			<span>Some semantic types did not come.</span>
-			<button type="button" class="plain" onclick={retry}>Try again</button>
+	</p>
+	<p class="row">
+		<span role="status">{found?.types.failed.size ? 'Some semantic types did not come.' : ''}</span>
+		{#if retrying || found?.types.failed.size}
+			<button type="button" class="plain" aria-disabled={retrying || undefined} onclick={retry}>Try again</button>
 		{/if}
 	</p>
-	{#if failed}<p role="alert">The service did not answer. Try once more.</p>{/if}
+	{#if failure === 'away'}
+		<p role="alert">The service did not answer. Try once more.</p>
+	{:else if failure}
+		<p role="alert">These results cannot be read on: the search has changed since it was made.</p>
+		<button
+			type="button"
+			class="plain"
+			onclick={() => {
+				location.reload();
+			}}
+		>
+			Search again
+		</button>
+	{/if}
 {/if}
 <Requests asked={search.asked} />

@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { handleError } from '../hooks.client.ts';
 import { ProblemError } from '#lib/api.svelte.ts';
+import { way } from '#lib/way.ts';
 import type { Release } from '#lib/address.ts';
 import { load as loadConcept } from './[release]/concepts/[code]/+page';
 import ConceptRoute from './[release]/concepts/[code]/+page.svelte';
@@ -261,43 +262,50 @@ test('on the page of a search another release searches the same text, and the fi
 	expect(kit.goto.mock.calls).toEqual([['/ncit@26.08e/search?q=kin&view=table']]);
 });
 
-describe('a search', () => {
-	const path = '/terminology/ncit@26.09d/concepts';
-	const problem = (type: string, status: number) => Response.json({ type: `/problems/${type}` }, { status });
-	const hit = (number: number) => ({ code: `C${String(number)}`, active: true, childCount: 0, matched: 'P90' });
-	const first = { license, hits: [hit(1)], total: 2, next: `${path}:search?page=2` };
-	/** What the service answers, by the beginning of what is asked; anything else is no concept and has no history. */
-	const answers = (known: Record<string, () => Response>) =>
-		vi.fn((asked: string) => {
-			const found = Object.entries(known).find(([beginning]) => asked.startsWith(beginning));
-			return Promise.resolve(found ? found[1]() : problem('unknown-concept', 404));
-		});
-	const searched = (text: string, fetch: ReturnType<typeof answers>) =>
-		run(loadSearch, { fetch, parent: parent({ release: now }), url: at(`/ncit@26.09d/search?q=${text}`) });
+const concepts = '/terminology/ncit@26.09d/concepts';
+const problem = (type: string, status: number) => Response.json({ type: `/problems/${type}` }, { status });
+const hit = (number: number) => ({ code: `C${String(number)}`, active: true, childCount: 0, matched: 'P90' });
+const first = { license, hits: [hit(1)], total: 2, next: `${concepts}:search?page=2` };
+/** What the service answers, by the beginning of what is asked; anything else is no concept and has no history. */
+const answers = (known: Record<string, () => Response>) =>
+	vi.fn((asked: string) => {
+		const found = Object.entries(known).find(([beginning]) => asked.startsWith(beginning));
+		return Promise.resolve(found ? found[1]() : problem('unknown-concept', 404));
+	});
+const searched = (text: string, fetch: ReturnType<typeof answers>) =>
+	run(loadSearch, { fetch, parent: parent({ release: now }), url: at(`/ncit@26.09d/search?q=${text}`) });
 
+describe('a search', () => {
 	test.each([
-		['a concept', { [`${path}/C9`]: () => Response.json({ concept: {} }) }, true],
-		['the history', { [`${path}/C9/history`]: () => Response.json({ license, events: [] }) }, true],
-		['nothing', {}, false],
-		['no published history', { [`${path}/C9/history`]: () => problem('history-not-published', 404) }, false]
-	])('for a code that %s knows', async (_who, known, opens) => {
-		const fetch = answers({ [`${path}:search`]: () => Response.json({ ...first, total: 1 }), ...known });
-		const found = await searched('c9%20Anatomy&view=graph', fetch).catch((thrown: unknown) => thrown);
+		['a concept', 'c9 anatomy', { [`${concepts}/C9`]: () => Response.json({ concept: { name: 'Anatomy' } }) }, true],
+		[
+			'a concept of another name',
+			'c9 b',
+			{ [`${concepts}/C9`]: () => Response.json({ concept: { name: 'A' } }) },
+			false
+		],
+		['a concept without a name', 'c9 b', { [`${concepts}/C9`]: () => Response.json({ concept: {} }) }, false],
+		['the history', 'c9', { [`${concepts}/C9/history`]: () => Response.json({ license, events: [] }) }, true],
+		['nothing', 'c9', {}, false],
+		['no published history', 'c9', { [`${concepts}/C9/history`]: () => problem('history-not-published', 404) }, false]
+	])('for a code that %s knows', async (_who, text, known, opens) => {
+		const fetch = answers({ [`${concepts}:search`]: () => Response.json({ ...first, total: 1 }), ...known });
+		const found = await searched(`${text}&view=graph`, fetch).catch((thrown: unknown) => thrown);
 
 		if (opens) expect(isRedirect(found) && found.location).toBe('/ncit@26.09d/concepts/C9?view=graph');
-		else expect(found).toMatchObject({ kind: 'search', text: 'c9 Anatomy', view: 'graph', attribution: 'NCIt' });
+		else expect(found).toMatchObject({ kind: 'search', text, view: 'graph', attribution: 'NCIt' });
 	});
 
 	test.each([
 		['', {}, 'no text'],
-		['kin', { [`${path}:search`]: () => problem('search-not-built', 404) }, 'not built'],
-		['kin', { [`${path}:search`]: () => problem('invalid-request', 400) }, 'refused']
+		['kin', { [`${concepts}:search`]: () => problem('search-not-built', 404) }, 'not built'],
+		['kin', { [`${concepts}:search`]: () => problem('invalid-request', 400) }, 'refused']
 	])('for the text "%s" that finds nothing, says why', async (text, known, reason) => {
 		expect(await searched(text, answers(known))).toMatchObject({ search: { reason }, attribution: undefined });
 	});
 
 	test('that has no answer now is for the error page, which offers to try again', async () => {
-		const away = answers({ [`${path}:search`]: () => problem('search-unavailable', 503) });
+		const away = answers({ [`${concepts}:search`]: () => problem('search-unavailable', 503) });
 
 		await expect(searched('kin', away)).rejects.toMatchObject({ passing: true });
 	});
@@ -305,10 +313,10 @@ describe('a search', () => {
 	test('keeps its rows for the way back, and reads anew for another text', async () => {
 		let failing = true;
 		const fetch = answers({
-			[`${path}:search?page=2`]: () =>
+			[`${concepts}:search?page=2`]: () =>
 				failing ? problem('search-unavailable', 503) : Response.json({ ...first, hits: [hit(2)], next: null }),
-			[`${path}:search`]: () => Response.json(first),
-			[`${path}:batchGet`]: () => problem('store-unavailable', 503)
+			[`${concepts}:search`]: () => Response.json(first),
+			[`${concepts}:batchGet`]: () => problem('store-unavailable', 503)
 		});
 		const data = await searched('kin', fetch);
 		const { unmount } = render(SearchRoute, { props: { data: data as never, params: {} as never } });
@@ -325,8 +333,10 @@ describe('a search', () => {
 		unmount();
 
 		const held = (data as unknown as { search: object }).search;
+		way.back = true;
 		expect(await searched('kin', fetch)).toHaveProperty('search', held);
-		expect(await searched('kith', fetch)).not.toHaveProperty('search', held);
+		way.back = false;
+		expect(await searched('kin', fetch)).not.toHaveProperty('search', held);
 	});
 });
 

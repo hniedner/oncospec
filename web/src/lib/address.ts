@@ -38,13 +38,20 @@ export function searchPath({ terminology, version }: Release, text: string, view
 	return `/${terminology}@${version}/search?${params.toString()}`;
 }
 
-export const isCode = (text: string) => /^C[1-9][0-9]{0,8}$/.test(text);
-
-/** What was typed as a code, also with its name after it as the page copies it, or nothing if it is none. */
-export function typedCode(text: string): string | undefined {
-	const [code = ''] = text.trim().toUpperCase().split(/\s/);
-	return isCode(code) ? code : undefined;
+/** The text an address searches for, as it is searched: blanks at its ends fall away, and a tab or many are one. */
+export function searchedText({
+	pathname,
+	searchParams
+}: {
+	pathname: string;
+	searchParams: Pick<URLSearchParams, 'get'>;
+}): string {
+	return /^\/[^/]+\/search$/.test(pathname) ? spaced(searchParams.get('q') ?? '') : '';
 }
+
+export const spaced = (text: string) => text.trim().replace(/\s+/g, ' ');
+
+export const isCode = (text: string) => /^C[1-9][0-9]{0,8}$/.test(text);
 
 export const NAMES: Record<string, string> = { ncit: 'NCIt' };
 

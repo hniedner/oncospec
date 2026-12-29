@@ -1,6 +1,6 @@
 import type { components } from './api-types';
-import type { Release } from './address';
-import { Api, ProblemError, unless } from './api.svelte';
+import { isCode, type Release } from './address';
+import { ProblemError, unless, type Api } from './api.svelte';
 import { Growing, type ListPage } from './growing.svelte';
 import { loadHistory } from './page';
 import { SemanticTypes } from './semantic-types.svelte';
@@ -39,11 +39,14 @@ export type Search = Outcome & { asked: string[] };
  */
 let last: { of: string; search: Search } | undefined;
 
-export async function loadSearch(fetcher: typeof fetch, release: Release, text: string): Promise<Search> {
-	const at = `/terminology/${release.terminology}@${release.version}/concepts:search`;
-	const path = `${at}?q=${encodeURIComponent(text)}&match=any`;
-	if (last?.of === path) return last.search;
-	const api = new Api(fetcher);
+const pathOf = ({ terminology, version }: Release, text: string) =>
+	`/terminology/${terminology}@${version}/concepts:search?q=${encodeURIComponent(text)}&match=any`;
+
+export const heldSearch = (release: Release, text: string) =>
+	last?.of === pathOf(release, text) ? last.search : undefined;
+
+export async function loadSearch(api: Api, release: Release, text: string): Promise<Search> {
+	const path = pathOf(release, text);
 	const search = { ...(await outcome(api, release, text && path)), asked: api.asked };
 	last = search.found && { of: path, search };
 	return search;
@@ -62,10 +65,16 @@ async function outcome(api: Api, release: Release, path: string): Promise<Outcom
 	}
 }
 
-/** Whether the release or its history file knows the code, so that a page can say something of it. */
-export async function knows(fetcher: typeof fetch, release: Release, code: string): Promise<boolean> {
-	const api = new Api(fetcher);
+/**
+ * The code a text stands for, where the release or its history knows it: alone, or with the concept's own name after it,
+ * as the page copies them. "C1 Esterase Inhibitor" and "C242 Antigen" are names, whatever C1 and C242 are.
+ */
+export async function codeOf(api: Api, release: Release, text: string): Promise<string | undefined> {
+	const [first = '', ...rest] = text.split(' ');
+	const code = first.toUpperCase();
+	if (!isCode(code)) return undefined;
 	const at = `/terminology/${release.terminology}@${release.version}/concepts/${code}`;
-	if (await unless('/problems/unknown-concept', api.read(at))) return true;
-	return (await loadHistory(api, at))?.events !== undefined;
+	const held = await unless('/problems/unknown-concept', api.read<Schemas['ConceptAnswer']>(at));
+	if (rest.length) return held?.concept.name?.toLowerCase() === rest.join(' ').toLowerCase() ? code : undefined;
+	return held || (await loadHistory(api, at))?.events ? code : undefined;
 }

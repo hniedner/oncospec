@@ -212,6 +212,26 @@ test("a search's address with a name that begins like a code stays a search", as
 	await expect(page).toHaveURL(searched('C3'));
 });
 
+test('a code with words after it opens its concept only where they are its name', async ({ page }) => {
+	await page.goto('/');
+	await find(page, 'C15 Antigen');
+	await expect(page).toHaveURL(searched('C15 Antigen'));
+	await expect(heading(page)).toHaveText('Search for “C15 Antigen”');
+
+	await find(page, 'c15  ewing sarcoma');
+
+	await expect(page).toHaveURL(at('C15'));
+});
+
+test('a tab in a pasted text is a blank', async ({ page }) => {
+	await page.goto('/');
+
+	await find(page, 'shelf\titem');
+
+	await expect(page).toHaveURL(searched('shelf item'));
+	await expect(bodyRows(page)).toHaveCount(20);
+});
+
 // The arrangement
 
 test('the arrangement goes along from a concept, through a search, to the concept found', async ({ page }) => {
@@ -324,12 +344,19 @@ test('where the semantic types do not come, the table stands and says so, and "T
 	await page.route(batch, (route) => route.abort());
 	await page.goto(address('member 005'));
 	await expect(bodyRows(page)).toHaveCount(20);
-	await expect(main(page)).toContainText(/not loaded|could not|did not/i);
+	const said = main(page).getByRole('status').filter({ hasText: 'Some semantic types did not come.' });
+	await expect(said).toHaveCount(1);
+	const again = main(page).getByRole('button', { name: 'Try again' });
+	await again.press('Enter');
+	await expect(said).toHaveCount(1);
+	await expect(again).toBeFocused(); // it failed once more, and the reader is where they were
 
 	await page.unroute(batch);
-	await main(page).getByRole('button', { name: 'Try again' }).click();
+	await again.press('Enter');
 
 	await expect(cells(page, 'C4005').nth(2)).toHaveText('Finding, Neoplastic Process');
+	await expect(said).toHaveCount(0);
+	await expect(heading(page)).toBeFocused(); // the button is gone
 });
 
 // More rows
@@ -395,7 +422,68 @@ test('more rows that do not come are said to have failed, and a new press adds e
 	await expect.poll(targets(page)).toEqual(codes.slice(0, 40).map((code) => at(code)));
 });
 
+test('rows that come late do not take the focus from who types meanwhile', async ({ page }) => {
+	await page.goto(address('shelf'));
+	const late = await hold(page, nextHits);
+	await more(page, 20).click();
+	await expect.poll(() => late.waiting.length).toBeGreaterThan(0);
+	await codeField(page).fill('mel');
+
+	await late.release();
+	await expect(bodyRows(page)).toHaveCount(40);
+	await page.keyboard.type('anoma');
+
+	await expect(codeField(page)).toHaveValue('melanoma');
+});
+
+test('where the index was made anew meanwhile, the page says so and searches again', async ({ page }) => {
+	await page.route(nextHits, (route) =>
+		route.fulfill({
+			status: 400,
+			contentType: 'application/problem+json',
+			body: JSON.stringify({ type: '/problems/invalid-request', title: 'Invalid request', status: 400 })
+		})
+	);
+	await page.goto(address('shelf'));
+	await more(page, 20).click();
+	await expect(main(page).getByRole('alert')).toHaveText(
+		'These results cannot be read on: the search has changed since it was made.'
+	);
+
+	await page.unroute(nextHits);
+	await page.getByRole('button', { name: 'Search again' }).click();
+
+	await expect(main(page).getByRole('alert')).toHaveCount(0);
+	await more(page, 20).click();
+	await expect(bodyRows(page)).toHaveCount(40);
+});
+
 // Back, another text, another release
+
+test('Back to a search asks nothing again, also where its text begins like a code', async ({ page }) => {
+	await page.goto(address('C3'));
+	await links(page).first().click();
+	await expect(page).toHaveURL(/\/concepts\/C850$/);
+	await page.route(/\/terminology\//, (route) => route.abort());
+
+	await page.goBack();
+
+	await expect(heading(page)).toHaveText('Search for “C3”');
+	await expect(links(page).first()).toHaveText('C3');
+});
+
+test('the same text searched anew from another page begins with 20 rows', async ({ page }) => {
+	await page.goto(address('shelf'));
+	await more(page, 20).click();
+	await expect(bodyRows(page)).toHaveCount(40);
+	await page.getByRole('link', { name: 'OncoSpec', exact: true }).click();
+	await expect(heading(page)).not.toHaveText(/^Search/);
+
+	await find(page, 'shelf');
+
+	await expect(heading(page)).toHaveText('Search for “shelf”');
+	await expect(bodyRows(page)).toHaveCount(20);
+});
 
 test('Back from a concept shows the rows as they were, also the added ones, at the same place', async ({ page }) => {
 	await page.goto(address('shelf'));
@@ -511,12 +599,20 @@ for (const [called, open] of [
 		async (page: Page) => {
 			await page.goto(address('a'.repeat(201)));
 		}
+	],
+	[
+		'a control character in the address',
+		async (page: Page) => {
+			await page.goto(address('shelf\u0001'));
+		}
 	]
 ] as const) {
 	test(`${called} are refused in words`, async ({ page }) => {
 		await open(page);
 
-		await expect(main(page)).toContainText('This text cannot be searched: at most 200 characters and 64 words.');
+		await expect(main(page)).toContainText(
+			'This text cannot be searched: at most 200 characters and 64 words, and no control'
+		);
 		await expect(table(page)).toHaveCount(0);
 	});
 }
@@ -536,6 +632,8 @@ for (const [called, answer] of [
 		await page.route(searches, (route) => (answer ? route.fulfill(answer) : route.abort()));
 		await page.goto(address('shelf'));
 		await expect(heading(page)).toHaveText('The service does not answer just now');
+		await expect(codeField(page)).toHaveValue('shelf');
+		await expect(main(page)).not.toContainText('does not know');
 
 		await page.unroute(searches);
 		await page.getByRole('button', { name: 'Try again' }).click();
@@ -571,6 +669,17 @@ test('the API requests of a search are listed, also that for more rows', async (
 	await expect(asked.filter({ hasText: /concepts:search\?q=shelf&match=any(?!&cursor)/ })).toHaveCount(1);
 	await expect(asked.filter({ hasText: /concepts:search\?q=shelf&match=any&cursor=/ })).toHaveCount(1);
 	await expect(asked.filter({ hasText: 'POST /terminology/ncit@99.02b/concepts:batchGet' })).toHaveCount(2);
+});
+
+test('the requests that asked whether a text is a code are shown too', async ({ page }) => {
+	await page.goto(address('C3'));
+	await expect(links(page).first()).toBeVisible();
+
+	await page.getByText('Show the API requests').click();
+
+	for (const path of ['/concepts/C3', '/concepts/C3/history']) {
+		await expect(page.getByRole('link', { name: `GET /terminology/ncit@99.02b${path}`, exact: true })).toBeVisible();
+	}
 });
 
 // Everywhere
