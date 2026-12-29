@@ -10,6 +10,7 @@ import inspect
 import json
 import os
 import shutil
+import tempfile
 import threading
 from typing import TYPE_CHECKING
 from typing import Final
@@ -301,7 +302,7 @@ def test_build_refuses_what_is_no_intact_ncit_state_and_writes_no_file(
 def test_build_refuses_a_cadsr_state_and_writes_no_file(tmp_path: Path) -> None:
     state = build_registry_state(tmp_path / 'registry-state')
 
-    with pytest.raises(SearchError) as refusal:
+    with pytest.raises(SearchError, match='not a terminology') as refusal:
         _ = build(state, tmp_path / 'index')
 
     assert state.name in str(refusal.value)
@@ -321,6 +322,27 @@ def test_a_build_that_fails_part_way_leaves_no_file(words_state: Path, tmp_path:
         _ = build(state, tmp_path / 'index')
 
     assert _files(tmp_path / 'index') == []
+
+
+def test_a_row_without_a_code_is_refused_by_its_line(words_state: Path, tmp_path: Path) -> None:
+    state = tmp_path / 'codeless-state'
+    _ = shutil.copytree(words_state, state)
+    names = (state / 'names.jsonl').read_bytes()
+    replace_file(state, 'names.jsonl', names + b'{"kind":"P90","text":"Nobody"}\n')
+
+    with pytest.raises(SearchError, match=rf'line {names.count(b"\n") + 1} is not a JSON object with a code'):
+        _ = build(state, tmp_path / 'index')
+
+    assert _files(tmp_path / 'index') == []
+
+
+def test_an_index_is_made_in_its_own_directory_whose_disk_may_be_another_than_the_systems(
+    words_state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A file takes its name only on the disk it was written to."""
+    monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path / 'no-such-directory'))
+
+    assert build(words_state, tmp_path / 'index').is_file()
 
 
 def test_every_name_of_the_fixture_finds_its_concept(fixture_state: Path, fixture_index: Path) -> None:
@@ -636,11 +658,15 @@ def test_a_text_no_name_holds_a_word_of_finds_nothing(words_index: Index) -> Non
     assert _everything(words_index, 'omega') == Found(total=0, hits=())
 
 
-@pytest.mark.parametrize(('text', 'limit'), [('alpha' * 2001, 1), ('al\0pha', 1), ('alpha', 0)])
+@pytest.mark.parametrize(
+    ('text', 'limit', 'reason'),
+    [('alpha' * 2001, 1, '10000 characters'), ('al\0pha', 1, 'query'), ('alpha', 0, 'positive whole number')],
+    ids=['too long', 'a null character', 'an empty page'],
+)
 def test_a_search_that_cannot_be_asked_is_the_askers_error_and_names_no_file(
-    words_index: Index, words_directory: Path, text: str, limit: int
+    words_index: Index, words_directory: Path, text: str, limit: int, reason: str
 ) -> None:
-    with pytest.raises(QueryError) as refusal:
+    with pytest.raises(QueryError, match=reason) as refusal:
         _ = words_index.search(text, limit=limit, offset=0)
 
     assert str(words_directory) not in str(refusal.value)

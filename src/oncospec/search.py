@@ -195,9 +195,7 @@ def _publish(made: Path, copy: Path, path: Path) -> None:
     digest = _digest_file(copy)
     _ = digest.write_text(f'{_sha256(copy)}  {path.name}\n', encoding='ascii')
     try:
-        _name(
-            {digest: _digest_file(path), copy: path}
-        )  # the digest first, so that of two builds at once one is refused
+        _name({digest: _digest_file(path), copy: path})
     except FileExistsError as error:
         raise SearchError(f'{cast("object", error.filename2)} is there already: {_KEPT}') from error
 
