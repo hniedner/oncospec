@@ -12,11 +12,12 @@ Asked: questions drawn from the concepts in use (all but those of status `Retire
 `Retired Concept`), taken by code and shuffled with the seed 20261229. 200 of each kind, 145 of plurals:
 its preferred name; another of its names (two words or more); a short form in capitals (3 to 6 characters); three of
 the name's words of more than three letters, in any order (a name with four such words); the same, the last word only
-begun (4 letters); the same, one word misspelled (two letters of the longest swapped); a preferred name in the plural
-(a name of one to five words whose last is letters only and does not end in s: -ies after a consonant and y, -es after
-x, ch and sh, else -s). Six further texts are asked and reported without a floor (`REPORTED`). The first page of each
-is read; the wanted concept is first, among the first ten, or neither. Three questions are walked to their end by
-`next`: those with the most hits among those with more than one page and at most 1,000 hits, ties in the order drawn.
+begun (4 letters); the same, one word misspelled (two letters of the longest swapped); the plural of those of the 200
+preferred names whose last word has four letters or more, letters alone, and does not end in s (-ies after a consonant
+and y, -es after x, ch and sh, else -s). Six further texts are asked and reported without a floor (`REPORTED`). The
+first page of each is read; the wanted concept is first, among the first ten, or neither. Three questions are walked
+to their end by `next`: those with the most hits among those with more than one page and at most 1,000 hits, ties in
+the order drawn.
 
 A failure is:
 - a kind with fewer questions than the rule asks, or with fewer concepts wanted first, or among the first ten, than its
@@ -204,11 +205,10 @@ def _draw_words(questions: _Questions, draw: random.Random, code: str, words: li
 
 def _plural(name: str) -> str | None:
     """`name` with its last word in the plural, where the rule makes one."""
-    words = name.split()
-    if not 1 <= len(words) <= 5 or not words[-1].isalpha() or words[-1].lower().endswith('s'):  # noqa: PLR2004
+    last = name.rsplit(maxsplit=1)[-1].lower()
+    if len(last) < 4 or not last.isalpha() or last.endswith('s'):  # noqa: PLR2004
         return None
-    last = words[-1].lower()
-    if len(last) > 1 and last.endswith('y') and last[-2] not in 'aeiou':
+    if last.endswith('y') and last[-2] not in 'aeiou':
         return f'{name.rstrip()[:-1]}ies'
     return f'{name.rstrip()}{"es" if last.endswith(("x", "ch", "sh")) else "s"}'
 
@@ -226,9 +226,8 @@ def questions_of(state: _State) -> _Questions:
             continue
         _draw_names(questions, draw, code, preferred['text'], rows)
         _draw_words(questions, draw, code, preferred['words'])
-        plural = _plural(preferred['text'])
-        if plural is not None and len(questions[_PLURAL]) < PLURALS:
-            questions[_PLURAL].append((code, plural))
+    plurals = [(code, plural) for code, name in questions[_NAME] if (plural := _plural(name)) is not None]
+    questions[_PLURAL] = plurals[:PLURALS]
     return questions
 
 

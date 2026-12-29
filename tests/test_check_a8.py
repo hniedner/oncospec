@@ -289,20 +289,21 @@ def test_the_questions_are_drawn_from_concepts_in_use_in_the_seeds_order(check: 
     [
         ('Kidney Biopsy', 'Kidney Biopsies'),
         ('Spinal Assay', 'Spinal Assays'),
-        ('Voice Box', 'Voice Boxes'),
+        ('Bone Matrix', 'Bone Matrixes'),
         ('Skin Patch', 'Skin Patches'),
         ('Tooth Brush', 'Tooth Brushes'),
         ('Lung', 'Lungs'),
         ('one two three four Lobe', 'one two three four Lobes'),
-        ('one two three four five Lobe', None),
+        ('one two three four five Lobe', 'one two three four five Lobes'),
+        ('Big Toe', None),
         ('Sinus', None),
         ('Stage 4', None),
         ('Lymph (Node)', None),
     ],
 )
 def test_a_plural_is_made_of_the_last_word_by_the_rule(check: Run, name: str, plural: str | None) -> None:
-    """Given a preferred name, when the check draws, then it asks for its plural only where the name has one to five
-    words and a last word of letters that does not end in s."""
+    """Given a preferred name, when the check draws, then it asks for its plural only where the name's last word
+    is of four letters or more, letters alone, and does not end in s."""
     check.fake.state(check.directory, [concept('C1', [('P108', name)])])
 
     _, report = check('--untimed')
