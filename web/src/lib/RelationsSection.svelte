@@ -166,12 +166,15 @@
 					{ held: relations.children, total: children.total, one: 'child', many: 'children' }
 				]
 					.filter(({ held, total }) => held < total)
-					.map(({ held, total, one, many }) => `${held.toLocaleString('en-US')} of ${counted(total, one, many)} loaded`)
+					.map(({ held, total, one, many }) => `${held.toLocaleString('en-US')} of ${counted(total, one, many)}`)
 	);
+	/** What a table without a row has to add where not all is held: it must never read as if there were none. */
+	let searched = $derived(partly.length ? ` Only ${partly.join(' and ')} are loaded and searched.` : '');
 	let words = $derived({
 		searchLabel: 'Filter by name or code',
 		selectPage: 'Mark all rows of this page in the graph',
-		noMatch: partly.length ? 'No matching rows among those loaded.' : 'No matching rows.',
+		noMatch: `No matching rows.${searched}`,
+		empty: `No rows.${searched}`,
 		loading: relations.reading ? 'Loading the parents and children…' : 'Loading the semantic types…',
 		// The package's words also tell how to order by several columns, which this page does not offer.
 		sortDescription: ({ direction }: { direction: 'asc' | 'desc' | null }) =>
@@ -197,7 +200,7 @@
 {/snippet}
 
 {#snippet notes()}
-	{#each partly as told (told)}<span class="quiet">{told}</span>{/each}
+	{#each partly as told (told)}<span class="quiet">{told} loaded</span>{/each}
 	{#if failed}<button type="button" class="plain" onclick={retry}>Try again</button>{/if}
 {/snippet}
 

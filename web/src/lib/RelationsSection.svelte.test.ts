@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { flushSync } from 'svelte';
+import { flushSync, tick } from 'svelte';
 import { expect, test, vi } from 'vitest';
 import type { TableAddress } from './address';
 import { Api } from './api.svelte';
@@ -258,21 +258,43 @@ test('the pressed arrangement is told to the address, with what the table shows'
 	expect(onview).toHaveBeenLastCalledWith({ view: 'graph-table', filter: '', order: '', page: 1 });
 });
 
-test('where not all children are held, a filter that finds none says that it looked at these alone', async () => {
-	const api = new Api(() => Promise.resolve(Response.json({ results: [] })));
+/** The section over some of a concept's children and a filter that finds none among them. */
+function filtered(children: { items: ReturnType<typeof item>[]; total: number; next: string | null }, more: unknown) {
+	const fetcher = (path: string) =>
+		path === '/more' ? Promise.resolve(more as Response) : Promise.resolve(Response.json({ results: [] }));
 	render(RelationsSection, {
 		release,
 		concept: { code: 'C9', name: 'Anatomy' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
-		children: { items: many(5000), total: 5001, next: '/more' },
-		api,
+		children,
+		api: new Api(fetcher as typeof fetch),
 		view: { view: 'table', filter: 'none of these', order: '', page: 1, unknown: [] },
 		onview: vi.fn()
 	});
+}
 
-	expect(screen.getByText('5,000 of 5,001 children loaded')).toBeTruthy();
-	expect(await screen.findByText('No matching rows among those loaded.')).toBeTruthy();
+test.each([
+	['the concept has more than the table holds', many(5000), 6000, '/more', '5,000 of 6,000 children'],
+	['the service gives fewer than it counted', many(2), 3, null, '2 of 3 children'],
+	['the service counts some and gives none', [], 3, null, '0 of 3 children'],
+	['a page did not come', many(2), 3, '/more', '2 of 3 children']
+])('a filter that finds none says what was searched where %s', async (_case, items, total, next, held) => {
+	filtered({ items, total, next }, Response.json({}, { status: 503 }));
+
+	expect(await screen.findByText(`No matching rows. Only ${held} are loaded and searched.`)).toBeTruthy();
+	expect(screen.getByText(`${held} loaded`)).toBeTruthy();
+});
+
+test('while the children are still being read, no filter is said to find none', async () => {
+	const { promise, resolve } = Promise.withResolvers<Response>();
+	filtered({ items: many(2), total: 3, next: '/more' }, promise);
+	await tick();
+	expect(screen.queryByText(/no matching rows/i)).toBeNull();
+
+	resolve(Response.json({ children: [item('C1', 'One')], total: 3, next: null }));
+
+	expect(await screen.findByText('No matching rows.')).toBeTruthy();
 });
 
 test('where all are held, a filter that finds none says no more than that', async () => {

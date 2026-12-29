@@ -115,7 +115,8 @@ Of 213,524 concepts, 285 have more than 100 children and five more than 1,000; U
 
 - **The table loads all children, up to 5,000,** in pages of 100, then sorts and filters all it has. No concept of 26.09d
   has more. One that had would say "5,000 of 6,000 children loaded" beside the filter, and a filter that finds nothing
-  says that it looked among those loaded. The first limit was 1,000: a tester (#119) filtered US County for a county that
+  says "No matching rows. Only 5,000 of 6,000 children are loaded and searched." So it does wherever fewer rows are held
+  than were counted, for whatever reason. The first limit was 1,000: a tester (#119) filtered US County for a county that
   exists, was told that no row matches, and believed it.
 - **The graph draws all parents and the first 40 children** and says so. Any other child is brought in from the table.
   Tried on 26.09d (#118) with 16 concepts, 307 names, in a window of 1,280 x 900 px: "Graph only" writes every name whole.
