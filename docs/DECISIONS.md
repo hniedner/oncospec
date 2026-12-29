@@ -1606,3 +1606,34 @@ terminology, licensed ones off by default and loaded by the adopter, and one sea
 
 **Two rules to hold before the first release** have an issue each: value lists and code order in the contract (#129), and one
 search build for each content state (#130).
+
+## D33 · The cloud deployment is fully automatic and runs in an AWS account of the owner (owner, 2026-12-28)
+
+The owner's words, to the executive project supervisor, who relayed them (2026-12-28, evening PST): "the oncospec can be
+fully automatic and it looks like that I will host it in a aws project of my own when we are ready".
+
+**What it settles.** D24 left open where the deployment runs and how it is made: in an AWS account of the owner, by one
+automatic procedure. Nothing is built for it now; it belongs to M6, after the features.
+
+**What follows from it,** as the executive project supervisor put it:
+- The tool is AWS CDK in Python, as for `nci-sip-mcp`, whose design comes first. OncoSpec takes over its pattern, without the
+  mode for a network of somebody else.
+- One person pays for it. So it is small and cheap by default, with an alarm on its budget, and one command removes it.
+- D28's condition stays (#107): no public server before two independent testers have attacked it with small requests that
+  cause huge work.
+
+**Until then** no decision is made that a managed PostgreSQL could not carry: extensions, settings, files beside the
+database. What we have today and what is to be looked at, none of it checked against a managed service yet:
+- **What the service demands before it starts.** `db/reader.sql` withdraws functions of the system (large objects, advisory
+  locks) from everybody in each database, and the service refuses a database where they are not withdrawn
+  (`service/reads.py`). If the main user of a managed service does not own them, it may not withdraw them, and then the
+  service does not start. This one stops everything, so it is looked at first.
+- **What a superuser sets once** (`db/server.sql`, `db/reader-role.sql`): the same functions in `template1`, and the reader's
+  `temp_file_limit`. A managed service gives no superuser. That limit is one of the bounds on the cost of a request, so it
+  needs a way there, or a substitute. Its sum, 6 GB, is reckoned from 16 connections and the server's 8
+  `max_worker_processes`; a managed service sets those by the size of the machine, so the sum is made anew.
+- **The loader** is a superuser today. A load makes a schema and a function in SQL, copies from the client, analyzes and
+  takes an advisory lock. That looks ordinary, but nobody has run it as a plain owner.
+- **Versions.** PostgreSQL 18 (`compose.yaml` pins 18.7), and at least 17 for the builtin collation `C.UTF-8` (D24). Search
+  (D21, D30) will bring pgvector, tried as 1.0.0, and was measured with `pg_prewarm` and memory settings of our own. A
+  managed service decides which versions it offers, and when it moves them.
