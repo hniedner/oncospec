@@ -1,5 +1,6 @@
-"""Behaviour of the `oncospec` command: `oncospec build ncit <source.owl> <state-dir>`."""
+"""Behaviour of the `oncospec` command: `oncospec build ...` and `oncospec index <state-dir> <directory>`."""
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Final
@@ -16,6 +17,7 @@ from tests.ncit_support import write_history
 from tests.store_support import CADSR_FIXTURE
 from tests.store_support import HISTORY
 from tests.store_support import STATE_FILES
+from tests.store_support import build_state
 
 FIXTURE: Final = Path(__file__).parent / 'fixtures' / 'ncit' / 'ncit-26.09d-fixture.owl'
 FIXTURE_CODES: Final = Path(__file__).parent / 'fixtures' / 'ncit' / 'fixture-codes.txt'
@@ -140,3 +142,37 @@ def test_no_command_is_a_usage_error() -> None:
     with pytest.raises(SystemExit) as refused:
         _ = main([])
     assert refused.value.code == 2
+
+
+def test_index_writes_the_index_and_prints_its_path_as_one_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    state, directory = build_state(tmp_path / 'state'), tmp_path / 'index'
+    digest = hashlib.sha256((state / 'manifest.json').read_bytes()).hexdigest()
+    written = directory / f'ncit@26.09d-{digest[:16]}.sqlite3'
+
+    assert _status(['index', str(state), str(directory)]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out.splitlines() == [str(written)]
+    assert captured.err == ''
+    assert written.is_file()
+
+
+def test_a_state_that_cannot_be_indexed_is_one_reason_line_on_stderr_and_returns_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given a state whose names.jsonl was changed after the build (tests/test_search_index.py covers each refusal),
+    then exit status 1, a single line on stderr naming the directory, no traceback, and no file."""
+    state, directory = build_state(tmp_path / 'spoiled-state'), tmp_path / 'index'
+    with (state / 'names.jsonl').open('ab') as names:
+        _ = names.write(b'\n')
+
+    assert _status(['index', str(state), str(directory)]) == 1
+
+    captured = capsys.readouterr()
+    assert len(captured.err.strip().splitlines()) == 1
+    assert state.name in captured.err
+    assert 'Traceback' not in captured.err
+    assert captured.out == ''
+    assert list(directory.rglob('*')) == []

@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Request, type Route } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Request, type Route } from '@playwright/test';
 import {
 	at,
 	bodyRows,
@@ -21,11 +21,12 @@ const nextChildren = /\/children\?cursor=/;
 /** The section around the table. The table's own scrolling region may have the same name: the section comes first. */
 const section = (page: Page) => page.getByRole('region', { name: 'Parents and children', exact: true }).first();
 
-/** A row's five cells. A cell has no name of its own: its place among them is its column. */
+/** A row's five cells beside its box. A cell has no name of its own: its place among them is its column. */
 const cells = (page: Page, code: string) =>
 	bodyRows(page)
 		.filter({ has: page.getByText(code, { exact: true }) })
-		.locator('th, td');
+		.locator('th, td')
+		.filter({ hasNot: page.getByRole('checkbox') });
 
 const head = (page: Page, name: string) => table(page).getByRole('columnheader', { name, exact: true });
 
@@ -68,13 +69,11 @@ test('parents and then children stand in one captioned table, with their numbers
 	await expect(section(page)).toContainText('2 parents, 2 children');
 	await expect(table(page)).toHaveCount(1);
 	await expect(table(page)).toHaveAccessibleName(/\S/);
-	await expect(table(page).getByRole('columnheader')).toHaveText([
-		'Relation',
-		'Concept',
-		'Status',
-		'Semantic type',
-		'Children'
-	]);
+	await expect(
+		table(page)
+			.getByRole('columnheader')
+			.filter({ hasNot: page.getByRole('checkbox') })
+	).toHaveText(['Relation', 'Concept', 'Status', 'Semantic type', 'Children']);
 	await expect(bodyRows(page)).toHaveText([
 		holding('Parent', 'Sarcoma', 'C14'),
 		holding('Parent', 'Small Cell Tumor', 'C17'),
@@ -335,17 +334,106 @@ test('when a further page of children fails, the rows held are shown, and "Try a
 	await expect(section(page)).not.toContainText('children loaded');
 });
 
-test('of more than 1,000 children 1,000 are held, and the page says so', async ({ page }) => {
+test('all of more than 1,000 children are held: a filter misses none, and nothing is told to be left out', async ({
+	page
+}) => {
 	await page.goto(at('C500'));
 
 	await expect(section(page)).toContainText('1 parent, 1,005 children');
-	await expect(section(page)).toContainText('1,000 of 1,005 children loaded');
-	await expect(section(page)).toContainText('of 1,001 rows');
-	await filterField(page).fill('C6000');
-	await expect(bodyRows(page)).toHaveText([holding('Kin 6000', 'C6000')]);
-	await filterField(page).fill('C6001');
-	await expect(table(page)).toContainText(/no matching/i);
+	await expect(section(page)).toContainText('of 1,006 rows');
+	await expect(section(page)).not.toContainText('children loaded');
+	await filterField(page).fill('C6004');
+	await expect(bodyRows(page)).toHaveText([holding('Kin 6004', 'C6004')]);
 });
+
+for (const width of [1440, 900, 390]) {
+	test(`the button for the whole window covers no word of the table's notes, ${String(width)} px wide`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width, height: 800 });
+		await page.route(nextChildren, (route) => route.abort());
+		await page.goto(at('C400'));
+		const placeOf = (of: Locator) => of.evaluate((element) => element.getBoundingClientRect().toJSON() as DOMRect);
+		const button = page.getByRole('button', { name: 'Table in the whole window' });
+
+		for (const note of [
+			section(page).getByText('100 of 105 children loaded'),
+			section(page).getByRole('button', { name: 'Try again' }),
+			filterField(page)
+		]) {
+			await expect(note).toBeVisible();
+			const [covered, by] = [await placeOf(note), await placeOf(button)];
+			const beside = covered.right <= by.left || covered.left >= by.right;
+			expect(beside || covered.bottom <= by.top || covered.top >= by.bottom, await note.innerText()).toBe(true);
+		}
+	});
+}
+
+test('a key held in the filter writes the address now and then, not at each letter: links stay usable', async ({
+	page
+}) => {
+	// WebKit refuses more than 100 writes in 10 seconds, and with them the next page.
+	await page.addInitScript(() => {
+		const counted = window as unknown as { writes: number };
+		const replace = history.replaceState.bind(history);
+		counted.writes = 0;
+		history.replaceState = (...given) => {
+			counted.writes += 1;
+			replace(...given);
+		};
+	});
+	const writes = () => page.evaluate(() => (window as unknown as { writes: number }).writes);
+	await page.goto(at('C300'));
+	await expect(bodyRows(page).first()).toBeVisible();
+	await filterField(page).focus();
+	const before = await writes();
+	const start = Date.now();
+
+	await page.keyboard.type('x'.repeat(130), { delay: 15 });
+
+	const seconds = (Date.now() - start) / 1000;
+	expect((await writes()) - before).toBeLessThan(8 * seconds);
+	await expect(page).toHaveURL(`${at('C300')}?filter=${'x'.repeat(130)}`);
+	await filterField(page).fill('recurrent');
+	await table(page).getByRole('link', { name: 'Recurrent Listed Sarcoma' }).click();
+	await expect(page).toHaveURL(at('C301'));
+});
+
+test('a filter typed just before a link is followed is there again after Back', async ({ page }) => {
+	await page.goto(at('C300'));
+	await expect(bodyRows(page).first()).toBeVisible();
+	await filterField(page).focus();
+
+	await page.keyboard.type('recurrent');
+	await table(page).getByRole('link', { name: 'Recurrent Listed Sarcoma' }).press('Enter');
+	await expect(page).toHaveURL(at('C301'));
+	await page.goBack();
+
+	await expect(page).toHaveURL(`${at('C300')}?filter=recurrent`);
+	await expect(filterField(page)).toHaveValue('recurrent');
+});
+
+for (const [way, leave] of [
+	['a link', (page: Page) => page.getByRole('link', { name: 'OncoSpec', exact: true }).press('Enter')],
+	['Back', (page: Page) => page.evaluate('history.back()')]
+] as const) {
+	test(`what was typed just before ${way} to the start page does not come over the start page's address`, async ({
+		page
+	}) => {
+		await page.goto('/');
+		await openCode(page, 'C300');
+		await expect(bodyRows(page).first()).toBeVisible();
+		await filterField(page).focus();
+
+		await page.keyboard.type('recurrent');
+		await leave(page);
+		await expect(page.getByRole('main').getByRole('link', { name: /Disorder/ })).toBeVisible();
+
+		// Longer than the pause between two writes
+		await page.evaluate(() => new Promise((done) => setTimeout(done, 400)));
+		await expect(page).toHaveURL('/');
+	});
+}
 
 test('parents are read to the end, past the first page of the API', async ({ page }) => {
 	await page.goto(at('C700'));
@@ -395,7 +483,9 @@ test('a move that is under way is not undone when the table is ready and writes 
 	await page.goto(`${at('C400')}?page=9`); // past the end: the table will write the address anew
 	await expect.poll(() => children.waiting.length).toBeGreaterThan(0);
 
-	await region(page, 'Where it stands').getByRole('link', { name: 'Neoplasm', exact: true }).first().click();
+	// The role "treeitem" hides the role "link", so the tree's link is found as the element it is.
+	const name = page.getByText('Neoplasm', { exact: true });
+	await region(page, 'Hierarchy').getByRole('tree').locator('a').filter({ has: name }).first().click();
 	await expect.poll(() => next.waiting.length).toBeGreaterThan(0);
 	await children.release();
 	await expect(section(page)).toContainText('of 107 rows');

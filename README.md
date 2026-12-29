@@ -141,6 +141,15 @@ uv run --env-file .env oncospec load data/states/ncit-26.09d-fixture-layout-4
 uv run --env-file .env oncospec activate ncit@26.09d
 ```
 
+**The search index.** `uv run oncospec index <state-dir> <directory>` writes one file of
+[terminology-semantic-index](https://github.com/hniedner/terminology-semantic-index) with the names of a built NCIt
+state, and its SHA-256 beside it (`sha256sum --check` reads it). It takes about a minute for a whole release and no
+PostgreSQL. An index is never written over: another build of a state has another name. Give the service a folder it
+may only read, and start it again after a new index came. The vectors in it are placeholders, since the package builds
+no index for words alone yet; only words are searched. A build that is stopped or fails leaves nothing behind; one
+that is killed (`kill -9`, a lost machine) can leave a folder `.index-*`, which nobody needs, or the `.sha256` alone,
+which the next build names: remove them.
+
 An NCIt build takes the release's history file, `subset_cumulative_history_<v>.zip` as the EVS file server
 publishes it with the release (issue #47 lists the files; some archived releases have none), with `--history <zip>`, or `--without-history` for a
 release that has none; one of the two is required. The build reads the zip without extracting it and fails on any line
