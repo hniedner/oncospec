@@ -42,7 +42,8 @@ Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
 
 - Content comes from published files only. No test and no build calls the live EVS or caDSR
   APIs. A live call for any other purpose needs the owner's approval first.
-- Licensed content (ICD-O, MedDRA) and secrets are never committed.
+- Licensed content (ICD-O, MedDRA) and secrets are never committed. The one exception: MedDRA-coded rows that come
+  from caDSR's public export may be (owner, 2026-12-24; `docs/DECISIONS.md`, D25).
 - A published content state is never changed. A correction is a new build.
 - Never signal a process you did not start.
 
@@ -75,13 +76,27 @@ Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
     suite, a mutant that passes every test hangs and is reported as a timeout. A timeout is never read as a kill: it
     is classified by plain pytest in mutmut's copy (`cd mutants && MUTANT_UNDER_TEST=<name> PYTHONPATH=$PWD/src uv run
     --env-file ../.env pytest -x -q`; without `PYTHONPATH` the editable install's `src/` is imported, not the mutant's).
-  - `uv run oncospec build ncit <Thesaurus.owl> <state-dir>` builds an NCIt content state from
-    a release file; `uv run --env-file .env oncospec load <state-dir>` loads it, and
+  - `gh workflow run mutmut.yml -f ref=<ref> -f patterns='<pattern> ...' -f parts=16` runs the same on GitHub's
+    runners (`.github/workflows/mutmut.yml`): the selected mutants (empty patterns: all) are dealt out by name to the
+    parts by `scripts/mutmut_parts.py`, at most 8 at once, each with its own PostgreSQL. Its summary counts each status
+    and lists every survived, timeout and suspicious mutant (a mutant that breaks a fixture shows as suspicious, to be
+    classified by plain pytest as above). It fails unless every selected mutant has a result, every part has one, and
+    each part generated exactly the mutants the selection was drawn from.
+  - `uv run oncospec build ncit <Thesaurus.owl> <state-dir> --history <subset_cumulative_history_<v>.zip>` (or
+    `--without-history`) builds an NCIt content state from a release file and its history file;
+    `uv run --env-file .env oncospec load <state-dir>` loads it, and
     `uv run --env-file .env oncospec activate ncit@<version>` makes it current.
   - `uv run oncospec build cadsr <releasedCDEsXML-OD.zip> <state-dir>` builds a caDSR registry state from the
     public XML export; `oncospec load` and `oncospec activate cadsr@<version>` load it and make it current.
   - `uv run --env-file .env oncospec serve` serves the loaded states at http://127.0.0.1:8000 as the reader role
     (`ONCOSPEC_READER_USER`, `ONCOSPEC_READER_PASSWORD` in `.env`; never the loader's `PGUSER`).
+  - The web pages (`web/`, Node 26 or later), in `web/`: `npm ci --ignore-scripts` installs the locked packages (no
+    install script runs) and `npm run build` builds the pages into `web/build`, which
+    `uv run --env-file .env oncospec serve --pages web/build`, in the repository's root, serves beside the API.
+  - Their checks, in `web/`, as CI's `web` job runs them: `npm run static` (format, lint, types), `npm run test` (unit
+    tests, coverage at least 95 %) and, on the built pages, `uv run --env-file ../.env npm run test:browser` in
+    Chromium, Firefox and WebKit (`npx --no-install playwright install` once installs the three). It serves two small
+    releases of its own (`tests/web_service.py`), so no state needs to be loaded.
   - Each test makes a database `oncospec_test_<pid>_<hex>` (and the service and role tests a role
     `oncospec_test_role_<hex>`) and drops it; what a killed run left behind (mutmut kills mutants
     on timeout) is dropped, only while no test or mutmut run is in progress, by
@@ -89,6 +104,9 @@ Set by the owner on 2026-12-19 (`docs/DECISIONS.md`, D7).
   - `uv run python scripts/cut_fixture.py <Thesaurus.owl> tests/fixtures/ncit/fixture-codes.txt
     tests/fixtures/ncit/ncit-26.09d-fixture.owl` re-cuts the committed fixture from the 26.09d
     release (the result is byte-identical).
+  - `uv run python scripts/cut_history_fixture.py <subset_cumulative_history_26.09d.zip>
+    tests/fixtures/ncit/fixture-codes.txt tests/fixtures/ncit/subset_cumulative_history_26.09d-fixture.zip` re-cuts
+    the committed history fixture (byte-identical).
   - `uv run python scripts/cut_cadsr_fixture.py <releasedCDEsXML-OD.zip> tests/fixtures/cadsr/fixture-ids.txt
     <empty-dir>` re-cuts the committed caDSR fixture `tests/fixtures/cadsr/2026-07-01/` from the export of
     1 July 2026 (the result is byte-identical).

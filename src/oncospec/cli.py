@@ -1,5 +1,5 @@
-"""`oncospec`: `build ncit <source.owl> <state-dir>`, `build cadsr <export.zip> <state-dir>`, `load <state-dir>`,
-`activate <source@version>`, `serve`.
+"""`oncospec`: `build ncit <source.owl> <state-dir> (--history <zip> | --without-history)`,
+`build cadsr <export.zip> <state-dir>`, `load <state-dir>`, `activate <source@version>`, `serve`.
 
 A source is a terminology (`ncit`) or a registry (`cadsr`); `load` and `activate` take a state of either.
 
@@ -11,8 +11,11 @@ import argparse
 import asyncio
 import os
 from pathlib import Path
+import signal
 import sys
 from typing import TYPE_CHECKING
+from typing import Final
+from typing import cast
 
 import asyncpg
 
@@ -31,9 +34,12 @@ class _Arguments(argparse.Namespace):
     terminology: str = ''
     source: Path = Path()
     state_dir: Path = Path()
+    history: Path | None = None
+    without_history: bool = False
     state: tuple[str, str] = ('', '')
     host: str = ''
     port: int = 0
+    pages: Path | None = None
 
 
 def _state(text: str) -> tuple[str, str]:
@@ -52,6 +58,9 @@ def _parser() -> argparse.ArgumentParser:
     _ = builder.add_argument('terminology', choices=['ncit', 'cadsr'])
     _ = builder.add_argument('source', type=Path)
     _ = builder.add_argument('state_dir', type=Path)
+    choice = builder.add_mutually_exclusive_group()
+    _ = choice.add_argument('--history', type=Path, help="ncit: the release's subset_cumulative_history_<v>.zip")
+    _ = choice.add_argument('--without-history', action='store_true', help='ncit: a release without that file')
     loader = commands.add_parser('load', help='load a built content state into PostgreSQL')
     loader.set_defaults(command='load')
     _ = loader.add_argument('state_dir', type=Path)
@@ -62,23 +71,81 @@ def _parser() -> argparse.ArgumentParser:
     server.set_defaults(command='serve')
     _ = server.add_argument('--host', default='127.0.0.1')
     _ = server.add_argument('--port', type=int, default=8000)
+    _ = server.add_argument('--pages', type=Path, help='also answer the web pages built in this folder (web/build)')
     return parser
 
 
+_STOPS: Final = (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
+"""The signals that stop a build so that it removes its temporary directory: a closed terminal, Ctrl-C, a stop by
+`timeout`, a service manager or a container. QUIT and KILL stop it at once, and can leave that directory."""
+
+
+class _Stopped(BaseException):
+    """A build sent one of `_STOPS`: raised in it, so that it unwinds and removes its temporary directory."""
+
+
+def _stop(signal_number: int, _frame: object) -> None:
+    for stop in _STOPS:  # the first stop only: a second one must not interrupt the removal it starts
+        _ = signal.signal(stop, _stopping)
+    raise _Stopped(signal_number)
+
+
+def _stopping(_signal_number: int, _frame: object) -> None:
+    """A stop while a build already unwinds from one: nothing (a Python function, not SIG_IGN, so that a signal that
+    arrived with the first is passed over quietly)."""
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the command; 0 on success, 1 with the reason on stderr when it is refused or PostgreSQL cannot be reached."""
+    """Run the command; 0 on success, 1 with the reason on stderr when it is refused, PostgreSQL cannot be reached or
+    the system refuses a file, and 128 plus the signal's number, with one line, when INT or TERM stops it. After a
+    stopped build, HUP, INT and TERM stay blocked in the calling thread, and a process it starts later inherits that."""
     args = _parser().parse_args(argv, namespace=_Arguments())
     try:
-        if args.command == 'build':
-            (cadsr.build if args.terminology == 'cadsr' else ncit.build)(args.source, args.state_dir)
-        elif args.command == 'serve':
-            service.serve(args.host, args.port)
-        else:
-            asyncio.run(_store(args))
+        _run(args)
     except (BuildError, store.StoreError, service.ServiceError) as error:
         _ = sys.stderr.write(f'{error}\n')
         return 1
+    except OSError as error:  # the system's refusal of a file, at the command's edge: its path and its reason
+        named = cast('tuple[object, object]', (error.filename, error.filename2))
+        paths = ' -> '.join(str(path) for path in named if path is not None)
+        _ = sys.stderr.write(f'{paths or args.command}: {error.strerror or error}\n')
+        return 1
+    except (KeyboardInterrupt, _Stopped) as stop:  # KeyboardInterrupt: Ctrl-C of a command other than build
+        number = cast('int', stop.args[0]) if isinstance(stop, _Stopped) else signal.SIGINT
+        _ = sys.stderr.write(f'{args.command}: stopped by {signal.Signals(number).name}, nothing left half done\n')
+        return 128 + number
     return 0
+
+
+def _run(args: _Arguments) -> None:
+    if args.command == 'build':
+        callers = {stop: signal.signal(stop, _stop) for stop in _STOPS}
+        try:
+            _build(args)
+        except _Stopped:  # a further stop is held back until the process ends: the caller's handlers must not take it
+            _ = signal.pthread_sigmask(signal.SIG_BLOCK, _STOPS)
+            raise
+        finally:  # the build's removal of its temporary directory has run by now; the caller's handlers come back
+            for stop, handler in callers.items():
+                _ = signal.signal(stop, handler)
+    elif args.command == 'serve':
+        service.serve(args.host, args.port, args.pages)
+    else:
+        asyncio.run(_store(args))
+
+
+def _build(args: _Arguments) -> None:
+    """Build a state; NCIt needs exactly one history choice, which is never guessed, and caDSR takes none."""
+    chosen = args.history is not None or args.without_history
+    if args.terminology == 'cadsr':
+        if chosen:
+            flag = '--history' if args.history is not None else '--without-history'
+            raise BuildError(f'build cadsr: {flag} is for ncit only; a caDSR export has no history file')
+        cadsr.build(args.source, args.state_dir)
+    elif not chosen:
+        raise BuildError("build ncit: give --history <the release's history zip> or --without-history")
+    else:
+        ncit.build(args.source, args.state_dir, history=args.history)
 
 
 async def _store(args: _Arguments) -> None:

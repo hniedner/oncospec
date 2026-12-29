@@ -1,0 +1,41 @@
+import adapter from '@sveltejs/adapter-static';
+import { sveltekit } from '@sveltejs/kit/vite';
+import { svelteTesting } from '@testing-library/svelte/vite';
+import { defineConfig } from 'vitest/config';
+
+// The policy (docs/CONCEPT-PAGE.md, Safety). SvelteKit adds the hash of its shell's own script and writes the policy into
+// the shell; `oncospec serve --pages` sends it as a header, with frame-ancestors, which counts only there.
+const policy = {
+	'default-src': ['self'],
+	'script-src': ['self'],
+	'style-src': ['self'],
+	// The style of SvelteKit's route announcer, and no other (SvelteDT's docs/accessibility.md has the recipe).
+	'style-src-attr': ['unsafe-hashes', 'sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='],
+	'object-src': ['none'],
+	'base-uri': ['none']
+} as const;
+
+export default defineConfig({
+	plugins: [
+		sveltekit({
+			// One shell for every address: the server answers it, the page reads the address (docs/CONCEPT-PAGE.md, Addresses).
+			adapter: adapter({ fallback: 'index.html' }),
+			compilerOptions: { runes: true },
+			csp: { mode: 'hash', directives: structuredClone(policy) as never }
+		}),
+		svelteTesting()
+	],
+	test: {
+		environment: 'jsdom',
+		include: ['src/**/*.test.ts'],
+		coverage: {
+			include: ['src/**/*.{ts,svelte}'],
+			exclude: ['src/**/*.test.ts', 'src/lib/api-types.ts'],
+			thresholds: {
+				'**/*.ts': { lines: 95, branches: 95, functions: 95, statements: 95 },
+				// No figure for branches: Svelte's compiler adds some that no input reaches, such as a fallback for each text.
+				'**/*.svelte': { lines: 95, functions: 95, statements: 95 }
+			}
+		}
+	}
+});

@@ -1,5 +1,5 @@
-"""The read store's queries over a loaded layout-2 state: completion (A15), search (A8), parents, children and
-descendants (A4); and S4's join of a layout-3 registry state's concept usage with it (`usage`).
+"""The read store's queries over a loaded layout-4 state: completion (A15), search (A8) and relationships (A5); and S4's
+join of a layout-3 registry state's concept usage with it (`usage`). A4's are in `hierarchy`.
 
 Each function refuses a state of another table layout than `store.TERMINOLOGY_LAYOUT` and a limit below one, and is one
 round trip to PostgreSQL (`search` one more to check its filters when it has any). A text is split into words by
@@ -50,6 +50,10 @@ class QueryError(Exception):
     names the parameter and the value."""
 
 
+class UnlistedKeyError(QueryError):
+    """A page's `after` is no row of the list asked for, within its filters and depth."""
+
+
 @dataclass(frozen=True)
 class Name:
     """The names row a result matched: `kind` P108 or P90, its `position` among the concept's annotations (where its
@@ -89,46 +93,36 @@ class SearchPage:
     after: SearchKey | None
 
 
-@dataclass(frozen=True)
-class Descendant:
-    code: str
-    depth: int
+type Direction = Literal['outgoing', 'incoming']
+DIRECTIONS: tuple[Direction, ...] = ('outgoing', 'incoming')
+"""The directions of a relationship from the concept's side, in the order a list gives them."""
+
+type KindType = Literal['role', 'association']
 
 
 @dataclass(frozen=True)
-class DescendantsPage:
-    """A page of descendants, `total` the number within the depth, `after` the (depth, code) to pass for the next page
-    (None on the last)."""
+class Relationship:
+    """One row of the state's roles or associations that links the concept with `other`: its direction, the kind's
+    code and type (the table it is in), the other concept's stored document (None where the state holds no concept of
+    that code), and for a role its place in the class as stored (`in`, `expression`, `nesting`; None for an
+    association)."""
 
-    total: int
-    descendants: list[Descendant]
-    after: tuple[int, str] | None
-
-
-type Edge = Literal['stated', 'defining']
-EDGES: tuple[Edge, ...] = ('stated', 'defining')
-"""The kinds of parent edge, in the order a related concept lists them: `rdfs:subClassOf` a named class, and a named
-class in the `owl:equivalentClass` intersection (the builder's `defining`)."""
-
-
-@dataclass(frozen=True)
-class Related:
-    """A concept a parent edge links to: its code, the kinds of edge in `EDGES` order, and its stored document (None
-    where the state holds no concept of that code)."""
-
-    code: str
-    edges: tuple[Edge, ...]
+    direction: Direction
+    kind: str
+    type: KindType
+    other: str
     document: dict[str, object] | None
+    place: dict[str, object] | None
 
 
 @dataclass(frozen=True)
-class RelatedPage:
-    """A page of parents or children, `total` the number of related concepts, `after` the last code to pass for the
-    next page (None on the last)."""
+class RelationshipPage:
+    """A page of relationships, `total` the number in the whole list (within the filters), `after` the key to pass for
+    the next page (None on the last): the last row's (direction, type, kind, other, place)."""
 
     total: int
-    related: list[Related]
-    after: str | None
+    relationships: list[Relationship]
+    after: tuple[str, str, str, str, str] | None
 
 
 ROLES = ('object class', 'property', 'representation', 'value meaning')
@@ -185,16 +179,16 @@ async def usage(  # noqa: PLR0913 - the two states, the code, its filters and th
     numbers (2 < 2.1 < 2.9 < 2.10 < 10); uses by the code's number, the role in `ROLES` order, then the item's id and
     version as numbers. `after` is the previous page's last data element (keyset).
 
-    Refused (`QueryError`): a role not in `ROLES`, no role, a limit below one, a terminology state not in layout 2 or a
+    Refused (`QueryError`): a role not in `ROLES`, no role, a limit below one, a terminology state not in layout 4 or a
     registry state not in layout 3, and, as in A4, a code the terminology state has no concept for. So the uses of a
     code the registry marks as an NCIt reference but the release lacks cannot be read here."""
-    _readable(terminology, limit)
+    readable(terminology, limit)
     _check_roles(roles)
     if registry.layout != REGISTRY_LAYOUT:
         layout = f'table layout {registry.layout}; S4 reads {REGISTRY_LAYOUT}'
         raise QueryError(f'state {registry.source}@{registry.version}: {layout}')
     key = (int(after[0]), [int(number) for number in after[1].split('.')]) if after is not None else (None, None)
-    query = _USAGE.format(terminology=_quoted(terminology), registry=_quoted(registry))
+    query = _USAGE.format(terminology=quoted(terminology), registry=quoted(registry))
     rows = await connection.fetch(query, code, descendants, sorted(roles), *key, limit + 1, list(ROLES))
     found = [cast('tuple[int, bool, str | None, str | None, str, str, str, str]', tuple(row)) for row in rows]
     total, known = found[0][:2]
@@ -215,41 +209,84 @@ def _check_roles(roles: frozenset[str]) -> None:
         raise QueryError(f'role {unknown[0]!r}: not one of ' + ', '.join(ROLES))
 
 
-async def parents(
-    connection: Connection, state: State, code: str, *, after: str | None = None, limit: int
-) -> RelatedPage:
-    """A4: the concepts `code` has a parent edge to, each once with its edges, by code number (the code's length,
-    then its characters; the builder refuses a code with a leading zero); `after` is the previous page's last code
-    (keyset). A code the state has no concept for is refused (`QueryError`)."""
-    return await _related(connection, state, code, ('code', 'parent'), after=after, limit=limit)
-
-
-async def children(
-    connection: Connection, state: State, code: str, *, after: str | None = None, limit: int
-) -> RelatedPage:
-    """A4: the concepts with a parent edge to `code`, as `parents` orders and pages them."""
-    return await _related(connection, state, code, ('parent', 'code'), after=after, limit=limit)
-
-
-async def _related(  # noqa: PLR0913 - the code, the edge's direction and the page: each a parameter of its own
-    connection: Connection, state: State, code: str, columns: tuple[str, str], *, after: str | None, limit: int
-) -> RelatedPage:
-    """One page of the concepts linked to `code` by a parent edge whose column `columns[0]` is `code`; they are in
-    `columns[1]`."""
-    _readable(state, limit)
-    of, to = columns
-    query = _RELATED.format(schema=_quoted(state), of=of, to=to)
-    rows = await connection.fetch(query, code, after or '', limit + 1)
-    found = [cast('tuple[int, bool, str | None, list[bool] | None, str | None]', tuple(row)) for row in rows]
-    total, known = found[0][:2]
-    if not known:
-        raise QueryError(f'code {code!r}: the state has no such concept')
-    related = [
-        Related(near, tuple(EDGES[int(kind)] for kind in kinds), None if document is None else json.loads(document))
-        for _, _, near, kinds, document in found[:limit]
-        if near is not None and kinds is not None
+async def relationships(  # noqa: PLR0913 - the code, its two filters and the page: each a parameter of its own
+    connection: Connection,
+    state: State,
+    code: str,
+    *,
+    kind: str | None = None,
+    direction: Direction | None = None,
+    after: tuple[str, str, str, str, str] | None = None,
+    limit: int,
+) -> RelationshipPage:
+    """A5: the rows of the state's roles and associations with `code` as subject (outgoing) or target (incoming), within
+    `kind` (an R- or A-code, matched in either table) and `direction` if given, ordered by direction (outgoing first),
+    type (role first), the kind's number, the other concept's number, and for roles `in`, `expression` and `nesting`
+    (as JSON text, each step's `operator` before its `member`); `after` is the previous page's last key (keyset): its
+    direction, type, kind, other code and place (a role's `{in, expression, nesting}` as JSON with sorted keys, '' for
+    an association). A code the state has no concept for is refused (`QueryError`), an `after` that is no row of the
+    list within the filters too (`UnlistedKeyError`)."""
+    readable(state, limit)
+    key = _relationship_key(after)
+    rows = await connection.fetch(_RELATIONSHIPS.format(schema=quoted(state)), code, kind, direction, *key, limit + 1)
+    found = [
+        cast('tuple[int, bool, bool, Direction | None, KindType, str, str, str | None, str | None]', tuple(row))
+        for row in rows
     ]
-    return RelatedPage(total, related, related[-1].code if len(rows) > limit else None)
+    total = checked(code, *found[0][:3])
+    listed = [
+        Relationship(
+            way, kind_code, kind_type, other, None if document is None else json.loads(document), _place(place)
+        )
+        for _, _, _, way, kind_type, kind_code, other, place, document in found[:limit]
+        if way is not None
+    ]
+    last = listed[-1] if len(rows) > limit else None
+    following = None if last is None else (last.direction, last.type, last.kind, last.other, _place_text(last.place))
+    return RelationshipPage(total, listed, following)
+
+
+def _place(document: str | None) -> dict[str, object] | None:
+    """A role's place as the state stores it, `{in, expression, nesting}`; None for an association."""
+    if document is None:
+        return None
+    stored = cast('dict[str, object]', json.loads(document))
+    return {name: stored[name] for name in ('in', 'expression', 'nesting')}
+
+
+def _place_text(place: dict[str, object] | None) -> str:
+    return '' if place is None else json.dumps(place, sort_keys=True, separators=(',', ':'))
+
+
+def _relationship_key(after: tuple[str, str, str, str, str] | None) -> tuple[object, ...]:
+    """The keyset's columns of `after`, as `_RELATIONSHIPS` orders by them, then its kind and place as its row holds
+    them; before every row for None."""
+    if after is None:
+        return (-1, 0, 0, 0, '', '', 0, '', '', None)
+    way, kind_type, kind, other, place_text = after
+    place_in, expression, nesting = '', 0, ''
+    if place_text:
+        place = cast('dict[str, object]', json.loads(place_text))
+        place_in, expression = cast('str', place['in']), cast('int', place['expression'])
+        nesting = _nesting_text(cast('list[dict[str, object]]', place['nesting']))
+    return (
+        DIRECTIONS.index(cast('Direction', way)),
+        0 if kind_type == 'role' else 1,
+        int(kind[1:]),
+        len(other),
+        other,
+        place_in,
+        expression,
+        nesting,
+        kind,
+        place_text or None,
+    )
+
+
+def _nesting_text(nesting: list[dict[str, object]]) -> str:
+    """A role's nesting as the order compares it: compact JSON, each step's `operator` before its `member`."""
+    steps = (f'{{"operator":{json.dumps(step["operator"])},"member":{step["member"]}}}' for step in nesting)
+    return f'[{",".join(steps)}]'
 
 
 async def complete(connection: Connection, state: State, text: str, limit: int) -> list[Hit]:
@@ -258,12 +295,12 @@ async def complete(connection: Connection, state: State, text: str, limit: int) 
     A concept's best row, and the order of the concepts, is by: (1) the row's words begin with the typed words, in
     order; (2) every typed word is a whole word of the row; (3) P108 before P90; (4) fewer words; (5) the code's
     number; within a concept, then its position."""
-    _readable(state, limit)
+    readable(state, limit)
     typed = words(text)
     if not typed:
         return []
     rows = await connection.fetch(
-        _COMPLETE.format(schema=_quoted(state)),
+        _COMPLETE.format(schema=quoted(state)),
         typed,
         _tsquery(typed, '&', ':*'),
         _tsquery(typed, '&'),
@@ -293,7 +330,7 @@ async def search(  # noqa: PLR0913 - the filters A8's recorded requests use, eac
     one of the concept's annotations of that property has exactly; `value_set`, a concept that is the target of the
     concept's A8 (Concept_In_Subset) association, or `ANY_VALUE_SET`. The population is every concept, active and
     retired. A status, property or value set the release does not have is refused (`QueryError`)."""
-    _readable(state, limit)
+    readable(state, limit)
     await _check_filters(connection, state, status=status, prop=prop, value=value, value_set=value_set)
     filters = (status, prop, value, value_set)
     key = astuple(after or SearchKey(-1, -1, -1, -1))
@@ -307,7 +344,7 @@ async def search(  # noqa: PLR0913 - the filters A8's recorded requests use, eac
         found = {'exact': phrase, 'phrase': phrase, 'words': _tsquery(terms, '&'), 'prefix': _tsquery(terms, '&', ':*')}
         searched = (json.dumps(terms), phrase, found['words'], found[match], match == 'exact')
         sql, arguments = _SEARCHED, (*filters, *key, limit + 1, *searched)
-    rows = await connection.fetch(sql.format(schema=_quoted(state), page=_PAGE), *arguments)
+    rows = await connection.fetch(sql.format(schema=quoted(state), page=_PAGE), *arguments)
     # Each row: the total, then a hit's code, kind, position, text and key; one row of nulls but the total if none.
     found = [cast('_SearchRow', tuple(row)) for row in rows]
     hits = [
@@ -317,34 +354,6 @@ async def search(  # noqa: PLR0913 - the filters A8's recorded requests use, eac
     ]
     following = SearchKey(*cast('tuple[int, int, int, int]', found[limit - 1][5:])) if len(found) > limit else None
     return SearchPage(found[0][0], hits, following)
-
-
-async def descendants(  # noqa: PLR0913 - the code, its depth and the page: each a parameter of its own
-    connection: Connection,
-    state: State,
-    code: str,
-    *,
-    max_depth: int | None = None,
-    after: tuple[int, str] | None = None,
-    limit: int,
-) -> DescendantsPage:
-    """A4: the descendants of `code` over both kinds of parent edge, each at its shortest depth, within `max_depth`
-    if given, ordered by depth and then code (as text, the closure's key order). A code the state has no concept for
-    is refused (`QueryError`)."""
-    _readable(state, limit)
-    depth, code_after = after or (0, '')
-    rows = await connection.fetch(
-        _DESCENDANTS.format(schema=_quoted(state)), code, max_depth, depth, code_after, limit + 1
-    )
-    found_rows = [cast('tuple[int, bool, str | None, int | None]', tuple(row)) for row in rows]
-    total, known = found_rows[0][:2]
-    if not known:
-        raise QueryError(f'code {code!r}: the state has no such concept')
-    found = [
-        Descendant(code, depth) for _, _, code, depth in found_rows[:limit] if code is not None and depth is not None
-    ]
-    following = (found[-1].depth, found[-1].code) if len(rows) > limit else None
-    return DescendantsPage(total, found, following)
 
 
 _COMPLETE = """
@@ -367,29 +376,65 @@ select code, kind, position, text from best
 order by unordered, partial, synonym, size, substr(code, 2)::integer
 limit $4
 """
-_DESCENDANTS = """
-select (select count(*) from {schema}.closure where ancestor = $1 and depth <= coalesce($2, 2147483647)) as total,
-    exists (select from {schema}.concepts where code = $1) as known, page.descendant, page.depth
+DEEPEST = 2**31 - 1
+"""The largest depth PostgreSQL's `integer` holds; the closure's depths are integers."""
+_RELATIONSHIPS = """
+with linked as (
+    select 0 as way, 0 as type, role as kind, target as other, document as place from {schema}.roles where code = $1
+    union all
+    select 1, 0, role, code, document from {schema}.roles where target = $1
+    union all
+    select 0, 1, association, target, null from {schema}.associations where code = $1
+    union all
+    select 1, 1, association, code, null from {schema}.associations where target = $1
+),
+kept as (
+    select linked.*, substr(kind, 2)::integer as number, coalesce(place->>'in', '') as place_in,
+        coalesce((place->'expression')::integer, 0) as expression,
+        case when place is null then '' else coalesce((
+            select '[' || string_agg(
+                format('{{"operator":%s,"member":%s}}', to_jsonb(step->>'operator')::text, step->>'member'), ','
+                order by position
+            ) || ']'
+            from jsonb_array_elements(place->'nesting') with ordinality as steps (step, position)
+        ), '[]') end as nesting
+    from linked
+    where ($2::text is null or kind = $2) and ($3::text is null or way = case $3 when 'outgoing' then 0 else 1 end)
+)
+select (select count(*) from kept) as total, exists (select from {schema}.concepts where code = $1) as known,
+    ($4 < 0 or ($2::text is null or $12 = $2) and ($3::text is null or $4 = case $3 when 'outgoing' then 0 else 1 end)
+        and exists (
+            select from {schema}.roles where $5 = 0 and role = $12 and code = case $4 when 0 then $1 else $8 end
+                and target = case $4 when 0 then $8 else $1 end and $13::jsonb = jsonb_build_object(
+                    'in', document->'in', 'expression', document->'expression', 'nesting', document->'nesting')
+            union all
+            select from {schema}.associations where $5 = 1 and association = $12
+                and code = case $4 when 0 then $1 else $8 end and target = case $4 when 0 then $8 else $1 end
+        )) as held,
+    page.direction, page.kind_type, page.kind, page.other, page.place, page.document
 from (select) as one left join lateral (
-    select descendant, depth from {schema}.closure
-    where ancestor = $1 and depth <= coalesce($2, 2147483647) and (depth, descendant) > ($3, $4)
-    order by depth, descendant limit $5
+    select case picked.way when 0 then 'outgoing' else 'incoming' end as direction,
+        case picked.type when 0 then 'role' else 'association' end as kind_type, picked.kind, picked.other,
+        picked.place::text as place, concept.document::text as document
+    from (
+        select * from kept
+        where (
+            kept.way, kept.type, kept.number, length(kept.other), kept.other, kept.place_in, kept.expression,
+            kept.nesting
+        ) > ($4, $5, $6, $7, $8, $9, $10, $11)
+        order by kept.way, kept.type, kept.number, length(kept.other), kept.other, kept.place_in, kept.expression,
+            kept.nesting
+        limit $14
+    ) picked left join {schema}.concepts concept on concept.code = picked.other
+    order by picked.way, picked.type, picked.number, length(picked.other), picked.other, picked.place_in,
+        picked.expression, picked.nesting
 ) page on true
 """
-_RELATED = """
-select (select count(distinct {to}) from {schema}.parents where {of} = $1) as total,
-    exists (select from {schema}.concepts where code = $1) as known, page.near, page.kinds, page.document
-from (select) as one left join lateral (
-    select edge.near, edge.kinds, concept.document from (
-        select {to} as near, array_agg(distinct defining order by defining) as kinds from {schema}.parents
-        where {of} = $1 and (length({to}), {to}) > (length($2), $2)
-        group by {to}
-    ) edge left join {schema}.concepts concept on concept.code = edge.near
-    order by length(edge.near), edge.near limit $3
-) page on true
-"""
-# Parents or children of the code $1 after the code $2 ('' for the first page), the page size plus one $3. The edges
-# of a pair are its rows' `defining` in order, false (stated) first, as `EDGES` lists them.
+# Relationships of the code $1 within the kind $2 and the direction $3 (null: every one), after the keyset $4 to $11
+# (way, type, kind number, other code's length and text, a role's in, expression and nesting text; `_relationship_key`),
+# whose kind $12 and place $13 (null for an association) `held` looks up by an index on the subject's code; the page
+# size plus one $14. An association's place is ('', 0, ''), so only rows of one type ever compare it. The
+# page is picked and ordered first, and only its rows are joined with their concepts.
 # Usage: the code $1, with descendants $2, the roles $3, the keyset $4 and $5 (the id, the version's numbers; null for
 # the first page), the page size plus one $6 and `ROLES` $7. The codes are concepts of the terminology state (so a code
 # the registry marks as NCIt's that is none, such as a compound one, joins nothing and is refused). The data elements
@@ -499,7 +544,7 @@ async def _check_filters(  # noqa: PLR0913 - the four filters of `search`
         raise QueryError(f'prop {prop!r} and value {value!r}: a property filter needs both')
     if status is None and prop is None and value_set is None:
         return
-    row = await connection.fetchrow(_CHECK.format(schema=_quoted(state)), status, prop, value_set)
+    row = await connection.fetchrow(_CHECK.format(schema=quoted(state)), status, prop, value_set)
     row = cast('asyncpg.Record', row)  # a loaded state has its one release row
     for name, given in (('status', status), ('prop', prop), ('value_set', value_set)):
         if not row[name]:
@@ -509,7 +554,16 @@ async def _check_filters(  # noqa: PLR0913 - the four filters of `search`
 _WHAT = {'status': 'concept status', 'prop': 'annotation property (P-code)', 'value_set': 'concept'}
 
 
-def _readable(state: State, limit: int) -> None:
+def checked(code: str, total: int, known: bool, held: bool) -> int:
+    """A page's `total`, once its row says the state has a concept `code` and the list a row `after`."""
+    if not known:
+        raise QueryError(f'code {code!r}: the state has no such concept')
+    if not held:
+        raise UnlistedKeyError(f'after: no row of the list of {code!r}')
+    return total
+
+
+def readable(state: State, limit: int) -> None:
     """Refuse a state these queries cannot read and a page that could hold nothing."""
     if state.layout != LAYOUT:
         raise QueryError(
@@ -519,8 +573,13 @@ def _readable(state: State, limit: int) -> None:
         raise QueryError(f'limit {limit}: a page holds at least one result')
 
 
-def _quoted(state: State) -> str:
+def quoted(state: State) -> str:
     return f'"{state.schema}"'
+
+
+def document_of(stored: str | None) -> dict[str, object] | None:
+    """A stored document, or None where the read found no row for it."""
+    return None if stored is None else cast('dict[str, object]', json.loads(stored))
 
 
 def _tsquery(terms: list[str], operator: str, suffix: str = '') -> str:

@@ -3,7 +3,7 @@
 
 Usage: python -m scripts.check_s4 <ncit-state-dir> <cadsr-state-dir> <report.json> [--passes N] [--page N]
 
-Against the states the two directories' manifests name, loaded (NCIt in table layout 2, caDSR in 3) in the database the
+Against the states the two directories' manifests name, loaded (NCIt in table layout 4, caDSR in 3) in the database the
 libpq variables name; the run stops if one is not. The query set is fixed by rule, picked by the reference from the
 files before anything is timed:
 
@@ -95,7 +95,7 @@ def query_set(reference: Reference, usage: UsageReference) -> tuple[list[Query],
         for code in sorted((code for code in concepts if code not in lines), key=number)
         if usage.usage(code, descendants=True, limit=1).total == 0
     )
-    leaf = min((code for code in known if reference.descendants(code, limit=1).total == 0), key=number)
+    leaf = min((code for code in known if not reference.below(code)), key=number)
     found = [Query(worst, True), Query(NEOPLASM, True), *(Query(NEOPLASM, True, frozenset({role})) for role in ROLES)]
     found += [Query(code, below) for code in ten for below in (True, False)]
     return list(dict.fromkeys([*found, Query(unused, True), Query(leaf, True)])), ten

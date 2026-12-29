@@ -18,7 +18,8 @@
 - `manifest.json`: its format, the registry and version, the source zip's name, size and SHA-256, and the SHA-256
   of each file above.
 
-The version is the day the member names carry (`cde_xml_<yyyymmdd><hhmmss>_<n>.xml`), as `yyyy-mm-dd`.
+The version is the day the member names carry (`cde_xml_<yyyymmdd><hhmmss>_<n>.xml`), as `yyyy-mm-dd`; a name of no
+calendar day fails the build.
 
 Each item is converted with the export's own element names as keys, renaming nothing. A leaf is its text, as the XML
 parser reports it; an element holding no value (empty, blank, or holding only such elements) is absent. An element
@@ -30,23 +31,29 @@ A value domain may not hold one valid value with one value meaning twice. Deriva
 
 It fails with `BuildError` rather than drop or invent content: an attribute other than a row's `num`, a repeated tag
 in an object, text beside elements, an element other than the rows, an id or version that is not numeric, a part
-without its key, differing copies, or a member name not of the export's form. Members are read as a stream.
+without its key, differing copies, or a member name not of the export's form. Members are read as a stream, at most
+`MAX_MEMBER_BYTES` of each and `MAX_EXPORT_BYTES` of all together, whatever the zip's header claims; the source must
+be a regular file with no bytes before its first member, and each member UTF-8 without a document type declaration
+(`oncospec.sources`).
 """
 
 from collections import Counter
 from dataclasses import dataclass
 from dataclasses import field
+from datetime import date
 import hashlib
 import re
 from typing import TYPE_CHECKING
+from typing import Final
 from typing import cast
 from xml.etree.ElementTree import ParseError
 import zipfile
 import zlib
 
 from defusedxml import DefusedXmlException
-from defusedxml import ElementTree
 
+from oncospec import sources
+from oncospec.sources import quoted
 from oncospec.states import BuildError
 from oncospec.states import check_target
 from oncospec.states import json_line
@@ -59,8 +66,16 @@ if TYPE_CHECKING:
     from typing import IO
     from xml.etree.ElementTree import Element
 
+    from _typeshed import SupportsRead
+
 FORMAT = 1
 """The manifest format this builder writes; a loader names the formats it reads."""
+MAX_MEMBER_BYTES = 256 * 1024 * 1024
+"""The most bytes of one member read (the export of 1 July 2026: 105,100,424 at most); past it the build fails, whatever
+the zip's header claims."""
+MAX_EXPORT_BYTES = 4 * 1024 * 1024 * 1024
+"""The most bytes of all members together read (the export of 1 July 2026: 1,318,221,540 in 14 members); past it the
+build fails, whatever the zip's header claims."""
 
 type Json = str | list[Json] | dict[str, Json]
 type Use = dict[str, object]  # a line of concept usage
@@ -197,10 +212,14 @@ def _concepts_of(kind: str, pair: tuple[str, str], item: dict[str, Json], place:
 def _key(kind: str, item: dict[str, Json], names: tuple[str, str], place: str) -> tuple[str, str]:
     public_id, version = item.get(names[0]), item.get(names[1])
     if not isinstance(public_id, str) or _ID.fullmatch(public_id) is None:
-        raise BuildError(f'{place}: a {kind} whose {names[0]} is not a number: {public_id!r}')
+        raise BuildError(f'{place}: a {kind} whose {names[0]} is not a number: {_quoted(public_id)}')
     if not isinstance(version, str) or _VERSION.fullmatch(version) is None:
-        raise BuildError(f'{place}: a {kind} whose {names[1]} is not a version number: {version!r}')
+        raise BuildError(f'{place}: a {kind} whose {names[1]} is not a version number: {_quoted(version)}')
     return public_id, version
+
+
+def _quoted(value: Json | None) -> str:
+    return quoted(value) if isinstance(value, str) else sources.cut(repr(value))
 
 
 def _order(pair: tuple[str, str]) -> tuple[int, tuple[int, ...]]:
@@ -230,12 +249,11 @@ def _object(element: Element, where: str) -> dict[str, Json] | None:
     return {tag: value for tag, value in values.items() if value is not None} or None
 
 
-def _rows(handle: IO[bytes], name: str) -> Iterator[Element]:
+def _rows(handle: SupportsRead[bytes], name: str) -> Iterator[Element]:
     """The rows of one member as each is read, each removed once the next starts; refuse another root, another
     element among the rows, or text between them."""
     depth, root, previous = 0, None, None
-    events = cast('Iterator[tuple[str, Element]]', ElementTree.iterparse(handle, events=('start', 'end')))
-    for event, element in events:
+    for event, element in sources.events(handle):
         if event == 'start':
             depth += 1
             root = _started(element, root, previous, name)
@@ -272,71 +290,116 @@ def _no_text(text: str | None, name: str) -> None:
         raise BuildError(f'{name}: text between the rows')
 
 
-def _read_member(archive: zipfile.ZipFile, info: zipfile.ZipInfo, items: _Items) -> None:
+@dataclass
+class _Export:
+    """The export's name, and the bytes of its members read so far."""
+
+    name: str
+    read: int = 0
+
+
+class _Member:
+    """A member's bytes as the parser reads them, counted and hashed: past `MAX_MEMBER_BYTES`, or the export's members
+    together past `MAX_EXPORT_BYTES`, BuildError. A read returns at most the bytes the bounds leave, plus one."""
+
+    def __init__(self, handle: IO[bytes], name: str, export: _Export) -> None:
+        self.handle: Final = handle
+        self.name: Final = name
+        self.export: Final = export
+        self.size: int = 0
+        self.digest: Final = hashlib.sha256()
+
+    def read(self, size: int = -1) -> bytes:
+        left = min(MAX_MEMBER_BYTES - self.size, MAX_EXPORT_BYTES - self.export.read) + 1
+        data = self.handle.read(left if size < 0 else min(size, left))
+        self.size += len(data)
+        self.export.read += len(data)
+        if self.size > MAX_MEMBER_BYTES:
+            raise BuildError(f'{self.name}: longer than {MAX_MEMBER_BYTES} bytes')
+        if self.export.read > MAX_EXPORT_BYTES:
+            raise BuildError(f'{self.export.name}: its members together are longer than {MAX_EXPORT_BYTES} bytes')
+        self.digest.update(data)
+        return data
+
+    def record(self) -> dict[str, object]:
+        return {'name': self.name, 'bytes': self.size, 'sha256': self.digest.hexdigest()}
+
+
+def _read_member(archive: zipfile.ZipFile, info: zipfile.ZipInfo, items: _Items, export: _Export) -> dict[str, object]:
+    """Read the member `info` into `items`, its declaration checked first; its name, size and SHA-256 as read."""
     name = info.filename
-    with archive.open(info) as handle:
-        for row in _rows(handle, name):
-            if set(row.attrib) - {'num'}:
-                raise BuildError(f'{name}: an attribute on {_ROW}: {", ".join(sorted(set(row.attrib) - {"num"}))}')
-            row.attrib.clear()
-            value = _value(row, name)
-            items.rows[items.add('data element', value or '', f'{name} (data element {_label(value)})')] += 1
+    try:
+        with archive.open(info) as handle:
+            sources.check_declaration(handle, name)
+            member = _Member(handle, name, export)
+            for row in _rows(member, name):
+                _read_row(row, name, items)
+    except (ParseError, DefusedXmlException) as error:
+        raise BuildError(f'{name}: not a well-formed export member: {error}') from error
+    return member.record()
+
+
+def _read_row(row: Element, name: str, items: _Items) -> None:
+    if set(row.attrib) - {'num'}:
+        raise BuildError(f'{name}: an attribute on {_ROW}: {", ".join(sorted(set(row.attrib) - {"num"}))}')
+    row.attrib.clear()
+    value = _value(row, name)
+    items.rows[items.add('data element', value or '', f'{name} (data element {_label(value)})')] += 1
 
 
 def _label(value: Json | None, names: tuple[str, str] = _ROW_KEY) -> str:
     if not isinstance(value, dict):
         return '?'
-    return f'{value.get(names[0], "?")}@{value.get(names[1], "?")}'
+    return f'{sources.cut(str(value.get(names[0], "?")))}@{sources.cut(str(value.get(names[1], "?")))}'
 
 
-def _version(names: list[str]) -> str:
-    """The day the member names carry, as `yyyy-mm-dd`; refuse a name of another form or a second day."""
+def export_day(names: list[str]) -> str:
+    """The day the member names carry, as `yyyy-mm-dd`: the export's version. Refuse a name of another form or of no
+    calendar day, and names of a second day."""
     if not names:
         raise BuildError('the export holds no members')
     days: set[str] = set()
     for name in names:
-        matched = _MEMBER.fullmatch(name)
-        if matched is None:
-            raise BuildError(f'{name}: not a member name of the export (cde_xml_<yyyymmdd><hhmmss>_<n>.xml)')
-        days.add(f'{matched["year"]}-{matched["month"]}-{matched["day"]}')
+        days.add(_day(name))
         if len(days) > 1:
             raise BuildError(f'{name}: names another day than {names[0]}')
     return next(iter(days))
 
 
+def _day(name: str) -> str:
+    matched = _MEMBER.fullmatch(name)
+    if matched is None:
+        raise BuildError(f'{quoted(name)}: not a member name of the export (cde_xml_<yyyymmdd><hhmmss>_<n>.xml)')
+    written = f'{matched["year"]}-{matched["month"]}-{matched["day"]}'
+    try:
+        return date(int(matched['year']), int(matched['month']), int(matched['day'])).isoformat()
+    except ValueError as error:
+        raise BuildError(f'{name}: names the day {written}, which is no calendar day') from error
+
+
 def _names(infos: list[zipfile.ZipInfo]) -> list[str]:
     """The member names; refuse a name held twice, since a zip reader opens only the last member of a name."""
     names = [info.filename for info in infos]
-    repeated = sorted({name for name in names if names.count(name) > 1})
+    repeated = sorted(name for name, count in Counter(names).items() if count > 1)
     if repeated:
-        raise BuildError(f'{", ".join(repeated)}: the export holds two members of this name')
+        raise BuildError(f'{sources.cut(", ".join(repeated))}: the export holds two members of this name')
     return names
 
 
-def _member_record(archive: zipfile.ZipFile, info: zipfile.ZipInfo) -> dict[str, object]:
-    digest = hashlib.sha256()
-    with archive.open(info) as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b''):
-            digest.update(chunk)
-    return {'name': info.filename, 'bytes': info.file_size, 'sha256': digest.hexdigest()}
-
-
 def _read(source: Path) -> tuple[str, _Items, list[dict[str, object]], dict[str, object]]:
-    """The version, the items, the members' records and the source's own record."""
+    """The version, the items, the members' records and the source's own record, from one open file."""
     try:
-        with source.open('rb') as file:
+        with sources.open_regular(source) as file:
             digest = hashlib.file_digest(file, 'sha256').hexdigest()
             size = file.tell()
-        with zipfile.ZipFile(source) as archive:
-            infos = archive.infolist()
-            version = _version(_names(infos))
-            items = _Items()
-            for info in infos:
-                try:
-                    _read_member(archive, info, items)
-                except (ParseError, DefusedXmlException) as error:
-                    raise BuildError(f'{info.filename}: not a well-formed export member: {error}') from error
-            members = [_member_record(archive, info) for info in infos]
+            _ = file.seek(0)
+            sources.check_zip_start(file, source.name)
+            with zipfile.ZipFile(file) as archive:
+                sources.check_zip_members(archive, source.name)
+                infos = archive.infolist()
+                version = export_day(_names(infos))
+                items, export = _Items(), _Export(source.name)
+                members = [_read_member(archive, info, items, export) for info in infos]
     except (OSError, EOFError, zlib.error, zipfile.BadZipFile, NotImplementedError, RuntimeError) as error:
         raise BuildError(f'{source}: not a readable export zip: {error}') from error
     return version, items, members, {'name': source.name, 'bytes': size, 'sha256': digest}

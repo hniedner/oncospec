@@ -2,11 +2,11 @@
 
 Usage: python scripts/cut_fixture.py <Thesaurus.owl> <codes.txt> <out.owl>
 
-The fixture keeps the file's prolog and `owl:Ontology` element, every annotation property, the `Concept_Status-enum`
-datatype, the top-level `rdf:Description` elements whose subject is not a concept, and for each listed code its
-`owl:Class` block; with each kept element go the `owl:Axiom` blocks whose source it is. Everything else is left out.
-It refuses a listed code that the file does not hold as a class, and a listed concept that carries licensed content
-(`licensed_findings`); then it writes nothing.
+The fixture keeps the file's prolog and `owl:Ontology` element, every annotation and object property (so the fixture's
+restrictions stay declared roles), the `Concept_Status-enum` datatype, the top-level `rdf:Description` elements whose
+subject is not a concept, and for each listed code its `owl:Class` block; with each kept element go the `owl:Axiom`
+blocks whose source it is. Everything else is left out. It refuses a listed code that the file does not hold as a class,
+and a listed concept that carries licensed content (`licensed_findings`); then it writes nothing.
 
 The release is read by its layout, as the OWL API writes it: every top-level element starts on a line indented by
 four spaces and ends on a line `    </tag>` at the same indentation (nested elements are indented deeper).
@@ -110,7 +110,7 @@ def _wanted(tag: str, subject: str, listed: set[str], kept: set[str]) -> bool:
     if tag == 'owl:Axiom':
         return subject in kept
     keep = (
-        tag == 'owl:AnnotationProperty'
+        tag in {'owl:AnnotationProperty', 'owl:ObjectProperty'}
         or (tag == 'rdfs:Datatype' and subject == 'Concept_Status-enum')
         or (tag == 'rdf:Description' and _CONCEPT.fullmatch(subject) is None)
         or (tag == 'owl:Class' and subject in listed)

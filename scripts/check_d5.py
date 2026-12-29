@@ -27,6 +27,7 @@ import asyncio
 from dataclasses import dataclass
 from dataclasses import field
 from functools import partial
+import gc
 import http.client
 import json
 import os
@@ -42,6 +43,7 @@ from urllib.parse import urlsplit
 
 import asyncpg
 
+from oncospec import hierarchy
 from oncospec import queries
 from oncospec import store
 from oncospec.queries import QueryError
@@ -230,14 +232,20 @@ class _Check:
         self.failures: list[str] = []
 
     async def timed[T](self, timer: _Timer, query: str, call: Callable[[], Awaitable[T]]) -> T | str:
-        """`call` once to warm up, then `passes` times timed; its first answer, or `_REFUSED`."""
+        """`call` once to warm up, then `passes` times timed; its first answer, or `_REFUSED`. Python's cyclic
+        collector is off while a pass runs: a collection over the reference's release in memory takes about 0.5 s and
+        would be timed as the store's."""
         answer = await _store(call)
         if answer == _REFUSED:
             timer.refused.append(f'{query}: refused')
         for _ in range(self.passes):
-            started = time.perf_counter()
-            _ = await _store(call)
-            timer.add(query, time.perf_counter() - started)
+            gc.disable()
+            try:
+                started = time.perf_counter()
+                _ = await _store(call)
+                timer.add(query, time.perf_counter() - started)
+            finally:
+                gc.enable()
         return answer
 
     def expect(self, query: str, ours: object, reference: object) -> None:
@@ -333,13 +341,13 @@ class _Check:
         after: tuple[int, str] | None = None
         for number in range(1, 10**6):
             arguments = {'max_depth': depth, 'after': after, 'limit': A4_PAGE}
-            store_call = partial(queries.descendants, self.connection, self.state, code, **arguments)
+            store_call = partial(hierarchy.descendants, self.connection, self.state, code, **arguments)
             page = await self.timed(timer, f'A4 {code} depth {depth} page {number}', store_call)
             reference = _reference(partial(self.reference.descendants, code, **arguments))
             self.expect(f'A4 {code} page {number}', page, reference)
             if isinstance(page, str):
                 return
-            seen.extend(row.code for row in page.descendants)
+            seen.extend(row.code for row in page.reached)
             if page.after is None:
                 if len(seen) != page.total or len(set(seen)) != len(seen):
                     self.failures.append(

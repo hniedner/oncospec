@@ -1,0 +1,335 @@
+import { isHttpError, isRedirect } from '@sveltejs/kit';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { handleError } from '../hooks.client.ts';
+import { ProblemError } from '#lib/api.svelte.ts';
+import type { Release } from '#lib/address.ts';
+import { load as loadConcept } from './[release]/concepts/[code]/+page';
+import ConceptRoute from './[release]/concepts/[code]/+page.svelte';
+import { load as loadRelease } from './[release]/+layout';
+import { load as loadReleaseStart } from './[release]/+page';
+import ReleaseStart from './[release]/+page.svelte';
+import Failure from './+error.svelte';
+import { load as loadReleases } from './+layout';
+import Layout from './+layout.svelte';
+import { load as loadStart } from './+page';
+import StartRoute from './+page.svelte';
+
+// SvelteKit's router runs in a browser alone, where the browser tests meet it. Here its place is taken by what it gives.
+const kit = vi.hoisted(() => ({
+	page: { params: {}, url: new URL('http://localhost/'), data: {}, error: null },
+	navigating: { to: null as object | null },
+	arrivals: [] as ((navigation: { type: string; shallow?: boolean }) => void)[],
+	goto: vi.fn(() => Promise.resolve())
+}));
+vi.mock('$app/state', () => ({ page: kit.page, navigating: kit.navigating }));
+vi.mock('$app/navigation', () => ({
+	goto: kit.goto,
+	afterNavigate: (arrived: (navigation: { type: string; shallow?: boolean }) => void) => kit.arrivals.push(arrived)
+}));
+
+const now: Release = { terminology: 'ncit', version: '26.09d', current: true };
+const past: Release = { terminology: 'ncit', version: '26.08e', current: false };
+const license = { attribution: 'NCIt' };
+const ANSWERS: Record<string, object> = {
+	'/platform/states': { states: [{ kind: 'terminology', source: 'ncit', version: '26.09d', current: true }] },
+	'/terminology/ncit@26.09d/top-concepts': { license, topConcepts: [] }
+};
+const answering = ((path: string) =>
+	Promise.resolve(
+		path in ANSWERS
+			? Response.json(ANSWERS[path])
+			: Response.json({ type: '/problems/unknown-concept' }, { status: 404 })
+	)) as typeof fetch;
+
+/** Runs a load function with what SvelteKit would hand it. */
+async function run<T>(load: (event: never) => T, event: object) {
+	return await load({ fetch: answering, ...event } as never);
+}
+const parent = (data: object) => () => Promise.resolve(data);
+const at = (path: string) => new URL(path, 'http://localhost');
+
+beforeEach(() => {
+	Object.assign(kit.page, { params: {}, url: at('/'), data: {}, error: null });
+	kit.arrivals.length = 0;
+	kit.goto.mockClear();
+	kit.navigating.to = null;
+});
+
+test('the releases are read once; a service that is away is left for the page to say', async () => {
+	expect(await run(loadReleases, {})).toEqual({ releases: [now] });
+
+	const away = await run(loadReleases, { fetch: () => Promise.reject(new Error('refused')) });
+	expect(away).toMatchObject({ releases: [], away: { passing: true } });
+	for (const load of [loadStart, loadRelease]) {
+		await expect(run(load, { parent: parent(away as object), params: {}, url: at('/') })).rejects.toBeInstanceOf(
+			ProblemError
+		);
+	}
+});
+
+test('the start page is that of the current release, or leads to the latest', async () => {
+	expect(await run(loadStart, { parent: parent({ releases: [now, past] }) })).toMatchObject({ release: now });
+
+	const moved = await run(loadStart, { parent: parent({ releases: [past] }) }).catch((thrown: unknown) => thrown);
+	expect(isRedirect(moved) && moved.location).toBe('/ncit@26.08e');
+	const none = await run(loadStart, { parent: parent({ releases: [] }) }).catch((thrown: unknown) => thrown);
+	expect(isHttpError(none, 404)).toBe(true);
+	expect(await run(loadReleaseStart, { parent: parent({ release: now }) })).toMatchObject({ release: now });
+});
+
+test.each([
+	['ncit@26.09d', '/ncit@26.09d/concepts/C1', undefined],
+	['ncit@current', '/ncit@current/concepts/C1?view=side', '/ncit@26.09d/concepts/C1?view=side'],
+	['ncit@26.09d', '/ncit%4026.09d', '/ncit@26.09d']
+])('the first part %s of %s leads to %s', async (release, path, target) => {
+	const found = await run(loadRelease, {
+		params: { release },
+		url: at(path),
+		parent: parent({ releases: [now] })
+	}).catch((thrown: unknown) => thrown);
+
+	expect(isRedirect(found) ? found.location : undefined).toBe(target);
+	if (!target) expect(found).toEqual({ release: now });
+});
+
+test('a release that is not loaded and a text that is no code are no pages', async () => {
+	const unloaded = { params: { release: 'ncit@1' }, url: at('/ncit@1'), parent: parent({ releases: [now] }) };
+	await expect(run(loadRelease, unloaded)).rejects.toMatchObject({ status: 404, body: { release: 'ncit@1' } });
+
+	const inside = { parent: parent({ release: now }) };
+	await expect(run(loadConcept, { ...inside, params: { code: 'x1' } })).rejects.toMatchObject({ status: 404 });
+	expect(await run(loadConcept, { ...inside, params: { code: 'C9' } })).toMatchObject({ kind: 'absent' });
+});
+
+test('the routes show what they loaded', async () => {
+	const start = await run(loadStart, { parent: parent({ releases: [now] }) });
+	for (const route of [StartRoute, ReleaseStart]) {
+		const { unmount } = render(route, {
+			props: { data: start as never, params: {} as never }
+		});
+		expect(screen.getByRole('heading', { name: 'Top concepts' })).toBeTruthy();
+		unmount();
+	}
+	const data = await run(loadConcept, { parent: parent({ release: now }), params: { code: 'C9' } });
+	render(ConceptRoute, { props: { data: data as never, params: {} as never } });
+	expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('No concept C9');
+});
+
+test('the route of a concept shows it, with the whole address to copy', async () => {
+	const concept = { license, concept: { code: 'C9', name: 'Anatomy' } };
+	const lists = { total: 0, next: null, paths: [], concepts: [], parents: [], children: [], license, events: [] };
+	const fetcher = (path: string) => Promise.resolve(Response.json(path.endsWith('?view=full') ? concept : lists));
+	const data = await run(loadConcept, { fetch: fetcher, parent: parent({ release: now }), params: { code: 'C9' } });
+	const writeText = vi.fn(() => Promise.resolve());
+	vi.stubGlobal('navigator', { clipboard: { writeText } });
+
+	render(ConceptRoute, { props: { data: data as never, params: {} as never } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+
+	expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Anatomy');
+	expect(writeText.mock.calls).toEqual([['http://localhost/ncit@26.09d/concepts/C9']]);
+	vi.unstubAllGlobals();
+});
+
+test.each([
+	[new ProblemError('x'), 'away'],
+	[new ProblemError('unreadable', '/problems/unreadable-layout'), 'refused'],
+	[new TypeError('undefined'), 'fault']
+])('%s is told as %s', (error, failure) => {
+	const logged = vi.spyOn(console, 'error').mockReturnValue();
+
+	const told = handleError({ error, kind: 'unknown', event: {} as never });
+
+	expect(told).toMatchObject({ failure });
+	expect(logged).toHaveBeenCalledTimes(failure === 'fault' ? 1 : 0); // a fault is there to be found; the rest is no fault
+	logged.mockRestore();
+});
+
+test('an address that is no page keeps its own words', () => {
+	expect(handleError({ kind: 'framework', error: new Error('Not Found') } as never)).toBeUndefined();
+});
+
+test.each([
+	[{ failure: 'away', message: 'x' }, 'The service does not answer just now', 'back in a moment'],
+	[{ failure: 'refused', message: 'layout 3' }, 'The service cannot give this content', 'layout 3'],
+	[{ failure: 'fault', message: 'x' }, 'This page failed', 'not in the content'],
+	[{ release: 'ncit@26.07a', message: 'x' }, 'NCIt 26.07a is not loaded', 'NCIt 26.08e'],
+	[{ message: 'Not Found' }, 'No page at this address', 'start page']
+])('the failure %o has its own words', (error, heading, told) => {
+	Object.assign(kit.page, { error, data: { releases: [now, past] }, params: { code: 'C15' } });
+	render(Failure);
+
+	expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading);
+	expect(document.body.textContent).toContain(told);
+	const links = screen.queryAllByRole('link').map((link) => link.getAttribute('href'));
+	if ('release' in error) expect(links).toEqual(['/ncit@26.09d/concepts/C15', '/ncit@26.08e/concepts/C15']);
+});
+
+test('two terminologies with one version are each offered for a release that is not loaded', () => {
+	const other: Release = { terminology: 'mged', version: now.version, current: true };
+	Object.assign(kit.page, {
+		error: { release: 'ncit@26.07a', message: 'x' },
+		data: { releases: [now, other] },
+		params: { code: 'C15' }
+	});
+
+	render(Failure);
+
+	expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+		'/ncit@26.09d/concepts/C15',
+		'/mged@26.09d/concepts/C15'
+	]);
+});
+
+test('without any release the page says that none is loaded, and offers no choice', () => {
+	Object.assign(kit.page, { error: { message: 'x' } });
+	render(Failure);
+	expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('No release is loaded');
+});
+
+function layout(params: object, search = '') {
+	Object.assign(kit.page, { params, url: at(`/${search}`), data: { attribution: 'NCIt' } });
+	const data = { releases: [now, past] };
+	render(Layout, { props: { data: data as never, params: {} as never, children: (() => undefined) as never } });
+}
+
+test('the header keeps the release of the address, and opens a code in it', async () => {
+	layout({ release: 'ncit@26.08e' });
+	const field = screen.getByRole('textbox', { name: 'Open a code' });
+
+	await fireEvent.input(field, { target: { value: 'x1' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+	await waitFor(() => {
+		expect(screen.getByRole('alert').textContent).toContain('C4817');
+	});
+	for (const arrived of kit.arrivals) arrived({ type: 'link' });
+	await waitFor(() => {
+		expect(screen.getByRole('alert').textContent).toBe('');
+	});
+	await fireEvent.input(field, { target: { value: ' c15' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+
+	expect(kit.goto.mock.calls).toEqual([['/ncit@26.08e/concepts/C15']]);
+	expect(screen.getByRole('contentinfo').textContent).toContain('NCIt. Licence: CC BY 4.0');
+});
+
+test.each([
+	[{}, '/ncit@26.08e'],
+	[{ release: 'ncit@26.09d', code: 'C15' }, '/ncit@26.08e/concepts/C15'],
+	[{ release: 'ncit@26.07a', code: 'x1' }, '/ncit@26.08e']
+])('from %o, another release is opened at %s by the button', async (params, target) => {
+	layout(params, '?colour=blue');
+	expect(screen.getByRole('main').textContent).toContain('colour');
+
+	await fireEvent.change(screen.getByRole('combobox', { name: 'Release' }), { target: { value: '1' } });
+	expect(kit.goto).not.toHaveBeenCalled();
+	await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+
+	expect(kit.goto.mock.calls).toEqual([[target]]);
+});
+
+test('after a move the reader stands at the heading; an address the table writes is no move', () => {
+	layout({});
+	const heading = document.querySelector('main')?.appendChild(document.createElement('h1'));
+	if (!heading) throw new Error('no main');
+	heading.tabIndex = -1;
+
+	for (const arrived of kit.arrivals) arrived({ type: 'goto', shallow: true });
+	expect(document.activeElement).not.toBe(heading);
+	for (const arrived of kit.arrivals) arrived({ type: 'link' });
+
+	expect(document.activeElement).toBe(heading);
+});
+
+test('a concept follows its address, and writes what the reader changes back without a new step', async () => {
+	const concept = { license, concept: { code: 'C9', name: 'Anatomy' } };
+	const lists = { total: 0, next: null, paths: [], concepts: [], license, events: [] };
+	const parents = { ...lists, total: 1, parents: [{ code: 'C1', name: 'Part', edges: [] }] };
+	const fetcher = (path: string) =>
+		Promise.resolve(
+			Response.json(
+				path.includes('batchGet')
+					? { results: [] }
+					: path.endsWith('?view=full')
+						? concept
+						: path.endsWith('/parents')
+							? parents
+							: { ...lists, children: [] }
+			)
+		);
+	const data = await run(loadConcept, { fetch: fetcher, parent: parent({ release: now }), params: { code: 'C9' } });
+	const writeText = vi.fn(() => Promise.resolve());
+	vi.stubGlobal('navigator', { clipboard: { writeText } });
+	kit.page.url = at('/?filter=pa&size=1');
+	render(ConceptRoute, { props: { data: data as never, params: {} as never } });
+	expect(document.body.textContent).toContain('a part this page does not know: size.');
+	expect(screen.getByText('Show the API requests')).toBeTruthy();
+
+	await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'part' } });
+	await waitFor(() => {
+		expect(kit.goto).toHaveBeenCalledWith('/ncit@26.09d/concepts/C9?filter=part', { shallow: true, replace: true });
+	});
+	await fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+
+	expect(writeText).toHaveBeenCalledWith('http://localhost/ncit@26.09d/concepts/C9?filter=part');
+	await waitFor(() => {
+		expect(document.body.textContent).toContain('concepts:batchGet');
+	});
+	vi.unstubAllGlobals();
+});
+
+test.each([
+	['while a move is under way', { to: {} }, 'C9'],
+	['when another concept has just taken its place', { to: null }, 'C8']
+])('a table writes no address %s', async (_when, moving, next) => {
+	const lists = { total: 1, next: null, paths: [], concepts: [], license, events: [], children: [] };
+	const answer = { ...lists, concept: { code: 'C9' }, parents: [{ code: 'C1', name: 'Part', edges: [] }], results: [] };
+	const fetcher = () => Promise.resolve(Response.json(answer));
+	const data = await run(loadConcept, { fetch: fetcher, parent: parent({ release: now }), params: { code: 'C9' } });
+	const { rerender } = render(ConceptRoute, { props: { data: data as never, params: {} as never } });
+	await new Promise((resolve) => setTimeout(resolve));
+	kit.goto.mockClear();
+
+	const typed = fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'part' } });
+	Object.assign(kit.navigating, moving);
+	await typed;
+	await rerender({ data: { ...data, code: next } as never });
+	await new Promise((resolve) => setTimeout(resolve, 5));
+
+	expect(kit.goto).not.toHaveBeenCalled();
+});
+
+test('the code of the open concept goes nowhere; another takes the arrangement of the address along', async () => {
+	layout({ release: 'ncit@26.09d', code: 'C15' }, '?view=table');
+	const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Open a code' });
+
+	await fireEvent.input(field, { target: { value: ' c15 ' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+	expect([field.value, kit.goto.mock.calls]).toEqual(['', []]);
+	await fireEvent.input(field, { target: { value: 'C9' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+
+	expect(kit.goto.mock.calls).toEqual([['/ncit@26.09d/concepts/C9?view=table']]);
+});
+
+test.each([
+	['?view=graph&size=1', 'without them: size.'],
+	['?view=grid', 'without them: view.']
+])('the page of a code the release does not hold, at %s, ends "%s"', (search, told) => {
+	Object.assign(kit.page, { params: { code: 'C999' }, url: at(`/${search}`), data: { kind: 'absent' } });
+	const data = { releases: [now] };
+	render(Layout, { props: { data: data as never, params: {} as never, children: (() => undefined) as never } });
+
+	expect(screen.getByRole('main').textContent).toContain(told);
+});
+
+test('the code of a page that failed can be opened again', async () => {
+	Object.assign(kit.page, { error: { message: 'away' } });
+	layout({ release: 'ncit@26.09d', code: 'C15' });
+
+	await fireEvent.input(screen.getByRole('textbox', { name: 'Open a code' }), { target: { value: 'C15' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+
+	expect(kit.goto.mock.calls).toEqual([['/ncit@26.09d/concepts/C15']]);
+});

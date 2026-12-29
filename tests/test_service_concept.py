@@ -84,8 +84,8 @@ def test_every_answer_names_its_state_and_carries_the_licence_statement(client: 
 
 def test_the_full_view_adds_the_synonyms_definitions_and_properties_exactly_as_stored(client: TestClient) -> None:
     """Given C12578, when the full view is asked for, then the summary's fields are there and `synonyms` are its three
-    P90 entries, `definitions` its P97 and P325 entries, `properties` its other seven, each entry as the release
-    writes it (value, datatype where written, the axioms on it)."""
+    P90 entries, `definitions` its P97 and P325 entries, `properties` its other eight (NHC0 among them), each entry as
+    the release writes it (value, datatype where written, the axioms on it)."""
     concept = get(client, concept_path('C12578'), params={'view': 'full'})['concept']
 
     assert concept['code'] == 'C12578'
@@ -119,6 +119,7 @@ def test_the_full_view_adds_the_synonyms_definitions_and_properties_exactly_as_s
         },
     ]
     assert [entry['code'] for entry in concept['properties']] == [
+        'NHC0',
         'P106',
         'P107',
         'P108',
@@ -127,7 +128,10 @@ def test_the_full_view_adds_the_synonyms_definitions_and_properties_exactly_as_s
         'P366',
         'rdfs:label',
     ]
-    assert concept['properties'][0] == {'code': 'P106', 'type': 'Semantic_Type', 'value': 'Cell'}
+    assert concept['properties'][:2] == [
+        {'code': 'NHC0', 'type': 'code', 'value': 'C12578'},
+        {'code': 'P106', 'type': 'Semantic_Type', 'value': 'Cell'},
+    ]
 
 
 def test_the_full_view_drops_nothing_for_any_fixture_concept(

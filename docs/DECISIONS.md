@@ -667,8 +667,111 @@ decision above.
     so the margin to 300 ms is wide even under load.
   - **The time limit:** `TIME_LIMITS['A4']` is 2 s for these two lists. #36 and #37 confirm it or split it once
     their worst cases are measured.
+- **A4's ancestors and descendants through HTTP keep D5's limit too (#36).** `check_a4` walked the four lists by rule
+  on `ncit@26.09d` (`docs/evidence/m1.1-a4-ancestors-descendants-26.09d.json`):
+  - **The walks:** the parents and children above; C3262's descendants to their end (15,808, 159 pages); C4817's to
+    depth 2; C7057, which has the most descendants (51,038, 511 pages, 21 deep), whole and within depth 21; and the
+    ancestors of the ten concepts with the most (C187393 has 83) and of the recorded concepts.
+  - **No failure.** Every page equalled the reference reading, and the pages held each total once.
+  - **Timing,** p95 a page: parents 24.0 ms, children 34.0, ancestors 22.3, descendants 62.4 (5,910 pages, max 184).
+  - **The worst pages, judged apart** (the advisor's ruling on #36): C7057's pages that hold its widest depth, depth 9
+    with 10,396 rows, had a p95 of 74.3 ms over 525 timed pages. Its walk within depth 21 had 66.7 ms. No index was
+    added to the closure.
+  - **Conditions:** the load average was 44 to 62, from other sessions' work. So `TIME_LIMITS['A4']` stays 2 s for
+    these four lists; #37 confirms it for paths.
+  - **The order changed with #36:** A4's lists are ordered by depth, then code number, where descendants were by code
+    as text. The M0.3 evidence (`m0.3-d5-26.09d-run-*.json`) keeps the text order it was run with, and `check_d5`
+    now pages by the new order.
+  - **15 concepts are deprecated without the status `Retired_Concept`** (D23), listed in the evidence.
+- **A5's relationships through HTTP keep D5's limit on 26.09d (#38).** `check_a5` walked 500 lists by rule on
+  `ncit@26.09d` (`docs/evidence/m1.1-a5-relationships-26.09d.json`): each recorded concept's relationships unfiltered,
+  outgoing and incoming, and the worst case of each kind of walk.
+  - **No failure.** Every page equalled the reference reading, and the pages held each total once. EVS's recordings
+    agree on every field they hold: associations (79 concepts), inverse associations (4), inverse roles (1) and roles
+    (84). EVS's roles are the concept's own and its ancestors' (`roles_exact` 84 of 84); A5 serves the own ones. The
+    owner decided on 2026-12-24 that the first version serves only those, said in the docs and in the contract
+    (`getRelationships`); inherited roles, if wanted later, would come from the published inferred file
+    (`ThesaurusInf_*.OWL.zip`).
+  - **Timing,** p95 a page: 104.7 ms over 15,590 timed pages (max 328). The worst cases: C61410's incoming
+    relationships (33,183, 332 pages) 109.3 ms, and all of them 115.9; C1909's outgoing (4,262) 58.2; C14225's
+    incoming R41 (1,423) 63.9; C97735's outgoing R131 (123) 92.8.
+  - **The first run missed,** at 513 ms over every page and 522 and 625 ms for C61410. The query joined the concepts
+    before it picked the page; e6b4bb8 picks the page first, and the run above was made on it. No index was added.
+  - **Conditions:** the load average was 24 to 31, from other sessions' work. So `TIME_LIMITS['A5']` is 2 s.
+- **A4's paths through HTTP keep D5's limit on 26.09d (#37).** `check_a4` walked the paths of a set fixed by rule
+  on `ncit@26.09d` (`docs/evidence/m1.1-a4-paths-26.09d.json`), in the same run as A4's four other lists, which
+  passed again:
+  - **The walks:** the ten concepts with the most paths to a root (C162272 has the most, 2,061 paths on 21 pages; the
+    tenth, C226506, has 1,182), the concept with the longest path (C36209, 24 concepts, the lowest of the concepts
+    whose longest path is that long), and the recorded concepts.
+  - **No failure.** Every page equalled the reference reading, with its paths, its concepts, its total and its cursor,
+    and every walk held its total, each path once.
+  - **Timing,** p95 a page: 115.9 ms over 1,600 timed paths pages (max 236). C162272's pages, judged on a line of
+    their own against the same limit (the advisor's pass rule on #37): 178.5 ms over 105.
+  - **The cost** is the number of partial paths, the sum of the paths' lengths; C162272's is also the largest,
+    28,481. Each page builds all of a concept's paths, so its last page costs what its first does.
+  - **The cursor holds an offset,** the number of paths served: a content state never changes and the cursor is bound
+    to its release. A keyset would carry a whole path, up to 24 codes. An offset is accepted only as a positive
+    multiple of 100 below the total.
+  - **Cycles:** the builder refuses a cyclic parent graph (`ncit_parents.closure`), so every path ends. Since #40 it
+    also refuses a release in which one concept's paths sum to more than `ncit.MAX_PATH_WORK` (300,000) concepts.
+  - **Conditions:** the load average was 20 to 99, from other sessions' work. So `TIME_LIMITS['A4']` stays 2 s for
+    paths too.
+- **NCIt state format 3 and table layout 4 (#40).** The builder adds `kinds.jsonl` (the declared roles and associations,
+  with their labels) and `history.jsonl` (D27). It keeps NHC0 as an entry and types every entry by the label its
+  property is declared with. Layout 4 adds the tables `kinds` and `history` and an index on `roles (target)`. Layout 3
+  is caDSR's, so NCIt's new number is 4. The service reads layout 4 only, and every NCIt state is rebuilt and loaded
+  into a new database. Figures on 26.09d (2026-12-24; the build with the history file took 169 s at 2.56 GB
+  peak): the index on `roles (target)` cuts A5's incoming walks from a median of 16 to 21 ms to 6 to 7 ms at one
+  client, over three rounds of 795 queries
+  (`docs/evidence/m1.1-layout4-roles-target-index-26.09d.json`); check_a5 passes, p99 111 ms and max 223 ms over
+  15,590 timed pages under a load of 26 to 59 (`m1.1-layout4-a5-26.09d.json`; layout 3 had p99 160 ms, max 328 ms);
+  check_a4 passes (`m1.1-layout4-a4-26.09d.json`); the recordings comparison is unchanged; #85's reader finds every
+  field equal on every route for all 213,524 concepts, its only differences six 503 answers in one burst at a load
+  of 64 to 84, each 200 when asked again (`m1.1-layout4-reader-26.09d.json`). D5 holds on layout 4
+  (`m1.1-layout4-d5-26.09d.json`, 2026-12-25, load 6 to 8, 20 timed passes): A15 p95 116.5 ms, A8 p95 248.0 ms, A4's
+  3,200 pages max 14.7 ms, A2 p95 1.8 ms and max 7.7 ms, every answer equal to the reference. An earlier run at a load
+  of 55 to 78 missed the 300 ms limit on 3 of 3,200 descendants pages (C3262, unbounded). Those were pauses of the
+  checker's own garbage collector over its in-memory reference, not the store, so `check_d5` now times each pass with
+  Python's collector off (#97). The build bounds the closure as a whole at `MAX_CLOSURE`, 16,000,000 rows (about ten
+  times 26.09d's 1,640,321), refused while it is computed with the count reached, beside `MAX_PATH_WORK` for one
+  concept's paths, since the closure of a chain grows as the square of its length. A4's children page costs about
+  N log N in a concept's children, every page alike (57 ms at 50,000 children and 260 to 290 ms at 200,000 on a loaded
+  machine, 2026-12-25), against 3,234 at most in 26.09d; it is
+  not bounded, as a wide root is real content in other terminologies (D20), and stays within A4's limits there.
+- **A3, A6 and A9 through HTTP keep D5's limit on 26.09d (#46, #40, #45).** Each check ran alone, one after the other,
+  through `oncospec serve` on layout 4 (2026-12-25, 22:19 to 22:22 PST). No failure in any of them:
+  - **A3, the batch read** (`docs/evidence/m1.3-a3-26.09d.json`): every result equals A2's answer for the same concept
+    and view. p95 21.1 ms over 45 timed answers (max 21.3). The largest answer a batch can have, the 100 concepts with
+    the largest full view, is 1,389,387 bytes, under the 2 MB bound. Twice and four times the 100 keys are refused in
+    under 1 ms.
+  - **A6, the kinds** (`docs/evidence/m1.1-a6-26.09d.json`): 97 roles, 53 associations and the parents' entry, 151 in
+    all, equal the release file; 14,692 bytes, p95 2.1 ms over 200 reads (max 2.5).
+  - **A9, the value sets** (`docs/evidence/m1.3-a9-26.09d.json`): the ten value sets with the most members, the recorded
+    ones and those without a member, of 2,844, equal the reference reading on every page. p95 13.9 ms over 11,600 timed
+    requests (max 23.6); C61410, the largest with 33,183 members on 332 pages, 14.7 ms.
+  - **A9 at 4N** (D26, `docs/evidence/m1.3-a9-4n-26.09d.json`): a members page counts the whole set each time, so its
+    cost grows with the set. C61410's first page had a p95 of 18.6 ms at its 33,183 members and 44.4 ms at 132,732,
+    the second page 18.7 and 45.1, over 200 rounds asked in turn. The larger set is C61410 with further concepts of the release as members, in a scratch copy
+    of the database that is no content state.
+  - **Conditions:** the 1-minute load average was 12.5 at the start, above 10, from other sessions' work; it was 10.2
+    after A6, 7.6 when A9 started and 2.9 at the end. So `TIME_LIMITS` stays 2 s for A3, A6 and A9.
+- **M1.1's answers equal the release file (#85, row 6).** `scripts/compare_release.py` read `Thesaurus.owl` 26.09d on
+  its own and compared A2's full view, A4's five lists and A5's relationships of all 213,524 concepts through HTTP,
+  every page: 15,602,704 comparisons, no difference (`docs/evidence/m1.1-reader-26.09d.json`, made at f2573c0 on
+  2026-12-25 in 29 min, four servers, a load of 21 at the start and 29 at the end).
+  - **Nothing invented:** each object's members are compared as a set, so one the file does not give is a difference.
+    Each of the 15,452 code numbers below the highest that no class has is answered `unknown-concept`.
+  - **What it does not show** is listed in the report: A2's summary view, the filters, the content of `license`, the
+    order of a concept's entries, headers, and a concept above the file's highest number.
+  - **What the reader leaves out** is counted in the report: 171 `owl:disjointWith`, and 497 axioms on the
+    declarations of properties, which no route about a concept serves. An axiom on a concept that it could not place
+    would stop it.
+  - The earlier run's six 503 answers did not come back.
 
 ## D14 · Search by meaning: the library takes the query side, this project the build side (owner, 2026-12-19)
+
+**Its build side in this project is withdrawn by D29** (2026-12-25): OncoSpec builds no index of its own.
 
 Replaces D12's reading of "absorb all functionality" and its sentence "So this project builds no
 index of its own." The library takes the query side only, so D12's question whether "all
@@ -812,17 +915,21 @@ A2 (pages 10, 11 and 17), so these are this project's.
   active is the reader's conclusion from it.
 - **Problem types.** RFC 9457 problems with a closed list of types, each with one fixed title and one status,
   published as an enum in the contract (tracker #1217, CRh-EVS-21): `invalid-request` 400, `unknown-route` 404,
-  `unknown-state` 404, `unknown-concept` 404, `method-not-allowed` 405, `internal` 500, `unreadable-layout` 501 and
-  `store-unavailable` 503. A type is the relative reference `/problems/<name>`, compared as the string given. RFC 9457
-  (section 3.1.1) allows relative references and recommends absolute URIs; the project has no host of its own, a tag
-  or URN would need an authority it does not have, and a repository URL would tie the contract to where the code
-  lives. Making the types absolute later is a contract change. The paths are not routes. Every problem is
-  `Cache-Control: no-store`.
+  `unknown-state` 404, `unknown-concept` 404, `unknown-value-set` 404 (A9, #45), `method-not-allowed` 405, `internal`
+  500, `unreadable-layout` 501 and `store-unavailable` 503. The list grows only by decision: a route that needs a type
+  of its own adds it here and to the contract's enum, in the pull request that builds the route. A type is the relative
+  reference `/problems/<name>`, compared as the string given. RFC 9457 (section 3.1.1) allows relative references and
+  recommends absolute URIs; the project has no host of its own, a tag or URN would need an authority it does not have,
+  and a repository URL would tie the contract to where the code lives. Making the types absolute later is a contract
+  change. The paths are not routes. Every problem is `Cache-Control: no-store`.
+  On 2026-12-25 the list gains `payload-too-large` 413 and `unsupported-media-type` 415, for the batch read's
+  body (A3, #46; coordinator, advisor agreeing). On 2026-12-26 it gains `history-not-published` 404, for a state built
+  without its release's history file (A7, #48; the advisor's ruling of 2026-12-24): no code is called unknown there.
 - **The licence statement.** NCIt's release file states no licence. EVS's terms of use page,
   `https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/ThesaurusTermsofUse.htm`, read on 2026-12-19 at 23:54 UTC, says: "The
   NCI Thesaurus™ is released under the Creative Commons Attribution 4.0 International license (CC BY 4.0)." So
   `license` is this project's statement of that page (`statedBy`), kept in one place in the service; its attribution
-  is built from the release's version and date.
+  is built from the release's version and date. A7's also names the release's history file (#48).
 - **The reader role.** The service connects as a login role of its own, never the loader's: not a superuser, with
   `default_transaction_read_only` on, and read access only by default privileges that the loader's role grants once
   per database (`db/reader.sql`), so the reader sees only what the loader creates. PostgreSQL's `pg_read_all_data`
@@ -972,7 +1079,8 @@ Only tsi's 1.0 freeze, expected on 29 to 30 December, has a date. For that reaso
 tsi-coordinator on 2026-12-23 at 13:44 PST, on the advisor's go-ahead, marked "no decision yet" (below).
 
 Adoption itself is decided by a measured spike on NCIt 26.09d against stated limits (D5's 1 s at p95 for search,
-per page), as D14 says ("decided by measurement"). If the spike fails, D14 stands.
+per page), as D14 says ("decided by measurement"). If the spike fails, D14 stands. (D29, 2026-12-25: it no longer
+does. tsi is made faster until it meets the rule; there is no fallback here.)
 
 **What tsi is** (read at `d842c76` on 2026-12-23: its docs, code and issues #53, #83 and #85; nothing run):
 
@@ -998,7 +1106,8 @@ per page), as D14 says ("decided by measurement"). If the spike fails, D14 stand
 - **The content states (D13) and `current`.** A tsi build is made from a content state's files and is never the
   source of truth. Builds are made only for the states the owner names, not for every loaded state. A read by
   meaning of a state without a build is a stated absence.
-- **S1's lexical mode,** from the `names` table, as D5 measured it.
+- **S1's lexical mode,** from the `names` table, as D5 measured it. (D30, 2026-12-26: search by words is to go to
+  tsi too, under D30's condition; nothing is replaced yet.)
 - **The embedding provider** (a local model; nothing calls EVS or a hosted model at request time without the owner's
   approval), its cache per text, and the model's licence.
 - **The records fed to tsi** (grouping `names.jsonl` by code), and the evaluation sets and floors on our data,
@@ -1173,6 +1282,37 @@ so it is set by the owner here, keyed by stable code (#39). The owner chose on 2
 - **Read by code, never by label.** A label is never read to decide the mark. A release that lacks one of these codes
   or labels it differently is reported, and the list is not extended until the owner decides. The answer says the
   classification is this project's, set by D22.
+- **As A6 serves it** (#40, 2026-12-25; the coordinator's form, by the plan the advisor approved):
+  - The first entry is the terminology's own parents, `rdfs:subClassOf` with the type `parent`, so that hierarchy stands
+    beside the others in one list. Then every role and association the release declares, used or not.
+  - That entry covers both of A4's edges, `stated` and `defining`, and names them. This is the advisor's reading of
+    D22 (2026-12-25; the owner may overrule it): a named class in a definition's intersection is a superclass by OWL's
+    meaning, the same link written in another place of the file, and EVS serves both as parents. A second entry would
+    tell a client of two hierarchies where there is one. 24,164 concepts of 26.09d have defining parents alone.
+  - `unmatched` is the report the entry above asks for: a listed code the release does not declare, or labels
+    otherwise. A code labelled otherwise keeps its mark, for the mark is read by code. 26.09d has none.
+  - A5's `kind` is held to the same declarations: one the release does not declare is refused (400), no longer an
+    empty list. A declared kind a concept does not use is still an empty list.
+  - On 26.09d: 151 entries in 14,692 bytes. The build fails past 1,000 declared kinds, so the list is never cut.
+
+## D23 · A4 states whether a concept is active, by one rule (advisor's ruling, 2026-12-23; the owner may overrule)
+
+D16 said: "`deprecated` is served as the file writes `owl:deprecated`, and whether a concept is active is the
+reader's conclusion from it". This entry replaces the part after "and" for A4's lists. Catalogue A4 asks for an
+active flag on each descendant (CRh-EVS-13, "Out of scope: guessing activity from names, treating active as
+current"), and a reader walking a list should not need a read per concept for it. The advisor ruled on it with
+#36's design, and the owner may overrule it; the owner has not decided it.
+
+- **The rule:** every A4 item whose concept the state holds carries `active`. It is true exactly when the release
+  does not mark the concept `owl:deprecated` true. It projects that one entry: no status and no name is read, and
+  `deprecated` is still served beside it, so a reader can check one against the other.
+- **No concept, no flag:** an item whose code the state holds no concept of (a parent the release names but does not
+  declare) carries neither `active` nor `deprecated`. The flag is never true by default.
+- **What it rests on, in 26.09d** (counted from the built state for #36's design; the evidence lists the 15):
+  - 5,638 concepts are deprecated, and 5,623 of them have the status `Retired_Concept`.
+  - 15 are deprecated without that status.
+  - No concept has `Retired_Concept` without being deprecated.
+- **A2 is unchanged.** A2's concept answer has no `active`; D16 stands there.
 
 ## D24 · The local install now; a deployment for AWS after the features (owner, 2026-12-24)
 
@@ -1187,3 +1327,308 @@ This narrows D2's "cloud second" to AWS.
   a managed service may not offer. Naming it is not refusing it; the decision is weighed with the cost known.
 - **Open from before this entry:** D21's speed half used pgvector 1.0.0 on PostgreSQL 18, `pg_prewarm` and tuned
   memory settings, none checked against a managed PostgreSQL.
+- **Condition before any public deployment:** the independent check of the cost row (D28).
+- **What a front door takes over on AWS** (#85):
+  - slow or very many connections and oversized headers;
+  - malformed HTTP and oversized request lines, which it answers itself;
+  - the client's address: uvicorn's proxy-header trust is turned on only for the front door's own address
+    (`oncospec serve` runs with it off);
+  - trace context on stored answers: a cache in front removes or rewrites `traceparent` on the answers it stores, so
+    one caller's trace-id is not handed to the next (X13). Not `Vary: traceparent`, which would end caching, nor
+    `no-cache="traceparent"`, which caches support unevenly.
+- **Open, the collation (#40, from #90's review):** A4's and A5's text orders follow the database's collation.
+  `oncospec_full` is created builtin `C.UTF-8`. The AWS database is created the same way, or the queries say
+  `collate "C"`.
+- **Open, A3's answer size (#46, from its review):** A3's largest answer in bytes (`largest` in `check_a3`'s report:
+  the `maxItems` concepts with the largest full view) is held against the front door's response limit (6 MB on
+  Lambda), so a later change of `maxItems` is checked against it.
+- **Open, the build's memory:** a release whose closure stays just under `MAX_CLOSURE` builds at about twice the peak
+  of 26.09d's (4.6 GB measured on 2026-12-25 against 2.4 GB). The AWS build runs on a machine sized to the bound, not
+  to 26.09d.
+
+## D25 · MedDRA-coded rows of caDSR's public export may be shown, served and committed (owner, 2026-12-24)
+
+The owner's words were typed in oncospec-advisor's session on Thursday 24 December 2026 and relayed by the advisor.
+- At about 11:15 PST, on whether the interface shows MedDRA-coded items from caDSR's public export: "the Medra coded
+  items as long as they are in the caDSR or NCIt record can be public".
+- Between about 11:15 and 11:20 PST, the advisor asked: "Should that rule [licensed content is never committed] also
+  be lifted for MedDRA-coded rows that come from the public caDSR export?" The owner's words: "yes, that rule should
+  be lifted for MedDRA-coded rows that come from the public caDSR export".
+
+**What follows (the advisor's reading of the scope, accepted by the coordinator):**
+- **Served and shown:** what a caDSR or NCIt record itself holds may be served and shown publicly, MedDRA-coded rows
+  included. Nothing is added from MedDRA itself. This settles, for MedDRA, the licence proposal left open in D4
+  ("serve such identifiers as the public file publishes them, with their source label, and serve nothing else of a
+  licensed code system").
+- **Committed:** AGENTS.md's hard rule now has one exception, for MedDRA-coded rows that come from caDSR's public
+  export. MedDRA content from any other source, and ICD-O, stay under the rule.
+- **Not done here:** fixtures are unchanged by this entry. The three MedDRA code elements that D13 names as kept out
+  of the caDSR fixture (3292830@1, 4337066@1.1, 4337095@1.1) may now be fixtured. That is on the theme list (#51).
+
+## D26 · Five rules for every project: attack before a release, cost at N and 4N, a refusal for an unclear limit (owner, 2026-12-24)
+
+The owner's words, Thursday 24 December 2026 at about 11:55 PST, given to executive-project-supervisor and relayed by
+it to the coordinator: "yes, make these five rules binding for all projects now". The rules as the supervisor had put
+them to the owner:
+1. Two fresh testers, with only the package and its docs, try to break every release before it goes out.
+2. New features at most once a week, first as a release candidate that stands for 48 hours.
+3. Permanent tests for the three patterns behind the faults so far: an unclear or badly combined limit shows too
+   much; two data sources share one cache entry; a small request causes huge work. Every example in the docs is
+   tested.
+4. An unclear limit gives an error, never more rows.
+5. (Concerns datatables-backend only.)
+
+**The supervisor's reading for OncoSpec**, which has no release yet: rules 3 and 4 apply to every route from now on,
+as the cost at N and 4N of each parameter a caller controls and a refusal instead of a guess. When a milestone closes,
+two fresh attackers read only the contract and the running service, M1.1 first. One page says who can send what, what
+must never happen and which test holds it; the AWS deployment (D24) adds to it. No table with a limit per user depends
+on a datatables-backend before 2.8.2.
+
+**What follows (the coordinator's and the advisor's reading):**
+- **Rules 1 and 2** bind from OncoSpec's first release on. There is none yet. Until then the attackers of a milestone's
+  close stand in for rule 1.
+- **Every route's plan names each parameter a caller controls**, and for each its refusal and its cost at N and 4N.
+  A pull request that builds or changes a route gives the measured cost and the tests that hold each refusal. Merged
+  routes are not exempt: A1, A2 and A4's four lists get the same before M1.1's attackers start.
+- **Cases settled in writing:**
+  - A filter given with an empty value is refused, never read as no filter. The two request headers the contract
+    says are never refused, `If-None-Match` and `traceparent`, are the exception: an empty one is read as absent, as
+    RFC 9110 and W3C Trace Context have it (#84).
+  - A `limit` or a batch size over its maximum is refused, never clamped.
+  - A `maxDepth` beyond any depth is a clear limit and is honoured: every row served lies within it.
+  - A filter of the right form that no row matches is a clear filter: an empty list with `total` 0.
+  - A4's paths cost by the sum of the paths' lengths, and every page costs the whole list. The bound is the largest
+    sum in the published release (C162272's 28,481 in 26.09d), which no caller can change.
+- **The cache pattern** covers `current` against a pinned release: after an activation, the same path under `current`
+  is never answered from the entry of the earlier state, by `ETag` or by `Cache-Control`. A test holds it.
+- **The permanent tests count work, not time.** A timing test would be flaky (AGENTS.md). A test of "a small request
+  causes huge work" holds the rows the store reads, or the rows a page returns, at N and 4N on a synthetic state. The
+  measured times on the full release go into the pull request.
+- **Every example in the docs is tested**: the README's commands, and any example the contract gains.
+
+## D27 · The history file as read: its form, and the three other shapes 26.09d writes (advisor's rulings, 2026-12-24)
+
+#48's design takes the release's own `subset_cumulative_history_<v>.zip` as the second input of an NCIt build. The
+advisor ruled on the points below on #40 (PR 1). It is parsing within the content rules: nothing is invented or
+mapped, so no word from the owner was needed.
+- **The form:** one member, `subset_cumulative_history_<v>.txt`, read as a stream and never extracted, at most 64 MiB.
+  Each line is `code||action|date|reference|`. The code is a concept code of at most 10 characters; the action is
+  create, merge, split or retire (the subset file holds no `modify`). The date is `dd-Mon-yy`; the reference is
+  `null` or a concept code.
+- **Dates** are read with English month names and never through the process's locale. `yy` is 20yy. A date after the
+  release's own `dc:date` (`<Month> <day>, <year>`) fails the build.
+- **A row written again** (the same code, action, date and reference, however the reference is spaced) is one row,
+  where it first stood. 26.09d's 242,552 lines hold 14,995 repeats, none of them spaced otherwise than the first.
+- **Three other shapes**, 359 lines of 26.09d (counted by the coordinator; the advisor counts them in the review):
+  - **344 split lines** write their reference with ASCII spaces around it (`| C61523|`). The reference is read
+    without spaces before and after (0x20 only, and no other field), and what remains must be a code or `null`.
+    `release.json`'s `history.referencesWithSpace` counts the rows: 171, the 344 lines without their repeats.
+  - **10 retire lines** write a reference that is no concept code: `K22` (7) and `ROOT` (3). It is kept as written in
+    `referenceText`, never in `reference`, and never mapped (ROOT is not read as none). Its form is
+    `[A-Z][A-Z0-9]{0,9}` and not a code, on a retire only. `history.referencesNotCodes` lists the 10 codes. A route
+    that serves the history says that `referenceText` names no concept.
+  - **5 create lines** (4 distinct) are for a UUID, not a concept: lowercase 8-4-4-4-12 hex, `create`, reference
+    `null`. They are no rows. `history.unreadLines` lists each distinct line as written, with its line numbers. At
+    most 100 such lines may stand, each repeat counted; past that the build fails, so a file of a new form cannot
+    pass as mostly unread and the record stays small. Their dates are read and checked as a row's.
+- **Every other shape fails the build**, naming the line, and so does a file with no row at all, or one whose member
+  is encrypted or compressed by a method the reader lacks. A later release whose file changes form must be read
+  anew: it fails, and until the reader is changed it is built `--without-history` (README).
+- **At most 100 rows for one code** (26.09d: 58, C71070, then 13), repeats not counted (2026-12-26, advisor agreeing). A
+  release with more is not built, so A7 serves a code's whole history unpaged and never cuts it.
+- **A release without the file** is built with `--without-history`. The manifest's `history` is
+  `{absent: <the file's name>}`, and `history.jsonl` is empty. The CLI refuses a build that names neither option.
+
+## D28 · M1.1 closes with the cost row of its check open (owner, 2026-12-25)
+
+The owner's words, first-hand in the coordinator's session (2026-12-25, about 20:40 PST): "Name the cost row of #85 as
+an open exception, close M1.1 without it, and make the independent check a condition before the first public deployment
+(we will reevaluate this later - but for now there is no blocker)."
+
+- **The exception:** row 1 (cost) of `docs/THREATS.md` has not been checked by independent testers. The two started on
+  2026-12-25 were stopped by the safeguards of the model they ran on before they reported anything.
+- **What holds the row meanwhile,** by the project's own hand and not as a substitute: the permanent tests that count
+  rows at N and 4N (D26), the bounds the contract states, the builder's bounds on a release (`MAX_PATH_WORK` and
+  `MAX_CLOSURE`, D13), and the timed checks of the largest cases.
+- **The condition:** no public deployment, D24's AWS deployment included, before two independent testers have checked
+  row 1 and no high or medium finding is open. The owner looks at this again later. Issue #107 holds the open check.
+- **What it changes:** #85's gate ("two attackers for each row") for this row alone. Every other row stands as written.
+
+## D29 · What a package can do is developed in the package, not here (owner, 2026-12-25)
+
+The owner's words, typed to executive-project-supervisor in the evening of 2026-12-25 and relayed by it: "I do not want
+redundant development. If we can develop a performant solution within oncospec then we can develop it within tsi and use
+tsi in oncospec. No effort should be wasted on oncospec that does not include the use of the 4 packages. all
+optimizations that should be made of package bound features should be done in the packages !" A few minutes earlier, on
+tsi and the speed rule of D21: "TSI must be tweaked until it does".
+
+The four packages are `sveltedt`, `sveltekg`, `datatables-backend` and `terminology-semantic-index` (tsi).
+
+**What follows** (the supervisor's reading, with which the coordinator agrees; the owner may correct it):
+- **D21's fallback is gone,** and with it D14's build side. OncoSpec builds no index for search by meaning. tsi's speed
+  (four users within 1 s, D21) is the main goal of tsi 1.1, after its 1.0.0.
+- **What stays OncoSpec's own:** reading the releases of NCIt and caDSR and serving their content by the contract
+  (states, concepts, hierarchy, relationships, value sets). No package has that subject. What M1.1 and M1.3 have begun
+  is finished.
+- **M1.2 (search and completion) does not start as planned.** First comes a page without code: each thing M1.2 needs
+  (match types, filters, completion, totals, order, speed) against what tsi's word search and `datatables-backend`'s
+  filters and full text do today; what fits, what the package lacks, and what only OncoSpec can own, with the reason.
+  What is missing and general becomes an issue in the package. The owner decides on that page.
+- **The same page comes before every later milestone** that touches tables, graphs or search.
+- **For that page to settle:** the `names` table and the store's queries for search and completion exist here since
+  milestone 0.3 and passed D5's check, but no route serves them. They stay as they are, and nothing is added to them,
+  until the owner has decided. (D30: decided on 2026-12-26.)
+
+## D30 · Search by words and completion are built in tsi, and M1.2 waits for them (owner, 2026-12-26)
+
+The owner's words, first-hand in the coordinator's session (2026-12-26, about 16:20 PST), on the comparison page that
+D29 asked for: "Yes to all three recommendations on the M1.2 page. tsi first estimates the effort, and I decide again
+before anything is built there."
+
+**The three recommendations:**
+1. **The missing parts go into tsi.** Search by words and by meaning then share one rule for words. This replaces
+   D21's line that S1's lexical mode stays on the `names` table.
+2. **M1.2 waits for them,** and M1.3, which needs no search, goes first. Serving our own store functions meanwhile was
+   the alternative: their single letters and their bound on rows read (#41, #43) would then be optimized here, which
+   D29 rules out, and matching could change under users later.
+3. **Our store functions for search and completion stay unserved and unchanged,** as the yardstick for tsi, and are
+   removed once tsi passes D5's check. Only the list by filter alone stays and gets a route.
+
+**The condition:** tsi estimates the effort first, and the owner decides again before anything is built there. The
+coordinator's reading: the estimate is asked for now, and issues for building these parts are filed in tsi only after
+that second decision.
+
+**What tsi 1.0.0rc3 lacks for M1.2,** by its public docs (nothing measured), and what is to be estimated:
+1. match rules for a search by words: all words, phrase, exact only and word beginnings, each within one text;
+2. completion: word beginnings in any order, for a short list;
+3. a ranking by the strength of the match, beside the present one;
+4. the matched text in each hit, not only its kind;
+5. speed on PostgreSQL, with D5's limits (200 ms for completion, 1 s for search, at the 95th percentile) on a whole
+   NCIt release;
+6. later: a build for words only, which needs no model.
+
+`datatables-backend` needs no change for M1.2, and `sveltedt` and `sveltekg` have no part in it, since M1.2 has no
+page.
+
+**What stays in OncoSpec:** the routes and their contract, the cursor, the bounds on a text and a page, the time
+limit, which releases get a build, the records handed to tsi, the refusal of a filter value the release lacks, the
+list by filter alone, and the check of tsi's answers (`scripts/reference_queries.py` and D5's query set).
+
+## D31 · The first web pages: the concept page starts before search, for curators, on the owner's computer (owner, 2026-12-26)
+
+The owner's words, first-hand in the coordinator's session (2026-12-26, about 21:30 PST), on the page that D29 asks for
+before M4: "Yes to all three recommendations. Show me the estimate before any page is built."
+
+**The three recommendations:**
+1. **The concept page may start before M1.2.** On 2026-12-24 the owner had agreed to start once M1.1 and M1.2 are
+   closed; since D30, M1.2 waits for tsi. Nothing in the first step needs search to be built. The pages are not released
+   to others before a concept can be found by its name.
+2. **They are first for people who curate or look up NCIt concepts.** Data modellers follow with the data element page.
+   Developers get the API request behind each page.
+3. **They run at first on the owner's computer only,** with two or three people trying them there. Others get them once
+   search is there and two attackers and a fresh tester have been through them (D26).
+
+**The condition:** the owner sees the estimate before any page is built. It is on the issues of milestone M4 (#112 to
+#119): 30 to 49 agent hours for step 1, without the attack and the repairs before a release to others.
+
+**The word to start.** Shown the estimate and asked for the top concepts, the owner answered the same evening, about
+21:40 PST, first-hand in the same session: "Start step 1, and yes to the public list of top concepts. Show me the design
+with the curators' tasks before you build the first page."
+- Step 1 starts. No page is built before the owner has seen the design sheet with the tasks (#112).
+- **The design is approved.** Shown the sheet (`docs/CONCEPT-PAGE.md`) and a static design with real data, the owner
+  answered the same evening, about 22:30 PST: "Yes to the tasks and the design. Add a button that copies the code and the
+  name." The pages are built to it.
+- **The catalogue gains a public read of a terminology's top concepts,** `GET /terminology/{t}@{v}/top-concepts`, as
+  OncoSpec's own addition: nci-sip-mcp's harmonization milestone has no such read (its 107 issues were searched on
+  2026-12-26). It comes with #113.
+- **A parent and a child carry the number of their children** (`childCount`), on A4's two lists and the top concepts: also
+  OncoSpec's own addition, ruled additive by the advisor the same day (#113). It is the `total` of that concept's own
+  children list. The semantic type is not added: it is one property among many, and A3 reads it in a batch.
+- **The top concepts are searched for once for each state** and their codes kept in the service's memory. Finding them
+  reads every edge of the release; done for each request, eight at once exhausted PostgreSQL's shared memory (#113's
+  review). For AWS (D24): each process does its own search, and nothing is stored outside it.
+
+**What the owner had answered on 2026-12-24,** partly through the advisor, and what this milestone keeps:
+- The order: the concept page as a thin slice, then the data element, then the data elements of a concept.
+- The mockup of the concept page is approved. Approved with it: a table that lists relations, and five arrangements the
+  user chooses by icon buttons with tooltips: side by side, graph above table, table above graph, table only, graph
+  only.
+- Left out of what fairdata's view has (D20): centrality, communities, weighting by similarity and free resizing. A
+  divider between graph and table, which the page of 2026-12-26 lists, sets their two sizes.
+
+**An instruction of 2026-12-24 that this changes.** On #85 the rows of `docs/THREATS.md` were to be attacked again before
+M4's thin slice, with the page in front of it, by two attackers a row. The coordinator's and the advisor's reading: the
+owner's yes to recommendation 3 moves this to the point before others get the pages. #119's one attacker is a first
+look and no substitute.
+
+**The pages use only the public API.** What a page needs and the contract lacks becomes a public read by the contract's
+rules, never a private one.
+
+**When the arrangement changes,** graph and table both stay in the page and are hidden by style, never removed, so what a
+user has set in them survives; the page restores scroll places and focus (three advisors, 2026-12-24).
+
+**Step 1** is a start page and the concept page with parents and children, as text, table and graph. **Step 2** adds
+roles and outgoing associations, once SvelteKG can write a relation's name on its line and mark a line from outside.
+A gap in a package is repaired in the package (D29).
+
+## D32 · Later also the terminologies that NCIt maps to, licensed ones as an option (owner, 2026-12-27)
+
+The owner's words, to the executive project supervisor, who relayed them (2026-12-27, about 09:44 PST): "I also want to
+emphasize that oncospec should not just provide access to NCIt and caDSR but also other terminologies mapped in NCIt (as
+much as we can without specific licence restricted terminologies - even thouse should be optionally included if a licence
+is provided). This must not be in the next version but is important to get the architecture right."
+
+**What it settles.** D20 left open which other terminologies come, and when: those mapped in NCIt, and later than the next
+version. D20's rule stays: nothing in the store, the routes or the interface assumes a single terminology. No value of the
+catalogue changes, and nothing is built for another terminology yet.
+
+**The design note** is `docs/TERMINOLOGIES.md`: what NCIt 26.11e maps to, mappings as records of their own, a loader for each
+terminology, licensed ones off by default and loaded by the adopter, and one search index for each content state.
+
+**Three recommendations, all agreed.** The owner's words, to the executive project supervisor, who relayed them
+(2026-12-27, about 13:15 PST): "agreed to the 3 recommendations for oncospec."
+1. **What comes first:** the mappings that NCIt itself holds (A10), and then ICD-10-CM, if its licence proves to be
+   free; otherwise the Gene Ontology (CC BY 4.0).
+2. **The codes of others that NCIt itself publishes** (ICD-O-3, SNOMED CT, LOINC) may be served on the owner's computer.
+   Before a public installation, the owner asks NCI EVS whether NCIt's licence covers them. This settles D4's open
+   proposal on licensed codes for the owner's computer only. D25 is unchanged: MedDRA rows of a caDSR or NCIt record
+   may be public. The rule on what is committed stays as it is (`AGENTS.md`).
+   *The coordinator's reading, not the owner's words:* the same holds for the other codes in NCIt that need a licence
+   or whose licence is unknown (identifiers of UMLS, ICD-10, ICD-9-CM, ICD-10-CM, KEGG, CAS, OMIM, UNII and the like),
+   which the service on the owner's computer serves today with NCIt's whole records. The question to NCI EVS names them too.
+3. **An installation with licensed content is closed as a whole** at first. Access for each terminology within one
+   installation can come later.
+
+**Two rules to hold before the first release** have an issue each: value lists and code order in the contract (#129), and one
+search build for each content state (#130).
+
+## D33 · The cloud deployment is fully automatic and runs in an AWS account of the owner (owner, 2026-12-28)
+
+The owner's words, to the executive project supervisor, who relayed them (2026-12-28, evening PST): "the oncospec can be
+fully automatic and it looks like that I will host it in a aws project of my own when we are ready".
+
+**What it settles.** D24 left open where the deployment runs and how it is made: in an AWS account of the owner, by one
+automatic procedure. Nothing is built for it now; it belongs to M6, after the features.
+
+**What follows from it,** as the executive project supervisor put it:
+- The tool is AWS CDK in Python, as for `nci-sip-mcp`, whose design comes first. OncoSpec takes over its pattern, without the
+  mode for a network of somebody else.
+- One person pays for it. So it is small and cheap by default, with an alarm on its budget, and one command removes it.
+- D28's condition stays (#107): no public server before two independent testers have attacked it with small requests that
+  cause huge work.
+
+**Until then** no decision is made that a managed PostgreSQL could not carry: extensions, settings, files beside the
+database. What we have today and what is to be looked at, none of it checked against a managed service yet:
+- **What the service demands before it starts.** `db/reader.sql` withdraws functions of the system (large objects, advisory
+  locks) from everybody in each database, and the service refuses a database where they are not withdrawn
+  (`service/reads.py`). If the main user of a managed service does not own them, it may not withdraw them, and then the
+  service does not start. This one stops everything, so it is looked at first.
+- **What a superuser sets once** (`db/server.sql`, `db/reader-role.sql`): the same functions in `template1`, and the reader's
+  `temp_file_limit`. A managed service gives no superuser. That limit is one of the bounds on the cost of a request, so it
+  needs a way there, or a substitute. Its sum, 6 GB, is reckoned from 16 connections and the server's 8
+  `max_worker_processes`; a managed service sets those by the size of the machine, so the sum is made anew.
+- **The loader** is a superuser today. A load makes a schema and a function in SQL, copies from the client, analyzes and
+  takes an advisory lock. That looks ordinary, but nobody has run it as a plain owner.
+- **Versions.** PostgreSQL 18 (`compose.yaml` pins 18.7), and at least 17 for the builtin collation `C.UTF-8` (D24). Search
+  (D21, D30) will bring pgvector, tried as 1.0.0, and was measured with `pg_prewarm` and memory settings of our own. A
+  managed service decides which versions it offers, and when it moves them.

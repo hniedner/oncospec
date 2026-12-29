@@ -14,7 +14,10 @@ from typing import final
 
 import pytest
 
+from oncospec import hierarchy
+from oncospec import kinds
 from oncospec import queries
+from oncospec.history import history
 from oncospec.queries import SearchKey
 from scripts.reference_queries import Reference
 from tests.queries_support import CASES
@@ -32,10 +35,12 @@ if TYPE_CHECKING:
 
     import asyncpg
 
-    from oncospec.queries import DescendantsPage
+    from oncospec.hierarchy import PathPage
+    from oncospec.hierarchy import ReachedPage
+    from oncospec.hierarchy import RelatedPage
     from oncospec.queries import Hit
     from oncospec.queries import Match
-    from oncospec.queries import RelatedPage
+    from oncospec.queries import RelationshipPage
     from oncospec.queries import SearchPage
     from oncospec.store import State
     from tests.store_support import Database
@@ -85,22 +90,33 @@ class Store:
 
     def descendants(
         self, code: str, *, max_depth: int | None = None, after: tuple[int, str] | None = None, limit: int = BIG
-    ) -> DescendantsPage:
+    ) -> ReachedPage:
         return self._database.run(
-            lambda connection: queries.descendants(
+            lambda connection: hierarchy.descendants(
                 connection, self._state, code, max_depth=max_depth, after=after, limit=limit
             )
         )
 
+    def ancestors(self, code: str, *, after: tuple[int, str] | None = None, limit: int = BIG) -> ReachedPage:
+        return self._database.run(
+            lambda connection: hierarchy.ancestors(connection, self._state, code, after=after, limit=limit)
+        )
+
     def parents(self, code: str, *, after: str | None = None, limit: int = BIG) -> RelatedPage:
         return self._database.run(
-            lambda connection: queries.parents(connection, self._state, code, after=after, limit=limit)
+            lambda connection: hierarchy.parents(connection, self._state, code, after=after, limit=limit)
         )
 
     def children(self, code: str, *, after: str | None = None, limit: int = BIG) -> RelatedPage:
         return self._database.run(
-            lambda connection: queries.children(connection, self._state, code, after=after, limit=limit)
+            lambda connection: hierarchy.children(connection, self._state, code, after=after, limit=limit)
         )
+
+    def paths(self, code: str, *, limit: int = BIG) -> PathPage:
+        return self._database.run(lambda connection: hierarchy.paths(connection, self._state, code, limit=limit))
+
+    def relationships(self, code: str, *, limit: int = BIG) -> RelationshipPage:
+        return self._database.run(lambda connection: queries.relationships(connection, self._state, code, limit=limit))
 
 
 @pytest.fixture
@@ -134,37 +150,37 @@ def test_a_looser_match_type_includes_the_stricter_ones(store: Store) -> None:
 
 
 def test_a_concept_with_two_matching_rows_is_returned_once_with_its_preferred_row(store: Store) -> None:
-    """C2991 has 'Disease or Disorder' as its P108 (position 2) and again as a P90 (position 16)."""
+    """C2991 has 'Disease or Disorder' as its P108 (position 3) and again as a P90 (position 17)."""
     page = store.search('disease or disorder', 'exact')
-    assert [(h.code, h.name) for h in page.hits] == [('C2991', queries.Name('P108', 2, 'Disease or Disorder'))]
+    assert [(h.code, h.name) for h in page.hits] == [('C2991', queries.Name('P108', 3, 'Disease or Disorder'))]
     assert page.total == 1
 
 
 def test_of_two_rows_of_one_kind_the_earlier_position_is_the_best_row(store: Store) -> None:
-    """C9292's P90 'Solid Tumor' (position 13) and 'solid tumor' (position 16) are the same words."""
+    """C9292's P90 'Solid Tumor' (position 14) and 'solid tumor' (position 17) are the same words."""
     page = store.search('solid tumor', 'exact')
-    assert [(h.code, h.name) for h in page.hits] == [('C9292', queries.Name('P90', 13, 'Solid Tumor'))]
+    assert [(h.code, h.name) for h in page.hits] == [('C9292', queries.Name('P90', 14, 'Solid Tumor'))]
 
 
 def test_a_p90_only_match_names_its_synonym(store: Store) -> None:
     """C9292's P108 is 'Solid Neoplasm'; only its synonym 'Solid Tumour' matches."""
     page = store.search('solid tumour', 'exact')
-    assert [(h.code, h.name) for h in page.hits] == [('C9292', queries.Name('P90', 14, 'Solid Tumour'))]
+    assert [(h.code, h.name) for h in page.hits] == [('C9292', queries.Name('P90', 15, 'Solid Tumour'))]
 
 
 def test_the_best_row_is_the_strongest_before_it_is_the_preferred_name(store: Store) -> None:
     """C99211's P108 'EWSR1/ERG Fusion Gene' matches 'ewsr1 erg' as a phrase; its P90 'EWSR1-ERG' is exact, and wins
     although it is a synonym, even when the search asks only for a prefix match."""
     page = store.search('ewsr1 erg', 'prefix')
-    assert [(h.code, h.name) for h in page.hits] == [('C99211', queries.Name('P90', 12, 'EWSR1-ERG'))]
+    assert [(h.code, h.name) for h in page.hits] == [('C99211', queries.Name('P90', 13, 'EWSR1-ERG'))]
     assert store.search('ewsr1 erg', 'exact').total == 1
 
 
 def test_a_phrase_row_beats_a_words_row_when_the_words_stand_in_order_in_a_synonym(store: Store) -> None:
-    """'erg ewsr1' is a phrase of the P90 'ERG-EWSR1 Fusion Gene' (position 6); the P108 only has both words in the
+    """'erg ewsr1' is a phrase of the P90 'ERG-EWSR1 Fusion Gene' (position 7); the P108 only has both words in the
     other order; no row is exact."""
     page = store.search('erg ewsr1', 'phrase')
-    assert [(h.code, h.name) for h in page.hits] == [('C99211', queries.Name('P90', 6, 'ERG-EWSR1 Fusion Gene'))]
+    assert [(h.code, h.name) for h in page.hits] == [('C99211', queries.Name('P90', 7, 'ERG-EWSR1 Fusion Gene'))]
     assert store.search('erg ewsr1', 'exact').total == 0
 
 
@@ -175,8 +191,8 @@ def test_results_are_ordered_by_preferred_name_then_fewer_words_then_the_code_nu
     page = store.search('ewing sarc', 'prefix')
     assert codes_of(page.hits) == EWING_SARC
     assert [(h.name.kind, h.name.position) for h in page.hits if h.name and h.code in {'C27291', 'C165667'}] == [
-        ('P108', 2),
-        ('P90', 10),
+        ('P108', 3),
+        ('P90', 11),
     ]
 
 
@@ -346,10 +362,10 @@ def test_pages_of_a_search_without_text_join_to_the_whole_with_no_code_twice(sto
 
 def test_descendants_pages_joined_by_after_are_the_one_large_page(store: Store) -> None:
     first = store.descendants('C4835', limit=1)
-    assert [(d.code, d.depth) for d in first.descendants] == [('C6621', 1)]
+    assert [(d.code, d.depth) for d in first.reached] == [('C6621', 1)]
     assert first.after == (1, 'C6621')
     second = store.descendants('C4835', limit=1, after=first.after)
-    assert [(d.code, d.depth) for d in second.descendants] == [('C6622', 1)]
+    assert [(d.code, d.depth) for d in second.reached] == [('C6622', 1)]
     assert second.after is None
     assert (first.total, second.total) == (2, 2)
 
@@ -359,21 +375,21 @@ def test_descendants_pages_joined_by_after_are_the_one_large_page(store: Store) 
 
 def test_descendants_are_the_closure_rows_below_the_code_without_the_code_itself(store: Store) -> None:
     page = store.descendants('C4835')
-    assert [(d.code, d.depth) for d in page.descendants] == [('C6621', 1), ('C6622', 1)]
+    assert [(d.code, d.depth) for d in page.reached] == [('C6621', 1), ('C6622', 1)]
     assert (page.total, page.after) == (2, None)
     below = store.descendants('C3263')
-    assert [(d.code, d.depth) for d in below.descendants] == [('C3810', 1)]
+    assert [(d.code, d.depth) for d in below.reached] == [('C3810', 1)]
 
 
 def test_a_leaf_has_no_descendants(store: Store) -> None:
     page = store.descendants('C3810')
-    assert (page.total, page.descendants, page.after) == (0, [], None)
+    assert (page.total, page.reached, page.after) == (0, [], None)
 
 
 def test_max_depth_bounds_the_depth_and_the_total(store: Store) -> None:
     assert store.descendants('C4835', max_depth=1).total == 2
     page = store.descendants('C4835', max_depth=0)
-    assert (page.total, page.descendants) == (0, [])
+    assert (page.total, page.reached) == (0, [])
 
 
 @pytest.mark.parametrize('code', ['C3262', 'C999999999', 'not-a-code'])
@@ -398,12 +414,12 @@ def test_completion_returns_the_codes_worked_out_by_hand_in_order(store: Store, 
 def test_completion_names_each_concepts_best_row(store: Store) -> None:
     hits = store.complete('ewing sarc')
     names = {h.code: (h.name.kind, h.name.position, h.name.text) for h in hits if h.name}
-    assert names['C27291'] == ('P108', 2, 'Ewing Sarcoma/Peripheral Primitive Neuroectodermal Tumor')
-    assert names['C4835'] == ('P90', 9, 'Ewing Sarcoma of Bone')  # the only ordered row; its P108 is not
-    assert names['C165667'] == ('P90', 9, 'Ewing Sarcoma Breakpoint Region 1 Gene Rearrangement')
-    assert names['C172634'] == ('P108', 1, 'Skin Ewing Sarcoma')
+    assert names['C27291'] == ('P108', 3, 'Ewing Sarcoma/Peripheral Primitive Neuroectodermal Tumor')
+    assert names['C4835'] == ('P90', 10, 'Ewing Sarcoma of Bone')  # the only ordered row; its P108 is not
+    assert names['C165667'] == ('P90', 10, 'Ewing Sarcoma Breakpoint Region 1 Gene Rearrangement')
+    assert names['C172634'] == ('P108', 2, 'Skin Ewing Sarcoma')
     other = {h.code: (h.name.kind, h.name.position) for h in store.complete('tumor') if h.name}
-    assert other['C27291'] == ('P90', 19)  # ordered beats the whole-word P108
+    assert other['C27291'] == ('P90', 20)  # ordered beats the whole-word P108
 
 
 def test_completion_returns_at_most_limit_hits_the_first_of_the_order(store: Store) -> None:
@@ -493,24 +509,33 @@ def test_a_limit_below_one_is_refused_by_every_query(store: Store, limit: int) -
         lambda: store.complete('ewing', limit),
         lambda: store.search('ewing', match='words', limit=limit),
         lambda: store.descendants('C4835', limit=limit),
+        lambda: store.ancestors('C4835', limit=limit),
         lambda: store.parents('C4835', limit=limit),
         lambda: store.children('C4835', limit=limit),
+        lambda: store.paths('C4835', limit=limit),
+        lambda: store.relationships('C4835', limit=limit),
     ):
         with pytest.raises(queries.QueryError, match=f'limit {limit}'):
             _ = ask()
 
 
 def test_a_state_of_another_table_layout_is_refused_by_every_query(database: Database, tmp_path: Path) -> None:
-    """The queries read layout 2 (`store.TERMINOLOGY_LAYOUT`); a state of layout 1 has none of its tables."""
+    """The queries read layout 4 (`store.TERMINOLOGY_LAYOUT`); a state of layout 2 lacks its tables."""
     state, _ = loaded_fixture(database, tmp_path)
-    old = replace(state, layout=1)
+    old = replace(state, layout=2)
     asks: list[Callable[[asyncpg.Connection], Awaitable[object]]] = [
         lambda connection: queries.complete(connection, old, 'ewing', 10),
         lambda connection: queries.search(connection, old, text='ewing', match='words', limit=10),
-        lambda connection: queries.descendants(connection, old, 'C4835', limit=10),
-        lambda connection: queries.parents(connection, old, 'C4835', limit=10),
-        lambda connection: queries.children(connection, old, 'C4835', limit=10),
+        lambda connection: hierarchy.descendants(connection, old, 'C4835', limit=10),
+        lambda connection: hierarchy.ancestors(connection, old, 'C4835', limit=10),
+        lambda connection: hierarchy.parents(connection, old, 'C4835', limit=10),
+        lambda connection: hierarchy.children(connection, old, 'C4835', limit=10),
+        lambda connection: hierarchy.paths(connection, old, 'C4835', limit=10),
+        lambda connection: queries.relationships(connection, old, 'C4835', limit=10),
+        lambda connection: history(connection, old, 'C4835'),
+        lambda connection: kinds.kinds(connection, old),
+        lambda connection: kinds.declared(connection, old, 'R101'),
     ]
     for ask in asks:
-        with pytest.raises(queries.QueryError, match='layout 1'):
+        with pytest.raises(queries.QueryError, match='layout 2'):
             _ = database.run(ask)

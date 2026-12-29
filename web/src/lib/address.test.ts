@@ -1,0 +1,126 @@
+import { expect, test } from 'vitest';
+import {
+	conceptPath,
+	namedRelease,
+	readTableAddress,
+	releaseName,
+	releasesOf,
+	startPath,
+	tableSearch,
+	typedCode,
+	type Release
+} from './address';
+
+const earlier: Release = { terminology: 'ncit', version: '26.08e', current: false };
+const now: Release = { terminology: 'ncit', version: '26.09d', current: true };
+
+test('only terminology states are releases, the current one first, then the later before the earlier', () => {
+	const state = { layout: 4, manifestSha256: 'a'.repeat(64), current: true };
+	const past = { ...state, kind: 'terminology' as const, source: 'ncit', current: false };
+	const states = [
+		{ ...past, version: '26.08e' },
+		{ ...past, version: '26.11e' },
+		{ ...state, kind: 'terminology' as const, source: 'ncit', version: '26.09d' },
+		{ ...state, kind: 'registry' as const, source: 'cadsr', version: '2026-07-01' }
+	];
+
+	expect(releasesOf({ states }).map(({ version }) => version)).toEqual(['26.09d', '26.11e', '26.08e']);
+	expect(releasesOf({ states })[0]).toEqual(now);
+});
+
+test.each([
+	['ncit@26.08e', earlier],
+	['ncit@26.09d', now],
+	['ncit@current', now],
+	['ncit@26.07a', undefined],
+	['cadsr@26.09d', undefined],
+	['ncit', undefined]
+])('the first part %s of an address names its release', (part, release) => {
+	expect(namedRelease([earlier, now], part)).toEqual(release);
+});
+
+test('a concept keeps its release in the address; the start page only where it is not the current one', () => {
+	expect(conceptPath(now, 'C4817')).toBe('/ncit@26.09d/concepts/C4817');
+	expect(conceptPath(now, 'C4817', 'graph')).toBe('/ncit@26.09d/concepts/C4817?view=graph');
+	expect(startPath(now)).toBe('/');
+	expect(startPath(earlier)).toBe('/ncit@26.08e');
+});
+
+test('a terminology without a name of its own is called by its id', () => {
+	expect(releaseName(now)).toBe('NCIt 26.09d');
+	expect(releaseName({ ...now, terminology: 'mged' })).toBe('mged 26.09d');
+});
+
+test.each([
+	['C4817', 'C4817'],
+	[' c4817\n', 'C4817'],
+	['C123456789', 'C123456789'],
+	['C1234567890', undefined],
+	['C0', undefined],
+	['4817', undefined],
+	['C48 17', undefined],
+	['', undefined]
+])('typed as a code, "%s" is %s', (text, code) => {
+	expect(typedCode(text)).toBe(code);
+});
+
+const DEFAULTS = { view: 'side', filter: '', order: '', page: 1 } as const;
+const read = (search: string) => readTableAddress(new URLSearchParams(search));
+
+test.each([
+	['', {}],
+	['filter=soft+tissue', { filter: 'soft tissue' }],
+	[`filter=${'a'.repeat(200)}`, { filter: 'a'.repeat(200) }],
+	['order=relation', { order: 'relation' }],
+	['order=-children', { order: '-children' }],
+	['order=name&page=3', { order: 'name', page: 3 }],
+	['order=-type', { order: '-type' }],
+	['view=side', {}],
+	['view=graph-table', { view: 'graph-table' }],
+	['view=table-graph', { view: 'table-graph' }],
+	['view=table', { view: 'table' }],
+	['view=graph', { view: 'graph' }]
+])('"%s" of an address is followed', (search, part) => {
+	expect(read(search)).toEqual({ ...DEFAULTS, ...part, unknown: [] });
+});
+
+test.each([
+	['order=status', 'order'],
+	['order=--name', 'order'],
+	['order=-', 'order'],
+	['order=constructor', 'order'],
+	['page=0', 'page'],
+	['page=-1', 'page'],
+	['page=1.5', 'page'],
+	['page=1e3', 'page'],
+	['page=two', 'page'],
+	['page=', 'page'],
+	[`filter=${'a'.repeat(201)}`, 'filter'],
+	['view=grid', 'view'],
+	['view=Table', 'view'],
+	['view=', 'view'],
+	['__proto__=1', '__proto__']
+])('"%s" of an address is not followed, and is named', (search, name) => {
+	const { unknown, ...state } = read(search);
+
+	expect(state).toEqual(DEFAULTS);
+	expect(unknown).toHaveLength(1);
+	expect(unknown[0]).toContain(name);
+});
+
+test('what is not followed leaves the rest of the address followed', () => {
+	expect(read('order=size&filter=bone')).toMatchObject({ filter: 'bone', order: '' });
+});
+
+test('only what differs from the default is written, and reads back as it was', () => {
+	expect(tableSearch(DEFAULTS)).toBe('');
+	expect(tableSearch({ ...DEFAULTS, page: 2 })).toBe('?page=2');
+	const state = { view: 'table-graph', filter: 'a&b = #c+d', order: '-name', page: 4 } as const;
+	expect(read(tableSearch(state).slice(1))).toEqual({ ...state, unknown: [] });
+});
+
+test('the arrangement is written first, before filter, order and page', () => {
+	const state = { page: 2, order: 'name', filter: 'bone', view: 'graph' } as const;
+
+	expect(tableSearch(state)).toBe('?view=graph&filter=bone&order=name&page=2');
+});

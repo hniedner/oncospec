@@ -41,7 +41,18 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync --locked
-      - run: uv run --frozen pre-commit run gitleaks-history --hook-stage manual --verbose # prints how many commits it scanned
+      # Prints only the result: the script's own lines, with how many commits it scanned. The whole output is for your own
+      # machine: `uv run pre-commit run gitleaks-history --hook-stage manual --verbose`.
+      - name: No secret in any commit
+        run: |
+          code=0
+          uv run --frozen pre-commit run gitleaks-history --hook-stage manual --verbose > "$RUNNER_TEMP/secrets.log" 2>&1 || code=$?
+          if ! grep '^secrets: ' "$RUNNER_TEMP/secrets.log"; then
+            echo "secrets: the scan did not run to its end"
+            if [ "$code" -eq 0 ]; then code=2; fi
+          fi
+          echo "secrets: exit code $code"
+          exit "$code"
 
   # The tests with branch coverage (fail_under in pyproject.toml), and on a pull request the changed lines at 95 %.
   tests:
@@ -53,33 +64,45 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync --locked
-      # The read store from the same compose.yaml the README runs, with a password made for this job and masked.
-      - name: Start PostgreSQL
-        run: |
-          password="$(openssl rand -hex 24)"
-          reader_password="$(openssl rand -hex 24)"
-          echo "::add-mask::$password"
-          echo "::add-mask::$reader_password"
-          {
-            echo PGHOST=127.0.0.1
-            echo PGPORT=5432
-            echo PGUSER=oncospec
-            echo PGDATABASE=oncospec
-            echo "PGPASSWORD=$password"
-            echo ONCOSPEC_READER_USER=oncospec_reader
-            echo "ONCOSPEC_READER_PASSWORD=$reader_password"
-          } >> "$GITHUB_ENV"
-      - run: docker compose up --detach --wait
+      - uses: ./.github/actions/postgres # zizmor: ignore[self-repository] actionlint knows no $/ yet
       - run: uv run --frozen pytest --cov --cov-report=term --cov-report=xml
       - if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: uv run --frozen diff-cover coverage.xml --compare-branch="$BASE" --fail-under=95
 
+  # The web pages (web/): format, lint, types, unit tests with coverage and the build; then the built pages, as
+  # the service answers them over two small releases (tests/web_service.py), in Chromium, Firefox and WebKit. No install
+  # script runs.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: npm ci --ignore-scripts
+        working-directory: web
+      - run: npm run static
+        working-directory: web
+      - run: npm run test
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
+      - uses: ./.github/actions/postgres # zizmor: ignore[self-repository] actionlint knows no $/ yet
+      - run: npx --no-install playwright install --with-deps chromium firefox webkit
+        working-directory: web
+      - run: npm run test:browser
+        working-directory: web
+
   # The one required check: it passes only when every job it needs succeeded.
   gate:
     if: always()
-    needs: [pre-commit, secrets, tests]
+    needs: [pre-commit, secrets, tests, web]
     runs-on: ubuntu-latest
     steps:
       - name: Every needed job succeeded

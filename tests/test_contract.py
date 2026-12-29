@@ -77,6 +77,18 @@ def test_the_apps_routes_are_the_contracts_routes() -> None:
     assert app_routes() == contract_routes()
 
 
+def _keys(node: object) -> Iterator[str]:
+    for key, child in _children(node):
+        yield key
+        yield from _keys(child)
+
+
+def test_the_contract_gives_no_example_that_no_test_holds() -> None:
+    """The contract has no `example` or `examples`. The first one it gains fails here until a test holds it against the
+    service (#87)."""
+    assert {'example', 'examples', 'externalValue'}.isdisjoint(_keys(contract()))
+
+
 def test_every_operation_the_contract_names_is_in_scope_and_named_once() -> None:
     """Given the contract's `x-operation` and `operationId`, then each `x-operation` is an operation of
     `spec/operations.yaml` with `scope: in`, and no operationId occurs twice."""
@@ -148,3 +160,74 @@ def test_the_contracts_version_pattern_is_the_one_the_loader_checks() -> None:
     addressed."""
     assert contract()['components']['parameters']['version']['schema']['pattern'] == VERSION_PATTERN
     assert re.compile(VERSION_PATTERN).fullmatch('26.09d')
+
+
+def test_the_contract_states_that_the_full_view_and_the_relationships_partition_a_classs_annotations() -> None:
+    """Given the description's paragraph about the full view, then it names the relationships that hold the rest (the
+    A-coded annotations) and `code` as the projection of the NHC0 entry. The wording is the spec's; only these names
+    are pinned."""
+    paragraph = next(p for p in contract()['info']['description'].split('\n') if 'full view' in p)
+
+    assert [name for name in ('relationship', '`code`', 'NHC0') if name not in paragraph] == []
+
+
+def _schema_of(schema: dict[str, Any]) -> dict[str, Any]:
+    reference = schema.get('$ref')
+    if reference is None:
+        return schema
+    return contract()['components']['schemas'][reference.rsplit('/', 1)[1]]
+
+
+def _url_parameters() -> Iterator[tuple[str, dict[str, Any]]]:
+    """Every path and query parameter of the contract, by name, its `$ref`s resolved."""
+    named = contract()['components']['parameters']
+    for item in contract()['paths'].values():
+        for method in METHODS:
+            for parameter in item.get(method, {}).get('parameters', []):
+                found = named[parameter['$ref'].rsplit('/', 1)[1]] if '$ref' in parameter else parameter
+                if found['in'] in {'path', 'query'}:
+                    yield found['name'], _schema_of(found['schema'])
+
+
+def test_every_text_a_url_carries_is_bounded_by_the_contract() -> None:
+    """Every path and query parameter is a closed list (`enum`), or a pattern with a `maxLength`, or a number with a
+    `maximum`: no request can ask for an answer of a value the contract does not bound."""
+    unbounded = sorted(
+        {
+            name
+            for name, schema in _url_parameters()
+            if 'enum' not in schema
+            and not ('pattern' in schema and 'maxLength' in schema)
+            and not (schema.get('type') == 'integer' and 'maximum' in schema)
+        }
+    )
+
+    assert unbounded == []
+
+
+def _references(node: object, where: str = '') -> Iterator[tuple[str, str]]:
+    for key, child in _children(node):
+        if key == '$ref' and isinstance(child, str):
+            yield where, child
+        else:
+            yield from _references(child, f'{where}/{key}')
+
+
+def _names_a_part(document: dict[str, Any], reference: str) -> bool:
+    """Whether a `$ref` is a pointer into `document` that something stands at."""
+    found: object = document
+    for step in reference.removeprefix('#/').split('/'):
+        if not isinstance(found, dict) or step not in found:
+            return False
+        found = cast('dict[str, object]', found)[step]
+    return reference.startswith('#/')
+
+
+def test_every_reference_of_the_contract_names_a_part_it_holds() -> None:
+    """Every `$ref` points at a part of the contract that is there: a reader's tool would otherwise fail on it, or
+    leave what it names unchecked."""
+    document = contract()
+
+    dangling = [(where, name) for where, name in _references(document) if not _names_a_part(document, name)]
+
+    assert dangling == []

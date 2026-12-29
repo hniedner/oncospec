@@ -13,8 +13,10 @@ are judged on the full run only, and `--untimed` is what most tests use.
 Not seen by these tests: the full release (the run on it is recorded by hand), the limits themselves.
 """
 
+import asyncio
 from collections import Counter
 from dataclasses import replace
+import gc
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -22,12 +24,16 @@ from typing import Any
 from typing import Final
 from typing import NamedTuple
 from typing import Protocol
+from typing import cast
 from typing import final
 
 import pytest
 
+from oncospec import hierarchy
 from oncospec import queries
 from oncospec import store
+from oncospec.hierarchy import Reached
+from oncospec.hierarchy import ReachedPage
 from oncospec.queries import Hit
 from oncospec.queries import QueryError
 from oncospec.service import create_app
@@ -51,7 +57,6 @@ if TYPE_CHECKING:
     from starlette.types import Send
 
     from oncospec.queries import Connection
-    from oncospec.queries import DescendantsPage
     from oncospec.queries import SearchKey
     from oncospec.queries import SearchPage
     from oncospec.store import State
@@ -307,20 +312,20 @@ def test_a_store_answer_that_differs_from_the_reference_in_set_order_or_total_fa
 # --- descendants paged to the end ---
 
 
-def _same(page: DescendantsPage) -> DescendantsPage:
+def _same(page: ReachedPage) -> ReachedPage:
     return page
 
 
-def _total_one_more_than_the_pages(page: DescendantsPage) -> DescendantsPage:
+def _total_one_more_than_the_pages(page: ReachedPage) -> ReachedPage:
     return replace(page, total=page.total + 1)
 
 
-def _first_descendant_twice(page: DescendantsPage) -> DescendantsPage:
-    descendants = [page.descendants[0], *page.descendants]
-    return replace(page, descendants=descendants, total=len(descendants))
+def _first_descendant_twice(page: ReachedPage) -> ReachedPage:
+    reached = [page.reached[0], *page.reached]
+    return replace(page, reached=reached, total=len(reached))
 
 
-type Tamper = Callable[[DescendantsPage], DescendantsPage]
+type Tamper = Callable[[ReachedPage], ReachedPage]
 
 
 STORE_CALLS_AT_MOST: Final = 100
@@ -337,18 +342,18 @@ def descendants_of_the_fixtures_c4835(monkeypatch: pytest.MonkeyPatch) -> Instal
     """Make A4's two codes (C3262 and C4817, which the fixture lacks) answer as C4835 (two descendants), in the store
     and in the reference alike, each page passed through `tamper`: so store and reference agree and only the pages'
     own consistency is left to fail (or, given `reference_tamper`, only the reference is passed through that one
-    instead). It patches the attributes `oncospec.queries.descendants` and `Reference.descendants`: the script must
+    instead). It patches the attributes `oncospec.hierarchy.descendants` and `Reference.descendants`: the script must
     call both through them."""
 
     def install(tamper: Tamper, reference_tamper: Tamper | None = None) -> None:
         def mapped(code: str) -> str:
             return 'C4835' if code in {'C3262', 'C4817'} else code
 
-        stored = queries.descendants
+        stored = hierarchy.descendants
         referenced = Reference.descendants
         asked = 0
 
-        async def store(  # noqa: PLR0913 - the parameters of `queries.descendants`
+        async def store(  # noqa: PLR0913 - the parameters of `hierarchy.descendants`
             connection: Connection,
             state: State,
             code: str,
@@ -356,7 +361,7 @@ def descendants_of_the_fixtures_c4835(monkeypatch: pytest.MonkeyPatch) -> Instal
             max_depth: int | None = None,
             after: tuple[int, str] | None = None,
             limit: int,
-        ) -> DescendantsPage:
+        ) -> ReachedPage:
             nonlocal asked
             asked += 1
             if asked > STORE_CALLS_AT_MOST:
@@ -371,11 +376,11 @@ def descendants_of_the_fixtures_c4835(monkeypatch: pytest.MonkeyPatch) -> Instal
             max_depth: int | None = None,
             after: tuple[int, str] | None = None,
             limit: int,
-        ) -> DescendantsPage:
+        ) -> ReachedPage:
             page = referenced(self, mapped(code), max_depth=max_depth, after=after, limit=limit)
             return (reference_tamper or tamper)(page)
 
-        monkeypatch.setattr(queries, 'descendants', store)
+        monkeypatch.setattr(hierarchy, 'descendants', store)
         monkeypatch.setattr(Reference, 'descendants', reference)
 
     return install
@@ -399,11 +404,11 @@ def test_descendants_that_do_not_add_up_to_the_total_or_repeat_a_code_fail(
     assert status == 1
 
 
-def _second_page_lost(page: DescendantsPage) -> DescendantsPage:
+def _second_page_lost(page: ReachedPage) -> ReachedPage:
     """The page holding C6622, the second of one a page, comes back empty and last."""
-    if [row.code for row in page.descendants] != ['C6622']:
+    if [row.code for row in page.reached] != ['C6622']:
         return page
-    return replace(page, descendants=[], after=None)
+    return replace(page, reached=[], after=None)
 
 
 def test_descendants_paged_one_a_page_are_walked_to_the_end_and_agree(
@@ -439,6 +444,42 @@ def test_a_store_that_skips_a_page_of_descendants_fails_naming_the_page(
     descendants_of_the_fixtures_c4835(_second_page_lost, _same)
     status, report = run(tmp_path, recordings)
     assert any('A4 C3262 page 2' in failure for failure in report['failures']), report['failures']
+    assert status == 1
+
+
+LONG: Final = 70
+"""Pages of the long list below, one descendant each."""
+
+
+def _long_page(after: tuple[int, str] | None) -> ReachedPage:
+    """The page after `after` of `LONG` descendants at depth 1, C1 on, one a page."""
+    number = 1 if after is None else int(after[1][1:]) + 1
+    following = (1, f'C{number}') if number < LONG else None
+    return ReachedPage(LONG, [Reached(f'C{number}', 1, None)], following)
+
+
+def test_the_last_page_of_a_long_list_of_descendants_is_compared_like_the_first(
+    loaded: State, tmp_path: Path, recordings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given descendants of 70 pages, store and reference alike but for the code on the 70th, when the check runs, then
+    it walks to the end, exits 1 and a failure names that page."""
+    del loaded
+
+    async def stored(*_args: object, after: tuple[int, str] | None = None, **_kwargs: object) -> ReachedPage:
+        page = _long_page(after)
+        return replace(page, reached=[Reached('C999', 1, None)]) if page.after is None else page
+
+    def referenced(*_args: object, after: tuple[int, str] | None = None, **_kwargs: object) -> ReachedPage:
+        return _long_page(after)
+
+    monkeypatch.setattr(check_d5, 'A4_PAGE', 1)
+    monkeypatch.setattr(hierarchy, 'descendants', stored)
+    monkeypatch.setattr(Reference, 'descendants', referenced)
+
+    status, report = run(tmp_path, recordings)
+
+    assert any(f'A4 C3262 page {LONG}' in failure for failure in report['failures']), report['failures']
+    assert all(f'page {LONG}' in failure for failure in report['failures']), report['failures']
     assert status == 1
 
 
@@ -702,7 +743,7 @@ def test_a_state_of_another_table_layout_stops_the_check_naming_the_layout(
 ) -> None:
     sql(database, 'update oncospec.states set layout = 1')
     del loaded
-    with pytest.raises(SystemExit, match=r'has table layout 1; the check reads 2$'):
+    with pytest.raises(SystemExit, match=r'has table layout 1; the check reads 4$'):
         _ = run(tmp_path, recordings)
 
 
@@ -1294,3 +1335,21 @@ def test_a2_with_every_answer_refused_lists_each_refusal_and_reports_no_times(
     assert report['parts']['A2']['queries'] == {}
     assert {failure for failure in report['failures'] if failure.startswith('A2 C')} >= {'A2 C12578: HTTP 503'}
     assert status == 1
+
+
+def test_a_timed_pass_runs_without_the_checks_own_garbage_collection() -> None:
+    """Given a query timed in passes, then Python's cyclic collector is off while each pass runs and on again after:
+    a collection over the reference's in-memory release (about 0.5 s) would otherwise be timed as the store's
+    (D5's three pages of C3262 at 540 to 880 ms, 25 Dec 2026)."""
+    enabled: list[bool] = []
+
+    async def call() -> str:
+        enabled.append(gc.isenabled())
+        return 'answer'
+
+    check = check_d5._Check(cast('Any', None), cast('Any', None), cast('Any', None), {}, passes=3)  # pyright: ignore[reportPrivateUsage]
+    timer = check_d5._Timer()  # pyright: ignore[reportPrivateUsage]
+
+    assert asyncio.run(check.timed(timer, 'q', call)) == 'answer'
+    assert enabled == [True, False, False, False]
+    assert gc.isenabled()

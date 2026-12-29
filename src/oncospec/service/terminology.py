@@ -4,23 +4,24 @@ A concept answer names its content state (X1) and carries the licence statement 
 request's state is resolved names that state. A2's read of the store has one time limit, past which it is 503.
 """
 
-import json
 from typing import TYPE_CHECKING
 from typing import Annotated
 from typing import Final
 from typing import Literal
 from typing import cast
 
-from fastapi import Path
 from fastapi import Query
 from fastapi import Request
 from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route's annotations at run time)
 
 from oncospec import store
+from oncospec.queries import document_of
 from oncospec.service.answers import CURRENT_CACHE
-from oncospec.service.answers import PINNED_CACHE
+from oncospec.service.answers import CodeParam
+from oncospec.service.answers import TerminologyParam
+from oncospec.service.answers import VersionParam
 from oncospec.service.answers import check_query
-from oncospec.service.answers import pattern
+from oncospec.service.answers import read_headers
 from oncospec.service.answers import tagged
 from oncospec.service.problems import ProblemError
 from oncospec.service.reads import Store
@@ -81,10 +82,6 @@ def concept_view(document: dict[str, object], view: str) -> dict[str, object]:
     return concept
 
 
-def _document(value: str | None) -> dict[str, object] | None:
-    return None if value is None else cast('dict[str, object]', json.loads(value))
-
-
 class Terminology:
     """The terminology routes over the reader's store."""
 
@@ -94,21 +91,16 @@ class Terminology:
     async def get_concept(
         self,
         request: Request,
-        t: Annotated[str, Path(pattern=pattern('terminology'))],
-        v: Annotated[str, Path(pattern=pattern('version'))],
-        code: Annotated[str, Path(pattern=pattern('code'))],
+        t: TerminologyParam,
+        v: VersionParam,
+        code: CodeParam,
         view: Annotated[Literal['summary', 'full'], Query()] = 'summary',
     ) -> Response:
         """A2: the concept `code` of the state `t@v` in the view asked for."""
         check_query(request, _QUERY)
         document, state = await self._read(t, v, code)
-        headers: dict[str, str] = {}
-        if v == 'current':
-            query = f'?{request.url.query}' if request.url.query else ''
-            headers['Content-Location'] = f'/terminology/{t}@{state["version"]}/concepts/{code}{query}'
-        headers['Cache-Control'] = CURRENT_CACHE if v == 'current' else PINNED_CACHE
         body = {'state': state, 'license': license_of(state), 'concept': concept_view(document, view)}
-        return tagged(request, body, headers)
+        return tagged(request, body, read_headers(request, v, f'/terminology/{t}@{state["version"]}/concepts/{code}'))
 
     async def list_terminologies(self, request: Request) -> Response:
         """A1: each terminology with a loaded state, by name, with the version its `current` names, if any."""
@@ -120,9 +112,7 @@ class Terminology:
                 terminology['current'] = entry.state.version
         return tagged(request, {'terminologies': list(terminologies.values())}, {'Cache-Control': CURRENT_CACHE})
 
-    async def list_versions(
-        self, request: Request, t: Annotated[str, Path(pattern=pattern('terminology'))]
-    ) -> Response:
+    async def list_versions(self, request: Request, t: TerminologyParam) -> Response:
         """A1: every loaded state of `t`, in load order, with its release's date where it is read and whether
         `current` names it."""
         check_query(request, frozenset())
@@ -132,9 +122,7 @@ class Terminology:
         ]
         return tagged(request, {'terminology': t, 'versions': versions}, {'Cache-Control': CURRENT_CACHE})
 
-    async def list_channels(
-        self, request: Request, t: Annotated[str, Path(pattern=pattern('terminology'))]
-    ) -> Response:
+    async def list_channels(self, request: Request, t: TerminologyParam) -> Response:
         """A1: the channels of `t` that name a state: `current`, the only one, when it names one."""
         check_query(request, frozenset())
         channels = [
@@ -159,7 +147,7 @@ class Terminology:
             read.state = state_answer(state)
             row = cast('asyncpg.Record', await read.connection.fetchrow(_CONCEPT.format(schema=state.schema), code))
         date, stored = cast('tuple[str | None, str | None]', tuple(row))
-        document = _document(stored)
+        document = document_of(stored)
         answer = state_answer(state, date)
         if document is None:
             raise ProblemError('unknown-concept', f'{state.source}@{state.version} holds no concept {code}', answer)

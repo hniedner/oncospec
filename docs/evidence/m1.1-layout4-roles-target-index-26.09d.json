@@ -1,0 +1,132 @@
+{
+ "concepts": 225,
+ "top_targets": [
+  "C14225",
+  "C17133",
+  "C19077",
+  "C13410",
+  "C16747"
+ ],
+ "rounds": [
+  {
+   "round": 0,
+   "index": "without",
+   "clients": 1,
+   "queries": 795,
+   "p50_ms": 17.9,
+   "p95_ms": 34.5,
+   "max_ms": 186.7,
+   "wall_s": 15.91
+  },
+  {
+   "round": 0,
+   "index": "without",
+   "clients": 4,
+   "queries": 795,
+   "p50_ms": 28.2,
+   "p95_ms": 60.8,
+   "max_ms": 306.6,
+   "wall_s": 6.77
+  },
+  {
+   "round": 0,
+   "index": "with",
+   "clients": 1,
+   "queries": 795,
+   "p50_ms": 5.9,
+   "p95_ms": 19.6,
+   "max_ms": 38.6,
+   "wall_s": 6.07
+  },
+  {
+   "round": 0,
+   "index": "with",
+   "clients": 4,
+   "queries": 795,
+   "p50_ms": 8.5,
+   "p95_ms": 48.3,
+   "max_ms": 104.1,
+   "wall_s": 3.28
+  },
+  {
+   "round": 1,
+   "index": "without",
+   "clients": 1,
+   "queries": 795,
+   "p50_ms": 20.9,
+   "p95_ms": 37.4,
+   "max_ms": 171.9,
+   "wall_s": 18.23
+  },
+  {
+   "round": 1,
+   "index": "without",
+   "clients": 4,
+   "queries": 795,
+   "p50_ms": 31.2,
+   "p95_ms": 81.8,
+   "max_ms": 199.8,
+   "wall_s": 8.14
+  },
+  {
+   "round": 1,
+   "index": "with",
+   "clients": 1,
+   "queries": 795,
+   "p50_ms": 5.6,
+   "p95_ms": 16.7,
+   "max_ms": 39.7,
+   "wall_s": 5.27
+  },
+  {
+   "round": 1,
+   "index": "with",
+   "clients": 4,
+   "queries": 795,
+   "p50_ms": 5.6,
+   "p95_ms": 23.4,
+   "max_ms": 122.2,
+   "wall_s": 1.88
+  },
+  {
+   "round": 2,
+   "index": "without",
+   "clients": 1,
+   "queries": 795,
+   "p50_ms": 15.7,
+   "p95_ms": 28.3,
+   "max_ms": 183.6,
+   "wall_s": 14.13
+  },
+  {
+   "round": 2,
+   "index": "without",
+   "clients": 4,
+   "queries": 795,
+   "p50_ms": 25.3,
+   "p95_ms": 51.6,
+   "max_ms": 100.0,
+   "wall_s": 5.86
+  },
+  {
+   "round": 2,
+   "index": "with",
+   "clients": 1,
+   "queries": 795,
+   "p50_ms": 6.6,
+   "p95_ms": 20.6,
+   "max_ms": 83.2,
+   "wall_s": 6.65
+  },
+  {
+   "round": 2,
+   "index": "with",
+   "clients": 4,
+   "queries": 795,
+   "p50_ms": 9.0,
+   "p95_ms": 30.5,
+   "max_ms": 61.8,
+   "wall_s": 2.4
+  }
+ ]
+}

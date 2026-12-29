@@ -45,6 +45,8 @@ CHECKS: Final[tuple[Any, ...]] = (
 
 
 PARAMETERS: Final = contract()['components']['parameters']
+VALUE_SETS: Final = ('C126659', 'C116977', 'C118464')
+"""Value sets of the fixture: flagged `Yes` with three members, without a flag with nine, flagged `Yes` with none."""
 
 
 def _valid(value: object, name: str) -> bool:
@@ -63,6 +65,8 @@ def steer(values: dict[str, object], codes: list[str], version: str) -> dict[str
         steered['v'] = 'current' if len(str(steered['v'])) % 2 else version
     if _valid(steered.get('code'), 'code') and (number := int(str(steered['code'])[1:])) % 3:
         steered['code'] = codes[number % len(codes)]
+    if _valid(steered.get('id'), 'valueSet') and (number := int(str(steered['id'])[1:])) % 3:
+        steered['id'] = VALUE_SETS[number % len(VALUE_SETS)]
     return steered
 
 

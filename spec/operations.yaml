@@ -52,7 +52,9 @@ rule_notes:
     local installation: caDSR will require authentication (tracker D-4, #1163). Tiers, quotas
     and limit headers are deferred to the cloud phase.
   X10: Time limits are published per operation; jobs are deferred until an operation needs one (P4).
-  X11: Cache validators are in the first version; compression is deferred to the cloud phase.
+  X11: >-
+    Cache validators are in the first version, on every GET; a POST answer (A3, and later A7's replacements)
+    carries no validator and is never stored (`no-store`); compression is deferred to the cloud phase.
   X12: The contract is written by hand in spec/openapi.yaml and the served contract is compared with it.
   X14: >-
     Terminology routes, the contract (`/openapi.json`) and the platform routes `/platform/states` and
@@ -104,7 +106,9 @@ terminology:
     mcp_tools: [get_concept_hierarchy, expand_cohort]
     scope: in
     source: derived
-    note: Each descendant carries shortest-path depth, status and an active flag; the list states a total.
+    note: >-
+      Each descendant carries shortest-path depth, status and an active flag; the list states a total. OncoSpec's own
+      addition (D31): each parent and child carries the number of its children.
   - id: A5
     title: Relationships of a concept
     form:
@@ -121,9 +125,6 @@ terminology:
     mcp_tools: [list_relationships, expand_cohort]
     scope: in
     source: ncit-release
-    open: >-
-      NCIt does not mark which roles exclude. The classification by stable code needs a
-      published source or an owner-approved list; it is not inferred from role names.
   - id: A7
     title: History and replacements
     form:
@@ -133,7 +134,10 @@ terminology:
     mcp_tools: [resolve_retired_code]
     scope: in
     source: ncit-release
-    open: Which EVS history file supplies replacement events, and whether it is published per release.
+    note: >-
+      From the release's own subset_cumulative_history_<v>.zip, which the EVS file server publishes with most releases
+      (#47): create, merge, split and retire, without edits. A release built without the file says so. The history
+      gives dated events, not the releases that held a code, so CRh-EVS-04 is answered only in part.
   - id: A8
     title: Search with defined match types and checked filters
     form:
@@ -211,6 +215,17 @@ terminology:
     scope: in
     source: derived
     note: Each typed word matches the beginning of a word in a name or synonym, in any order; each result says what matched.
+  - id: A17
+    title: The top concepts of a terminology
+    form:
+      - GET /terminology/{t}@{v}/top-concepts?cursor=
+    requests: []
+    mcp_tools: []
+    scope: in
+    source: derived
+    note: >-
+      OncoSpec's own addition (docs/DECISIONS.md, D31; owner, 2026-12-26): the tracker has no such read. A16 is kept
+      for a release's closed lists (#49).
 
 registry:
   - id: B1

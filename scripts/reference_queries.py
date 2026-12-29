@@ -5,36 +5,53 @@ It is written from the definitions in `oncospec.queries` (the docstrings), not f
 and this one are two independent readings: `tests/test_queries.py` compares them on the fixture, and
 `scripts/check_d5.py` on the full release. It returns the dataclasses of `oncospec.queries` and raises its `QueryError`.
 
-`Reference(state_dir)` reads `names.jsonl`, `closure.jsonl`, `associations.jsonl`, `parents.jsonl` and `release.json`
-once, and the concepts' codes and statuses from `concepts.jsonl` in the same pass; the annotations of one property are
-read from `concepts.jsonl` the first time a filter names that property (one streaming pass, then kept), and the
-documents of a page of parents or children in one streaming pass of their own, so the full release's concepts file is
-never held whole. A search or a completion is one pass over the name rows.
+`Reference(state_dir)` reads `names.jsonl`, `closure.jsonl`, `roles.jsonl`, `associations.jsonl`, `parents.jsonl` and
+`release.json` once, and the concepts' codes and statuses from `concepts.jsonl` in the same pass; the annotations of one
+property are read from `concepts.jsonl` the first time a filter names that property (one streaming pass, then kept),
+and the documents of a page of parents, children, ancestors, descendants or relationships in one streaming pass of
+their own, so the full release's concepts file is never held whole. A search or a completion is one pass over the name
+rows.
+
+The paths of a concept (A4) are walked over `parents.jsonl`'s parents, each code's in number order, so they come in the
+order of their codes' numbers as tuples; the number of paths up from each code is counted once and kept, and a page's
+walk skips whole branches by it.
+
+The relationships of a concept (A5) are the rows of `roles.jsonl` and `associations.jsonl` with it as subject
+(outgoing) or as target (incoming), one item per row. Their order is a total order: direction (`DIRECTIONS`), type
+(role, then association), the kind's number, the other concept's number, and for a role its `in`, its `expression`,
+and its `nesting` as the text `json.dumps(nesting, separators=(',', ':'))`, each step's keys `operator`, `member` in
+that order. The keyset, and so the cursor key the store must use alike, is the last item's (direction, type, kind,
+other, place text), the place text being `json.dumps({'in': ..., 'expression': ..., 'nesting': ...}, sort_keys=True,
+separators=(',', ':'))` for a role and `''` for an association; it is compared in the order above, not as text.
 """
 
 from collections import defaultdict
 from dataclasses import astuple
+from itertools import islice
 import json
-import sys
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
 from typing import NamedTuple
 from typing import final
 
+from oncospec.hierarchy import EDGES
+from oncospec.hierarchy import PathPage
+from oncospec.hierarchy import Reached
+from oncospec.hierarchy import ReachedPage
+from oncospec.hierarchy import Related
+from oncospec.hierarchy import RelatedPage
 from oncospec.queries import ALL_ROLES
 from oncospec.queries import ANY_VALUE_SET
-from oncospec.queries import EDGES
+from oncospec.queries import DIRECTIONS
 from oncospec.queries import MATCHES
 from oncospec.queries import ROLES
-from oncospec.queries import Descendant
-from oncospec.queries import DescendantsPage
 from oncospec.queries import Hit
 from oncospec.queries import Match
 from oncospec.queries import Name
 from oncospec.queries import QueryError
-from oncospec.queries import Related
-from oncospec.queries import RelatedPage
+from oncospec.queries import Relationship
+from oncospec.queries import RelationshipPage
 from oncospec.queries import SearchKey
 from oncospec.queries import SearchPage
 from oncospec.queries import UsageEntry
@@ -46,7 +63,9 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-    from oncospec.queries import Edge
+    from oncospec.hierarchy import Edge
+    from oncospec.queries import Direction
+    from oncospec.queries import KindType
 
 _STATUS: Final = 'P310'
 _PREFERRED: Final = 'P108'
@@ -100,6 +119,44 @@ def _kind(row: _Row) -> int:
     return 0 if row.kind == _PREFERRED else 1
 
 
+_TYPES: Final[tuple[KindType, ...]] = ('role', 'association')
+
+type _Place = tuple[str, int, str]
+type _LinkKey = tuple[int, int, int, int, _Place]
+
+
+class _Link(NamedTuple):
+    """One row of `roles.jsonl` or `associations.jsonl`: its subject, type, kind, target and place text."""
+
+    code: str
+    type: KindType
+    kind: str
+    target: str
+    place: str
+
+
+def _place_text(row: dict[str, Any]) -> str:
+    """A role row's place as the cursor holds it: `in`, `expression` and `nesting`, keys sorted, compact."""
+    place = {'in': row['in'], 'expression': row['expression'], 'nesting': row['nesting']}
+    return json.dumps(place, sort_keys=True, separators=(',', ':'))
+
+
+def _place_order(place: str) -> _Place:
+    """A place text's part of the order: `in`, `expression`, then the nesting's compact text; empty for an
+    association."""
+    if not place:
+        return '', 0, ''
+    parsed = json.loads(place)
+    steps = [{'operator': step['operator'], 'member': step['member']} for step in parsed['nesting']]
+    return parsed['in'], parsed['expression'], json.dumps(steps, separators=(',', ':'))
+
+
+def _link_order(key: tuple[str, str, str, str, str]) -> _LinkKey:
+    """A (direction, type, kind, other, place text) key's place in a relationships list."""
+    direction, kind_type, kind, other, place = key
+    return DIRECTIONS.index(direction), _TYPES.index(kind_type), number(kind), number(other), _place_order(place)
+
+
 @final
 class Reference:
     """The files of one built state, read once."""
@@ -118,12 +175,18 @@ class Reference:
         self._concepts: set[str]
         self._status_of: dict[str, set[str]]
         self._concepts, self._status_of = self._read_concepts()
-        self._subsets: dict[str, set[str]] = self._read_subsets()
-        self._closure: dict[str, list[tuple[int, str]]] = self._read_closure()
+        self._outgoing: dict[str, list[_Link]]
+        self._incoming: dict[str, list[_Link]]
+        self._subsets: dict[str, set[str]]
+        self._outgoing, self._incoming, self._subsets = self._read_links()
+        self._down: dict[str, list[tuple[int, str]]]
+        self._up: dict[str, list[tuple[int, str]]]
+        self._down, self._up = self._read_closure()
         self._by_property: dict[str, dict[str, set[str]]] = {}
         self._parents: dict[str, dict[str, set[Edge]]]
         self._children: dict[str, dict[str, set[Edge]]]
         self._parents, self._children = self._read_edges()
+        self._path_counts: dict[str, int] = {}
 
     @property
     def concepts(self) -> frozenset[str]:
@@ -133,8 +196,7 @@ class Reference:
     @property
     def roots(self) -> frozenset[str]:
         """The concepts that are no concept's descendant: those without a parent."""
-        below = {descendant for rows in self._closure.values() for _, descendant in rows}
-        return frozenset(self._concepts - below)
+        return frozenset(self._concepts - self._up.keys())
 
     def _read_concepts(self) -> tuple[set[str], dict[str, set[str]]]:
         concepts: set[str] = set()
@@ -146,20 +208,36 @@ class Reference:
                     status[annotation['value']].add(concept['code'])
         return concepts, status
 
-    def _read_subsets(self) -> dict[str, set[str]]:
+    def _read_links(self) -> tuple[dict[str, list[_Link]], dict[str, list[_Link]], dict[str, set[str]]]:
+        """Subject to its rows of roles and associations, target to the same rows, and each A8 target (a subset) to
+        its members."""
+        outgoing: dict[str, list[_Link]] = defaultdict(list)
+        incoming: dict[str, list[_Link]] = defaultdict(list)
         subsets: dict[str, set[str]] = defaultdict(set)
+        links = [
+            _Link(row['code'], 'role', row['role'], row['target'], _place_text(row))
+            for row in _lines(self._dir / 'roles.jsonl')
+        ]
         for row in _lines(self._dir / 'associations.jsonl'):
+            links.append(_Link(row['code'], 'association', row['association'], row['target'], ''))
             if row['association'] == 'A8':
                 subsets[row['target']].add(row['code'])
-        return subsets
+        for link in links:
+            outgoing[link.code].append(link)
+            incoming[link.target].append(link)
+        return outgoing, incoming, subsets
 
-    def _read_closure(self) -> dict[str, list[tuple[int, str]]]:
-        closure: dict[str, list[tuple[int, str]]] = defaultdict(list)
+    def _read_closure(self) -> tuple[dict[str, list[tuple[int, str]]], dict[str, list[tuple[int, str]]]]:
+        """Ancestor to its (depth, descendant) rows, and descendant to its (depth, ancestor) rows, each list by depth,
+        then code number."""
+        down: dict[str, list[tuple[int, str]]] = defaultdict(list)
+        up: dict[str, list[tuple[int, str]]] = defaultdict(list)
         for row in _lines(self._dir / 'closure.jsonl'):
-            closure[row['ancestor']].append((row['depth'], row['descendant']))
-        for rows in closure.values():
-            rows.sort()
-        return closure
+            down[row['ancestor']].append((row['depth'], row['descendant']))
+            up[row['descendant']].append((row['depth'], row['ancestor']))
+        for rows in (*down.values(), *up.values()):
+            rows.sort(key=_reach_order)
+        return down, up
 
     def _read_edges(self) -> tuple[dict[str, dict[str, set[Edge]]], dict[str, dict[str, set[Edge]]]]:
         """Code to parent to the kinds of edge between them, and parent to code to the same."""
@@ -176,6 +254,8 @@ class Reference:
         last is read."""
         wanted = codes & self._concepts
         found: dict[str, dict[str, Any]] = {}
+        if not wanted:
+            return found
         for concept in _lines(self._dir / 'concepts.jsonl'):
             if concept['code'] in wanted:
                 found[concept['code']] = concept
@@ -302,44 +382,171 @@ class Reference:
 
     def descendants(
         self, code: str, *, max_depth: int | None = None, after: tuple[int, str] | None = None, limit: int
-    ) -> DescendantsPage:
-        """`oncospec.queries.descendants`, evaluated over the files."""
-        if code not in self._concepts:
-            message = f'code {code!r} is not a concept of the state'
-            raise QueryError(message)
-        within = [row for row in self._closure.get(code, []) if max_depth is None or row[0] <= max_depth]
-        later = [row for row in within if after is None or row > after]
+    ) -> ReachedPage:
+        """`oncospec.hierarchy.descendants`, evaluated over the files: the rows of `closure.jsonl` with `code` as
+        ancestor, within `max_depth` if given."""
+        self._check(code, limit)
+        return self._reached(self.below(code, max_depth), after, limit)
+
+    def ancestors(self, code: str, *, after: tuple[int, str] | None = None, limit: int) -> ReachedPage:
+        """`oncospec.hierarchy.ancestors`, evaluated over the files: the rows of `closure.jsonl` with `code` as
+        descendant."""
+        self._check(code, limit)
+        return self._reached(self._up.get(code, []), after, limit)
+
+    def below(self, code: str, max_depth: int | None = None) -> list[tuple[int, str]]:
+        """The (depth, descendant) rows of `code`, within `max_depth` if given, by depth, then code number; no
+        documents are read. A code the state has no concept for is refused."""
+        self._known(code)
+        return [row for row in self._down.get(code, []) if max_depth is None or row[0] <= max_depth]
+
+    def _reached(self, rows: list[tuple[int, str]], after: tuple[int, str] | None, limit: int) -> ReachedPage:
+        """A page of `rows` (in `_reach_order`) after the (depth, code) `after`, each with its document."""
+        later = [row for row in rows if after is None or _reach_order(row) > _reach_order(after)]
         page = later[:limit]
-        more = len(later) > limit
-        return DescendantsPage(len(within), [Descendant(d, depth) for depth, d in page], page[-1] if more else None)
+        documents = self._documents({other for _, other in page})
+        reached = [Reached(other, depth, documents.get(other)) for depth, other in page]
+        return ReachedPage(len(rows), reached, page[-1] if len(later) > limit else None)
 
     def parents(self, code: str, *, after: str | None = None, limit: int) -> RelatedPage:
-        """`oncospec.queries.parents`, evaluated over the files: the concepts a row of `parents.jsonl` names as a
+        """`oncospec.hierarchy.parents`, evaluated over the files: the concepts a row of `parents.jsonl` names as a
         parent of `code`."""
         return self._related(code, self._parents, after, limit)
 
     def children(self, code: str, *, after: str | None = None, limit: int) -> RelatedPage:
-        """`oncospec.queries.children`, evaluated over the files: the concepts a row of `parents.jsonl` gives `code`
+        """`oncospec.hierarchy.children`, evaluated over the files: the concepts a row of `parents.jsonl` gives `code`
         as a parent."""
         return self._related(code, self._children, after, limit)
 
     def _related(self, code: str, links: dict[str, dict[str, set[Edge]]], after: str | None, limit: int) -> RelatedPage:
         """A page of the concepts `links` relates to `code`, each once with its kinds of edge, by code number."""
-        if code not in self._concepts:
-            message = f'code {code!r} is not a concept of the state'
-            raise QueryError(message)
-        if limit < 1:
-            raise QueryError(f'limit {limit}: a page holds at least one result')
+        self._check(code, limit)
         linked = links.get(code, {})
         ordered = sorted(linked, key=number)
         later = [other for other in ordered if after is None or number(other) > number(after)]
         page = later[:limit]
         documents = self._documents(set(page))
         related = [
-            Related(other, tuple(kind for kind in EDGES if kind in linked[other]), documents.get(other))
+            Related(
+                other,
+                tuple(kind for kind in EDGES if kind in linked[other]),
+                documents.get(other),
+                len(self._children.get(other, {})) if other in documents else None,
+            )
             for other in page
         ]
         return RelatedPage(len(ordered), related, page[-1] if len(later) > limit else None)
+
+    def paths(self, code: str, *, offset: int = 0, limit: int) -> PathPage:
+        """`oncospec.hierarchy.paths`, evaluated over the files: the paths from `code` up `parents.jsonl`'s parents (a
+        pair held by both kinds of edge is one step) to a concept without parents or a parent the state holds no
+        concept of, in the order of their codes' numbers; the `limit` paths after `offset`, each code's document, and
+        each concept's number of children."""
+        self._check(code, limit)
+        total = self._path_count(code)
+        page = list(islice(self._walk(code, offset), limit)) if offset < total else []
+        codes = dict.fromkeys(step for path in page for step in path)
+        documents = self._documents(set(codes))
+        after = offset + limit if offset + limit < total else None
+        below = {step: len(self._children.get(step, {})) for step in codes if documents.get(step) is not None}
+        return PathPage(total, page, {step: documents.get(step) for step in codes}, after, below)
+
+    def _steps(self, code: str) -> list[str]:
+        """The parents a path goes on to from `code`, by number. `parents.jsonl` has rows only of the state's concepts,
+        so a parent the state holds no concept of has none and ends its path."""
+        return sorted(self._parents.get(code, {}), key=number)
+
+    def _path_count(self, code: str) -> int:
+        """The number of paths from `code` up; counted once."""
+        if code not in self._path_counts:
+            steps = self._steps(code)
+            self._path_counts[code] = sum(self._path_count(parent) for parent in steps) if steps else 1
+        return self._path_counts[code]
+
+    def _walk(self, code: str, skip: int) -> Iterator[tuple[str, ...]]:
+        """The paths from `code` up, in order, after the first `skip` (fewer than the paths of `code`): a parent's
+        whole branch is skipped by its count."""
+        steps = self._steps(code)
+        if not steps:
+            yield (code,)
+            return
+        for parent in steps:
+            count = self._path_count(parent)
+            if skip < count:
+                for rest in self._walk(parent, skip):
+                    yield (code, *rest)
+            skip = max(skip - count, 0)
+
+    def relationships(
+        self,
+        code: str,
+        *,
+        kind: str | None = None,
+        direction: Direction | None = None,
+        after: tuple[str, str, str, str, str] | None = None,
+        limit: int,
+    ) -> RelationshipPage:
+        """`oncospec.queries.relationships`, evaluated over the files: the rows of `roles.jsonl` and
+        `associations.jsonl` with `code` as subject (outgoing) or target (incoming), of `kind` and in `direction` if
+        given, in the order and by the keyset of the module's docstring."""
+        self._check(code, limit)
+        ways: tuple[tuple[Direction, dict[str, list[_Link]]], ...] = (
+            ('outgoing', self._outgoing),
+            ('incoming', self._incoming),
+        )
+        keyed: list[tuple[tuple[Direction, KindType, str, str, str], _Link]] = [
+            ((way, link.type, link.kind, link.target if way == 'outgoing' else link.code, link.place), link)
+            for way, links in ways
+            if direction in {None, way}
+            for link in links.get(code, [])
+            if kind in {None, link.kind}
+        ]
+        keyed.sort(key=lambda item: _link_order(item[0]))
+        later = [item for item in keyed if after is None or _link_order(item[0]) > _link_order(after)]
+        page = later[:limit]
+        documents = self._documents({key[3] for key, _ in page})
+        items = [
+            Relationship(
+                key[0],
+                link.kind,
+                link.type,
+                key[3],
+                documents.get(key[3]),
+                json.loads(link.place) if link.place else None,
+            )
+            for key, link in page
+        ]
+        return RelationshipPage(len(keyed), items, page[-1][0] if len(later) > limit else None)
+
+    def own_roles(self, code: str) -> frozenset[tuple[str, str]]:
+        """The (role, target) pairs of the rows of `roles.jsonl` with `code` as subject."""
+        self._known(code)
+        return frozenset((link.kind, link.target) for link in self._outgoing.get(code, []) if link.type == 'role')
+
+    def inherited_roles(self, code: str) -> frozenset[tuple[str, str]]:
+        """The (role, target) pairs of the own roles of `code` and of each of its ancestors in `closure.jsonl`: what
+        EVS lists as a concept's roles, own and inherited."""
+        found = set(self.own_roles(code))
+        for _, ancestor in self._up.get(code, []):
+            found.update((link.kind, link.target) for link in self._outgoing.get(ancestor, []) if link.type == 'role')
+        return frozenset(found)
+
+    def _known(self, code: str) -> None:
+        """Refuse a code the state has no concept for."""
+        if code not in self._concepts:
+            message = f'code {code!r} is not a concept of the state'
+            raise QueryError(message)
+
+    def _check(self, code: str, limit: int) -> None:
+        """Refuse a code the state has no concept for, and a page of fewer than one result."""
+        self._known(code)
+        if limit < 1:
+            raise QueryError(f'limit {limit}: a page holds at least one result')
+
+
+def _reach_order(row: tuple[int, str]) -> tuple[int, int]:
+    """A (depth, code) row's place in an ancestors or descendants list: by depth, then code number."""
+    return row[0], number(row[1])
 
 
 def _numbers(key: tuple[str, str]) -> tuple[int, tuple[int, ...]]:
@@ -376,8 +583,8 @@ class UsageReference:
     ) -> UsagePage:
         """`oncospec.queries.usage`, evaluated over the files."""
         _check_usage(roles, limit)
-        below = self._terminology.descendants(code, limit=sys.maxsize).descendants  # refuses a code with no concept
-        codes = [code, *(descendant.code for descendant in below)] if descendants else [code]
+        below = self._terminology.below(code)  # refuses a code with no concept
+        codes = [code, *(other for _, other in below)] if descendants else [code]
         entries: dict[tuple[str, str], set[Use]] = defaultdict(set)
         for element, use in (found for used in codes for found in self._uses.get(used, [])):
             if use.role in roles:

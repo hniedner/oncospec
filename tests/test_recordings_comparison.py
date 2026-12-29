@@ -56,9 +56,8 @@ EXPLAINED: Final[dict[Difference, int]] = {
     ('properties', 'A2 only', 'P108', 'Preferred_Name'): 21,
     # EVS leaves out the file's rdfs:label, which repeats the preferred name; A2 serves what the file holds.
     ('properties', 'A2 only', 'rdfs:label', 'label'): 21,
-    # EVS names the file's oboInOwl:hasDbXref `xRef`; the values are the same.
-    ('properties', 'A2 only', 'oboInOwl:hasDbXref', 'hasDbXref'): 2,
-    ('properties', 'EVS only', 'oboInOwl:hasDbXref', 'xRef'): 2,
+    # A field EVS's recordings lack: the file's NHC0, the concept's code, which the full view keeps as an entry.
+    ('properties', 'A2 only', 'NHC0', 'code'): 21,
     # EVS writes ASCII quotation marks where the file's text has U+201D; the rest of the value is the same.
     ('properties', 'A2 only', 'P376', 'Term_Browser_Value_Set_Description'): 1,
     ('properties', 'EVS only', 'P376', 'Term_Browser_Value_Set_Description'): 1,
@@ -166,7 +165,8 @@ def test_a2s_full_view_differs_from_evs_in_exactly_the_explained_ways(client: Te
 
 def test_each_difference_is_what_its_reason_says(client: TestClient, database: Database, loaded: State) -> None:
     """Given the explained differences, then the data bears out each reason: the file's rdfs:label repeats the name;
-    the xRef rows carry the file's hasDbXref values; the P376 values differ only by U+201D against an ASCII quote;
+    no recording holds an NHC0 property, and A2's holds the concept's code; the xRef rows carry the file's hasDbXref
+    values; the P376 values differ only by U+201D against an ASCII quote;
     every concept with a Logical_Definition row has an owl:equivalentClass in the fixture, and the row is `true`."""
     cut = recorded()['concepts']
     views = full_views(client)
@@ -184,6 +184,8 @@ def test_each_difference_is_what_its_reason_says(client: TestClient, database: D
         evs_properties = body.get('properties', [])
         if 'properties' not in body:
             continue
+        assert [e['value'] for e in entries if e['code'] == 'NHC0'] == [code], code
+        assert not [p for p in evs_properties if p.get('code') == 'NHC0'], code
         assert [e['value'] for e in entries if e['code'] == 'oboInOwl:hasDbXref'] == [
             p['value'] for p in evs_properties if p['type'] == 'xRef'
         ], code
