@@ -19,6 +19,7 @@ const props = {
 	view: 'side' as const,
 	total: 0,
 	filtered: false,
+	large: false,
 	rows: [],
 	onfind: vi.fn()
 };

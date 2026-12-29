@@ -14,12 +14,14 @@
 	} from './concept';
 	import CopyButtons from './CopyButtons.svelte';
 	import type { Growing, ListPage } from './growing.svelte';
+	import Enlarge from './Enlarge.svelte';
 	import HierarchyTree from './HierarchyTree.svelte';
 	import HistoryList from './HistoryList.svelte';
 	import Merges from './Merges.svelte';
 	import type { History, Path } from './page';
 	import RelationsSection from './RelationsSection.svelte';
 	import Requests from './Requests.svelte';
+	import { Tile } from './tile.svelte';
 
 	interface Props {
 		release: Release;
@@ -42,6 +44,7 @@
 	let definitions = $derived(definitionsOf(concept));
 	let synonyms = $derived(synonymsOf(concept));
 	let words = $derived(statusWords(concept));
+	const tile = new Tile();
 	let chosen = $state.raw<readonly string[]>([]);
 </script>
 
@@ -100,8 +103,15 @@
 		</section>
 		{#if history}<HistoryList {release} {code} events={history.events} />{/if}
 	</div>
-	<section aria-labelledby="hierarchy">
+	<section
+		{@attach tile.attach}
+		class={['tile', 'hierarchy', tile.large && 'large']}
+		role={tile.large ? 'dialog' : undefined}
+		aria-modal={tile.large || undefined}
+		aria-labelledby="hierarchy"
+	>
 		<h2 id="hierarchy">Hierarchy</h2>
+		<Enlarge {tile} name="Hierarchy" />
 		<HierarchyTree {release} {code} {paths} {api} {chosen} />
 	</section>
 </div>

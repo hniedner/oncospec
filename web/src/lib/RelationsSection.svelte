@@ -240,7 +240,7 @@
 					<Pagination {...source.pager} label="Pages of parents and children" />
 				{/if}
 			{/snippet}
-			{#snippet graph()}
+			{#snippet graph(large)}
 				<GraphPane
 					wanted={arrangement !== 'table' && relations.rows.length > 0}
 					graph={linked}
@@ -250,6 +250,7 @@
 					total={children.total}
 					filtered={source.query.search !== ''}
 					rows={relations.rows}
+					{large}
 					onfind={search}
 				/>
 			{/snippet}

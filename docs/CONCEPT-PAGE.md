@@ -46,6 +46,13 @@ search by name comes later.
    have none, in words, and looks like an end in the graph: a bare 0 reads as unknown.
 5. The API requests behind the page, folded.
 
+Hierarchy, table and graph can each take the whole window (#140), by a button in the tile's upper right corner; the same
+button, or Escape, brings the page back as it was, where it was. The tile stays where it is in the page and lies over
+the rest, which is shut off as long (`inert`); it is then a dialog. The button is a toggle with one name in both states,
+so a screen reader tells the change as its state. An Escape in a filter with text empties the filter first. The graph is laid out anew
+for the window's shape. A followed link opens its page at the usual size, and none of this is in the address. It is not
+the browser's own full screen: Safari on the iPhone has that for videos only.
+
 Beside the name stand two buttons: copy the code with its name (`C4817 Ewing Sarcoma`), and copy the link.
 
 In a release built without its history file the page says that its history is not published. Task 4 cannot be done

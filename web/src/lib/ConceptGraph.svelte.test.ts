@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { View } from './address';
@@ -32,7 +32,17 @@ const around: Neighbours = { parents: [item('C7', 'Above')], children: [] };
 function shown(view: View = 'side', read = () => Promise.resolve(around), total = 1) {
 	const rows = rowsOf([item('C1', 'Parent one')], [item('C2', 'Child one')]);
 	const graph = new GraphState({ code: 'C9', name: 'Middle', childCount: total }, () => rows, read);
-	const props = { graph, release, named: 'C9 Middle', view, total, filtered: false, rows, onfind: vi.fn() };
+	const props = {
+		graph,
+		release,
+		named: 'C9 Middle',
+		view,
+		total,
+		filtered: false,
+		large: false,
+		rows,
+		onfind: vi.fn()
+	};
 	return { graph, ...render(ConceptGraph, props), props };
 }
 const given = (name: string) => drawing.props?.[name];
@@ -168,7 +178,7 @@ test('the lines say what is left out, of the page and of an opened concept', asy
 		() => Promise.resolve({ parents: [], children: many(40) })
 	);
 	const props = { graph, release, named: 'C9', view: 'side' as const, total: 41, filtered: true, rows };
-	render(ConceptGraph, { ...props, onfind: vi.fn() });
+	render(ConceptGraph, { ...props, large: false, onfind: vi.fn() });
 	expect(screen.getByText('40 of 41 children drawn; choose others in the table')).toBeTruthy();
 	expect(screen.getByText('The filter narrows the table; the graph shows all.')).toBeTruthy();
 
@@ -218,6 +228,7 @@ test('where the release does not say whether a concept has children, the graph d
 		graph,
 		release,
 		named: 'C9 Middle',
+		large: false,
 		view: 'side',
 		total: 1,
 		filtered: false,
@@ -231,4 +242,21 @@ test('where the release does not say whether a concept has children, the graph d
 	expect(given('nodes')).toContainEqual(expect.objectContaining({ id: 'C3', type: undefined }));
 	screen.getByRole('link', { name: 'Named only' });
 	expect(screen.queryByText(/child/, { selector: '.chosen *' })?.textContent).toBe('Open its parents and children');
+});
+
+test('in the whole window the graph is laid out anew, and does not lead to the table behind it', async () => {
+	const { graph, rerender, props } = shown();
+	graph.choose('C1', false);
+	await screen.findByRole('button', { name: 'Show in the table' });
+
+	await rerender({ ...props, large: true });
+
+	expect(screen.queryByRole('button', { name: 'Show in the table' })).toBeNull();
+	await waitFor(() => {
+		expect(drawing.relayout).toHaveBeenCalledTimes(1);
+	});
+	await rerender({ ...props, large: false });
+	await waitFor(() => {
+		expect(drawing.relayout).toHaveBeenCalledTimes(2);
+	});
 });

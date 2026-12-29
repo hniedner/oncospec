@@ -19,9 +19,11 @@
 		filtered: boolean;
 		/** What the table holds. */
 		rows: readonly Row[];
+		/** Whether its tile takes the whole window: then the table is behind it. */
+		large: boolean;
 		onfind: (code: string) => void;
 	}
-	let { graph, release, named, view, total, filtered, rows, onfind }: Props = $props();
+	let { graph, release, named, view, total, filtered, rows, large, onfind }: Props = $props();
 
 	let drawing = $state<GraphView<Node, Edge>>();
 	let root = $state<HTMLDivElement>();
@@ -31,7 +33,7 @@
 	let nodes = $derived(new Map(graph.picture.nodes.map((node) => [node.id, node])));
 	let chosen = $derived(graph.chosen.length === 1 ? nodes.get(graph.chosen[0] ?? '') : undefined);
 	let reading = $derived(chosen !== undefined && graph.reading === chosen.id);
-	let inTable = $derived(view !== 'graph' && rows.some(({ code }) => code === chosen?.id));
+	let inTable = $derived(view !== 'graph' && !large && rows.some(({ code }) => code === chosen?.id));
 	let drawn = $derived(childrenDrawn(graph.picture, page?.id ?? ''));
 	/** An opened concept of which not all children are drawn, with how many there are. */
 	let partly = $derived.by(() => {
@@ -53,11 +55,13 @@
 		act();
 	}
 
-	// The graph is laid out anew for the shape its pane has in another arrangement; a move of the divider changes none.
-	let laid = untrack(() => view);
+	// The graph is laid out anew for the shape its pane has in another arrangement, or as the whole window; a move of the
+	// divider changes none.
+	let shape = $derived(large ? 'window' : view);
+	let laid = untrack(() => shape);
 	$effect(() => {
-		if (view === laid) return;
-		laid = view;
+		if (shape === laid) return;
+		laid = shape;
 		if (view !== 'table') void tick().then(() => drawing?.relayout());
 	});
 </script>

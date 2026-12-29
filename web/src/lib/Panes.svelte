@@ -1,11 +1,15 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import type { View } from './address';
+	import Enlarge from './Enlarge.svelte';
+	import { Tile } from './tile.svelte';
 	import { clamp, HIGHEST, LOWEST, START, stepped, storedShares, storeShare, type Divided } from './divider';
 
-	let { view, table, graph }: { view: View; table: Snippet; graph: Snippet } = $props();
+	let { view, table, graph }: { view: View; table: Snippet; graph: Snippet<[boolean]> } = $props();
 
 	const id = $props.id();
+	const tableTile = new Tile();
+	const graphTile = new Tile();
 	let divided = $derived<Divided | undefined>(view === 'table' || view === 'graph' ? undefined : view);
 	// Held here too, so that a browser that refuses the storage still keeps them while the page is open.
 	const shares = $state(storedShares());
@@ -83,11 +87,20 @@
 </script>
 
 <div bind:this={block} class="panes" data-view={view}>
-	<div bind:this={tablePane} id="{id}-table" class={['pane', 'table', first === 'table' && 'first']}>
-		{#if divided}
+	<div
+		bind:this={tablePane}
+		{@attach tableTile.attach}
+		id="{id}-table"
+		class={['pane', 'tile', 'table', first === 'table' && 'first', tableTile.large && 'large']}
+		role={tableTile.large ? 'dialog' : undefined}
+		aria-modal={tableTile.large || undefined}
+		aria-label={tableTile.large ? 'Table' : undefined}
+	>
+		{#if divided && !tableTile.large}
 			<!-- A page of the table has a hundred Tab stops. -->
 			<button type="button" class="plain skip" onclick={() => title?.focus()}>Skip the table</button>
 		{/if}
+		<Enlarge tile={tableTile} name="Table" />
 		{@render table()}
 	</div>
 	{#if divided}
@@ -111,8 +124,16 @@
 			onlostpointercapture={() => (drag = undefined)}
 		></div>
 	{/if}
-	<section id="{id}-graph" class={['pane', 'graph', first === 'graph' && 'first']} aria-labelledby="{id}-title">
+	<section
+		{@attach graphTile.attach}
+		id="{id}-graph"
+		class={['pane', 'tile', 'graph', first === 'graph' && 'first', graphTile.large && 'large']}
+		role={graphTile.large ? 'dialog' : undefined}
+		aria-modal={graphTile.large || undefined}
+		aria-labelledby="{id}-title"
+	>
 		<h3 bind:this={title} id="{id}-title" tabindex="-1">Graph</h3>
-		{@render graph()}
+		<Enlarge tile={graphTile} name="Graph" />
+		{@render graph(graphTile.large)}
 	</section>
 </div>

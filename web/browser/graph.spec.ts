@@ -670,6 +670,7 @@ test('"Start again" goes back to the first picture', async ({ page }) => {
  * to C5449, and those of four filtered lists of ten the children to C5489.
  */
 async function nearlyFull(page: Page): Promise<void> {
+	test.slow(); // each step lays nearly 500 concepts out anew; on a busy machine nine of them pass 30 s
 	await drawn(page, at('C500'), 42, 41);
 	for (let shown = 1; shown <= 9; shown += 1) {
 		if (shown > 1) await page.getByRole('button', { name: 'Next page' }).click();

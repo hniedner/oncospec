@@ -482,6 +482,43 @@ button[aria-disabled='true'] {
 	opacity: 0.6;
 }
 
+/* A tile that can take the whole window has its button for it in its upper right corner. */
+.tile {
+	position: relative;
+}
+
+.enlarge {
+	position: absolute;
+	z-index: 1; /* the graph's legend is beside the heading, over this corner */
+	inset: 0.4rem 0.4rem auto auto;
+	display: grid;
+	place-items: center;
+	width: 2rem;
+	min-height: 2rem;
+	padding: 0;
+}
+
+.enlarge svg {
+	width: 1rem;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.5;
+}
+
+.tile > h2 {
+	margin-inline-end: 2.5rem;
+}
+
+.hierarchy > .enlarge {
+	inset: 1rem 0 auto auto;
+}
+
+/* Beside the filter and the legend stands the button. */
+.pane.table .sdt-search,
+.concept-graph > .legend {
+	margin-inline-end: 2.5rem;
+}
+
 /* Small windows: the panes stand one below the other at their own height, and the page scrolls. */
 .panes {
 	display: flex;
@@ -504,7 +541,7 @@ button[aria-disabled='true'] {
 }
 
 .pane h3 {
-	margin: 0;
+	margin: 0 2.5rem 0 0;
 	font-size: 1rem;
 }
 
@@ -642,4 +679,74 @@ button[aria-disabled='true'] {
 		width: 4px;
 		height: 2.75rem;
 	}
+}
+
+/* The large tile lies over the whole page, which stands still behind it. Its box, or its drawing, takes the room. */
+.tile.large {
+	position: fixed;
+	z-index: 10;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	padding: 0.5rem 0.75rem;
+	border: 0;
+	border-radius: 0; /* the page would be seen, and pressed, in the corners */
+	background: var(--surface);
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+
+.tile.large > * {
+	flex: none;
+}
+
+.large > h2 {
+	margin-top: 0;
+}
+
+.large > .enlarge {
+	inset: 0.4rem 0.75rem auto auto;
+}
+
+.pane.table > .enlarge {
+	top: 1rem; /* on the filter's line */
+}
+
+.large > .sdt {
+	flex: 1 1 0;
+	flex-flow: column;
+	min-height: 0;
+}
+
+.large > .sdt > * {
+	flex: none;
+	align-self: stretch;
+}
+
+.large > .sdt > .sdt-region {
+	flex: 1 1 0;
+	min-height: 6rem;
+}
+
+.large > .concept-graph {
+	display: flex;
+	flex: 1 0 auto;
+	flex-direction: column;
+}
+
+.large > .concept-graph > .drawing {
+	--skg-height: 100%;
+	flex: 1 1 0;
+	min-height: 14rem;
+}
+
+.large > .tree {
+	flex: 1 1 0;
+	min-height: 6rem;
+	max-height: none;
+}
+
+/* WebKit and Firefox let the wheel through to the page, whatever `overscroll-behavior` says. */
+.behind {
+	overflow: hidden;
 }
