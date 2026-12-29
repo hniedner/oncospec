@@ -590,6 +590,43 @@ def test_a_member_without_rows_adds_none(tmp_path: Path, empty: str) -> None:
     assert [key(each) for each in jsonl(built, DATA_ELEMENTS)] == [('9001', '1')]
 
 
+# --- the size of a data element ------------------------------------------------------------------------------------
+
+# The stored line of `bare_row` with a LONGNAME, without the text of that name, written out by hand.
+LINE_AROUND_THE_NAME: Final = '{"PUBLICID":"9001","VERSION":"1","LONGNAME":""}'
+
+
+def named_row(name: str) -> str:
+    return bare_row(f'<LONGNAME>{name}</LONGNAME>\n')
+
+
+@pytest.mark.parametrize(
+    'name',
+    ['x' * (1_000_001 - len(LINE_AROUND_THE_NAME)), '\u00e9' * 500_000],
+    ids=['one byte over', 'fewer characters than the limit but more bytes'],
+)
+def test_a_data_element_whose_stored_line_is_over_a_million_bytes_fails_the_build_naming_it(
+    tmp_path: Path, name: str
+) -> None:
+    assert_refused(tmp_path, {FIRST: member(named_row(name))}, '9001@1')
+
+
+def test_a_data_element_whose_stored_line_is_just_under_a_million_bytes_is_built(tmp_path: Path) -> None:
+    built = build_rows(tmp_path, named_row('x' * (999_999 - len(LINE_AROUND_THE_NAME))))
+
+    assert len((built / DATA_ELEMENTS).read_bytes()) == 999_999 + len('\n')
+
+
+def test_the_size_limit_is_on_the_stored_line_not_on_the_parts_it_refers_to(tmp_path: Path) -> None:
+    """Given a row whose value domain alone is over a million bytes, then the data element, which holds only a
+    reference to it, is built."""
+    definition = f'<PreferredDefinition>{"x" * 1_100_000}</PreferredDefinition>\n'
+
+    built = build_rows(tmp_path, bare_row(part('VALUEDOMAIN', '5500', 'vd', definition)))
+
+    assert [key(each) for each in jsonl(built, DATA_ELEMENTS)] == [('9001', '1')]
+
+
 # --- parts ---------------------------------------------------------------------------------------------------------
 
 

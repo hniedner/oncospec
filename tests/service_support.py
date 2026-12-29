@@ -62,6 +62,7 @@ PROBLEMS: Final = {
     '/problems/unknown-state': (404, 'Unknown content state'),
     '/problems/unknown-concept': (404, 'Unknown concept'),
     '/problems/unknown-value-set': (404, 'Unknown value set'),
+    '/problems/unknown-registry-item': (404, 'Unknown registry item'),
     '/problems/history-not-published': (404, 'History not published'),
     '/problems/method-not-allowed': (405, 'Method not allowed'),
     '/problems/internal': (500, 'Internal error'),
@@ -296,14 +297,15 @@ def load_fixture_state(database: Database, directory: Path, *, activate: bool = 
     return database.run(load)
 
 
-def load_registry_state(database: Database, directory: Path) -> Path:
-    """Build the committed caDSR fixture into `directory / 'registry'`, load it as the admin user and make it current;
-    the state directory."""
+def load_registry_state(database: Database, directory: Path, *, activate: bool = True) -> Path:
+    """Build the committed caDSR fixture into `directory / 'registry'`, load it as the admin user and, unless told not
+    to, make it current; the state directory."""
     state_dir = build_registry_state(directory / 'registry')
 
     async def load(connection: asyncpg.Connection) -> None:
         await store.load(connection, state_dir)
-        await store.activate(connection, 'cadsr', REGISTRY_VERSION)
+        if activate:
+            await store.activate(connection, 'cadsr', REGISTRY_VERSION)
 
     database.run(load)
     return state_dir
