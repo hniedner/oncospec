@@ -82,11 +82,14 @@ export interface TableAddress {
 const ORDER = /^-?(relation|name|type|children)$/;
 
 /** The parameters with a closed list of values. */
-const LISTED: Record<string, readonly string[] | undefined> = { view: VIEWS, group: GROUPS };
+const LISTED = new Map<string, readonly string[]>([
+	['view', VIEWS],
+	['group', GROUPS]
+]);
 
 /** Takes one parameter into what was read, and says whether it is followed. */
 function follow(read: TableAddress, name: string, value: string): boolean {
-	if (LISTED[name]?.includes(value)) Object.assign(read, { [name]: value });
+	if (LISTED.get(name)?.includes(value)) Object.assign(read, { [name]: value });
 	else if (name === 'filter' && Array.from(value).length <= 200) read.filter = value;
 	else if (name === 'order' && ORDER.test(value)) read.order = value as Order;
 	else if (name === 'page' && /^[1-9]\d{0,5}$/.test(value)) read.page = Number(value);

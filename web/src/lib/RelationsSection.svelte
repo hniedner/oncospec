@@ -236,7 +236,12 @@
 				</button>
 			{/each}
 		</div>
-		{#if total > 0 && !group}<Arrangements bind:chosen={arrangement} />{/if}
+		{#if !group}
+			<span class="quiet">
+				{counted(parents.total, 'parent', 'parents')}, {counted(children.total, 'child', 'children')}
+			</span>
+			{#if total > 0}<Arrangements bind:chosen={arrangement} />{/if}
+		{/if}
 	</div>
 	{#if view.unknown.length}
 		<p class="quiet">The address holds a part this page does not know: {partsTold(view.unknown)}.</p>

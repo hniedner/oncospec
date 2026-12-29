@@ -61,6 +61,14 @@ export const byCode = (kinds: components['schemas']['RelationshipKind'][]): Kind
 
 const keyOf = ({ kind, concept }: Relationship) => `${kind.code} ${concept.code}`;
 
+const inUnion = ({ nesting = [] }: Relationship) => nesting.some(({ operator }) => operator === 'unionOf');
+
+/** Whether a relation is only one of alternatives: stated once by itself, it holds by itself. */
+export function alternatives(relationships: readonly Relationship[]): (one: Relationship) => boolean {
+	const plain = new Set(relationships.filter((one) => !inUnion(one)).map(keyOf));
+	return (one) => !plain.has(keyOf(one));
+}
+
 /** Each relation to each concept once: NCIt states some twice, in two parts of a class. */
 export function distinct(relationships: readonly Relationship[]): Relationship[] {
 	return [...new Map(relationships.toReversed().map((one) => [keyOf(one), one])).values()].reverse();

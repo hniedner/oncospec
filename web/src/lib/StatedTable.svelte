@@ -4,7 +4,7 @@
 	import { untrack } from 'svelte';
 	import type { Group, Release } from './address';
 	import ConceptLink from './ConceptLink.svelte';
-	import { distinct, within } from './relations';
+	import { alternatives, distinct, within } from './relations';
 	import type { Stated } from './stated.svelte';
 	import { relationWords } from './words';
 
@@ -27,12 +27,17 @@
 	void untrack(() => stated.open(shown));
 
 	let list = $derived(shown === 'others' ? stated.others : stated.own);
+	let isAlternative = $derived(alternatives(list?.items ?? []));
 	let rows = $derived(
 		distinct((list?.items ?? []).filter(within(shown))).map((one) => {
 			const { code, type } = one.kind;
 			const { label, mark = 'ordinary' } = stated.kinds?.get(code) ?? {};
-			const alternative = one.nesting?.some(({ operator }) => operator === 'unionOf') ?? false;
-			return { ...one, label, alternative, ...relationWords({ code, type, mark, ...(label && { label }) }) };
+			return {
+				...one,
+				label,
+				alternative: isAlternative(one),
+				...relationWords({ code, type, mark, ...(label && { label }) })
+			};
 		})
 	);
 	type Row = (typeof rows)[number];
@@ -93,7 +98,9 @@
 	{#if partly}<span class="quiet">{partly}</span>{/if}
 	{#if failed}
 		<span role="alert">
-			{stated.kindsFailed ? 'The names of the relations did not come.' : 'Not all relations came.'}
+			{stated.kindsFailed
+				? 'The names of the relations did not come. A code may stand for one that excludes the concept.'
+				: 'Not all relations came.'}
 		</span>
 		<button type="button" class="plain" onclick={() => stated.open(shown)}>Try again</button>
 	{/if}

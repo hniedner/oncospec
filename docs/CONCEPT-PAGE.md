@@ -44,6 +44,12 @@ children; the choice of the release.
    marked in the tree too, where it is in sight.
 4. Parents and children: table and graph, linked, in one of five arrangements. A neighbour without children is said to
    have none, in words, and looks like an end in the graph: a bare 0 reads as unknown.
+   **Other relations** (#154; the owner agreed to them from two pictures on 2026-12-29) stand in the same section, in
+   three groups beside "Parents and children": roles, associations, and what other concepts state of this one. Each is a
+   table alone, read when its group is opened. A relation is told in words made from the release's label, which stands
+   in the words' `title`. One that the release marks as `excluding` begins with a red "Excludes" or "Does not hold", so
+   that it never reads as if it held. Of a role inside a `unionOf` the row says "one of several alternatives". Only what
+   the release states of the concept itself is shown, not what holds for it through its parents, and the page says so.
 5. The API requests behind the page, folded.
 
 **Search** (#42; the owner agreed to it from three pictures on 2026-12-29). The concepts with any of the words typed
@@ -103,13 +109,15 @@ A page's address is the API's address of the same thing, without `/terminology`:
   | Name | Values | Default |
   | --- | --- | --- |
   | `view` | `side`, `graph-table`, `table-graph`, `table`, `graph` | `side` |
+  | `group` | `roles`, `associations`, `others` | parents and children |
   | `filter` | text, at most 200 characters | none |
   | `order` | `relation`, `name`, `type`, `children`, with `-` before it for descending | the API's order |
   | `page` | a whole number from 1 | 1 |
 
   An unknown parameter or value is not followed: the default is shown, and the page says so. A name that is no short word
   is not quoted, since it could say anything.
-- **The arrangement goes along** to the next concept, through a search, and to another release; filter, order and page do not.
+- **The arrangement goes along** to the next concept, through a search, and to another release; group, filter, order and page do
+  not. Filter, order and page are those of the parents and children; the other groups' own are not in the address.
 - **Not in it:** the divider's place, and what was opened or moved in the graph.
 - **While the reader types a filter** the address is written at most four times a second: WebKit refuses more than 100
   writes in 10 seconds, and then follows no link (#119).
@@ -138,6 +146,9 @@ Of 213,524 concepts, 285 have more than 100 children and five more than 1,000; U
   type (the filter is by name and code, accents ignored, as in the approved mockup). For all 923 children of Monoclonal
   Antibody that is ten requests and 1.75 MB, since only the full view holds the type. For the 3,234 of US
   County it takes 0.25 s here (#119), so nothing changes in the API.
+
+- **The other relations** are read to 5,000 of a group too, and the table says where there are more: value sets with many
+  members are named by up to 33,183 other concepts.
 
 ## Limits
 
