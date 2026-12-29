@@ -283,6 +283,44 @@ for (const tile of TILES) {
 	}
 }
 
+for (const tile of TILES) {
+	test(`the large ${tile.tile} lies over the page: nothing that is shut off is seen`, async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await ready(page, 'C400');
+		await page.evaluate(() => {
+			window.scrollTo(0, 500); // the other tiles are then behind this one
+		});
+		await enlarge(page, tile);
+		await expect(drawing(page)).toHaveAttribute('aria-busy', 'false');
+		await page.mouse.move(0, 0);
+		await twoFrames(page);
+		// A hit test does not see it: what is inert is not hit, though it may be painted over the tile.
+		const seen = await page.screenshot({ animations: 'disabled', caret: 'hide' });
+
+		await page.locator('[inert]').evaluateAll((others) => {
+			for (const other of others) (other as HTMLElement).style.setProperty('visibility', 'hidden', 'important');
+		});
+		await twoFrames(page);
+
+		const alone = await page.screenshot({ animations: 'disabled', caret: 'hide' });
+		expect(seen.equals(alone)).toBe(true);
+	});
+}
+
+test('"Skip the table" is offered in the page, and not in the large table, which has nothing after it', async ({
+	page
+}) => {
+	const skip = page.getByRole('button', { name: 'Skip the table' });
+	await ready(page, 'C15');
+	await expect(skip).toHaveCount(1);
+
+	await enlarge(page, TILES[0]);
+
+	await expect(skip).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(skip).toHaveCount(1);
+});
+
 // Every way out leaves a live page
 
 /** Follows a link that is inside the large tile; gives the heading of the page it leads to. */
