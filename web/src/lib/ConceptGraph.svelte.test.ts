@@ -208,7 +208,7 @@ test('three buttons zoom the view and show all of the graph', async () => {
 });
 
 test('where the release does not say whether a concept has children, the graph does not say it either', async () => {
-	const rows = rowsOf([], [{ code: 'C3', name: 'Named only' }]);
+	const rows = rowsOf([], [{ code: 'C3', name: 'Named only', active: undefined, childCount: undefined }]);
 	const graph = new GraphState(
 		{ code: 'C9', name: 'Middle', childCount: 1 },
 		() => rows,
