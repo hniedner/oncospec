@@ -387,6 +387,29 @@ summary h2 {
 	align-items: baseline;
 }
 
+.groups [aria-pressed='true'] {
+	border-color: var(--accent);
+	background: var(--accent);
+	color: var(--on-accent);
+}
+
+.groups [aria-disabled='true'] {
+	cursor: default;
+}
+
+.excludes {
+	border-color: currentColor;
+	color: var(--retired);
+	font-weight: 700;
+}
+
+.stated {
+	padding: 0.75rem;
+	border: 1px solid var(--line);
+	border-radius: 0.5rem;
+	background: var(--surface);
+}
+
 .relations code {
 	margin-inline-start: 0.5rem;
 }

@@ -1,7 +1,8 @@
 import { ProblemError } from './api.svelte';
 import type { Item } from './concept';
 import type { ListPage } from './growing.svelte';
-import type { Order } from './address';
+import type { components } from './api-types';
+import type { Group, Order } from './address';
 
 /** A row of the table of a concept's parents and children. */
 export type Row = Readonly<Item & { relation: 'Parent' | 'Child' }>;
@@ -16,19 +17,18 @@ export const rowsOf = (parents: readonly Item[], children: readonly Item[]): Row
 const rowOf = (relation: Row['relation'], item: Item): Row => Object.freeze({ ...item, relation });
 
 /** A list as far as it was read, and whether a page of it did not come. */
-export type ReadList = ListPage<Item> & { failed: boolean };
+export type ReadList<T = Item> = ListPage<T> & { failed: boolean };
 
 /** Reads on, by `next`, until `limit` items are held or the list ends. Stops where `wanted` says so. */
-export async function readOn(
-	list: ListPage<Item>,
+export async function readOn<T>(
+	list: ListPage<T>,
 	limit: number,
-	pageAt: (path: string) => Promise<ListPage<Item>>,
+	pageAt: (path: string) => Promise<ListPage<T>>,
 	wanted: () => boolean
-): Promise<ReadList> {
-	let { items, next } = list;
-	const { total } = list;
+): Promise<ReadList<T>> {
+	let { items, next, total } = list;
 	while (wanted() && next !== null && items.length < limit) {
-		let page: ListPage<Item>;
+		let page: ListPage<T>;
 		try {
 			page = await pageAt(next);
 		} catch (error) {
@@ -36,7 +36,7 @@ export async function readOn(
 			return { items, total, next, failed: true };
 		}
 		items = [...items, ...page.items];
-		next = page.next;
+		({ next, total } = page);
 	}
 	return { items, total, next, failed: false };
 }
@@ -52,3 +52,21 @@ export const sortOf = (order: Order): Sort[] =>
 
 export const orderOf = ([first]: readonly Sort[]): Order =>
 	first ? (`${first.direction === 'desc' ? '-' : ''}${first.id}` as Order) : '';
+
+export type Relationship = components['schemas']['Relationship'];
+export type Kinds = ReadonlyMap<string, components['schemas']['RelationshipKind']>;
+
+export const byCode = (kinds: components['schemas']['RelationshipKind'][]): Kinds =>
+	new Map(kinds.map((kind) => [kind.code, kind]));
+
+const keyOf = ({ kind, concept }: Relationship) => `${kind.code} ${concept.code}`;
+
+/** Each relation to each concept once: NCIt states some twice, in two parts of a class. */
+export function distinct(relationships: readonly Relationship[]): Relationship[] {
+	return [...new Map(relationships.toReversed().map((one) => [keyOf(one), one])).values()].reverse();
+}
+
+export const within =
+	(group: Group) =>
+	({ kind }: Relationship): boolean =>
+		group === 'others' || kind.type === (group === 'roles' ? 'role' : 'association');

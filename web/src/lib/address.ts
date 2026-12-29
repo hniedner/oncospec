@@ -65,19 +65,28 @@ export type Order = '' | `${'' | '-'}${'relation' | 'name' | 'type' | 'children'
 export const VIEWS = ['side', 'graph-table', 'table-graph', 'table', 'graph'] as const;
 export type View = (typeof VIEWS)[number];
 
+/** The relations a concept's page shows in place of its parents and children (docs/CONCEPT-PAGE.md, Addresses). */
+export const GROUPS = ['roles', 'associations', 'others'] as const;
+export type Group = (typeof GROUPS)[number];
+
 /** What an address says about the table of a concept's page (docs/CONCEPT-PAGE.md, Addresses). */
 export interface TableAddress {
 	view: View;
 	filter: string;
 	order: Order;
 	page: number;
+	/** Nothing for the parents and children, to whose table the others belong. */
+	group?: Group | undefined;
 }
 
 const ORDER = /^-?(relation|name|type|children)$/;
 
+/** The parameters with a closed list of values. */
+const LISTED: Record<string, readonly string[] | undefined> = { view: VIEWS, group: GROUPS };
+
 /** Takes one parameter into what was read, and says whether it is followed. */
 function follow(read: TableAddress, name: string, value: string): boolean {
-	if (name === 'view' && (VIEWS as readonly string[]).includes(value)) read.view = value as View;
+	if (LISTED[name]?.includes(value)) Object.assign(read, { [name]: value });
 	else if (name === 'filter' && Array.from(value).length <= 200) read.filter = value;
 	else if (name === 'order' && ORDER.test(value)) read.order = value as Order;
 	else if (name === 'page' && /^[1-9]\d{0,5}$/.test(value)) read.page = Number(value);
@@ -97,8 +106,9 @@ export const partsTold = (names: readonly string[]) =>
 	names.map((name) => (/^[\w-]{1,30}$/.test(name) ? name : '…')).join(', ');
 
 /** The end of an address for the table: only what differs from the default. */
-export function tableSearch({ view, filter, order, page }: TableAddress): string {
+export function tableSearch({ view, filter, order, page, group }: TableAddress): string {
 	const params = new URLSearchParams();
+	if (group) params.set('group', group);
 	if (view !== 'side') params.set('view', view);
 	if (filter) params.set('filter', filter);
 	if (order) params.set('order', order);
