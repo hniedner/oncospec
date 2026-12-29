@@ -58,10 +58,12 @@ only on a quiet machine; its row counts do not depend on load.
 - The trust boundary of `oncospec load`: a state directory is the operator's own build. Its files are checked
   against the manifest and the manifest against the state's own record; one re-hashed after its rows were edited loads.
 - **A search costs far more than any other read** (the dearest text of 200 characters takes a processor for half a
-  second on the whole release), and it cannot be stopped once it runs. So at most three run at once, a search past its
-  limit is 503 and keeps its place until it has ended, and no connection of the store is held meanwhile. Whoever sends
-  many dear texts can still make every search 503 for as long as they send them; the other routes answer. A limit for
-  each caller is the front door's on AWS (D24).
+  second on the whole release), and it cannot be stopped once it runs. So at most three run at once; one that cannot
+  begin within a quarter of its limit is 503 and does not run; one past its limit is 503 and keeps its place until it
+  has ended; and no connection of the store is held meanwhile. More searches than that, dear ones above all, are
+  refused for as long as they come, whoever sends them; the other routes answer. A text of more than 64 words is
+  refused only after it was searched, since the package says so with its answer. A limit for each caller is the front
+  door's on AWS (D24).
 - **The search index is a file, checked once, at the start** (its SHA-256, its state, the package's own check). A file
   replaced or removed later is refused at the next search. A file that somebody changes in place, within the same
   build, is not noticed after the start, nor is one changed together with its digest before it: the folder must not be

@@ -3,7 +3,9 @@
 `oncospec.search` finds and orders them in the index file of the state, opened at the service's start; here are the
 request, the page's items (A4's, read from the content state) and the limits. A search cannot be stopped once it runs,
 so each has a thread of its own, at most `PLACES` at once, and its place is free again when the thread has ended, not
-when the request has. No connection of the store is held while a search waits or runs.
+when the request has. One that has no place after `_WAIT` of its time is refused, not begun: under a load just above
+what the places can do, each would else begin too late to be answered, and none would be. No connection of the store is
+held while a search waits or runs.
 
 A cursor is the JSON array ['search', terminology, version, the search, the number of hits served], where the search is
 the first half of a SHA-256 over the text, the match, the index's build and its ranking: the hits keep their order only
@@ -12,6 +14,7 @@ within one build and one ranking.
 
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 import hashlib
 import json
 import re
@@ -23,6 +26,7 @@ from typing import cast
 from typing import final
 from urllib.parse import quote
 
+import asyncpg
 from fastapi import Query
 from fastapi import Request
 from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route's annotations at run time)
@@ -53,7 +57,6 @@ from oncospec.service.problems import ProblemError
 from oncospec.service.reads import RETRY_AFTER
 from oncospec.service.reads import TIME_LIMITS
 from oncospec.service.reads import ServiceError
-from oncospec.service.reads import listed
 from oncospec.service.reads import within
 from oncospec.service.terminology import TERMINOLOGY
 from oncospec.service.terminology import license_of
@@ -72,6 +75,8 @@ PLACES: Final = 3
 """The most searches at once: they share one processor, and the dearest text of 200 characters takes it for half a
 second."""
 
+_WAIT: Final = 0.25
+"""The share of A8's limit within which a search has to begin."""
 _FILTERS: Final = ('status', 'property', 'valueSet')
 """The catalogue's filters, refused by name: a filter that is ignored would serve more than was asked for."""
 _QUERY: Final = frozenset({'q', 'match', 'cursor'})
@@ -89,13 +94,15 @@ class _Places:
         self._free: Final = asyncio.Semaphore(PLACES)
         self._threads: Final = ThreadPoolExecutor(PLACES, thread_name_prefix='search')
 
-    async def search(self, index: Index, text: str, offset: int) -> Found:
-        _ = await self._free.acquire()
+    async def search(self, index: Index, text: str, offset: int, begin_by: float) -> Found:
+        async with asyncio.timeout_at(begin_by):
+            _ = await self._free.acquire()
         loop = asyncio.get_running_loop()
         running = self._threads.submit(index.search, text, limit=PAGE, offset=offset)
 
         def ended(_search: Future[Found]) -> None:
-            _ = loop.call_soon_threadsafe(self._free.release)
+            with suppress(RuntimeError):  # the loop is closed: the service has stopped before the search did
+                _ = loop.call_soon_threadsafe(self._free.release)
 
         running.add_done_callback(ended)
         return await asyncio.wrap_future(running)
@@ -122,7 +129,12 @@ class Search:
             return
         if not self._directory.is_dir():
             raise ServiceError(f'{self._directory} is no directory of search indexes')
-        states = [entry for entry, _date in await listed(self.reads, 'A8', TERMINOLOGY)]
+        try:
+            async with cast('asyncpg.Pool', self.reads.pool).acquire() as connection:
+                states = [entry for entry in await store.loaded(connection) if entry.state.kind == TERMINOLOGY]
+        except (OSError, asyncpg.PostgresError) as error:
+            reason = f'{type(error).__name__} {error}'.strip()
+            raise ServiceError(f'PostgreSQL does not say which states are loaded: {reason}') from error
         try:
             opened = {
                 entry.manifest_sha256: await asyncio.to_thread(open_index, self._directory, entry) for entry in states
@@ -189,16 +201,16 @@ class Search:
     async def _found(self, index: Index, text: str, offset: int, until: float, answer: dict[str, str]) -> Found:
         try:
             async with asyncio.timeout_at(until):
-                found = await cast('_Places', self._places).search(index, text, offset)
+                begin_by = until - (1 - _WAIT) * TIME_LIMITS['A8']
+                found = await cast('_Places', self._places).search(index, text, offset, begin_by)
         except QueryError as error:
             raise ProblemError('invalid-request', f"the query's q cannot be searched: {error}", answer) from error
         except (TimeoutError, SearchError) as error:
-            LOG.warning('no search (%s): %s', TRACE.get(), error or f'no answer within {TIME_LIMITS["A8"]} s')
+            LOG.warning('no search (%s): %s', TRACE.get(), str(error) or f'no answer within {TIME_LIMITS["A8"]} s')
             detail = 'the search has no answer now; try again later'
             raise ProblemError('search-unavailable', detail, answer, {'Retry-After': RETRY_AFTER}) from error
         if found.words_not_searched:
-            unsearched = f'{found.words_not_searched} would not be searched'
-            detail = f"the query's q holds more than 64 words, or one too long for the index: {unsearched}"
+            detail = "the query's q holds more than 64 words"
             raise ProblemError('invalid-request', detail, answer)
         return found
 

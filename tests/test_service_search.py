@@ -88,7 +88,7 @@ if TYPE_CHECKING:
 ROUTE: Final = '/terminology/{t}@{v}/concepts:search'
 PAGE: Final = 20
 CACHE: Final = 'public, max-age=60, must-revalidate'
-LONG: Final = 30.0
+LONG: Final = 60.0
 """A time limit, and the longest a held search waits, that no passing test reaches."""
 SHORT: Final = 1.5
 """A time limit that a held search outlasts, long enough for a request to reach the search first."""
@@ -567,7 +567,7 @@ def test_the_64th_word_of_a_text_is_searched(client: TestClient) -> None:
 
 
 @pytest.mark.parametrize('text', [f'{_words(64)} lump', f'lump {_words(64)}'], ids=['lump last', 'lump first'])
-def test_a_text_of_65_words_is_refused_saying_so_and_never_searched_shortened(
+def test_a_text_of_65_words_is_refused_saying_so_and_not_answered_for_its_first_64(
     client: TestClient, database: Database, release: Release, text: str
 ) -> None:
     assert _index(database, release.index).search(text, limit=1, offset=0).words_not_searched == 1
@@ -871,8 +871,31 @@ def test_three_searches_run_at_once_and_a_fourth_waits_its_turn(
     assert held.most == 3
 
 
-def test_a_search_past_the_limit_is_unavailable_and_keeps_its_place_until_its_thread_ends(
+def test_a_search_that_gets_no_place_in_a_quarter_of_the_limit_is_refused_then_and_never_runs(
     loaded_release: State, release: Release, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Else under a load just above what the places can do, every search would begin so late that none is answered."""
+    del loaded_release
+    with (
+        TestClient(create_app(search=release.index), follow_redirects=False) as running,
+        ThreadPoolExecutor(4) as pool,
+        holding(monkeypatch) as held,
+    ):
+        _limit(monkeypatch, LONG)
+        first = [pool.submit(running.get, searching('lump')) for _ in range(3)]
+        assert held.wait_entered(3)
+        _limit(monkeypatch, 4 * SHORT)
+        fourth = pool.submit(running.get, searching('gamma'))
+        _ = wait([fourth], timeout=2 * SHORT)  # past the quarter; a place comes free then, long before the limit
+        held.release()
+        _unanswered(fourth.result(timeout=20))
+        assert [future.result(timeout=20).status_code for future in first] == [200] * 3
+
+    assert held.entered == 3
+
+
+def test_a_search_past_the_limit_is_unavailable_and_keeps_its_place_until_its_thread_ends(
+    loaded_release: State, release: Release, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Given three searches that hang past A8's limit, then each is 503 `search-unavailable` with `Retry-After`, naming
     the state; a fourth is too, without ever running, though the three requests have ended (its waiting counts). Once
@@ -892,6 +915,7 @@ def test_a_search_past_the_limit_is_unavailable_and_keeps_its_place_until_its_th
 
         for response in (*answers, fourth):
             _unanswered(response)
+        assert [record.getMessage().endswith(f'no answer within {SHORT} s') for record in caplog.records] == [True] * 4
 
         held.release()
         _limit(monkeypatch, LONG)

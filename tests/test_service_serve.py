@@ -23,6 +23,7 @@ from oncospec.cli import main
 from tests.service_support import free_port
 from tests.service_support import serving_process
 from tests.store_support import build_synthetic_second_version
+from tests.test_service_problems import locked_table
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
 
     from oncospec.store import State
     from tests.service_support import Reader
+    from tests.store_support import Database
 
 FORWARDED: Final = '203.0.113.7'
 """An address of the documentation range (RFC 5737), which no connection here comes from."""
@@ -226,3 +228,20 @@ def test_serve_refuses_to_start_with_a_search_directory_it_cannot_serve_from(
     assert len(err.strip().splitlines()) == 1, err
     assert named in err
     assert 'Traceback' not in err
+
+
+def test_serve_with_search_refuses_to_start_where_the_store_does_not_list_its_states(
+    loaded: State, database: Database, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given a catalogue that answers no reader, then exit status 1 and one line that says what is away, as for a store
+    that cannot be connected to."""
+    del loaded
+    (tmp_path / 'index').mkdir()
+
+    with locked_table(database, 'oncospec.states'):
+        status = main(['serve', '--port', '0', '--search', str(tmp_path / 'index')])
+
+    assert status == 1
+    err = capsys.readouterr().err
+    assert len(err.strip().splitlines()) == 1, err
+    assert 'PostgreSQL' in err
