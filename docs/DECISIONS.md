@@ -1654,10 +1654,17 @@ added when it has them, without changing what is there. Pinned exactly, `==1.0.0
 - Our own store functions for search and completion are a yardstick for tests only, never a way for a product. They go once
   tsi's match types and completion pass D5's check.
 
-**The index is a file beside PostgreSQL,** one for each content state (#130), of tsi's SQLite store. Tried on all of 26.09d,
-95 of 100 longer searches took at most 0.07 s there, and 0.27 s with four at once. In tsi's PostgreSQL store it was 1.69 s
-and 1.82 s on 28 December (another machine and release, the same questions). D13 stands for the content. The index can move
-into PostgreSQL when tsi is fast there; no answer of the API shows where it is.
+**The index is a file beside PostgreSQL,** one for each content state (#130), of tsi's SQLite store. D13 stands for the
+content. The index can move into PostgreSQL when tsi is fast there. An answer names the ranking that ordered it, in
+which the package names its store, since the order depends on it; it names no file and no place.
+- **The speed, tried by scripts that are not in this repository** (29 December, the owner's Mac under other load, all of
+  26.09d, one process, four at once as threads, which is how the service asks): 95 of 100 longer questions took at most
+  0.07 s alone and 0.27 s with four at once. The worst case is far slower, because the searches of one process take
+  turns: 20 questions of very common words, 100 hits each, took 0.18 s in the middle alone, and 0.96 s in the middle and
+  1.37 s at most with four at once (the advisor's figures, at a load of 60 to 70). In tsi's PostgreSQL store the longer
+  questions took 1.69 s and 1.82 s on 28 December (another machine and release).
+- **So D21's rule is not yet shown to hold,** four at once within 1 s for 95 of 100. The check script of A8 decides that
+  on a quiet machine, with its floors and its limit fixed before the run.
 - **It is built of tsi's kind `sample`,** with a stand-in for a model, because tsi 1.0.0 builds no index for words alone. Its
   vectors are never searched. It ends with tsi's build for words alone, or with a real model for search by meaning.
 - **It is derived, never a source:** from the state's own `names.jsonl`, and bound to the state's manifest.
