@@ -1543,7 +1543,7 @@ with the curators' tasks before you build the first page."
   2026-12-26). It comes with #113.
 - **A parent and a child carry the number of their children** (`childCount`), on A4's two lists and the top concepts: also
   OncoSpec's own addition, ruled additive by the advisor the same day (#113). It is the `total` of that concept's own
-  children list. The semantic type is not added: it is one property among many, and A3 reads it in a batch.
+  children list. The semantic type is not added: it is one property among many, and A3 reads it in a batch. (Changed by D38.)
 - **The top concepts are searched for once for each state** and their codes kept in the service's memory. Finding them
   reads every edge of the release; done for each request, eight at once exhausted PostgreSQL's shared memory (#113's
   review). For AWS (D24): each process does its own search, and nothing is stored outside it.
@@ -1672,3 +1672,15 @@ which the package names its store, since the order depends on it; it names no fi
   that somebody changed on purpose together with its digest; against that stand the rights on the folder.
 - **For AWS (D24):** the file is made in the deployment from the state's files (50 s of processor time, 154 MB) and lies where
   the service may only read. Nothing here would be dear to undo.
+
+## D38 · A concept's summary carries its semantic types (advisor's ruling, 2026-12-29)
+
+`semanticTypes` (NCIt: P106) joins `name`, `status` and `deprecated` as a projection of A2's summary (#159), and with it
+stands wherever a list or an answer names a concept by that summary (A3 to A5, A7 to A9, A17). This replaces D31's
+sentence that the semantic type is not added. What changed since: both pages with a table show it in every row, so each
+page of a list was followed by a second read of full concepts for one short field.
+- **As the release has it:** its order, its spelling, and twice where it states one twice (the pages show each once).
+  Absent where it states none. The entries stay in the full view's `properties`.
+- **One summary, not two:** a field that only some lists carry would have to be explained at each of them.
+- **No query more:** every row's stored document is read already. What it costs in time and size is measured before the
+  merge, against D5's limits; if one is missed, the field stays only in the lists the pages show.

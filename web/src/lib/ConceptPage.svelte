@@ -4,10 +4,10 @@
 	import {
 		counted,
 		definitionsOf,
-		semanticTypes,
 		sourcesOf,
 		statusWords,
 		synonymsOf,
+		typesOf,
 		type Concept,
 		type Entry,
 		type Item
@@ -65,7 +65,7 @@
 </div>
 <p class="row">
 	{#each words as word (word)}<span class={['tag', concept.deprecated && 'retired']}>{word}</span>{/each}
-	{#each semanticTypes(concept) as type (type)}<span class="tag">{type}</span>{/each}
+	{#each typesOf(concept) as type (type)}<span class="tag">{type}</span>{/each}
 </p>
 
 {#if concept.deprecated}

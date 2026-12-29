@@ -2,7 +2,6 @@ import { expect, test, vi } from 'vitest';
 import { Api } from './api.svelte';
 import { Relations } from './relations.svelte';
 
-const release = { terminology: 'ncit', version: '26.09d', current: true };
 const item = (code: string) => ({ code, edges: [], semanticTypes: [`Type of ${code}`] });
 const parents = { items: [item('C1')], total: 1, next: null };
 const children = { items: [item('C2')], total: 2, next: '/more' };
@@ -19,14 +18,14 @@ function api() {
 }
 
 test('lists that are whole are shown at once', () => {
-	const relations = new Relations(api().read, release, parents, { ...children, next: null });
+	const relations = new Relations(api().read, parents, { ...children, next: null });
 
 	expect([relations.reading, relations.rows.length, relations.parents, relations.children]).toEqual([false, 2, 1, 1]);
 });
 
 test('the rest is read before any row is shown, each row with the types its page states, and no batch', async () => {
 	const { read, service } = api();
-	const relations = new Relations(read, release, parents, children);
+	const relations = new Relations(read, parents, children);
 	expect([relations.reading, relations.rows.length]).toEqual([true, 0]);
 
 	await vi.waitFor(() => {
@@ -40,7 +39,7 @@ test('the rest is read before any row is shown, each row with the types its page
 test('a page of a list that fails leaves the rows held', async () => {
 	const { read, service } = api();
 	service.away = true;
-	const relations = new Relations(read, release, parents, children);
+	const relations = new Relations(read, parents, children);
 
 	await vi.waitFor(() => {
 		expect(relations.reading).toBe(false);
@@ -51,7 +50,7 @@ test('a page of a list that fails leaves the rows held', async () => {
 
 test('a page that was left is changed by no late answer', async () => {
 	const answered = Promise.withResolvers<Response>();
-	const relations = new Relations(new Api(() => answered.promise), release, parents, children);
+	const relations = new Relations(new Api(() => answered.promise), parents, children);
 	const late = Response.json(more);
 
 	relations.leave();
