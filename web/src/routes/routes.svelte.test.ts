@@ -59,9 +59,9 @@ beforeEach(() => {
 });
 
 test('the releases are read once; a service that is away is left for the page to say', async () => {
-	expect(await run(loadReleases, {})).toEqual({ releases: [now] });
+	expect(await run(loadReleases, { url: at('/') })).toEqual({ releases: [now] });
 
-	const away = await run(loadReleases, { fetch: () => Promise.reject(new Error('refused')) });
+	const away = await run(loadReleases, { url: at('/'), fetch: () => Promise.reject(new Error('refused')) });
 	expect(away).toMatchObject({ releases: [], away: { passing: true } });
 	for (const load of [loadStart, loadRelease]) {
 		await expect(run(load, { parent: parent(away as object), params: {}, url: at('/') })).rejects.toBeInstanceOf(

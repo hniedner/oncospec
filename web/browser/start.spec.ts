@@ -42,6 +42,26 @@ test('choosing a release on the start page shows that release, and its links kee
 	await expect(page.getByRole('contentinfo')).toContainText('NCI Thesaurus 99.01a');
 });
 
+test('a tab that stays open follows the service to another current release with its next move', async ({ page }) => {
+	await page.goto(at('C15'));
+	const chosen = (name: string) => page.getByRole('option', { name, exact: true, selected: true });
+	await expect(chosen('NCIt 99.02b (current)')).toHaveCount(1);
+	await page.route('/platform/states', async (route) => {
+		const answer = await route.fetch();
+		const body = (await answer.json()) as { states: { current: boolean }[] };
+		for (const state of body.states) state.current = !state.current;
+		await route.fulfill({ response: answer, json: body });
+	});
+
+	await page.getByRole('main').getByRole('table').getByRole('link', { name: 'Sarcoma', exact: true }).click();
+	await expect(page).toHaveURL(at('C14'));
+	await expect(chosen('NCIt 99.02b')).toHaveCount(1);
+	await page.getByRole('link', { name: 'OncoSpec', exact: true }).click();
+
+	await expect(chosen('NCIt 99.01a (current)')).toHaveCount(1);
+	await expect(page.getByRole('contentinfo')).toContainText('NCI Thesaurus 99.01a');
+});
+
 test('a code is trimmed, set in capitals and opened in the release of the page', async ({ page }) => {
 	await page.goto('/ncit@99.01a');
 
