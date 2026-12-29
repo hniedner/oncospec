@@ -38,6 +38,26 @@ test('a concept is read with its history, whose file the attribution names, and 
 	expect(page.asked).toEqual(Object.keys(HELD));
 });
 
+test('the concept and its history are asked for together, and the lists once it is known that there is one', async () => {
+	const asked: string[] = [];
+	const { promise: waits, resolve: answer } = Promise.withResolvers<undefined>();
+	const held = api(HELD) as (path: string) => Promise<Response>;
+	const loading = loadConcept(
+		(async (path: string) => {
+			asked.push(path);
+			await waits;
+			return held(path);
+		}) as typeof fetch,
+		release,
+		'C15'
+	);
+
+	await Promise.resolve();
+	expect(asked).toEqual([`${AT}?view=full`, `${AT}/history`]);
+	answer(undefined);
+	await expect(loading).resolves.toMatchObject({ kind: 'concept' });
+});
+
 test("a release without its history file gives the concept, no events and the concept's attribution", async () => {
 	const answers = { ...HELD, [`${AT}/history`]: '/problems/history-not-published' };
 	const page = await loadConcept(api(answers), release, 'C15');

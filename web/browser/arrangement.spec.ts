@@ -127,13 +127,11 @@ test('the chosen arrangement is told by a line under its picture, not by colour 
 	}
 });
 
-test("the graph's pane says that the graph is not built yet", async ({ page }) => {
+test("the graph's pane holds the drawing under its heading", async ({ page }) => {
 	await open(page, at('C400'));
 
 	await expect(graph(page).getByRole('heading', { level: 3, name: 'Graph', exact: true })).toBeVisible();
-	await expect(graph(page)).toContainText(
-		'The graph of the parents and children is not built yet. The table holds them all.'
-	);
+	await expect(graph(page).getByRole('img', { name: /\d+ nodes, \d+ edges$/ })).toBeVisible();
 });
 
 test('a page opens side by side, the table left of the graph', async ({ page }) => {
@@ -250,9 +248,9 @@ test('an unknown arrangement is named, and the page opens side by side', async (
 
 test('every link to a concept leads there in the present arrangement', async ({ page }) => {
 	await open(page, at('C15'));
-	const paths = region(page, /^Where it stands/);
-	await paths.getByRole('button', { name: 'Show 1 more path' }).click();
-	const path = paths.getByRole('link', { name: 'Small Cell Tumor' }).first();
+	const paths = region(page, /^Hierarchy/);
+	// The role "treeitem" hides the role "link", so the tree's link is found as the element it is.
+	const path = paths.getByRole('tree').locator('a').filter({ hasText: 'Small Cell Tumor' }).first();
 	const row = table(page).getByRole('link', { name: 'Small Cell Tumor' });
 
 	await choose(page, 'Graph above table');
@@ -293,6 +291,23 @@ test('"Open a code" takes the arrangement to the next concept', async ({ page })
 	await expect(heading(page)).toHaveText('Ewing Sarcoma');
 	await expect(page).toHaveURL(addressOf('graph', 'C15'));
 	await chosen(page, 'Graph only');
+});
+
+test('a code that is typed while the page writes its address stays in the field', async ({ page }) => {
+	await open(page, at('C400'));
+
+	// In one step, before the page has written the address.
+	await button(page, 'Graph only').evaluate((element: HTMLElement) => {
+		element.click();
+		const field = document.querySelector<HTMLInputElement>('#code');
+		if (!field) throw new Error('no field for a code');
+		field.value = 'C15';
+		field.dispatchEvent(new Event('input', { bubbles: true }));
+	});
+
+	await expect(page).toHaveURL(addressOf('graph'));
+	await twoFrames(page);
+	await expect(codeField(page)).toHaveValue('C15');
 });
 
 test('the choice of the release takes the arrangement to the other release', async ({ page }) => {
@@ -476,6 +491,31 @@ test('the place the table is scrolled to, down and sideways, is kept while it is
 	await twoFrames(page);
 	await expect.poll(() => place(scroller(page))).toEqual({ top: 200, left: 40 });
 });
+
+test('"Skip the table" leads past its rows to the graph, and shows itself while it has the focus', async ({
+	page,
+	browserName
+}) => {
+	await open(page, at('C400'));
+	const skip = page.getByRole('button', { name: 'Skip the table' });
+	await expect.poll(async () => (await size(skip)).width).toBeLessThanOrEqual(1);
+
+	await tabTo(page, browserName, skip);
+
+	await expect.poll(async () => (await size(skip)).width).toBeGreaterThan(24);
+	await page.keyboard.press('Enter');
+	await expect(graph(page).getByRole('heading', { name: 'Graph' })).toBeFocused();
+});
+
+for (const name of ['Table only', 'Graph only'] as const) {
+	test(`in "${name}" nothing is offered to skip the table`, async ({ page }) => {
+		await open(page, at('C400'));
+
+		await choose(page, name);
+
+		await expect(page.getByRole('button', { name: 'Skip the table', includeHidden: true })).toHaveCount(0);
+	});
+}
 
 test('Tab does not reach the table where it is hidden', async ({ page, browserName }) => {
 	await open(page, at('C400'));
@@ -979,4 +1019,26 @@ test('at 320 by 256 px each arrangement shows its panes, and a reload keeps it',
 		await expect(divider(page)).toBeHidden();
 		await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 	}
+});
+
+test('in forced colours one arrangement alone has the line under its picture, and a chosen row its frame', async ({
+	page
+}) => {
+	await page.emulateMedia({ forcedColors: 'active' });
+	await page.goto(at('C15'));
+
+	const pictures = page.getByRole('group', { name: 'Arrangement' }).getByRole('button').locator('svg');
+	await expect(pictures).toHaveCount(5);
+	const lined = await pictures.evaluateAll((all) =>
+		all.map((svg) => {
+			const { borderBottomWidth, borderBottomColor } = getComputedStyle(svg);
+			return parseFloat(borderBottomWidth) > 0 && borderBottomColor !== 'rgba(0, 0, 0, 0)';
+		})
+	);
+	expect(lined).toEqual([true, false, false, false, false]);
+	await page.getByRole('checkbox', { name: 'Mark Bone Ewing Sarcoma in the graph' }).check();
+	await page.getByRole('checkbox', { name: 'Mark Sarcoma in the graph' }).check();
+	const row = page.getByRole('treeitem', { name: /^Sarcoma\b.*chosen/ }).first();
+	await expect(row).toBeVisible();
+	expect(await row.evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe('none');
 });

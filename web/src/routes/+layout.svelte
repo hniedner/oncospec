@@ -2,7 +2,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import '../app.css';
-	import { namedRelease, readTableAddress } from '#lib/address.ts';
+	import { namedRelease, partsTold, readTableAddress } from '#lib/address.ts';
 	import CodeForm from '#lib/CodeForm.svelte';
 	import ReleaseChoice from '#lib/ReleaseChoice.svelte';
 	import type { LayoutProps } from './$types';
@@ -53,7 +53,7 @@
 	{@render children()}
 	{#if unknown.length}
 		<p class="quiet">
-			The page does not know these parts of the address and shows itself without them: {unknown.join(', ')}.
+			The page does not know these parts of the address and shows itself without them: {partsTold(unknown)}.
 		</p>
 	{/if}
 </main>

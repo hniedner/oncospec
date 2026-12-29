@@ -33,9 +33,9 @@ export const conceptPath = ({ terminology, version }: Release, code: string, vie
 
 export const isCode = (text: string) => /^C[1-9][0-9]{0,8}$/.test(text);
 
-/** What was typed as a code, or nothing if it is none. */
+/** What was typed as a code, also with its name after it as the page copies it, or nothing if it is none. */
 export function typedCode(text: string): string | undefined {
-	const code = text.trim().toUpperCase();
+	const [code = ''] = text.trim().toUpperCase().split(/\s/);
 	return isCode(code) ? code : undefined;
 }
 
@@ -77,6 +77,10 @@ export function readTableAddress(params: Pick<URLSearchParams, 'get' | 'keys'>):
 	const unknown = [...new Set(params.keys())].filter((name) => !follow(read, name, params.get(name) ?? ''));
 	return { ...read, unknown };
 }
+
+/** The names of an address's unknown parts, for the page. What is no short word is not quoted: it could say anything. */
+export const partsTold = (names: readonly string[]) =>
+	names.map((name) => (/^[\w-]{1,30}$/.test(name) ? name : '…')).join(', ');
 
 /** The end of an address for the table: only what differs from the default. */
 export function tableSearch({ view, filter, order, page }: TableAddress): string {

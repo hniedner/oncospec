@@ -1,8 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { at, bodyRows, fakeClipboard, heading, holding, openCode, region, twoFrames, word } from './support';
 
-const paths = (page: Page) => region(page, /^Where it stands/);
-
 const history = (page: Page) => region(page, /^History/);
 
 test('a concept is shown with its name, code, type, state, definitions, synonyms and licence', async ({ page }) => {
@@ -84,14 +82,6 @@ test('a concept without an entry in the history file says so', async ({ page }) 
 	await expect(history(page)).toContainText('The history file has no entry for this code.');
 });
 
-test('the last step of a list puts the focus on the first entry it added', async ({ page }) => {
-	await page.goto(at('C15'));
-	await paths(page).getByRole('button', { name: 'Show 1 more path' }).press('Enter');
-
-	await expect(paths(page).getByRole('listitem')).toHaveCount(3);
-	await expect(paths(page).getByRole('listitem').nth(2).getByRole('link').first()).toBeFocused();
-});
-
 test('Back returns to the place on the page that was left', async ({ page }) => {
 	await page.setViewportSize({ width: 800, height: 300 });
 	await page.goto(at('C15'));
@@ -126,7 +116,7 @@ test('a retired code names the concept it was merged into, and never its old sup
 	await expect(note).toContainText(holding('C14', 'in use'));
 	await expect(note).not.toContainText('Malignant Neoplasm');
 	await expect(note).not.toContainText('names no concept');
-	await expect(word(page, 'Retired')).toHaveCount(1);
+	await expect(word(page, 'Retired')).toHaveCount(2); // under the heading, and in the tree
 	await expect(word(page, 'In use')).toHaveCount(0);
 });
 
@@ -173,65 +163,6 @@ for (const { code, event } of [
 		await expect(page.getByRole('note')).toHaveCount(0);
 	});
 }
-
-test('two paths are shown from the top down, and the rest on request', async ({ page }) => {
-	const first = ['Disorder', 'Neoplasm', 'Neoplasm by Category', 'Malignant Neoplasm', 'Sarcoma'];
-	const second = ['Disorder', 'Neoplasm', 'Soft Tissue Neoplasm', 'Sarcoma'];
-	const third = ['Disorder', 'Neoplasm', 'Neoplasm by Category', 'Small Cell Tumor'];
-
-	await page.goto(at('C15'));
-
-	await expect(paths(page)).toContainText(/(?<!\d)3 paths/);
-	await expect(paths(page).getByRole('link')).toHaveText([...first, ...second]);
-	await paths(page).getByRole('button', { name: 'Show 1 more path' }).click();
-	await expect(paths(page).getByRole('link')).toHaveText([...first, ...second, ...third]);
-	await expect(paths(page).getByRole('button', { name: /more path/ })).toHaveCount(0);
-});
-
-/** The number of different paths among C100's links: each of its paths has eight concepts above it. */
-const different = (page: Page) => async () => {
-	const names = await paths(page).getByRole('link').allTextContents();
-	const found = new Set<string>();
-	for (let from = 0; from < names.length; from += 8) found.add(names.slice(from, from + 8).join('>'));
-	return found.size;
-};
-
-test('many paths unfold in the pages of the API, each path once', async ({ page }) => {
-	await page.goto(at('C100'));
-	const links = paths(page).getByRole('link');
-	await expect(paths(page)).toContainText(/(?<!\d)128 paths/);
-	await expect(links).toHaveCount(2 * 8);
-
-	await paths(page).getByRole('button', { name: 'Show 100 more paths' }).click();
-	await expect(links).toHaveCount(102 * 8);
-	await paths(page).getByRole('button', { name: 'Show 26 more paths' }).click();
-
-	await expect(links).toHaveCount(128 * 8);
-	await expect.poll(different(page)).toBe(128);
-	await expect(paths(page).getByRole('button', { name: /more path/ })).toHaveCount(0);
-});
-
-test('a second press while the next paths load adds nothing twice', async ({ page }) => {
-	await page.goto(at('C100'));
-	const more = paths(page).getByRole('button', { name: 'Show 100 more paths' });
-	await expect(more).toBeVisible();
-	const held: (() => Promise<void>)[] = [];
-	await page.route(/\/paths\?cursor=/, (route) => {
-		held.push(async () => {
-			await route.continue();
-			await (await route.request().response())?.finished();
-		});
-	});
-
-	await more.dblclick();
-	await expect.poll(() => held.length).toBeGreaterThan(0);
-	await Promise.all(held.map((release) => release()));
-
-	await expect(paths(page).getByRole('button', { name: 'Show 26 more paths' })).toBeVisible();
-	await twoFrames(page);
-	await expect(paths(page).getByRole('link')).toHaveCount(102 * 8);
-	await expect.poll(different(page)).toBe(102);
-});
 
 test('a retired neighbour is marked "Retired"', async ({ page }) => {
 	await page.goto(at('C20'));
@@ -323,16 +254,6 @@ test('a late answer for a concept that was left does not replace the one opened 
 	await expect(page.getByRole('main')).not.toContainText('A small round cell tumor');
 });
 
-test('a request made for more of a list joins the API requests of the page', async ({ page }) => {
-	await page.goto(at('C100'));
-	await paths(page).getByRole('button', { name: 'Show 100 more paths' }).click();
-	await expect(paths(page).getByRole('button', { name: 'Show 26 more paths' })).toBeVisible();
-
-	await page.getByText('Show the API requests').click();
-
-	await expect(page.getByRole('link', { name: /\/paths\?cursor=/ })).toBeVisible();
-});
-
 test('the API requests of the page are folded, and each is a link that answers', async ({ page, request }) => {
 	const made: string[] = [];
 	page.on('request', (asked) => {
@@ -373,4 +294,26 @@ test("a release's text that looks like page code is shown as text", async ({ pag
 	await expect(page.locator('img[src="x"]')).toHaveCount(0);
 	await expect(page.locator('b', { hasText: /^bold$/ })).toHaveCount(0);
 	await expect(page.locator('html')).not.toHaveAttribute('data-ran');
+});
+
+test("a direction mark left open in a name turns none of the page's own words", async ({ page }) => {
+	const turned = 'Turned \u202e name';
+	await page.route(/\/concepts\/C15\?view=full$/, async (route) => {
+		const answer = await route.fetch();
+		const body = (await answer.json()) as { concept: { name: string } };
+		body.concept.name = turned;
+		await route.fulfill({ response: answer, json: body });
+	});
+	await page.route(/\/concepts\/C15\/parents$/, async (route) => {
+		const answer = await route.fetch();
+		const body = (await answer.json()) as { parents: { name: string }[] };
+		for (const parent of body.parents) parent.name = turned;
+		await route.fulfill({ response: answer, json: body });
+	});
+	await page.goto(at('C15'));
+	await expect(heading(page)).toHaveText(turned);
+
+	const names = [heading(page), page.getByRole('table').getByRole('link', { name: turned }).first()];
+	for (const name of names)
+		expect(await name.evaluate((element) => getComputedStyle(element).unicodeBidi)).toBe('isolate');
 });

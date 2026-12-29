@@ -34,11 +34,24 @@ search by name comes later.
    have the status Obsolete_Concept; the page then says "Obsolete" and not "In use". For a retired code a notice says
    when and into what.
 2. The definition of NCI first, other sources' definitions folded. Synonyms. History, folded.
-3. Where it stands: two paths, the others folded, with their exact number. More than half of all concepts have one
-   path, 2,189 have more than 100, and one has 2,061. They unfold in pages of 100, as the API gives them.
+3. Hierarchy: one tree (#138), open from the top to the concept along its first three paths, with the exact number of
+   paths and of those shown: each is one marked place of the concept in the tree. More than half of all concepts have
+   one path, 2,189 have more than 100, and one has 2,061; they are added by 3, then to 100, then by 100, as the API gives
+   them. Beside the paths a tree says only how many children it leaves out ("+14 more"), and reads them, 100 at a time,
+   when asked. An arrow opens and closes a row; a name is a link. What was opened is not in the address. The arrows are
+   not offered to a screen reader, which opens rows with the tree's keys; where it has none (a double tap on a phone
+   follows a link), whatever the tree shows can be reached by its links. What is chosen in the table or the graph is
+   marked in the tree too, where it is in sight.
 4. Parents and children: table and graph, linked, in one of five arrangements. A neighbour without children is said to
    have none, in words, and looks like an end in the graph: a bare 0 reads as unknown.
 5. The API requests behind the page, folded.
+
+Hierarchy, table and graph can each take the whole window (#140), by a button in the tile's upper right corner; the same
+button, or Escape, brings the page back as it was, where it was. The tile stays where it is in the page and lies over
+the rest, which is shut off as long (`inert`); it is then a dialog. The button is a toggle with one name in both states,
+so a screen reader tells the change as its state. An Escape in a filter with text empties the filter first. The graph is laid out anew
+for the window's shape. A followed link opens its page at the usual size, and none of this is in the address. It is not
+the browser's own full screen: Safari on the iPhone has that for videos only.
 
 Beside the name stand two buttons: copy the code with its name (`C4817 Ewing Sarcoma`), and copy the link.
 
@@ -49,9 +62,15 @@ Every page that shows content names its release, carries the licence with its at
 names the history file, where history is shown), and says that OncoSpec is no NCI service. What the release lacks is
 said to be absent, never filled in.
 
-**The graph** shows parents above and children below. Pointing and choosing go both ways between graph and table.
-Opening a neighbour adds its own parents and children, up to 500 concepts in all; then the page says that the graph is
-full and offers to open the neighbour as a page. What is opened is not in the address, and the page says so.
+**The graph** shows the concept in the middle, its parents above it and its children in columns at both sides, by name
+alone. The code and the number of children of a chosen concept stand in a line under the graph. A parent has a mark of
+its own, which the legend explains, also where it stands among children after an opening. This changes the drawing
+approved on 2026-12-26, which had boxes with name, code and number, and the children below; the owner agreed on
+2026-12-28, because in this form every name of the first picture can be read (#118).
+
+Pointing and choosing go both ways between graph and table. Opening a neighbour adds its parents and the first 40 of its
+children and puts it in the middle, up to 500 concepts in all; then the page says that the graph is full and offers to
+open the neighbour as a page. What is opened is not in the address, and the page says so.
 
 **When the arrangement changes,** both views stay in the page and are hidden, never removed (D31).
 
@@ -77,9 +96,12 @@ A page's address is the API's address of the same thing, without `/terminology`:
   | `order` | `relation`, `name`, `type`, `children`, with `-` before it for descending | the API's order |
   | `page` | a whole number from 1 | 1 |
 
-  An unknown parameter or value is not followed: the default is shown, and the page says so.
+  An unknown parameter or value is not followed: the default is shown, and the page says so. A name that is no short word
+  is not quoted, since it could say anything.
 - **The arrangement goes along** to the next concept and to another release; filter, order and page do not.
 - **Not in it:** the divider's place, and what was opened or moved in the graph.
+- **While the reader types a filter** the address is written at most four times a second: WebKit refuses more than 100
+  writes in 10 seconds, and then follows no link (#119).
 - **What the server answers.** A page is one built shell. The server gives it for `/` and for a GET whose first part has
   the form `{terminology}@{version}`. The built files lie under `/_app/`, beside `/favicon.svg`. These are reserved, as
   the API's `/terminology`, `/platform`, `/registry` and `/openapi.json` are. Every other path keeps the API's
@@ -91,15 +113,20 @@ A page's address is the API's address of the same thing, without `/terminology`:
 
 Of 213,524 concepts, 285 have more than 100 children and five more than 1,000; US County, C107687, has 3,234.
 
-- **The table loads up to 1,000 children,** in pages of 100, then sorts and filters all it has. Beyond that it says
-  "1,000 of 3,234 children loaded" beside the filter.
-- **The graph draws the first 100** and says so. Any other is brought in from the table. A hundred boxes without
-  names say little, so #118 tries fewer, with names, against the hundred, and the clearer picture wins.
+- **The table loads all children, up to 5,000,** in pages of 100, then sorts and filters all it has. No concept of 26.09d
+  has more. One that had would say "5,000 of 6,000 children loaded" beside the filter, and a filter that finds nothing
+  says "No matching rows. Only 5,000 of 6,000 children are loaded and searched." So it does wherever fewer rows are held
+  than were counted, for whatever reason. The first limit was 1,000: a tester (#119) filtered US County for a county that
+  exists, was told that no row matches, and believed it.
+- **The graph draws all parents and the first 40 children** and says so. Any other child is brought in from the table.
+  Tried on 26.09d (#118) with 16 concepts, 307 names, in a window of 1,280 x 900 px: "Graph only" writes every name whole.
+  Side by side long names end in "…", whole once pointed at, and one name had no room. With 99 children about half of the
+  names have none.
 - **A filter narrows the table alone,** and the page says that the graph still shows all.
 - **Semantic types come second,** by batch read: first those of the rows in sight, the rest only when the user orders by
   type (the filter is by name and code, accents ignored, as in the approved mockup). For all 923 children of Monoclonal
-  Antibody that is ten requests and 1.75 MB, since only the full view holds the type. If #119 finds that too slow, the
-  answer is a general one in the API, for the owner to decide.
+  Antibody that is ten requests and 1.75 MB, since only the full view holds the type. For the 3,234 of US
+  County it takes 0.25 s here (#119), so nothing changes in the API.
 
 ## Limits
 
@@ -110,18 +137,24 @@ percentile, with an empty browser cache. Sizes are compressed with gzip.
 | --- | --- |
 | Script for the concept page until its text and table stand | 100 kB |
 | Styles | 20 kB |
-| Script for the graph, loaded after the text and only where a graph is drawn | 190 kB |
+| Script for the graph, loaded after the text and only where a graph is drawn | 200 kB |
 | Name, definition and paths on the screen | 1 s |
 | A table of up to 100 relations | 1 s |
-| A table of 1,000 children | 2 s |
+| A table of all children, also of 3,234 | 2 s |
 | The same, ordered by semantic type for the first time | 3 s |
 | The graph, after its data are there | 0.5 s |
-| A filter or an order in a table of 1,000 | 0.1 s |
+| A filter or an order in that table | 0.1 s |
 | From a choice in the graph to the table, and back | 0.1 s |
+| The first 100 paths in the tree | 1 s |
+| A key in the tree, to the next row | 0.1 s |
 
 By the packages' own figures the table takes 29.5 kB and Svelte 14.2 kB, so SvelteKit and our own pages have 56 kB of
 the first line. An empty SvelteKit page was measured in #114: 33 kB with Svelte, which leaves about 37 kB for our own
-pages. The graph is SvelteKG's 18 kB and its drawing of 168 kB.
+pages. The graph was put at SvelteKG's 18 kB and its drawing of 168 kB, and its limit at 190 kB. Measured on the built page
+(#118), the package's part that we use is 192 kB and our own 2 kB, so the limit is 200 kB.
+
+Measured for the tree (#138) on 28 December 2026, on the owner's Mac against release 26.09d, in headless Chromium, with
+C162272: its first 100 paths, 973 rows, stood 0.06 s after the press; a key took at most 0.02 s.
 
 Measured for the table (#116) on 27 December 2026, on the owner's Mac against release 26.09d, in headless Chromium,
 10 times each with an empty cache, 95th percentile:
@@ -133,6 +166,22 @@ Measured for the table (#116) on 27 December 2026, on the owner's Mac against re
 | 1,000 children of C107687 | 0.15 s |
 | The same, ordered by semantic type for the first time | 0.08 s |
 | A filter there | 0.03 s |
+
+Measured for the whole page (#119) on 29 December 2026, on the owner's Mac (M4 Max) against release 26.09d, in Chromium
+with the graphics card, 20 times each with an empty cache, 95th percentile:
+
+| What | Measured |
+| --- | --- |
+| Name, definition and paths: C4817, C9118, C20401, C107687, and C162272 with 2,061 paths | 0.08 to 0.13 s |
+| The table of C4817 and of C9118 | 0.08 s |
+| All 3,234 children of C107687 | 0.36 s |
+| The same, ordered by semantic type for the first time | 0.25 s |
+| A filter or an order there; a choice from table to graph, and back | 0.04 s; 0.03 s, 0.02 s |
+| The graph, after its data are there | 0.06 s |
+
+With the processor slowed four times, and in Firefox and WebKit, every limit held too. Without a graphics card the browser
+draws the graph by software, about 0.67 s after its data, which is over the limit. 490 views of 370 concepts, among them
+the largest, at 1,440 and 390 px, said what the API says, without an error.
 
 **Runtime dependencies** (D20): Svelte, SvelteKit, SvelteDT, SvelteKG, and what these bring. Each further one is
 justified in its pull request.
@@ -146,6 +195,7 @@ WCAG 2.2, level AA.
 - After a move to another concept the focus is on its heading. A change of arrangement keeps focus and scroll places.
 - With the graph above the table, Tab reaches the table first. This is a known departure from WCAG 2.4.3: moving the
   elements would lose what the user has set in them (D31).
+- "Skip the table", the first Tab stop of the table, leads to the graph: a page of the table has a hundred stops.
 - The divider moves by arrow keys. Each arrangement has a name for a screen reader and a tooltip.
 - At 400 % zoom, or in a window under 900 px, the views stand one below the other and the page scrolls.
 - Reduced motion and the system's light or dark setting are followed.
@@ -160,6 +210,9 @@ WCAG 2.2, level AA.
   never `'unsafe-inline'`: SvelteKit's own style attribute, which both packages' guides describe, and the script in its
   built shell (SvelteKit writes that hash itself). A browser test plants an inline script and sees that it does not run.
   No source outside the service is loaded.
+- **The browser's console** holds no error and no refusal of the policy; a browser test holds that. The browsers' own
+  warnings about the drawing are not covered: Firefox tells of a WebGL context that is given back and of slower drawing,
+  headless Chromium of a wait for the graphics card. None has an effect that was seen (#118, told to SvelteKG).
 - The pages use only the public API (D31), read only, with no account and no cookie. The browser keeps the divider's
   place for each arrangement, and nothing else.
 

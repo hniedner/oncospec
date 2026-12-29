@@ -1,5 +1,6 @@
 """`oncospec`: `build ncit <source.owl> <state-dir> (--history <zip> | --without-history)`,
-`build cadsr <export.zip> <state-dir>`, `load <state-dir>`, `activate <source@version>`, `serve`.
+`build cadsr <export.zip> <state-dir>`, `load <state-dir>`, `index <state-dir> <directory>`,
+`activate <source@version>`, `serve`.
 
 A source is a terminology (`ncit`) or a registry (`cadsr`); `load` and `activate` take a state of either.
 
@@ -21,6 +22,7 @@ import asyncpg
 
 from oncospec import cadsr
 from oncospec import ncit
+from oncospec import search
 from oncospec import service
 from oncospec import store
 from oncospec.states import BuildError
@@ -34,6 +36,7 @@ class _Arguments(argparse.Namespace):
     terminology: str = ''
     source: Path = Path()
     state_dir: Path = Path()
+    directory: Path = Path()
     history: Path | None = None
     without_history: bool = False
     state: tuple[str, str] = ('', '')
@@ -64,6 +67,10 @@ def _parser() -> argparse.ArgumentParser:
     loader = commands.add_parser('load', help='load a built content state into PostgreSQL')
     loader.set_defaults(command='load')
     _ = loader.add_argument('state_dir', type=Path)
+    indexer = commands.add_parser('index', help="write the search index of a built terminology state's names")
+    indexer.set_defaults(command='index')
+    _ = indexer.add_argument('state_dir', type=Path)
+    _ = indexer.add_argument('directory', type=Path, help='a folder the service may read and not write')
     activator = commands.add_parser('activate', help='make a loaded content state the current one')
     activator.set_defaults(command='activate')
     _ = activator.add_argument('state', type=_state, metavar='source@version')
@@ -102,7 +109,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv, namespace=_Arguments())
     try:
         _run(args)
-    except (BuildError, store.StoreError, service.ServiceError) as error:
+    except (BuildError, store.StoreError, search.SearchError, service.ServiceError) as error:
         _ = sys.stderr.write(f'{error}\n')
         return 1
     except OSError as error:  # the system's refusal of a file, at the command's edge: its path and its reason
@@ -118,20 +125,28 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _run(args: _Arguments) -> None:
-    if args.command == 'build':
-        callers = {stop: signal.signal(stop, _stop) for stop in _STOPS}
-        try:
-            _build(args)
-        except _Stopped:  # a further stop is held back until the process ends: the caller's handlers must not take it
-            _ = signal.pthread_sigmask(signal.SIG_BLOCK, _STOPS)
-            raise
-        finally:  # the build's removal of its temporary directory has run by now; the caller's handlers come back
-            for stop, handler in callers.items():
-                _ = signal.signal(stop, handler)
+    if args.command in {'build', 'index'}:
+        _stoppable(args)
     elif args.command == 'serve':
         service.serve(args.host, args.port, args.pages)
     else:
         asyncio.run(_store(args))
+
+
+def _stoppable(args: _Arguments) -> None:
+    """A build, of a state or of its index, that one of `_STOPS` ends with its temporary directory removed."""
+    callers = {stop: signal.signal(stop, _stop) for stop in _STOPS}
+    try:
+        if args.command == 'index':
+            _ = sys.stdout.write(f'{search.build(args.state_dir, args.directory)}\n')
+        else:
+            _build(args)
+    except _Stopped:  # a further stop is held back until the process ends: the caller's handlers must not take it
+        _ = signal.pthread_sigmask(signal.SIG_BLOCK, _STOPS)
+        raise
+    finally:  # the build's removal of its temporary directory has run by now; the caller's handlers come back
+        for stop, handler in callers.items():
+            _ = signal.signal(stop, handler)
 
 
 def _build(args: _Arguments) -> None:
