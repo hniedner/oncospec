@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { at, bodyRows, filterField, heading, hold, table, tabTo, twoFrames } from './support';
+import { at, bodyRows, filterField, heading, hold, table, tabTo, twoFrames, writtenNames } from './support';
 
 // The graph of a concept's parents and children, linked with the table (#118), over the concepts of
 // tests/web_service.py. C15 "Ewing Sarcoma" has the parents C14 and C17 and the children C18 and C19; C400 "Large
@@ -117,28 +117,6 @@ test('of more than 40 children the first 40 in the order of the API are drawn, a
 	await expect(entry(page, 'Member 040, No children')).toBeVisible();
 	await expect(entry(page, 'Member 041, No children')).toHaveCount(0);
 });
-
-/** The lines of the names on the drawing as it stands: the package writes them on a canvas that it clears before. */
-async function writtenNames(page: Page): Promise<() => Promise<string[]>> {
-	await page.addInitScript(() => {
-		const written: string[] = [];
-		const pen = CanvasRenderingContext2D.prototype;
-		const watch = (name: 'fillText' | 'clearRect', heard: (given: unknown[]) => void) => {
-			const act = Object.getOwnPropertyDescriptor(pen, name)?.value as (this: unknown, ...given: unknown[]) => void;
-			Object.defineProperty(pen, name, {
-				value(this: unknown, ...given: unknown[]) {
-					heard(given);
-					act.apply(this, given);
-				}
-			});
-		};
-		// Without the marks that keep a name's direction of reading
-		watch('fillText', ([line]) => written.push(String(line).replace(/[\u2066-\u2069]/g, '')));
-		watch('clearRect', () => (written.length = 0));
-		Object.assign(window, { written });
-	});
-	return () => page.evaluate(() => (window as unknown as { written: string[] }).written);
-}
 
 for (const [name, view] of [
 	['Side by side', 'side'],

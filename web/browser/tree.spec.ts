@@ -1,9 +1,9 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
 	at,
 	deep,
 	deepName,
+	findings,
 	heading,
 	hold,
 	invent,
@@ -861,13 +861,6 @@ test('at 320 px a concept 24 levels deep has no sideways scrolling and every nam
 });
 
 // Accessibility
-
-const findings = async (page: Page) => {
-	const report = await new AxeBuilder({ page })
-		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-		.analyze();
-	return report.violations;
-};
 
 async function broken(page: Page): Promise<void> {
 	await opened(page, at('C15'));

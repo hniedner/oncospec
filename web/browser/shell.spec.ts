@@ -1,23 +1,8 @@
 import { gzipSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
+import { complaints } from './support';
 
 const start = 'Look up a concept of the NCI Thesaurus';
-
-/** What the page breaks: errors, console errors and refusals of the policy, from its first byte on. */
-async function complaints(page: Page): Promise<string[]> {
-	const found: string[] = [];
-	page.on('pageerror', (error) => found.push(error.message));
-	page.on('console', (message) => {
-		if (message.type() === 'error') found.push(message.text());
-	});
-	await page.exposeFunction('refused', (directive: string) => found.push(`refused: ${directive}`));
-	await page.addInitScript(() => {
-		addEventListener('securitypolicyviolation', (event) => {
-			(window as unknown as { refused: (directive: string) => void }).refused(event.violatedDirective);
-		});
-	});
-	return found;
-}
 
 test('the start page opens under the policy without a complaint', async ({ page }) => {
 	const found = await complaints(page);

@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type APIRequestContext, type Locator, type Page, type Route } from '@playwright/test';
 
 /** The address of a concept's page: the current release of tests/web_service.py, or the earlier one. */
@@ -31,11 +32,14 @@ export async function openCode(page: Page, code: string): Promise<void> {
 	await page.getByRole('button', { name: 'Open', exact: true }).click();
 }
 
+/** The key that moves to the next control. On a Mac, WebKit's Tab passes over links; Option+Tab reaches every one. */
+export const tabKey = (browserName: string) =>
+	browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
+
 /** Moves the focus to the target with the Tab key alone. */
 export async function tabTo(page: Page, browserName: string, target: Locator): Promise<void> {
 	await expect(target).toBeVisible();
-	// On a Mac, WebKit's Tab passes over links, as Safari's does; Option+Tab reaches every control.
-	const key = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
+	const key = tabKey(browserName);
 	for (let press = 0; press < 100; press += 1) {
 		const reached = await target.evaluate((element) => {
 			const control = element.closest('a, button, summary, input, select');
@@ -258,3 +262,49 @@ export function deep(): World {
 	}));
 	return { code: 'C90024', concepts, paths: [concepts.map(({ code }) => code).reverse()] };
 }
+
+/** What the page breaks: errors, console errors and refusals of the policy, from its first byte on. */
+export async function complaints(page: Page): Promise<string[]> {
+	const found: string[] = [];
+	page.on('pageerror', (error) => found.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') found.push(message.text());
+	});
+	await page.exposeFunction('refused', (directive: string) => found.push(`refused: ${directive}`));
+	await page.addInitScript(() => {
+		addEventListener('securitypolicyviolation', (event) => {
+			(window as unknown as { refused: (directive: string) => void }).refused(event.violatedDirective);
+		});
+	});
+	return found;
+}
+
+/** The lines of the names on the drawing as it stands: the package writes them on a canvas that it clears before. */
+export async function writtenNames(page: Page): Promise<() => Promise<string[]>> {
+	await page.addInitScript(() => {
+		const written: string[] = [];
+		const pen = CanvasRenderingContext2D.prototype;
+		const watch = (name: 'fillText' | 'clearRect', heard: (given: unknown[]) => void) => {
+			const act = Object.getOwnPropertyDescriptor(pen, name)?.value as (this: unknown, ...given: unknown[]) => void;
+			Object.defineProperty(pen, name, {
+				value(this: unknown, ...given: unknown[]) {
+					heard(given);
+					act.apply(this, given);
+				}
+			});
+		};
+		// Without the marks that keep a name's direction of reading
+		watch('fillText', ([line]) => written.push(String(line).replace(/[\u2066-\u2069]/g, '')));
+		watch('clearRect', () => (written.length = 0));
+		Object.assign(window, { written });
+	});
+	return () => page.evaluate(() => (window as unknown as { written: string[] }).written);
+}
+
+/** What axe finds against WCAG 2.2 A and AA. */
+export const findings = async (page: Page) => {
+	const report = await new AxeBuilder({ page })
+		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+		.analyze();
+	return report.violations;
+};
