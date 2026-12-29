@@ -302,7 +302,7 @@ def test_paths_reach_every_root_step_by_step_by_code_number(release: rr.Release)
     ]
     assert rr.paths(release, 'C1') == [['C1']]
     page = rr.path_concepts(release, [['C5', 'C4', 'C10']])
-    assert [concept['code'] for concept in page] == ['C4', 'C5', 'C10']
+    assert [(concept['code'], concept.get('childCount')) for concept in page] == [('C4', 1), ('C5', 0), ('C10', None)]
 
 
 def test_a_role_states_its_place_inside_an_intersection_and_a_union(release: rr.Release) -> None:
@@ -820,6 +820,7 @@ PINS = [
     *[_served_entry(field) for field in ('synonyms', 'definitions', 'properties')],
     *[_served_item(route, field) for route, values in ITEM_VALUES.items() for field in values],
     Mutation('paths', 'concepts', 'C2', lambda: first(f'{BASE}/concepts/C2/paths', 'concepts').update(name='Other')),
+    Mutation('paths', 'concepts', 'C2', lambda: first(f'{BASE}/concepts/C2/paths', 'concepts').update(childCount=99)),
     *[_served_page(route, 'state', 'state', {}) for route in ITEM_VALUES],
     *[_served_page(route, 'total', 'total', 9) for route in ITEM_VALUES],
     *[_served_page(route, 'paging', 'next', 'elsewhere') for route in ITEM_VALUES],
@@ -832,7 +833,7 @@ PINS = [
 ]
 
 
-@pytest.mark.parametrize('case', PINS, ids=[f'{m.route}-{m.field}' for m in PINS])
+@pytest.mark.parametrize('case', PINS, ids=[f'{number}-{m.route}-{m.field}' for number, m in enumerate(PINS)])
 def test_every_compared_field_of_every_route_catches_a_wrong_value(tmp_path: Path, server: str, case: Mutation) -> None:
     serve(rr.read_release(owl(tmp_path, PINNED)))
     assert_reported(tmp_path, server, case)

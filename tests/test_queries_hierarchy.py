@@ -620,6 +620,15 @@ def asked_paths(database: Database, state: State, code: str, **page: int) -> Pat
     return database.run(run)
 
 
+def children_of(database: Database, state: State, codes: set[str]) -> dict[str, int]:
+    """The total of each concept's own children list."""
+
+    async def run(connection: asyncpg.Connection) -> dict[str, int]:
+        return {code: (await hierarchy.children(connection, state, code, limit=1)).total for code in codes}
+
+    return database.run(run)
+
+
 def codes_on(paths: list[tuple[str, ...]]) -> set[str]:
     return {code for path in paths for code in path}
 
@@ -641,7 +650,7 @@ def test_a_concepts_paths_run_up_to_each_root_once_step_by_step_by_code_number(
     """Given the synthetic hierarchy, when a concept's paths are asked for, then every route up to a concept without
     parents (or to a parent that is no concept) once, over both kinds of edge, ordered step by step by code number,
     `total` their number, no `after`, and `documents` the stored document of every code on them, each once, None for
-    a code without a concept."""
+    a code without a concept; `below` the number of children of each concept."""
     stored = stored_documents(database, tree)
 
     page = asked_paths(database, tree, code)
@@ -649,6 +658,7 @@ def test_a_concepts_paths_run_up_to_each_root_once_step_by_step_by_code_number(
     assert page.paths == expected
     assert (page.total, page.after) == (len(expected), None)
     assert page.documents == {on: stored.get(on) for on in codes_on(expected)}
+    assert page.below == children_of(database, tree, codes_on(expected) & stored.keys())
 
 
 FIXTURE_PATHS: Final[dict[str, list[tuple[str, ...]]]] = {
@@ -696,6 +706,7 @@ def test_a_page_of_paths_is_the_limit_after_the_offset_with_the_whole_total_and_
     assert page.paths == expected
     assert (page.total, page.after) == (201, after)
     assert page.documents == {on: stored.get(on) for on in codes_on(expected)}
+    assert page.below == children_of(database, tree, codes_on(expected) & stored.keys())
 
 
 @pytest.mark.parametrize(('offset', 'after'), [(0, 100), (100, None)], ids=['the first', 'the last'])
