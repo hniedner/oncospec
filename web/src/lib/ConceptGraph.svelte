@@ -44,7 +44,10 @@
 		return shown < all ? { shown, all } : undefined;
 	});
 
-	const regrown = new Regrown(() => drawing?.relayout());
+	// A graph that has grown would get another picture, with fewer names in some cases
+	const regrown = new Regrown(() => {
+		if (!graph.grown) drawing?.relayout();
+	});
 	function showAll() {
 		regrown.moved = false;
 		drawing?.fit();
