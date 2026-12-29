@@ -92,9 +92,9 @@
 		} finally {
 			growing = false;
 		}
-		const added = tree.join(paths.shown.slice(before));
-		const [first] = added;
-		tree.said = `${counted(added.length, 'more path is', 'more paths are')} in the tree.`;
+		const places = tree.marked.length; // the reader may have opened some of the paths already
+		const [first] = tree.join(paths.shown.slice(before));
+		tree.said = `${counted(tree.marked.length - places, 'more path is', 'more paths are')} in the tree.`;
 		await tick();
 		if (first && !button.isConnected && free()) await focus({ place: first, rest: false });
 	}
