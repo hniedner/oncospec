@@ -119,8 +119,8 @@ runs there, every role may connect to a new database and fill the disk with temp
 does not count, and the service refuses to serve one. On a server other projects share,
 every role may connect to their databases unless their owners withdraw it, which this project does not do for them.
 
-The store's table layout is 4 for NCIt (state format 3, #40; layout 2 before it) and 3 for caDSR (milestone 0.5),
-and the terminology routes read layout 4 only: a state loaded before it answers 501 `unreadable-layout`, so every
+The store's table layout is 5 for NCIt (state format 4, #49; layouts 2 and 4 before it) and 3 for caDSR (milestone 0.5),
+and the terminology routes read layout 5 only: a state loaded before it answers 501 `unreadable-layout`, so every
 NCIt state is rebuilt from its release file (with its history file) and loaded into a new database. A change of table layout
 (`store.TERMINOLOGY_LAYOUT`, `store.REGISTRY_LAYOUT`) or of the catalogue (milestone 0.5 renamed its column
 `terminology` to `source` and added `kind`; the loader and the service refuse a catalogue of the earlier shape) means
@@ -135,9 +135,9 @@ other databases on the server (such as `oncospec_full` below, which is replaced 
 docker compose exec -T postgres bash -c 'dropdb -U "$POSTGRES_USER" oncospec && createdb -U "$POSTGRES_USER" oncospec &&
   psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d oncospec --set=loader="$POSTGRES_USER" \
   --set=reader="$ONCOSPEC_READER_USER" --set=database=oncospec -f /oncospec/reader.sql'
-uv run oncospec build ncit tests/fixtures/ncit/ncit-26.09d-fixture.owl data/states/ncit-26.09d-fixture-layout-4 \
+uv run oncospec build ncit tests/fixtures/ncit/ncit-26.09d-fixture.owl data/states/ncit-26.09d-fixture-layout-5 \
   --history tests/fixtures/ncit/subset_cumulative_history_26.09d-fixture.zip
-uv run --env-file .env oncospec load data/states/ncit-26.09d-fixture-layout-4
+uv run --env-file .env oncospec load data/states/ncit-26.09d-fixture-layout-5
 uv run --env-file .env oncospec activate ncit@26.09d
 ```
 

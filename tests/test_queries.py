@@ -520,7 +520,7 @@ def test_a_limit_below_one_is_refused_by_every_query(store: Store, limit: int) -
 
 
 def test_a_state_of_another_table_layout_is_refused_by_every_query(database: Database, tmp_path: Path) -> None:
-    """The queries read layout 4 (`store.TERMINOLOGY_LAYOUT`); a state of layout 2 lacks its tables."""
+    """The queries read layout 5 (`store.TERMINOLOGY_LAYOUT`); a state of layout 2 lacks its tables."""
     state, _ = loaded_fixture(database, tmp_path)
     old = replace(state, layout=2)
     asks: list[Callable[[asyncpg.Connection], Awaitable[object]]] = [

@@ -2186,8 +2186,8 @@ components:
                 type: 'string'
               layout:
                 description: >-
-                  The table layout the state is stored in: 4 for a terminology, 3 for a registry. The terminology
-                  routes read layout 4 only.
+                  The table layout the state is stored in: 5 for a terminology, 3 for a registry. The terminology
+                  routes read layout 5 only.
                 type: 'integer'
               manifestSha256:
                 description: 'The SHA-256 the loader recorded for the manifest file the state was built with.'

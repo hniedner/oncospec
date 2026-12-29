@@ -1,6 +1,6 @@
 """Build an NCIt content state from a published NCIt OWL release file (RDF/XML as the OWL API writes it).
 
-`build(source, state_dir, history=...)` writes a format-3 state (`FORMAT`) into a new directory:
+`build(source, state_dir, history=...)` writes a format-4 state (`FORMAT`) into a new directory:
 
 - `concepts.jsonl`: one JSON object per top-level `owl:Class`, in code order, with its annotations;
 - `parents.jsonl`: one row per parent edge, `defining` true for a named class inside the class's
@@ -16,8 +16,9 @@
 - `closure.jsonl`: every (ancestor, descendant, depth) over both kinds of parent edge, depth the fewest edges;
 - `names.jsonl`: one row per preferred name (P108) and synonym (P90), with its position among the concept's
   annotations and its words (`oncospec.words.words`);
-- `release.json`: the release's version, date, annotation properties, its list of concept statuses, the subjects it
-  describes without declaring them, and the semantic types outside its `Semantic_Type-enum`;
+- `release.json`: the release's version, date, annotation properties, its lists of concept statuses and of semantic
+  types (null where it declares none), the subjects it describes without declaring them, and the semantic types its
+  `Semantic_Type-enum` lacks: each once (`semanticTypesUnlisted`), and by concept (`semanticTypesOutsideEnum`);
 - `manifest.json`: its format, the terminology and version, the source file's name, size and SHA-256, the history
   file's (or the name of the one the release lacks), and the SHA-256 of each file above.
 
@@ -28,9 +29,9 @@ their local name where the release declares none. A declaration with two labels 
 association a class uses must be declared as one; their labels are in `kinds.jsonl`.
 
 Bounds, past which the build fails: `MAX_KINDS` declared kinds (A6's list is never cut); codes of `MAX_CODE_LENGTH`
-characters and place numbers of `MAX_PLACE_NUMBER` (no A5 cursor passes the contract's length; the version's bound
-and the release's other checks are in `oncospec.ncit_release`); `MAX_PATH_WORK` concepts on one concept's paths
-(`oncospec.ncit_parents`; A4's paths) and `MAX_CLOSURE` rows of the closure.
+characters and place numbers of `MAX_PLACE_NUMBER` (no A5 cursor passes the contract's length; the version's bound,
+that of the closed lists and the release's other checks are in `oncospec.ncit_release`); `MAX_PATH_WORK` concepts on
+one concept's paths (`oncospec.ncit_parents`; A4's paths) and `MAX_CLOSURE` rows of the closure.
 
 An `owl:Axiom` on a concept is attached to the value it annotates, wherever in the file the class stands. An axiom on
 a subject the file has already declared as something other than a concept (an annotation or object property, a
@@ -128,9 +129,10 @@ _A = re.compile(re.escape(THESAURUS) + r'A\d+')
 _CODE = f'{THESAURUS}NHC0'
 _STATUS = 'P310'
 _SEMANTIC_TYPE = 'P106'
+_TYPE_LIST = 'Semantic_Type-enum'
 _NAMES = frozenset({'P108', 'P90'})  # the preferred name and the synonyms: one names row each
 _BOOLEAN = 'http://www.w3.org/2001/XMLSchema#boolean'
-FORMAT = 3
+FORMAT = 4
 """The manifest format this builder writes; a loader names the formats it reads."""
 MAX_KINDS = 1000
 """The most kinds (roles and associations) a release may declare; past it the build fails, so A6 never cuts its list."""
@@ -321,10 +323,11 @@ def _typed(annotation: _Annotation, release: _Release) -> _Annotation:
 
 
 def _read_datatype(element: Element, release: _Release) -> None:
-    if _local(element.get(ABOUT)) == 'Semantic_Type-enum':
-        release.semantic_types = [first.text or '' for first in element.iter(f'{RDF}first')]
-    if _local(element.get(ABOUT)) == 'Concept_Status-enum':
-        release.statuses = [first.text or '' for first in element.iter(f'{RDF}first')]
+    name = _local(element.get(ABOUT))
+    if name == _TYPE_LIST:
+        release.semantic_types = ncit_release.closed_list(name, element, release.semantic_types)
+    if name == 'Concept_Status-enum':
+        release.statuses = ncit_release.closed_list(name, element, release.statuses)
         unlisted = sorted(set(release.statuses) - set(contract.enum('ConceptStatus')))
         if unlisted:
             raise BuildError(
@@ -670,6 +673,13 @@ def _outside_enum(release: _Release, codes: list[str]) -> list[dict[str, str]] |
     ]
 
 
+def _unlisted(outside: list[dict[str, str]] | None) -> list[str] | None:
+    """Each value of `_outside_enum` once, in the order of their characters."""
+    if outside is None:
+        return None
+    return ncit_release.bounded(_TYPE_LIST, sorted({row['value'] for row in outside}), 'lacks')
+
+
 def _write(
     state_dir: Path,
     release: _Release,
@@ -682,6 +692,7 @@ def _write(
         json_line({'code': code, 'annotations': [annotation.as_json() for annotation in release.concepts[code]]})
         for code in codes
     )
+    outside = _outside_enum(release, codes)
     description = {
         'terminology': 'ncit',
         'version': release.version,
@@ -689,7 +700,9 @@ def _write(
         'annotationProperties': release.properties,
         'conceptStatuses': release.statuses,
         'undeclaredSubjects': [release.undeclared[code] for code in sorted(release.undeclared, key=number)],
-        'semanticTypesOutsideEnum': _outside_enum(release, codes),
+        'semanticTypes': release.semantic_types,
+        'semanticTypesUnlisted': _unlisted(outside),
+        'semanticTypesOutsideEnum': outside,
     } | ({} if past.counts is None else {'history': past.counts})
     kinds = sorted(release.kinds.values(), key=lambda kind: (kind['type'] != 'role', number(kind['code'])))
     lines = {
