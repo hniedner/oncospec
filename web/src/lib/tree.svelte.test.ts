@@ -74,9 +74,9 @@ test('a concept whose number of children the release does not give has neither a
 	expect(tree.rows.map(({ place }) => place.opens)).toEqual([true, false]);
 });
 
-test('a further path opens the places it runs through, also one that was closed', async () => {
+test('a further path opens the places it runs through, also one that was closed', () => {
 	const { tree } = made([[top, mid, own]]);
-	await tree.toggle(at(tree, 'C1'));
+	at(tree, 'C1').open = false;
 	expect(seen(tree)).toEqual(['C1']);
 	expect(tree.current?.id).toBe('C1');
 
@@ -88,13 +88,20 @@ test('a further path opens the places it runs through, also one that was closed'
 test('the Tab stop goes to the nearest row above where the row it was on is gone', async () => {
 	const { tree } = made([[top, mid, own]], page(['C4', 'C5', 'C6', 'C7', 'C20'], 5));
 	tree.stand = { place: at(tree, 'C1 C20 C3'), rest: false };
-	await tree.toggle(at(tree, 'C1 C20'));
+	at(tree, 'C1 C20').open = false;
 	expect(tree.current?.id).toBe('C1 C20');
 
 	tree.stand = { place: at(tree, 'C1'), rest: true };
 	expect(tree.current?.id).toBe('C1 +');
 	await tree.read(at(tree, 'C1'));
 	expect(tree.current?.id).toBe('C1');
+});
+
+test('a page whose children are all there leads on to the next one', async () => {
+	const { tree, asked } = made([[top, mid, own]], page(['C20'], 5, '/2'), page(['C21', 'C22'], 5, '/3'));
+
+	expect((await tree.read(at(tree, 'C1')))?.id).toBe('C1 C21');
+	expect(asked).toHaveLength(2);
 });
 
 test('a read that fails is said and can be made again', async () => {

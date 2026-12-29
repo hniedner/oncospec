@@ -62,14 +62,21 @@
 		element?.scrollIntoView({ block: 'nearest' });
 	}
 
+	/** Whether the focus went with the row or the button that had it, or is in the tree: nobody uses anything else. */
+	const free = () => document.activeElement === document.body || (box?.contains(document.activeElement) ?? false);
+
+	/** Opens a place, and reads its children where none is there, or closes it; what is open below it stays so. */
+	function toggle(place: Place) {
+		place.open = !place.open;
+		if (place.open && place.below.length === 0) void readOn(place);
+	}
+
 	/** Reads on; the reader who stands at the row for the rest then stands at the first child it brought. */
 	async function readOn(place: Place) {
 		const first = await tree.read(place);
 		await tick();
 		const stands = tree.stand?.place === place && tree.stand.rest;
-		// The row for the rest goes with the last child, and the focus with it.
-		const free = document.activeElement === document.body || box?.contains(document.activeElement);
-		if (first && stands && free) await focus({ place: first, rest: false });
+		if (first && stands && free()) await focus({ place: first, rest: false });
 	}
 
 	async function more({ step }: { step: number }, button: HTMLButtonElement) {
@@ -89,7 +96,7 @@
 		const [first] = added;
 		tree.said = `${counted(added.length, 'more path is', 'more paths are')} in the tree.`;
 		await tick();
-		if (first && !button.isConnected) await focus({ place: first, rest: false });
+		if (first && !button.isConnected && free()) await focus({ place: first, rest: false });
 	}
 
 	/** Set through the CSSOM: the content-security policy has no inline styles. */
@@ -108,13 +115,13 @@
 			void readOn(row.place);
 		} else if (pressed.closest('.arrow')) {
 			void focus(row);
-			void tree.toggle(row.place);
+			toggle(row.place);
 		}
 	}
 
 	/** What a key does at a row itself; whether it does something there. */
 	function acts(name: string, { place, rest }: TreeRow, element: HTMLElement): boolean {
-		if (!rest && place.opens && name === (place.open ? 'ArrowLeft' : 'ArrowRight')) void tree.toggle(place);
+		if (!rest && place.opens && name === (place.open ? 'ArrowLeft' : 'ArrowRight')) toggle(place);
 		else if (name === ' ' || (name === 'Enter' && rest)) element.click();
 		else return false;
 		return true;

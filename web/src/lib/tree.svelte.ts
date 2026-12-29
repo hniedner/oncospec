@@ -168,13 +168,10 @@ export class Tree {
 		});
 	}
 
-	/** Opens a place, or closes it; what is open below it stays so. */
-	async toggle(place: Place): Promise<void> {
-		place.open = !place.open;
-		if (place.open && place.below.length === 0) await this.read(place);
-	}
-
-	/** Reads the next page of a place's children; the first child that it added. One read of a place at a time. */
+	/**
+	 * Reads a place's children on, page by page until one brings a child that was not there, and gives the first such
+	 * child. One read of a place at a time.
+	 */
 	async read(place: Place): Promise<Place | undefined> {
 		if (place.reading) return undefined;
 		const name = nameOf(place.concept);
@@ -182,10 +179,14 @@ export class Tree {
 		place.failed = false;
 		this.said = `Reading the children of ${name}…`;
 		try {
-			const page = await this.#children(place.concept.code, place.next ?? undefined);
-			if (this.#left) return undefined;
+			let first: Place | undefined;
+			do {
+				const page = await this.#children(place.concept.code, place.next ?? undefined);
+				if (this.#left) return undefined;
+				first = place.take(page);
+			} while (!first && place.next);
 			this.said = `The children of ${name} are there.`;
-			return place.take(page);
+			return first;
 		} catch (error) {
 			if (!(error instanceof ProblemError)) throw error;
 			if (!this.#left) {

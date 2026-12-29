@@ -709,10 +709,66 @@ for (const key of ['Enter', 'Space'] as const) {
 
 		await page.keyboard.press(key);
 
-		await expect(row(page, 'Very Large Family')).toBeVisible();
+		await expect(row(page, 'Obsolete Tumor')).toBeFocused(); // the first it brought
 		await expect(page).toHaveURL(at('C15'));
 	});
 }
+
+test('who waits at "Reading…" stands at the first child when it comes', async ({ page, browserName }) => {
+	await opened(page, at('C15'));
+	const held = await hold(page, /\/concepts\/C15\/children/);
+	await tabIntoTree(page, browserName);
+
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('ArrowRight');
+	await expect(tree(page).getByRole('treeitem', { name: /Reading…/ })).toBeFocused();
+	await held.release();
+
+	await expect(row(page, 'Bone Ewing Sarcoma').first()).toBeFocused();
+});
+
+test('children that come leave the focus where the reader has gone', async ({ page, browserName }) => {
+	await opened(page, at('C15'));
+	const held = await hold(page, neoplasmsChildren);
+	await tabIntoTree(page, browserName);
+	await more(page, '7', 'Neoplasm').press('Enter');
+	await page.keyboard.press('Home');
+	await expect(row(page, 'Disorder')).toBeFocused();
+
+	await held.release();
+
+	await expect(row(page, 'Obsolete Tumor')).toBeVisible();
+	await twoFrames(page);
+	await expect(row(page, 'Disorder')).toBeFocused();
+});
+
+test('paths that come leave the focus where the reader has gone', async ({ page }) => {
+	await opened(page, at('C100'));
+	await button(page, 'Show the first 100').click();
+	await expect(marked(page)).toHaveCount(100);
+	const next = await hold(page, /\/paths\?cursor=/);
+	await button(page, 'Show 28 more paths').click();
+	const filter = page.getByRole('searchbox');
+	await filter.click();
+
+	await next.release();
+
+	await expect(marked(page)).toHaveCount(128);
+	await twoFrames(page);
+	await expect(filter).toBeFocused();
+});
+
+test('a press on "+N more" adds rows also where the first children read are all there', async ({ page, request }) => {
+	test.slow(); // hundreds of rows, read by role
+	await invent(page, request, manyPaths());
+	await opened(page, `${at('C90003')}?view=table`);
+	await button(page, 'Show the first 100').click();
+	await expect(marked(page)).toHaveCount(100);
+
+	await more(page, '1,961', 'Group').click();
+
+	await expect(more(page, '1,861', 'Group')).toBeVisible();
+});
 
 // Room
 
