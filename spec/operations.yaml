@@ -243,7 +243,7 @@ registry:
   - id: B2
     title: Data element by id and version; all versions
     form:
-      - GET /registry/data-elements/{id}@{v}?view=&terminology=
+      - GET /registry/data-elements/{id}@{v}?view=
       - GET /registry/data-elements/{id}/versions
     requests: []
     mcp_tools: [get_data_element]

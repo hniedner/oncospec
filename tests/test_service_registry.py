@@ -461,6 +461,28 @@ def test_the_answers_come_from_the_export_that_is_current(database: Database, re
     assert gone['state'] == {'registry': 'cadsr', 'version': '2026-07-02'}
 
 
+def test_no_tag_of_one_export_validates_a_read_of_another_that_holds_the_same_element(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given two exports that hold the same data element, when the second is made current, then the tags read before it
+    are answered in full, by GET and HEAD, on both routes."""
+    del reader
+    paths = [f'{ELEMENTS}/9001@1', f'{ELEMENTS}/9001/versions']
+    load_export(database, tmp_path / 'first', bare_row())
+    load_export(database, tmp_path / 'second', bare_row(), day='2026-07-03', activate=False)
+
+    with running_service() as client:
+        tags = [client.get(path).headers['etag'] for path in paths]
+        database.run(lambda connection: store.activate(connection, 'cadsr', '2026-07-03'))
+        after = [
+            client.request(method, path, headers={'If-None-Match': tag}).status_code
+            for path, tag in zip(paths, tags, strict=True)
+            for method in ('GET', 'HEAD')
+        ]
+
+    assert after == [200] * 4
+
+
 # --- addresses and queries -----------------------------------------------------------------------------------------
 
 
@@ -617,7 +639,7 @@ def test_a_read_is_tagged_cached_a_minute_and_traced_and_names_no_content_locati
     assert response.status_code == 200, response.text
     assert re.fullmatch(r'"[0-9a-f]{64}"', response.headers['etag'])
     assert response.headers['etag'] == f'"{hashlib.sha256(response.content).hexdigest()}"'
-    assert response.headers['cache-control'] == 'public, max-age=60'
+    assert response.headers['cache-control'] == 'public, max-age=60, must-revalidate'
     assert 'content-location' not in response.headers
     assert trace_of(response)['trace'] == trace_id
 

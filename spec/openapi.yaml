@@ -39,6 +39,13 @@ info:
     `If-Modified-Since` is ignored. The tag is strong while the service sends one encoding.
 
 
+
+    Registry routes (`/registry`; D37). They read the caDSR export that is current and name it in `state`; no address
+    names an export, so every answer has the lifetime of a `current` read and no `Content-Location`. An item is addressed
+    by public id and version as the export writes them; one the export lacks is `/problems/unknown-registry-item`. Each
+    field of the export is served by one route. They grant no cross-origin access.
+
+
     Trace context (X13). A valid W3C Trace Context `traceparent` keeps its trace-id; a missing, invalid or repeated
     one starts a new trace and is never refused. Every response carries `traceparent` (version `00`): the trace-id,
     a span-id of this request, the caller's sampled flag (other flags zero) or `00`. `tracestate` is neither read
@@ -1621,6 +1628,166 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/data-elements/{id}@{v}':
+    get:
+      operationId: 'getDataElement'
+      x-operation: 'B2'
+      summary: 'A data element of the current caDSR export by public id and version, in a summary or a full view.'
+      description: >-
+        Takes `view` alone, at most once. It takes no `terminology`: a data element holds no reference to a concept, its
+        data element concept and its value domain do.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/itemView'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The data element, and the export it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataElementAnswer'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headDataElement'
+      x-operation: 'B2'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/itemView'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/data-elements/{id}/versions':
+    get:
+      operationId: 'listDataElementVersions'
+      x-operation: 'B2'
+      summary: 'The versions of a data element that the current caDSR export holds.'
+      description: >-
+        Only versions of this export: caDSR may hold others. In ascending order by the number before the dot, then by
+        the number after it (2.4 before 2.31), which is this project's order. Takes no query parameter.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The versions, and the export they were read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataElementVersions'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headDataElementVersions'
+      x-operation: 'B2'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
   '/platform/states':
     get:
       operationId: 'listStates'
@@ -1693,6 +1860,14 @@ paths:
         '503':
           $ref: '#/components/responses/storeUnavailableHead'
 components:
+  securitySchemes:
+    registryKey:
+      description: >-
+        Switched off (X9): each registry route also takes a request without it. caDSR will require authentication; the
+        name of the header is this project's until then.
+      type: 'apiKey'
+      in: 'header'
+      name: 'X-Registry-Key'
   parameters:
     terminology:
       name: 't'
@@ -1801,6 +1976,34 @@ components:
       description: 'W3C Trace Context; a missing, invalid or repeated value starts a new trace.'
       schema:
         type: 'string'
+    itemId:
+      name: 'id'
+      in: 'path'
+      required: true
+      description: 'A public id of caDSR: digits, no leading zero.'
+      schema:
+        type: 'string'
+        pattern: '^[1-9][0-9]*$'
+        maxLength: 10
+    itemVersion:
+      name: 'v'
+      in: 'path'
+      required: true
+      description: >-
+        A version as the export writes it, compared as text: `1.0` is not `1`. There is no `latest` and no `current`.
+      schema:
+        type: 'string'
+        pattern: '^[0-9]{1,4}(\.[0-9]{1,4})?$'
+        maxLength: 9
+    itemView:
+      name: 'view'
+      in: 'query'
+      required: false
+      description: >-
+        `summary` (the default): the names, definition, statuses, context, data element concept and value domain.
+        `full`: also all else the export holds of the item itself.
+      schema:
+        $ref: '#/components/schemas/View'
   headers:
     ETag:
       description: 'A strong entity tag: the SHA-256 of the body, in hexadecimal.'
@@ -1967,6 +2170,7 @@ components:
         - '/problems/unknown-state'
         - '/problems/unknown-concept'
         - '/problems/unknown-value-set'
+        - '/problems/unknown-registry-item'
         - '/problems/history-not-published'
         - '/problems/method-not-allowed'
         - '/problems/internal'
@@ -2888,6 +3092,265 @@ components:
           $ref: '#/components/schemas/ChildList/properties/next'
         nextCursor:
           $ref: '#/components/schemas/ChildList/properties/nextCursor'
+    RegistryState:
+      description: >-
+        The registry export an answer was read from: the one that is current. Its version is the day the export was made.
+      type: 'object'
+      additionalProperties: false
+      required: ['registry', 'version']
+      properties:
+        registry:
+          type: 'string'
+        version:
+          type: 'string'
+    RegistryLicense:
+      description: >-
+        What is known of the export's licence (D37). Neither the export nor the page it is downloaded from states one:
+        `stated` is false, and `lookedAt` and `lookedOn` say where and when that was read. It says nothing of the codes of
+        other terminologies that the export repeats.
+      type: 'object'
+      additionalProperties: false
+      required: ['stated', 'attribution', 'lookedAt', 'lookedOn']
+      properties:
+        stated:
+          type: 'boolean'
+          const: false
+        attribution:
+          type: 'string'
+        lookedAt:
+          type: 'string'
+          format: 'uri'
+        lookedOn:
+          type: 'string'
+          format: 'date'
+    ItemContext:
+      description: >-
+        A context of caDSR, as the export names it.
+      type: 'object'
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: 'string'
+        version:
+          type: 'string'
+    ItemReference:
+      description: >-
+        Another item of the same export, by public id and version, with that item's long name.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+    ReferenceDocument:
+      description: >-
+        A document of an item, such as the text of its question.
+      type: 'object'
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: 'string'
+        type:
+          type: 'string'
+        text:
+          type: 'string'
+        language:
+          type: 'string'
+        displayOrder:
+          type: 'string'
+        url:
+          type: 'string'
+    Classification:
+      description: >-
+        A classification scheme, and the item of it that classifies the data element.
+      type: 'object'
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        scheme:
+          type: 'object'
+          additionalProperties: false
+          required: ['id', 'version']
+          properties:
+            id:
+              type: 'string'
+            version:
+              type: 'string'
+        item:
+          type: 'object'
+          additionalProperties: false
+          minProperties: 1
+          properties:
+            id:
+              type: 'string'
+            version:
+              type: 'string'
+            name:
+              type: 'string'
+            type:
+              type: 'string'
+    AlternateName:
+      description: >-
+        Another name of an item, with its type and the context that uses it.
+      type: 'object'
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: 'string'
+        type:
+          type: 'string'
+        language:
+          type: 'string'
+        context:
+          $ref: '#/components/schemas/ItemContext'
+    DerivationComponent:
+      description: >-
+        A data element that another is derived from, as the export repeats it there.
+      type: 'object'
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        preferredName:
+          type: 'string'
+        definition:
+          type: 'string'
+        workflowStatus:
+          type: 'string'
+        context:
+          $ref: '#/components/schemas/ItemContext'
+        displayOrder:
+          type: 'string'
+    Derivation:
+      description: >-
+        How a data element is derived from others.
+      type: 'object'
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        type:
+          type: 'string'
+        typeDescription:
+          type: 'string'
+        methods:
+          type: 'string'
+        rule:
+          type: 'string'
+        concatenationCharacter:
+          type: 'string'
+        components:
+          type: 'array'
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/DerivationComponent'
+    DataElement:
+      description: >-
+        A data element of the export. Every value is text exactly as the export writes it, numbers included; what the
+        export lacks is absent, never null or empty; lists keep the export's order. The fields after `valueDomain` are
+        those of the full view.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        preferredName:
+          type: 'string'
+        definition:
+          type: 'string'
+        workflowStatus:
+          type: 'string'
+        registrationStatus:
+          type: 'string'
+        context:
+          $ref: '#/components/schemas/ItemContext'
+        dataElementConcept:
+          $ref: '#/components/schemas/ItemReference'
+        valueDomain:
+          $ref: '#/components/schemas/ItemReference'
+        registrationAuthorityId:
+          type: 'string'
+        origin:
+          type: 'string'
+        referenceDocuments:
+          type: 'array'
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ReferenceDocument'
+        classifications:
+          type: 'array'
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Classification'
+        alternateNames:
+          type: 'array'
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/AlternateName'
+        derivation:
+          $ref: '#/components/schemas/Derivation'
+    DataElementAnswer:
+      description: >-
+        A data element of the current export.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'dataElement']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        dataElement:
+          $ref: '#/components/schemas/DataElement'
+    DataElementVersion:
+      description: >-
+        One version of a data element.
+      type: 'object'
+      additionalProperties: false
+      required: ['version']
+      properties:
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        workflowStatus:
+          type: 'string'
+        registrationStatus:
+          type: 'string'
+    DataElementVersions:
+      description: >-
+        The versions of one data element in the current export; not paged, an id has a handful.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'id', 'versions']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        id:
+          type: 'string'
+        versions:
+          type: 'array'
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/DataElementVersion'
     Problem:
       description: >-
         RFC 9457 problem details, with `state` where the request's content state was resolved, except for
@@ -2905,4 +3368,6 @@ components:
         detail:
           type: 'string'
         state:
-          $ref: '#/components/schemas/State'
+          oneOf:
+            - $ref: '#/components/schemas/State'
+            - $ref: '#/components/schemas/RegistryState'

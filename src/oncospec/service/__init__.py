@@ -1,12 +1,12 @@
-"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A7, A9, A17, P1, P5; of A7 its history), as
-`spec/openapi.yaml` states them.
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A7, A9, A17, B2, P1, P5; of A7 its history),
+as `spec/openapi.yaml` states them.
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, encoded slashes, CORS,
 internal errors, D17; the trace and the logger in `tracing`), `reads` (the reader role, the time limits, a read within
 its limit and the listing of states), `answers` (the parameters, the query check, caching and tags), and the routes by
 area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4, A17), `relationships` (A5), `kinds` (A6),
-`history` (A7), `value_sets` (A9) and `platform` (P1, P5); and `pages`, the web pages' built files, only when asked
-for.
+`history` (A7), `value_sets` (A9), `registry` (B2) and `platform` (P1, P5); and `pages`, the web pages' built files,
+only when asked for.
 """
 
 import asyncio
@@ -41,6 +41,7 @@ from oncospec.service.problems import on_routing
 from oncospec.service.reads import TIME_LIMITS
 from oncospec.service.reads import ServiceError
 from oncospec.service.reads import Store
+from oncospec.service.registry import Registry
 from oncospec.service.relationships import Relationships
 from oncospec.service.terminology import Terminology
 from oncospec.service.value_sets import ValueSets
@@ -79,6 +80,7 @@ def create_app(pages: Path | None = None) -> FastAPI:
     app.add_middleware(TraceContext)
     concepts = '/terminology/{t}@{v}/concepts/{code}'
     value_sets = ValueSets(reads)
+    registry = Registry(reads)
     reading = {
         '/openapi.json': served_contract,
         '/platform/limits': platform.list_limits,
@@ -98,6 +100,8 @@ def create_app(pages: Path | None = None) -> FastAPI:
         '/terminology/{t}@{v}/relationship-kinds': Kinds(reads).get_relationship_kinds,
         '/terminology/{t}@{v}/value-sets/{id}': value_sets.get_value_set,
         '/terminology/{t}@{v}/value-sets/{id}/members': value_sets.get_members,
+        '/registry/data-elements/{id}@{v}': registry.get_data_element,
+        '/registry/data-elements/{id}/versions': registry.list_data_element_versions,
     }
     for path, route in reading.items():
         app.add_api_route(path, route, methods=['GET', 'HEAD'])

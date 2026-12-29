@@ -57,7 +57,8 @@ this on 10 December 2026, and the request for a release on each reference was wi
   where NCIt names one.
 - The release is the one the request names with `terminology=ncit@<version>`. Without it, the
   release is the default that the builder recorded for the loaded export. That default is a
-  fixed release, not a moving alias, so an unnamed read is still reproducible.
+  fixed release, not a moving alias, so an unnamed read is still reproducible. (Replaced by D37: the current
+  release, always named.)
 - "Active" does not mean "unchanged". A code can stay active while its definition is rewritten
   or the concept is split; this check does not see that, and every answer says so (#924
   records 537 rewritten definitions and 563 splits between 21.01d and 26.11e).
@@ -915,7 +916,8 @@ A2 (pages 10, 11 and 17), so these are this project's.
   active is the reader's conclusion from it.
 - **Problem types.** RFC 9457 problems with a closed list of types, each with one fixed title and one status,
   published as an enum in the contract (tracker #1217, CRh-EVS-21): `invalid-request` 400, `unknown-route` 404,
-  `unknown-state` 404, `unknown-concept` 404, `unknown-value-set` 404 (A9, #45), `method-not-allowed` 405, `internal`
+  `unknown-state` 404, `unknown-concept` 404, `unknown-value-set` 404 (A9, #45), `unknown-registry-item` 404
+  (B2, #166; D37), `method-not-allowed` 405, `internal`
   500, `unreadable-layout` 501 and `store-unavailable` 503. The list grows only by decision: a route that needs a type
   of its own adds it here and to the contract's enum, in the pull request that builds the route. A type is the relative
   reference `/problems/<name>`, compared as the string given. RFC 9457 (section 3.1.1) allows relative references and
@@ -1699,3 +1701,31 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
 - **What stays out,** because the export does not say NCI Thesaurus: 49 uses whose code and name also agree with 26.09d
   (`UMLS_CUI` 18: C3099 15, C118701 2, C148560 1; no source 12, CTCAE 14, `VA_NDF` 3, `NCI_CONCEPT_CODE` without an origin 2), and the value
   meanings' codes labelled CTCAE.
+
+## D37 · The rules of the registry routes; the NCIt release a reference is checked against (advisor's ruling, 2026-12-29)
+
+- **Export.** Every registry route reads the caDSR export that is current and names it. No route names an export (B1
+  is out), so there is no pinned address and no `Content-Location`.
+- **`terminology=` replaces D3's "fixed release, not a moving alias".** Where an answer holds NCIt references, the
+  release is the one the request names, else the one `current` names, resolved once for the request and always named
+  in `checkedAgainst` and in `Content-Location`. A cursor carries it and is refused when it is gone. None current:
+  `checkedAgainst` is absent, with the reason. An unknown release is `unknown-state`, a source that is no terminology
+  `invalid-request`. The advisor's ruling until the owner settles pinning.
+- **Which route takes the parameter:** B3 and B4, whose answers hold references. B2 does not (a data element's
+  references are its concept's and its value domain's), and refuses it.
+- **Addresses.** Text as the export writes it; `latest` and `current` are refused. Lists of versions are ordered by
+  the parts of the number, this project's order.
+- **One problem type** for an item the export lacks: `unknown-registry-item`.
+- **Licence.** Neither the export nor its download page (https://cadsr.nci.nih.gov/ftp/caDSR_Downloads/CDE/XML/) nor
+  the README there states a licence (read 2026-12-29, 15:22 PST). The answer says so (`stated: false`). It says
+  nothing about the codes of others inside the rows (D25, D32).
+- **No cross-origin access** (X14): the pages work only while the service itself serves them (M6).
+- **Every field once:** each field of an export row is served by exactly one of B2's full view, B3 and B4; the reader
+  of #165 counts what they leave out.
+- **Lifetime.** No registry answer is kept for a day, also when the request names the NCIt release: the export behind
+  it is always the current one. All are kept 60 seconds and then revalidated. The tag is the hash of the body, and the
+  body names the export and, where references are checked, the NCIt release, so the tag changes when either does. The
+  same holds for the related list and its counts. Test with the first route that checks references (#162): after
+  another NCIt release is activated, the old tag gets 200, not 304.
+- **Size.** The build refuses a data element whose line is over 1,000,000 bytes (the largest of the 1 July export:
+  160,820), so the full view, which is not paged, stays bounded (D26).

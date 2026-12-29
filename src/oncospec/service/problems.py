@@ -23,6 +23,7 @@ _PROBLEMS: Final = {
     'unknown-state': (404, 'Unknown content state'),
     'unknown-concept': (404, 'Unknown concept'),
     'unknown-value-set': (404, 'Unknown value set'),
+    'unknown-registry-item': (404, 'Unknown registry item'),
     'history-not-published': (404, 'History not published'),
     'method-not-allowed': (405, 'Method not allowed'),
     'payload-too-large': (413, 'Payload too large'),

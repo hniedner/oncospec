@@ -78,6 +78,10 @@ MAX_EXPORT_BYTES = 4 * 1024 * 1024 * 1024
 """The most bytes of all members together read (the export of 1 July 2026: 1,318,221,540 in 14 members); past it the
 build fails, whatever the zip's header claims."""
 
+MAX_ELEMENT_BYTES = 1_000_000
+"""The most bytes of one data element's line (the export of 1 July 2026: 160,820 at most), so that the service's full
+view of one stays bounded; past it the build fails (D26)."""
+
 type Json = str | list[Json] | dict[str, Json]
 type Use = dict[str, object]  # a line of concept usage
 
@@ -557,7 +561,10 @@ def _lines(kind: str, items: _Items, readings: Readings) -> Iterator[bytes]:
             item = {tag: value for tag, value in item.items() if tag != _VALUES}
         if kind == 'value meaning' and pair in readings:
             item = {**item, 'parsed_by_builder': readings[pair].as_json()}
-        yield json_line(item)
+        line = json_line(item)
+        if kind == 'data element' and len(line) > MAX_ELEMENT_BYTES:
+            raise BuildError(f'{kind} {pair[0]}@{pair[1]}: its line is longer than {MAX_ELEMENT_BYTES} bytes')
+        yield line
 
 
 def _permissible_values(items: _Items) -> Iterator[bytes]:

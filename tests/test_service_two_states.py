@@ -122,8 +122,13 @@ STATELESS: Final = ('/platform/limits', '/openapi.json')
 NOT_CRAWLED: Final = {
     '/terminology/{t}@{v}/concepts:batchGet': 'a POST, never stored; two states: tests/test_service_batch.py, '
     + 'test_the_answers_state_names_the_release_that_was_read',
+    **dict.fromkeys(
+        ('/registry/data-elements/{id}@{v}', '/registry/data-elements/{id}/versions'),
+        'read from an export, not from a release; two exports: tests/test_service_registry.py, '
+        + 'test_no_tag_of_one_export_validates_a_read_of_another_that_holds_the_same_element',
+    ),
 }
-"""A contract path whose reads a GET crawl cannot make, with the reason; its own pull request adds its two-states
+"""A contract path that the crawl of two releases cannot read, with the reason; its own pull request adds its two-states
 case."""
 
 

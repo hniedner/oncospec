@@ -28,8 +28,8 @@ if TYPE_CHECKING:
 
     from asyncpg.pool import PoolConnectionProxy
 
-READABLE_LAYOUTS: Final = frozenset({store.TERMINOLOGY_LAYOUT})
-"""The table layouts this service reads (`store.TERMINOLOGY_LAYOUT`); a state of another layout is answered 501."""
+READABLE_LAYOUTS: Final = {'terminology': store.TERMINOLOGY_LAYOUT, 'registry': store.REGISTRY_LAYOUT}
+"""The table layout this service reads of each kind of state; a state of another layout is answered 501."""
 
 TIME_LIMITS: Final[dict[str, float]] = {
     'A1': 2.0,
@@ -41,6 +41,7 @@ TIME_LIMITS: Final[dict[str, float]] = {
     'A7': 2.0,
     'A9': 2.0,
     'A17': 2.0,
+    'B2': 2.0,
     'P1': 2.0,
     'P5': 2.0,
 }
@@ -164,22 +165,23 @@ def _store_away(error: OSError | asyncpg.PostgresError, limit: float, state: dic
 
 
 def state_answer(state: store.State, date: str | None = None) -> dict[str, str]:
-    """The state an answer names (X1): its terminology and version, and its release's date where it is read."""
-    answer = {'terminology': state.source, 'version': state.version}
+    """The state an answer names (X1): its terminology or registry, its version, and its release's date where it is
+    read."""
+    answer = {state.kind: state.source, 'version': state.version}
     if date is not None:
         answer['date'] = date
     return answer
 
 
-def readable(state: store.State | None, terminology: str, version: str) -> store.State:
+def readable(state: store.State | None, source: str, version: str) -> store.State:
     """`state`, if there is one and its layout is one this service reads; else the problem that says which."""
     if state is None:
-        raise ProblemError('unknown-state', f'no content state {terminology}@{version} is loaded')
-    if state.layout not in READABLE_LAYOUTS:
-        readable_layouts = ', '.join(map(str, sorted(READABLE_LAYOUTS)))
+        raise ProblemError('unknown-state', f'no content state {source}@{version} is loaded')
+    layout = READABLE_LAYOUTS[state.kind]
+    if state.layout != layout:
         raise ProblemError(
             'unreadable-layout',
-            f'{state.source}@{state.version} has table layout {state.layout}; this service reads {readable_layouts}',
+            f'{state.source}@{state.version} has table layout {state.layout}; this service reads {layout}',
             state_answer(state),
         )
     return state
@@ -187,7 +189,7 @@ def readable(state: store.State | None, terminology: str, version: str) -> store
 
 async def release_date(connection: PoolConnectionProxy, state: store.State) -> str | None:
     """The release's own date, for a state of a layout this service reads; else None (it is not read)."""
-    if state.layout not in READABLE_LAYOUTS:
+    if state.layout != READABLE_LAYOUTS[state.kind]:
         return None
     return cast('str | None', await connection.fetchval(_DATE.format(schema=state.schema)))
 
