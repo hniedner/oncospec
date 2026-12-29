@@ -64,6 +64,9 @@ MEMBERS: Final = VALUE_SET + '/members'
 KINDS: Final = '/terminology/ncit@26.09d/relationship-kinds'
 HISTORY: Final = C + '/history'
 TOP_CONCEPTS: Final = '/terminology/ncit@26.09d/top-concepts'
+SEARCH: Final = '/terminology/ncit@26.09d/concepts:search?q=neoplasm&match=any'
+"""A search of the fixture. A service started without `--search` answers it `search-not-built` once nothing else is
+wrong with it."""
 INVALID: Final = (
     {
         'a code that is not a code (X1)': concept_path('X1'),
@@ -106,6 +109,8 @@ INVALID: Final = (
         'top concepts in a version that starts with a hyphen': TOP_CONCEPTS.replace('26.09d', '-x'),
         'top concepts in a terminology in upper case': TOP_CONCEPTS.replace('ncit', 'NCIT'),
         'top concepts with a parameter': f'{TOP_CONCEPTS}?color=blue',
+        'a search in a version that starts with a hyphen': SEARCH.replace('26.09d', '-x'),
+        'a search in a terminology in upper case': SEARCH.replace('ncit', 'NCIT'),
     }
 )
 UNKNOWN_ROUTES: Final = {
@@ -122,6 +127,8 @@ UNKNOWN_ROUTES: Final = {
     'relationship kinds in an empty version': '/terminology/ncit@/relationship-kinds',
     'top concepts in an empty terminology': '/terminology/@26.09d/top-concepts',
     'top concepts in an empty version': '/terminology/ncit@/top-concepts',
+    'a search in an empty terminology': '/terminology/@26.09d/concepts:search?q=a&match=any',
+    'a search in an empty version': '/terminology/ncit@/concepts:search?q=a&match=any',
 } | {
     f'{route} {case}': f'{bad}/{route}'
     for route in ('parents', 'children', 'ancestors', 'descendants', 'history')
@@ -163,6 +170,7 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         (KINDS.replace('26.09d', '99.99z'), 'ncit@99.99z'),
         (HISTORY.replace('26.09d', '99.99z'), 'ncit@99.99z'),
         (TOP_CONCEPTS.replace('26.09d', '99.99z'), 'ncit@99.99z'),
+        (SEARCH.replace('26.09d', '99.99z'), 'ncit@99.99z'),
     ],
     ids=[
         'a version never loaded',
@@ -179,6 +187,7 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         'relationship kinds of a version never loaded',
         'history of a version never loaded',
         'top concepts of a version never loaded',
+        'a search of a version never loaded',
     ],
 )
 def test_a_state_that_is_not_loaded_is_an_unknown_state_with_no_state_in_the_body(
@@ -279,6 +288,7 @@ def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(
         HISTORY,
         STATES,
         TOP_CONCEPTS,
+        SEARCH,
     ],
     ids=[
         'terminologies',
@@ -297,6 +307,7 @@ def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(
         'history',
         'P1',
         'top concepts',
+        'search',
     ],
 )
 @pytest.mark.parametrize('method', ['POST', 'PUT', 'DELETE'])
@@ -961,9 +972,12 @@ def _paths_with(place: str, value: str) -> list[str]:
 
 
 def _asked(client: TestClient, path: str) -> Response:
-    """`path` asked by its operation: POST with one key on the batch read, GET on the others."""
+    """`path` asked by its operation: POST with one key on the batch read, GET with a text on the search, GET on the
+    others."""
     if path.endswith(':batchGet'):
         return client.post(path, json={'codes': ['C12578']})
+    if path.endswith(':search'):
+        return client.get(path, params={'q': 'neoplasm', 'match': 'any'})
     return client.get(path)
 
 

@@ -15,6 +15,7 @@ from typing import Final
 from fastapi.testclient import TestClient
 import pytest
 
+from oncospec import search
 from oncospec.service import create_app
 from tests.service_support import assert_problem
 from tests.service_support import batch_path
@@ -24,7 +25,9 @@ from tests.service_support import trace_of
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
 
+    from fastapi import FastAPI
     from httpx2 import Response
 
     from oncospec.store import State
@@ -67,6 +70,8 @@ HISTORY: Final = {'history': f'{concept_path("C4835")}/history'}
 """A7's pinned read."""
 TOP_CONCEPTS: Final = {'top concepts': '/terminology/ncit@26.09d/top-concepts'}
 """A17's pinned read."""
+SEARCH: Final = {'search': '/terminology/ncit@26.09d/concepts:search?q=neoplasm&match=any'}
+"""A8's pinned read."""
 CURRENT_CHILDREN: Final = f'{concept_path("C4835", "current")}/children'
 TERMINOLOGY_ROUTES: Final = {
     'pinned': C,
@@ -78,6 +83,7 @@ TERMINOLOGY_ROUTES: Final = {
     **RELATIONSHIP_KINDS,
     **HISTORY,
     **TOP_CONCEPTS,
+    **SEARCH,
     'current children': CURRENT_CHILDREN,
 }
 """The routes under `/terminology`."""
@@ -91,7 +97,8 @@ READS: Final = (
         name: (path, PINNED_CACHE)
         for name, path in (HIERARCHY | RELATIONSHIPS | VALUE_SETS | RELATIONSHIP_KINDS | HISTORY | TOP_CONCEPTS).items()
     }
-    | {name: (path, CURRENT_CACHE) for name, path in (LISTS | PLATFORM).items()}
+    | {name: (path, CURRENT_CACHE) for name, path in (LISTS | PLATFORM | SEARCH).items()}
+    | {'current search': (SEARCH['search'].replace('@26.09d/', '@current/'), CURRENT_CACHE)}
     | {'current children': (CURRENT_CHILDREN, CURRENT_CACHE)}
     | {'current value set': (VALUE_SETS['value set'].replace('@26.09d/', '@current/'), CURRENT_CACHE)}
     | {
@@ -103,6 +110,27 @@ READS: Final = (
     | {'current history': (HISTORY['history'].replace('@26.09d/', '@current/'), CURRENT_CACHE)}
     | {'current top concepts': (TOP_CONCEPTS['top concepts'].replace('@26.09d/', '@current/'), CURRENT_CACHE)}
 )
+
+
+def searched(request: pytest.FixtureRequest, directory: Path) -> Path | None:
+    """For a case that reads the search, the index of the loaded state built into `directory / 'state'`, in a folder of
+    its own; None for every other case, which needs none."""
+    callspec = getattr(request.node, 'callspec', None)
+    if ':search' not in str(getattr(callspec, 'params', '')):
+        return None
+    return search.build(directory / 'state', directory / 'index').parent
+
+
+def app_for(index: Path | None) -> FastAPI:
+    return create_app() if index is None else create_app(search=index)
+
+
+@pytest.fixture
+def client(request: pytest.FixtureRequest, loaded: State, tmp_path: Path) -> Iterator[TestClient]:
+    """The service over the loaded state, for a case that reads the search with its index too."""
+    del loaded
+    with TestClient(app_for(searched(request, tmp_path)), follow_redirects=False) as running:
+        yield running
 
 
 def words(response: Response, name: str) -> set[str]:
@@ -272,7 +300,8 @@ def test_a_pinned_read_may_be_cached_a_day_and_a_current_read_a_minute(
     client: TestClient, path: str, lifetime: str
 ) -> None:
     """Given a read that names its release and one that asks for `current`, when each is answered 200 and, with its
-    tag, 304, then both carry `public, max-age=86400` and `public, max-age=60, must-revalidate` respectively."""
+    tag, 304, then both carry `public, max-age=86400` and `public, max-age=60, must-revalidate` respectively; a search
+    carries the latter also when it names its release, since its index can be made again."""
     answer = read(client, path)
     not_modified = client.get(path, headers={'If-None-Match': answer.headers['etag']})
 
@@ -443,15 +472,16 @@ REFUSED_HEADS: Final = {
     'relationship kinds with a parameter': f'{RELATIONSHIP_KINDS["relationship kinds"]}?color=blue',
     'history with a parameter': f'{HISTORY["history"]}?color=blue',
     'top concepts with a parameter': f'{TOP_CONCEPTS["top concepts"]}?color=blue',
+    'search without a text': '/terminology/ncit@26.09d/concepts:search?match=any',
 }
-"""A request A1, one of A4's four lists, A6, A7 or A17 refuses."""
+"""A request A1, one of A4's four lists, A6, A7, A8 or A17 refuses."""
 
 
 @pytest.fixture
-def port(loaded: State) -> Iterator[int]:
+def port(request: pytest.FixtureRequest, loaded: State, tmp_path: Path) -> Iterator[int]:
     """The service in a real uvicorn server on a free port of 127.0.0.1 for the length of the test."""
     del loaded
-    with serving(create_app()) as port:
+    with serving(app_for(searched(request, tmp_path))) as port:
         yield port
 
 
