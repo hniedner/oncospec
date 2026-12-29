@@ -1,52 +1,56 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
-	import { conceptPath, typedCode, type Release, type View } from './address';
+	import { searchPath, typedCode, type Release, type View } from './address';
 
 	interface Props {
 		release: Release;
 		/** The code of the concept that is open, where one is. */
 		open: string | undefined;
+		/** What the open page has searched for, where it is that of a search. */
+		searched: string;
 		arrangement: View;
 	}
-	let { release, open, arrangement }: Props = $props();
+	let { release, open, searched, arrangement }: Props = $props();
 	let text = $state('');
 	let refusal = $state('');
 
 	afterNavigate(({ type, shallow }) => {
 		if (type === 'goto' && shallow) return; // the table wrote the address: what is being typed stays
-		text = refusal = '';
+		text = searched;
+		refusal = '';
 	});
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
-		const code = typedCode(text);
-		if (code && code === open) {
+		refusal = '';
+		const wanted = text.trim();
+		if (!wanted) {
+			await tick(); // so that the same refusal is told again
+			refusal = 'Type a name or a code.';
+		} else if (open && typedCode(wanted) === open) {
 			// Going there would lose the table's filter, order and page.
-			text = refusal = '';
+			text = '';
 			document.querySelector<HTMLElement>('main h1')?.focus();
-			return;
+		} else {
+			// The page of the search leads on to a concept where the text is the code of one.
+			await goto(searchPath(release, wanted, arrangement));
 		}
-		if (code) {
-			await goto(conceptPath(release, code, arrangement));
-			return;
-		}
-		refusal = ''; // so that the same refusal is told again
-		await tick();
-		refusal = 'A code is a C and a number, such as C4817.';
 	}
 </script>
 
 <form class="row" onsubmit={submit} novalidate>
-	<label for="code">Open a code</label>
+	<label for="find">Find a name or a code</label>
 	<input
-		id="code"
+		id="find"
+		class="find"
 		bind:value={text}
+		maxlength="200"
 		autocomplete="off"
 		spellcheck="false"
 		aria-describedby="refusal"
 		aria-invalid={refusal !== ''}
 	/>
-	<button>Open</button>
+	<button>Find</button>
 	<span id="refusal" role="alert">{refusal}</span>
 </form>
