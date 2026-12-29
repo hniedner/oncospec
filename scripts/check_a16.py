@@ -79,12 +79,18 @@ class Release:
 
 
 def _listed(datatype: Element) -> list[str]:
-    """The values of the datatype's `owl:oneOf`, from the first by each one's `rdf:rest` to the last."""
+    """The values of the datatype's `owl:oneOf`, from the first by each one's `rdf:rest` to the last. ValueError where
+    the last one's does not say that the list ends there: what is read would be a part."""
     values: list[str] = []
+    end: str | None = None
     held = datatype.find(f'.//{_OWL}oneOf/{_RDF}Description')
     while held is not None:
         values.append(held.findtext(f'{_RDF}first', ''))
-        held = held.find(f'{_RDF}rest/{_RDF}Description')
+        rest = held.find(f'{_RDF}rest')
+        end = None if rest is None else rest.get(f'{_RDF}resource')
+        held = None if rest is None else rest.find(f'{_RDF}Description')
+    if end != f'{_RDF.strip("{}")}nil':
+        raise ValueError(f'{datatype.get(f"{_RDF}about")}: its list is not read to an end')
     return values
 
 

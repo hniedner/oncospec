@@ -11,6 +11,7 @@ from typing import Final
 import pytest
 
 from oncospec.states import BuildError
+from tests.ncit_support import NS
 from tests.ncit_support import build_document
 from tests.ncit_support import closed_list
 from tests.ncit_support import declaration
@@ -82,6 +83,14 @@ def test_lists_of_the_most_values_are_built_whole(tmp_path: Path) -> None:
     assert (found['semanticTypes'], found['semanticTypesUnlisted']) == (_many(MAX), outside)
 
 
+_NIL: Final = '<rdf:rest rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"/>'
+
+
+def _declared(within: str) -> str:
+    """The datatype of semantic types holding `within`."""
+    return f'<rdfs:Datatype rdf:about="{NS}{TYPES}">{within}</rdfs:Datatype>'
+
+
 REFUSED: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
     'types listed twice': (closed_list(TYPES, 'Virus', 'Gene', 'Virus'), (TYPES, "'Virus'", 'twice')),
     'statuses listed twice': (
@@ -98,9 +107,48 @@ REFUSED: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
         (TYPES, 'datatype'),
     ),
     'a value that holds an element': (closed_list(TYPES, '<rdfs:label>Virus</rdfs:label>'), (TYPES, 'label')),
+    'a datatype that says nothing': (_declared(''), (TYPES, 'equivalentClass')),
+    'a datatype with a label alone': (_declared('<rdfs:label>Types</rdfs:label>'), (TYPES, 'equivalentClass')),
+    'a list that goes on elsewhere': (
+        closed_list(TYPES, 'Virus').replace(_NIL, '<rdf:rest rdf:resource="http://example.org/more"/>'),
+        (TYPES, 'http://example.org/more'),
+    ),
+    'a list that goes on at an unnamed node': (
+        closed_list(TYPES, 'Virus').replace(_NIL, '<rdf:rest rdf:nodeID="b"/>'),
+        (TYPES, 'nodeID'),
+    ),
+    'a list that does not end': (closed_list(TYPES, 'Virus').replace(_NIL, ''), (TYPES, 'rest')),
+    'a value that is not there': (
+        closed_list(TYPES, 'Virus').replace('<rdf:first>Virus</rdf:first>', ''),
+        (TYPES, 'first'),
+    ),
+    'a value written as an attribute': (
+        closed_list(TYPES, 'Virus', 'Gene').replace(
+            '<rdf:Description><rdf:type', '<rdf:Description rdf:first="A"><rdf:type', 1
+        ),
+        (TYPES, 'first'),
+    ),
+    'all but what is listed': (
+        closed_list(TYPES, 'Gene')
+        .replace('<owl:oneOf>', '<owl:datatypeComplementOf><rdfs:Datatype><owl:oneOf>')
+        .replace('</owl:oneOf>', '</owl:oneOf></rdfs:Datatype></owl:datatypeComplementOf>'),
+        (TYPES, 'datatypeComplementOf'),
+    ),
+    'a long value listed twice': (closed_list(TYPES, 'V' * 5000, 'V' * 5000), (TYPES, 'twice', '(5000 characters)')),
     'too many types listed': (closed_list(TYPES, *_many(MAX + 1)), (TYPES, str(MAX))),
     'too many types unlisted': (closed_list(TYPES, 'Virus') + typed(1, *_many(MAX + 1)), (TYPES, str(MAX))),
 }
+
+
+def test_a_values_rest_may_stand_before_it(tmp_path: Path) -> None:
+    """The order of a node's own parts says nothing in RDF: the list's order is that of its chain."""
+    written = closed_list(TYPES, 'Virus', 'Gene')
+    first = '<rdf:first>Virus</rdf:first>'
+    end = '</rdf:Description></owl:oneOf>'
+
+    found = release(tmp_path, written.replace(first, '').replace(end, first + end))
+
+    assert found['semanticTypes'] == ['Virus', 'Gene']
 
 
 @pytest.mark.parametrize(('body', 'words'), list(REFUSED.values()), ids=list(REFUSED))
@@ -108,7 +156,9 @@ def test_a_list_that_cannot_be_served_whole_and_as_written_is_refused(
     tmp_path: Path, body: str, words: tuple[str, ...]
 ) -> None:
     """Given a list with a value twice, a list declared twice (which is the release's is not stated), a value that is
-    more than its text, or more values than the contract's answer holds, then the build fails naming the list."""
+    more than its text, more values than the contract's answer holds, or a datatype that states its values
+    otherwise than as one list from its first to its end, then the build fails naming the list: never a part of it, or
+    an empty one."""
     with pytest.raises(BuildError) as refused:
         _ = release(tmp_path, body)
 

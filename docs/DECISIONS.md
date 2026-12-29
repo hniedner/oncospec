@@ -1692,8 +1692,9 @@ beside A6, as OncoSpec's own addition: `GET /terminology/{t}@{v}/concept-statuse
 - **State format 4 and table layout 5.** The builder read the list of semantic types and dropped it. `release.json` now
   holds it (`semanticTypes`) and the types it lacks (`semanticTypesUnlisted`), so a request compares nothing. No table
   changes. A state of format 3 is refused by the loader, one of layout 4 by the service (501), so every NCIt state is
-  built and loaded again. 26.09d built again differs from its format 3 state in those two members of `release.json` and
+  built and loaded again, and its search index too. 26.09d built again differs from its format 3 state in those two members of `release.json` and
   in the manifest's format and checksum of that file, and in nothing else.
-- **The builder refuses** a closed list that is declared twice, holds a value twice, holds more than a text, or has more
+- **The builder refuses** a closed list that is declared twice, is stated otherwise than as one `owl:oneOf` whose values
+  follow each other to the end, holds a value twice, holds more than a text, or has more
   than 1,000 values, and a release that writes more than 1,000 types its list lacks. So the lists are not paged, and an
   answer is never cut.

@@ -119,17 +119,18 @@ runs there, every role may connect to a new database and fill the disk with temp
 does not count, and the service refuses to serve one. On a server other projects share,
 every role may connect to their databases unless their owners withdraw it, which this project does not do for them.
 
-The store's table layout is 5 for NCIt (state format 4, #49; layouts 2 and 4 before it) and 3 for caDSR (milestone 0.5),
-and the terminology routes read layout 5 only: a state loaded before it answers 501 `unreadable-layout`, so every
-NCIt state is rebuilt from its release file (with its history file) and loaded into a new database. A change of table layout
-(`store.TERMINOLOGY_LAYOUT`, `store.REGISTRY_LAYOUT`) or of the catalogue (milestone 0.5 renamed its column
-`terminology` to `source` and added `kind`; the loader and the service refuse a catalogue of the earlier shape) means
-a new database, loaded from states built in the current format, for any deployment: a loaded state is never changed,
-and `oncospec load` refuses a version the database holds. `activate` waits while a load is running (both take one
-advisory lock), and a load is one transaction. `oncospec load` takes a state directory as the operator's own build: it
-checks every file against the manifest's checksums and the manifest against the state's own record, but a directory
-re-hashed after its rows were edited loads as built. Locally, the database `oncospec` is replaced so, with the server up, and
-other databases on the server (such as `oncospec_full` below, which is replaced the same way) are kept:
+The store's table layout is 5 for NCIt (state format 4, #49; layouts 2 and 4 before it) and 3 for caDSR (milestone
+0.5), and the terminology routes read layout 5 only: a state loaded before it answers 501 `unreadable-layout`, so
+every NCIt state is rebuilt from its release file (with its history file) and loaded into a new database, and its
+search index made again (it belongs to one build). A change of table layout (`store.TERMINOLOGY_LAYOUT`,
+`store.REGISTRY_LAYOUT`) or of the catalogue (milestone 0.5 renamed its column `terminology` to `source` and added
+`kind`; the loader and the service refuse a catalogue of the earlier shape) means a new database, loaded from states
+built in the current format, for any deployment: a loaded state is never changed, and `oncospec load` refuses a
+version the database holds. `activate` waits while a load is running (both take one advisory lock), and a load is one
+transaction. `oncospec load` takes a state directory as the operator's own build: it checks every file against the
+manifest's checksums and the manifest against the state's own record, but a directory re-hashed after its rows were
+edited loads as built. Locally, the database `oncospec` is replaced so, with the server up, and other databases on the
+server (such as `oncospec_full` below, which is replaced the same way) are kept:
 
 ```bash
 docker compose exec -T postgres bash -c 'dropdb -U "$POSTGRES_USER" oncospec && createdb -U "$POSTGRES_USER" oncospec &&
