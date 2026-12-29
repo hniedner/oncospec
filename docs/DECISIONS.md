@@ -1619,8 +1619,16 @@ automatic procedure. Nothing is built for it now; it belongs to M6, after the fe
 
 **Until then** no decision is made that a managed PostgreSQL could not carry: extensions, settings, files beside the
 database. What we have today and what is to be looked at, none of it checked against a managed service yet:
-- **What a superuser sets once** (`db/server.sql`, `db/reader-role.sql`): the reader's `temp_file_limit`, and the rights taken
-  from everybody in `template1` and on functions of the system. A managed service gives no superuser. The limit on temporary
-  files is one of the bounds on the cost of a request, so it needs a way there, or a substitute.
-- **The collation:** the database is created with the builtin `C.UTF-8` (D24).
-- **Search** (D21, D30) will bring the extension pgvector, and its speed was measured with memory settings of our own.
+- **What the service demands before it starts.** `db/reader.sql` withdraws functions of the system (large objects, advisory
+  locks) from everybody in each database, and the service refuses a database where they are not withdrawn
+  (`service/reads.py`). If the main user of a managed service does not own them, it may not withdraw them, and then the
+  service does not start. This one stops everything, so it is looked at first.
+- **What a superuser sets once** (`db/server.sql`, `db/reader-role.sql`): the same functions in `template1`, and the reader's
+  `temp_file_limit`. A managed service gives no superuser. That limit is one of the bounds on the cost of a request, so it
+  needs a way there, or a substitute. Its sum, 6 GB, is reckoned from 16 connections and the server's 8
+  `max_worker_processes`; a managed service sets those by the size of the machine, so the sum is made anew.
+- **The loader** is a superuser today. A load makes a schema and a function in SQL, copies from the client, analyzes and
+  takes an advisory lock. That looks ordinary, but nobody has run it as a plain owner.
+- **Versions.** PostgreSQL 18 (`compose.yaml` pins 18.7), and at least 17 for the builtin collation `C.UTF-8` (D24). Search
+  (D21, D30) will bring pgvector, tried as 1.0.0, and was measured with `pg_prewarm` and memory settings of our own. A
+  managed service decides which versions it offers, and when it moves them.
