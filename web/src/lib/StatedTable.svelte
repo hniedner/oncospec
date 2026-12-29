@@ -14,8 +14,10 @@
 		named: string;
 		group: Group;
 		stated: Stated;
+		/** Called as "Try again" is pressed, whose button goes. */
+		onretry: () => void;
 	}
-	let { release, named, group, stated }: Props = $props();
+	let { release, named, group, stated, onretry }: Props = $props();
 
 	const CAPTIONS = {
 		roles: 'Roles of',
@@ -26,7 +28,8 @@
 	const shown = untrack(() => group);
 	void untrack(() => stated.open(shown));
 
-	let list = $derived(shown === 'others' ? stated.others : stated.own);
+	let list = $derived(stated.list(shown));
+	let reading = $derived(stated.reading(shown));
 	let isAlternative = $derived(alternatives(list?.items ?? []));
 	let rows = $derived(
 		distinct((list?.items ?? []).filter(within(shown))).map((one) => {
@@ -68,10 +71,21 @@
 	};
 	const columns = shown === 'others' ? [other, relation] : [relation, other];
 
+	const NONE = 'The relations did not come.';
 	const number = (count: number) => count.toLocaleString('en-US');
-	let failed = $derived(!stated.reading && ((list?.failed ?? false) || stated.kindsFailed));
+	/** What did not come, in words. */
+	let missing = $derived(
+		reading
+			? []
+			: [
+					...(list ? (list.failed ? ['Not all relations came.'] : []) : [NONE]),
+					...(stated.kindsFailed
+						? ['The names of the relations did not come. A code may stand for one that excludes the concept.']
+						: [])
+				]
+	);
 	let partly = $derived(
-		!stated.reading && list && list.next !== null
+		!reading && list && list.next !== null
 			? `Only ${number(list.items.length)} of ${number(list.total)} relations are loaded and searched.`
 			: ''
 	);
@@ -96,13 +110,18 @@
 
 {#snippet notes()}
 	{#if partly}<span class="quiet">{partly}</span>{/if}
-	{#if failed}
-		<span role="alert">
-			{stated.kindsFailed
-				? 'The names of the relations did not come. A code may stand for one that excludes the concept.'
-				: 'Not all relations came.'}
-		</span>
-		<button type="button" class="plain" onclick={() => stated.open(shown)}>Try again</button>
+	{#if missing.length}
+		<span role="alert">{missing.join(' ')}</span>
+		<button
+			type="button"
+			class="plain"
+			onclick={() => {
+				onretry();
+				void stated.open(shown);
+			}}
+		>
+			Try again
+		</button>
 	{/if}
 {/snippet}
 
@@ -123,18 +142,18 @@
 		messages={{
 			searchLabel: 'Filter by name or code',
 			noMatch: `No matching rows. ${partly}`,
-			empty: `No rows. ${partly}`,
+			empty: list ? `No rows. ${partly}` : NONE,
 			loading: 'Loading the relations…',
 			sortDescription: ({ direction }: { direction: 'asc' | 'desc' | null }) =>
 				direction === null ? '' : `sorted ${direction === 'asc' ? 'ascending' : 'descending'}`
 		}}
 		maxLength={200}
-		status={stated.reading ? 'loading' : source.table.status}
+		status={reading ? 'loading' : source.table.status}
 		onsort={(next) => {
 			source.table.onsort(next.slice(-1));
 		}}
 		onreset={undefined}
 		actions={notes}
 	/>
-	{#if !stated.reading && source.pager}<Pagination {...source.pager} label="Pages of relations" />{/if}
+	{#if !reading && list && source.pager}<Pagination {...source.pager} label="Pages of relations" />{/if}
 </div>

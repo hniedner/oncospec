@@ -251,7 +251,7 @@
 			{#await import('./StatedTable.svelte')}
 				<p role="status">Loading the relations…</p>
 			{:then { default: StatedTable }}
-				<StatedTable {release} {named} {group} {stated} />
+				<StatedTable {release} {named} {group} {stated} onretry={() => heading?.focus()} />
 			{:catch}
 				<p role="alert">This part of the page did not come. Load the page again.</p>
 			{/await}

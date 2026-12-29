@@ -30,12 +30,24 @@ const kinds = {
 	]
 };
 
+/** An answer that comes when the test lets it. */
+function later(answer: object) {
+	const { promise, resolve } = Promise.withResolvers<object>();
+	return {
+		answer: promise,
+		come: () => {
+			resolve(answer);
+		}
+	};
+}
+
 /** The section of C9 over `answers`, by what is asked. What has no answer fails. */
-function section(answers: Record<string, object>, group?: 'roles' | 'associations' | 'others') {
+function section(answers: Record<string, object | Promise<object>>, group?: 'roles' | 'associations' | 'others') {
 	const onview = vi.fn();
-	const fetcher = vi.fn((path: string) => {
-		const answer = answers[path];
-		return answer ? Promise.resolve(Response.json(answer)) : Promise.reject(new Error('away'));
+	const fetcher = vi.fn(async (path: string) => {
+		const answer = await answers[path];
+		if (!answer) throw new Error('away');
+		return Response.json(answer);
 	});
 	const { unmount } = render(RelationsSection, {
 		release,
@@ -123,6 +135,55 @@ test('roles are told in words; what is excluded, an alternative, retired or not 
 	expect(onview).toHaveBeenLastCalledWith(expect.objectContaining({ group: 'roles' }));
 });
 
+test('a group still being read says so, whatever ends beside it, and nothing is asked for twice', async () => {
+	const names = later(kinds);
+	const more = later(page([stated('R1', held('C2', 'Cough'))], 2));
+	const answers = {
+		[own]: page([stated('R1', held('C1', 'Pain'))]),
+		[others]: page([stated('R1', held('C1', 'Pain'))], 2, '/more'),
+		[KINDS]: names.answer,
+		'/more': more.answer
+	};
+	const { asked } = section(answers, 'roles');
+	await waitFor(() => {
+		expect(asked()).toContain(KINDS);
+	});
+	await fireEvent.click(screen.getByRole('button', { name: /Stated by other/ }));
+	await waitFor(() => {
+		expect(asked()).toContain('/more');
+	});
+
+	names.come();
+	await new Promise((resolve) => setTimeout(resolve));
+
+	expect(document.body.textContent).toContain('Loading the relations…');
+	expect(document.body.textContent).not.toContain('Only 1 of 2');
+	more.come();
+	await waitFor(() => {
+		expect(rows()).toEqual(['Pain C1 has finding', 'Cough C2 has finding']);
+	});
+	expect(asked().toSorted()).toEqual(['/more', KINDS, own, others].toSorted());
+});
+
+test('where no relation came, no number is told, and "Try again" leaves the focus on the heading', async () => {
+	const answers: Record<string, object> = { [others]: page([]), [KINDS]: kinds };
+	section(answers, 'roles');
+	await waitFor(() => {
+		expect(screen.getByRole('alert').textContent.trim()).toBe('The relations did not come.');
+	});
+	expect(document.body.textContent).not.toMatch(/0 of 0|No rows/);
+	answers[own] = page([stated('R1', held('C1', 'Pain'))]);
+
+	const again = screen.getByRole('button', { name: 'Try again' });
+	again.focus();
+	await fireEvent.click(again);
+
+	await waitFor(() => {
+		expect(rows()).toEqual(['has finding Pain C1']);
+	});
+	expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Relations' }));
+});
+
 test('a page and the names that did not come are said so, and "Try again" reads only them', async () => {
 	const first = stated('R2', held('C1', 'Pain'));
 	const answers: Record<string, object> = { [own]: page([]), [others]: page([first], 2, '/more') };
@@ -130,13 +191,14 @@ test('a page and the names that did not come are said so, and "Try again" reads 
 	await waitFor(() => {
 		expect(screen.getByRole('alert').textContent).toContain('The names of the relations did not come.');
 	});
+	expect(screen.getByRole('alert').textContent).toContain('Not all relations came.');
 	expect(rows()).toEqual(['Pain C1 R2']);
 	expect(document.body.textContent).toContain('Only 1 of 2 relations are loaded and searched.');
 	answers[KINDS] = kinds;
 
 	await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 	await waitFor(() => {
-		expect(screen.getByRole('alert').textContent).toContain('Not all relations came.');
+		expect(screen.getByRole('alert').textContent.trim()).toBe('Not all relations came.');
 	});
 	expect(rows()).toEqual(['Pain C1 Excludes finding']);
 	answers['/more'] = page([stated('R1', held('C2', 'Cough'))], 2);
@@ -167,9 +229,15 @@ test('the rows are ordered by one column and filtered by the words of the relati
 
 test('a move to another concept stops the reading', async () => {
 	const role = stated('R1', held('C1', 'Pain'));
-	const { asked, unmount } = section({ [own]: page([role], 3, '/2'), '/2': page([role], 3, '/3') }, 'roles');
+	const second = later(page([role], 3, '/3'));
+	const { asked, unmount } = section({ [own]: page([role], 3, '/2'), '/2': second.answer }, 'roles');
+	await waitFor(() => {
+		expect(asked()).toContain('/2');
+	});
+
 	unmount();
+	second.come();
 	await new Promise((resolve) => setTimeout(resolve));
 
-	expect(asked()).not.toContain('/2');
+	expect(asked()).not.toContain('/3');
 });

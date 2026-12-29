@@ -46,9 +46,11 @@ children; the choice of the release.
    have none, in words, and looks like an end in the graph: a bare 0 reads as unknown.
    **Other relations** (#154; the owner agreed to them from two pictures on 2026-12-29) stand in the same section, in
    three groups beside "Parents and children": roles, associations, and what other concepts state of this one. Each is a
-   table alone, read when its group is opened. A relation is told in words made from the release's label, which stands
-   in the words' `title`. One that the release marks as `excluding` begins with a red "Excludes" or "Does not hold", so
-   that it never reads as if it held. Of a role inside a `unionOf` the row says "one of several alternatives". Only what
+   table alone. The page reads the first page of the API's two lists (what the concept states, what others state of it)
+   for the groups' numbers, and the rest when a group is opened. A relation is told in words made from the release's
+   label, which stands in the words' `title`. One that the release marks as `excluding` begins with a red "Excludes" or
+   "Does not hold", so that it never reads as if it held. Of a role inside a `unionOf` the row says "one of several
+   alternatives", unless it stands in every member of the union and so always holds (four roles in 26.09d). Only what
    the release states of the concept itself is shown, not what holds for it through its parents, and the page says so.
 5. The API requests behind the page, folded.
 
@@ -147,8 +149,9 @@ Of 213,524 concepts, 285 have more than 100 children and five more than 1,000; U
   Antibody that is ten requests and 1.75 MB, since only the full view holds the type. For the 3,234 of US
   County it takes 0.25 s here (#119), so nothing changes in the API.
 
-- **The other relations** are read to 5,000 of a group too, and the table says where there are more: value sets with many
-  members are named by up to 33,183 other concepts.
+- **The other relations** are read to 5,000 of a list too, and the table says where there are more: value sets with many
+  members are named by up to 33,183 other concepts. Roles and associations are one list, so where a page of it does not
+  come, the table of either tells the number of both.
 
 ## Limits
 

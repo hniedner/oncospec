@@ -61,12 +61,32 @@ export const byCode = (kinds: components['schemas']['RelationshipKind'][]): Kind
 
 const keyOf = ({ kind, concept }: Relationship) => `${kind.code} ${concept.code}`;
 
-const inUnion = ({ nesting = [] }: Relationship) => nesting.some(({ operator }) => operator === 'unionOf');
+/** The union a relation of the concept itself stands in, named by its place in the class, and its member there. */
+function unionOf({ in: element, expression, nesting = [] }: Relationship) {
+	const at = nesting.findIndex(({ operator }) => operator === 'unionOf');
+	return at === -1
+		? undefined
+		: { union: JSON.stringify([element, expression, nesting.slice(0, at)]), member: nesting[at]?.member };
+}
 
-/** Whether a relation is only one of alternatives: stated once by itself, it holds by itself. */
+/**
+ * Whether a relation is only one of alternatives. It is not where it is stated by itself too, or in every member of a
+ * union. Of another concept's union not all members are known here, so its relations stay alternatives.
+ */
 export function alternatives(relationships: readonly Relationship[]): (one: Relationship) => boolean {
-	const plain = new Set(relationships.filter((one) => !inUnion(one)).map(keyOf));
-	return (one) => !plain.has(keyOf(one));
+	const holds = new Set<string>();
+	const members = new Map<string, Set<number | undefined>>();
+	const seen = (name: string) => members.get(name) ?? new Set();
+	const inUnions = relationships.flatMap((one) => {
+		const place = unionOf(one);
+		if (!place) holds.add(keyOf(one));
+		return place && one.direction === 'outgoing' ? [{ ...place, key: keyOf(one) }] : [];
+	});
+	for (const { union, member, key } of inUnions)
+		for (const name of [union, union + key]) members.set(name, seen(name).add(member));
+	for (const { union, key } of inUnions)
+		if (seen(union).size > 1 && seen(union + key).size === seen(union).size) holds.add(key);
+	return (one) => !holds.has(keyOf(one));
 }
 
 /** Each relation to each concept once: NCIt states some twice, in two parts of a class. */

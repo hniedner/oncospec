@@ -15,6 +15,9 @@ const pageOf = ({ relationships, total, next }: Schemas['RelationshipList']): Li
 	next
 });
 
+type List = 'own' | 'others';
+const listOf = (group: Group): List => (group === 'others' ? 'others' : 'own');
+
 /** What a release states of a concept beside its parents and children, and what it states of others that name it. */
 export class Stated {
 	/** The concept's own relations, its roles before its associations; and those of others. Nothing until read. */
@@ -22,7 +25,11 @@ export class Stated {
 	others = $state.raw<ReadList<Relationship>>();
 	kinds = $state.raw<Kinds>();
 	kindsFailed = $state(false);
-	reading = $state(false);
+	/** How many calls of `open` still read each list. */
+	#opening = $state({ own: 0, others: 0 });
+	/** The last read of each list, and the one of the kinds: a list is never read twice at a time. */
+	readonly #last = { own: Promise.resolve(), others: Promise.resolve() };
+	#namesRead: Promise<void> | undefined;
 	#left = false;
 	readonly #api: Api;
 	readonly #at: string;
@@ -39,10 +46,21 @@ export class Stated {
 		await Promise.all([this.#read('own', 0), this.#read('others', 0)]);
 	}
 
+	/** The list a group is in, once a page of it came. */
+	list(group: Group): ReadList<Relationship> | undefined {
+		const list = this[listOf(group)];
+		return list?.items.length === 0 && list.next !== null ? undefined : list;
+	}
+
+	/** Whether what the table of a group needs is being read. */
+	reading(group: Group): boolean {
+		return this.#opening[listOf(group)] > 0;
+	}
+
 	/** How many relations a group has, as far as that is known. The API gives the roles before the associations. */
 	number(group: Group): number | undefined {
-		const list = group === 'others' ? this.others : this.own;
-		if (!list || (list.items.length === 0 && list.next !== null)) return undefined; // nothing of it came
+		const list = this.list(group);
+		if (!list) return undefined;
 		const { items, next, total } = list;
 		if (next === null) return distinct(items).filter(within(group)).length;
 		if (group === 'others') return total;
@@ -53,16 +71,23 @@ export class Stated {
 
 	/** Reads what the table of a group needs: all of its list, and the kinds. A second call reads what did not come. */
 	async open(group: Group): Promise<void> {
-		this.reading = true;
-		await Promise.all([this.#read(group === 'others' ? 'others' : 'own', MOST), this.#readKinds()]);
-		this.reading = false;
+		const list = listOf(group);
+		this.#opening[list] += 1;
+		await Promise.all([this.#read(list, MOST), this.#readKinds()]);
+		this.#opening[list] -= 1;
 	}
 
 	leave(): void {
 		this.#left = true;
 	}
 
-	async #read(list: 'own' | 'others', most: number): Promise<void> {
+	/** Reads a list on from where the read before this one ends. */
+	#read(list: List, most: number): Promise<void> {
+		this.#last[list] = this.#last[list].then(() => this.#readOn(list, most));
+		return this.#last[list];
+	}
+
+	async #readOn(list: List, most: number): Promise<void> {
 		const pageAt = async (path: string) => pageOf(await this.#api.read(path));
 		const direction = list === 'own' ? 'outgoing' : 'incoming';
 		const first = `${this.#at}/concepts/${this.#code}/relationships?direction=${direction}`;
@@ -70,8 +95,15 @@ export class Stated {
 		this[list] = await readOn(held, Math.max(most, 1), pageAt, () => !this.#left);
 	}
 
-	async #readKinds(): Promise<void> {
-		if (this.kinds) return;
+	#readKinds(): Promise<void> {
+		if (this.kinds) return Promise.resolve();
+		this.#namesRead ??= this.#askKinds().finally(() => {
+			this.#namesRead = undefined;
+		});
+		return this.#namesRead;
+	}
+
+	async #askKinds(): Promise<void> {
 		try {
 			const { kinds } = await this.#api.read<Schemas['RelationshipKindsAnswer']>(`${this.#at}/relationship-kinds`);
 			this.kinds = byCode(kinds);
