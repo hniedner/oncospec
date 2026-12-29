@@ -8,6 +8,7 @@ import hashlib
 from importlib.metadata import version as package_version
 import inspect
 import json
+import os
 import shutil
 import threading
 from typing import TYPE_CHECKING
@@ -16,9 +17,11 @@ from typing import cast
 
 import asyncpg
 import pytest
+from terminology_semantic_index.errors import IndexCompatibilityError
 
 from oncospec.search import Found
 from oncospec.search import Index
+from oncospec.search import QueryError
 from oncospec.search import SearchError
 from oncospec.search import build
 from oncospec.search import open_index
@@ -211,6 +214,56 @@ def test_of_two_builds_of_one_state_at_once_one_writes_the_file_and_one_is_refus
     assert _everything(_opened(tmp_path, _loaded(words_state)), 'alpha').total == 3
 
 
+@pytest.mark.parametrize('other', [0, 1], ids=['the index', 'the digest'])
+def test_a_build_that_another_one_overtakes_at_the_end_is_refused_and_leaves_the_files_of_the_other(
+    words_state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, other: int
+) -> None:
+    theirs = tmp_path / _both(tmp_path / _file_name(words_state))[other]
+    link = os.link
+
+    def overtaken(new: Path, name: Path) -> None:
+        _ = theirs.write_bytes(b'of the other build')
+        link(new, name)
+
+    monkeypatch.setattr('oncospec.search.os.link', overtaken)
+
+    with pytest.raises(SearchError, match='never written over') as refusal:
+        _ = build(words_state, tmp_path)
+
+    assert str(theirs) in str(refusal.value)
+    assert _files(tmp_path) == [theirs.name]
+    assert theirs.read_bytes() == b'of the other build'
+
+
+@pytest.mark.parametrize('below', ['.', 'index', 'not/there'])
+def test_build_refuses_a_directory_in_a_published_state_and_leaves_the_state_as_it_was(
+    words_state: Path, tmp_path: Path, below: str
+) -> None:
+    """A file more, and the state could not be loaded any longer."""
+    state = tmp_path / 'published'
+    _ = shutil.copytree(words_state, state)
+    before = _files(state)
+
+    with pytest.raises(SearchError, match='never changed'):
+        _ = build(words_state, state / below)
+
+    assert _files(state) == before
+
+
+def test_build_refuses_beside_the_digest_of_a_build_that_was_cut_off_and_names_it(
+    words_state: Path, tmp_path: Path
+) -> None:
+    """A lost machine can leave the digest without its index: the refusal names the file to remove."""
+    path = build(words_state, tmp_path)
+    path.unlink()
+
+    with pytest.raises(SearchError) as refusal:
+        _ = build(words_state, tmp_path)
+
+    assert f'{path.name}.sha256' in str(refusal.value)
+    assert 'remove' in str(refusal.value)
+
+
 def _names_changed(state_dir: Path) -> None:
     """One letter of one name, after the build: still valid, and only the manifest's SHA-256 tells."""
     data = (state_dir / 'names.jsonl').read_bytes()
@@ -359,15 +412,53 @@ def test_an_index_whose_digest_is_missing_or_another_is_refused(words_state: Pat
 def test_a_build_that_cannot_put_its_file_in_place_takes_the_digest_away_again(
     words_state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def refused(*_: object) -> None:
-        raise PermissionError(1, 'Operation not permitted')
+    link = os.link
 
-    monkeypatch.setattr('oncospec.search.os.link', refused)
+    def index_refused(new: Path, name: Path) -> None:
+        if name.suffix == '.sqlite3':
+            raise PermissionError(1, 'Operation not permitted')
+        link(new, name)
+
+    monkeypatch.setattr('oncospec.search.os.link', index_refused)
 
     with pytest.raises(OSError, match='not permitted'):
         _ = build(words_state, tmp_path)
 
     assert _files(tmp_path) == []
+
+
+def test_a_copy_that_cannot_be_opened_is_not_published(
+    words_state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refused(_: Path) -> None:
+        raise IndexCompatibilityError('the copy cannot be read')
+
+    monkeypatch.setattr('oncospec.search.Index', refused)
+
+    with pytest.raises(SearchError, match='the copy cannot be read'):
+        _ = build(words_state, tmp_path)
+
+    assert _files(tmp_path) == []
+
+
+def test_a_digest_without_its_index_is_refused(words_state: Path, tmp_path: Path) -> None:
+    build(words_state, tmp_path).unlink()
+
+    with pytest.raises(SearchError, match='No such file'):
+        _ = open_index(tmp_path, _loaded(words_state))
+
+
+def test_a_directory_that_may_not_be_read_is_refused_and_not_taken_for_one_without_an_index(
+    words_state: Path, tmp_path: Path
+) -> None:
+    directory = tmp_path / 'index'
+    _ = build(words_state, directory)
+    directory.chmod(0o000)
+    try:
+        with pytest.raises(SearchError, match='Permission denied'):
+            _ = open_index(directory, _loaded(words_state))
+    finally:
+        directory.chmod(0o755)
 
 
 @pytest.mark.parametrize('name', ['empty', 'absent'])
@@ -409,10 +500,13 @@ def _byte_changed_in_the_middle(data: bytes) -> bytes:
 def test_a_damaged_file_is_refused(
     fixture_state: Path, fixture_index: Path, tmp_path: Path, damage: Callable[[bytes], bytes]
 ) -> None:
+    for name in _both(fixture_index):
+        _ = shutil.copy(fixture_index.with_name(name), tmp_path)
     damaged = tmp_path / fixture_index.name
-    _ = damaged.write_bytes(damage(fixture_index.read_bytes()))
+    assert open_index(tmp_path, _loaded(fixture_state, version=FIXTURE_VERSION)) is not None
+    _ = damaged.write_bytes(damage(damaged.read_bytes()))
 
-    with pytest.raises(SearchError) as refusal:
+    with pytest.raises(SearchError, match='SHA-256') as refusal:
         _ = open_index(tmp_path, _loaded(fixture_state, version=FIXTURE_VERSION))
 
     assert damaged.name in str(refusal.value)
@@ -540,6 +634,23 @@ def test_a_text_no_name_holds_a_word_of_finds_nothing(words_index: Index) -> Non
     assert _everything(words_index, 'alpha').total == 3
 
     assert _everything(words_index, 'omega') == Found(total=0, hits=())
+
+
+@pytest.mark.parametrize(('text', 'limit'), [('alpha' * 2001, 1), ('al\0pha', 1), ('alpha', 0)])
+def test_a_search_that_cannot_be_asked_is_the_askers_error_and_names_no_file(
+    words_index: Index, words_directory: Path, text: str, limit: int
+) -> None:
+    with pytest.raises(QueryError) as refusal:
+        _ = words_index.search(text, limit=limit, offset=0)
+
+    assert str(words_directory) not in str(refusal.value)
+
+
+def test_the_words_past_the_64th_are_counted_as_not_searched(words_index: Index) -> None:
+    others = ' '.join(f'word{n}' for n in range(63))
+
+    assert _everything(words_index, f'{others} alpha') == Found(total=3, hits=_everything(words_index, 'alpha').hits)
+    assert _everything(words_index, f'{others} word63 alpha beta') == Found(total=0, hits=(), words_not_searched=2)
 
 
 def test_a_search_takes_a_text_and_a_page_and_no_way_to_ask_for_meaning() -> None:

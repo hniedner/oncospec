@@ -1656,5 +1656,7 @@ into PostgreSQL when tsi is fast there; no answer of the API shows where it is.
 - **It is built of tsi's kind `sample`,** with a stand-in for a model, because tsi 1.0.0 builds no index for words alone. Its
   vectors are never searched. It ends with tsi's build for words alone, or with a real model for search by meaning.
 - **It is derived, never a source:** from the state's own `names.jsonl`, and bound to the state's manifest.
+- **Its SHA-256 lies beside it** and is compared when the service opens it. That finds a damaged or mixed-up file, not one
+  that somebody changed on purpose together with its digest; against that stand the rights on the folder.
 - **For AWS (D24):** the file is made in the deployment from the state's files (50 s of processor time, 154 MB) and lies where
   the service may only read. Nothing here would be dear to undo.

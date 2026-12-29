@@ -484,21 +484,32 @@ _HELD_INDEX: Final = """
 import sys
 from oncospec import search
 from oncospec.cli import main
-publish = search.os.link
-def held(copy, path):
+at, link, hashed = sys.argv.pop(1), search.os.link, search.hashlib.file_digest
+def hold():
     print('staged', flush=True)
     sys.stdin.readline()
-    publish(copy, path)
-search.os.link = held
+def linked(new, name):
+    last = str(name).endswith('.sqlite3')
+    if at == 'before the index has its name' and last:
+        hold()
+    link(new, name)
+    if at == 'after it' and last:
+        hold()
+def digest(file, kind):
+    if at == 'while it is hashed' and file.name.endswith('copy.sqlite3'):
+        hold()
+    return hashed(file, kind)
+search.os.link, search.hashlib.file_digest = linked, digest
 sys.exit(main(sys.argv[1:]))
 """
-"""`oncospec index` held once its index is built and its digest written, before the index takes its name."""
+"""`oncospec index` held at the named moment of its end."""
 
 
-def test_an_index_build_stopped_by_a_signal_leaves_nothing_and_says_so_on_one_line(tmp_path: Path) -> None:
+@pytest.mark.parametrize('moment', ['while it is hashed', 'before the index has its name', 'after it'])
+def test_an_index_build_stopped_by_a_signal_leaves_nothing_and_says_so_on_one_line(tmp_path: Path, moment: str) -> None:
     state, directory = build_state(tmp_path / 'state'), tmp_path / 'index'
     indexing = subprocess.Popen(  # noqa: S603 - this interpreter, the test's own arguments
-        [sys.executable, '-c', _HELD_INDEX, 'index', str(state), str(directory)],
+        [sys.executable, '-c', _HELD_INDEX, moment, 'index', str(state), str(directory)],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
