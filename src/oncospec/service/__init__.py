@@ -3,10 +3,10 @@
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, encoded slashes, CORS,
 internal errors, D17; the trace and the logger in `tracing`), `reads` (the reader role, the time limits, a read within
-its limit and the listing of states), `answers` (the parameters, the query check, caching and tags), and the routes by
-area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4, A17), `relationships` (A5), `kinds` (A6),
-`history` (A7), `value_sets` (A9) and `platform` (P1, P5); and `pages`, the web pages' built files, only when asked
-for.
+its limit and the listing of states), `answers` (the parameters, the query check, caching and tags), `keys` (the body
+of a batch: its rules and bounds), and the routes by area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4, A17),
+`relationships` (A5), `kinds` (A6), `history` (A7), `value_sets` (A9) and `platform` (P1, P5); and `pages`, the web
+pages' built files, only when asked for.
 """
 
 import asyncio

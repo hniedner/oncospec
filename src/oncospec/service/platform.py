@@ -10,8 +10,8 @@ from oncospec import contract
 from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import check_query
 from oncospec.service.answers import tagged
-from oncospec.service.batch import MAX_BODY
-from oncospec.service.batch import MAX_ITEMS
+from oncospec.service.keys import MAX_BODY
+from oncospec.service.keys import MAX_ITEMS
 from oncospec.service.reads import TIME_LIMITS
 from oncospec.service.reads import Store
 from oncospec.service.reads import listed
