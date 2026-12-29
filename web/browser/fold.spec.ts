@@ -118,6 +118,27 @@ test('the line of a concept with one path says "(1 path)"', async ({ page }) => 
 	await expect(fold(page)).toHaveAttribute('aria-expanded', 'false');
 });
 
+for (const forcedColors of ['none', 'active'] as const) {
+	test(`the heading's mark is seen and tells open from folded, forced colours: ${forcedColors}`, async ({ page }) => {
+		await page.emulateMedia({ forcedColors });
+		const mark = () =>
+			fold(page).evaluate((button) => {
+				const { clipPath, backgroundColor, width } = getComputedStyle(button, '::before');
+				return { shape: clipPath, width, seen: backgroundColor !== getComputedStyle(document.body).backgroundColor };
+			});
+		await opened(page);
+		const open = await mark();
+
+		await fold(page).click();
+
+		await isFolded(page);
+		const closed = await mark();
+		expect([open.seen, closed.seen]).toEqual([true, true]);
+		expect(parseFloat(open.width)).toBeGreaterThan(5);
+		expect(closed.shape).not.toBe(open.shape);
+	});
+}
+
 // Remembered
 
 test('a folded hierarchy is still folded after a reload', async ({ page }) => {

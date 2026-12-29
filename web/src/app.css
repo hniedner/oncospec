@@ -227,7 +227,13 @@ button {
 	background: currentColor;
 	clip-path: polygon(0 0, 100% 50%, 0 100%);
 	content: '';
-	forced-color-adjust: none; /* its colour is the text's there too */
+	forced-color-adjust: none; /* forced colours take a background away, and with it the mark */
+}
+
+@media (forced-colors: active) {
+	.fold::before {
+		background: CanvasText;
+	}
 }
 
 .fold[aria-expanded='true']::before {
