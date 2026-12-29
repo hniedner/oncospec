@@ -2,6 +2,8 @@ import type { Attachment } from 'svelte/attachments';
 
 /** How long a size has to stay, in ms: a divider or a window passes through many. */
 const REST = 200;
+/** How far a hand moves the mouse in a mere click, in px. */
+const SHAKE = 3;
 
 /**
  * Lays the graph out anew once its drawing has grown and come to rest. SvelteKG 0.3.0 leaves the names in the places they
@@ -36,18 +38,32 @@ export class Regrown {
 		observer.observe(drawing);
 
 		const ends = new AbortController();
-		const hear = <Name extends 'pointermove' | 'wheel' | 'keydown'>(
+		/** `moves` says that the reader moved something, or with `false` that all is shown again. */
+		const hear = <Name extends keyof HTMLElementEventMap>(
 			name: Name,
-			moves: (event: HTMLElementEventMap[Name]) => boolean
+			moves: (event: HTMLElementEventMap[Name]) => boolean | undefined
 		) => {
 			const heard = (event: HTMLElementEventMap[Name]) => {
-				if (moves(event)) this.moved = true;
+				this.moved = moves(event) ?? this.moved;
 			};
 			around.addEventListener(name, heard, { capture: true, passive: true, signal: ends.signal });
 		};
-		hear('pointermove', ({ buttons }) => buttons !== 0);
-		hear('wheel', ({ ctrlKey, metaKey }) => ctrlKey || metaKey);
-		hear('keydown', ({ key, shiftKey }) => ['+', '=', '-'].includes(key) || (shiftKey && key.startsWith('Arrow')));
+		let down = { x: 0, y: 0 };
+		hear('pointerdown', ({ clientX: x, clientY: y }) => {
+			down = { x, y };
+			return undefined;
+		});
+		hear('pointermove', ({ buttons, clientX, clientY, pointerType, isPrimary }) => {
+			if (pointerType === 'touch') return isPrimary ? undefined : true; // one finger scrolls the page, two are for the graph
+			return (buttons !== 0 && Math.hypot(clientX - down.x, clientY - down.y) > SHAKE) || undefined;
+		});
+		hear('dblclick', () => true);
+		hear('wheel', ({ ctrlKey, metaKey }) => ctrlKey || metaKey || undefined);
+		hear('keydown', ({ key, shiftKey, ctrlKey, metaKey, altKey }) => {
+			if (ctrlKey || metaKey || altKey) return undefined; // the browser's own
+			if (key === '0') return false;
+			return ['+', '=', '-'].includes(key) || (shiftKey && key.startsWith('Arrow')) || undefined;
+		});
 		return () => {
 			ends.abort();
 			observer.disconnect();

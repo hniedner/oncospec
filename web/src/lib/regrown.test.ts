@@ -40,6 +40,12 @@ function drawn() {
 	return { around, relayout, regrown, leave, size };
 }
 
+/** A finger that moves, the first one or another; jsdom has no pointer events. */
+function touch(isPrimary: boolean) {
+	const moved = new MouseEvent('pointermove', { buttons: 1, clientY: 60 });
+	return Object.assign(moved, { pointerType: 'touch', isPrimary });
+}
+
 test('a drawing that has grown again is laid out anew once, when its size rests; its first size and a smaller one are not', () => {
 	const { relayout, size } = drawn();
 	size(580, 359);
@@ -66,7 +72,9 @@ test('a drawing that was hidden and comes back as it was stays', () => {
 });
 
 test.each([
-	['dragged', new MouseEvent('pointermove', { buttons: 1 })],
+	['dragged', new MouseEvent('pointermove', { buttons: 1, clientX: 0, clientY: 60 })],
+	['moved with two fingers', touch(false)],
+	['zoomed by a second click', new MouseEvent('dblclick')],
 	['zoomed by the wheel', new WheelEvent('wheel', { ctrlKey: true })],
 	['zoomed by a key', new KeyboardEvent('keydown', { key: '+' })],
 	['moved by the keys', new KeyboardEvent('keydown', { key: 'ArrowUp', shiftKey: true })]
@@ -84,7 +92,10 @@ test.each([
 });
 
 test.each([
-	['pointing', new MouseEvent('pointermove')],
+	['pointing', new MouseEvent('pointermove', { clientX: 60 })],
+	['a click by a hand that shakes', new MouseEvent('pointermove', { buttons: 1, clientX: 1, clientY: 2 })],
+	['one finger that scrolls the page', touch(true)],
+	["the browser's own zoom", new KeyboardEvent('keydown', { key: '+', ctrlKey: true })],
 	['scrolling the page', new WheelEvent('wheel')],
 	['going to another node', new KeyboardEvent('keydown', { key: 'ArrowUp' })]
 ])('%s moves nothing', (_what, event) => {
@@ -93,6 +104,20 @@ test.each([
 	around.dispatchEvent(event);
 
 	expect(regrown.moved).toBe(false);
+});
+
+test('the key that shows the whole graph gives it back, and a drag is measured from where it began', () => {
+	const { around, regrown } = drawn();
+	around.dispatchEvent(new MouseEvent('dblclick'));
+	around.dispatchEvent(new KeyboardEvent('keydown', { key: '0' }));
+	expect(regrown.moved).toBe(false);
+
+	around.dispatchEvent(new MouseEvent('pointerdown', { buttons: 1, clientX: 300, clientY: 200 }));
+	around.dispatchEvent(new MouseEvent('pointermove', { buttons: 1, clientX: 301, clientY: 200 }));
+	expect(regrown.moved).toBe(false);
+	around.dispatchEvent(new MouseEvent('pointermove', { buttons: 1, clientX: 310, clientY: 200 }));
+
+	expect(regrown.moved).toBe(true);
 });
 
 test('nothing is done after the page is left, nor where nothing is drawn', () => {

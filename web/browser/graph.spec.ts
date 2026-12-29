@@ -885,6 +885,30 @@ for (const [what, smaller, larger] of [
 	});
 }
 
+test('what a reader zoomed by a double click stays when the drawing was smaller for a while', async ({
+	page,
+	request
+}) => {
+	const names = await writtenNames(page);
+	await invent(page, request, longNamed());
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await drawn(page, at('C90010'), 13, 12);
+	const written = async () => (await names()).toSorted().join('\n');
+	await expect.poll(written).toContain('Neuroectodermal');
+	const whole = await written();
+	await drawing(page).scrollIntoViewIfNeeded();
+	const place = await drawing(page).evaluate((element) => element.getBoundingClientRect().toJSON() as DOMRect);
+
+	await page.mouse.dblclick(place.x + place.width * 0.3, place.y + place.height * 0.12);
+	await expect.poll(written).not.toBe(whole);
+	await divider(page).press('End');
+	await page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
+	for (let press = 0; press < 10; press += 1) await divider(page).press('ArrowLeft');
+	await page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
+
+	expect((await names()).length).toBeLessThan(whole.split('\n').length);
+});
+
 // Without WebGL2
 
 test('where the browser has no WebGL2, the graph is shown as text, and choosing and opening work there', async ({
