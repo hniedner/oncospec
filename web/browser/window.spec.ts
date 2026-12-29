@@ -283,6 +283,45 @@ for (const tile of TILES) {
 	}
 }
 
+/**
+ * Where two pictures of the window differ, by squares of 16 px: the mean colour of a square is another one. A letter
+ * whose edge is smoothed in another way, as Firefox on Linux draws it now and then, is no difference.
+ */
+async function differences(page: Page, pictures: Buffer[]): Promise<string[]> {
+	const blank = await page.context().newPage(); // without the page's policy, which lets no picture in from here
+	const found = await blank.evaluate(
+		async (sources) => {
+			const [one, other] = await Promise.all(
+				sources.map(async (source) => {
+					const picture = new Image();
+					picture.src = `data:image/png;base64,${source}`;
+					await picture.decode();
+					const canvas = document.createElement('canvas');
+					[canvas.width, canvas.height] = [picture.width, picture.height];
+					const drawn = canvas.getContext('2d');
+					drawn?.drawImage(picture, 0, 0);
+					return drawn?.getImageData(0, 0, picture.width, picture.height);
+				})
+			);
+			if (!one || !other) throw new Error('no picture');
+			const sums = new Map<string, [number, number, number]>();
+			for (let at = 0; at < one.data.length; at += 1) {
+				const pixel = Math.floor(at / 4);
+				const square = `${String(16 * Math.floor((pixel % one.width) / 16))},${String(16 * Math.floor(pixel / one.width / 16))}`;
+				const sum = sums.get(square) ?? [0, 0, 0];
+				if (at % 4 < 3) sum[at % 4] = (sum[at % 4] ?? 0) + ((one.data[at] ?? 0) - (other.data[at] ?? 0)) / 256;
+				sums.set(square, sum);
+			}
+			return [...sums]
+				.filter(([, sum]) => sum.some((mean) => Math.abs(mean) > 8))
+				.map(([square, sum]) => `${square}: ${sum.map(Math.round).join(' ')}`);
+		},
+		pictures.map((picture) => picture.toString('base64'))
+	);
+	await blank.close();
+	return found;
+}
+
 for (const tile of TILES) {
 	test(`the large ${tile.tile} lies over the page: nothing that is shut off is seen`, async ({ page }) => {
 		await page.setViewportSize({ width: 1280, height: 900 });
@@ -292,6 +331,7 @@ for (const tile of TILES) {
 		});
 		await enlarge(page, tile);
 		await expect(drawing(page)).toHaveAttribute('aria-busy', 'false');
+		await expect(table(page).getByText('being read')).toHaveCount(0);
 		await page.mouse.move(0, 0);
 		await twoFrames(page);
 		// A hit test does not see it: what is inert is not hit, though it may be painted over the tile.
@@ -303,7 +343,7 @@ for (const tile of TILES) {
 		await twoFrames(page);
 
 		const alone = await page.screenshot({ animations: 'disabled', caret: 'hide' });
-		expect(seen.equals(alone)).toBe(true);
+		expect(await differences(page, [seen, alone])).toEqual([]);
 	});
 }
 
