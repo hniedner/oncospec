@@ -49,9 +49,15 @@ Every page that shows content names its release, carries the licence with its at
 names the history file, where history is shown), and says that OncoSpec is no NCI service. What the release lacks is
 said to be absent, never filled in.
 
-**The graph** shows parents above and children below. Pointing and choosing go both ways between graph and table.
-Opening a neighbour adds its own parents and children, up to 500 concepts in all; then the page says that the graph is
-full and offers to open the neighbour as a page. What is opened is not in the address, and the page says so.
+**The graph** shows the concept in the middle, its parents above it and its children in columns at both sides, by name
+alone. The code and the number of children of a chosen concept stand in a line under the graph. A parent has a mark of
+its own, which the legend explains, also where it stands among children after an opening. This changes the drawing
+approved on 2026-12-26, which had boxes with name, code and number, and the children below; the owner agreed on
+2026-12-28, because in this form every name of the first picture can be read (#118).
+
+Pointing and choosing go both ways between graph and table. Opening a neighbour adds its parents and the first 40 of its
+children and puts it in the middle, up to 500 concepts in all; then the page says that the graph is full and offers to
+open the neighbour as a page. What is opened is not in the address, and the page says so.
 
 **When the arrangement changes,** both views stay in the page and are hidden, never removed (D31).
 
@@ -93,8 +99,10 @@ Of 213,524 concepts, 285 have more than 100 children and five more than 1,000; U
 
 - **The table loads up to 1,000 children,** in pages of 100, then sorts and filters all it has. Beyond that it says
   "1,000 of 3,234 children loaded" beside the filter.
-- **The graph draws the first 100** and says so. Any other is brought in from the table. A hundred boxes without
-  names say little, so #118 tries fewer, with names, against the hundred, and the clearer picture wins.
+- **The graph draws all parents and the first 40 children** and says so. Any other child is brought in from the table.
+  Tried on 26.09d (#118) with 16 concepts, 307 names, in a window of 1,280 x 900 px: "Graph only" writes every name whole.
+  Side by side long names end in "…", whole once pointed at, and one name had no room. With 99 children about half of the
+  names have none.
 - **A filter narrows the table alone,** and the page says that the graph still shows all.
 - **Semantic types come second,** by batch read: first those of the rows in sight, the rest only when the user orders by
   type (the filter is by name and code, accents ignored, as in the approved mockup). For all 923 children of Monoclonal
@@ -110,7 +118,7 @@ percentile, with an empty browser cache. Sizes are compressed with gzip.
 | --- | --- |
 | Script for the concept page until its text and table stand | 100 kB |
 | Styles | 20 kB |
-| Script for the graph, loaded after the text and only where a graph is drawn | 190 kB |
+| Script for the graph, loaded after the text and only where a graph is drawn | 200 kB |
 | Name, definition and paths on the screen | 1 s |
 | A table of up to 100 relations | 1 s |
 | A table of 1,000 children | 2 s |
@@ -121,7 +129,8 @@ percentile, with an empty browser cache. Sizes are compressed with gzip.
 
 By the packages' own figures the table takes 29.5 kB and Svelte 14.2 kB, so SvelteKit and our own pages have 56 kB of
 the first line. An empty SvelteKit page was measured in #114: 33 kB with Svelte, which leaves about 37 kB for our own
-pages. The graph is SvelteKG's 18 kB and its drawing of 168 kB.
+pages. The graph was put at SvelteKG's 18 kB and its drawing of 168 kB, and its limit at 190 kB. Measured on the built page
+(#118), the package's part that we use is 192 kB and our own 2 kB, so the limit is 200 kB.
 
 Measured for the table (#116) on 27 December 2026, on the owner's Mac against release 26.09d, in headless Chromium,
 10 times each with an empty cache, 95th percentile:
@@ -146,6 +155,7 @@ WCAG 2.2, level AA.
 - After a move to another concept the focus is on its heading. A change of arrangement keeps focus and scroll places.
 - With the graph above the table, Tab reaches the table first. This is a known departure from WCAG 2.4.3: moving the
   elements would lose what the user has set in them (D31).
+- "Skip the table", the first Tab stop of the table, leads to the graph: a page of the table has a hundred stops.
 - The divider moves by arrow keys. Each arrangement has a name for a screen reader and a tooltip.
 - At 400 % zoom, or in a window under 900 px, the views stand one below the other and the page scrolls.
 - Reduced motion and the system's light or dark setting are followed.

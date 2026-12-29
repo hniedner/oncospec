@@ -13,7 +13,8 @@
 	let text = $state('');
 	let refusal = $state('');
 
-	afterNavigate(() => {
+	afterNavigate(({ type, shallow }) => {
+		if (type === 'goto' && shallow) return; // the table wrote the address: what is being typed stays
 		text = refusal = '';
 	});
 

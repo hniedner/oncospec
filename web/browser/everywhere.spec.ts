@@ -43,6 +43,20 @@ async function arranged(page: Page, view: string, name: string): Promise<void> {
 	await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
 	// The rows and their types are there, or the check would read a page half made.
 	await expect(page.getByRole('main')).not.toContainText('being read');
+	if (view !== 'table') await expect(graphText(page)).toBeVisible();
+}
+
+const graphText = (page: Page) =>
+	page.getByRole('region', { name: 'Graph', exact: true }).getByText(/^Graph as text: \d+ nodes/);
+
+/** C15's graph with a parent chosen and opened, and the graph as text open. */
+async function grown(page: Page): Promise<void> {
+	await opened(page, at('C15'), 'Ewing Sarcoma');
+	await page.getByRole('checkbox', { name: 'Mark Sarcoma in the graph', exact: true }).check();
+	await page.getByRole('button', { name: 'Open its parents and children' }).click();
+	await expect(graphText(page)).toHaveText('Graph as text: 7 nodes, 6 edges');
+	await graphText(page).click();
+	await expect(page.getByRole('button', { name: 'Malignant Neoplasm, Has children' })).toBeVisible();
 }
 
 const pages: readonly { called: string; open: (page: Page) => Promise<void> }[] = [
@@ -56,6 +70,7 @@ const pages: readonly { called: string; open: (page: Page) => Promise<void> }[] 
 	{ called: "C15's page with everything unfolded", open: unfolded },
 	{ called: 'a table of several pages, ordered and filtered', open: ordered },
 	{ called: 'a table whose semantic types did not come', open: untyped },
+	{ called: 'a graph with a concept chosen and opened, and its text open', open: grown },
 	...(
 		[
 			['side', 'Side by side'],

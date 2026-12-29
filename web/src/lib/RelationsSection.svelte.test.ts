@@ -26,6 +26,7 @@ function section(view: Partial<TableAddress> = {}, next: string | null = null) {
 	const mount = () =>
 		render(RelationsSection, {
 			release,
+			concept: { code: 'C9', name: 'Anatomy' },
 			named: 'C9 Anatomy',
 			parents: { items: [item('C1', 'Zeta', 1)], total: 1, next: null },
 			children: { items: [item('C2', 'Alpha')], total: next ? 2 : 1, next },
@@ -111,6 +112,7 @@ function large(view: Partial<TableAddress> = {}, waits = false) {
 	const onview = vi.fn<(shown: TableAddress) => void>();
 	render(RelationsSection, {
 		release,
+		concept: { code: 'C9', name: 'Anatomy' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children: { items, total: 120, next: null },
@@ -193,6 +195,7 @@ test('a row that "Try again" brings takes its place in an order by type, also fr
 	const items = Array.from({ length: 60 }, (_, at) => item(`C${String(101 + at)}`, 'Member'));
 	render(RelationsSection, {
 		release,
+		concept: { code: 'C9', name: 'Anatomy' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children: { items, total: 61, next: '/more' },

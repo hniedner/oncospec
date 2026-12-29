@@ -41,6 +41,20 @@ test('a table that is paged and ordered breaks nothing of the policy', async ({ 
 	expect(found).toEqual([]);
 });
 
+test("a concept's graph that is drawn, chosen and opened breaks nothing of the policy", async ({ page }) => {
+	const found = await complaints(page);
+	await page.goto('/ncit@99.02b/concepts/C15');
+	const graph = page.getByRole('region', { name: 'Graph', exact: true });
+
+	await page.getByRole('checkbox', { name: 'Mark Sarcoma in the graph', exact: true }).check();
+	await graph.getByRole('button', { name: 'Open its parents and children' }).click();
+
+	await expect(graph.getByText(/^Graph as text: /)).toHaveText('Graph as text: 7 nodes, 6 edges');
+	await graph.getByText(/^Graph as text: /).click();
+	await expect(graph.getByRole('button', { name: 'Malignant Neoplasm, Has children' })).toBeVisible();
+	expect(found).toEqual([]);
+});
+
 test('the policy is the one of the design sheet, and the shell names one script by its hash', async ({ request }) => {
 	const answer = await request.get('/ncit@26.09d/concepts/C4817');
 
@@ -72,21 +86,43 @@ test('an inline script planted in the shell does not run', async ({ page }) => {
 	await expect.poll(() => found.some((complaint) => complaint.startsWith('refused: script-src'))).toBe(true);
 });
 
-test('scripts and styles stay within the design sheet: 100 kB and 20 kB, compressed', async ({ page }) => {
+/** The compressed sizes of the scripts and styles the page loads from now on, summed by kind. */
+function weighed(page: Page): (kind: 'script' | 'stylesheet') => Promise<number> {
 	const loaded: Promise<{ kind: string; size: number }>[] = [];
 	page.on('response', (response) => {
 		const kind = response.request().resourceType();
+		if (kind !== 'script' && kind !== 'stylesheet') return; // an answer of the API may come as the test ends
 		loaded.push(response.body().then((body) => ({ kind, size: gzipSync(body).length })));
 	});
-	const total = async (kind: string) =>
+	return async (kind) =>
 		(await Promise.all(loaded)).filter((file) => file.kind === kind).reduce((sum, file) => sum + file.size, 0);
+}
 
-	await page.goto('/ncit@99.02b/concepts/C15', { waitUntil: 'networkidle' });
+test('scripts and styles stay within the design sheet: 100 kB and 20 kB, compressed', async ({ page }) => {
+	const total = weighed(page);
+
+	await page.goto('/ncit@99.02b/concepts/C15?view=table', { waitUntil: 'networkidle' });
 
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ewing Sarcoma');
 	await expect(page.getByRole('table')).toBeVisible(); // the weight is that of the page with its table
 	const scripts = await total('script');
 	expect(scripts).toBeGreaterThan(20_000); // the scripts were seen at all
 	expect(scripts).toBeLessThanOrEqual(100_000);
+	expect(await total('stylesheet')).toBeLessThanOrEqual(20_000);
+});
+
+test('the graph adds at most 200 kB of script, and the styles stay within 20 kB', async ({ page }) => {
+	const total = weighed(page);
+	await page.goto('/ncit@99.02b/concepts/C15?view=table', { waitUntil: 'networkidle' });
+	await expect(page.getByRole('table')).toBeVisible();
+	const before = await total('script');
+
+	await page.getByRole('button', { name: 'Side by side', exact: true }).click();
+
+	// Its place is there at once; the script that draws comes after it.
+	await expect(page.getByRole('img', { name: /5 nodes, 4 edges$/ })).toHaveAttribute('aria-busy', 'false');
+	const added = (await total('script')) - before;
+	expect(added).toBeGreaterThan(20_000); // the graph's scripts were seen at all
+	expect(added).toBeLessThanOrEqual(200_000);
 	expect(await total('stylesheet')).toBeLessThanOrEqual(20_000);
 });

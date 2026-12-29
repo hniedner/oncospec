@@ -58,6 +58,8 @@
 		drag = undefined;
 	}
 
+	let title = $state<HTMLHeadingElement>();
+
 	// Not every engine keeps the place a box is scrolled to while it is not shown.
 	let tablePane = $state<HTMLDivElement>();
 	let place = { left: 0, top: 0 };
@@ -82,6 +84,10 @@
 
 <div bind:this={block} class="panes" data-view={view}>
 	<div bind:this={tablePane} id="{id}-table" class={['pane', 'table', first === 'table' && 'first']}>
+		{#if divided}
+			<!-- A page of the table has a hundred Tab stops. -->
+			<button type="button" class="plain skip" onclick={() => title?.focus()}>Skip the table</button>
+		{/if}
 		{@render table()}
 	</div>
 	{#if divided}
@@ -106,7 +112,7 @@
 		></div>
 	{/if}
 	<section id="{id}-graph" class={['pane', 'graph', first === 'graph' && 'first']} aria-labelledby="{id}-title">
-		<h3 id="{id}-title">Graph</h3>
+		<h3 bind:this={title} id="{id}-title" tabindex="-1">Graph</h3>
 		{@render graph()}
 	</section>
 </div>

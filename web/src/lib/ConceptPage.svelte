@@ -120,5 +120,5 @@
 	</section>
 </div>
 
-<RelationsSection {release} {named} {parents} {children} {api} {view} {onview} />
+<RelationsSection {release} {concept} {named} {parents} {children} {api} {view} {onview} />
 <Requests {asked} />

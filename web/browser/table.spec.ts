@@ -21,11 +21,12 @@ const nextChildren = /\/children\?cursor=/;
 /** The section around the table. The table's own scrolling region may have the same name: the section comes first. */
 const section = (page: Page) => page.getByRole('region', { name: 'Parents and children', exact: true }).first();
 
-/** A row's five cells. A cell has no name of its own: its place among them is its column. */
+/** A row's five cells beside its box. A cell has no name of its own: its place among them is its column. */
 const cells = (page: Page, code: string) =>
 	bodyRows(page)
 		.filter({ has: page.getByText(code, { exact: true }) })
-		.locator('th, td');
+		.locator('th, td')
+		.filter({ hasNot: page.getByRole('checkbox') });
 
 const head = (page: Page, name: string) => table(page).getByRole('columnheader', { name, exact: true });
 
@@ -68,13 +69,11 @@ test('parents and then children stand in one captioned table, with their numbers
 	await expect(section(page)).toContainText('2 parents, 2 children');
 	await expect(table(page)).toHaveCount(1);
 	await expect(table(page)).toHaveAccessibleName(/\S/);
-	await expect(table(page).getByRole('columnheader')).toHaveText([
-		'Relation',
-		'Concept',
-		'Status',
-		'Semantic type',
-		'Children'
-	]);
+	await expect(
+		table(page)
+			.getByRole('columnheader')
+			.filter({ hasNot: page.getByRole('checkbox') })
+	).toHaveText(['Relation', 'Concept', 'Status', 'Semantic type', 'Children']);
 	await expect(bodyRows(page)).toHaveText([
 		holding('Parent', 'Sarcoma', 'C14'),
 		holding('Parent', 'Small Cell Tumor', 'C17'),

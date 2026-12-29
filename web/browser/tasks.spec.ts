@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { at, bodyRows, codeField, fakeClipboard, filterField, heading, region, table, tabTo, word } from './support';
 
-// The design sheet's tasks that need no graph (docs/CONCEPT-PAGE.md), each by keyboard alone.
+// The design sheet's tasks (docs/CONCEPT-PAGE.md), each by keyboard alone; task 2 without the graph and with it.
 
 test('task 1: type a code, read what it is and that it is in use, take it along', async ({ page, browserName }) => {
 	const copied = await fakeClipboard(page);
@@ -41,6 +41,30 @@ test('task 2: open all paths, then a parent to see what is below it', async ({ p
 		'Soft Tissue Neoplasm',
 		'Ewing Sarcoma'
 	]);
+});
+
+test('task 2 in the graph: open all paths, then a parent to see what shares it', async ({ page, browserName }) => {
+	await page.goto(at('C400'));
+	await expect(region(page, /^Where it stands/)).toContainText(/(?<!\d)2 paths/);
+	const graph = page.getByRole('region', { name: 'Graph', exact: true });
+	const summary = graph.getByText(/^Graph as text: /);
+	await expect(summary).toHaveText('Graph as text: 43 nodes, 42 edges');
+	await expect(bodyRows(page).filter({ hasText: 'Parent' })).toHaveCount(2);
+
+	await tabTo(page, browserName, page.getByRole('button', { name: 'Skip the table' }));
+	await page.keyboard.press('Enter');
+	const node = graph.getByRole('application').getByRole('button');
+	await tabTo(page, browserName, node);
+	await expect(node).toHaveAccessibleName('Large Family, This concept');
+	await page.keyboard.press('ArrowUp'); // the parents stand above
+	await expect(node).toHaveAccessibleName('Soft Tissue Neoplasm, Parent');
+	await page.keyboard.press('Enter');
+
+	await expect(summary).toHaveText('Graph as text: 44 nodes, 44 edges');
+	await expect(node).toBeFocused();
+	await tabTo(page, browserName, summary);
+	await page.keyboard.press('Enter');
+	await expect(graph.getByRole('button', { name: 'Sarcoma, Has children', exact: true })).toBeVisible();
 });
 
 test('task 3: filter the children, open the one found, filter again', async ({ page, browserName }) => {
