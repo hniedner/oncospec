@@ -32,18 +32,11 @@ async function ordered(page: Page): Promise<void> {
 	await expect(bodyRows(page)).toHaveCount(50);
 }
 
-async function untyped(page: Page): Promise<void> {
-	await page.route(/concepts(:|%3A)batchGet/, (route) => route.abort());
-	await opened(page, at('C400'), 'Large Family');
-	await expect(table(page)).toContainText('not loaded');
-	await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
-}
-
 async function arranged(page: Page, view: string, name: string): Promise<void> {
 	await opened(page, `${at('C400')}?view=${view}`, 'Large Family');
 	await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
-	// The rows and their types are there, or the check would read a page half made.
-	await expect(page.getByRole('main')).not.toContainText('being read');
+	// The rows are there, or the check would read a page half made.
+	await expect(bodyRows(page).first()).toBeAttached();
 	if (view !== 'table') await expect(graphText(page)).toBeVisible();
 }
 
@@ -70,7 +63,6 @@ const pages: readonly { called: string; open: (page: Page) => Promise<void> }[] 
 	},
 	{ called: "C15's page with everything unfolded", open: unfolded },
 	{ called: 'a table of several pages, ordered and filtered', open: ordered },
-	{ called: 'a table whose semantic types did not come', open: untyped },
 	{ called: 'a graph with a concept chosen and opened, and its text open', open: grown },
 	...(
 		[

@@ -37,9 +37,20 @@ LICENSE: Final = {
     'statedBy': 'https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/ThesaurusTermsofUse.htm',
 }
 SUMMARIES: Final = {
-    'C12578': {'code': 'C12578', 'name': 'Epithelial Cell'},
-    'C3263': {'code': 'C3263', 'name': 'Neoplasm by Site', 'status': ['Header_Concept']},
-    'C13111': {'code': 'C13111', 'name': 'Retired Anatomy Concepts', 'status': ['Retired_Concept'], 'deprecated': True},
+    'C12578': {'code': 'C12578', 'name': 'Epithelial Cell', 'semanticTypes': ['Cell']},
+    'C3263': {
+        'code': 'C3263',
+        'name': 'Neoplasm by Site',
+        'status': ['Header_Concept'],
+        'semanticTypes': ['Neoplastic Process'],
+    },
+    'C13111': {
+        'code': 'C13111',
+        'name': 'Retired Anatomy Concepts',
+        'status': ['Retired_Concept'],
+        'deprecated': True,
+        'semanticTypes': ['Conceptual Entity'],
+    },
 }
 SYNONYM_CODES: Final = ('P90',)
 DEFINITION_CODES: Final = ('P97', 'P325')
@@ -61,8 +72,8 @@ def test_the_summary_view_holds_the_code_name_status_and_deprecation_the_release
 ) -> None:
     """Given a concept with no status, one with a status and one with a status and `owl:deprecated` true, when the
     summary view is asked for by name or by default, then the answer's `concept` has exactly `code` and `name`, plus
-    `status` (the P310 values) and `deprecated: true` where the release states them, and neither key where it does
-    not; no full-only field."""
+    `semanticTypes` (the P106 values), `status` (the P310 values) and `deprecated: true` where the release states
+    them, and no such key where it does not; no full-only field."""
     body = get(client, concept_path(code), params={} if view is None else {'view': view})
 
     assert body['concept'] == SUMMARIES[code]

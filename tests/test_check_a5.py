@@ -33,18 +33,24 @@ from urllib.parse import urlsplit
 import pytest
 
 from oncospec.queries import RelationshipPage
+from oncospec.service import batch
 from oncospec.service import create_app
 from oncospec.service import hierarchy
 from oncospec.service import relationships
+from oncospec.service import terminology
+from scripts import check_a4
 from scripts import check_a5
 from scripts.reference_queries import Reference
+from tests.check_support import WRONG_TYPES
 from tests.check_support import Front
 from tests.check_support import Run
+from tests.check_support import with_wrong_types
 from tests.relationships_support import ABSENT
 from tests.relationships_support import BOTHWAYS
 from tests.relationships_support import CROWD
 from tests.relationships_support import HUB
 from tests.relationships_support import MEMBERS
+from tests.relationships_support import NEAR_TYPES
 from tests.relationships_support import OUTY
 from tests.relationships_support import ROLEY
 from tests.relationships_support import TWICE
@@ -788,5 +794,25 @@ def test_an_active_flag_that_disagrees_with_the_release_fails_though_the_service
 
     status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
 
+    assert report['failures']
+    assert status == 1
+
+
+@pytest.mark.parametrize('wrong', WRONG_TYPES.values(), ids=WRONG_TYPES.keys())
+def test_semantic_types_that_disagree_with_the_release_fail_though_the_services_own_summary_says_so(
+    check: Run, monkeypatch: pytest.MonkeyPatch, wrong: Callable[[list[str]], list[str]]
+) -> None:
+    """Given the service's concept view leaving `semanticTypes` out, giving another value or another order than the
+    state's files hold, for every code that imports it, when the check runs, then it exits 1 with failures: the check's
+    expected types are its own reading of the files (#159). `NEAR`, the other end of `HUB`'s rows, states two types,
+    one of them twice."""
+    seen: list[list[str]] = []
+    broken = with_wrong_types(terminology.concept_view, wrong, seen)
+    for module in (terminology, hierarchy, batch, check_a4):
+        monkeypatch.setattr(module, 'concept_view', broken, raising=False)
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    assert list(NEAR_TYPES) in seen
     assert report['failures']
     assert status == 1

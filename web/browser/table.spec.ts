@@ -49,16 +49,14 @@ async function hold(page: Page, pattern: RegExp) {
 	return { waiting, release };
 }
 
-/** The codes of each batch the page asks for, from now on. */
-function batches(page: Page): string[][] {
-	const asked: string[][] = [];
+/** The batch reads the page asks for, from now on. */
+function batches(page: Page): string[] {
+	const asked: string[] = [];
 	page.on('request', (request: Request) => {
-		if (batch.test(request.url())) asked.push((request.postDataJSON() as { codes: string[] }).codes);
+		if (batch.test(request.url())) asked.push(request.url());
 	});
 	return asked;
 }
-
-const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, at) => `C${String(from + at)}`);
 
 test('parents and then children stand in one captioned table, with their numbers beside the heading', async ({
 	page
@@ -159,73 +157,30 @@ test('a column head orders all rows both ways, and a third press returns to the 
 	await expect(head(page, 'Status').getByRole('button')).toHaveCount(0);
 });
 
-test('an order by semantic type says that it is loading, then orders rows from every page', async ({ page }) => {
+test('an order by semantic type is given from the rows of every page, with no batch read', async ({ page }) => {
+	const asked = batches(page);
 	await page.goto(at('C400'));
 	await expect(cells(page, 'C4005').nth(3)).toHaveText('Finding, Neoplastic Process');
-	const types = await hold(page, batch);
 
 	await press(page, 'Semantic type');
 
-	await expect(loading(page)).toBeVisible();
-	await types.release();
 	await expect(head(page, 'Semantic type')).toHaveAttribute('aria-sort', 'ascending');
 	await expect(cells(page, 'C4101').nth(3)).toHaveText('Anatomical Abnormality');
 	await press(page, 'Semantic type');
 	await expect(bodyRows(page).first()).toContainText('C4102');
-	await expect(loading(page)).toHaveCount(0);
+	await expect.poll(() => asked).toEqual([]);
 });
 
-test('only the types of the rows in sight are read, and no type twice', async ({ page }) => {
+test('every page of the table says the types of its rows, with no batch read', async ({ page }) => {
 	const asked = batches(page);
-	const codes = () => asked.flat().sort();
-	const firstPage = ['C11', 'C16', ...range(4001, 4048)].sort();
 	await page.goto(at('C400'));
 	await expect(cells(page, 'C4048').nth(3)).toHaveText('Neoplastic Process');
-	await expect.poll(codes).toEqual(firstPage);
 
 	await page.getByRole('button', { name: 'Next page' }).click();
+
 	await expect(cells(page, 'C4098').nth(3)).toHaveText('Neoplastic Process');
-	await page.getByRole('button', { name: 'Previous page' }).click();
-	await expect(cells(page, 'C4048').nth(3)).toHaveText('Neoplastic Process');
 	await twoFrames(page);
-
-	await expect.poll(codes).toEqual([...firstPage, ...range(4049, 4098)].sort());
-});
-
-test('a type that is being read is said so to a screen reader', async ({ page }) => {
-	const types = await hold(page, batch);
-
-	await page.goto(at('C400'));
-
-	await expect(cells(page, 'C4005').nth(3)).toContainText('…');
-	await expect(cells(page, 'C4005').nth(3)).toContainText(/loading|being read/i);
-	await types.release();
-	await expect(cells(page, 'C4005').nth(3)).toHaveText('Finding, Neoplastic Process');
-});
-
-test('types that did not come are said to be not loaded, and "Try again" reads them', async ({ page }) => {
-	await page.route(batch, (route) => route.abort());
-	await page.goto(at('C400'));
-	await expect(cells(page, 'C4005').nth(3)).toHaveText('not loaded');
-
-	await page.unroute(batch);
-	await section(page).getByRole('button', { name: 'Try again' }).click();
-
-	await expect(cells(page, 'C4005').nth(3)).toHaveText('Finding, Neoplastic Process');
-});
-
-test('when the types for an order do not come, the order stays and the page stays usable', async ({ page }) => {
-	await page.goto(at('C400'));
-	await expect(cells(page, 'C4005').nth(3)).toHaveText('Finding, Neoplastic Process');
-	await page.route(batch, (route) => route.abort());
-
-	await press(page, 'Semantic type');
-
-	await expect(section(page).getByRole('button', { name: 'Try again' })).toBeVisible();
-	await expect(head(page, 'Semantic type')).not.toHaveAttribute('aria-sort');
-	await expect(bodyRows(page).first()).toContainText('C11');
-	await page.getByRole('button', { name: 'Next page' }).click();
-	await expect(cells(page, 'C4049').nth(3)).toHaveText('not loaded');
+	await expect.poll(() => asked).toEqual([]);
 });
 
 test('the filter finds rows by words of the name in any order and by code, and says how many are left', async ({
@@ -265,15 +220,14 @@ test('the filter, the order and the page of an address are followed when the pag
 	await expect(page.getByRole('main')).not.toContainText('does not know');
 });
 
-test('an address ordered by type reads every type once, in batches of at most 100', async ({ page }) => {
+test('an address ordered by type is followed with no batch read', async ({ page }) => {
 	const asked = batches(page);
 
 	await page.goto(`${at('C400')}?order=-type`);
 
 	await expect(head(page, 'Semantic type')).toHaveAttribute('aria-sort', 'descending');
 	await expect(bodyRows(page).first()).toContainText('C4102');
-	await expect.poll(() => asked.flat().sort()).toEqual(['C11', 'C16', ...range(4001, 4105)].sort());
-	await expect.poll(() => Math.max(...asked.map((codes) => codes.length))).toBeLessThanOrEqual(100);
+	await expect.poll(() => asked).toEqual([]);
 });
 
 test('the address follows the table without new history entries, and "Copy link" copies it', async ({ page }) => {
@@ -442,18 +396,6 @@ test('parents are read to the end, past the first page of the API', async ({ pag
 	await filterField(page).fill('C5101');
 
 	await expect(bodyRows(page)).toHaveText([holding('Parent', 'Kin 5101', 'C5101')]);
-});
-
-test('the batch reads are among the API requests, with their codes shortened and no link', async ({ page }) => {
-	await page.goto(at('C400'));
-	await expect(cells(page, 'C4005').nth(3)).toHaveText('Finding, Neoplastic Process');
-
-	await page.getByText('Show the API requests').click();
-
-	const asked = page.getByRole('listitem').filter({ hasText: 'POST /terminology/ncit@99.02b/concepts:batchGet' });
-	await expect(asked).toContainText('C11');
-	await expect(asked).not.toContainText('C4025');
-	await expect(asked.getByRole('link')).toHaveCount(0);
 });
 
 test('Back to a concept shows the table as its address was left', async ({ page }) => {
