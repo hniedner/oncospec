@@ -1845,7 +1845,7 @@ components:
       name: 'view'
       in: 'query'
       required: false
-      description: '`summary` (the default): code, name, status, deprecated. `full`: also every annotation.'
+      description: '`summary` (the default): code, name, status, semantic types, deprecated. `full`: also every annotation.'
       schema:
         $ref: '#/components/schemas/View'
     valueSet:
@@ -2240,7 +2240,7 @@ components:
           items:
             $ref: '#/components/schemas/Entry'
         properties:
-          description: 'Full view: every other entry, those projected into `name`, `status` and `deprecated` included.'
+          description: 'Full view: every other entry, those projected into `name`, `status`, `semanticTypes` and `deprecated` included.'
           type: 'array'
           items:
             $ref: '#/components/schemas/Entry'

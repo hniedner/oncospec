@@ -13,8 +13,8 @@ pattern. The batches are fixed by rule from the state's `concepts.jsonl` before 
    (`concept_view`, then FastAPI's `JSONResponse`). A2's full answer is that concept with the state and licence,
    which are the same for every concept of a state, so this orders as A2's answers in bytes do; reading those over
    HTTP would take a request for each concept of the release. The stored line does not order the same: the full view
-   repeats the name and status, so on 26.09d it is 38 to 294 bytes longer than the line, and the 100 largest come in
-   another order, the 200 largest are another set. `largest B` in the full view is the largest answer a batch within
+   repeats the name, status and semantic types, so on 26.09d it is 65 to 335 bytes longer than the line, and the 100
+   and the 200 largest come in another order. `largest B` in the full view is the largest answer a batch within
    the bound can have; its size is the report's `largest`, the evidence for the 2 MB bound (`MAX_BYTES`);
 2. `first 100`: the 100 lowest code numbers, by number;
 3. `mixed`: the first code, the code one past the highest number (of the code form, held by no concept), keys of

@@ -1681,6 +1681,8 @@ sentence that the semantic type is not added. What changed since: both pages wit
 page of a list was followed by a second read of full concepts for one short field.
 - **As the release has it:** its order, its spelling, and twice where it states one twice (the pages show each once).
   Absent where it states none. The entries stay in the full view's `properties`.
+- **A browser that kept a list of the day before** shows "none" for its concepts until that list is a day old: D17's
+  lifetime, and one user today. A lifetime that suits such additions is settled with #157.
 - **One summary, not two:** a field that only some lists carry would have to be explained at each of them.
 - **No query more:** every row's stored document is read already. What it costs in time and size is measured before the
   merge, against D5's limits; if one is missed, the field stays only in the lists the pages show.

@@ -331,7 +331,7 @@ for (const tile of TILES) {
 		});
 		await enlarge(page, tile);
 		await expect(drawing(page)).toHaveAttribute('aria-busy', 'false');
-		await expect(table(page).getByText('being read')).toHaveCount(0);
+		await expect(bodyRows(page).first()).toBeAttached();
 		await page.mouse.move(0, 0);
 		await twoFrames(page);
 		// A hit test does not see it: what is inert is not hit, though it may be painted over the tile.
