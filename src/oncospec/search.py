@@ -124,7 +124,9 @@ def build(state_dir: Path, directory: Path) -> Path:
         directory.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=directory, prefix='.index-') as made:
             _publish(_built(Path(made) / 'build.sqlite3', state, rows), Path(made) / 'copy.sqlite3', path)
-    except (BuildError, store.StoreError, SemanticIndexError, sqlite3.Error) as error:
+    except (BuildError, store.StoreError) as error:  # each names the state
+        raise SearchError(str(error)) from error
+    except (SemanticIndexError, sqlite3.Error) as error:
         raise SearchError(f'{state_dir}: {error}') from error
     return path
 

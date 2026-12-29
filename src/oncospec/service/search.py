@@ -111,7 +111,8 @@ class Search:
     def __init__(self, reads: Store, directory: Path | None) -> None:
         self.reads: Final = reads
         self._directory: Final = directory
-        self._indexes: Final[dict[store.State, Index]] = {}
+        self._indexes: Final[dict[str, Index]] = {}
+        """By the SHA-256 of the state's manifest: a store made anew can give another content the same names."""
         self._places: _Places | None = None
 
     async def open(self) -> None:
@@ -123,10 +124,12 @@ class Search:
             raise ServiceError(f'{self._directory} is no directory of search indexes')
         states = [entry for entry, _date in await listed(self.reads, 'A8', TERMINOLOGY)]
         try:
-            opened = {entry.state: await asyncio.to_thread(open_index, self._directory, entry) for entry in states}
+            opened = {
+                entry.manifest_sha256: await asyncio.to_thread(open_index, self._directory, entry) for entry in states
+            }
         except SearchError as error:
             raise ServiceError(str(error)) from error
-        self._indexes.update({state: index for state, index in opened.items() if index is not None})
+        self._indexes.update({digest: index for digest, index in opened.items() if index is not None})
 
     def close(self) -> None:
         if self._places is not None:
@@ -146,9 +149,10 @@ class Search:
         _check_filters(request)
         check_query(request, _QUERY)
         until = asyncio.get_running_loop().time() + TIME_LIMITS['A8']
-        async with within(self.reads, 'A8', until) as read:
+        async with within(self.reads, 'A8', until=until) as read:
             state, answer = await resolved(read, t, v)
-        index = self._indexes.get(state)
+            loaded = {entry.state: entry.manifest_sha256 for entry in await store.loaded(read.connection)}
+        index = self._indexes.get(loaded.get(state, ''))
         if index is None:
             detail = f'no search index of {state.source}@{state.version} is served'
             raise ProblemError('search-not-built', detail, answer)
@@ -157,8 +161,7 @@ class Search:
         found = await self._found(index, text, offset, until, answer)
         if offset and offset >= found.total:
             raise ProblemError('invalid-request', NOT_ISSUED, answer)
-        async with within(self.reads, 'A8', until) as read:
-            read.state = answer
+        async with within(self.reads, 'A8', until=until, state=answer) as read:
             items = await hierarchy.counted(read.connection, state, [hit.code for hit in found.hits])
         served = offset + PAGE
         next_cursor = (

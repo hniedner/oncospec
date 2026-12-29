@@ -203,22 +203,25 @@ class Read:
 
 
 @asynccontextmanager
-async def within(reads: Store, operation: str, until: float | None = None) -> AsyncGenerator[Read]:
+async def within(
+    reads: Store, operation: str, *, until: float | None = None, state: dict[str, str] | None = None
+) -> AsyncGenerator[Read]:
     """A read of the store held to `operation`'s limit: one deadline over the pooled connection and every query on it
-    (D17), or the deadline `until` of the loop's clock, for a request that reads twice. Past it, or with the store
-    unreachable, the problem `store-unavailable`, logged; any other fault of the store is raised as it is (500)."""
+    (D17); for a request that reads again, `until` is the deadline it began with, on the loop's clock, and `state` the
+    one it has resolved. Past the deadline, or with the store unreachable, the problem `store-unavailable`, logged; any
+    other fault of the store is raised as it is (500)."""
     limit = TIME_LIMITS[operation]
     deadline = asyncio.get_running_loop().time() + limit if until is None else until
     pool = cast('asyncpg.Pool', reads.pool)
     read: Read | None = None
     try:
         async with asyncio.timeout_at(deadline), pool.acquire() as connection:
-            read = Read(connection)
+            read = Read(connection, state)
             yield read
     except (OSError, asyncpg.PostgresError) as error:  # a TimeoutError of the limit is an OSError
         if not _unavailable(error):
             raise
-        raise _store_away(error, limit, None if read is None else read.state) from error
+        raise _store_away(error, limit, state if read is None else read.state) from error
 
 
 async def listed(
