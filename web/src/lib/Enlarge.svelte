@@ -1,7 +1,12 @@
 <script lang="ts">
+	import { onNavigate } from '$app/navigation';
 	import type { Tile } from './tile.svelte';
 
 	let { tile, name }: { tile: Tile; name: string } = $props();
+
+	onNavigate(({ shallow }) => {
+		if (!shallow) tile.leave(); // a shallow one is the table, which writes its address
+	});
 </script>
 
 <button

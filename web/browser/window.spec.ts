@@ -582,7 +582,7 @@ test('the large table tells what was not loaded, and "Try again" reads it there'
 
 	await expect(told).toHaveCount(0);
 	await expect(large(page, tile)).toBeVisible();
-	await expect.poll(holder(large(page, tile))).not.toBe('outside');
+	await expect.poll(holder(large(page, tile))).toBe('the tile');
 	await page.keyboard.press('Escape');
 	await usual(page);
 });
@@ -631,6 +631,62 @@ test('the large hierarchy tells what did not come, and reads it there on a new t
 
 	await expect(large(page, tile).getByRole('treeitem', { name: rowName('Obsolete Tumor') })).toBeVisible();
 	await expect(told).toHaveCount(0);
+});
+
+/** The boxes of the table and the tree, each filled so that it has room to scroll. */
+const SCROLLS = [
+	{ tile: TILES[0], within: scroller },
+	{ tile: TILES[2], within: tree }
+];
+
+for (const { tile, within } of SCROLLS) {
+	test(`where the reader has scrolled the large ${tile.tile} to is in sight after it`, async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await opened(page);
+		await enlarge(page, tile);
+		await scrollTo(within(page), 700);
+		await expect.poll(placeOf(within(page))).toEqual({ top: 700, left: 0 });
+
+		await page.keyboard.press('Escape');
+
+		await usual(page);
+		await twoFrames(page);
+		await expect.poll(placeOf(within(page))).toEqual({ top: 700, left: 0 });
+	});
+}
+
+test("the page's own concept, followed in the large hierarchy, leads to its page as any link does", async ({
+	page,
+	browserName
+}) => {
+	const tile = TILES[2];
+	await ready(page, 'C15');
+	await enlarge(page, tile);
+
+	await rows(page).filter({ hasText: 'this concept' }).first().getByText('Ewing Sarcoma', { exact: true }).click();
+
+	await usual(page);
+	await expect(heading(page)).toBeFocused();
+	await live(page, browserName);
+});
+
+test('on a phone a choice in the large graph leaves the drawing as high as it was', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 800 });
+	await ready(page, 'C15');
+	await enlarge(page, TILES[1]);
+	await expect(drawing(page)).toHaveAttribute('aria-busy', 'false');
+	const canvas = await sizes(drawing(page))();
+	const middle = await middleOf(drawing(page));
+
+	await page.getByRole('button', { name: 'Show all', exact: true }).click();
+	await summary(page).click();
+	await entry(page, 'Sarcoma, Parent').click();
+	await summary(page).click();
+
+	await expect(page.getByRole('button', { name: 'Open its parents and children' })).toBeVisible();
+	await twoFrames(page);
+	await expect.poll(sizes(drawing(page))).toEqual(canvas);
+	await expect.poll(() => middleOf(drawing(page))).toEqual(middle);
 });
 
 // The page behind stays
@@ -820,6 +876,33 @@ for (const [arrangement, hidden] of [
 		for (const tile of TILES) await expect(toggle(page, tile)).toHaveCount(1);
 	});
 }
+
+test("the graph's button lies over none of the words beside it, small and large", async ({ page }) => {
+	const graph = TILES[1];
+	const covered = () =>
+		toggle(page, graph).evaluate((button) => {
+			const own = button.getBoundingClientRect();
+			const words = document.createTreeWalker(button.parentElement ?? button, NodeFilter.SHOW_TEXT);
+			const over: string[] = [];
+			while (words.nextNode()) {
+				const range = document.createRange();
+				range.selectNodeContents(words.currentNode);
+				const hits = [...range.getClientRects()].some(
+					(rect) => rect.right > own.left && rect.left < own.right && rect.bottom > own.top && rect.top < own.bottom
+				);
+				if (hits && words.currentNode.textContent?.trim()) over.push(words.currentNode.textContent);
+			}
+			return over;
+		});
+	for (const width of [1280, 1000, 390]) {
+		await page.setViewportSize({ width, height: 900 });
+		await ready(page, 'C400');
+		await expect(page.getByText('No children', { exact: true }).first()).toBeVisible();
+		await expect.poll(covered).toEqual([]);
+		await enlarge(page, graph);
+		await expect.poll(covered).toEqual([]);
+	}
+});
 
 // What the room is for
 

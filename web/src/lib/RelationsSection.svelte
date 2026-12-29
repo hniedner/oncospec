@@ -139,8 +139,10 @@
 	});
 
 	let heading = $state<HTMLHeadingElement>();
-	async function retry() {
-		heading?.focus(); // the button goes
+	async function retry({ currentTarget }: { currentTarget: HTMLElement }) {
+		// The button goes. The heading is shut off while the table takes the whole window.
+		const tile = currentTarget.closest('[role="dialog"]');
+		(tile?.querySelector<HTMLElement>('.enlarge') ?? heading)?.focus();
 		types.forgetFailures();
 		if (relations.failed) await relations.read(source.query.sort[0]?.id === 'type');
 		if (relations.wanted) await relations.orderByType(relations.wanted, apply);

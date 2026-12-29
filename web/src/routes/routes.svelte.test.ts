@@ -24,6 +24,7 @@ const kit = vi.hoisted(() => ({
 }));
 vi.mock('$app/state', () => ({ page: kit.page, navigating: kit.navigating }));
 vi.mock('$app/navigation', () => ({
+	onNavigate: vi.fn(),
 	goto: kit.goto,
 	afterNavigate: (arrived: (navigation: { type: string; shallow?: boolean }) => void) => kit.arrivals.push(arrived)
 }));

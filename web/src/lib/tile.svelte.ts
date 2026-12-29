@@ -1,9 +1,16 @@
-import { tick } from 'svelte';
+import { flushSync, tick } from 'svelte';
 
 /** What scrolls within a tile. */
 const BOXES = '.sdt-region, .tree';
 
-const placesOf = (tile: HTMLElement) =>
+interface Place {
+	box: Element;
+	left: number;
+	top: number;
+}
+
+/** Where the page is scrolled to, then the tile's boxes. */
+const placesOf = (tile: HTMLElement): Place[] =>
 	[document.documentElement, ...tile.querySelectorAll(BOXES)].map((box) => ({
 		box,
 		left: box.scrollLeft,
@@ -42,8 +49,8 @@ export class Tile {
 	large = $state(false);
 	button = $state<HTMLButtonElement>();
 	#tile: HTMLElement | undefined;
-	/** Where the page and the tile's boxes were scrolled to before. */
-	#places: ReturnType<typeof placesOf> = [];
+	/** Where the page was scrolled to before, and the tile's boxes before and once they were large. */
+	#places: { page: Place | undefined; before: Place[]; large: Place[] } = { page: undefined, before: [], large: [] };
 
 	/** For the tile's element. However the large tile goes, with the page it is on too, the rest is opened again. */
 	readonly attach = (tile: HTMLElement) => {
@@ -63,12 +70,29 @@ export class Tile {
 	};
 
 	async toggle(): Promise<void> {
-		if (!this.#tile) return;
-		if (!this.large) this.#places = placesOf(this.#tile);
+		const tile = this.#tile;
+		if (!tile) return;
+		const [page, ...boxes] = placesOf(tile);
+		const to = this.large ? [this.#places.page, ...boxes.map((now) => this.#small(now))] : [page, ...boxes];
 		this.large = !this.large;
 		await tick();
 		this.button?.focus({ preventScroll: true });
 		// A larger box, or a page without its tile, can scroll less far, and the browser does not move it back.
-		for (const { box, left, top } of this.#places) box.scrollTo({ left, top, behavior: 'instant' });
+		for (const place of to) place?.box.scrollTo({ ...place, behavior: 'instant' });
+		if (this.large) this.#places = { page, before: boxes, large: placesOf(tile).slice(1) };
+	}
+
+	/** Where a box goes when its tile is small again: to where it was, or to where the reader has moved it meanwhile. */
+	#small(now: Place): Place {
+		const held = this.#places.large.find(({ box }) => box === now.box);
+		const moved = held?.left !== now.left || held.top !== now.top;
+		return moved ? now : (this.#places.before.find(({ box }) => box === now.box) ?? now);
+	}
+
+	/** The reader goes to another page, or to this one again: that page is seen at its usual size, from its top. */
+	leave(): void {
+		if (!this.large) return;
+		this.large = false;
+		flushSync(); // before the new page's heading takes the focus, which nothing shut off can
 	}
 }

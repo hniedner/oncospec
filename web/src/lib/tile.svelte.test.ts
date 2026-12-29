@@ -3,6 +3,11 @@ import { createRawSnippet, tick } from 'svelte';
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import Panes from './Panes.svelte';
 
+const navigation = vi.hoisted(() => ({ moves: [] as ((move: { shallow: boolean }) => void)[] }));
+vi.mock('$app/navigation', () => ({
+	onNavigate: (heard: (move: { shallow: boolean }) => void) => navigation.moves.push(heard)
+}));
+
 // What a large tile looks like, and where the focus and the wheel go, is for the browser tests.
 
 const snippet = (html: string) => createRawSnippet(() => ({ render: () => html }));
@@ -44,6 +49,18 @@ test('a page that goes with its large tile leaves nothing shut off, and no key t
 	const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
 	expect(other.dispatchEvent(escape)).toBe(true);
 	other.remove();
+});
+
+test('a move to a page opens the rest at once; an address that a table writes does not', () => {
+	const move = (shallow: boolean) => {
+		for (const heard of navigation.moves) heard({ shallow });
+	};
+
+	move(true);
+	expect(isLarge()).toBe(true);
+
+	move(false);
+	expect([isLarge(), inert()]).toEqual([false, []]);
 });
 
 test('Escape is first for the search field with text; then it leaves', async () => {
