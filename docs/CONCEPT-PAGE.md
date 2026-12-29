@@ -53,7 +53,9 @@ button for twenty more; no page numbers, since the API reads a page only from th
 filter, which would act on the rows shown alone. The total is told as "concepts with at least one of the words",
 because it is no number of useful results. Back from a concept finds the rows as they were left.
 - **One field for both.** A text that begins with a code opens its concept, but only where the release or its history
-  knows the code: "C3" and "C1 Esterase Inhibitor" are names in NCIt.
+  knows the code: "C3" and "C1 Esterase Inhibitor" are names in NCIt. Two names of 26.09d are the code of another
+  concept: "C225" (Cetuximab) opens Recombinant Interferon Alfa and "C77032" opens Calcium Hydroxide. A second word, as
+  in "C225 antibody", searches them.
 - A release without an index says that it cannot be searched.
 
 Hierarchy, table and graph can each take the whole window (#140), by a button in the tile's upper right corner; the same
