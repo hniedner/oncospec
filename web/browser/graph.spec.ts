@@ -83,6 +83,15 @@ async function placeOf(page: Page, name: string, look: string) {
 	};
 }
 
+/** Points at a node as a hand does, by more than one move: the drawing finds nothing while it is being drawn anew. */
+async function pointAt(page: Page, place: () => Promise<readonly [number, number]>): Promise<void> {
+	for (const off of [2, 1, 0]) {
+		const [x, y] = await place();
+		await page.mouse.move(x + off, y);
+		await twoFrames(page);
+	}
+}
+
 /** A place on the drawing where no node stands: its upper left corner. */
 async function beside(page: Page) {
 	await drawing(page).scrollIntoViewIfNeeded();
@@ -265,7 +274,7 @@ test('a node pointed at with the mouse marks its row, and only while it is point
 	await ewing(page);
 	const place = await placeOf(page, 'Sarcoma', 'Parent');
 
-	await page.mouse.move(...(await place()));
+	await pointAt(page, place);
 
 	await expect(row(page, 'C14')).toHaveClass(/sdt-pointed/);
 	await expect(pointedRows(page)).toHaveCount(1);
@@ -289,13 +298,13 @@ test("a node whose row is on another page of the table marks no row and does not
 }) => {
 	await drawn(page, at('C400'), 43, 42);
 	const place = await placeOf(page, 'C4001', 'No children');
-	await page.mouse.move(...(await place()));
+	await pointAt(page, place);
 	await expect(row(page, 'C4001')).toHaveClass(/sdt-pointed/);
 	await page.getByRole('button', { name: 'Next page' }).click();
 	await expect(bodyRows(page).first()).toContainText('C4049');
 
 	await page.mouse.move(...(await beside(page)));
-	await page.mouse.move(...(await place()));
+	await pointAt(page, place);
 	await twoFrames(page);
 
 	await expect(pointedRows(page)).toHaveCount(0);
