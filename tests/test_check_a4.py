@@ -33,6 +33,7 @@ Not seen: the full release and the committed recordings (that run is recorded by
 """
 
 import base64
+import dataclasses
 import http.client
 import json
 import math
@@ -1289,6 +1290,10 @@ def _concept_renamed(body: Body) -> None:
     body['concepts'][0]['name'] = 'Something else'
 
 
+def _concept_miscounted(body: Body) -> None:
+    body['concepts'][0]['childCount'] += 1
+
+
 def _concept_invented(body: Body) -> None:
     [found] = [item for item in body['concepts'] if item['code'] == 'C27574']
     found['name'] = 'Invented'
@@ -1302,6 +1307,7 @@ PATH_DIFFERENCES: Final[dict[str, tuple[str, str, Callable[[Body], None]]]] = {
     'a concept twice in concepts': ('C6', PAGE_3, _concept_twice),
     'concepts out of order': ('C6', PAGE_1, _concepts_swapped),
     'a name changed on the longest path': (LONGEST, 'C2001/C2000/C3', _concept_renamed),
+    "a concept's children counted wrong": ('C8', 'C8/C30/C7', _concept_miscounted),
     'a name for a code without a concept, on a recorded concept': ('C3810', 'C3810/C3263/C3262', _concept_invented),
     'the total off by one on the third page': ('C6', PAGE_3, _total),
     'nextCursor not the cursor of next': ('C6', PAGE_1, _cursor),
@@ -1345,7 +1351,11 @@ def repeat_path_in_reference(monkeypatch: pytest.MonkeyPatch) -> None:
         repeated = original(self, code, limit=1)
         paths = [*repeated.paths, *page.paths[1:]]
         documents = {**page.documents, **repeated.documents}
-        return PathPage(page.total, paths, {step: documents[step] for path in paths for step in path}, page.after)
+        on = {step for path in paths for step in path}
+        below = {step: count for step, count in {**page.below, **repeated.below}.items() if step in on}
+        return PathPage(
+            page.total, paths, {step: documents[step] for path in paths for step in path}, page.after, below
+        )
 
     monkeypatch.setattr(Reference, 'paths', again)
 
@@ -1394,7 +1404,7 @@ def test_a_total_of_paths_that_the_walk_does_not_hold_fails_though_every_page_ag
 
     def one_more(self: Reference, code: str, *, offset: int = 0, limit: int) -> PathPage:
         page = original(self, code, offset=offset, limit=limit)
-        return PathPage(page.total + 1, page.paths, page.documents, page.after) if code == 'C8' else page
+        return dataclasses.replace(page, total=page.total + 1) if code == 'C8' else page
 
     def plant(url: str, _times: int, body: Body) -> tuple[int, Body]:
         if walk_of(url) == ('C8', 'paths', None):

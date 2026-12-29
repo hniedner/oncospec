@@ -277,7 +277,11 @@ def test_the_reference_paths_go_up_by_code_number_to_a_parent_without_a_concept(
     state = tmp_path / 'state'
     absent = dict.fromkeys(('C4817', 'C9312', 'C35871', 'C7807', 'C153073'))
     assert reference.paths('C6621', limit=BIG) == PathPage(
-        5, C6621_PATHS, {'C6621': _document(state, 'C6621'), 'C4835': _document(state, 'C4835'), **absent}, None
+        5,
+        C6621_PATHS,
+        {'C6621': _document(state, 'C6621'), 'C4835': _document(state, 'C4835'), **absent},
+        None,
+        {'C6621': 0, 'C4835': 2},
     )
     # C3810's parents C3263 (a concept, whose parent C3262 is not) and C27574.
     assert reference.paths('C3810', limit=BIG) == PathPage(
@@ -285,6 +289,7 @@ def test_the_reference_paths_go_up_by_code_number_to_a_parent_without_a_concept(
         [('C3810', 'C3263', 'C3262'), ('C3810', 'C27574')],
         {'C3810': _document(state, 'C3810'), 'C3263': _document(state, 'C3263'), 'C3262': None, 'C27574': None},
         None,
+        {'C3810': 0, 'C3263': 1},
     )
 
 
@@ -294,8 +299,10 @@ def test_the_reference_paths_of_a_root_are_the_root_alone_and_a_path_ends_at_one
     state = build_state(tmp_path / 'state', replace=(stated, ''))
     reference = Reference(state)
     assert 'C3263' in reference.roots
-    assert reference.paths('C3263', limit=BIG) == PathPage(1, [('C3263',)], {'C3263': _document(state, 'C3263')}, None)
-    assert reference.paths('C3263', offset=1, limit=BIG) == PathPage(1, [], {}, None)
+    assert reference.paths('C3263', limit=BIG) == PathPage(
+        1, [('C3263',)], {'C3263': _document(state, 'C3263')}, None, {'C3263': 1}
+    )
+    assert reference.paths('C3263', offset=1, limit=BIG) == PathPage(1, [], {}, None, {})
     assert reference.paths('C3810', limit=BIG).paths == [('C3810', 'C3263'), ('C3810', 'C27574')]
 
 
@@ -309,6 +316,7 @@ def test_the_reference_paths_take_a_pair_with_both_kinds_of_edge_as_one_step(tmp
         [('C27291', 'C3264', 'C7062')],
         {'C27291': _document(state, 'C27291'), 'C3264': _document(state, 'C3264'), 'C7062': None},
         None,
+        {'C27291': 0, 'C3264': 1},
     )
 
 
@@ -322,11 +330,15 @@ def test_the_reference_pages_paths_by_offset(reference: Reference, tmp_path: Pat
     # Past C4835's three paths: the page holds only its own codes' documents, and a full last page has no after.
     last = reference.paths('C6621', offset=3, limit=2)
     assert last == PathPage(
-        5, C6621_PATHS[3:], {'C6621': _document(tmp_path / 'state', 'C6621'), 'C7807': None, 'C153073': None}, None
+        5,
+        C6621_PATHS[3:],
+        {'C6621': _document(tmp_path / 'state', 'C6621'), 'C7807': None, 'C153073': None},
+        None,
+        {'C6621': 0},
     )
     assert reference.paths('C6621', offset=4, limit=2).paths == C6621_PATHS[4:]
-    assert reference.paths('C6621', offset=5, limit=2) == PathPage(5, [], {}, None)
-    assert reference.paths('C6621', offset=9, limit=2) == PathPage(5, [], {}, None)
+    assert reference.paths('C6621', offset=5, limit=2) == PathPage(5, [], {}, None, {})
+    assert reference.paths('C6621', offset=9, limit=2) == PathPage(5, [], {}, None, {})
 
 
 @pytest.mark.parametrize(

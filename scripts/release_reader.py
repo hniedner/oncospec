@@ -357,7 +357,7 @@ def related(release: Release, edges: dict[str, list[str]]) -> list[Item]:
 
 
 def counted(release: Release, code: str) -> Item:
-    """A concept as a parents, children or top concepts item holds it: with `childCount` where a class has the code."""
+    """A concept as a parents, children, top concepts or path item holds it: with `childCount` where a class has it."""
     below = {'childCount': len(release.children.get(code, {}))} if code in release.summaries else {}
     return {**item(release, code), **below}
 
@@ -399,7 +399,7 @@ def paths(release: Release, code: str) -> list[list[str]]:
 
 def path_concepts(release: Release, page: list[list[str]]) -> list[Item]:
     """A paths page's `concepts`: every concept its paths hold, once, by code number."""
-    return [item(release, code) for code in sorted({code for path in page for code in path}, key=order)]
+    return [counted(release, code) for code in sorted({code for path in page for code in path}, key=order)]
 
 
 def _role_fields(role: Role) -> Item:

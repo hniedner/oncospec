@@ -48,12 +48,14 @@ class ReachedPage:
 class PathPage:
     """A page of the paths from a concept up to a root: `total` the number of paths, `paths` each path's codes from
     the concept up, `documents` every code on the page with its stored document (None where the state holds no
-    concept of it), `after` the number of paths served through this page, for the next page (None on the last)."""
+    concept of it), `after` the number of paths served through this page, for the next page (None on the last), and
+    `below` the `total` of the children list of each concept on the page that the state holds."""
 
     total: int
     paths: list[tuple[str, ...]]
     documents: dict[str, dict[str, object] | None]
     after: int | None
+    below: dict[str, int]
 
 
 type Edge = Literal['stated', 'defining']
@@ -180,12 +182,13 @@ async def paths(connection: Connection, state: State, code: str, *, offset: int 
     (`QueryError`); an offset at or past the total gives a page without paths."""
     readable(state, limit)
     rows = await connection.fetch(_PATHS.format(schema=quoted(state)), code, offset, limit)
-    total, known, listed, documents = cast('tuple[int, bool, str, str]', tuple(rows[0]))
+    total, known, listed, documents, counts = cast('tuple[int, bool, str, str, str]', tuple(rows[0]))
     if not known:
         raise QueryError(f'code {code!r}: the state has no such concept')
     found = [tuple(codes) for codes in cast('list[list[str]]', json.loads(listed))]
     held = cast('dict[str, dict[str, object] | None]', json.loads(documents))
-    return PathPage(total, found, held, offset + limit if offset + limit < total else None)
+    below = cast('dict[str, int]', json.loads(counts))
+    return PathPage(total, found, held, offset + limit if offset + limit < total else None, below)
 
 
 async def _reached(  # noqa: PLR0913 - the code, the closure's direction, the depth and the page
@@ -229,16 +232,22 @@ ended as (
 ),
 page as (
     select codes, numbers from ended order by numbers offset $2 limit $3
+),
+listed as (
+    select distinct unnest(codes) as code from page
 )
 select (select count(*) from ended) as total, exists (select from {schema}.concepts where code = $1) as known,
     (select coalesce(jsonb_agg(to_jsonb(codes) order by numbers), '[]') from page)::text as paths,
     (select coalesce(jsonb_object_agg(listed.code, concept.document), '{{}}')
-        from (select distinct unnest(codes) as code from page) listed
-        left join {schema}.concepts concept on concept.code = listed.code)::text as documents
+        from listed left join {schema}.concepts concept on concept.code = listed.code)::text as documents,
+    (select coalesce(jsonb_object_agg(listed.code, (
+            select count(distinct edge.code) from {schema}.parents edge where edge.parent = listed.code
+        )), '{{}}') from listed join {schema}.concepts concept on concept.code = listed.code)::text as below
 """
 # The paths up from the code $1 over the distinct (code, parent) pairs, a path ending where its head has no parent
 # row; ordered by the numbers of its parents in turn (every path starts at $1, which need not be a code at all);
-# offset $2, the page size $3. The builder refuses a cycle, so the walk ends.
+# offset $2, the page size $3. The builder refuses a cycle, so the walk ends. `below` counts the children of the page's
+# concepts alone, by an index of the edges.
 
 
 _RELATED = """

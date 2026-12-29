@@ -440,14 +440,16 @@ class Reference:
     def paths(self, code: str, *, offset: int = 0, limit: int) -> PathPage:
         """`oncospec.hierarchy.paths`, evaluated over the files: the paths from `code` up `parents.jsonl`'s parents (a
         pair held by both kinds of edge is one step) to a concept without parents or a parent the state holds no
-        concept of, in the order of their codes' numbers; the `limit` paths after `offset`, each code's document."""
+        concept of, in the order of their codes' numbers; the `limit` paths after `offset`, each code's document, and
+        each concept's number of children."""
         self._check(code, limit)
         total = self._path_count(code)
         page = list(islice(self._walk(code, offset), limit)) if offset < total else []
         codes = dict.fromkeys(step for path in page for step in path)
         documents = self._documents(set(codes))
         after = offset + limit if offset + limit < total else None
-        return PathPage(total, page, {step: documents.get(step) for step in codes}, after)
+        below = {step: len(self._children.get(step, {})) for step in codes if documents.get(step) is not None}
+        return PathPage(total, page, {step: documents.get(step) for step in codes}, after, below)
 
     def _steps(self, code: str) -> list[str]:
         """The parents a path goes on to from `code`, by number. `parents.jsonl` has rows only of the state's concepts,

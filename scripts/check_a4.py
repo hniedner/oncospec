@@ -354,7 +354,11 @@ def _paths_page_failures(answer: dict[str, Any], page: PathPage, where: str) -> 
     if answer['paths'] != [{'codes': list(codes)} for codes in page.paths]:
         failures.append(f'{where}: the paths differ from the reference')
     if answer['concepts'] != [
-        reference_item(near, page.documents[near]) for near in sorted(page.documents, key=_number)
+        {
+            **reference_item(near, page.documents[near]),
+            **({'childCount': page.below[near]} if near in page.below else {}),
+        }
+        for near in sorted(page.documents, key=_number)
     ]:
         failures.append(f'{where}: the concepts differ from the reference')
     if answer['total'] != page.total:
