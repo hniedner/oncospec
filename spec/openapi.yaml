@@ -2505,8 +2505,7 @@ components:
     PathConcept:
       description: >-
         A concept as a list or answer names it: its summary as A2 projects it and whether it is active. Only `code`
-        where the release holds no concept of that code. A page of paths holds each such concept once, however many
-        of its paths hold it.
+        where the release holds no concept of that code.
       type: 'object'
       additionalProperties: false
       required: ['code']
@@ -2521,6 +2520,27 @@ components:
           $ref: '#/components/schemas/Concept/properties/deprecated'
         active:
           $ref: '#/components/schemas/Reached/properties/active'
+    ConceptOnPath:
+      description: >-
+        A concept that a page of paths holds, once however many of the paths hold it: its summary as A2 projects it,
+        whether it is active, and the number of its children. Only `code` where the release holds no concept of that
+        code.
+      type: 'object'
+      additionalProperties: false
+      required: ['code']
+      properties:
+        code:
+          type: 'string'
+        name:
+          $ref: '#/components/schemas/Concept/properties/name'
+        status:
+          $ref: '#/components/schemas/Concept/properties/status'
+        deprecated:
+          $ref: '#/components/schemas/Concept/properties/deprecated'
+        active:
+          $ref: '#/components/schemas/Reached/properties/active'
+        childCount:
+          $ref: '#/components/schemas/Related/properties/childCount'
     Path:
       description: >-
         One path from the concept up to a root: the concept's code first, then each step's parent, of either kind of
@@ -2558,7 +2578,7 @@ components:
         concepts:
           type: 'array'
           items:
-            $ref: '#/components/schemas/PathConcept'
+            $ref: '#/components/schemas/ConceptOnPath'
         total:
           description: 'The number of paths from the concept up to a root.'
           type: 'integer'

@@ -819,11 +819,14 @@ def paths_of(code: str, version: str = '26.09d') -> str:
 
 
 def assert_path_page(client: TestClient, body: dict[str, Any], expected: list[tuple[str, ...]]) -> None:
-    """The page holds `expected`, and every concept on them once, by code number, each as A4's item."""
+    """The page holds `expected`, and every concept on them once, by code number, each as A4's item with its
+    `childCount`, the total of its own children list, where the state holds the concept."""
     assert body['paths'] == [{'codes': list(codes)} for codes in expected]
     on = sorted({code for codes in expected for code in codes}, key=lambda code: int(code[1:]))
     assert [item['code'] for item in body['concepts']] == on
-    assert body['concepts'] == [item_of(client, code, {}) for code in on]
+    held = {item['code'] for item in body['concepts'] if 'active' in item}
+    counts = {code: {'childCount': answered(client, path(code, 'children'))['total']} for code in held}
+    assert body['concepts'] == [item_of(client, code, counts.get(code, {})) for code in on]
 
 
 @pytest.mark.parametrize(
@@ -840,7 +843,8 @@ def test_a_page_of_paths_lists_the_code_lists_and_each_concept_on_them_once(
 ) -> None:
     """Given a concept, when its paths are read, then 200 as the contract states, with the concept's `state`,
     `license` and `code`, the paths in order, every concept they hold once in `concepts` by code number as A2's
-    summary with `active` (`code` alone where the state has no such concept), `total`, and no next page."""
+    summary with `active` and `childCount` (`code` alone where the state has no such concept), `total`, and no next
+    page."""
     response = tree.get(paths_of(code))
 
     assert response.status_code == 200, response.text
