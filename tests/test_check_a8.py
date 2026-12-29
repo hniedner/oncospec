@@ -284,6 +284,44 @@ def test_the_questions_are_drawn_from_concepts_in_use_in_the_seeds_order(check: 
     assert not [text for text in check.asked() if text.startswith('Old ')]
 
 
+def test_two_runs_ask_the_same_in_the_same_order(check: Run) -> None:
+    _ = check('--untimed')
+    first = check.asked()
+    _ = check('--untimed')
+
+    assert check.asked() == first * 2
+
+
+def test_a_question_is_drawn_only_from_a_name_of_the_length_its_kind_asks(check: Run) -> None:
+    """Given synonyms just inside and just outside the rule, when the check runs, then only those inside are asked: a
+    short form of 3 to 6 capitals, another name of two words or more, and words of a name with four of more than three
+    letters."""
+    names = {
+        'C1': ['Alpha', 'QA', 'word'],
+        'C2': ['Beta', 'QBB'],
+        'C3': ['Gamma', 'QCCCCC'],
+        'C4': ['Delta', 'QDDDDDD'],
+        'C5': ['Epsilon', 'two words'],
+        'C6': ['Three Long Words Now'],
+        'C7': ['Four Long Words Here'],
+    }
+    check.fake.state(
+        check.directory,
+        [concept(code, [('P108', first), *(('P90', text) for text in more)]) for code, (first, *more) in names.items()],
+    )
+
+    _ = check('--untimed')
+
+    reported = {text for text, _ in check_a8.REPORTED}
+    preferred_names = {first for first, *_ in names.values()}
+    others = [text for text in dict.fromkeys(check.asked()) if text not in reported | preferred_names]
+    from_words = [text for text in others if split(text) & split('four long words here')]
+    assert {text for text in others if text not in from_words and not text.endswith('s')} == {'QBB', 'QCCCCC'}
+    assert 'two words' in others
+    assert not any('now' in split(text) for text in others)
+    assert [text for text in from_words if split(text) < split('four long words here') and len(text.split()) == 3]
+
+
 @pytest.mark.parametrize(
     ('name', 'plural'),
     [
@@ -450,6 +488,21 @@ def test_a_fault_in_a_walk_fails_naming_it(
     assert all(f'walk of {text_of(target[0])!r}' in failure for failure in report['failures']), report['failures']
 
 
+def test_a_concept_no_page_of_a_walk_serves_is_named(check: Run) -> None:
+    """Given a service that never finds one concept by a word it has, with a total to match, when the check runs, then
+    the walks name it."""
+    check.fake.index['thing'].discard('C59')
+
+    status, report = check('--untimed')
+
+    assert status == 1
+    missing = [
+        failure for failure in report['failures'] if '1 concepts with a word of the question not served' in failure
+    ]
+    assert len(missing) == 3
+    assert all('C59' in failure for failure in missing)
+
+
 def test_a_walk_that_does_not_end_is_stopped(check: Run) -> None:
     def change(url: str, _times: int, body: Body) -> tuple[int, Body]:
         if url.endswith('cursor=60'):
@@ -511,6 +564,48 @@ def test_the_timed_parts_ask_each_text_alone_and_four_at_once(check: Run) -> Non
     asked = Counter(check.asked())
     assert [asked[text] for text in texts[1:]] == [5] * 19  # once to warm up, twice alone, twice beside others
     assert len({port for url, port in check.front.seen if text_of(url) in texts}) == 5
+
+
+def test_four_at_once_are_four_at_the_same_time(check: Run) -> None:
+    """Given a service whose first four answers beside others wait for each other, when the check runs, then all four
+    are asked for before one has come."""
+    together = threading.Barrier(4, timeout=10)
+    waited: list[str] = []
+
+    def seconds(text: str, beside: bool) -> float:
+        if beside and len(waited) < 4:
+            waited.append(text)
+            _ = together.wait()
+        return 0.001
+
+    check.seconds = seconds
+
+    status, _ = check('--passes', '1')
+
+    assert (status, len(waited)) == (0, 4)
+
+
+def test_a_connection_the_server_drops_in_a_timed_part_is_a_failure(
+    check: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given one request of a timed part whose connection is dropped and which is answered when asked again, when the
+    check runs, then it is named: only the second asking was timed."""
+    text = common(check)[1]
+    ask = check_a4.Client._get  # pyright: ignore[reportPrivateUsage]
+    seen: list[str] = []
+
+    def get(client: check_a4.Client, path: str) -> tuple[int, Any, float]:
+        if text_of(path) == text:
+            seen.append(path)
+            if len(seen) == 2:  # the first is the warm-up
+                raise ConnectionResetError
+        return ask(client, path)
+
+    monkeypatch.setattr(check_a4.Client, '_get', get)
+
+    status, report = check('--passes', '1')
+
+    assert (status, report['failures']) == (1, [f'{text!r}: the server dropped the connection'])
 
 
 @pytest.mark.parametrize('beside', [False, True], ids=['one client', 'four at once'])

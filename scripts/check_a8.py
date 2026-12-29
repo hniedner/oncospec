@@ -1,7 +1,8 @@
 # pyright: reportAny=false, reportExplicitAny=false
 """A8's check (#42): how well the search route finds a concept by its names, through HTTP on a loaded state with its
 index, whether its answers hold what the state's files hold, and its speed. The rule was fixed before the first run
-(the last comment on #42); no floor, kind or limit is changed to pass.
+(https://github.com/hniedner/oncospec/issues/42#issuecomment-8198940801). A later comment there corrects one thing: the
+first run drew the plurals otherwise than the trial that gave their floors, and failed. No floor or limit was changed.
 
 Usage: python -m scripts.check_a8 <state-dir> <report.json> --base-url URL [--passes N] [--untimed]
 
@@ -15,9 +16,11 @@ the name's words of more than three letters, in any order (a name with four such
 begun (4 letters); the same, one word misspelled (two letters of the longest swapped); the plural of those of the 200
 preferred names whose last word has four letters or more, letters alone, and does not end in s (-ies after a consonant
 and y, -es after x, ch and sh, else -s). Six further texts are asked and reported without a floor (`REPORTED`). The
-first page of each is read; the wanted concept is first, among the first ten, or neither. Three questions are walked
-to their end by `next`: those with the most hits among those with more than one page and at most 1,000 hits, ties in
-the order drawn.
+first page of each is read; the wanted concept is first, among the first ten, or neither. Two kinds are easier than
+their names say, as in the trial their floors come from. In 26.09d 26 of the 200 last words "only begun" have four
+letters and so stand whole, and 20 of the 200 other names differ from the preferred name only in case. Three questions
+are walked to their end by `next`: those with the most hits among those with more than one page and at most 1,000
+hits, ties in the order drawn.
 
 A failure is:
 - a kind with fewer questions than the rule asks, or with fewer concepts wanted first, or among the first ten, than its
@@ -27,13 +30,14 @@ A failure is:
 - a hit whose code is no concept of the state, whose item is not A4's as the files give it (`code`, `name`, `status`,
   `deprecated`, `active`), whose `childCount` is not the number of its children in `parents.jsonl`, or whose `matched`
   kind has no name with a word of the question (NFKD without combining marks, case folded, runs of letters and digits);
-- a walk that serves a concept twice, does not serve its total, changes its total, or whose `next` goes on past the
-  pages its total needs; fewer than three questions to walk;
+- a walk that serves a concept twice, does not serve its total, changes its total, serves other concepts than those with
+  a word of the question in a name, or whose `next` goes on past the pages its total needs; fewer than three questions
+  to walk (of the other questions only the first page is read, so their totals are not held against the files);
 - unless `--untimed`, fewer than 95 of 100 answers within 1 s (D21), judged apart for the three-word questions and for
   20 texts of very common words (the 1 to 20 words that stand in the most names, joined), each asked `--passes` times
   by one client, and again over four connections at once, after each was asked once. A 503 counts as not answered
-  within 1 s (the service searches at most three texts at once); another status that is not 200 is a failure by
-  itself.
+  within 1 s (the service searches at most three texts at once); another status that is not 200, or a connection the
+  server drops, is a failure by itself.
 
 The report gives the machine with its load averages; the state, the passes, whether timed and the limit; `kinds`, each
 with `n`, `first` and `in_ten` (counts), their percents and floors; `reported`, each text with the code wanted, its
@@ -46,6 +50,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 import http
+from itertools import repeat
 import json
 import math
 import os
@@ -66,6 +71,7 @@ from scripts.check_a4 import timed_summary
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Iterable
     from collections.abc import Iterator
     from collections.abc import Sequence
     from pathlib import Path
@@ -163,6 +169,10 @@ class _State:
             for code in self.names
             if code != _RETIRED_ROOT and 'Retired_Concept' not in self.items[code].get('status', ())
         )
+
+    def having(self, asked: set[str]) -> set[str]:
+        """The concepts with one of the words `asked` in a name."""
+        return {code for code, rows in self.names.items() if any(_words(row['text']) & asked for row in rows)}
 
     def common_texts(self) -> list[str]:
         """The 1 to 20 words that stand in the most names, joined; equals in the order of the words."""
@@ -263,8 +273,8 @@ def _page_failures(state: _State, body: dict[str, Any], text: str) -> list[str]:
     return [f'{text!r}: {failure}' for failure in failures]
 
 
-def _walk_failures(pages: list[dict[str, Any]]) -> list[str]:
-    """Failures of a walked list in its total and in what it serves."""
+def _walk_failures(pages: list[dict[str, Any]], expected: set[str]) -> list[str]:
+    """Failures of a walked list in its total and in what it serves; `expected`, the concepts it should."""
     total = pages[0]['total']
     failures = [
         f'total {page["total"]} on page {number}, {total} on page 1'
@@ -276,6 +286,12 @@ def _walk_failures(pages: list[dict[str, Any]]) -> list[str]:
         failures.append('a concept is served twice')
     if len(served) != total:
         failures.append(f'{len(served)} served, total {total}')
+    for codes, what in (
+        (expected - set(served), 'concepts with a word of the question not served'),
+        (set(served) - expected, 'served without a word of the question'),
+    ):
+        if codes:
+            failures.append(f'{len(codes)} {what}, among them {", ".join(sorted(codes)[:3])}')
     return failures
 
 
@@ -352,7 +368,8 @@ class _Check:
             needed = max(1, math.ceil(pages[0]['total'] / _PAGE))
             path = body['next']
         else:
-            self.failures.extend(f'{name}: {failure}' for failure in _walk_failures(pages))
+            expected = self.state.having(_words(text))
+            self.failures.extend(f'{name}: {failure}' for failure in _walk_failures(pages, expected))
         return {
             'q': text,
             'total': pages[0]['total'] if pages else None,
@@ -360,20 +377,24 @@ class _Check:
             'served': sum(len(page['hits']) for page in pages),
         }
 
-    def _ask(self, client: Client, texts: list[str]) -> list[tuple[str, int, float]]:
+    def _ask(self, client: Client, texts: Iterable[str]) -> list[tuple[str, int, float]]:
         answers: list[tuple[str, int, float]] = []
         for text in texts:
+            dropped = client.dropped
             status, _, seconds = client.get(self._path(text))
             answers.append((text, status, seconds))
+            if client.dropped > dropped:  # asked again, and timed from there
+                self.failures.append(f'{text!r}: the server dropped the connection')
         return answers
 
     def _at_once(self, texts: list[str]) -> list[tuple[str, int, float]]:
-        """The texts dealt out to four clients that ask at the same time, each on a connection of its own."""
+        """The texts asked by four clients at the same time, each on a connection of its own; each takes the next one
+        left, so that four ask until the end."""
         clients = [Client(self.base_url) for _ in range(_AT_ONCE)]
-        shares = [texts[start::_AT_ONCE] for start in range(_AT_ONCE)]
+        left = iter(texts)
         try:
             with ThreadPoolExecutor(_AT_ONCE) as pool:
-                return [answer for some in pool.map(self._ask, clients, shares) for answer in some]
+                return [answer for some in pool.map(self._ask, clients, repeat(left)) for answer in some]
         finally:
             for client in clients:
                 client.connection.close()

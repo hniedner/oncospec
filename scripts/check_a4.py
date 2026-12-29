@@ -227,12 +227,15 @@ class Client:
         parts = urlsplit(base_url)
         self.prefix: Final = parts.path.rstrip('/')
         self.connection: Final = http.client.HTTPConnection(parts.hostname or '127.0.0.1', parts.port or 80, timeout=10)
+        self.dropped: int = 0
+        """How often it connected again."""
 
     def get(self, path: str) -> tuple[int, Any, float]:
         try:
             return self._get(path)
         except http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError:
             self.connection.close()  # the next request opens it again
+            self.dropped += 1
             return self._get(path)
 
     def _get(self, path: str) -> tuple[int, Any, float]:
