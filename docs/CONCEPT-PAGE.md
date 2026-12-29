@@ -48,10 +48,12 @@ children; the choice of the release.
    three groups beside "Parents and children": roles, associations, and what other concepts state of this one. Each is a
    table alone. The page reads the first page of the API's two lists (what the concept states, what others state of it)
    for the groups' numbers, and the rest when a group is opened. A relation is told in words made from the release's
-   label, which stands in the words' `title`. One that the release marks as `excluding` begins with a red "Excludes" or
-   "Does not hold", so that it never reads as if it held. Of a role inside a `unionOf` the row says "one of several
-   alternatives", unless it stands in every member of the union and so always holds (four roles in 26.09d). Only what
-   the release states of the concept itself is shown, not what holds for it through its parents, and the page says so.
+   label, which stands in the words' `title`. One that the release marks as `excluding` begins with a red "Excludes", so
+   that it never reads as if it held; or with "Absence", where the label itself says "absent" (one row in 26.09d; the
+   owner's yes, 2026-12-29); or, for any other label, with "Does not hold". Of a role inside a `unionOf` the row says
+   "one of several alternatives", unless it stands in every member of the union and so always holds (four roles in
+   26.09d). Only what the release states of the concept itself is shown, not what holds for it through its parents, and
+   the page says so.
 5. The API requests behind the page, folded.
 
 **Search** (#42; the owner agreed to it from three pictures on 2026-12-29). The concepts with any of the words typed

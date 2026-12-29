@@ -58,18 +58,13 @@ describe('relationWords', () => {
 		expect(relationWords(association(label))).toEqual({ words });
 	});
 
-	it('says "Excludes" as a tag before the rest of an excluding kind', () => {
-		expect(relationWords(role('Disease_Excludes_Finding', 'excluding'))).toEqual({
-			tag: 'Excludes',
-			words: 'finding'
-		});
-	});
-
-	it('tags an excluding kind whose label does not say Excludes "Does not hold"', () => {
-		expect(relationWords(role('Allele_Absent_From_Location', 'excluding'))).toEqual({
-			tag: 'Does not hold',
-			words: 'absent from location'
-		});
+	// "Absence", so that a label that says "absent" itself is not denied twice.
+	it.each([
+		['Disease_Excludes_Finding', 'Excludes', 'finding'],
+		['Allele_Absent_From_Location', 'Absence', 'absent from location'],
+		['Gene_Found_In_Organism', 'Does not hold', 'found in organism']
+	])('says of the excluding kind %s "%s" as a tag before "%s"', (label, tag, words) => {
+		expect(relationWords(role(label, 'excluding'))).toEqual({ tag, words });
 	});
 
 	it('shows the code of a kind without a label', () => {

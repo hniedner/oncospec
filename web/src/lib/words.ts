@@ -20,11 +20,11 @@ const spoken = (label: string) =>
 
 /** A relation in words, from the release's own label. What a relation excludes never reads as if it held. */
 export function relationWords({ code, type, label = code, mark }: Kind): {
-	tag?: 'Excludes' | 'Does not hold';
+	tag?: 'Excludes' | 'Absence' | 'Does not hold';
 	words: string;
 } {
 	const rest = type === 'role' ? label.replace(SUBJECTS, '') : label;
 	if (mark !== 'excluding') return { words: spoken(rest) };
 	if (rest.startsWith(EXCLUDES)) return { tag: 'Excludes', words: spoken(rest.slice(EXCLUDES.length)) };
-	return { tag: 'Does not hold', words: spoken(rest) };
+	return { tag: rest.startsWith('Absent_') ? 'Absence' : 'Does not hold', words: spoken(rest) };
 }

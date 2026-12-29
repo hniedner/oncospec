@@ -395,8 +395,8 @@ for (const { code, label, tag, words } of [
 	{
 		code: 'C623',
 		label: 'Allele_Absent_From_Wild-type_Chromosomal_Location',
-		tag: 'Does not hold',
-		words: /^Does not hold\s*absent from .*chromosomal location$/i
+		tag: 'Absence',
+		words: /^Absence\s*absent from .*chromosomal location$/i
 	}
 ]) {
 	test(`a kind the release's marks exclude carries the red tag "${tag}" before its words`, async ({ page }) => {
