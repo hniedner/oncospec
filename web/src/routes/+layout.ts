@@ -11,7 +11,7 @@ export const ssr = false;
  * not answer, that is for the page to say: its load throws `away`.
  */
 export const load: LayoutLoad = async ({ depends, fetch, url }): Promise<{ releases: Release[]; away?: unknown }> => {
-	depends(`page:${url.pathname}`);
+	depends(`page:${url.pathname}`); // reads the path, so that a new one runs this again; nothing invalidates it by name
 	try {
 		const states = await new Api(fetch).read<components['schemas']['StateList']>('/platform/states');
 		return { releases: releasesOf(states) };

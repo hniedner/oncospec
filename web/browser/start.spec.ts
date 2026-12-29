@@ -88,10 +88,12 @@ test('what is no code stays on the page, which says what a code looks like until
 	await openCode(page, 'x1');
 
 	await expect(page.getByRole('alert')).toContainText('C4817');
+	await expect(codeField(page)).toHaveAttribute('aria-invalid', 'true');
 	await expect(page).toHaveURL('/');
 	await page.getByRole('link', { name: 'Disorder' }).click();
 	await expect(heading(page)).toHaveText('Disorder');
 	await expect(page.getByRole('alert')).toBeEmpty();
+	await expect(codeField(page)).toHaveAttribute('aria-invalid', 'false');
 	await expect(codeField(page)).toHaveValue('');
 });
 
