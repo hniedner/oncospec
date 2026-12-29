@@ -116,7 +116,7 @@ test('a retired code names the concept it was merged into, and never its old sup
 	await expect(note).toContainText(holding('C14', 'in use'));
 	await expect(note).not.toContainText('Malignant Neoplasm');
 	await expect(note).not.toContainText('names no concept');
-	await expect(word(page, 'Retired')).toHaveCount(1);
+	await expect(word(page, 'Retired')).toHaveCount(2); // under the heading, and in the tree
 	await expect(word(page, 'In use')).toHaveCount(0);
 });
 

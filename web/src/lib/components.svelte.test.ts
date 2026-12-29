@@ -9,7 +9,6 @@ import { Growing } from './growing.svelte';
 import HistoryList from './HistoryList.svelte';
 import ItemList from './ItemList.svelte';
 import Merges from './Merges.svelte';
-import More from './More.svelte';
 import Start from './Start.svelte';
 
 const release = { terminology: 'ncit', version: '26.09d', current: true };
@@ -123,24 +122,6 @@ test('the start page lists the top concepts', () => {
 	render(Start, { release, answer: answer as never, asked: [] });
 
 	expect(screen.getByRole('link', { name: 'Anatomy' }).getAttribute('href')).toBe('/ncit@26.09d/concepts/C9');
-});
-
-test('a step that fails is said so, and the next one clears it', async () => {
-	let away = true;
-	const next = { items: ['b'], total: 2, next: null };
-	const pageAt = () => (away ? Promise.reject(new Error('away')) : Promise.resolve(next));
-	render(More, { list: new Growing({ items: ['a'], total: 2, next: '/2' }, 1, pageAt), one: 'path', many: 'paths' });
-	const button = screen.getByRole('button', { name: 'Show 1 more path' });
-
-	await fireEvent.click(button);
-	await screen.findByRole('alert');
-	away = false;
-	await fireEvent.click(button);
-
-	await waitFor(() => {
-		expect(screen.queryByRole('alert')).toBeNull();
-		expect(screen.queryByRole('button')).toBeNull();
-	});
 });
 
 test.each([

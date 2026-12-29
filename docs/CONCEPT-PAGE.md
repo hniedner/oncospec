@@ -34,8 +34,14 @@ search by name comes later.
    have the status Obsolete_Concept; the page then says "Obsolete" and not "In use". For a retired code a notice says
    when and into what.
 2. The definition of NCI first, other sources' definitions folded. Synonyms. History, folded.
-3. Hierarchy: two paths, the others folded, with their exact number. More than half of all concepts have one
-   path, 2,189 have more than 100, and one has 2,061. They unfold in pages of 100, as the API gives them.
+3. Hierarchy: one tree (#138), open from the top to the concept along its first three paths, with the exact number of
+   paths and of those shown: each is one marked place of the concept in the tree. More than half of all concepts have
+   one path, 2,189 have more than 100, and one has 2,061; they are added by 3, then to 100, then by 100, as the API gives
+   them. Beside the paths a tree says only how many children it leaves out ("+14 more"), and reads them, 100 at a time,
+   when asked. An arrow opens and closes a row; a name is a link. What was opened is not in the address. The arrows are
+   not offered to a screen reader, which opens rows with the tree's keys; where it has none (a double tap on a phone
+   follows a link), whatever the tree shows can be reached by its links. What is chosen in the table or the graph is
+   marked in the tree too, where it is in sight.
 4. Parents and children: table and graph, linked, in one of five arrangements. A neighbour without children is said to
    have none, in words, and looks like an end in the graph: a bare 0 reads as unknown.
 5. The API requests behind the page, folded.
@@ -126,11 +132,16 @@ percentile, with an empty browser cache. Sizes are compressed with gzip.
 | The graph, after its data are there | 0.5 s |
 | A filter or an order in a table of 1,000 | 0.1 s |
 | From a choice in the graph to the table, and back | 0.1 s |
+| The first 100 paths in the tree | 1 s |
+| A key in the tree, to the next row | 0.1 s |
 
 By the packages' own figures the table takes 29.5 kB and Svelte 14.2 kB, so SvelteKit and our own pages have 56 kB of
 the first line. An empty SvelteKit page was measured in #114: 33 kB with Svelte, which leaves about 37 kB for our own
 pages. The graph was put at SvelteKG's 18 kB and its drawing of 168 kB, and its limit at 190 kB. Measured on the built page
 (#118), the package's part that we use is 192 kB and our own 2 kB, so the limit is 200 kB.
+
+Measured for the tree (#138) on 28 December 2026, on the owner's Mac against release 26.09d, in headless Chromium, with
+C162272: its first 100 paths, 973 rows, stood 0.06 s after the press; a key took at most 0.02 s.
 
 Measured for the table (#116) on 27 December 2026, on the owner's Mac against release 26.09d, in headless Chromium,
 10 times each with an empty cache, 95th percentile:

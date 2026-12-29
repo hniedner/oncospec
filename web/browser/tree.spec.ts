@@ -79,7 +79,8 @@ const FIRST_VIEW = [
 	['Sarcoma', 4],
 	['Ewing Sarcoma', 5],
 	[/^1 more under Soft Tissue Neoplasm$/, 4],
-	[/^7 more under Neoplasm$/, 3]
+	[/^7 more under Neoplasm$/, 3],
+	[/^2 more under Disorder$/, 2]
 ] as const;
 
 /** The arrows that stand on the line of a row, by their numbers among all of the tree's arrows. */
@@ -172,14 +173,17 @@ test('rows tell level, position and size, and say "expanded" only where there ar
 
 	for (const only of ['Disorder', 'Neoplasm']) {
 		await expect(row(page, only)).toHaveAttribute('aria-posinset', '1');
-		await expect(row(page, only)).toHaveAttribute('aria-setsize', '1');
 		await expect(row(page, only)).toHaveAttribute('aria-expanded', 'true');
 	}
+	// Among the rows that are there: beside Neoplasm stands the row for the rest of Disorder's children.
+	await expect(row(page, 'Disorder')).toHaveAttribute('aria-setsize', '1');
+	await expect(row(page, 'Neoplasm')).toHaveAttribute('aria-setsize', '2');
+	await expect(more(page, '2', 'Disorder')).toHaveAttribute('aria-posinset', '2');
 	for (const one of await rows(page).all()) {
 		await expect(one).toHaveAttribute('aria-posinset', /^[1-9]\d*$/);
 		await expect(one).toHaveAttribute('aria-setsize', /^[1-9]\d*$/);
 	}
-	await anyMore(page).last().click();
+	await more(page, '7', 'Neoplasm').click();
 	await expect(row(page, 'C26')).toHaveAttribute('aria-expanded', 'false');
 	await expect(row(page, 'Obsolete Tumor')).not.toHaveAttribute('aria-expanded');
 	await expect.poll(async () => (await arrowsOn(page, row(page, 'Obsolete Tumor'))).length).toBe(0);
@@ -193,7 +197,7 @@ test('a concept without parents is one marked row with its children\'s number an
 	await shows(page, [['Disorder', 1]]);
 	await expect(told(page, '1 path')).toBeVisible();
 	await expect(marked(page)).toContainText('a top concept');
-	await expect(marked(page)).toContainText('1 child');
+	await expect(marked(page)).toContainText('3 children');
 	await expect(marked(page)).toHaveAttribute('aria-current', 'true');
 });
 
@@ -227,7 +231,8 @@ test('"Retired" stands after the name of a retired concept in the tree', async (
 
 	await shows(page, [
 		['Retired Concept', 1],
-		['Old Sarcoma', 2]
+		['Old Sarcoma', 2],
+		[/^1 more under Retired Concept$/, 2]
 	]);
 	await expect(marked(page)).toContainText(/Old Sarcoma[\s\S]*Retired/);
 	await expect(row(page, 'Retired Concept')).not.toContainText(/Retired Concept[\s\S]*Retired/);
@@ -240,7 +245,8 @@ test('a concept without a name has its code in the tree', async ({ page }) => {
 		['Disorder', 1],
 		['Neoplasm', 2],
 		['C26', 3],
-		[/^8 more under Neoplasm$/, 3]
+		[/^8 more under Neoplasm$/, 3],
+		[/^2 more under Disorder$/, 2]
 	]);
 	await expect(marked(page)).toContainText('C26');
 });
@@ -250,7 +256,8 @@ test('a concept without a name has its code in the tree', async ({ page }) => {
 test('"+N more" stands under an open row only where children are left out, and names the concept', async ({ page }) => {
 	await opened(page, at('C15'));
 
-	await expect(anyMore(page)).toHaveCount(2);
+	await expect(anyMore(page)).toHaveCount(3);
+	await expect(more(page, '2', 'Disorder')).toContainText('+2 more');
 	await expect(more(page, '7', 'Neoplasm')).toContainText('+7 more');
 	await expect(more(page, '1', 'Soft Tissue Neoplasm')).toContainText('+1 more');
 });
@@ -274,7 +281,8 @@ test('a press on "+N more" puts all children in the API\'s order, and keeps what
 	await shows(page, [
 		...FIRST_VIEW.slice(0, 11),
 		[/^1 more under Soft Tissue Neoplasm$/, 4],
-		...family.slice(2).map((name) => [name, 3] as const)
+		...family.slice(2).map((name) => [name, 3] as const),
+		[/^2 more under Disorder$/, 2]
 	]);
 	for (const [index, name] of family.entries()) {
 		await expect(row(page, name)).toHaveAttribute('aria-posinset', String(index + 1));
@@ -330,7 +338,7 @@ test('closing a row keeps what is open below it', async ({ page }) => {
 
 	await expect(row(page, 'Neoplasm')).toHaveAttribute('aria-expanded', 'false');
 	await expect(row(page, 'Neoplasm')).toContainText('9 children');
-	await expect(rows(page)).toHaveCount(2);
+	await expect(rows(page)).toHaveCount(3);
 	await (await arrowOf(page, row(page, 'Neoplasm'))).click();
 	await shows(page, FIRST_VIEW);
 });
@@ -489,7 +497,7 @@ test('two reads under way at once each bring their rows to their own place', asy
 
 	await expect(row(page, 'Very Large Family')).toHaveAttribute('aria-level', '3');
 	await expect(row(page, 'Large Family')).toHaveCount(2);
-	await expect(anyMore(page)).toHaveCount(0);
+	await expect(anyMore(page)).toHaveCount(1); // Disorder's
 });
 
 test('a read that fails is said in its place with "Try again", and nothing else changes', async ({ page }) => {
@@ -572,7 +580,7 @@ test('what is chosen in the table is marked "chosen" in the tree where it is in 
 	page
 }) => {
 	await opened(page, at('C15'));
-	await expect(rows(page)).toHaveCount(13);
+	await expect(rows(page)).toHaveCount(14);
 	const box = (name: string) => page.getByRole('checkbox', { name: `Mark ${name} in the graph`, exact: true });
 	await expect(box('Sarcoma')).toBeVisible();
 	const before = await places(page)();
@@ -588,7 +596,7 @@ test('what is chosen in the table is marked "chosen" in the tree where it is in 
 	await box('Bone Ewing Sarcoma').check();
 	await twoFrames(page);
 	await expect(chosen).toHaveCount(0);
-	await expect(rows(page)).toHaveCount(13);
+	await expect(rows(page)).toHaveCount(14);
 });
 
 test('what is chosen in the graph has the same mark in the tree', async ({ page }) => {
@@ -599,7 +607,7 @@ test('what is chosen in the graph has the same mark in the tree', async ({ page 
 	await graph.getByRole('button', { name: 'Small Cell Tumor, Parent', exact: true }).click();
 
 	await expect(tree(page).getByRole('treeitem', { name: /chosen/ })).toHaveAccessibleName(called('Small Cell Tumor'));
-	await expect(rows(page)).toHaveCount(13);
+	await expect(rows(page)).toHaveCount(14);
 });
 
 // The keyboard
@@ -632,15 +640,15 @@ test('Up, Down, Home, End and a letter move the focus over the rows, and read no
 		['ArrowDown', 6],
 		['Home', 0],
 		['s', 4],
-		['End', 12],
-		['ArrowUp', 11]
+		['End', 13],
+		['ArrowUp', 12]
 	] as const) {
 		await page.keyboard.press(key);
 		await expect(rows(page).nth(index), key).toBeFocused();
 	}
 	await page.keyboard.press('*');
 	await twoFrames(page);
-	await expect(rows(page)).toHaveCount(13);
+	await expect(rows(page)).toHaveCount(14);
 	await expect.poll(asked).toEqual([]);
 });
 
@@ -659,11 +667,11 @@ test('Right goes to the first child or opens, Left closes or goes to the parent'
 	await page.keyboard.press('ArrowLeft');
 	await expect(sarcoma).toHaveAttribute('aria-expanded', 'false');
 	await expect(sarcoma).toBeFocused();
-	await expect(rows(page)).toHaveCount(12);
+	await expect(rows(page)).toHaveCount(13);
 	await page.keyboard.press('ArrowRight');
 	await expect(sarcoma).toHaveAttribute('aria-expanded', 'true');
 	await expect(sarcoma).toBeFocused();
-	await expect(rows(page)).toHaveCount(13);
+	await expect(rows(page)).toHaveCount(14);
 });
 
 test('Right on a row that must be read first opens it and keeps the focus there', async ({ page, browserName }) => {
@@ -696,6 +704,7 @@ for (const key of ['Enter', 'Space'] as const) {
 		await opened(page, at('C15'));
 		await tabIntoTree(page, browserName);
 		await page.keyboard.press('End');
+		await page.keyboard.press('ArrowUp');
 		await expect(more(page, '7', 'Neoplasm')).toBeFocused();
 
 		await page.keyboard.press(key);

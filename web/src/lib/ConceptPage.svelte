@@ -12,12 +12,11 @@
 		type Entry,
 		type Item
 	} from './concept';
-	import ConceptLink from './ConceptLink.svelte';
 	import CopyButtons from './CopyButtons.svelte';
 	import type { Growing, ListPage } from './growing.svelte';
+	import HierarchyTree from './HierarchyTree.svelte';
 	import HistoryList from './HistoryList.svelte';
 	import Merges from './Merges.svelte';
-	import More from './More.svelte';
 	import type { History, Path } from './page';
 	import RelationsSection from './RelationsSection.svelte';
 	import Requests from './Requests.svelte';
@@ -43,6 +42,7 @@
 	let definitions = $derived(definitionsOf(concept));
 	let synonyms = $derived(synonymsOf(concept));
 	let words = $derived(statusWords(concept));
+	let chosen = $state.raw<readonly string[]>([]);
 </script>
 
 {#snippet definition(entry: Entry)}
@@ -102,23 +102,9 @@
 	</div>
 	<section aria-labelledby="hierarchy">
 		<h2 id="hierarchy">Hierarchy</h2>
-		<p class="quiet">{counted(paths.total, 'path', 'paths')}</p>
-		<ul class="paths">
-			{#each paths.shown as path, at (at)}
-				<li>
-					{#each path as step, depth (depth)}
-						{#if depth < path.length - 1}
-							<ConceptLink {release} concept={step} /><span class="step" aria-hidden="true">›</span>
-						{:else}
-							<strong>{step.name ?? step.code}</strong>
-						{/if}
-					{/each}
-				</li>
-			{/each}
-		</ul>
-		<More list={paths} one="path" many="paths" />
+		<HierarchyTree {release} {code} {paths} {api} {chosen} />
 	</section>
 </div>
 
-<RelationsSection {release} {concept} {named} {parents} {children} {api} {view} {onview} />
+<RelationsSection {release} {concept} {named} {parents} {children} {api} {view} {onview} bind:chosen />
 <Requests {asked} />

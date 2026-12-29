@@ -42,7 +42,7 @@ export async function loadConcept(fetcher: typeof fetch, release: Release, code:
 	const common = { release, code, asked: api.asked, history };
 	if (!held) return { kind: 'absent' as const, ...common, attribution: history?.attribution };
 	const [paths, parents, children] = await Promise.all([
-		pageAt(`${at}/paths`).then((first) => new Growing(first, 2, pageAt)),
+		pageAt(`${at}/paths`).then((first) => new Growing(first, 3, pageAt)),
 		api.read<Schemas['ParentList']>(`${at}/parents`).then(parentsOf),
 		api.read<Schemas['ChildList']>(`${at}/children`).then(childrenOf)
 	]);

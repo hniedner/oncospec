@@ -32,8 +32,10 @@
 		api: Api;
 		view: TableAddress & { unknown: string[] };
 		onview: (view: TableAddress) => void;
+		/** The codes chosen in the table and the graph, for the page. */
+		chosen?: readonly string[];
 	}
-	let { release, concept: of, named, parents, children, api, view, onview }: Props = $props();
+	let { release, concept: of, named, parents, children, api, view, onview, chosen = $bindable() }: Props = $props();
 
 	const LIMIT = 50;
 	// The page is made anew for another concept, so what it was given is read once.
@@ -52,6 +54,10 @@
 	onDestroy(() => {
 		relations.leave();
 		linked.leave();
+	});
+
+	$effect(() => {
+		chosen = linked.chosen;
 	});
 
 	let pointedRow = $derived.by(() => {
