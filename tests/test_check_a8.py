@@ -1,0 +1,564 @@
+# pyright: reportAny=false, reportExplicitAny=false
+# pyright: reportUnknownArgumentType=false, reportUnknownMemberType=false, reportUnknownVariableType=false
+# (the answers and the report are JSON)
+"""`python -m scripts.check_a8 <state-dir> <report.json> --base-url URL [--passes N] [--untimed]` (#42): how well the
+search route finds a concept by its names, whether its answers hold what the state's files hold, and its speed.
+
+The state is written here: `CONCEPTS` concepts in use, each with a preferred name, a synonym and a short form of words
+no other concept has (but `thing`, which all share), Ewing Sarcoma, and ten retired concepts that hold the names of all
+of them, so that every question has other hits to put before the one wanted. The service is a fake that finds by any
+word, served on a port behind `check_support.Front`, whose `change` plants each fault. Times are given by the test for
+each request, by its text and whether it was asked alone or beside others.
+
+The draw takes `FEW` questions of each kind here, so a run is short; one test draws the rule's 200 and 145. The floors'
+counts are stated by hand. Not seen: the real service, index and release (that run is recorded by hand), and real
+durations.
+"""
+
+from collections import Counter
+from dataclasses import dataclass
+import json
+import random
+import re
+import threading
+from typing import TYPE_CHECKING
+from typing import Any
+from typing import Final
+from urllib.parse import parse_qs
+from urllib.parse import unquote_plus
+
+import pytest
+from starlette.responses import JSONResponse
+
+from scripts import check_a4
+from scripts import check_a8
+from tests.check_support import Front
+from tests.service_support import serving
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from collections.abc import Iterator
+    from pathlib import Path
+
+    from starlette.types import Receive
+    from starlette.types import Scope
+    from starlette.types import Send
+
+type Body = dict[str, Any]
+
+ROOT: Final = '/terminology/ncit@26.09d'
+CONCEPTS: Final = 60
+"""Enough for the draws of `FEW`; the test of the rule's counts writes `ALL`."""
+ALL: Final = 230
+FEW: Final = 20
+EWING: Final = 'C4817'
+DECOYS: Final = ('C28428', *(f'C{number}' for number in range(30001, 30010)))
+"""Retired: C28428 by its code alone, as NCIt's own header `Retired Concept`, the others by their status."""
+KINDS: Final = (
+    'its preferred name',
+    'another of its names',
+    'a short form in capitals',
+    'three words of the name, any order',
+    'the same, last word only begun',
+    'the same, one word misspelled',
+    'a preferred name in the plural',
+)
+
+
+def letters(number: int) -> str:
+    """Three letters for `number`, never an s among them."""
+    return ''.join('abcdefghij'[int(digit)] for digit in f'{number:03d}')
+
+
+def own(number: int) -> str:
+    """The end of the concept's words: no two letters of it swapped give another concept's."""
+    return ''.join(f'{letter}k' for letter in letters(number))
+
+
+def preferred(number: int) -> str:
+    return f'thing quartz{own(number)} basalt{own(number)} marble{own(number)}'
+
+
+def synonym(number: int) -> str:
+    return f'thing gneiss{own(number)}'
+
+
+def short(number: int) -> str:
+    return f'QX{letters(number).upper()}'
+
+
+def split(text: str) -> set[str]:
+    return set(re.findall(r'[a-z0-9]+', text.lower()))
+
+
+def concept(code: str, names: list[tuple[str, str]], *more: tuple[str, str]) -> tuple[Body, list[Body]]:
+    """A concept's line and the lines of its names."""
+    annotations = [{'code': kind, 'value': text} for kind, text in (*names, *more)]
+    rows = [{'code': code, 'kind': kind, 'text': text, 'words': text.lower().split()} for kind, text in names]
+    return {'code': code, 'annotations': annotations}, rows
+
+
+def state(count: int = CONCEPTS) -> list[tuple[Body, list[Body]]]:
+    used = [
+        concept(f'C{n}', [('P108', preferred(n)), ('P90', preferred(n)), ('P90', synonym(n)), ('P90', short(n))])
+        for n in range(1, count + 1)
+    ]
+    used.append(concept(EWING, [('P108', 'Ewing Sarcoma')], ('P310', 'Provisional_Concept')))
+    held = [('P90', row['text']) for _, rows in used for row in rows]
+    for code in DECOYS:
+        status = () if code == 'C28428' else (('P310', 'Retired_Concept'), ('owl:deprecated', 'true'))
+        used.append(concept(code, [('P108', f'Old {code}'), *held], *status))
+    return used
+
+
+class Fake:
+    """Search by any word over the state written: most words of the text first, then by code number, 20 a page."""
+
+    def __init__(self) -> None:
+        self.lines: dict[str, Body] = {}
+        self.names: dict[str, list[Body]] = {}
+        self.index: dict[str, set[str]] = {}
+        self.below: dict[str, int] = {'C1': 2}
+
+    def state(self, directory: Path, concepts: list[tuple[Body, list[Body]]]) -> None:
+        self.lines = {line['code']: line for line, _ in concepts}
+        self.names = {line['code']: rows for line, rows in concepts}
+        self.index = {}
+        for _, rows in concepts:
+            for row in rows:
+                for word in split(row['text']):
+                    self.index.setdefault(word, set()).add(row['code'])
+        parents = [{'code': code, 'parent': 'C1', 'defining': d} for code in ('C2', 'C3') for d in (False, True)]
+        manifest = {'terminology': 'ncit', 'version': '26.09d'}
+        _ = (directory / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+        files = {
+            'concepts': [line for line, _ in concepts],
+            'names': [row for _, rows in concepts for row in rows],
+            'parents': parents,
+        }
+        for name, lines in files.items():
+            text = ''.join(f'{json.dumps(line)}\n' for line in lines)
+            _ = (directory / f'{name}.jsonl').write_text(text, encoding='utf-8')
+
+    def hit(self, code: str, asked: set[str]) -> Body:
+        entries = self.lines[code]['annotations']
+        values = {
+            kind: [e['value'] for e in entries if e['code'] == kind] for kind in ('P108', 'P310', 'owl:deprecated')
+        }
+        named = any(split(row['text']) & asked for row in self.names[code] if row['kind'] == 'P108')
+        return {
+            'code': code,
+            'name': values['P108'][0],
+            **({'status': values['P310']} if values['P310'] else {}),
+            **({'deprecated': True} if values['owl:deprecated'] else {}),
+            'active': not values['owl:deprecated'],
+            'childCount': self.below.get(code, 0),
+            'matched': 'P108' if named else 'P90',
+        }
+
+    def found(self, text: str) -> list[str]:
+        counts: dict[str, int] = {}
+        for word in split(text):
+            for code in self.index.get(word, ()):
+                counts[code] = counts.get(code, 0) + 1
+        return sorted(counts, key=lambda code: (-counts[code], int(code[1:])))
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope['type'] != 'http':
+            return
+        query = parse_qs(scope['query_string'].decode())
+        text, offset = query['q'][0], int(query.get('cursor', ['0'])[0])
+        codes = self.found(text)
+        more = offset + 20 < len(codes)
+        following = f'{scope["path"]}?{scope["query_string"].decode().split("&cursor=")[0]}&cursor={offset + 20}'
+        body = {
+            'hits': [self.hit(code, split(text)) for code in codes[offset : offset + 20]],
+            'total': len(codes),
+            'next': following if more else None,
+            'nextCursor': str(offset + 20) if more else None,
+        }
+        await JSONResponse(body)(scope, receive, send)
+
+
+def text_of(url: str) -> str:
+    return unquote_plus(url.split('q=')[1].split('&', maxsplit=1)[0])
+
+
+def names_it(number: int, text: str) -> bool:
+    """Whether a word of `text` is one of the concept `number`'s own."""
+    return any(word.endswith(own(number)) or word == short(number).lower() for word in split(text))
+
+
+def wanted(text: str) -> tuple[str, str]:
+    """The kind of a question of this state and the code it wants."""
+    number = next(n for n in range(1, ALL + 1) if names_it(n, text))
+    names = {preferred(number): 0, synonym(number): 1, short(number): 2, f'{preferred(number)}s': 6}
+    return KINDS[names[text] if text in names else drawn_from_words(number, text)], f'C{number}'
+
+
+def drawn_from_words(number: int, text: str) -> int:
+    """The kind of a question of three words of the concept's name."""
+    words = text.split()
+    if len(words[-1]) == 4:
+        return 4
+    return 3 if set(words) <= set(preferred(number).split()) else 5
+
+
+@dataclass
+class Run:
+    directory: Path
+    front: Front
+    fake: Fake
+    url: str
+    seconds: Callable[[str, bool], float]
+    """The duration of a request: its text, and whether it was asked beside others."""
+
+    def __call__(self, *extra: str) -> tuple[int, Body]:
+        """The script's exit status and its report."""
+        report = self.directory / 'report.json'
+        status = check_a8.main([str(self.directory), str(report), '--base-url', self.url, *extra])
+        return status, json.loads(report.read_text(encoding='utf-8'))
+
+    def asked(self) -> list[str]:
+        return [text_of(url) for url in self.front.urls()]
+
+
+@pytest.fixture
+def check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Run]:
+    fake = Fake()
+    fake.state(tmp_path, state())
+    front = Front(fake)
+    front.MOST = 10_000  # pyright: ignore[reportAttributeAccessIssue] - a run here asks more than the other checks do
+    monkeypatch.setattr(check_a8, 'SAMPLE', FEW)
+    monkeypatch.setattr(check_a8, 'PLURALS', FEW)
+    get = check_a4.Client.get
+
+    def timed(client: check_a4.Client, path: str) -> tuple[int, Any, float]:
+        status, body, _ = get(client, path)
+        return status, body, run.seconds(text_of(path), threading.current_thread() is not threading.main_thread())
+
+    monkeypatch.setattr(check_a4.Client, 'get', timed)
+    with serving(front) as port:
+        run = Run(tmp_path, front, fake, f'http://127.0.0.1:{port}', lambda _text, _beside: 0.002)
+        yield run
+
+
+def test_a_service_that_agrees_passes_and_the_report_holds_the_figures(
+    check: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a service that agrees with the files, when the check draws the rule's 200 and 145 questions, then it exits
+    0 and reports each kind's places, the six texts without a floor and the three walks."""
+    monkeypatch.setattr(check_a8, 'SAMPLE', 200)
+    monkeypatch.setattr(check_a8, 'PLURALS', 145)
+    check.fake.state(check.directory, state(ALL))
+
+    status, report = check('--untimed')
+
+    assert (status, report['failures']) == (0, [])
+    assert {name: (part['n'], part['first'], part['in_ten']) for name, part in report['kinds'].items()} == {
+        name: (145, 145, 145) if name == KINDS[6] else (200, 200, 200) for name in KINDS
+    }
+    assert report['state'] == {'terminology': 'ncit', 'version': '26.09d'}
+    assert (report['limit_ms'], report['timed'], report['speed']) == (1000, False, {})
+    assert [(one['q'], one['code']) for one in report['reported']] == [
+        ('malignant neoplasms', 'C9305'),
+        ('sarcomas', 'C9118'),
+        ('ewings sarcoma', 'C4817'),
+        ('leukaemia', 'C3161'),
+        ('cancer of the lung', 'C7377'),
+        ('ewing sarcoma', 'C4817'),
+    ]
+    assert [one['place'] for one in report['reported']] == [None, None, 1, None, None, 1]
+    assert [(one['total'], one['pages'], one['served']) for one in report['walks']] == [(240, 12, 240)] * 3
+
+
+def test_the_questions_are_drawn_from_concepts_in_use_in_the_seeds_order(check: Run) -> None:
+    """Given retired concepts in the state, when the check runs, then none is asked for, and the preferred names are
+    those of the concepts in use in the order the seed 20261229 shuffles them into."""
+    _ = check('--untimed')
+
+    codes = sorted([f'C{n}' for n in range(1, CONCEPTS + 1)] + [EWING])
+    random.Random(20261229).shuffle(codes)  # noqa: S311 - the rule's order, no secret
+    names = [check.fake.names[code][0]['text'] for code in codes]
+    assert check.asked()[:FEW] == names[:FEW]
+    assert not [text for text in check.asked() if text.startswith('Old ')]
+
+
+@pytest.mark.parametrize(
+    ('name', 'plural'),
+    [
+        ('Kidney Biopsy', 'Kidney Biopsies'),
+        ('Spinal Assay', 'Spinal Assays'),
+        ('Voice Box', 'Voice Boxes'),
+        ('Skin Patch', 'Skin Patches'),
+        ('Tooth Brush', 'Tooth Brushes'),
+        ('Lung', 'Lungs'),
+        ('one two three four Lobe', 'one two three four Lobes'),
+        ('one two three four five Lobe', None),
+        ('Sinus', None),
+        ('Stage 4', None),
+        ('Lymph (Node)', None),
+    ],
+)
+def test_a_plural_is_made_of_the_last_word_by_the_rule(check: Run, name: str, plural: str | None) -> None:
+    """Given a preferred name, when the check draws, then it asks for its plural only where the name has one to five
+    words and a last word of letters that does not end in s."""
+    check.fake.state(check.directory, [concept('C1', [('P108', name)])])
+
+    _, report = check('--untimed')
+
+    assert report['kinds'][KINDS[6]]['n'] == int(plural is not None)
+    assert plural is None or plural in check.asked()
+
+
+def test_a_state_with_fewer_questions_than_the_rule_asks_fails(check: Run) -> None:
+    check.fake.state(check.directory, [concept('C1', [('P108', 'Lung')])])
+
+    status, report = check('--untimed')
+
+    assert status == 1
+    assert f'{KINDS[1]}: 0 questions, the rule asks {FEW}' in report['failures']
+
+
+FLOORS: Final = [
+    (kind, measure, floor)
+    for kind, counts in zip(KINDS, [(19, 20), (19, 20), (15, 20), (7, 16), (2, 10), (2, 10), (12, 17)], strict=True)
+    for measure, floor in zip(('first', 'in_ten'), counts, strict=True)
+]
+"""Of 20 questions, the fewest that reach each floor."""
+
+
+@pytest.mark.parametrize(('kind', 'measure', 'floor'), FLOORS, ids=[f'{k}, {m}' for k, m, _ in FLOORS])
+@pytest.mark.parametrize('short_by', [0, 1], ids=['at the floor', 'one under'])
+def test_each_floor_is_held_to_one_question(check: Run, kind: str, measure: str, floor: int, short_by: int) -> None:
+    """Given a service that puts the wanted concept of some questions of one kind second, or eleventh, when the check
+    runs, then it fails only where fewer than the floor's share are first, or among the first ten."""
+    behind = 1 if measure == 'first' else 10
+    missed: set[str] = set()
+
+    def change(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        text = text_of(url)
+        if 'cursor' in url or not any(names_it(n, text) for n in range(1, ALL + 1)):
+            return 200, body
+        asked, code = wanted(text)
+        if asked == kind and (text in missed or len(missed) < FEW - floor + short_by):
+            missed.add(text)
+            decoys = [check.fake.hit(decoy, split(text)) for decoy in DECOYS[:behind]]
+            body['hits'] = [*decoys, check.fake.hit(code, split(text))]
+            body.update(total=len(body['hits']), next=None, nextCursor=None)
+        return 200, body
+
+    check.front.change = change
+
+    status, report = check('--untimed')
+
+    under = [failure for failure in report['failures'] if failure.startswith(f'{kind}: ')]
+    assert report['failures'] == under
+    assert (status, len(under)) == (short_by, short_by)
+    assert report['kinds'][kind][measure] == floor - short_by
+
+
+def first_hit(body: Body) -> Body:
+    return body['hits'][0]
+
+
+FAULTS: Final[dict[str, tuple[int, Callable[[Body], object], str]]] = {
+    'another name': (0, lambda body: first_hit(body).update(name='x'), 'the item of C'),
+    'a status the state has not': (0, lambda body: first_hit(body).update(status=['x']), 'the item of C'),
+    'not active': (0, lambda body: first_hit(body).update(active=False), 'the item of C'),
+    'a member too many': (0, lambda body: first_hit(body).update(definition='x'), 'the item of C'),
+    'another childCount': (0, lambda body: first_hit(body).update(childCount=7), 'childCount 7, expected'),
+    'a code the state has not': (0, lambda body: body['hits'][-1].update(code='C999999'), 'C999999 is no concept'),
+    'a hit without a word': (
+        2,
+        lambda body: body['hits'].__setitem__(-1, {**body['hits'][-1], 'matched': 'P108'}),
+        'no P108 name of it has a word of the question',
+    ),
+    'a wrong kind': (2, lambda body: first_hit(body).update(matched='P108'), 'no P108 name of it has a word'),
+    'a kind that is none': (0, lambda body: first_hit(body).update(matched='P99'), 'no P99 name of it has a word'),
+    'a concept twice on the page': (0, lambda body: body['hits'].__setitem__(1, body['hits'][0]), 'served twice'),
+    'a short page': (0, lambda body: body['hits'].pop(), 'holds 19 hits, total 70'),
+}
+
+
+@pytest.mark.parametrize(('kind', 'edit', 'words'), list(FAULTS.values()), ids=list(FAULTS))
+def test_a_fault_in_a_first_page_fails_naming_it(
+    check: Run, kind: int, edit: Callable[[Body], object], words: str
+) -> None:
+    """Given the first page of one question answered with one fault, when the check runs, then it exits 1 and names the
+    question and the fault."""
+    target: list[str] = []
+
+    def change(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        text = text_of(url)
+        if 'cursor' not in url and text.startswith(('thing', 'QX')) and wanted(text)[0] == KINDS[kind]:
+            target[:] = target or [url]
+            if url == target[0]:
+                _ = edit(body)
+        return 200, body
+
+    check.front.change = change
+
+    status, report = check('--untimed')
+
+    assert status == 1
+    assert all(text_of(target[0]) in failure for failure in report['failures']), report['failures']
+    assert words in report['failures'][0], report['failures']
+
+
+def repeated(body: Body) -> None:
+    body['hits'][0] = {**body['hits'][0], 'code': 'C2'}
+
+
+def lost(body: Body) -> None:
+    _ = body['hits'].pop()
+
+
+WALKS: Final[dict[str, tuple[str, Callable[[Body], object], list[str]]]] = {
+    'a concept twice': ('cursor=40', repeated, ['a concept is served twice']),
+    'a concept lost': ('cursor=40', lost, ['69 served, total 70']),
+    'another total': ('cursor=40', lambda body: body.update(total=71), ['total 71 on page 3, 70 on page 1']),
+    'an end too early': (
+        'cursor=40',
+        lambda body: body.update(next=None, nextCursor=None),
+        ['60 served, total 70'],
+    ),
+}
+
+
+@pytest.mark.parametrize(('cursor', 'edit', 'words'), list(WALKS.values()), ids=list(WALKS))
+def test_a_fault_in_a_walk_fails_naming_it(
+    check: Run, cursor: str, edit: Callable[[Body], object], words: list[str]
+) -> None:
+    """Given a page of one walk answered with one fault, when the check runs, then it names the walk and the fault."""
+    target: list[str] = []
+
+    def change(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        if url.endswith(cursor):
+            target[:] = target or [url]
+            if url == target[0]:
+                _ = edit(body)
+        return 200, body
+
+    check.front.change = change
+
+    status, report = check('--untimed')
+
+    assert status == 1
+    assert [failure for failure in report['failures'] if words[0] in failure], report['failures']
+    assert all(f'walk of {text_of(target[0])!r}' in failure for failure in report['failures']), report['failures']
+
+
+def test_a_walk_that_does_not_end_is_stopped(check: Run) -> None:
+    def change(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        if url.endswith('cursor=60'):
+            body.update(next=f'{ROOT}/concepts:search?q={url.split("q=")[1]}', nextCursor='60')
+        return 200, body
+
+    check.front.change = change
+
+    status, report = check('--untimed')
+
+    assert status == 1
+    assert any('next goes on past the 4 pages' in failure for failure in report['failures'])
+
+
+def test_fewer_than_three_long_lists_to_walk_fails(check: Run) -> None:
+    check.fake.state(check.directory, [concept('C1', [('P108', 'Lung')])])
+
+    _, report = check('--untimed')
+
+    assert 'walks: 0 questions have a list of more than one page, 3 are walked' in report['failures']
+
+
+@pytest.mark.parametrize(
+    'target', ['?q=thing', '?q=sarcomas', 'cursor=20'], ids=['a question', 'a reported text', 'a walk']
+)
+def test_an_unavailable_answer_fails_naming_it(check: Run, target: str) -> None:
+    check.front.change = lambda url, _times, body: (503 if target in url else 200, body)
+
+    status, report = check('--untimed')
+
+    assert status == 1
+    assert any('HTTP 503' in failure for failure in report['failures'])
+
+
+def common(run: Run) -> list[str]:
+    """The 20 texts of very common words: the 1 to 20 words that stand in the most names, equals by the word."""
+    counts = Counter(word for rows in run.fake.names.values() for row in rows for word in set(row['words']))
+    most = sorted(counts, key=lambda word: (-counts[word], word))
+    return [' '.join(most[:size]) for size in range(1, 21)]
+
+
+def speeds(report: Body) -> dict[str, tuple[int, int]]:
+    return {name: (part['n'], part['within']) for name, part in report['speed'].items()}
+
+
+LONGER: Final = 'longer questions'
+COMMON: Final = 'very common words'
+PARTS: Final = [f'{texts}, {way}' for texts in (LONGER, COMMON) for way in ('one client', 'four at once')]
+
+
+def test_the_timed_parts_ask_each_text_alone_and_four_at_once(check: Run) -> None:
+    """Given a quick service, when the check runs, then it times the longer questions and, apart, 20 texts of the most
+    common words, each at one client and over four connections, `--passes` times each."""
+    status, report = check('--passes', '2')
+
+    assert (status, report['failures']) == (0, [])
+    assert speeds(report) == dict.fromkeys(PARTS, (40, 40))
+    texts = common(check)
+    asked = Counter(check.asked())
+    assert [asked[text] for text in texts[1:]] == [5] * 19  # once to warm up, twice alone, twice beside others
+    assert len({port for url, port in check.front.seen if text_of(url) in texts}) == 5
+
+
+@pytest.mark.parametrize('beside', [False, True], ids=['one client', 'four at once'])
+@pytest.mark.parametrize(('slow', 'seconds'), [(1, 5.0), (2, 1.0), (2, 1.001)], ids=['one', 'at 1 s', 'two'])
+def test_95_of_100_answer_within_1_s(check: Run, beside: bool, slow: int, seconds: float) -> None:
+    """Given some of the 20 common texts slow, alone or four at once, when the check runs, then only two of 20 over 1 s
+    fail, naming the part."""
+    texts = common(check)[:slow]
+    check.seconds = lambda text, at_once: seconds if at_once == beside and text in texts else 0.001
+    over = slow == 2 and seconds > 1
+
+    status, report = check('--passes', '1')
+
+    way = 'four at once' if beside else 'one client'
+    assert status == int(over)
+    assert report['failures'] == ([f'{COMMON}, {way}: 18 of 20 answered within 1 s, under 95 of 100'] if over else [])
+
+
+@pytest.mark.parametrize(('refused', 'status_wanted'), [(1, 0), (2, 1)], ids=['one', 'two'])
+def test_a_503_among_four_at_once_counts_as_not_answered(check: Run, refused: int, status_wanted: int) -> None:
+    """Given common texts refused with 503 when asked beside others, when the check runs, then each is
+    one not answered within 1 s, and no failure of its own."""
+    texts = common(check)
+    refusals: list[str] = []
+
+    def change(url: str, times: int, body: Body) -> tuple[int, Body]:
+        text = text_of(url)
+        if times == 2 and text in texts and len(refusals) < refused:
+            refusals.append(text)
+            return 503, body
+        return 200, body
+
+    check.front.change = change
+
+    status, report = check('--passes', '1')
+
+    assert status == status_wanted
+    assert report['speed'][f'{COMMON}, four at once']['within'] == 20 - refused
+    assert report['speed'][f'{COMMON}, four at once']['refused'] == refused
+    assert len(report['failures']) == status_wanted
+
+
+def test_another_status_in_a_timed_part_is_a_failure(check: Run) -> None:
+    check.front.change = lambda url, times, body: (
+        500 if times == 1 and text_of(url) == common(check)[1] else 200,
+        body,
+    )
+
+    status, report = check('--passes', '1')
+
+    assert status == 1
+    assert [failure for failure in report['failures'] if 'HTTP 500' in failure]

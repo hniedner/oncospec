@@ -43,7 +43,7 @@ only on a quiet machine; its row counts do not depend on load.
 
 | Row | Checked by | Held by |
 | --- | --- | --- |
-| 1. Cost | **Open:** no independent check (D28, #107) | `test_service_search.py` (searches at once, and one that hangs), `test_queries_cost.py`, `test_queries_value_sets.py`, `test_service_history.py` (rows at N and 4N); the contract's bounds (`test_contract.py`); `test_service_top_concepts.py` (one search for eight requests at once); the timed checks `scripts/check_a3.py` to `check_a9.py` and `check_a17.py` |
+| 1. Cost | **Open:** no independent check (D28, #107) | `test_service_search.py` (searches at once, and one that hangs), `test_queries_cost.py`, `test_queries_value_sets.py`, `test_service_history.py` (rows at N and 4N); the contract's bounds (`test_contract.py`); `test_service_top_concepts.py` (one search for eight requests at once); the timed checks `scripts/check_a3.py` to `check_a6.py`, `check_a8.py`, `check_a9.py` and `check_a17.py` |
 | 2. Cursors and forged values | two testers | `test_service_cursors.py`, `test_service_search.py`, `test_service_problems.py`, `test_service_schemathesis.py`, `test_service_batch.py`, `test_service_value_sets.py`, `test_service_history.py` |
 | 3. Caches | two testers | `test_service_two_states.py`, `test_service_http.py` |
 | 4. Errors and logs | two testers | `test_service_problems.py`, `test_service_serve.py`; the reader's rights: `test_service_reader.py` |
