@@ -78,7 +78,7 @@ async function live(page: Page, browserName: string): Promise<void> {
 	await codeField(page).click();
 	await expect(codeField(page)).toBeFocused();
 	await page.keyboard.press(tabKey(browserName));
-	await expect(page.getByRole('button', { name: 'Open', exact: true })).toBeFocused();
+	await expect(page.getByRole('button', { name: 'Find', exact: true })).toBeFocused();
 }
 
 // In and out
@@ -229,7 +229,7 @@ for (const tile of TILES) {
 		await pastTheEnd(page, tile, `Shift+${key}`);
 		await toggle(page, tile).focus();
 
-		const outside = page.getByRole('textbox', { name: 'Open a code', includeHidden: true });
+		const outside = page.getByRole('textbox', { name: 'Find a name or a code', includeHidden: true });
 		await outside.evaluate((field) => {
 			field.focus();
 		});
@@ -427,11 +427,11 @@ const WAYS: Way[] = [
 	{
 		// The form lies behind the large tile, where no press reaches it: it is sent by script, as a move to another
 		// concept on the same route that happens while a tile is large.
-		way: '"Open a code" with another concept',
+		way: '"Find a name or a code" with another concept',
 		start: ewing,
 		leave: async (page) => {
 			await page
-				.getByRole('textbox', { name: 'Open a code', includeHidden: true })
+				.getByRole('textbox', { name: 'Find a name or a code', includeHidden: true })
 				.evaluate((field: HTMLInputElement) => {
 					field.value = 'C400';
 					field.dispatchEvent(new Event('input', { bubbles: true }));

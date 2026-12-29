@@ -7,7 +7,7 @@ test('the start page offers a code field, the releases and the top concepts with
 	await page.goto('/');
 
 	await expect(heading(page)).toHaveText(title);
-	await expect(page.getByRole('main')).toContainText(/name comes later/i);
+	await expect(page.getByRole('main')).toContainText('Type a name or a code above, or walk down from the top.');
 	await expect(page.getByRole('heading', { name: 'Top concepts' })).toBeVisible();
 	await expect(page.getByRole('main').getByRole('listitem')).toHaveText([
 		holding('Anatomy', 'C9', 'no children'),

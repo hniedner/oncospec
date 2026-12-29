@@ -282,7 +282,7 @@ test('a link takes the arrangement to the next concept, without filter, order or
 	await chosen(page, 'Graph above table');
 });
 
-test('"Open a code" takes the arrangement to the next concept', async ({ page }) => {
+test('"Find a name or a code" takes the arrangement to the next concept', async ({ page }) => {
 	await open(page, at('C400'));
 	await choose(page, 'Graph only');
 

@@ -206,10 +206,10 @@ function layout(params: object, search = '') {
 
 test('the header keeps the release of the address, and opens a code in it', async () => {
 	layout({ release: 'ncit@26.08e' });
-	const field = screen.getByRole('textbox', { name: 'Open a code' });
+	const field = screen.getByRole('textbox', { name: 'Find a name or a code' });
 
 	await fireEvent.input(field, { target: { value: 'x1' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
 	await waitFor(() => {
 		expect(screen.getByRole('alert').textContent).toContain('C4817');
 	});
@@ -218,7 +218,7 @@ test('the header keeps the release of the address, and opens a code in it', asyn
 		expect(screen.getByRole('alert').textContent).toBe('');
 	});
 	await fireEvent.input(field, { target: { value: ' c15' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
 
 	expect(kit.goto.mock.calls).toEqual([['/ncit@26.08e/concepts/C15']]);
 	expect(screen.getByRole('contentinfo').textContent).toContain('NCIt. Licence: CC BY 4.0');
@@ -312,13 +312,13 @@ test.each([
 
 test('the code of the open concept goes nowhere; another takes the arrangement of the address along', async () => {
 	layout({ release: 'ncit@26.09d', code: 'C15' }, '?view=table');
-	const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Open a code' });
+	const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Find a name or a code' });
 
 	await fireEvent.input(field, { target: { value: ' c15 ' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
 	expect([field.value, kit.goto.mock.calls]).toEqual(['', []]);
 	await fireEvent.input(field, { target: { value: 'C9' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
 
 	expect(kit.goto.mock.calls).toEqual([['/ncit@26.09d/concepts/C9?view=table']]);
 });
@@ -338,8 +338,8 @@ test('the code of a page that failed can be opened again', async () => {
 	Object.assign(kit.page, { error: { message: 'away' } });
 	layout({ release: 'ncit@26.09d', code: 'C15' });
 
-	await fireEvent.input(screen.getByRole('textbox', { name: 'Open a code' }), { target: { value: 'C15' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+	await fireEvent.input(screen.getByRole('textbox', { name: 'Find a name or a code' }), { target: { value: 'C15' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
 
 	expect(kit.goto.mock.calls).toEqual([['/ncit@26.09d/concepts/C15']]);
 });
