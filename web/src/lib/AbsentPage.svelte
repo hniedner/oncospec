@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { releaseName, type Release } from './address';
+	import CopyButtons from './CopyButtons.svelte';
 	import HistoryList from './HistoryList.svelte';
 	import Merges from './Merges.svelte';
 	import type { History } from './page';
@@ -11,15 +12,19 @@
 		/** What the release's history file knows of the code, if it does. */
 		history: History | undefined;
 		asked: string[];
+		address: string;
 	}
-	let { release, code, history, asked }: Props = $props();
+	let { release, code, history, asked, address }: Props = $props();
 	let events = $derived(history?.events);
 	let heading = $derived(events ? code : `No concept ${code}`);
 </script>
 
 <svelte:head><title>{heading} · OncoSpec</title></svelte:head>
 
-<h1 tabindex="-1">{heading}</h1>
+<div class="row title">
+	<h1 tabindex="-1">{heading}</h1>
+	{#if events}<CopyButtons named={code} {address} />{/if}
+</div>
 {#if events}
 	<div role="note" class="notice">
 		<p>

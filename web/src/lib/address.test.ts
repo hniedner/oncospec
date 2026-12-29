@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import {
 	conceptPath,
 	namedRelease,
+	partsTold,
 	readTableAddress,
 	releaseName,
 	releasesOf,
@@ -58,7 +59,9 @@ test.each([
 	['C1234567890', undefined],
 	['C0', undefined],
 	['4817', undefined],
-	['C48 17', undefined],
+	['C 4817', undefined],
+	['C4817 Ewing Sarcoma', 'C4817'], // as the page's own button copies it
+	['C4817Ewing', undefined],
 	['', undefined]
 ])('typed as a code, "%s" is %s', (text, code) => {
 	expect(typedCode(text)).toBe(code);
@@ -123,4 +126,9 @@ test('the arrangement is written first, before filter, order and page', () => {
 	const state = { page: 2, order: 'name', filter: 'bone', view: 'graph' } as const;
 
 	expect(tableSearch(state)).toBe('?view=graph&filter=bone&order=name&page=2');
+});
+
+test('an unknown part of an address is named where its name is a word, and never quoted at length', () => {
+	expect(partsTold(['sort', 'Page_2'])).toBe('sort, Page_2');
+	expect(partsTold(['NOTICE: C4817 is retired', 'x', 'a'.repeat(31)])).toBe('…, x, …');
 });

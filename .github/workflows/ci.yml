@@ -96,7 +96,8 @@ jobs:
       - uses: ./.github/actions/postgres # zizmor: ignore[self-repository] actionlint knows no $/ yet
       - run: npx --no-install playwright install --with-deps chromium firefox webkit
         working-directory: web
-      - run: npm run test:browser
+      # Firefox on Linux draws no graph (WebGL) without a display, also when headless.
+      - run: xvfb-run -a npm run test:browser
         working-directory: web
 
   # The one required check: it passes only when every job it needs succeeded.

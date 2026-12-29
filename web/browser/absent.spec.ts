@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { at, heading, holding, openCode, region } from './support';
+import { at, fakeClipboard, heading, holding, openCode, region } from './support';
 
 test('a code the release does not hold is named', async ({ page }) => {
 	await page.goto(at('C999'));
@@ -31,6 +31,19 @@ test('a code that only the history knows says where it went, with its history', 
 		holding('2006-06-29', 'Merged into', 'Ewing Sarcoma'),
 		holding('2006-06-29', 'Merged into', 'Sarcoma')
 	]);
+});
+
+test('the code that only the history knows, and a link to what it says, can be taken along', async ({
+	page,
+	baseURL
+}) => {
+	const copied = await fakeClipboard(page);
+	await page.goto(at('C22'));
+
+	await page.getByRole('button', { name: 'Copy code', exact: true }).click();
+	await page.getByRole('button', { name: 'Copy link' }).click();
+
+	await expect.poll(copied).toEqual(['C22', `${String(baseURL)}${at('C22')}`]);
 });
 
 test('a release that is not loaded offers those that are', async ({ page }) => {
