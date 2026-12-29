@@ -118,24 +118,37 @@ test('the line of a concept with one path says "(1 path)"', async ({ page }) => 
 	await expect(fold(page)).toHaveAttribute('aria-expanded', 'false');
 });
 
+/** How many colours the screen shows where the heading's mark stands: one alone is a mark nobody sees. */
+async function colours(page: Page): Promise<number> {
+	const box = await fold(page).boundingBox();
+	if (!box) throw new Error('the heading has no box');
+	const clip = { x: box.x, y: box.y, width: 10, height: box.height };
+	const shot = (await page.screenshot({ clip })).toString('base64');
+	return page.evaluate(async (data) => {
+		const bytes = Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
+		const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+		const drawing = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+		const context = drawing.getContext('2d');
+		if (!context) throw new Error('no canvas');
+		context.drawImage(image, 0, 0);
+		return new Set(new Uint32Array(context.getImageData(0, 0, image.width, image.height).data.buffer)).size;
+	}, shot);
+}
+
+const shape = (page: Page) => fold(page).evaluate((button) => getComputedStyle(button, '::before').clipPath);
+
 for (const forcedColors of ['none', 'active'] as const) {
 	test(`the heading's mark is seen and tells open from folded, forced colours: ${forcedColors}`, async ({ page }) => {
 		await page.emulateMedia({ forcedColors });
-		const mark = () =>
-			fold(page).evaluate((button) => {
-				const { clipPath, backgroundColor, width } = getComputedStyle(button, '::before');
-				return { shape: clipPath, width, seen: backgroundColor !== getComputedStyle(document.body).backgroundColor };
-			});
 		await opened(page);
-		const open = await mark();
+		const open = await shape(page);
+		expect(await colours(page)).toBeGreaterThan(1);
 
 		await fold(page).click();
 
 		await isFolded(page);
-		const closed = await mark();
-		expect([open.seen, closed.seen]).toEqual([true, true]);
-		expect(parseFloat(open.width)).toBeGreaterThan(5);
-		expect(closed.shape).not.toBe(open.shape);
+		expect(await colours(page)).toBeGreaterThan(1);
+		expect(await shape(page)).not.toBe(open);
 	});
 }
 
