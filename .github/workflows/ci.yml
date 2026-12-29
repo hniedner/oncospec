@@ -47,7 +47,10 @@ jobs:
         run: |
           code=0
           uv run --frozen pre-commit run gitleaks-history --hook-stage manual --verbose > "$RUNNER_TEMP/secrets.log" 2>&1 || code=$?
-          grep '^secrets: ' "$RUNNER_TEMP/secrets.log" || echo "secrets: the scan did not run to its end"
+          if ! grep '^secrets: ' "$RUNNER_TEMP/secrets.log"; then
+            echo "secrets: the scan did not run to its end"
+            if [ "$code" -eq 0 ]; then code=2; fi
+          fi
           echo "secrets: exit code $code"
           exit "$code"
 
