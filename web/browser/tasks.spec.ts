@@ -1,5 +1,17 @@
 import { expect, test } from '@playwright/test';
-import { at, bodyRows, codeField, fakeClipboard, filterField, heading, region, table, tabTo, word } from './support';
+import {
+	arrowTo,
+	at,
+	bodyRows,
+	codeField,
+	fakeClipboard,
+	filterField,
+	heading,
+	region,
+	table,
+	tabTo,
+	word
+} from './support';
 
 // The design sheet's tasks (docs/CONCEPT-PAGE.md), each by keyboard alone; task 2 without the graph and with it.
 
@@ -56,8 +68,8 @@ test('task 2 in the graph: open all paths, then a parent to see what shares it',
 	const node = graph.getByRole('application').getByRole('button');
 	await tabTo(page, browserName, node);
 	await expect(node).toHaveAccessibleName('Large Family, This concept');
-	await page.keyboard.press('ArrowUp'); // the parents stand above
-	await expect(node).toHaveAccessibleName('Soft Tissue Neoplasm, Parent');
+	// The two parents stand above. Which of them is the nearer one depends on the fonts of the machine.
+	await arrowTo(page, node, 'Soft Tissue Neoplasm, Parent', ['ArrowUp', 'ArrowRight', 'ArrowLeft']);
 	await page.keyboard.press('Enter');
 
 	await expect(summary).toHaveText('Graph as text: 44 nodes, 44 edges');

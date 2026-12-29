@@ -47,6 +47,17 @@ export async function tabTo(page: Page, browserName: string, target: Locator): P
 	await expect(target).toBeFocused();
 }
 
+/** Presses the arrows given until the graph's button over the current node has the name, as a user does who hears it. */
+export async function arrowTo(page: Page, node: Locator, name: string, arrows: readonly string[]): Promise<void> {
+	for (const arrow of arrows) {
+		const before = await node.getAttribute('aria-label');
+		if (before === name) return;
+		await page.keyboard.press(arrow);
+		await twoFrames(page);
+	}
+	await expect(node).toHaveAccessibleName(name);
+}
+
 /** Replaces the browser's clipboard with a list, so that no test touches the machine's; call before the page opens. */
 export async function fakeClipboard(page: Page, refuses = false): Promise<() => Promise<string[]>> {
 	await page.addInitScript((refused) => {
