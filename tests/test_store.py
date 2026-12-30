@@ -346,6 +346,16 @@ HOLDING_NO_RELEASE: Final = 'holds ' + ', '.join(name for name in STATE_FILES if
 # What is wrong with the state directory, and the words the one-line reason must hold besides the directory's name.
 REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
     'format 1': (_as_format_one, ('format 1', 'reads format 4', '`oncospec build ncit`')),
+    'no word on the history': (_manifest_edit(lambda manifest: manifest.pop('history')), ('neither which history',)),
+    'a history that is null': (_manifest_edit(lambda manifest: manifest.update(history=None)), ('neither which',)),
+    'a history that is a list': (
+        _manifest_edit(lambda manifest: manifest.update(history=['name'])),
+        ('neither which',),
+    ),
+    'a history named and absent': (
+        _manifest_edit(lambda manifest: manifest.update(history={'name': 'x', 'absent': 'x'})),
+        ('neither which',),
+    ),
     'a history the release lacks': (_manifest_edit(_history_named), ('manifest.json and release.json', 'history')),
     'format 2': (_as_format_two, ('format 2', 'reads format 4')),
     'format 3': (_as_format_three, ('format 3', 'reads format 4')),

@@ -126,6 +126,7 @@ _DECLARING = {
 _R = re.compile(re.escape(NS) + r'(R[0-9]+)')
 _P = re.compile(re.escape(THESAURUS) + r'(P[0-9]+)')
 _A = re.compile(re.escape(THESAURUS) + r'A[0-9]+')
+_OTHER_DIGITS = re.compile(r'(?![A-Z][0-9]+$)[A-Z]\d+')
 _CODE = f'{THESAURUS}NHC0'
 _STATUS = 'P310'
 _SEMANTIC_TYPE = 'P106'
@@ -254,6 +255,8 @@ def _subject(element: Element, release: _Release, properties: set[str]) -> None:
         if about in properties:
             raise BuildError(f"{_local(about)}: declared twice, so neither declaration is the property's")
         properties.add(about)
+    if _OTHER_DIGITS.fullmatch(_local(about)):
+        raise BuildError(f'{quoted(_local(about))}: a code with other digits than 0 to 9, which no address can name')
     release.subjects.add(about)
 
 
@@ -488,7 +491,7 @@ def _collection(code: str, item: Element, *, defining: bool) -> tuple[str, Eleme
         raise BuildError(f'{code}: an owl:equivalentClass holding a {operator}, not an intersection')
     expect_attributes(code, collection, frozenset({_PARSE_TYPE}))
     if (parsed := collection.get(_PARSE_TYPE)) != 'Collection':
-        raise BuildError(f'{code}: an {operator} with the parseType {parsed!r}; only a Collection states its members')
+        raise BuildError(f'{code}: an {operator} with the parseType {parsed!r}, not Collection, states no members')
     no_text(code, collection)
     return operator, collection
 

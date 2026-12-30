@@ -576,7 +576,7 @@ def _check_manifest(state_dir: Path, data: bytes) -> _Manifest:
     if present != expected:
         raise StoreError(f'{state_dir}: holds {", ".join(present)}; a {kind} state holds {", ".join(expected)}')
     checksums = cast('dict[str, str]', manifest['files'])
-    history = 'absent' not in cast('dict[str, object]', manifest.get('history', {'absent': None}))
+    history = 'name' in cast('dict[str, object]', manifest.get('history', {}))
     return _Manifest(kind, cast('str', manifest[kind]), cast('str', manifest['version']), checksums, history)
 
 
@@ -586,7 +586,7 @@ def _manifest_fault(manifest: dict[str, object]) -> str | None:
     if len(named) != 1:
         which = 'both a terminology and a registry' if named else 'neither a terminology nor a registry'
         return f'names {which}; a state names one'
-    return _kind_fault(named[0], manifest)
+    return _kind_fault(named[0], manifest) or (_history_fault(manifest) if named[0] == 'terminology' else None)
 
 
 def _kind_fault(name: str, manifest: dict[str, object]) -> str | None:
@@ -604,6 +604,14 @@ def _kind_fault(name: str, manifest: dict[str, object]) -> str | None:
     if not (isinstance(files, dict) and sorted(cast('dict[str, object]', files)) == sorted(kind.files)):
         return f'lists other files than {", ".join(kind.files)}'
     return None
+
+
+def _history_fault(manifest: dict[str, object]) -> str | None:
+    """Whether the manifest's `history` holds neither the file's `name` nor, in its place, that of the `absent` one."""
+    history = manifest.get('history')
+    if isinstance(history, dict) and ('name' in history) != ('absent' in history):
+        return None
+    return 'says neither which history file it was built with nor that there was none'
 
 
 def _json(data: bytes) -> dict[str, object]:

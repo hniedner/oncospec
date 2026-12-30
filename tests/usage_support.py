@@ -85,12 +85,13 @@ def load_state(database: Database, state_dir: Path) -> State:
 
 A: Final = ('992', '2')
 B: Final = ('992', '2.1')
-C: Final = ('992', '2.9')
-D: Final = ('992', '2.10')
+C: Final = ('992', '2.10')
+D: Final = ('992', '2.9')
 E: Final = ('992', '10')
 F: Final = ('10000', '1')
 """The data elements of C4835 and its descendants in usage's order: ids as numbers ('10000' is before '992' as text),
-versions as their numbers (2 < 2.1 < 2.9 < 2.10 < 10; as text '10' is first and '2.10' before '2.9')."""
+versions as the decimal
+numbers they are, then as text (2 < 2.1 < 2.10 < 2.9 < 10; as text '10' is first, and 2.1 and 2.10 are one number)."""
 
 LINES: Final = [
     # A: several uses, written here out of order; one twice with another display order.

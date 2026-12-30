@@ -91,7 +91,7 @@ def test_usage_lists_the_data_elements_that_use_the_concept_each_with_its_matchi
 ) -> None:
     """Given usage lines on the concept, on its descendants and on others, some not NCIt references and one repeated,
     when usage is asked, then it answers each data element version with a use in one of the roles asked, once, ids and
-    versions ordered as numbers, with each matching use once, by code number, role and item as numbers."""
+    versions ordered as decimal numbers, with each matching use once, by code number, role and item as numbers."""
     case = CASES[name]
 
     page = ask(case.code, descendants=case.descendants, roles=case.roles, limit=100)

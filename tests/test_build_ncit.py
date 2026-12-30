@@ -1879,13 +1879,29 @@ def test_a_release_without_a_concept_is_refused(tmp_path: Path) -> None:
     assert_refused(tmp_path, synthetic(''), 'holds no concept')
 
 
-def test_a_list_of_parents_that_is_marked_as_text_is_refused(tmp_path: Path) -> None:
-    """Given a defining intersection whose XML is marked as a literal, not as a collection, then the build fails naming
-    the class: a literal states no parent."""
+@pytest.mark.parametrize('marked', [' rdf:parseType="Literal"', ''], ids=['as text', 'not at all'])
+def test_a_list_of_parents_that_is_not_marked_as_a_list_is_refused(tmp_path: Path, marked: str) -> None:
+    """Given a defining intersection whose XML is marked as a literal, or not marked, then the build fails naming the
+    class: only a collection states parents."""
     text = document(klass('C900001') + klass('C900002', defining('C900001')))
-    assert text.count('"Collection"') == 1
+    written = ' rdf:parseType="Collection"'
+    assert text.count(written) == 1
 
-    assert_refused(tmp_path, text.replace('"Collection"', '"Literal"'), 'C900002', 'Literal')
+    assert_refused(tmp_path, text.replace(written, marked), 'C900002', 'not Collection')
+
+
+@pytest.mark.parametrize(
+    'declared',
+    [
+        f'<owl:AnnotationProperty rdf:about="{NS}A\uff11"><rdfs:label>Has_Part</rdfs:label></owl:AnnotationProperty>',
+        f'<rdf:Description rdf:about="{NS}C9\uff14"><rdfs:label>x</rdfs:label></rdf:Description>',
+    ],
+    ids=['an association', 'a described subject'],
+)
+def test_a_declaration_with_a_digit_of_another_script_is_refused(tmp_path: Path, declared: str) -> None:
+    """Given a declared code with a fullwidth digit, then the build fails: it would else be read as a subject that is
+    no code, and be left out without a word."""
+    assert_refused(tmp_path, document(klass('C900001') + declared), 'other digits')
 
 
 def test_a_code_with_a_digit_of_another_script_is_refused(tmp_path: Path) -> None:

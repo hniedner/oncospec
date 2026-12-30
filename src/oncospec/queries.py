@@ -175,9 +175,9 @@ async def usage(  # noqa: PLR0913 - the two states, the code, its filters and th
     reference (`ncit`, D4: a standalone code whose origin is NCI Thesaurus); a line that is not is never joined.
 
     Each entry holds the data element's matching uses, a use once however often the registry repeats it (D4 keeps a
-    line per display order). Entries are ordered by the data element's public id as a number, then its version as its
-    numbers (2 < 2.1 < 2.9 < 2.10 < 10); uses by the code's number, the role in `ROLES` order, then the item's id and
-    version as numbers. `after` is the previous page's last data element (keyset).
+    line per display order). Entries are ordered by the data element's public id as a number, then its version as the
+    decimal number it is, then as text (D37: 2 < 2.1 < 2.10 < 2.9 < 10); uses by the code's number, the role in `ROLES`
+    order, then the item's id and version in the same way. `after` is the previous page's last data element (keyset).
 
     Refused (`QueryError`): a role not in `ROLES`, no role, a limit below one, a terminology state not in layout 5 or
     a registry state not in layout 5, and, as in A4, a code the terminology state has no concept for. So the uses of a
@@ -187,7 +187,7 @@ async def usage(  # noqa: PLR0913 - the two states, the code, its filters and th
     if registry.layout != REGISTRY_LAYOUT:
         layout = f'table layout {registry.layout}; S4 reads {REGISTRY_LAYOUT}'
         raise QueryError(f'state {registry.source}@{registry.version}: {layout}')
-    key = (int(after[0]), [int(number) for number in after[1].split('.')]) if after is not None else (None, None)
+    key = (int(after[0]), after[1]) if after is not None else (None, None)
     query = _USAGE.format(terminology=quoted(terminology), registry=quoted(registry))
     rows = await connection.fetch(query, code, descendants, sorted(roles), *key, limit + 1, list(ROLES))
     found = [cast('tuple[int, bool, str | None, str | None, str, str, str, str]', tuple(row)) for row in rows]
@@ -435,8 +435,8 @@ from (select) as one left join lateral (
 # whose kind $12 and place $13 (null for an association) `held` looks up by an index on the subject's code; the page
 # size plus one $14. An association's place is ('', 0, ''), so only rows of one type ever compare it. The
 # page is picked and ordered first, and only its rows are joined with their concepts.
-# Usage: the code $1, with descendants $2, the roles $3, the keyset $4 and $5 (the id, the version's numbers; null for
-# the first page), the page size plus one $6 and `ROLES` $7. The codes are concepts of the terminology state (so a code
+# Usage: the code $1, with descendants $2, the roles $3, the keyset $4 and $5 (the id, the version; null for the
+# first page), the page size plus one $6 and `ROLES` $7. The codes are concepts of the terminology state (so a code
 # the registry marks as NCIt's that is none, such as a compound one, joins nothing and is refused). The data elements
 # are found by the code index (the codes as
 # an array), and only a page's are read for their uses (the codes as a hashed set). A page's rows are its data elements'
@@ -448,28 +448,30 @@ with codes as materialized (
 ),
 elements as (
     select u.data_element_id as element, u.data_element_version as version,
-        u.data_element_id::bigint as number, string_to_array(u.data_element_version, '.')::integer[] as numbers
+        u.data_element_id::bigint as number, u.data_element_version::numeric as decimal
     from {registry}.concept_usage u
     where u.code = any(array(select code from codes)) and u.ncit and u.role = any($3::text[])
     group by u.data_element_id, u.data_element_version
 ),
 page as (
-    select * from elements where $4::bigint is null or (number, numbers) > ($4::bigint, $5::integer[])
-    order by number, numbers limit $6
+    select * from elements where $4::bigint is null
+        or (number, decimal, version collate "C") > ($4::bigint, $5::text::numeric, $5::text)
+    order by number, decimal, version collate "C" limit $6
 )
 select (select count(*) from elements) as total,
     exists (select from {terminology}.concepts where code = $1) as known,
     shown.element, shown.version, shown.code, shown.role, shown.item, shown.item_version
 from (select) as one left join lateral (
-    select page.number, page.numbers, page.element, page.version, used.* from page cross join lateral (
+    select page.number, page.decimal, page.element, page.version, used.* from page cross join lateral (
         select distinct u.code, u.role, u.document->'item'->>0 as item, u.document->'item'->>1 as item_version
         from {registry}.concept_usage u
         where (u.data_element_id, u.data_element_version) = (page.element, page.version)
             and u.code in (select code from codes) and u.ncit and u.role = any($3::text[])
     ) as used
 ) as shown on true
-order by shown.number, shown.numbers, substr(shown.code, 2)::integer, array_position($7::text[], shown.role),
-    shown.item::bigint, string_to_array(shown.item_version, '.')::integer[]
+order by shown.number, shown.decimal, shown.version collate "C",
+    substr(shown.code, 2)::integer, array_position($7::text[], shown.role),
+    shown.item::bigint, shown.item_version::numeric, shown.item_version collate "C"
 """
 type _SearchRow = tuple[
     int, str | None, str | None, int | None, str | None, int | None, int | None, int | None, int | None
