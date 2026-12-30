@@ -107,7 +107,7 @@ test('beside the heading five buttons name the arrangements, with a picture and 
 		await expect(one.locator('svg, img')).toHaveCount(1);
 		await expect.poll(async () => Math.min(...Object.values(await size(one)))).toBeGreaterThanOrEqual(24);
 	}
-	const title = page.getByRole('heading', { name: 'Parents and children', exact: true });
+	const title = page.getByRole('heading', { name: 'Relations', exact: true });
 	await expect.poll(() => stand(title, group(page))).toBe('first left of second');
 });
 

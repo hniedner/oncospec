@@ -131,7 +131,17 @@ test('the routes show what they loaded', async () => {
 
 test('the route of a concept shows it, with the whole address to copy', async () => {
 	const concept = { license, concept: { code: 'C9', name: 'Anatomy' } };
-	const lists = { total: 0, next: null, paths: [], concepts: [], parents: [], children: [], license, events: [] };
+	const lists = {
+		total: 0,
+		next: null,
+		paths: [],
+		concepts: [],
+		parents: [],
+		children: [],
+		relationships: [],
+		license,
+		events: []
+	};
 	const fetcher = (path: string) => Promise.resolve(Response.json(path.endsWith('?view=full') ? concept : lists));
 	const data = await run(loadConcept, { fetch: fetcher, parent: parent({ release: now }), params: { code: 'C9' } });
 	const writeText = vi.fn(() => Promise.resolve());
@@ -372,7 +382,7 @@ test('after a move the reader stands at the heading; an address the table writes
 
 test('a concept follows its address, and writes what the reader changes back without a new step', async () => {
 	const concept = { license, concept: { code: 'C9', name: 'Anatomy' } };
-	const lists = { total: 0, next: null, paths: [], concepts: [], license, events: [] };
+	const lists = { total: 0, next: null, paths: [], concepts: [], relationships: [], license, events: [] };
 	const parents = { ...lists, total: 1, parents: [{ code: 'C1', name: 'Part', edges: [] }] };
 	const fetcher = (path: string) =>
 		Promise.resolve(
@@ -411,7 +421,7 @@ test.each([
 	['while a move is under way', { to: {} }, 'C9'],
 	['when another concept has just taken its place', { to: null }, 'C8']
 ])('a table writes no address %s', async (_when, moving, next) => {
-	const lists = { total: 1, next: null, paths: [], concepts: [], license, events: [], children: [] };
+	const lists = { total: 1, next: null, paths: [], concepts: [], license, events: [], children: [], relationships: [] };
 	const answer = { ...lists, concept: { code: 'C9' }, parents: [{ code: 'C1', name: 'Part', edges: [] }], results: [] };
 	const fetcher = () => Promise.resolve(Response.json(answer));
 	const data = await run(loadConcept, { fetch: fetcher, parent: parent({ release: now }), params: { code: 'C9' } });
