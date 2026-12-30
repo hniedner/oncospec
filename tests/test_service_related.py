@@ -186,7 +186,8 @@ def _type_of(datatype: str | None) -> str | None:
     if any(word in upper for word in ('DATE', 'TIME', 'ISO21090TS', 'HL7TS')):
         return 'date'
     numbers = ('NUMBER', 'INT', 'REAL', 'DOUBLE', 'FLOAT', 'DECIMAL', 'LONG', 'SHORT')
-    return 'number' if any(word in upper for word in numbers) or upper.endswith('NUMERIC') else 'text'
+    numeric = upper.endswith('NUMERIC') and not upper.endswith('ALPHANUMERIC')
+    return 'number' if any(word in upper for word in numbers) or numeric else 'text'
 
 
 def _meaning(value_item: Element) -> Meaning:
