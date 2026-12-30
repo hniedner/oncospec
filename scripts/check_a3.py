@@ -107,7 +107,7 @@ type _Body = dict[str, Any]
 
 
 @dataclass(frozen=True)
-class _Answer:
+class Answer:
     status: int
     headers: dict[str, str]
     content: bytes
@@ -122,17 +122,17 @@ class _Answer:
         return cast('_Body', body) if isinstance(body, dict) else None
 
 
-class _Client(Client):
+class PostingClient(Client):
     """`check_a4.Client`'s kept-alive connection, for a GET or the POST of a batch, each answer with its headers."""
 
-    def send(self, path: str, codes: Sequence[str] | None = None) -> _Answer:
+    def send(self, path: str, codes: Sequence[str] | None = None) -> Answer:
         try:
             return self._send(path, codes)
         except http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError:
             self.connection.close()  # the next request opens it again
             return self._send(path, codes)
 
-    def _send(self, path: str, codes: Sequence[str] | None) -> _Answer:
+    def _send(self, path: str, codes: Sequence[str] | None) -> Answer:
         content = None if codes is None else json.dumps({'codes': list(codes)}).encode()
         headers = {} if codes is None else {'Content-Type': 'application/json'}
         started = time.perf_counter()
@@ -141,7 +141,7 @@ class _Client(Client):
         received = response.read()
         seconds = time.perf_counter() - started
         headers = {name.lower(): value for name, value in response.getheaders()}
-        return _Answer(response.status, headers, received, seconds)
+        return Answer(response.status, headers, received, seconds)
 
 
 def contract(path: Path = CONTRACT) -> tuple[int, re.Pattern[str]]:
@@ -195,7 +195,7 @@ def _query(view: str | None) -> str:
     return '' if view is None else f'?view={view}'
 
 
-def _header_failures(headers: dict[str, str], *, refused: bool) -> list[str]:
+def header_failures(headers: dict[str, str], *, refused: bool) -> list[str]:
     media = 'application/problem+json' if refused else 'application/json'
     stored = headers.get('cache-control')
     failures = [] if stored == 'no-store' else [f'Cache-Control {stored!r}, the contract says no-store']
@@ -218,7 +218,7 @@ def _refusal_failures(body: _Body, named: tuple[str, tuple[int, ...]]) -> list[s
 class _Check:
     """The batches of one run: A2's answers read, the failures, each batch's times and largest answer."""
 
-    def __init__(self, client: _Client, root: str) -> None:
+    def __init__(self, client: PostingClient, root: str) -> None:
         self.client: Final = client
         self.root: Final = root
         bound, code = contract()
@@ -267,7 +267,7 @@ class _Check:
     def status(self, batch: _Batch) -> int:
         return _OK if self.refusal(batch) is None else _REFUSED
 
-    def sent(self, batch: _Batch) -> _Answer:
+    def sent(self, batch: _Batch) -> Answer:
         """The batch's answer, its size kept and its status judged."""
         answer = self.client.send(f'{self.root}:batchGet{_query(batch[2])}', batch[1])
         self.sizes[batch] = max(self.sizes.get(batch, 0), len(answer.content))
@@ -281,7 +281,7 @@ class _Check:
         if answer.status != self.status(batch):
             return
         refused = answer.status == _REFUSED
-        failures = _header_failures(answer.headers, refused=refused)
+        failures = header_failures(answer.headers, refused=refused)
         body = answer.body()
         if body is None:
             failures.append('the body is not a JSON object')
@@ -334,7 +334,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     state_dir = cast('Path', options.state_dir)
     manifest = json.loads((state_dir / 'manifest.json').read_text(encoding='utf-8'))
     root = f'/terminology/{manifest["terminology"]}@{manifest["version"]}/concepts'
-    check = _Check(_Client(cast('str', options.base_url)), root)
+    check = _Check(PostingClient(cast('str', options.base_url)), root)
     sent = batches(state_dir, check.bound)
     loads = walk_all(check.client, sent, (check.warm, check.timed), options.passes)
     entries = [check.entry(batch, untimed=options.untimed) for batch in sent]
@@ -352,7 +352,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str]) -> int:
-    return command("A3's check of the batch read through HTTP (D5).", argv, run, cut=False)
+    return command("A3's check of the batch read through HTTP (D5).", argv, run, second=None)
 
 
 if __name__ == '__main__':
