@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from oncospec import contract
+from oncospec import search
 from oncospec import store
 from oncospec.service import create_app
 from tests.hierarchy_support import EVEN
@@ -101,6 +102,12 @@ def _declarations(version: str) -> str:
 
 
 TOP_PATH: Final = '/top-concepts'
+SEARCH_PATH: Final = '/concepts:search'
+"""A8, searched for a word that the synthetic hierarchy's classes hold in their names: more than a page of them."""
+
+
+def search_path(version: str) -> str:
+    return f'/terminology/ncit@{version}{SEARCH_PATH}?q=synthetic&match=any'
 
 
 def top_path(version: str) -> str:
@@ -163,6 +170,10 @@ def crawl(client: TestClient, version: str) -> dict[str, Page]:
     cursor = top.answer.json()['nextCursor']
     assert cursor is not None, f'{top.url} has no second page'
     pages[f'{TOP_PATH} page 2'] = got(client, with_query(top.url, f'cursor={cursor}'))
+    found = pages[SEARCH_PATH] = got(client, search_path(version))
+    cursor = found.answer.json()['nextCursor']
+    assert cursor is not None, f'{found.url} has no second page'
+    pages[f'{SEARCH_PATH} page 2'] = got(client, with_query(found.url, f'cursor={cursor}'))
     for rest in VALUE_SET_READS:
         url = value_set_path(version, rest)
         first = pages[f'{VALUE_SET}{rest}'] = got(client, url)
@@ -203,7 +214,9 @@ def client(database: Database, reader: Reader, tmp_path: Path) -> Iterator[TestC
         for version in PINNED
     ]
     _ = load_current(database, *states)
-    with TestClient(create_app(), follow_redirects=False) as running:
+    for state in states:
+        _ = search.build(state, tmp_path / 'index')
+    with TestClient(create_app(search=tmp_path / 'index'), follow_redirects=False) as running:
         yield running
 
 
@@ -332,7 +345,7 @@ def _missed(paths: list[str]) -> list[str]:
     it is named in `NOT_CRAWLED` with its reason."""
     templates = {_CONCEPT + urlsplit(rest).path for _, rest in FIRST_PAGES}
     templates |= {'/terminology/{t}@{v}/value-sets/{id}' + rest for rest in VALUE_SET_READS}
-    templates |= {'/terminology/{t}@{v}' + rest for rest in (KINDS_PATH, TOP_PATH)}
+    templates |= {'/terminology/{t}@{v}' + rest for rest in (KINDS_PATH, TOP_PATH, SEARCH_PATH)}
     crawled = {*LISTINGS, *STATELESS}
     return [
         path

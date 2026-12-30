@@ -282,7 +282,7 @@ test('a link takes the arrangement to the next concept, without filter, order or
 	await chosen(page, 'Graph above table');
 });
 
-test('"Open a code" takes the arrangement to the next concept', async ({ page }) => {
+test('"Find a name or a code" takes the arrangement to the next concept', async ({ page }) => {
 	await open(page, at('C400'));
 	await choose(page, 'Graph only');
 
@@ -299,7 +299,7 @@ test('a code that is typed while the page writes its address stays in the field'
 	// In one step, before the page has written the address.
 	await button(page, 'Graph only').evaluate((element: HTMLElement) => {
 		element.click();
-		const field = document.querySelector<HTMLInputElement>('#code');
+		const field = document.querySelector<HTMLInputElement>('#find');
 		if (!field) throw new Error('no field for a code');
 		field.value = 'C15';
 		field.dispatchEvent(new Event('input', { bubbles: true }));

@@ -143,6 +143,11 @@ input:not([type='checkbox']) {
 	width: 9rem;
 }
 
+input.find {
+	width: 17rem;
+	max-width: 100%;
+}
+
 button {
 	border-color: var(--accent);
 	background: var(--accent);

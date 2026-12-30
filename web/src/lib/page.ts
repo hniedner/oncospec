@@ -53,7 +53,7 @@ export async function loadConcept(fetcher: typeof fetch, release: Release, code:
 }
 
 /** The history of the code at `at`; nothing where neither the release nor its history file knows the code. */
-async function loadHistory(api: Api, at: string): Promise<History | undefined> {
+export async function loadHistory(api: Api, at: string): Promise<History | undefined> {
 	try {
 		const { events, license } = await api.read<Schemas['HistoryAnswer']>(`${at}/history`);
 		return { events, attribution: license.attribution };

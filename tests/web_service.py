@@ -4,7 +4,8 @@ database of its own, served with the built pages until it is stopped, then dropp
 Usage: python -m tests.web_service <built pages> <port>
 
 It needs the PostgreSQL server and the environment the tests need. The releases hold only what is written here, small
-enough to read, and none of it exists in NCIt: `99.02b`, current, with its history file, and `99.01a`, without one.
+enough to read, and none of it exists in NCIt: `99.02b`, current, with its history file and a search index, and
+`99.01a`, without either.
 """
 
 import itertools
@@ -16,6 +17,7 @@ import tempfile
 from typing import Final
 from xml.sax.saxutils import escape
 
+from oncospec import search
 from oncospec import service
 from oncospec import store
 from tests.ncit_support import DEPRECATED
@@ -203,6 +205,23 @@ def _very_large_family() -> str:
     )
 
 
+def _searched() -> str:
+    """What the search page needs beyond the concepts above, below C6000, a child no table of the tests reaches: C850
+    and C851 have names that begin like codes the release does not hold; C852 has a synonym and no preferred name; and
+    "shelf" finds 43 concepts, C901 to C943, more than two pages. C901 has the long semantic types."""
+    place = parent('C6000')
+    long_types = ('Amino Acid, Peptide, or Protein', 'Immunologic Factor', 'Pharmacologic Substance')
+    return ''.join(
+        (
+            _concept('C850', 'C3', place),
+            _concept('C851', 'C1 Esterase Inhibitor', place),
+            _concept('C852', None, place, synonyms=('Nameless Wonder',)),
+            _concept('C901', 'Shelf Item 01', place, types=long_types),
+            *(_concept(f'C{900 + at}', f'Shelf Item {at:02}', place) for at in range(2, 44)),
+        )
+    )
+
+
 HISTORY: Final = (
     'C14|create|12-Aug-03|null',
     'C14|merge|31-Aug-26|C14',
@@ -241,6 +260,7 @@ def build_releases(directory: Path) -> tuple[Path, Path]:
     current.mkdir()
     history = write_history(current, *HISTORY, version=CURRENT)
     whole = _WALK + _SPECIAL + _many_paths() + _listed() + _large_family() + _very_large_family()
+    whole += _searched()
     return (
         build_document(earlier, release(EARLIER, _WALK)),
         build_document(current, release(CURRENT, whole), history=history),
@@ -262,7 +282,9 @@ def main(pages: str, port: str) -> None:
             for state in states:
                 database.run(lambda connection, state=state: store.load(connection, state))
             database.run(lambda connection: store.activate(connection, 'ncit', CURRENT))
-            service.serve('127.0.0.1', int(port), Path(pages))
+            indexes = Path(directory) / 'search'
+            _ = search.build(states[1], indexes)  # the current release alone: the earlier one has no index
+            service.serve('127.0.0.1', int(port), Path(pages), indexes)
 
 
 if __name__ == '__main__':

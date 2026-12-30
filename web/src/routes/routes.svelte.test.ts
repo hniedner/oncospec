@@ -1,13 +1,16 @@
 import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { handleError } from '../hooks.client.ts';
 import { ProblemError } from '#lib/api.svelte.ts';
+import { way } from '#lib/way.ts';
 import type { Release } from '#lib/address.ts';
 import { load as loadConcept } from './[release]/concepts/[code]/+page';
 import ConceptRoute from './[release]/concepts/[code]/+page.svelte';
 import { load as loadRelease } from './[release]/+layout';
 import { load as loadReleaseStart } from './[release]/+page';
+import { load as loadSearch } from './[release]/search/+page';
+import SearchRoute from './[release]/search/+page.svelte';
 import ReleaseStart from './[release]/+page.svelte';
 import Failure from './+error.svelte';
 import { load as loadReleases } from './+layout';
@@ -192,6 +195,22 @@ test('two terminologies with one version are each offered for a release that is 
 	]);
 });
 
+test('a search in a release that is not loaded is offered in each that is', () => {
+	Object.assign(kit.page, {
+		error: { release: 'ncit@26.07a', message: 'x' },
+		data: { releases: [now, past] },
+		params: { release: 'ncit@26.07a' },
+		url: at('/ncit@26.07a/search?q=ewing+sarcoma')
+	});
+
+	render(Failure);
+
+	expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+		'/ncit@26.09d/search?q=ewing+sarcoma',
+		'/ncit@26.08e/search?q=ewing+sarcoma'
+	]);
+});
+
 test('without any release the page says that none is loaded, and offers no choice', () => {
 	Object.assign(kit.page, { error: { message: 'x' } });
 	render(Failure);
@@ -204,23 +223,23 @@ function layout(params: object, search = '') {
 	render(Layout, { props: { data: data as never, params: {} as never, children: (() => undefined) as never } });
 }
 
-test('the header keeps the release of the address, and opens a code in it', async () => {
+test('the header keeps the release of the address, and finds a text in it', async () => {
 	layout({ release: 'ncit@26.08e' });
-	const field = screen.getByRole('textbox', { name: 'Open a code' });
+	const field = screen.getByRole('textbox', { name: 'Find a name or a code' });
 
-	await fireEvent.input(field, { target: { value: 'x1' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+	await fireEvent.input(field, { target: { value: ' ' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
 	await waitFor(() => {
-		expect(screen.getByRole('alert').textContent).toContain('C4817');
+		expect(screen.getByRole('alert').textContent).toBe('Type a name or a code.');
 	});
 	for (const arrived of kit.arrivals) arrived({ type: 'link' });
 	await waitFor(() => {
 		expect(screen.getByRole('alert').textContent).toBe('');
 	});
-	await fireEvent.input(field, { target: { value: ' c15' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+	await fireEvent.input(field, { target: { value: ' 5-FU & c15' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
 
-	expect(kit.goto.mock.calls).toEqual([['/ncit@26.08e/concepts/C15']]);
+	expect(kit.goto.mock.calls).toEqual([['/ncit@26.08e/search?q=5-FU+%26+c15']]);
 	expect(screen.getByRole('contentinfo').textContent).toContain('NCIt. Licence: CC BY 4.0');
 });
 
@@ -237,6 +256,105 @@ test.each([
 	await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
 
 	expect(kit.goto.mock.calls).toEqual([[target]]);
+});
+
+test('on the page of a search another release searches the same text, and the field holds it', async () => {
+	Object.assign(kit.page, {
+		params: { release: 'ncit@26.09d' },
+		url: at('/ncit@26.09d/search?q=kin&view=table&size=1'),
+		data: { kind: 'search', text: 'kin' }
+	});
+	const data = { releases: [now, past] };
+	render(Layout, { props: { data: data as never, params: {} as never, children: (() => undefined) as never } });
+	expect(screen.getByRole('main').textContent).toContain('without them: size.');
+	for (const arrived of kit.arrivals) arrived({ type: 'link' });
+	await waitFor(() => {
+		expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('kin');
+	});
+
+	await fireEvent.change(screen.getByRole('combobox', { name: 'Release' }), { target: { value: '1' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+
+	expect(kit.goto.mock.calls).toEqual([['/ncit@26.08e/search?q=kin&view=table']]);
+});
+
+const concepts = '/terminology/ncit@26.09d/concepts';
+const problem = (type: string, status: number) => Response.json({ type: `/problems/${type}` }, { status });
+const hit = (number: number) => ({ code: `C${String(number)}`, active: true, childCount: 0, matched: 'P90' });
+const first = { license, hits: [hit(1)], total: 2, next: `${concepts}:search?page=2` };
+/** What the service answers, by the beginning of what is asked; anything else is no concept and has no history. */
+const answers = (known: Record<string, () => Response>) =>
+	vi.fn((asked: string) => {
+		const found = Object.entries(known).find(([beginning]) => asked.startsWith(beginning));
+		return Promise.resolve(found ? found[1]() : problem('unknown-concept', 404));
+	});
+const searched = (text: string, fetch: ReturnType<typeof answers>) =>
+	run(loadSearch, { fetch, parent: parent({ release: now }), url: at(`/ncit@26.09d/search?q=${text}`) });
+
+describe('a search', () => {
+	test.each([
+		['a concept', 'c9 anatomy', { [`${concepts}/C9`]: () => Response.json({ concept: { name: 'Anatomy' } }) }, true],
+		[
+			'a concept of another name',
+			'c9 b',
+			{ [`${concepts}/C9`]: () => Response.json({ concept: { name: 'A' } }) },
+			false
+		],
+		['a concept without a name', 'c9 b', { [`${concepts}/C9`]: () => Response.json({ concept: {} }) }, false],
+		['the history', 'c9', { [`${concepts}/C9/history`]: () => Response.json({ license, events: [] }) }, true],
+		['nothing', 'c9', {}, false],
+		['no published history', 'c9', { [`${concepts}/C9/history`]: () => problem('history-not-published', 404) }, false]
+	])('for a code that %s knows', async (_who, text, known, opens) => {
+		const fetch = answers({ [`${concepts}:search`]: () => Response.json({ ...first, total: 1 }), ...known });
+		const found = await searched(`${text}&view=graph`, fetch).catch((thrown: unknown) => thrown);
+
+		if (opens) expect(isRedirect(found) && found.location).toBe('/ncit@26.09d/concepts/C9?view=graph');
+		else expect(found).toMatchObject({ kind: 'search', text, view: 'graph', attribution: 'NCIt' });
+	});
+
+	test.each([
+		['', {}, 'no text'],
+		['kin', { [`${concepts}:search`]: () => problem('search-not-built', 404) }, 'not built'],
+		['kin', { [`${concepts}:search`]: () => problem('invalid-request', 400) }, 'refused']
+	])('for the text "%s" that finds nothing, says why', async (text, known, reason) => {
+		expect(await searched(text, answers(known))).toMatchObject({ search: { reason }, attribution: undefined });
+	});
+
+	test('that has no answer now is for the error page, which offers to try again', async () => {
+		const away = answers({ [`${concepts}:search`]: () => problem('search-unavailable', 503) });
+
+		await expect(searched('kin', away)).rejects.toMatchObject({ passing: true });
+	});
+
+	test('keeps its rows for the way back, and reads anew for another text', async () => {
+		let failing = true;
+		const fetch = answers({
+			[`${concepts}:search?page=2`]: () =>
+				failing ? problem('internal-error', 500) : Response.json({ ...first, hits: [hit(2)], next: null }),
+			[`${concepts}:search`]: () => Response.json(first),
+			[`${concepts}:batchGet`]: () => problem('store-unavailable', 503)
+		});
+		const data = await searched('kin', fetch);
+		const { unmount } = render(SearchRoute, { props: { data: data as never, params: {} as never } });
+		await screen.findByText('not loaded');
+		expect(screen.getAllByText('C1')).toHaveLength(1); // a concept without a name: its code stands once
+		await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Show 1 more' }));
+		expect((await screen.findByRole('alert')).textContent).toContain('did not come');
+		failing = false;
+		await fireEvent.click(screen.getByRole('button', { name: 'Show 1 more' }));
+		await waitFor(() => {
+			expect(document.activeElement?.textContent).toBe('C2');
+		});
+		unmount();
+
+		const held = (data as unknown as { search: object }).search;
+		way.back = true;
+		expect(await searched('kin', fetch)).toHaveProperty('search', held);
+		way.back = false;
+		expect(await searched('kin', fetch)).not.toHaveProperty('search', held);
+	});
 });
 
 test('after a move the reader stands at the heading; an address the table writes is no move', () => {
@@ -312,15 +430,15 @@ test.each([
 
 test('the code of the open concept goes nowhere; another takes the arrangement of the address along', async () => {
 	layout({ release: 'ncit@26.09d', code: 'C15' }, '?view=table');
-	const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Open a code' });
+	const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Find a name or a code' });
 
 	await fireEvent.input(field, { target: { value: ' c15 ' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
 	expect([field.value, kit.goto.mock.calls]).toEqual(['', []]);
 	await fireEvent.input(field, { target: { value: 'C9' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
 
-	expect(kit.goto.mock.calls).toEqual([['/ncit@26.09d/concepts/C9?view=table']]);
+	expect(kit.goto.mock.calls).toEqual([['/ncit@26.09d/search?q=C9&view=table']]);
 });
 
 test.each([
@@ -338,8 +456,8 @@ test('the code of a page that failed can be opened again', async () => {
 	Object.assign(kit.page, { error: { message: 'away' } });
 	layout({ release: 'ncit@26.09d', code: 'C15' });
 
-	await fireEvent.input(screen.getByRole('textbox', { name: 'Open a code' }), { target: { value: 'C15' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+	await fireEvent.input(screen.getByRole('textbox', { name: 'Find a name or a code' }), { target: { value: 'C15' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
 
-	expect(kit.goto.mock.calls).toEqual([['/ncit@26.09d/concepts/C15']]);
+	expect(kit.goto.mock.calls).toEqual([['/ncit@26.09d/search?q=C15']]);
 });
