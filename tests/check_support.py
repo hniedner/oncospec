@@ -1,17 +1,25 @@
 # pyright: reportAny=false, reportExplicitAny=false
 # pyright: reportUnknownArgumentType=false, reportUnknownMemberType=false, reportUnknownVariableType=false
 # (the answers are JSON)
-"""What the tests of the checking scripts that go through HTTP (`check_a4`, `check_a5`) share: the service wrapper in
+"""What the tests of the checking scripts that go through HTTP share: the service wrapper in
 which differences are planted, and the run of a script against it."""
 
+from contextlib import contextmanager
+from dataclasses import dataclass
 import json
+import time
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
 from typing import final
 
+import pytest
+
+from tests.service_support import serving
+
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from collections.abc import Generator
     from collections.abc import Sequence
     from pathlib import Path
 
@@ -114,3 +122,41 @@ class Run:
         report = self.directory / 'report.json'
         status = self.main([str(self.state), str(cut), str(report), '--base-url', self.url, *extra])
         return status, json.loads(report.read_text(encoding='utf-8'))
+
+
+async def send_json(send: Send, status: int, body: dict[str, Any], etag: str) -> None:
+    """A fake service's answer: JSON where it is 200, a problem otherwise."""
+    kind = b'application/json' if status == 200 else b'application/problem+json'
+    headers = [(b'content-type', kind), (b'etag', etag.encode())]
+    await send({'type': 'http.response.start', 'status': status, 'headers': headers})
+    await send({'type': 'http.response.body', 'body': json.dumps(body).encode()})
+
+
+@dataclass
+class ReleaseRun[F: ASGIApp]:
+    """A checking script (`main`) that reads a release's OWL file, run against the service `fake` behind `front`."""
+
+    main: Callable[[Sequence[str]], int]
+    release: str
+    directory: Path
+    front: Front
+    fake: F
+    url: str
+
+    def __call__(self, *extra: str, release: str | None = None) -> tuple[int, dict[str, Any]]:
+        """The script's exit status and its report."""
+        source, report = self.directory / 'Thesaurus.owl', self.directory / 'report.json'
+        _ = source.write_text(self.release if release is None else release, encoding='utf-8')
+        status = self.main([str(source), str(report), '--base-url', self.url, *extra])
+        return status, json.loads(report.read_text(encoding='utf-8'))
+
+
+@contextmanager
+def release_run[F: ASGIApp](
+    main: Callable[[Sequence[str]], int], release: str, fake: F, directory: Path
+) -> Generator[ReleaseRun[F]]:
+    """`main` ready to run on the OWL text `release` against `fake`, with a clock that moves only as `Front` answers."""
+    front = Front(fake)
+    with pytest.MonkeyPatch.context() as patch, serving(front) as port:
+        patch.setattr(time, 'perf_counter', lambda: front.now)
+        yield ReleaseRun(main, release, directory, front, fake, f'http://127.0.0.1:{port}')
