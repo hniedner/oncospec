@@ -1690,8 +1690,11 @@ which the package names its store, since the order depends on it; it names no fi
   - **Who meets it:** four people at the same moment, each with a text of many such words. Tried apart, four times the
     same text at once: up to five of the commonest words took at most 0.66 s; from seven words on one of four was
     refused. "lung cancer", "breast carcinoma", "cell" and "gene fusion" at once took at most 0.14 s.
-  - **Why:** the searches of one process take turns, so four wait for the sum of all. The remedy belongs in the package,
-    by D34's own rule. No floor or limit was changed.
+  - **Why:** the searches of one process take turns, so four wait for the sum of all.
+  - **What helps:** several server processes (#178). With four, 95 to 100 of 100 came within 1 s in five of six rounds, and
+    66 in one, where the system gave two or three connections to the same process (2026-12-30, 06:11 to 06:27 PST, a load
+    of 7 to 14). One such search is made cheaper in the package, by D34's own rule. Until then the rule is not met for the
+    commonest words, and no floor or limit was changed.
 - **It is built of tsi's kind `sample`,** with a stand-in for a model, because tsi 1.0.0 builds no index for words alone. Its
   vectors are never searched. It ends with tsi's build for words alone, or with a real model for search by meaning.
 - **It is derived, never a source:** from the state's own `names.jsonl`, and bound to the state's manifest.
