@@ -85,6 +85,9 @@ view of one stays bounded; past it the build fails (D26)."""
 MAX_VERSIONS = 100
 """The most versions of one data element (the export of 1 July 2026: 6 at most), so that the service's list of them
 stays bounded; past it the build fails (D26)."""
+MAX_CONCEPTS = 100
+"""The most concepts of one value meaning, object class, property or representation (the export of 1 July 2026: 22 at
+most), each of which the service looks up in a release; past it the build fails (D26)."""
 
 type Json = str | list[Json] | dict[str, Json]
 type Use = dict[str, object]  # a line of concept usage
@@ -215,6 +218,8 @@ def _concepts_of(kind: str, pair: tuple[str, str], item: dict[str, Json], place:
         raise BuildError(f'{place}: {kind} {pair[0]}@{pair[1]} holds {_DETAILS} that are not a list of concept items')
     if not all(isinstance(concept, dict) and isinstance(concept.get(_CODE), str) for concept in details):
         raise BuildError(f'{place}: {kind} {pair[0]}@{pair[1]} holds a concept item without a code')
+    if len(details) > MAX_CONCEPTS:
+        raise BuildError(f'{place}: {kind} {pair[0]}@{pair[1]}: more than {MAX_CONCEPTS} concepts')
     return cast('list[dict[str, Json]]', details)
 
 
@@ -467,6 +472,9 @@ def _reading(meaning: dict[str, Json]) -> _Reading | None:
     codes, origins, orders = (_tokens(meaning, tag) for tag in _LISTS)
     if not codes:
         return None
+    if len(codes) > MAX_CONCEPTS:
+        label = _label(meaning, _KEYS['value meaning'])
+        raise BuildError(f'value meaning {label}: more than {MAX_CONCEPTS} concepts')
     if '' in codes:
         raise BuildError(f'value meaning {_label(meaning, _KEYS["value meaning"])}: an empty code in {_LISTS[0]}')
     paired = [each if len(each) == len(codes) else [''] * len(codes) for each in (origins, orders)]

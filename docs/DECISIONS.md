@@ -1756,3 +1756,5 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
 - **Size.** The build refuses a data element whose line is over 1,000,000 bytes (the largest of the 1 July export:
   160,820), so the full view, which is not paged, stays bounded (D26). It also refuses an export with more than 100
   versions of one data element (today: 6 at most), so the list of versions, which is not paged either, does too.
+  And it refuses a value meaning, an object class, a property or a representation with more than 100 concepts (today: 22,
+  11, 16 and 11 at most): each concept costs a look into the release, so a page of 100 values stays bounded.
