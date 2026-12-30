@@ -71,7 +71,7 @@ COUNTS: Final[dict[str, Any]] = {
         'permissible_values.jsonl': 65,
     },
     'concept_usage': 278,
-    'limits': {'unequal-lists': 4, 'no-origin': 6, 'compound': 33},
+    'limits': {'unequal-lists': 4, 'no-origin': 6, 'compound': 33, 'other-source': 1},
 }
 ITEM_TABLES: Final = tuple(
     name.removesuffix('.jsonl') for name in COUNTS['items'] if not name.startswith('permissible')
@@ -663,6 +663,26 @@ def test_a_structured_concept_is_checked_against_ncit_only_with_the_ncit_origin(
     assert bool(run.naming('concept_usage', ELEMENT)) is ncit, run.report['failures']
 
 
+OTHER_SOURCE_PAIR: Final = '16318830@1'  # its object class holds C86041, of NCI Thesaurus by its origin and CTCAE_CODE
+
+
+@pytest.mark.parametrize(
+    'change',
+    ["(document - 'limits') || '{\"ncit\": false}'", "document - 'limits'"],
+    ids=['as before D4 was corrected', 'without its limit'],
+)
+def test_a_reference_of_another_source_is_ncit_by_its_origin_and_named(loaded_registry: Loaded, change: str) -> None:
+    """Given a use whose origin is NCI Thesaurus and whose source is another, when the store says it is none, or leaves
+    out its limit, then a failure names concept usage and the data element."""
+    loaded_registry.change(
+        f"update {{s}}.concept_usage set document = {change} where code = 'C86041'"  # noqa: S608 - a test's own text
+    )
+
+    run = loaded_registry.compare()
+
+    assert run.naming('concept_usage', OTHER_SOURCE_PAIR)
+
+
 STANDALONE_PAIR: Final = '6762857@1'  # no other data element has its property, representation or meanings
 
 
@@ -678,6 +698,7 @@ class Form:
     ncit: bool
     limits: list[str]
     reverted: str
+    source: str = 'NCI_CONCEPT_CODE'
 
 
 FORMS: Final = [
@@ -696,6 +717,19 @@ FORMS: Final = [
             """(document - 'limits') || '{"ncit": true}'""",
         ),
         id='compound',
+    ),
+    pytest.param(
+        Form(
+            'property',
+            'C15220',
+            'C45255::24',
+            'C45255::24',
+            False,
+            ['compound'],
+            """document || '{"limits": ["compound", "other-source"]}'""",
+            source='CTCAE_CODE',
+        ),
+        id='compound-of-another-source',
     ),
     pytest.param(
         Form(
@@ -734,9 +768,10 @@ def load_with_form(database: Database, directory: Path, form: Form) -> Loaded:
     around = '{}' if form.role == 'value meaning' else '<PREFERRED_NAME>{}</PREFERRED_NAME>'
     old, new = (around.format(code).encode() for code in (form.replaced, form.written))
     assert data[start:end].count(old) == 1
-    export = zipped(
-        directory / 'form.zip', {member.name: data[:start] + data[start:end].replace(old, new) + data[end:]}
-    )
+    before, after = data[start:end].split(old)
+    if form.source != 'NCI_CONCEPT_CODE':  # the source of the same concept, which follows its code
+        after = after.replace(b'>NCI_CONCEPT_CODE<', f'>{form.source}<'.encode(), 1)
+    export = zipped(directory / 'form.zip', {member.name: data[:start] + before + new + after + data[end:]})
     state_dir = directory / 'form-state'
     cadsr.build(export, state_dir)
     database.run(lambda connection: store.load(connection, state_dir))
@@ -757,13 +792,14 @@ def load_with_form(database: Database, directory: Path, form: Form) -> Loaded:
 def test_a_code_read_by_the_standalone_rule_is_no_failure(database: Database, tmp_path: Path, form: Form) -> None:
     """Given an export whose structured concept has a padded, compound or free-text code, or whose value meaning has a
     free-text one, and the store built from it, then there is no failure, and a compound one is counted among the
-    compound codes."""
+    compound codes, never among the references of another source."""
     loaded = load_with_form(database, tmp_path, form)
 
     run = loaded.compare()
 
     assert (run.code, run.report['failures']) == (0, [])
     assert run.report['counts']['limits']['compound'] == COUNTS['limits']['compound'] + len(form.limits)
+    assert run.report['counts']['limits']['other-source'] == COUNTS['limits']['other-source']
 
 
 @pytest.mark.parametrize('form', FORMS)
@@ -831,6 +867,11 @@ def test_a_reading_of_a_value_meanings_concept_lists_that_differs_is_named(loade
             """jsonb_set(document, '{counted_by_builder,limits,compound}', '34', false)""",
             'count limits.compound: the builder counted 34, the export holds 33',
             id='compound',
+        ),
+        pytest.param(
+            """jsonb_set(document, '{counted_by_builder,limits,other-source}', '0', false)""",
+            'count limits.other-source: the builder counted 0, the export holds 1',
+            id='other-source',
         ),
         pytest.param(
             """jsonb_set(document, '{counted_by_builder,concept_usage}', '279', false)""",
