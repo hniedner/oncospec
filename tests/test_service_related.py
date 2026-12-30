@@ -341,14 +341,11 @@ class Reading:
         return found
 
     def ties(self, this: Item, other: Item) -> list[str]:
-        same_concepts = all(
-            self.word(mine, theirs)[0] == 'same-concepts'
-            for mine, theirs in ((this.object_class, other.object_class), (this.prop, other.prop))
-        )
+        divided = (this.object_class.codes, this.prop.codes) != (other.object_class.codes, other.prop.codes)
         holds = (
             this.ref[0] == other.ref[0],
             this.concept == other.concept,
-            bool(this.joint) and this.joint == other.joint and not same_concepts,
+            bool(this.joint) and this.joint == other.joint and divided,
         )
         return [tie for tie, true in zip(TIES, holds, strict=True) if true]
 
@@ -623,7 +620,9 @@ def wide_export() -> list[str]:
         110: export.domain('V9', numbered(41, 42, 43, 44, words=('red', 'green', 'x', 'y'))),
         111: other,
         112: export.domain('F1', datatype='NUMBER', unit='mg'),
-        113: export.domain('V11', numbered(51, 52, 53, 54, words=('RED', 'GREEN', 'BLUE', 'ärger'))),
+        113: export.domain('V11', numbered(51, 52, 53, 54, words=('RED', 'GREEN\u00a0', '\u2003BLUE', 'ärger'))),
+        114: export.domain('V12', numbered(1, 2, 3, 4, words=('', ' ', '', ' '))),
+        115: export.domain('V13', numbered(1, 2, words=('', ' '))),
     }
     for public_id, held in domains.items():
         export.add(public_id, same, held, concept='asked')
@@ -644,6 +643,7 @@ def wide_export() -> list[str]:
         132: ('C900999*', PR),
         133: ('C900111*~', PR),
         134: (None, PR),
+        135: (None, PR),
         141: (OC, 'C900211*'),
         142: (OC, 'C900200*'),
         143: (OC, 'C900220*'),
@@ -815,6 +815,8 @@ BY_HAND: Final[dict[str, tuple[str, str, str, tuple[str, ...]]]] = {
             111: 'not-related',
             112: 'not-related',
             113: 'same-words',
+            114: 'same-meanings',
+            115: 'part-of-meanings',
         }.items()
     },
     **{
@@ -834,6 +836,7 @@ BY_HAND: Final[dict[str, tuple[str, str, str, tuple[str, ...]]]] = {
             132: ('not-related', 'same-concepts'),
             133: ('not-related', 'same-concepts'),
             134: ('no-primary-concept', 'same-concepts'),
+            135: ('no-primary-concept', 'same-concepts'),
             141: ('same-concepts', 'narrower'),
             142: ('same-concepts', 'broader'),
             143: ('same-concepts', 'not-related'),
@@ -891,6 +894,8 @@ def test_the_second_reading_gives_what_was_worked_out_by_hand() -> None:
     assert found['108@1']['valueDomain']['meanings'] == {'common': 3, 'together': 7}
     assert found['109@1']['valueDomain']['written'] == {'common': 3, 'together': 6}
     assert found['109@1']['valueDomain']['meanings'] == {'common': 1, 'together': 8}
+    undivided = next(e for e in reading.related('134@1') if e['id'] == '135')
+    assert 'ties' not in undivided  # both without an object class
     for ref, words in FREE_BY_HAND.items():
         said = {f'{e["id"]}@1': e['valueDomain']['word'] for e in reading.related(ref)}
         assert {other: said.get(other) for other in words} == words, ref
@@ -1034,7 +1039,7 @@ def test_an_entry_of_the_list_holds_each_of_its_fields(wide: Served) -> None:
 def _common_rows() -> list[str]:
     """1@1 and 2@1 share a domain of one meaning (C900601), and unrelated components. Fillers hold that meaning
     among two others, so below half; with them five elements that are not retired hold it, and two retired ones do.
-    3@1 and 4@1 share that meaning and a meaning nothing else holds."""
+    3@1 has that meaning and one nothing else holds."""
     export = Export()
 
     def add(public_id: int, key: str, values: list[tuple[int, str]], status: str = 'RELEASED') -> None:
