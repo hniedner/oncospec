@@ -120,6 +120,7 @@ def test_the_service_agrees_with_the_files_and_the_report_counts_what_they_hold(
     counted = {'rows': 8, 'codes': 4, 'without_row': 99, 'without_concept': 1, 'most': MOST, 'replaced': 3}
     found = {'twice': ['C3'], 'active': ['C1'], 'retired_survivors': 1, 'compared': {'histories': 103, 'results': 103}}
     assert {name: report[name] for name in counted | found} == counted | found
+    assert list(report['most']) == list(MOST)  # the most rows first, then by number
     assert report['state'] == {'terminology': 'ncit', 'version': '26.09d'}
 
 
@@ -134,14 +135,44 @@ def test_the_timed_reads_are_the_rules_ones_as_often_as_asked(check: Check, fron
     assert urls.count(BATCH) == 3 + 4 * 3
 
 
+def test_the_timed_reads_are_those_with_the_most_to_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given batches of at most 8 keys and one code of the most rows, then timed are its history, that of the code with
+    two replacements and of the active one with a replacement; and the batches of the codes with the most rows, of the
+    concepts with the most annotations, of the merged codes, and of a quarter of a batch of those."""
+    monkeypatch.setattr(check_a7, 'BOUND', 8)
+    monkeypatch.setattr(check_a7, '_MOST', 1)
+    source = tmp_path / 'source.owl'
+    _ = source.write_text(_release(), encoding='utf-8')
+    history = write_history(tmp_path, *LINES, *(f'C10|split|0{day}-Jan-21|C11' for day in range(1, 6)))
+
+    reads = check_a7.Expected(source, history).timed()
+
+    assert reads == [
+        *(('history', (code,)) for code in ('C10', 'C3', 'C1')),
+        ('replacements', ('C10', 'C3', 'C1', 'C4', 'C900')),
+        ('replacements', ('C3', 'C4', 'C1', 'C2', 'C10', 'C11', 'C12', 'C13')),
+        ('replacements', ('C1', 'C3', 'C900')),
+        ('replacements', ('C1', 'C3')),
+    ]
+
+
 PLANTED: Final[dict[str, tuple[str, Callable[[Body], object], tuple[str, ...]]]] = {
     'an event dropped': (f'{ROOT}/C3/history', lambda body: body['events'].pop(), ('history of C3:', 'events')),
-    'a member more': (f'{ROOT}/C2/history', lambda body: body.update(total=0), ('history of C2:', 'total')),
+    'a member more': (
+        f'{ROOT}/C2/history',
+        lambda body: body.update(total=0),
+        ("history of C2: total 0, the files give 'absent'",),
+    ),
     'a member more, null': (f'{ROOT}/C2/history', lambda body: body.update(total=None), ('C2:', 'total None')),
     'a member of the other route': (f'{ROOT}/C2/history', lambda body: body.update(results=[]), ('C2:', 'results')),
     'the concept': (f'{ROOT}/C900/history', lambda body: body['concept'].update(active=False), ('C900', 'concept')),
-    'edits not named': (f'{ROOT}/C2/history', lambda body: body.pop('notIncluded'), ('C2', 'notIncluded')),
+    'edits not named': (
+        f'{ROOT}/C2/history',
+        lambda body: body.pop('notIncluded'),
+        ("notIncluded 'absent', the files give ['modify']",),
+    ),
     'the licence': (f'{ROOT}/C2/history', lambda body: body['license'].pop('attribution'), ('C2', 'licence')),
+    'no licence': (f'{ROOT}/C2/history', lambda body: body.pop('license'), ('C2', 'licence')),
     'a survivor': (BATCH, lambda body: body['results'][0]['replacements'][0].update(code='C4'), ('from C1', "'C4'")),
     'active': (BATCH, lambda body: body['results'][2].update(active=True), ('100 codes from C1', "'key': 'C3'")),
     'a result dropped': (BATCH, lambda body: body['results'].pop(), ('99 results for 100 keys',)),

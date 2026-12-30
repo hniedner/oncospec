@@ -21,12 +21,12 @@ Each task ends with something to take along: a button copies the code with its n
 of the same release. Each can be done by keyboard alone, and without the graph. Task 4 also holds for a code that only
 the history file knows, such as C227507, merged into C191688.
 
-Search by name is not in step 1 (D30). Task 5 is the way round it and no replacement.
+Search by name was not in step 1 (D30) and came after it (#42, D34). Task 5 stays the way for who has no name to type.
 
-## The two pages
+## The three pages
 
-**Start.** A field for a code, the top concepts with their numbers of children, the choice of the release. It says that
-search by name comes later.
+**Start.** The field that every page has at its top, for a name or a code; the top concepts with their numbers of
+children; the choice of the release.
 
 **Concept,** from top to bottom:
 1. Name, code, semantic type, and whether it is in use or retired: A4's `active` (D23). The release's own status words
@@ -44,7 +44,32 @@ search by name comes later.
    marked in the tree too, where it is in sight.
 4. Parents and children: table and graph, linked, in one of five arrangements. A neighbour without children is said to
    have none, in words, and looks like an end in the graph: a bare 0 reads as unknown.
+   **Other relations** (#154; the owner agreed to them from two pictures on 2026-12-29) stand in the same section, in
+   three groups beside "Parents and children": roles, associations, and what other concepts state of this one. Each is a
+   table alone. The page reads the first page of the API's two lists (what the concept states, what others state of it)
+   for the groups' numbers, and the rest when a group is opened. A relation is told in words made from the release's
+   label, which stands in the words' `title`. One that the release marks as `excluding` begins with a red "Excludes", so
+   that it never reads as if it held; or with "Absence", where the label itself says "absent" (one row in 26.09d; the
+   owner's yes, 2026-12-29); or, for any other label, with "Does not hold". Of a role inside a `unionOf` the row says
+   "one of several alternatives", unless it stands in every member of the union and so always holds (four roles in
+   26.09d). Only what the release states of the concept itself is shown, not what holds for it through its parents, and
+   the page says so.
+   "Every member" is every member that has a role: the API numbers the members and does not say how many there are.
+   A change of group takes the graph out of the page, unlike a change of arrangement: the rows chosen, the filter, the
+   order and the page come back, the drawing's zoom and moved nodes do not.
 5. The API requests behind the page, folded.
+
+**Search** (#42; the owner agreed to it from three pictures on 2026-12-29). The concepts with any of the words typed
+in one of their names, in the order of the API: name and code, status, semantic type, number of children, and "found
+by another of its names" where a synonym matched best. Above them stands how words are compared. Twenty rows, and a
+button for twenty more; no page numbers, since the API reads a page only from the one before it, and no sorting or
+filter, which would act on the rows shown alone. The total is told as "concepts with at least one of the words",
+because it is no number of useful results. Back from a concept finds the rows as they were left.
+- **One field for both.** A text that begins with a code opens its concept, but only where the release or its history
+  knows the code: "C3" and "C1 Esterase Inhibitor" are names in NCIt. Two names of 26.09d are the code of another
+  concept: "C225" (Cetuximab) opens Recombinant Interferon Alfa and "C77032" opens Calcium Hydroxide. A second word, as
+  in "C225 antibody", searches them.
+- A release without an index says that it cannot be searched.
 
 Hierarchy, table and graph can each take the whole window (#140), by a button in the tile's upper right corner; the same
 button, or Escape, brings the page back as it was, where it was. The tile stays where it is in the page and lies over
@@ -82,6 +107,7 @@ A page's address is the API's address of the same thing, without `/terminology`:
 | --- | --- |
 | Start | `/` for the current release, `/ncit@26.09d` for a chosen one |
 | A concept | `/ncit@26.09d/concepts/C4817` |
+| A search | `/ncit@26.09d/search?q=herceptin` |
 | Later, a data element | `/cadsr@2026-07-01/data-elements/...`, by the form its API route gets |
 
 - **The release is always in it,** but for the start page of the current one. `/ncit@current/concepts/C4817` is accepted
@@ -92,13 +118,15 @@ A page's address is the API's address of the same thing, without `/terminology`:
   | Name | Values | Default |
   | --- | --- | --- |
   | `view` | `side`, `graph-table`, `table-graph`, `table`, `graph` | `side` |
+  | `group` | `roles`, `associations`, `others` | parents and children |
   | `filter` | text, at most 200 characters | none |
   | `order` | `relation`, `name`, `type`, `children`, with `-` before it for descending | the API's order |
   | `page` | a whole number from 1 | 1 |
 
   An unknown parameter or value is not followed: the default is shown, and the page says so. A name that is no short word
   is not quoted, since it could say anything.
-- **The arrangement goes along** to the next concept and to another release; filter, order and page do not.
+- **The arrangement goes along** to the next concept, through a search, and to another release; group, filter, order and page do
+  not. Filter, order and page are those of the parents and children; the other groups' own are not in the address.
 - **Not in it:** the divider's place, and what was opened or moved in the graph.
 - **While the reader types a filter** the address is written at most four times a second: WebKit refuses more than 100
   writes in 10 seconds, and then follows no link (#119).
@@ -128,6 +156,10 @@ Of 213,524 concepts, 285 have more than 100 children and five more than 1,000; U
   Antibody that is ten requests and 1.75 MB, since only the full view holds the type. For the 3,234 of US
   County it takes 0.25 s here (#119), so nothing changes in the API.
 
+- **The other relations** are read to 5,000 of a list too, and the table says where there are more: value sets with many
+  members are named by up to 33,183 other concepts. Roles and associations are one list, so where a page of it does not
+  come, the table of either tells the number of both.
+
 ## Limits
 
 Proposals, to be confirmed by measurement in #114 and #119, on the owner's Mac against the whole release, at the 95th
@@ -135,7 +167,7 @@ percentile, with an empty browser cache. Sizes are compressed with gzip.
 
 | What | At most |
 | --- | --- |
-| Script for the concept page until its text and table stand | 100 kB |
+| Script for the concept page until its text and table stand, and for the page of a search | 100 kB |
 | Styles | 20 kB |
 | Script for the graph, loaded after the text and only where a graph is drawn | 200 kB |
 | Name, definition and paths on the screen | 1 s |

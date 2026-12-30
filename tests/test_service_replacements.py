@@ -183,6 +183,15 @@ def test_every_key_has_one_result_at_its_position_with_the_members_of_its_outcom
     assert found[6]['replacements'] == [{'code': ABSENT, 'action': 'merge', 'date': '2019-04-06'}]
 
 
+def test_the_last_of_as_many_keys_as_a_request_may_hold_has_its_replacements(released: TestClient) -> None:
+    keys = [*(f'C91{number:04}' for number in range(99)), INTO_ABSENT]
+
+    found = results(asked(released, keys))
+
+    assert [result['outcome'] for result in found] == ['not-found'] * 99 + ['found']
+    assert [each['code'] for each in found[-1]['replacements']] == [ABSENT]
+
+
 def test_the_replacements_are_the_merges_into_another_code_one_per_survivor_and_date_in_the_files_order(
     released: TestClient,
 ) -> None:

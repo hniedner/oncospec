@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { ProblemError } from './api.svelte';
-import { orderOf, readOn, rowKey, rowsOf, sortOf } from './relations';
+import { alternatives, orderOf, readOn, rowKey, rowsOf, sortOf, type Relationship } from './relations';
 
 const item = (code: string) => ({ code, edges: [] });
 const list = (from: number, next: string | null) => ({ items: [item(`C${String(from)}`)], total: 3, next });
@@ -56,4 +56,37 @@ test.each([
 ] as const)('the order "%s" of an address is the table\'s order %o, and back', (order, sort) => {
 	expect(sortOf(order)).toEqual(sort);
 	expect(orderOf(sort)).toBe(order);
+});
+
+/** A role to `code` in one member of a union; `where` is the union's place in the class. */
+const inUnion = (code: string, member: number, where = 0, more: Partial<Relationship> = {}): Relationship => ({
+	direction: 'outgoing',
+	kind: { code: 'R1', type: 'role' },
+	concept: { code },
+	in: 'equivalentClass',
+	expression: 0,
+	nesting: [
+		{ operator: 'intersectionOf', member: where },
+		{ operator: 'unionOf', member },
+		{ operator: 'intersectionOf', member: 0 }
+	],
+	...more
+});
+
+test.each<[string, Relationship[], string[]]>([
+	['stands in one member of two', [inUnion('C1', 0), inUnion('C2', 1)], ['C1', 'C2']],
+	['stands in every member', [inUnion('C1', 0), inUnion('C2', 0), inUnion('C1', 1), inUnion('C3', 1)], ['C2', 'C3']],
+	['stands in two members of three', [inUnion('C1', 0), inUnion('C1', 1), inUnion('C2', 2)], ['C1', 'C2']],
+	['stands in the only member that has a role', [inUnion('C1', 0)], ['C1']],
+	['stands in two unions', [inUnion('C1', 0, 1), inUnion('C2', 1, 1), inUnion('C1', 1, 2)], ['C1', 'C2']],
+	['stands by itself too', [inUnion('C1', 0), inUnion('C2', 1), inUnion('C1', 0, 0, { nesting: [] })], ['C2']],
+	[
+		'is stated by another concept, whose other members are not known here',
+		[inUnion('C1', 0, 0, { direction: 'incoming' }), inUnion('C1', 1, 0, { direction: 'incoming' })],
+		['C1']
+	]
+])('a role that %s: which are only alternatives', (_, relationships, expected) => {
+	const found = relationships.filter(alternatives(relationships)).map(({ concept }) => concept.code);
+
+	expect([...new Set(found)]).toEqual(expected);
 });

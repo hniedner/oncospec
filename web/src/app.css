@@ -143,6 +143,11 @@ input:not([type='checkbox']) {
 	width: 9rem;
 }
 
+input.find {
+	width: 17rem;
+	max-width: 100%;
+}
+
 button {
 	border-color: var(--accent);
 	background: var(--accent);
@@ -419,6 +424,29 @@ summary h2 {
 
 .relations .row {
 	align-items: baseline;
+}
+
+.groups [aria-pressed='true'] {
+	border-color: var(--accent);
+	background: var(--accent);
+	color: var(--on-accent);
+}
+
+.groups [aria-disabled='true'] {
+	cursor: default;
+}
+
+.excludes {
+	border-color: currentColor;
+	color: var(--retired);
+	font-weight: 700;
+}
+
+.stated {
+	padding: 0.75rem;
+	border: 1px solid var(--line);
+	border-radius: 0.5rem;
+	background: var(--surface);
 }
 
 .relations code {

@@ -48,7 +48,8 @@ tables, read by key and by keyset cursor. Our own search and
 completion on PostgreSQL's full-text search are a yardstick for tests and are not served (D34).
 
 **Search index.** One SQLite file of `terminology-semantic-index` for each terminology state, written by `oncospec index`
-from the state's names, with its SHA-256 beside it (D34). It lies in a folder the service may only read.
+from the state's names, with its SHA-256 beside it (D34). It lies in a folder the service may only read
+(`oncospec serve --search`) and is opened, and checked, once at the start.
 
 **Service.** One stateless FastAPI process serving the terminology, registry, bridge and
 platform operations of `spec/operations.yaml`. Cursors are self-contained. The rules that are

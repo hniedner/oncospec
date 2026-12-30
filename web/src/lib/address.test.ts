@@ -3,12 +3,13 @@ import {
 	conceptPath,
 	namedRelease,
 	partsTold,
+	isCode,
 	readTableAddress,
 	releaseName,
 	releasesOf,
 	startPath,
+	searchedText,
 	tableSearch,
-	typedCode,
 	type Release
 } from './address';
 
@@ -53,18 +54,26 @@ test('a terminology without a name of its own is called by its id', () => {
 });
 
 test.each([
-	['C4817', 'C4817'],
-	[' c4817\n', 'C4817'],
-	['C123456789', 'C123456789'],
-	['C1234567890', undefined],
-	['C0', undefined],
-	['4817', undefined],
-	['C 4817', undefined],
-	['C4817 Ewing Sarcoma', 'C4817'], // as the page's own button copies it
-	['C4817Ewing', undefined],
-	['', undefined]
-])('typed as a code, "%s" is %s', (text, code) => {
-	expect(typedCode(text)).toBe(code);
+	['/ncit@26.09d/search?q=%20ewing%09%20sarcoma%0A', 'ewing sarcoma'],
+	['/ncit@26.09d/search?q=5-FU+%26+c%2B', '5-FU & c+'],
+	['/ncit@26.09d/search', ''],
+	['/ncit@26.09d/concepts/C1?q=kin', ''],
+	['/search?q=kin', '']
+])('the address %s searches for "%s"', (address, text) => {
+	expect(searchedText(new URL(address, 'http://localhost'))).toBe(text);
+});
+
+test.each([
+	['C4817', true],
+	['C123456789', true],
+	['C1234567890', false],
+	['C0', false],
+	['c4817', false],
+	['4817', false],
+	['C4817Ewing', false],
+	['', false]
+])('that "%s" has the form of a code is %s', (text, is) => {
+	expect(isCode(text)).toBe(is);
 });
 
 const DEFAULTS = { view: 'side', filter: '', order: '', page: 1 } as const;
