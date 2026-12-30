@@ -25,7 +25,13 @@ async function section() {
 		named: 'C9 Middle',
 		parents: { items: [item('C1', 'Above')], total: 1, next: null },
 		children: { items: [item('C2', 'Below')], total: 1, next: null },
-		api: new Api(() => Promise.resolve(Response.json({ results: [] }))),
+		api: new Api((path) =>
+			Promise.resolve(
+				Response.json(
+					(path as string).includes('/relationships?') ? { relationships: [], total: 0, next: null } : { results: [] }
+				)
+			)
+		),
 		view: { view: 'side', filter: '', order: '', page: 1, unknown: [] },
 		onview: vi.fn()
 	});
