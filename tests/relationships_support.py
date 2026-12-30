@@ -64,6 +64,8 @@ _NS: Final = 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#'
 HUB: Final = 'C40'
 NEAR: Final = 'C41'
 GONE: Final = 'C42'
+NEAR_TYPES: Final = ('Zeta Type', 'Alpha Type', 'Zeta Type')
+"""`NEAR`'s semantic types: two, one twice, in no alphabetical order (#159)."""
 CROWD: Final = 'C50'
 MIDDLE: Final = 'C200'
 ABSENT: Final = 'C500'
@@ -226,6 +228,7 @@ def _hub() -> str:
 def _others() -> str:
     held = _sub(_restriction('R2', HUB))
     near = held + _defined(_restriction('R2', HUB)) + _links('A10', HUB)
+    near += ''.join(f'        <P106>{kind}</P106>\n' for kind in NEAR_TYPES)
     middle = held + _sub(_restriction('R10', HUB)) + _links('A2', HUB)
     deprecated = '<owl:deprecated rdf:datatype="http://www.w3.org/2001/XMLSchema#boolean">true</owl:deprecated>'
     return (

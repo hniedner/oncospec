@@ -1559,7 +1559,7 @@ with the curators' tasks before you build the first page."
   2026-12-26). It comes with #113.
 - **A parent and a child carry the number of their children** (`childCount`), on A4's two lists and the top concepts: also
   OncoSpec's own addition, ruled additive by the advisor the same day (#113). It is the `total` of that concept's own
-  children list. The semantic type is not added: it is one property among many, and A3 reads it in a batch.
+  children list. The semantic type is not added: it is one property among many, and A3 reads it in a batch. (Changed by D38.)
 - **The top concepts are searched for once for each state** and their codes kept in the service's memory. Finding them
   reads every edge of the release; done for each request, eight at once exhausted PostgreSQL's shared memory (#113's
   review). For AWS (D24): each process does its own search, and nothing is stored outside it.
@@ -1760,3 +1760,23 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
 - **What stays out,** because the export does not say NCI Thesaurus: 49 uses whose code and name also agree with 26.09d
   (`UMLS_CUI` 18: C3099 15, C118701 2, C148560 1; no source 12, CTCAE 14, `VA_NDF` 3, `NCI_CONCEPT_CODE` without an origin 2), and the value
   meanings' codes labelled CTCAE.
+
+## D38 · A concept's summary carries its semantic types (advisor's ruling, 2026-12-29)
+
+`semanticTypes` (NCIt: P106) joins `name`, `status` and `deprecated` as a projection of A2's summary (#159), and with it
+stands wherever a list or an answer names a concept by that summary (A3 to A5, A7 to A9, A17). This replaces D31's
+sentence that the semantic type is not added. What changed since: both pages with a table show it in every row, so each
+page of a list was followed by a second read of full concepts for one short field.
+- **As the release has it:** its order, its spelling, and twice where it states one twice (the pages show each once; no
+  concept of 26.09d does). Absent where it states none. The entries stay in the full view's `properties`.
+- **A browser that kept a list of the day before** shows "none" for its concepts until that list is a day old: D17's
+  lifetime, and one user today. It ends when every answer is asked for again (`no-cache` with the tag; ruled on 30
+  December 2026, built after this); how long a shared cache may keep one is settled with #157.
+- **One summary, not two:** a field that only some lists carry would have to be explained at each of them.
+- **No query more:** every row's stored document is read already.
+- **What it costs, on 26.09d:** the checks of A3, A4, A5, A9 and A17 compared every page again, now with the types as the
+  release's file states them, and found no difference (`docs/evidence/m4-types-a3-26.09d.json` and its four neighbours,
+  2026-12-29, 21:46 to 22:50 PST, at a load of 3 to 5). Against D5's 300 ms, 95 of 100 took at most 26 ms in a batch
+  (A3), 33 ms in the slowest of A4's five lists (the paths), 27 ms for relationships (A5), 16 ms for a value set's members
+  (A9) and 4 ms for the slower of the two pages of top concepts (A17). A summary grows by about 50 to 60 bytes: a batch of a hundred of the largest from 9.5 to
+  14.4 kB. The concept page loads 2 kB less script, compressed, and asks once where it asked twice.
