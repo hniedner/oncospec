@@ -76,11 +76,6 @@ export class GraphState {
 		this.middle = [page.code];
 	}
 
-	/** Whether concepts have joined the first picture, by an opening or from the table. */
-	get grown(): boolean {
-		return this.picture.nodes.length > this.#first.nodes.length;
-	}
-
 	/** Chooses one concept alone, or with `additive` adds it to the chosen ones or takes it away. */
 	choose(code: string, additive: boolean): void {
 		if (!additive) this.chosen = [code];
