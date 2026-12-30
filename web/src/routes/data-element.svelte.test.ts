@@ -6,6 +6,7 @@ import Route from './[release]/data-elements/[item]/+page.svelte';
 import Layout from './+layout.svelte';
 import {
 	conceptAnswer,
+	concept,
 	COUNTS,
 	countsAnswer,
 	domain,
@@ -202,7 +203,10 @@ test.each(['700001', '700001@', 'C15', '0@1', '700001@1.12345'])('%s is no page 
 test('the element is shown with its name, id, statuses, context, definition and preferred question', async () => {
 	await open();
 
-	expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Widget Colour Category');
+	const heading = screen.getByRole('heading', { level: 1 });
+	expect(heading.textContent).toBe('Widget Colour Category');
+	expect(heading.nextElementSibling?.textContent).toBe(ITEM);
+	expect(document.title).toBe(`Widget Colour Category ${ITEM} · OncoSpec`);
 	for (const told of [ITEM, 'RELEASED', 'Qualified', 'DEMO', 'The colour a widget is filed under.']) {
 		expect(shown()).toContain(told);
 	}
@@ -235,6 +239,7 @@ test('the element has a box for the object class, the primary concept first, eac
 	expect(text(oc)).toMatch(/Widget[^]*primary[^]*Painted/);
 	expect(text(oc)).toMatch(/Bygone Widget[^]*Retired[^]*Vanished Widget/);
 	expect(text(oc)).toContain('MedDRA');
+	expect(text(oc)).not.toContain('NCI Thesaurus'); // a checked concept needs no system word
 	expect(text(oc)).toContain('10000001');
 	expect(within(oc).getAllByText('primary')).toHaveLength(1);
 	expect(within(oc).getAllByText('Retired')).toHaveLength(1);
@@ -250,6 +255,27 @@ test('the element has a box for the property and one for the value domain, with 
 		expect(text(box('Value domain'))).toContain(told);
 	}
 	expect(text(box('Value domain'))).not.toContain('free entry');
+});
+
+test('a part without a long name has its preferred name, a code is linked without blanks, an unstated system is said', async () => {
+	const unnamed = {
+		id: '820001',
+		version: '1',
+		preferredName: 'OUTER_COLOUR',
+		concepts: [
+			concept('property', ' C2001 ', 'Colour'),
+			{ system: 'unknown', code: 'X1', role: 'property', name: 'Stray', primary: false }
+		]
+	};
+	await open(listed, {
+		'/registry/properties/820001@1': () => Response.json({ ...propertyAnswer, property: unnamed })
+	});
+	await screen.findByRole('region', { name: 'Property' });
+
+	expect(text(box('Property'))).toContain('OUTER_COLOUR');
+	expect(links('Property')).toEqual([['Colour', concepts('C2001')]]);
+	expect(text(box('Property'))).toContain('terminology not stated');
+	expect(text(box('Property'))).not.toContain('unknown');
 });
 
 test('an element with a value domain of free entries says so, with the unit', async () => {
@@ -296,13 +322,21 @@ test('the element stands while the related ones are still being read', async () 
 	expect(screen.queryAllByRole('table')).toEqual([]);
 });
 
-test('the element names the export in the footer, and gives it no licence it does not state', async () => {
+test('until the first page of the list is there, the table says that it is loading', async () => {
+	await open(listed, { [`${ELEMENT}/related`]: never });
+
+	expect(await screen.findByText('Loading the related data elements…')).toBeTruthy();
+	expect(shown()).not.toContain('No data element for this choice.');
+});
+
+test('the element names the export in the footer without a licence, and the NCIt release it was checked against', async () => {
 	const data = await loaded(service().fetch);
 	frame(data);
 
 	const footer = words(screen.getByRole('contentinfo').textContent);
 	expect(footer).toContain(EXPORT);
 	expect(footer).not.toContain(`${EXPORT}. Licence: CC BY`);
+	expect(footer).toContain('NCIt. Licence: CC BY 4.0');
 });
 
 test('an element that the export lacks has a page that says so and names the export', async () => {
@@ -346,6 +380,18 @@ test('the related elements are counted above the table, with those that differ i
 	expect(shown()).toContain('14 of them differ only in the value domain.');
 	expect(shown()).toContain('Worked out by OncoSpec from the concepts (rule 1), not stated by caDSR.');
 	expect(shown()).not.toContain('Without an NCIt release');
+});
+
+test('with none that differs in the value domain alone, nothing is said of those', async () => {
+	await open({
+		rows: ROWS,
+		counts: [{ objectClass: 'same-concepts', property: 'same-concepts', valueDomain: 'same-value-domain', count: 2 }]
+	});
+
+	await waitFor(() => {
+		expect(shown()).toContain('2 related data elements, the closest first.');
+	});
+	expect(shown()).not.toMatch(/only in the value domain/);
 });
 
 test('related elements without an NCIt release say that nothing is narrower or broader', async () => {
@@ -503,12 +549,11 @@ test('related elements whose next page fails keep the rows, and the reader can a
 	const next = `${ELEMENT}/related?terminology=ncit@26.09d&cursor=second`;
 	const first = { ...relatedAnswer(listed, new URLSearchParams()), total: 102, next, nextCursor: 'second' };
 	let failing = true;
+	const retried = later();
 	await open(listed, {
 		[`${ELEMENT}/related`]: (url) => {
 			if (!url.searchParams.has('cursor')) return Response.json(first);
-			return failing
-				? problem('store-unavailable', 503)
-				: Response.json({ ...first, related: [related('700601', 'Later Colour')] });
+			return failing ? problem('store-unavailable', 503) : retried.promise;
 		}
 	});
 	await rowsStand();
@@ -522,9 +567,12 @@ test('related elements whose next page fails keep the rows, and the reader can a
 	failing = false;
 	await fireEvent.click(screen.queryByRole('button', { name: 'Try again' }) ?? again);
 
+	expect(screen.queryByRole('alert')).toBeNull(); // taken back as the next read begins
+	retried.resolve(Response.json({ ...first, related: [related('700601', 'Later Colour')] }));
 	await waitFor(() => {
 		expect(names()).toContain('Later Colour');
 	});
+	expect(screen.queryByRole('alert')).toBeNull();
 });
 
 test.each([['related'], ['related-counts']])(
@@ -722,7 +770,10 @@ test('a grid choice whose filtered read fails says so, and reads it again on dem
 	});
 });
 
-test('a late answer for an earlier choice does not replace the later one', async () => {
+test.each([
+	['answer', () => Response.json(relatedAnswer(listed, new URLSearchParams('objectClass=same-concepts')))],
+	['failure', () => problem('store-unavailable', 503)]
+])('a late %s for an earlier choice leaves the later one as it is', async (_, answer) => {
 	let late: (response: Response) => void = () => undefined;
 	await open(listed, {
 		[`${ELEMENT}/related`]: (url) =>
@@ -737,11 +788,12 @@ test('a late answer for an earlier choice does not replace the later one', async
 		expect(names()).toEqual(['Gadget Colour Name', 'Gizmo Hue Text']);
 	});
 
-	late(Response.json(relatedAnswer(listed, new URLSearchParams('objectClass=same-concepts&property=same-concepts'))));
+	late(answer());
 	await new Promise((resolve) => setTimeout(resolve));
 
 	expect(names()).toEqual(['Gadget Colour Name', 'Gizmo Hue Text']);
 	expect(shown()).toContain('7 of 26 shown');
+	expect(screen.queryByRole('alert')).toBeNull();
 });
 
 test('the page opens with the choice the address holds', async () => {
@@ -768,7 +820,10 @@ test.each([
 	['class=same', 'class'],
 	['property=same', 'property'],
 	['class=same&property=sideways', 'property'],
-	['domain=both', 'domain']
+	['domain=both', 'domain'],
+	['domain=toString', 'domain'],
+	['class=toString&property=same', 'class'],
+	['class=same&property=constructor', 'property']
 ])('the page does not follow "%s", and says so', async (query, name) => {
 	Object.assign(kit.page, { url: new URL(`${PAGE}?${query}`, 'http://localhost') });
 	const held = await open();
@@ -911,4 +966,93 @@ test('while a choice is being read the table says that it is busy', async () => 
 	await fireEvent.click(field('same', 'same'));
 
 	expect(busy()).not.toBeNull();
+	// No number is told of a choice that is still being read.
+	expect(shown()).not.toContain('shown:');
+});
+
+// Two fields more than "same, same": each shares only its object class or only its property with it.
+const NEIGHBOURS: List = {
+	rows: ROWS,
+	counts: [...COUNTS, { objectClass: 'same-concepts', property: 'broader', valueDomain: 'not-related', count: 1 }]
+};
+
+test('the grid presses the one field chosen, none that shares only its object class or only its property', async () => {
+	await open(NEIGHBOURS);
+	await rowsStand();
+
+	await fireEvent.click(field('same', 'same'));
+
+	expect(
+		[field('same', 'same'), field('same', 'broader'), field('not related', 'same')].map((button) => pressed(button))
+	).toEqual(['true', 'false', 'false']);
+});
+
+test('only the same concepts in both object class and property make a difference in the value domain alone', async () => {
+	await open(NEIGHBOURS);
+	await rowsStand();
+
+	// 14 as before: not the one with another property, nor the 7 with another object class.
+	expect(shown()).toContain('27 related data elements');
+	expect(shown()).toContain('14 of them differ only in the value domain.');
+});
+
+/** A list of two pages, the second answered when the test says, after the reader has pressed for it. */
+async function pressedForMore() {
+	const next = `${ELEMENT}/related?terminology=ncit@26.09d&cursor=second`;
+	const first = { ...relatedAnswer(listed, new URLSearchParams()), total: 102, next, nextCursor: 'second' };
+	const second = later();
+	await open(listed, {
+		[`${ELEMENT}/related`]: (url) => (url.searchParams.has('cursor') ? second.promise : Response.json(first))
+	});
+	await rowsStand();
+	const button = screen.getByRole('button', { name: 'Show 97 more' });
+	expect(button.getAttribute('aria-disabled')).toBeNull();
+	await press('Show 97 more');
+	const answer = () => {
+		second.resolve(
+			Response.json({ ...first, related: [related('700601', 'Later Colour')], next: null, nextCursor: null })
+		);
+	};
+	const arrived = () =>
+		waitFor(() => {
+			expect(names()).toContain('Later Colour');
+		});
+	const fail = () => {
+		second.resolve(problem('store-unavailable', 503));
+	};
+	return { button, answer, arrived, fail };
+}
+const settled = () => new Promise((resolve) => setTimeout(resolve));
+
+test('"Show more" is disabled while it reads, and then the focus is on the first new row', async () => {
+	const { button, answer, arrived } = await pressedForMore();
+	expect(button.getAttribute('aria-disabled')).toBe('true');
+
+	answer();
+	await arrived();
+	await settled();
+
+	expect(document.activeElement).toBe(within(table()).getByRole('link', { name: 'Later Colour' }));
+});
+
+test('"Show more" leaves the focus of a reader who has gone elsewhere', async () => {
+	const { answer, arrived } = await pressedForMore();
+	heard().focus();
+
+	answer();
+	await arrived();
+	await settled();
+
+	expect(document.activeElement).toBe(heard());
+});
+
+test('"Show more" that fails leaves the focus on the button', async () => {
+	const { button, fail } = await pressedForMore();
+
+	fail();
+	await screen.findByRole('alert');
+	await settled();
+
+	expect(document.activeElement).toBe(button);
+	expect(button.getAttribute('aria-disabled')).toBeNull();
 });

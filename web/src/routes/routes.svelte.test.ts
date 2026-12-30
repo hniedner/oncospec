@@ -221,6 +221,21 @@ test('a search in a release that is not loaded is offered in each that is', () =
 	]);
 });
 
+test('a data element in a release that is not loaded is offered in each that is', () => {
+	Object.assign(kit.page, {
+		error: { release: 'ncit@26.07a', message: 'x' },
+		data: { releases: [now, past] },
+		params: { release: 'ncit@26.07a', item: '700001@1' }
+	});
+
+	render(Failure);
+
+	expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+		'/ncit@26.09d/data-elements/700001@1',
+		'/ncit@26.08e/data-elements/700001@1'
+	]);
+});
+
 test('without any release the page says that none is loaded, and offers no choice', () => {
 	Object.assign(kit.page, { error: { message: 'x' } });
 	render(Failure);
@@ -266,6 +281,15 @@ test.each([
 	await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
 
 	expect(kit.goto.mock.calls).toEqual([[target]]);
+});
+
+test('on the page of a data element another release is opened at the same element', async () => {
+	layout({ release: 'ncit@26.09d', item: '700001@1' });
+
+	await fireEvent.change(screen.getByRole('combobox', { name: 'Release' }), { target: { value: '1' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+
+	expect(kit.goto.mock.calls).toEqual([['/ncit@26.08e/data-elements/700001@1']]);
 });
 
 test('on the page of a search another release searches the same text, and the field holds it', async () => {
