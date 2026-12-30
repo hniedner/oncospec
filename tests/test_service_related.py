@@ -461,7 +461,7 @@ class Row(TypedDict, total=False):
 
 class Export:
     """Writes data element rows whose parts keep one id for one content. A component is written as its concept codes:
-    `*` marks the primary one, `~` a code of another origin."""
+    `*` marks the primary one, `~` a code of another origin, `_` a blank the export writes beside the code."""
 
     def __init__(self) -> None:
         self.ids: dict[str, str] = {}
@@ -475,8 +475,9 @@ class Export:
         for place, token in enumerate(codes.split()):
             origin = 'CTCAE' if '~' in token else NCIT
             flag = 'Yes' if '*' in token else 'No'
+            code = token.rstrip('*~').replace('_', ' ')
             items += (
-                f'<ConceptDetails_ITEM><PREFERRED_NAME>{token.rstrip("*~")}</PREFERRED_NAME><ORIGIN>{origin}</ORIGIN>'
+                f'<ConceptDetails_ITEM><PREFERRED_NAME>{code}</PREFERRED_NAME><ORIGIN>{origin}</ORIGIN>'
                 f'<EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE><PRIMARY_FLAG_IND>{flag}</PRIMARY_FLAG_IND>'
                 f'<DISPLAY_ORDER>{place}</DISPLAY_ORDER></ConceptDetails_ITEM>\n'
             )
@@ -623,6 +624,7 @@ def wide_export() -> list[str]:
         113: export.domain('V11', numbered(51, 52, 53, 54, words=('RED', 'GREEN\u00a0', '\u2003BLUE', 'ärger'))),
         114: export.domain('V12', numbered(1, 2, 3, 4, words=('', ' ', '', ' '))),
         115: export.domain('V13', numbered(1, 2, words=('', ' '))),
+        116: export.domain('V14', numbered(81, 82), datatype='NUMBER', unit='mg'),  # 112's type and unit, but a list
     }
     for public_id, held in domains.items():
         export.add(public_id, same, held, concept='asked')
@@ -644,6 +646,7 @@ def wide_export() -> list[str]:
         133: ('C900111*~', PR),
         134: (None, PR),
         135: (None, PR),
+        136: ('_C900110_* C900500_', PR),
         141: (OC, 'C900211*'),
         142: (OC, 'C900200*'),
         143: (OC, 'C900220*'),
@@ -654,6 +657,8 @@ def wide_export() -> list[str]:
         161: ('C900111*', 'C900220*'),
         162: ('C900111', 'C900210* C900501'),
         163: ('C900120*', 'C900220*'),
+        164: ('C900111*~', 'C900211*'),
+        165: ('C900111*', 'C900211*~'),
         171: ('C900110*', 'C900500 C900210*'),
         172: ('C900210*', OC),
     }
@@ -817,6 +822,7 @@ BY_HAND: Final[dict[str, tuple[str, str, str, tuple[str, ...]]]] = {
             113: 'same-words',
             114: 'same-meanings',
             115: 'part-of-meanings',
+            116: 'not-related',
         }.items()
     },
     **{
@@ -837,6 +843,7 @@ BY_HAND: Final[dict[str, tuple[str, str, str, tuple[str, ...]]]] = {
             133: ('not-related', 'same-concepts'),
             134: ('no-primary-concept', 'same-concepts'),
             135: ('no-primary-concept', 'same-concepts'),
+            136: SAME,
             141: ('same-concepts', 'narrower'),
             142: ('same-concepts', 'broader'),
             143: ('same-concepts', 'not-related'),
@@ -857,9 +864,9 @@ BY_HAND: Final[dict[str, tuple[str, str, str, tuple[str, ...]]]] = {
     **dict.fromkeys(('8@1', '9@1', '10@1', '11@1', '12@1'), (*SAME, 'not-related', ())),
     **{f'300@{version}': (*SAME, 'not-related', ()) for version in ('2', '2.4', '2.31', '10')},
 }
-"""So 161 to 163 (one component alone related), 183 and 185 (below half of the meanings), 186 (the same words alone),
-190 and 191, every free entry's element but 205 (whose domain is 100@1's) and 195 and 196 (retired) are not
-listed."""
+"""So 161 to 163 (one component alone related), 164 and 165 (as well: the other code is of another origin than NCIt),
+183 and 185 (below half of the meanings), 186 (the same words alone), 190 and 191, every free entry's element but 205
+(whose domain is 100@1's) and 195 and 196 (retired) are not listed."""
 FREE_BY_HAND: Final[dict[str, dict[str, str]]] = {
     '200@1': {
         **{f'{number}@1': 'same-kind-of-entry' for number in (201, *range(241, 250))},
@@ -1422,6 +1429,31 @@ def test_a_cursor_naming_an_element_that_is_not_in_the_list_is_refused(many: Ser
             one = forged[place]
             forged[place] = int(named) if isinstance(one, int) else named + ('@1' if '@' in str(one) else '')
         refused_cursor(many.client, f'{path}?cursor={cursor_holding(forged)}')
+
+
+def test_a_cursor_naming_the_last_element_of_the_list_is_refused(many: Served) -> None:
+    """Given a cursor that names the last element, after which nothing comes, then 400: none was issued."""
+    pages = [answered(many.client, related_path('1@1'))]
+    while pages[-1]['next'] is not None:
+        pages.append(answered(many.client, pages[-1]['next']))
+    last = pages[-1]['related'][-1]
+    held = parts_of(cursor_of(many.client, related_path('1@1')))
+
+    forged = cursor_holding([*held[:-1], f'{last["id"]}@{last["version"]}'])
+    refused_cursor(many.client, related_path('1@1', f'cursor={forged}'))
+
+
+@pytest.mark.parametrize('named', ['1001', '1001@x', 'x@1', '1001@1@1', '99999999999@1'])
+def test_a_cursor_naming_what_has_no_form_of_an_element_is_refused(many: Served, named: str) -> None:
+    held = parts_of(cursor_of(many.client, related_path('1@1')))
+
+    refused_cursor(many.client, related_path('1@1', f'cursor={cursor_holding([*held[:-1], named])}'))
+
+
+def test_a_cursor_of_another_list_with_the_same_parts_is_refused(many: Served) -> None:
+    held = parts_of(cursor_of(many.client, related_path('1@1')))
+
+    refused_cursor(many.client, related_path('1@1', f'cursor={cursor_holding(["used-by", *held[1:]])}'))
 
 
 # --- cost (D26) ------------------------------------------------------------------------------------------------------
