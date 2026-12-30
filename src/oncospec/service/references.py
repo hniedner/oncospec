@@ -85,6 +85,23 @@ async def chosen(connection: PoolConnectionProxy, asked: str | None) -> store.St
     return None if state is None and asked is None else readable(state, source, version)
 
 
+async def continued(
+    connection: PoolConnectionProxy, asked: str | None, begun: str | None, answer: dict[str, str]
+) -> store.State | None:
+    """The release of a walk `begun` with it, which the request may name again; None where the walk has none."""
+    if asked is None and begun is None:
+        return None
+    if asked is None and begun is not None:
+        source, _, version = begun.partition('@')
+        if await store.resolve(connection, source, version, kind=TERMINOLOGY) is None:
+            raise ProblemError('invalid-request', f'the cursor continues {begun}, which is no longer loaded', answer)
+    state = cast('store.State', await chosen(connection, asked or begun))
+    if begun != (found := f'{state.source}@{state.version}'):
+        detail = f'the cursor continues {begun or "a walk that is not checked"}, not {found}'
+        raise ProblemError('invalid-request', detail, answer)
+    return state
+
+
 async def checked(connection: PoolConnectionProxy, release: store.State, codes: Iterable[str]) -> Checked:
     """What `release` says of `codes`: active, retired with what replaced it, or absent."""
     held, date = await documents(connection, release, sorted(codes))

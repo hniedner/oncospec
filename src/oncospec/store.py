@@ -7,7 +7,7 @@ the store (D8): a reader reflects them and declares nothing twice.
 
 A state is of one of two kinds, named by its manifest: a terminology (`"terminology": "ncit"`, written by
 `oncospec.ncit.build` in format 3, loaded as table layout 4) or a registry (`"registry": "cadsr"`, written by
-`oncospec.cadsr.build` in format 1, loaded as table layout 4). `load` reads only those, opens the files the format
+`oncospec.cadsr.build` in format 1, loaded as table layout 5). `load` reads only those, opens the files the format
 names, and streams their rows to the server by client-side COPY while it hashes them, so the bytes checked are the
 bytes sent and the server never reads the directory (which the builder makes readable by its owner only). The whole
 load is one transaction: the catalogue row, the schema, the tables and the rows commit together or not at all. A state
@@ -36,6 +36,7 @@ import asyncpg
 
 from oncospec import cadsr
 from oncospec import ncit_release
+from oncospec import related
 from oncospec.sources import quoted
 from oncospec.states import BuildError
 
@@ -51,7 +52,7 @@ if TYPE_CHECKING:
 TERMINOLOGY_LAYOUT = 4
 """The table layout this loader writes for an NCIt state; a reader states the layouts it can read and refuses the
 others."""
-REGISTRY_LAYOUT = 4
+REGISTRY_LAYOUT = 5
 """The table layout this loader writes for a caDSR state."""
 
 _MANIFEST = 'manifest.json'
@@ -93,8 +94,8 @@ where n.nspname = 'oncospec' and c.relname in ('states', 'current') and a.attnum
 group by 1
 """
 
-# Layout 4 (NCIt; caDSR's 4 is a layout of its own). Each table keeps the line as `document` and the columns a reader
-# queries, generated from it, so PostgreSQL checks every value's type. `names.tsv` holds the line's words
+# Layout 4 (NCIt; caDSR's layouts have numbers of their own). Each table keeps the line as `document` and the columns a
+# reader queries, generated from it, so PostgreSQL checks every value's type. `names.tsv` holds the line's words
 # (oncospec.words) with their positions, built without PostgreSQL's text parser: a query builds its tsquery by cast
 # from the same words. The word rule is part of the layout.
 _TABLES = """
@@ -176,10 +177,10 @@ analyze {schema}.concepts, {schema}.parents, {schema}.roles, {schema}.associatio
     {schema}.kinds, {schema}.history;
 """
 
-# Layout 4 (caDSR), layout 3 with an index for each list of where an item is used (B3): the line as `document`, the
-# columns a read queries generated from it. An item is keyed by its public id and version, as text, as the export writes
-# them. A permissible value's `position` is its line's place in the file, so a value domain's values keep the export's
-# order.
+# Layout 5 (caDSR), with an index for each list of where an item is used (B3) and the tables of `related` (B14): the
+# line as `document`, the columns a read queries generated from it. An item is keyed by its public id and version, as
+# text, as the export writes them. A permissible value's `position` is its line's place in the file, so a value domain's
+# values keep the export's order.
 _ITEMS = {
     'data_elements': ('PUBLICID', 'VERSION'),
     'data_element_concepts': ('PublicId', 'Version'),
@@ -240,6 +241,7 @@ create index on {schema}.concept_usage (data_element_id, data_element_version);
 analyze """
     + ', '.join(f'{{schema}}.{table}' for table in (*_ITEMS, 'permissible_values', 'concept_usage', 'export'))
     + ';'
+    + related.TABLES
 )
 
 

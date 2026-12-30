@@ -12,7 +12,6 @@ from typing import cast
 from fastapi import Request  # noqa: TC002 (FastAPI resolves a route's annotations at run time)
 from fastapi.responses import Response  # noqa: TC002 (as above)
 
-from oncospec import store
 from oncospec.queries import document_of
 from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import CursorParam
@@ -29,6 +28,7 @@ from oncospec.service.references import ReleaseParam
 from oncospec.service.references import against
 from oncospec.service.references import checked
 from oncospec.service.references import chosen
+from oncospec.service.references import continued
 from oncospec.service.references import meaning_codes
 from oncospec.service.references import meaning_view
 from oncospec.service.references import named_path
@@ -43,11 +43,11 @@ from oncospec.service.registry import current_export
 from oncospec.service.registry import registry_license
 from oncospec.service.registry import shaped
 from oncospec.service.registry import unknown_item
-from oncospec.service.terminology import TERMINOLOGY
 
 if TYPE_CHECKING:
     from asyncpg.pool import PoolConnectionProxy
 
+    from oncospec import store
     from oncospec.service.reads import Store
 
 PAGE: Final = 100
@@ -92,28 +92,12 @@ def _continued(cursor: str, item: str, answer: dict[str, str]) -> _Place:
             raise ProblemError('invalid-request', NOT_ISSUED, answer)
 
 
-async def _loaded(connection: PoolConnectionProxy, release: str) -> bool:
-    source, _, version = release.partition('@')
-    return await store.resolve(connection, source, version, kind=TERMINOLOGY) is not None
-
-
 async def _release(
     connection: PoolConnectionProxy, asked: str | None, place: _Place | None, answer: dict[str, str]
 ) -> store.State | None:
-    """The release to check against: a walk's own, which the request may name again; None where the walk has none."""
     if place is None:
         return await chosen(connection, asked)
-    if asked is None and place.release is None:
-        return None
-    if asked is None and not await _loaded(connection, cast('str', place.release)):
-        raise ProblemError(
-            'invalid-request', f'the cursor continues {place.release}, which is no longer loaded', answer
-        )
-    state = cast('store.State', await chosen(connection, asked or place.release))
-    if place.release != (found := f'{state.source}@{state.version}'):
-        detail = f'the cursor continues {place.release or "a walk that is not checked"}, not {found}'
-        raise ProblemError('invalid-request', detail, answer)
-    return state
+    return await continued(connection, asked, place.release, answer)
 
 
 def _value(value: dict[str, object], meaning: dict[str, object], release: Checked | None) -> dict[str, object]:
