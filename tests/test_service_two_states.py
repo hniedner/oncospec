@@ -129,8 +129,6 @@ STATELESS: Final = ('/platform/limits', '/openapi.json')
 NOT_CRAWLED: Final = {
     '/terminology/{t}@{v}/concepts:batchGet': 'a POST, never stored; two states: tests/test_service_batch.py, '
     + 'test_the_answers_state_names_the_release_that_was_read',
-    '/terminology/{t}@{v}/concepts:replacements': 'a POST, never stored; two states: '
-    + 'tests/test_service_replacements.py, test_current_reads_the_current_releases_rows_and_names_it',
     **dict.fromkeys(
         [
             f'/registry/{path}'
@@ -157,6 +155,8 @@ NOT_CRAWLED: Final = {
         + 'test_no_tag_of_one_export_validates_a_read_of_another_that_holds_the_same_items and '
         + 'test_the_old_tag_gets_the_answer_in_full_once_another_ncit_release_is_activated',
     ),
+    '/terminology/{t}@{v}/concepts:replacements': 'a POST, never stored; two states: '
+    + 'tests/test_service_replacements.py, test_current_reads_the_current_releases_rows_and_names_it',
 }
 """A contract path that the crawl of two releases cannot read, with the reason; its own pull request adds its two-states
 case."""

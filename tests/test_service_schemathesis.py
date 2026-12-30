@@ -134,7 +134,7 @@ def api(database: Database, loaded: State, tmp_path: Path) -> Generator[OpenApiS
 
     @schema.hook
     def map_query(_context: object, query: dict[str, object] | None) -> dict[str, object] | None:
-        return None if query is None else steer_text(_steered_release(query, loaded.version))
+        return None if query is None else _steered_release(steer_text(query), loaded.version)
 
     try:
         yield schema

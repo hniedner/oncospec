@@ -7,7 +7,7 @@ on this page: findings stay private until a release holds their fixes (the owner
 
 ## What a caller controls
 
-- **Routes:** every path of the contract, A1, A2, A4 to A9, A17, B2 to B4, B14, P1 and P5, by GET and HEAD, A3 and A7's
+- **Routes:** every path of the contract, A1, A2, A4 to A9, A17, B2, B3, B4, B14, P1 and P5, by GET and HEAD, A3 and A7's
   replacements by POST, and any other method; any path that is not in the contract (a trailing or doubled slash, dot
   segments, a docs path).
 - **The web pages' paths,** only where `oncospec serve --pages <dir>` was asked for (it is off otherwise): `/`, any path
@@ -19,8 +19,8 @@ on this page: findings stay private until a release holds their fixes (the owner
 - **Path parts:** `{t}`, `{v}` (with `@`), `{code}` and `{id}` (of caDSR's items digits, with `@{v}`), written any
   way: encoded (`%00`, `%2F`, non-ASCII,
   overlong), empty, long.
-- **Query:** `q`, `match`, `view`, `terminology`, `cursor`, `maxDepth`, `kind`, `direction`, unknown parameters, a parameter given
-  twice.
+- **Query:** `q`, `match`, `view`, `terminology`, `cursor`, `maxDepth`, `kind`, `direction`, unknown parameters, a
+  parameter given twice.
 - **Body:** the JSON of a batch (A3, A7's replacements, one set of rules): its codes, their number, its size and its
   media type.
 - **Headers:** `If-None-Match`, `traceparent`, `Origin` and preflight headers, and any other header.

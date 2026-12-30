@@ -61,6 +61,18 @@ if TYPE_CHECKING:
 __all__ = ['TIME_LIMITS', 'ServiceError', 'create_app', 'serve']
 
 
+def _answer_failures(app: FastAPI) -> None:
+    """The problems (D16) and the middleware (D17) around every route of `app`."""
+    app.add_exception_handler(ProblemError, on_problem)
+    app.add_exception_handler(RequestValidationError, on_invalid)
+    app.add_exception_handler(HTTPException, on_routing)
+    # Added innermost first: a request passes TraceContext, EncodedSlashes, PublicCORS, then InternalErrors.
+    app.add_middleware(InternalErrors)
+    app.add_middleware(PublicCORS, routes=app.routes)  # the app's own list, which the routes below are added to
+    app.add_middleware(EncodedSlashes)
+    app.add_middleware(TraceContext)
+
+
 def _registry_routes(reads: Store) -> dict[str, Callable[..., object]]:
     """Every registry route (D37), by its path."""
     registry = Registry(reads)
@@ -79,18 +91,6 @@ def _registry_routes(reads: Store) -> dict[str, Callable[..., object]]:
         item = f'/registry/{name}/{{id}}@{{v}}'
         routes |= {item: parts.get_item, f'{item}/used-by': parts.list_uses}
     return routes
-
-
-def _answer_failures(app: FastAPI) -> None:
-    """The problems (D16) and the middleware (D17) around every route of `app`."""
-    app.add_exception_handler(ProblemError, on_problem)
-    app.add_exception_handler(RequestValidationError, on_invalid)
-    app.add_exception_handler(HTTPException, on_routing)
-    # Added innermost first: a request passes TraceContext, EncodedSlashes, PublicCORS, then InternalErrors.
-    app.add_middleware(InternalErrors)
-    app.add_middleware(PublicCORS, routes=app.routes)  # the app's own list, which the routes below are added to
-    app.add_middleware(EncodedSlashes)
-    app.add_middleware(TraceContext)
 
 
 def create_app(pages: Path | None = None, search: Path | None = None) -> FastAPI:

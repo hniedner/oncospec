@@ -1658,16 +1658,19 @@ def test_a_structured_concept_is_ncit_only_with_a_standalone_code(
     tmp_path: Path, written: str, source: str, expected: tuple[str, bool, list[str]]
 ) -> None:
     """Given a concept with the NCI Thesaurus origin, then its use has the code trimmed, is `ncit` only for `C` and
-    digits alone, and has the limit `compound` for a compound code, and `other-source` only as an NCIt reference."""
+    digits alone, and has the limit `compound` for a compound code, and `other-source` only as an NCIt reference;
+    the builder counts the limits the use has."""
     code, ncit, limits = expected
     fields = {'PREFERRED_NAME': written, 'ORIGIN': NCIT, 'EVS_SOURCE': source}
     more: dict[str, str | list[str]] = {'origin': NCIT, 'evs_source': source}
     if limits:
         more['limits'] = limits
 
-    lines = jsonl(build_rows(tmp_path, with_concepts(row(), 'oc', fields)), CONCEPT_USAGE)
+    built = build_rows(tmp_path, with_concepts(row(), 'oc', fields))
 
-    assert lines == [use(code, 'object class', '2200@1', '9001@1', ncit=ncit, **more)]
+    assert jsonl(built, CONCEPT_USAGE) == [use(code, 'object class', '2200@1', '9001@1', ncit=ncit, **more)]
+    counted = read(built / 'export.json')['counted_by_builder']['limits']
+    assert {limit: count for limit, count in counted.items() if count} == dict.fromkeys(limits, 1)
 
 
 def test_every_role_reads_its_code_alone_while_its_item_keeps_the_exports_text(tmp_path: Path) -> None:
