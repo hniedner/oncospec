@@ -234,8 +234,8 @@ test('without any release the page says that none is loaded, and offers no choic
 	expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('No release is loaded');
 });
 
-function layout(params: object, search = '') {
-	Object.assign(kit.page, { params, url: at(`/${search}`), data: { attribution: 'NCIt' } });
+function layout(params: object, search = '', loaded: object = {}) {
+	Object.assign(kit.page, { params, url: at(`/${search}`), data: { attribution: 'NCIt', ...loaded } });
 	const data = { releases: [now, past] };
 	render(Layout, { props: { data: data as never, params: {} as never, children: (() => undefined) as never } });
 }
@@ -396,6 +396,37 @@ test('a search shows the types its hits state, one stated twice once, "none" wit
 	expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
 });
 
+test('a search that was left and answers late does not take the place of the one shown, for the way back', async () => {
+	const late = Promise.withResolvers<Response>();
+	const fetch = vi.fn((asked: string) =>
+		asked.includes('q=slow') ? late.promise : Promise.resolve(Response.json({ ...first, total: 1, next: null }))
+	);
+	const left = searched('slow', fetch);
+	const shown = (await searched('quick', fetch)) as unknown as { search: object };
+	late.resolve(Response.json({ ...first, total: 1, next: null }));
+	await left;
+	const asked = fetch.mock.calls.length;
+
+	way.back = true;
+	const back = (await searched('quick', fetch)) as unknown as { search: object };
+	way.back = false;
+
+	expect(fetch.mock.calls, 'asked anew: the late answer took its place').toHaveLength(asked);
+	expect(back.search).toBe(shown.search);
+});
+
+test('a search names what ordered its results, in the words of the API', async () => {
+	const ranking = 'some-index 9.9, any word, bm25 over names, words as written v7';
+	const page = { ...first, ranking, total: 1, next: null };
+	const data = await searched('ordered', answers({ [`${concepts}:search`]: () => Response.json(page) }));
+
+	render(SearchRoute, { props: { data: data as never, params: {} as never } });
+
+	await waitFor(() => {
+		expect(document.body.textContent).toContain(ranking);
+	});
+});
+
 test('after a move the reader stands at the heading; an address the table writes is no move', () => {
 	layout({});
 	const heading = document.querySelector('main')?.appendChild(document.createElement('h1'));
@@ -461,7 +492,7 @@ test.each([
 });
 
 test('the code of the open concept goes nowhere; another takes the arrangement of the address along', async () => {
-	layout({ release: 'ncit@26.09d', code: 'C15' }, '?view=table');
+	layout({ release: 'ncit@26.09d', code: 'C15' }, '?view=table', { kind: 'concept' });
 	const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Find a name or a code' });
 
 	await fireEvent.input(field, { target: { value: ' c15 ' } });
@@ -492,4 +523,27 @@ test('the code of a page that failed can be opened again', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
 
 	expect(kit.goto.mock.calls).toEqual([['/ncit@26.09d/search?q=C15']]);
+});
+
+test.each([
+	['neither the release nor its history knows', 'is searched', {}, [['/ncit@26.09d/search?q=C3']]],
+	[
+		'the release does not hold, in a release without its history',
+		'is searched',
+		{ '/history': () => problem('history-not-published', 404) },
+		[['/ncit@26.09d/search?q=C3']]
+	],
+	['only the history knows', 'goes nowhere', { '/history': () => Response.json({ license, events: [] }) }, []]
+])('on the page of a code that %s, the same text typed into Find %s', async (_which, _then, known, moves) => {
+	const fetcher = answers(
+		Object.fromEntries(Object.entries(known).map(([end, body]) => [`${concepts}/C3${end}`, body]))
+	);
+	const loaded = await run(loadConcept, { fetch: fetcher, parent: parent({ release: now }), params: { code: 'C3' } });
+	expect(loaded).toMatchObject({ kind: 'absent' });
+	layout({ release: 'ncit@26.09d', code: 'C3' }, '', loaded as object);
+
+	await fireEvent.input(screen.getByRole('textbox', { name: 'Find a name or a code' }), { target: { value: 'C3' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+
+	expect(kit.goto.mock.calls).toEqual(moves);
 });

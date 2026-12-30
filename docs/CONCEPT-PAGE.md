@@ -257,7 +257,7 @@ WCAG 2.2, level AA.
   warnings about the drawing are not covered: Firefox tells of a WebGL context that is given back and of slower drawing,
   headless Chromium of a wait for the graphics card. None has an effect that was seen (#118, told to SvelteKG).
 - The pages use only the public API (D31), read only, with no account and no cookie. The browser keeps the divider's
-  place for each arrangement, and nothing else.
+  place for each arrangement and whether the hierarchy is folded, and nothing else.
 
 ## Built with
 

@@ -80,9 +80,20 @@ test('a retired concept has a note that says where it went', () => {
 	expect(screen.getByRole('note').textContent).toContain('which is in use');
 });
 
+test('a retired concept that no other replaces says when it was retired', () => {
+	// A retire names the old superconcept, which replaces nothing.
+	const retire: Event = { action: 'retire', date: '2005-01-10', reference: { code: 'C13', name: 'Old', active: true } };
+	concept({ deprecated: true }, [{ action: 'create', date: '2003-08-12' }, retire]);
+
+	const note = screen.getByRole('note').textContent.replace(/\s+/g, ' ');
+	expect(note).toMatch(/retired on 2005-01-10/i);
+	expect(note).toContain('The release names no concept in its place.');
+});
+
 test.each([
 	[[merge], 'On 2026-08-31 it was merged into Sarcoma C14, which is in use.'],
 	[[], 'The release names no concept in its place.'],
+	[[{ action: 'create', date: '2003-08-12' } as const], 'The release names no concept in its place.'],
 	[undefined, 'The history of this release is not published, so it does not say what took its place.']
 ])('what took the place of a code, by the events %o', (events, told) => {
 	render(Merges, { props: { release, code: 'C21', events } });

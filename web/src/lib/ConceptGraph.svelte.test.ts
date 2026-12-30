@@ -214,7 +214,7 @@ test('what an opening added is told to a screen reader, politely and in one plac
 });
 
 test('where the release does not say whether a concept has children, the graph does not say it either', async () => {
-	const rows = rowsOf([], [{ code: 'C3', name: 'Named only', active: undefined, childCount: undefined }]);
+	const rows = rowsOf([], [{ code: 'C3', name: 'Named only', active: true, childCount: undefined }]);
 	const graph = new GraphState(
 		{ code: 'C9', name: 'Middle', childCount: 1 },
 		() => rows,

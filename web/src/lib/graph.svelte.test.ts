@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { Api, ProblemError } from './api.svelte';
+import { childrenDrawn } from './graph';
 import { GraphState, neighboursFrom, type Neighbours } from './graph.svelte';
 import { rowsOf } from './relations';
 
@@ -174,6 +175,22 @@ test('a box brings in a child that is not drawn, with its edge to the concept, a
 	graph.mark(last, false);
 	expect(graph.chosen).toEqual([]);
 	expect(ids(graph)).toContain('C1040');
+});
+
+test('a box on a child that an opening has drawn gives it its edge to the concept, once, and it is counted', async () => {
+	const { graph, rows, open } = state(many(41));
+	await open('C1', { parents: [], children: [item('C1040')] });
+	expect(ids(graph)).toContain('C1040');
+	expect(childrenDrawn(graph.picture, 'C9')).toBe(40);
+
+	graph.mark(rows.slice(-1), true);
+	graph.mark(rows.slice(-1), true);
+
+	expect(graph.picture.edges).toContainEqual({ source: 'C1040', target: 'C9', type: 'is_a' });
+	expect(childrenDrawn(graph.picture, 'C9')).toBe(41);
+	const lines = graph.picture.edges.map(({ source, target }) => `${source} ${target}`);
+	expect(lines).toEqual([...new Set(lines)]);
+	expect(ids(graph)).toEqual([...new Set(ids(graph))]);
 });
 
 test("a row that does not fit into 500 is not chosen, and its concept's page is offered", () => {

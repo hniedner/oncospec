@@ -73,6 +73,12 @@ const inUnion = (code: string, member: number, where = 0, more: Partial<Relation
 	...more
 });
 
+/** A role to `code` at a place inside unions that stand inside each other, the outermost first. */
+const nested = (code: string, ...members: [operator: 'unionOf' | 'intersectionOf', member: number][]) =>
+	inUnion(code, 0, 0, { nesting: members.map(([operator, member]) => ({ operator, member })) });
+const or = (member: number) => ['unionOf', member] as ['unionOf', number];
+const and = (member: number) => ['intersectionOf', member] as ['intersectionOf', number];
+
 test.each<[string, Relationship[], string[]]>([
 	['stands in one member of two', [inUnion('C1', 0), inUnion('C2', 1)], ['C1', 'C2']],
 	['stands in every member', [inUnion('C1', 0), inUnion('C2', 0), inUnion('C1', 1), inUnion('C3', 1)], ['C2', 'C3']],
@@ -84,6 +90,23 @@ test.each<[string, Relationship[], string[]]>([
 		'is stated by another concept, whose other members are not known here',
 		[inUnion('C1', 0, 0, { direction: 'incoming' }), inUnion('C1', 1, 0, { direction: 'incoming' })],
 		['C1']
+	],
+	[
+		'stands in every member of an outer union, but not in every branch of the unions inside: (C1 or C2) or (C1 or C3)',
+		[nested('C1', or(0), or(0)), nested('C2', or(0), or(1)), nested('C1', or(1), or(0)), nested('C3', or(1), or(1))],
+		['C1', 'C2', 'C3']
+	],
+	[
+		'holds in every branch of unions inside each other: ((C1 and C2) or (C1 and C3)) or (C1 and C4)',
+		[
+			nested('C1', or(0), or(0), and(0)),
+			nested('C2', or(0), or(0), and(1)),
+			nested('C1', or(0), or(1), and(0)),
+			nested('C3', or(0), or(1), and(1)),
+			nested('C1', or(1), and(0)),
+			nested('C4', or(1), and(1))
+		],
+		['C2', 'C3', 'C4']
 	]
 ])('a role that %s: which are only alternatives', (_, relationships, expected) => {
 	const found = relationships.filter(alternatives(relationships)).map(({ concept }) => concept.code);

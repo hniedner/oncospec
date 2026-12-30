@@ -23,25 +23,25 @@ const pageOf = ({ hits, total, next }: Schemas['SearchPage']): ListPage<Hit> => 
 
 /** What stands on the page of a search: what was found, or why nothing was searched. */
 export type Outcome =
-	{ found: Found; attribution: string } | { found?: never; reason: 'no text' | 'not built' | 'refused' };
+	| { found: Found; ranking: string; attribution: string }
+	| { found?: never; reason: 'no text' | 'not built' | 'refused' };
 export type Search = Outcome & { asked: string[] };
 
 /**
- * The search the reader was last at. Back from a concept leads to it as it was left: with the rows that were added, so
+ * The searches the reader made, by their address. Back leads to one as it was left: with the rows that were added, so
  * that the browser finds the place it was scrolled to.
  */
-let last: { of: string; search: Search } | undefined;
+const made: Record<string, Search> = {};
 
 const pathOf = ({ terminology, version }: Release, text: string) =>
 	`/terminology/${terminology}@${version}/concepts:search?q=${encodeURIComponent(text)}&match=any`;
 
-export const heldSearch = (release: Release, text: string) =>
-	last?.of === pathOf(release, text) ? last.search : undefined;
+export const heldSearch = (release: Release, text: string) => made[pathOf(release, text)];
 
 export async function loadSearch(api: Api, release: Release, text: string): Promise<Search> {
 	const path = pathOf(release, text);
 	const search = { ...(await outcome(api, text && path)), asked: api.asked };
-	last = search.found && { of: path, search };
+	if (search.found) made[path] = search;
 	return search;
 }
 
@@ -49,7 +49,7 @@ async function outcome(api: Api, path: string): Promise<Outcome> {
 	if (!path) return { reason: 'no text' };
 	try {
 		const first = await api.read<Schemas['SearchPage']>(path);
-		return { found: new Found(api, first), attribution: first.license.attribution };
+		return { found: new Found(api, first), ranking: first.ranking, attribution: first.license.attribution };
 	} catch (error) {
 		const type = error instanceof ProblemError ? error.type : undefined;
 		if (type === '/problems/search-not-built') return { reason: 'not built' };

@@ -97,17 +97,21 @@ export class GraphState {
 			return;
 		}
 		const drawn = this.picture.nodes.map(({ id }) => id);
-		const fresh = rows.filter(({ code }) => !drawn.includes(code));
 		const fits = this.#add(
 			joined(
 				this.#page,
-				fresh.filter(({ relation }) => relation === 'Parent'),
-				fresh.filter(({ relation }) => relation === 'Child'),
+				rows.filter(({ relation }) => relation === 'Parent'),
+				rows.filter(({ relation }) => relation === 'Child'),
 				this.#home
 			)
 		);
 		if (!fits) this.full = { code: rows.length === 1 ? codes[0] : undefined };
 		this.chosen = [...others, ...(fits ? codes : codes.filter((code) => drawn.includes(code)))];
+	}
+
+	/** Whether there is anything to open: the release names some parents that it does not hold. */
+	opens({ code, active }: Subject): boolean {
+		return active !== undefined || code === this.#page.code;
 	}
 
 	/**
@@ -116,7 +120,7 @@ export class GraphState {
 	 */
 	async open(code: string): Promise<boolean> {
 		const concept = this.picture.nodes.find(({ id }) => id === code)?.data;
-		if (this.reading !== undefined || !concept) return false;
+		if (this.reading !== undefined || !concept || !this.opens(concept)) return false;
 		const name = concept.name ?? code;
 		this.chosen = [code];
 		this.failed = this.full = undefined;

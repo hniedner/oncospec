@@ -6,7 +6,7 @@ export const FIRST_CHILDREN = 40;
 export const MOST = 500;
 
 /** What the graph knows of a concept. */
-export type Subject = Readonly<Pick<Item, 'code' | 'name' | 'deprecated' | 'childCount'>>;
+export type Subject = Readonly<Pick<Item, 'code' | 'name' | 'active' | 'deprecated' | 'childCount'>>;
 
 export type Look = 'this' | 'parent' | 'branch' | 'leaf';
 export interface Node {

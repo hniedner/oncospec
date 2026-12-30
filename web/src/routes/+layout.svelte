@@ -15,8 +15,11 @@
 	);
 	// Whose content the page beside it shows.
 	let { attribution, exportedBy } = $derived(page.data as { attribution?: string; exportedBy?: string });
-	// The code in the address of a page that opened.
-	let open = $derived(page.error ? undefined : page.params.code);
+	// The code in the address of a page that opened, if the release or its history knows it: "C3" is also a name.
+	let open = $derived.by(() => {
+		const { kind, history } = page.data as { kind?: string; history?: { events?: unknown } };
+		return page.error || (kind === 'absent' && !history?.events) ? undefined : page.params.code;
+	});
 	// What the page of a search searches for, also where it failed.
 	let searched = $derived(searchedText(page.url));
 	// What a concept's address says of the arrangement, or that of a search, which carries it on; no other page has one.
