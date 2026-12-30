@@ -829,10 +829,11 @@ def test_the_users_of_an_item_of_the_fixture(
 
 
 # 250 users of one item of every kind, by `id@version`: ids of one to three digits, one of them in five versions that
-# straddle the end of the first page. `USERS` is in the order the lists answer; the export writes them in another.
+# straddle the end of the first page, which falls between two that are the same number (2.031 and 2.31). `USERS` is in
+# the order the lists answer; the export writes them in another.
 USERS: Final = [
     *(f'{number}@1' for number in range(1, 98)),
-    *(f'98@{version}' for version in ('2', '2.4', '2.31', '3', '10')),
+    *(f'98@{version}' for version in ('2', '2.4', '2.031', '2.31', '10')),
     *(f'{number}@1' for number in range(99, 247)),
 ]
 WRITTEN: Final = [USERS[(place * 7) % len(USERS)] for place in range(len(USERS))]
@@ -983,6 +984,22 @@ def test_a_cursor_naming_a_place_that_is_no_user_of_the_item_is_refused(many: Te
         held[place] = 999_999_999 if isinstance(part_, int) else '999999999' + ('@1' if '@' in str(part_) else '')
 
     refused_cursor(many, f'{path}?cursor={cursor_holding(held)}')
+
+
+@pytest.mark.parametrize('place', ['x@1', '1@x', '7', '99999999999@1', 7, None], ids=str)
+def test_a_cursor_naming_a_place_that_has_no_form_of_an_item_is_refused(many: TestClient, place: object) -> None:
+    parts = parts_of(cursor_of(many, uses_path('value-domains', SHARED)))
+
+    refused_cursor(many, uses_path('value-domains', SHARED, f'cursor={cursor_holding([*parts[:-1], place])}'))
+
+
+@pytest.mark.parametrize('kind', KINDS)
+def test_a_cursor_naming_the_last_user_is_refused(many: TestClient, kind: str) -> None:
+    """Given a cursor whose place is the last of the list, after which nothing comes, then 400: none was issued."""
+    path = uses_path(kind, SHARED)
+    parts = parts_of(cursor_of(many, path))
+
+    refused_cursor(many, f'{path}?cursor={cursor_holding([*parts[:-1], _expected_users(kind)[-1]])}')
 
 
 # --- cost (D26) -----------------------------------------------------------------------------------------------------

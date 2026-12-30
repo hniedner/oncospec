@@ -2050,7 +2050,7 @@ paths:
       description: >-
         A page of 100, a data element an entry; the list is empty where nothing uses the item. The order is this
         project's: by public id as a number, then by the number before the dot of the version, then by the one after
-        it (2.4 before 2.31). Takes `cursor` alone.
+        it (2.4 before 2.31), then by its text. Takes `cursor` alone.
       security:
         - {}
         - registryKey: []
@@ -2214,7 +2214,7 @@ paths:
       description: >-
         A page of 100, a data element an entry; the list is empty where nothing uses the item. The order is this
         project's: by public id as a number, then by the number before the dot of the version, then by the one after
-        it (2.4 before 2.31). Takes `cursor` alone.
+        it (2.4 before 2.31), then by its text. Takes `cursor` alone.
       security:
         - {}
         - registryKey: []
@@ -2384,7 +2384,7 @@ paths:
       description: >-
         A page of 100, a data element concept an entry; the list is empty where nothing uses the item. The order is
         this project's: by public id as a number, then by the number before the dot of the version, then by the one
-        after it (2.4 before 2.31). Takes `cursor` alone.
+        after it (2.4 before 2.31), then by its text. Takes `cursor` alone.
       security:
         - {}
         - registryKey: []
@@ -2554,7 +2554,7 @@ paths:
       description: >-
         A page of 100, a data element concept an entry; the list is empty where nothing uses the item. The order is
         this project's: by public id as a number, then by the number before the dot of the version, then by the one
-        after it (2.4 before 2.31). Takes `cursor` alone.
+        after it (2.4 before 2.31), then by its text. Takes `cursor` alone.
       security:
         - {}
         - registryKey: []
@@ -2724,7 +2724,7 @@ paths:
       description: >-
         A page of 100, a value domain an entry; the list is empty where nothing uses the item. A domain that holds the
         meaning in several values is listed once. The order is this project's: by public id as a number, then by the
-        number before the dot of the version, then by the one after it (2.4 before 2.31). Takes `cursor` alone.
+        number before the dot of the version, then by the one after it (2.4 before 2.31), then by its text. Takes `cursor` alone.
       security:
         - {}
         - registryKey: []
@@ -4572,6 +4572,25 @@ components:
           $ref: '#/components/schemas/License'
         note:
           type: 'string'
+    RegistryPage:
+      description: >-
+        What the pages of the registry's lists share.
+      type: 'object'
+      required: ['total', 'next', 'nextCursor']
+      properties:
+        total:
+          description: 'The number of entries of the whole list.'
+          type: 'integer'
+          minimum: 0
+        next:
+          description: >-
+            The path of the next page, with its cursor and, where the list is checked, the NCIt release; null on the last
+            page.
+          type: ['string', 'null']
+        nextCursor:
+          description: >-
+            The cursor in `next`; null on the last page. It continues this list in this export only.
+          type: ['string', 'null']
     PermissibleValuesPage:
       description: >-
         A page of the permissible values of a value domain. Either `checkedAgainst` or `notChecked` is there.
@@ -4592,16 +4611,16 @@ components:
             Why no reference was checked.
           type: 'string'
         total:
-          $ref: '#/components/schemas/ChildList/properties/total'
+          $ref: '#/components/schemas/RegistryPage/properties/total'
         values:
           type: 'array'
           maxItems: 100
           items:
             $ref: '#/components/schemas/PermissibleValue'
         next:
-          $ref: '#/components/schemas/ChildList/properties/next'
+          $ref: '#/components/schemas/RegistryPage/properties/next'
         nextCursor:
-          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+          $ref: '#/components/schemas/RegistryPage/properties/nextCursor'
       oneOf:
         - required: ['checkedAgainst']
         - required: ['notChecked']
@@ -4910,16 +4929,16 @@ components:
         valueDomain:
           $ref: '#/components/schemas/ItemReference'
         total:
-          $ref: '#/components/schemas/ChildList/properties/total'
+          $ref: '#/components/schemas/RegistryPage/properties/total'
         usedBy:
           type: 'array'
           maxItems: 100
           items:
             $ref: '#/components/schemas/DataElementUse'
         next:
-          $ref: '#/components/schemas/ChildList/properties/next'
+          $ref: '#/components/schemas/RegistryPage/properties/next'
         nextCursor:
-          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+          $ref: '#/components/schemas/RegistryPage/properties/nextCursor'
     DataElementConceptAnswer:
       description: >-
         A data element concept of the current export.
@@ -4947,16 +4966,16 @@ components:
         dataElementConcept:
           $ref: '#/components/schemas/ItemReference'
         total:
-          $ref: '#/components/schemas/ChildList/properties/total'
+          $ref: '#/components/schemas/RegistryPage/properties/total'
         usedBy:
           type: 'array'
           maxItems: 100
           items:
             $ref: '#/components/schemas/DataElementUse'
         next:
-          $ref: '#/components/schemas/ChildList/properties/next'
+          $ref: '#/components/schemas/RegistryPage/properties/next'
         nextCursor:
-          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+          $ref: '#/components/schemas/RegistryPage/properties/nextCursor'
     ObjectClassAnswer:
       description: >-
         An object class of the current export. Either `checkedAgainst` or `notChecked` is there.
@@ -4993,16 +5012,16 @@ components:
         objectClass:
           $ref: '#/components/schemas/ItemReference'
         total:
-          $ref: '#/components/schemas/ChildList/properties/total'
+          $ref: '#/components/schemas/RegistryPage/properties/total'
         usedBy:
           type: 'array'
           maxItems: 100
           items:
             $ref: '#/components/schemas/ItemUse'
         next:
-          $ref: '#/components/schemas/ChildList/properties/next'
+          $ref: '#/components/schemas/RegistryPage/properties/next'
         nextCursor:
-          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+          $ref: '#/components/schemas/RegistryPage/properties/nextCursor'
     PropertyAnswer:
       description: >-
         A property of the current export. Either `checkedAgainst` or `notChecked` is there.
@@ -5039,16 +5058,16 @@ components:
         property:
           $ref: '#/components/schemas/ItemReference'
         total:
-          $ref: '#/components/schemas/ChildList/properties/total'
+          $ref: '#/components/schemas/RegistryPage/properties/total'
         usedBy:
           type: 'array'
           maxItems: 100
           items:
             $ref: '#/components/schemas/ItemUse'
         next:
-          $ref: '#/components/schemas/ChildList/properties/next'
+          $ref: '#/components/schemas/RegistryPage/properties/next'
         nextCursor:
-          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+          $ref: '#/components/schemas/RegistryPage/properties/nextCursor'
     ValueMeaningAnswer:
       description: >-
         A value meaning of the current export. Either `checkedAgainst` or `notChecked` is there.
@@ -5085,16 +5104,16 @@ components:
         valueMeaning:
           $ref: '#/components/schemas/MeaningReference'
         total:
-          $ref: '#/components/schemas/ChildList/properties/total'
+          $ref: '#/components/schemas/RegistryPage/properties/total'
         usedBy:
           type: 'array'
           maxItems: 100
           items:
             $ref: '#/components/schemas/ItemUse'
         next:
-          $ref: '#/components/schemas/ChildList/properties/next'
+          $ref: '#/components/schemas/RegistryPage/properties/next'
         nextCursor:
-          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+          $ref: '#/components/schemas/RegistryPage/properties/nextCursor'
     Problem:
       description: >-
         RFC 9457 problem details, with `state` where the request's content state was resolved, except for
