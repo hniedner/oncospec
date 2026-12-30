@@ -4924,6 +4924,7 @@ components:
       description: >-
         What the release named in `checkedAgainst` says of a code: `active`; `retired`, where it marks the concept
         `owl:deprecated`; `absent`, where it holds no concept of the code, whatever label the export gave it.
+        For an absent code the release's history is not asked; `concepts:replacements` answers whether it knows the code.
       type: 'object'
       additionalProperties: false
       required: ['status']
@@ -4948,8 +4949,8 @@ components:
       properties:
         system:
           description: >-
-            The origin as the export writes it; `unknown` where it names none for this place, or where its lists differ in
-            length, so that no origin can be placed.
+            The origin as the export writes it; `unknown` where it names none for this place, or where its list of origins
+            is not as long as its list of codes, so that no origin can be placed.
           type: 'string'
         code:
           description: >-
@@ -4959,7 +4960,7 @@ components:
           const: 'value meaning'
         order:
           description: >-
-            The display order, as text.
+            The display order, as text; absent where the export's list of orders is not as long as its list of codes.
           type: 'string'
         limits:
           description: >-
@@ -4990,7 +4991,9 @@ components:
           type: 'string'
         limits:
           description: >-
-            `unequal-lists`: the export's lists of codes, origins and orders differ in length, so none is paired with a code.
+            `unequal-lists`: the export's lists of codes, origins and orders are not all of one length. A list as long as
+            the list of codes is still paired with it, place by place; one of another length, or none at all, is not:
+            each code then stands without an order, or with the system `unknown` and its own limit `no-origin`.
           type: 'array'
           minItems: 1
           items:
@@ -5000,8 +5003,11 @@ components:
           description: 'Only with `unequal-lists`: the list of origins as the export writes it, where it writes one.'
           type: 'string'
         concepts:
+          description: >-
+            All of them, never cut: an export with a meaning of more than 100 concepts is not built.
           type: 'array'
           minItems: 1
+          maxItems: 100
           items:
             $ref: '#/components/schemas/MeaningConcept'
     PermissibleValue:
@@ -5178,8 +5184,11 @@ components:
         context:
           $ref: '#/components/schemas/ItemContext'
         concepts:
+          description: >-
+            All of them, never cut: an export with an item of more than 100 concepts is not built.
           type: 'array'
           minItems: 1
+          maxItems: 100
           items:
             $ref: '#/components/schemas/StructuredConcept'
     ValueDomain:
@@ -5286,8 +5295,11 @@ components:
         context:
           $ref: '#/components/schemas/ItemContext'
         concepts:
+          description: >-
+            All of them, never cut: an export with an item of more than 100 concepts is not built.
           type: 'array'
           minItems: 1
+          maxItems: 100
           items:
             $ref: '#/components/schemas/StructuredConcept'
     Property:
@@ -5309,8 +5321,11 @@ components:
         context:
           $ref: '#/components/schemas/ItemContext'
         concepts:
+          description: >-
+            All of them, never cut: an export with an item of more than 100 concepts is not built.
           type: 'array'
           minItems: 1
+          maxItems: 100
           items:
             $ref: '#/components/schemas/StructuredConcept'
     MeaningReference:
