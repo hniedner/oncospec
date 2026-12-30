@@ -88,8 +88,11 @@ LINES: Final = [
 ]
 
 
+TYPED: Final = {'semanticTypes': ['Neoplastic Process']}
+
+
 def _replacement(code: str, name: str, date: str) -> dict[str, Any]:
-    return {'code': code, 'name': name, 'active': True, 'action': 'merge', 'date': date}
+    return {'code': code, 'name': name, **TYPED, 'active': True, 'action': 'merge', 'date': date}
 
 
 GONE_REPLACEMENTS: Final = [
@@ -101,6 +104,7 @@ RETIRED_GONE: Final = {
     'code': GONE,
     'name': 'Gone',
     'status': ['Retired_Concept'],
+    **TYPED,
     'deprecated': True,
     'active': False,
 }
@@ -111,15 +115,19 @@ def _release(version: str = FIXTURE_VERSION) -> str:
     list of statuses."""
     declarations = (
         declaration('owl:AnnotationProperty', 'P108', 'Preferred_Name')
+        + declaration('owl:AnnotationProperty', 'P106', 'Semantic_Type')
         + declaration('owl:AnnotationProperty', 'P310', 'Concept_Status')
         + STATUS_LIST
     )
     active = {ALPHA: 'Alpha', BETA: 'Beta', LIVE_MERGED: 'Live', QUIET: 'Quiet', UNMERGED: 'Unmerged'}
     active[INTO_ABSENT] = 'Into Absent'
     retired = {GONE: 'Gone', CHAINED: 'Chained', RETIRED_UNMERGED: 'Retired Unmerged'}
-    concepts = ''.join(klass(code, f'<P108>{name}</P108>') for code, name in active.items())
+    concepts = ''.join(
+        klass(code, f'<P108>{name}</P108><P106>Neoplastic Process</P106>') for code, name in active.items()
+    )
     concepts += ''.join(
-        klass(code, f'<P108>{name}</P108><P310>Retired_Concept</P310>', DEPRECATED) for code, name in retired.items()
+        klass(code, f'<P108>{name}</P108><P106>Neoplastic Process</P106><P310>Retired_Concept</P310>', DEPRECATED)
+        for code, name in retired.items()
     )
     return document(declarations + concepts, version=version)
 

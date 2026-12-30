@@ -227,12 +227,15 @@ class Client:
         parts = urlsplit(base_url)
         self.prefix: Final = parts.path.rstrip('/')
         self.connection: Final = http.client.HTTPConnection(parts.hostname or '127.0.0.1', parts.port or 80, timeout=10)
+        self.dropped: int = 0
+        """How often it connected again."""
 
     def get(self, path: str) -> tuple[int, Any, float]:
         try:
             return self._get(path)
         except http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError:
             self.connection.close()  # the next request opens it again
+            self.dropped += 1
             return self._get(path)
 
     def _get(self, path: str) -> tuple[int, Any, float]:
@@ -246,16 +249,19 @@ class Client:
 
 
 def reference_item(code: str, document: dict[str, Any] | None) -> dict[str, Any]:
-    """An A4 or A5 item's concept, read apart from the service's own: A2's summary of the reference's document with
-    `active` (D23), true exactly when the document holds no `owl:deprecated` true; its `code` alone where the state has
-    none."""
+    """An A4 or A5 item's concept, read apart from the service's own: A2's summary of the reference's document, its
+    semantic types (P106) read here, with `active` (D23), true exactly when the document holds no `owl:deprecated`
+    true; its `code` alone where the state has none."""
     if document is None:
         return {'code': code}
     deprecated = any(
         annotation['code'] == 'owl:deprecated' and annotation['value'] == 'true'
         for annotation in document['annotations']
     )
-    return {**concept_view(document, 'summary'), 'active': not deprecated}
+    summary = concept_view(document, 'summary')
+    _ = summary.pop('semanticTypes', None)
+    types = [annotation['value'] for annotation in document['annotations'] if annotation['code'] == 'P106']
+    return {**summary, **({'semanticTypes': types} if types else {}), 'active': not deprecated}
 
 
 def _expected(page: RelatedPage | ReachedPage) -> list[dict[str, Any]]:
