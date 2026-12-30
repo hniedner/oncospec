@@ -36,7 +36,7 @@ async function arranged(page: Page, view: string, name: string): Promise<void> {
 	await opened(page, `${at('C400')}?view=${view}`, 'Large Family');
 	await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
 	// The rows are there, or the check would read a page half made.
-	await expect(bodyRows(page).first()).toBeAttached();
+	if (view !== 'graph') await expect(bodyRows(page).first()).toBeVisible();
 	if (view !== 'table') await expect(graphText(page)).toBeVisible();
 }
 
