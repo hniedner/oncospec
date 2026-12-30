@@ -1765,15 +1765,16 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
 stands wherever a list or an answer names a concept by that summary (A3 to A5, A7 to A9, A17). This replaces D31's
 sentence that the semantic type is not added. What changed since: both pages with a table show it in every row, so each
 page of a list was followed by a second read of full concepts for one short field.
-- **As the release has it:** its order, its spelling, and twice where it states one twice (the pages show each once).
-  Absent where it states none. The entries stay in the full view's `properties`.
+- **As the release has it:** its order, its spelling, and twice where it states one twice (the pages show each once; no
+  concept of 26.09d does). Absent where it states none. The entries stay in the full view's `properties`.
 - **A browser that kept a list of the day before** shows "none" for its concepts until that list is a day old: D17's
-  lifetime, and one user today. A lifetime that suits such additions is settled with #157.
+  lifetime, and one user today. It ends when every answer is asked for again (`no-cache` with the tag; ruled on 30
+  December 2026, built after this); how long a shared cache may keep one is settled with #157.
 - **One summary, not two:** a field that only some lists carry would have to be explained at each of them.
 - **No query more:** every row's stored document is read already.
 - **What it costs, on 26.09d:** the checks of A3, A4, A5, A9 and A17 compared every page again, now with the types as the
   release's file states them, and found no difference (`docs/evidence/m4-types-a3-26.09d.json` and its four neighbours,
   2026-12-29, 21:46 to 22:50 PST, at a load of 3 to 5). Against D5's 300 ms, 95 of 100 took at most 26 ms in a batch
   (A3), 33 ms in the slowest of A4's five lists (the paths), 27 ms for relationships (A5), 16 ms for a value set's members
-  (A9) and 4 ms for the top concepts (A17). A summary grows by about 50 to 60 bytes: a batch of a hundred of the largest from 9.5 to
+  (A9) and 4 ms for the slower of the two pages of top concepts (A17). A summary grows by about 50 to 60 bytes: a batch of a hundred of the largest from 9.5 to
   14.4 kB. The concept page loads 2 kB less script, compressed, and asks once where it asked twice.

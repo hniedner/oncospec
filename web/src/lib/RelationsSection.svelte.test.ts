@@ -132,6 +132,40 @@ function large(view: Partial<TableAddress> = {}) {
 	return { asked, onview };
 }
 
+test('while a list is read on again, neither its pages nor "Try again" are offered', async () => {
+	let answer: (() => void) | undefined;
+	let away = true;
+	const api = apiOf(async () => {
+		if (away) throw new Error('away');
+		await new Promise<void>((resolve) => (answer = resolve));
+		return Response.json({ children: many(121).slice(120), total: 121, next: null });
+	});
+	render(RelationsSection, {
+		release,
+		concept: { code: 'C9', name: 'Anatomy' },
+		named: 'C9 Anatomy',
+		parents: { items: [], total: 0, next: null },
+		children: { items: many(120), total: 121, next: '/more' },
+		api,
+		view: { view: 'side', filter: '', order: '', page: 1, unknown: [] },
+		onview: vi.fn()
+	});
+	const again = await screen.findByRole('button', { name: 'Try again' });
+	expect(screen.getByRole('navigation')).toBeTruthy();
+	away = false;
+
+	await fireEvent.click(again);
+
+	expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+	expect(screen.queryByRole('navigation')).toBeNull();
+	await waitFor(() => {
+		expect(answer).toBeDefined();
+	});
+	answer?.();
+	expect(await screen.findByRole('navigation')).toBeTruthy();
+	expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+});
+
 test('an address ordered by type on its second page opens there, ordered, with no batch', () => {
 	const { asked } = large({ order: 'type', page: 2 });
 
