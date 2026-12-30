@@ -344,7 +344,7 @@ test('the related elements are counted above the table, with those that differ i
 	expect(screen.getByRole('heading', { level: 2, name: 'Related data elements' })).toBeTruthy();
 	expect(shown()).toContain('26 related data elements, the closest first.');
 	expect(shown()).toContain('14 of them differ only in the value domain.');
-	expect(shown()).toContain('Worked out by OncoSpec from the concepts, not stated by caDSR.');
+	expect(shown()).toContain('Worked out by OncoSpec from the concepts (rule 1), not stated by caDSR.');
 	expect(shown()).not.toContain('Without an NCIt release');
 });
 

@@ -139,11 +139,13 @@ test('no column of the table is cut off beside or above the grid', async ({ page
 	// The longest words the table can say, which the fixture's few elements do not call for.
 	await page.route(/\/related\?/, async (route) => {
 		const response = await route.fetch();
-		const body = (await response.json()) as { related: Record<string, object>[] };
+		const body = (await response.json()) as {
+			related: { objectClass: object; property: object; valueDomain: object }[];
+		};
 		for (const row of body.related) {
-			Object.assign(row['objectClass'] ?? {}, { word: 'same-primary-concept' });
-			Object.assign(row['property'] ?? {}, { word: 'same-primary-concept' });
-			Object.assign(row['valueDomain'] ?? {}, { word: 'all-meanings-and-more' });
+			Object.assign(row.objectClass, { word: 'same-primary-concept' });
+			Object.assign(row.property, { word: 'same-primary-concept' });
+			Object.assign(row.valueDomain, { word: 'all-meanings-and-more' });
 		}
 		await route.fulfill({ response, json: body });
 	});
@@ -154,6 +156,9 @@ test('no column of the table is cut off beside or above the grid', async ({ page
 		await page.goto(address());
 		await expect(rows(page).first()).toContainText('all these meanings and more');
 
-		expect(await box.evaluate((held) => held.scrollWidth - held.clientWidth), `at ${width} px`).toBeLessThanOrEqual(0);
+		expect(
+			await box.evaluate((held) => held.scrollWidth - held.clientWidth),
+			`at ${String(width)} px`
+		).toBeLessThanOrEqual(0);
 	}
 });
