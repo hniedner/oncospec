@@ -200,6 +200,45 @@ button {
 	gap: 0 2rem;
 }
 
+/* Folded, the hierarchy is its heading alone, below the rest. It stays in the page, so what was opened in it stays so. */
+.halves.folded {
+	display: block;
+}
+
+.folded > .hierarchy > :not(h2) {
+	display: none;
+}
+
+/* The heading that folds the hierarchy looks as the summary of a `details` does. */
+.fold {
+	min-height: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--accent);
+	font: inherit;
+}
+
+.fold::before {
+	display: inline-block;
+	width: 0.55em;
+	height: 0.55em;
+	margin-inline-end: 0.5em;
+	background: currentColor;
+	clip-path: polygon(0 0, 100% 50%, 0 100%);
+	content: '';
+}
+
+@media (forced-colors: active) {
+	.fold::before {
+		background: CanvasText;
+	}
+}
+
+.fold[aria-expanded='true']::before {
+	clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
 /* The hierarchy: one line for each row, moved in by its level. */
 .tree {
 	position: relative;
