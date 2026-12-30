@@ -56,6 +56,7 @@ from tests.store_support import load_current
 from tests.test_build_cadsr import member
 from tests.test_build_cadsr import part
 from tests.test_service_permissible_values import activate
+from tests.test_service_permissible_values import linked
 from tests.test_service_permissible_values import location
 from tests.test_service_permissible_values import value
 from tests.test_service_registry import license_for
@@ -998,6 +999,7 @@ def test_an_answer_names_the_export_its_licence_the_element_the_release_and_that
     )
     assert hierarchy['license']['spdx'] == 'CC-BY-4.0'
     assert FIXTURE_VERSION in hierarchy['license']['attribution']
+    assert 'history' not in hierarchy['license']['attribution']  # nothing of the history file is in the answer
     assert 'noHierarchy' not in body
 
 
@@ -1117,6 +1119,7 @@ FILTERS: Final = (
     'objectClass=same-concepts&property=not-related',
     'objectClass=same-concepts&property=same-concepts&valueDomain=some-in-common,part-of-meanings',
     'objectClass=same-primary-concept&valueDomain=same-value-domain',
+    f'objectClass={",".join(COMPONENT_WORDS)}&property={",".join(COMPONENT_WORDS)}&valueDomain={",".join(VALUE_WORDS)}',
 )
 
 
@@ -1329,6 +1332,98 @@ def test_a_list_of_exactly_a_page_names_no_next_one(many: Served) -> None:
     assert (body['total'], len(body['related']), body['next'], body['nextCursor']) == (PAGE, PAGE, None, None)
 
 
+def test_a_page_that_ends_at_a_version_no_other_element_has_is_followed_right_after_it(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given 101 related elements alike but for their ids, the hundredth alone at version 2, then `next` of the first
+    page leads to the one element after it."""
+    del reader
+    export = Export()
+    listed = export.domain('one', numbered(1, 2))
+    export.add(1, (OC, PR), listed, concept='a')
+    for number in range(1001, 1102):
+        export.add(number, (OC, PR), listed, concept='a', version='2' if number == 1100 else '1')
+    load_export(database, tmp_path / 'export', *export.rows)
+
+    with running_service() as client:
+        first = answered(client, related_path('1@1'))
+        second = answered(client, first['next'])
+
+    assert (first['related'][-1]['id'], first['related'][-1]['version']) == ('1100', '2')
+    assert [(each['id'], each['version']) for each in second['related']] == [('1101', '1')]
+
+
+FILTERED: Final = (
+    'objectClass=same-concepts,narrower&property=same-concepts,broader'
+    '&valueDomain=same-value-domain,not-related&retired=include'
+)
+ASKED_FOR: Final[dict[str, tuple[str, dict[str, list[str]]]]] = {
+    'no filter': ('', {}),
+    'every filter and retired': (
+        FILTERED,
+        {
+            'objectClass': ['same-concepts,narrower'],
+            'property': ['same-concepts,broader'],
+            'valueDomain': ['same-value-domain,not-related'],
+            'retired': ['include'],
+        },
+    ),
+}
+
+
+@pytest.mark.parametrize('asked', ASKED_FOR)
+def test_the_links_of_a_page_name_the_release_and_what_was_asked_and_lead_to_the_same_answers(
+    many: Served, asked: str
+) -> None:
+    """Given a first and a second page read with no release named, then `next` and each `Content-Location` hold the
+    release, what was asked and the page's cursor, nothing else, and reading an address gives the body it stands
+    for."""
+    query, said = ASKED_FOR[asked]
+    path, bare = related_path('1@1', query), related_path('1@1')
+    said = said | {'terminology': [f'ncit@{FIXTURE_VERSION}']}
+
+    first = many.client.get(path)
+    assert first.status_code == 200, first.text
+    cursor = first.json()['nextCursor']
+    second = many.client.get(with_query(path, f'cursor={cursor}'))
+    assert second.status_code == 200, second.text
+
+    assert linked(first.json()['next']) == (bare, said | {'cursor': [cursor]})
+    assert location(first) == (bare, said)
+    assert location(second) == (bare, said | {'cursor': [cursor]})
+    assert answered(many.client, first.headers['content-location']) == first.json()
+    assert answered(many.client, first.json()['next']) == second.json()
+    assert answered(many.client, second.headers['content-location']) == second.json()
+
+
+@pytest.mark.parametrize('query', ['', 'retired=include'], ids=['without retired', 'retired=include'])
+def test_the_content_location_of_the_counts_names_the_release_and_leads_to_the_same_answer(
+    many: Served, query: str
+) -> None:
+    response = many.client.get(counts_path('1@1', query))
+
+    assert response.status_code == 200, response.text
+    said = {'retired': ['include']} if query else {}
+    assert location(response) == (counts_path('1@1'), said | {'terminology': [f'ncit@{FIXTURE_VERSION}']})
+    assert answered(many.client, response.headers['content-location']) == response.json()
+
+
+def test_filters_make_no_cursor_longer_than_the_contract_takes(many: Served) -> None:
+    """Given filters that name every word but one, the longest there are, then the cursor is as long as without a
+    filter, so that `next` is followed whatever was asked."""
+    named = {
+        'objectClass': [word for word in COMPONENT_WORDS if word != 'broader'],
+        'property': [word for word in COMPONENT_WORDS if word != 'broader'],
+        'valueDomain': [word for word in VALUE_WORDS if word != 'same-words'],
+    }
+    query = '&'.join([*(f'{name}={",".join(words)}' for name, words in named.items()), 'retired=include'])
+
+    plain, filtered = (answered(many.client, related_path('1@1', asked)) for asked in ('', query))
+
+    assert len(filtered['nextCursor']) == len(plain['nextCursor'])
+    assert answered(many.client, filtered['next'])['related']
+
+
 def refused_cursor(client: TestClient, url: str) -> None:
     body = assert_problem(client.get(url), '/problems/invalid-request')
     assert 'cursor' in body['detail']
@@ -1378,7 +1473,9 @@ def test_a_walk_begun_with_no_release_stays_without_a_hierarchy(
     path = related_path('1@1')
 
     with running_service() as client:
-        cursor = cursor_of(client, path)
+        first = answered(client, path)
+        cursor = first['nextCursor']
+        assert linked(first['next']) == (path, {'cursor': [cursor]})
         _ = load_current(database, built_release(tmp_path / 'release', FIXTURE_VERSION, HIERARCHY))
 
         second = answered(client, f'{path}?cursor={cursor}')
