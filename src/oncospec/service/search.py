@@ -41,7 +41,6 @@ from oncospec.search import Index
 from oncospec.search import QueryError
 from oncospec.search import SearchError
 from oncospec.search import open_index
-from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import CursorParam
 from oncospec.service.answers import TerminologyParam
 from oncospec.service.answers import VersionParam
@@ -195,8 +194,7 @@ class Search:
             'next': None if next_cursor is None else f'{asked}&cursor={next_cursor}',
             'nextCursor': next_cursor,
         }
-        # An index can be made again for the same release, so no answer is kept for longer than a `current` read's.
-        return tagged(request, body, read_headers(request, v, pinned) | {'Cache-Control': CURRENT_CACHE})
+        return tagged(request, body, read_headers(request, v, pinned))
 
     async def _found(self, index: Index, text: str, offset: int, until: float, answer: dict[str, str]) -> Found:
         try:

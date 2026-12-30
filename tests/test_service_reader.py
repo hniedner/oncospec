@@ -21,6 +21,7 @@ import uvicorn
 from uvicorn.config import LOGGING_CONFIG
 
 from oncospec.cli import main
+from oncospec.service import TIME_LIMITS
 from oncospec.service import ServiceError
 from oncospec.service import create_app
 from oncospec.service.reads import _WITHDRAWN  # pyright: ignore[reportPrivateUsage]
@@ -591,3 +592,29 @@ def test_a_reader_role_that_may_hold_one_connection_is_enough_to_start_and_answe
 
     with TestClient(create_app()) as running:
         assert running.get(concept_path('C12578')).status_code == 200
+
+
+@pytest.mark.usefixtures('loaded')
+def test_the_database_ends_a_query_that_outlives_the_longest_time_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given time limits whose longest is 1 second, when a query on a connection of the service's own pool runs past
+    it and nothing cancels it (the client is told to wait), then the server ends it, by a `statement_timeout` above
+    the longest limit and at most 1 second above it; a query within the limit still answers."""
+    for operation in TIME_LIMITS:
+        monkeypatch.setitem(TIME_LIMITS, operation, 0.2)
+    monkeypatch.setitem(TIME_LIMITS, 'B4', 1.0)
+
+    async def run() -> None:
+        reads = Store()
+        try:
+            await reads.open()
+            assert reads.pool is not None
+            async with reads.pool.acquire() as connection:
+                assert await connection.fetchval('select 1 from pg_sleep(0.05)') == 1
+                with pytest.raises(asyncpg.QueryCanceledError):
+                    _ = await connection.execute('select pg_sleep(5)', timeout=30)
+                setting = "select setting::int from pg_settings where name = 'statement_timeout'"
+                assert 1000 < cast('int', await connection.fetchval(setting)) <= 2000
+        finally:
+            await reads.close()
+
+    asyncio.run(run())

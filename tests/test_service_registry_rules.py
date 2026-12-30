@@ -368,12 +368,12 @@ READS: Final = [(route, '') for route in ROUTES] + [
 @pytest.mark.parametrize(
     ('route', 'query'), READS, ids=[f'{route.name}{", named" if query else ""}' for route, query in READS]
 )
-def test_a_read_is_tagged_cached_a_minute_traced_and_answers_head_and_its_tag(
+def test_a_read_is_tagged_asked_again_traced_and_answers_head_and_its_tag(
     released: TestClient, route: Route, query: str
 ) -> None:
-    """Given a release current, when a route is read, then it is cached 60 seconds, tagged with the hash of its body
-    and traced; it names a `Content-Location` only where it chose the release itself; HEAD and a read with the tag
-    answer with the same headers, the tag with 304 and no body."""
+    """Given a release current, when a route is read, then it says `Cache-Control: no-cache`, is tagged with the hash of
+    its body and is traced; it names a `Content-Location` only where it chose the release itself; HEAD and a read with
+    the tag answer with the same headers, the tag with 304 and no body."""
     path = with_query(route.path, query) if query else route.path
     trace_id = '4bf92f3577b34da6a3ce929d0e0e4736'
 
@@ -382,7 +382,7 @@ def test_a_read_is_tagged_cached_a_minute_traced_and_answers_head_and_its_tag(
     assert answer.status_code == 200, answer.text
     assert re.fullmatch(r'"[0-9a-f]{64}"', answer.headers['etag'])
     assert answer.headers['etag'] == f'"{hashlib.sha256(answer.content).hexdigest()}"'
-    assert answer.headers['cache-control'] == 'public, max-age=60, must-revalidate'
+    assert answer.headers['cache-control'] == 'no-cache'
     assert ('content-location' in answer.headers) == (route.checked and not query)
     assert trace_of(answer)['trace'] == trace_id
     condition = {'If-None-Match': answer.headers['etag']}

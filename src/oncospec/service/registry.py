@@ -19,7 +19,6 @@ from oncospec import store
 from oncospec.contract import max_length
 from oncospec.contract import pattern
 from oncospec.queries import document_of
-from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import check_query
 from oncospec.service.answers import tagged
 from oncospec.service.problems import ProblemError
@@ -221,4 +220,4 @@ def check_walk(listed: str, begun: tuple[str, str], asked: str, state: dict[str,
 
 def _answered(request: Request, state: dict[str, str], resource: dict[str, object]) -> Response:
     body = {'state': state, 'license': registry_license(state), **resource}
-    return tagged(request, body, {'Cache-Control': CURRENT_CACHE})
+    return tagged(request, body)

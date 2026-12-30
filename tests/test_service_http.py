@@ -39,8 +39,6 @@ ORIGIN: Final = 'https://example.org'
 TRACE_ID: Final = '4bf92f3577b34da6a3ce929d0e0e4736'
 PARENT_ID: Final = '00f067aa0ba902b7'
 PREFLIGHT_HEADERS: Final = 'if-none-match, traceparent, tracestate'
-PINNED_CACHE: Final = 'public, max-age=86400'
-CURRENT_CACHE: Final = 'public, max-age=60, must-revalidate'
 LISTS: Final = {
     'terminologies': '/terminology',
     'versions': '/terminology/ncit/versions',
@@ -98,28 +96,12 @@ CROSS_ORIGIN_ROUTES: Final = TERMINOLOGY_ROUTES | PLATFORM
 """The routes with cross-origin access (X14, owner 2026-12-20) and `Vary: Origin`: the terminology routes and three
 exact paths, not `/platform/` as a prefix."""
 ROUTES: Final = TERMINOLOGY_ROUTES | PLATFORM
-READS: Final = (
-    {'pinned': (C, PINNED_CACHE), 'current': (CURRENT, CURRENT_CACHE)}
-    | {
-        name: (path, PINNED_CACHE)
-        for name, path in (
-            HIERARCHY | RELATIONSHIPS | VALUE_SETS | RELATIONSHIP_KINDS | HISTORY | TOP_CONCEPTS | CLOSED_LISTS
-        ).items()
-    }
-    | {name: (path, CURRENT_CACHE) for name, path in (LISTS | PLATFORM | SEARCH).items()}
-    | {'current search': (SEARCH['search'].replace('@26.09d/', '@current/'), CURRENT_CACHE)}
-    | {'current children': (CURRENT_CHILDREN, CURRENT_CACHE)}
-    | {'current value set': (VALUE_SETS['value set'].replace('@26.09d/', '@current/'), CURRENT_CACHE)}
-    | {
-        'current relationship kinds': (
-            RELATIONSHIP_KINDS['relationship kinds'].replace('@26.09d/', '@current/'),
-            CURRENT_CACHE,
-        )
-    }
-    | {'current history': (HISTORY['history'].replace('@26.09d/', '@current/'), CURRENT_CACHE)}
-    | {'current top concepts': (TOP_CONCEPTS['top concepts'].replace('@26.09d/', '@current/'), CURRENT_CACHE)}
-    | {f'current {name}': (path.replace('@26.09d/', '@current/'), CURRENT_CACHE) for name, path in CLOSED_LISTS.items()}
-)
+READS: Final = ROUTES | {
+    f'current {name}': path.replace('@26.09d/', '@current/')
+    for name, path in ROUTES.items()
+    if '@26.09d/' in path and name != 'pinned'
+}
+"""Every route's read, and each read that names its release also as `current`."""
 
 
 def searched(request: pytest.FixtureRequest, directory: Path) -> Path | None:
@@ -302,22 +284,28 @@ def test_a_modified_since_condition_alone_is_ignored(client: TestClient) -> None
     assert response.headers.get('etag')
 
 
-# R3: cache lifetimes
+# R3: no answer is used without asking
 
 
-@pytest.mark.parametrize(('path', 'lifetime'), READS.values(), ids=READS.keys())
-def test_a_pinned_read_may_be_cached_a_day_and_a_current_read_a_minute(
-    client: TestClient, path: str, lifetime: str
-) -> None:
-    """Given a read that names its release and one that asks for `current`, when each is answered 200 and, with its
-    tag, 304, then both carry `public, max-age=86400` and `public, max-age=60, must-revalidate` respectively; a search
-    carries the latter also when it names its release, since its index can be made again."""
-    answer = read(client, path)
-    not_modified = client.get(path, headers={'If-None-Match': answer.headers['etag']})
+@pytest.mark.parametrize('path', READS.values(), ids=READS.keys())
+def test_every_read_is_to_be_asked_again_before_it_is_used(client: TestClient, path: str) -> None:
+    """Given a read, naming its release or `current`, when it is answered by GET and by HEAD, in full and, with its
+    tag, 304, then each says `Cache-Control: no-cache`: another build or another activation can change the answer at
+    the same address, so a stored one is used only once its tag was checked (#181)."""
+    tag = read(client, path).headers['etag']
 
-    assert answer.headers['cache-control'] == lifetime
-    assert not_modified.status_code == 304
-    assert not_modified.headers['cache-control'] == lifetime
+    answers = [
+        client.request(method, path, headers=headers)
+        for headers in ({}, {'If-None-Match': tag})
+        for method in ('GET', 'HEAD')
+    ]
+
+    assert [(answer.status_code, answer.headers.get('cache-control')) for answer in answers] == [
+        (200, 'no-cache'),
+        (200, 'no-cache'),
+        (304, 'no-cache'),
+        (304, 'no-cache'),
+    ]
 
 
 # R4: trace context

@@ -1,6 +1,5 @@
-"""What every route's answer shares (D17): the path parameters and the cursor, the query check, the cache lifetimes, and
-the strong `ETag` with its 304 to a matching `If-None-Match` (X11). The parameters' patterns and lengths come from the
-contract."""
+"""What every route's answer shares (D17): the path parameters and the cursor, the query check, and the strong `ETag`
+with its 304 to a matching `If-None-Match` (X11, D40). The parameters' patterns and lengths come from the contract."""
 
 import hashlib
 import re
@@ -22,9 +21,6 @@ if TYPE_CHECKING:
 
     from fastapi import Request
 
-# X11 (D17): the cache lifetimes of a read that names its release and of a `current` read.
-PINNED_CACHE: Final = 'public, max-age=86400'
-CURRENT_CACHE: Final = 'public, max-age=60, must-revalidate'
 _TAG: Final = r'(?:W/)?("[\x21\x23-\x7e\x80-\xff]*")'  # an entity-tag, its opaque-tag a group (RFC 9110, 8.8.3)
 _ENTITY_TAG: Final = re.compile(_TAG)
 _TAG_LIST: Final = re.compile(rf'[ \t]*(?:,[ \t]*)*{_TAG}(?:[ \t]*,(?:[ \t]*{_TAG})?)*[ \t]*')  # 5.6.1's list
@@ -48,17 +44,18 @@ def check_query(request: Request, allowed: frozenset[str]) -> None:
 
 
 def read_headers(request: Request, asked: str, pinned: str) -> dict[str, str]:
-    """The caching headers of a read of one release: `pinned` is its path with the release's version, which a `current`
-    read (`asked`) names as its `Content-Location`, with the request's query."""
+    """The headers of a read of one release: `pinned` is its path with the release's version, which a `current` read
+    (`asked`) names as its `Content-Location`, with the request's query."""
     if asked != 'current':
-        return {'Cache-Control': PINNED_CACHE}
+        return {}
     query = f'?{request.url.query}' if request.url.query else ''
-    return {'Content-Location': f'{pinned}{query}', 'Cache-Control': CURRENT_CACHE}
+    return {'Content-Location': f'{pinned}{query}'}
 
 
-def tagged(request: Request, body: Mapping[str, object], headers: dict[str, str]) -> Response:
-    """`body` with `headers` and its strong tag (X11): 304 without a body when `If-None-Match` names the tag."""
-    return tagged_answer(request, JSONResponse(body), headers)
+def tagged(request: Request, body: Mapping[str, object], headers: Mapping[str, str] | None = None) -> Response:
+    """`body` with `headers` and its strong tag (X11): 304 without a body when `If-None-Match` names the tag. A browser
+    asks before each use (`no-cache`, D40): the address can answer another build of its release, or another release."""
+    return tagged_answer(request, JSONResponse(body), {**(headers or {}), 'Cache-Control': 'no-cache'})
 
 
 def tagged_answer(request: Request, answer: Response, headers: dict[str, str]) -> Response:
