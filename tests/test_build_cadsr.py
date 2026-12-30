@@ -299,7 +299,7 @@ def test_export_json_lists_the_members_and_the_builders_counts_of_the_fixture(st
             'repeated_pairs': 2,
             'items': {**FIXTURE_ITEMS, PERMISSIBLE_VALUES: 65, VALUE_MEANINGS: 65},
             'concept_usage': 278,
-            'limits': {'unequal-lists': 4, 'no-origin': 6, 'compound': 33},
+            'limits': {'unequal-lists': 4, 'no-origin': 6, 'compound': 33, 'other-source': 1},
         },
     }
 
@@ -1376,6 +1376,7 @@ def test_a_value_meaning_without_codes_has_no_reading_and_no_usage_or_limit(tmp_
         'unequal-lists': 0,
         'no-origin': 0,
         'compound': 0,
+        'other-source': 0,
     }
 
 
@@ -1456,11 +1457,12 @@ def test_the_fixtures_limit_cases_are_read_as_such(state: Path, public_id: str, 
                     'object class',
                     '5236230@1',
                     '16318830@1',
-                    ncit=False,
+                    ncit=True,
                     origin=NCIT,
                     evs_source='CTCAE_CODE',
                     primary='Yes',
                     display_order='0',
+                    limits=['other-source'],
                 ),
             ],
             id='nci-thesaurus-origin-with-ctcae-source',
@@ -1563,24 +1565,34 @@ def test_a_value_meanings_concept_is_ncit_by_its_origin_only_with_a_standalone_c
 
 
 @pytest.mark.parametrize(
-    ('source', 'origin', 'ncit'),
+    ('source', 'origin', 'ncit', 'limits'),
     [
-        pytest.param('NCI_CONCEPT_CODE', NCIT, True, id='both'),
-        pytest.param('CTCAE_CODE', NCIT, False, id='another-source'),
-        pytest.param('NCI_CONCEPT_CODE', 'NCI Metathesaurus', False, id='another-origin'),
-        pytest.param(None, NCIT, False, id='no-source'),
-        pytest.param('NCI_CONCEPT_CODE', None, False, id='no-origin'),
+        pytest.param('NCI_CONCEPT_CODE', NCIT, True, NO_LIMITS, id='both'),
+        pytest.param('CTCAE_CODE', NCIT, True, ['other-source'], id='ctcae-source'),
+        pytest.param('RADLEX_CODE', NCIT, True, ['other-source'], id='radlex-source'),
+        pytest.param('UMLS_CUI', NCIT, True, ['other-source'], id='umls-source'),
+        pytest.param(None, NCIT, True, ['other-source'], id='no-source'),
+        pytest.param('NCI_CONCEPT_CODE', 'NCI Metathesaurus', False, NO_LIMITS, id='another-origin'),
+        pytest.param('CTCAE_CODE', 'CTCAE', False, NO_LIMITS, id='another-origin-and-source'),
+        pytest.param('NCI_CONCEPT_CODE', None, False, NO_LIMITS, id='no-origin'),
+        pytest.param(None, None, False, NO_LIMITS, id='neither'),
     ],
 )
-def test_a_structured_concept_is_ncit_only_by_both_its_source_and_its_origin(
-    tmp_path: Path, source: str | None, origin: str | None, ncit: bool
+def test_a_structured_concept_is_ncit_by_its_origin_and_another_source_is_a_limit(
+    tmp_path: Path, source: str | None, origin: str | None, ncit: bool, limits: list[str]
 ) -> None:
+    """Given a standalone code, then its use is `ncit` exactly where its origin is NCI Thesaurus (D4), keeps the source
+    as written, and has the limit `other-source`, counted, where an NCIt reference names no or another source."""
     given = {name: held for name, held in {'origin': origin, 'evs_source': source}.items() if held is not None}
     fields = {'PREFERRED_NAME': 'C1', **{name.upper(): held for name, held in given.items()}}
 
-    lines = jsonl(build_rows(tmp_path, with_concepts(row(), 'oc', fields)), CONCEPT_USAGE)
+    built = build_rows(tmp_path, with_concepts(row(), 'oc', fields), with_concepts(row('9002'), 'oc', fields))
 
-    assert lines == [use('C1', 'object class', '2200@1', '9001@1', ncit=ncit, **given)]
+    more = {'limits': limits} if limits else {}
+    assert jsonl(built, CONCEPT_USAGE) == [
+        use('C1', 'object class', '2200@1', each, ncit=ncit, **given, **more) for each in ('9001@1', '9002@1')
+    ]
+    assert read(built / 'export.json')['counted_by_builder']['limits']['other-source'] == len(limits)
 
 
 @pytest.mark.parametrize(
@@ -1588,7 +1600,7 @@ def test_a_structured_concept_is_ncit_only_by_both_its_source_and_its_origin(
     [
         pytest.param('C25244 ', 'NCI_CONCEPT_CODE', ('C25244', True, NO_LIMITS), id='trailing-space'),
         pytest.param(' \n C25244', 'NCI_CONCEPT_CODE', ('C25244', True, NO_LIMITS), id='leading-space-and-line-break'),
-        pytest.param('C25244 ', 'CTCAE_CODE', ('C25244', False, NO_LIMITS), id='padded-from-another-source'),
+        pytest.param('C25244 ', 'CTCAE_CODE', ('C25244', True, ['other-source']), id='padded-from-another-source'),
         pytest.param('C45255::24', 'NCI_CONCEPT_CODE', ('C45255::24', False, ['compound']), id='compound'),
         pytest.param('C45255::24 ', 'NCI_CONCEPT_CODE', ('C45255::24', False, ['compound']), id='padded-compound'),
         pytest.param('C45255::24', 'CTCAE_CODE', ('C45255::24', False, ['compound']), id='compound-of-another-source'),
@@ -1603,7 +1615,7 @@ def test_a_structured_concept_is_ncit_only_with_a_standalone_code(
     tmp_path: Path, written: str, source: str, expected: tuple[str, bool, list[str]]
 ) -> None:
     """Given a concept with the NCI Thesaurus origin, then its use has the code trimmed, is `ncit` only for `C` and
-    digits alone from the `NCI_CONCEPT_CODE` source, and has the limit `compound` for a compound code, no other."""
+    digits alone, and has the limit `compound` for a compound code, and `other-source` only as an NCIt reference."""
     code, ncit, limits = expected
     fields = {'PREFERRED_NAME': written, 'ORIGIN': NCIT, 'EVS_SOURCE': source}
     more: dict[str, str | list[str]] = {'origin': NCIT, 'evs_source': source}
@@ -1644,7 +1656,7 @@ def test_every_role_reads_its_code_alone_while_its_item_keeps_the_exports_text(t
     held = [item(built, name, public_id)['ConceptDetails'][0]['PREFERRED_NAME'] for name, public_id in items]
     assert held == list(written.values())
     counted = read(built / 'export.json')['counted_by_builder']
-    assert counted['limits'] == {'unequal-lists': 0, 'no-origin': 0, 'compound': 1}
+    assert counted['limits'] == {'unequal-lists': 0, 'no-origin': 0, 'compound': 1, 'other-source': 0}
 
 
 def test_the_counts_are_over_distinct_value_meanings_and_their_tokens(tmp_path: Path) -> None:
@@ -1659,7 +1671,7 @@ def test_the_counts_are_over_distinct_value_meanings_and_their_tokens(tmp_path: 
 
     assert (counted['items'][PERMISSIBLE_VALUES], counted['items'][VALUE_MEANINGS]) == (4, 2)
     assert counted['concept_usage'] == 5
-    assert counted['limits'] == {'unequal-lists': 1, 'no-origin': 2, 'compound': 1}
+    assert counted['limits'] == {'unequal-lists': 1, 'no-origin': 2, 'compound': 1, 'other-source': 0}
 
 
 @pytest.mark.parametrize(
