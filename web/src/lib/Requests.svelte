@@ -6,13 +6,7 @@
 	<summary>Show the API requests</summary>
 	<ul>
 		{#each asked as path, at (at)}
-			<li>
-				{#if path.startsWith('POST ')}
-					<code>{path}</code>
-				{:else}
-					<a href={path} data-sveltekit-reload><code>GET {path}</code></a>
-				{/if}
-			</li>
+			<li><a href={path} data-sveltekit-reload><code>GET {path}</code></a></li>
 		{/each}
 	</ul>
 </details>

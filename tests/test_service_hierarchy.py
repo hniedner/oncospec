@@ -205,6 +205,7 @@ def test_a_list_names_each_related_concept_with_its_edges(client: TestClient) ->
             'code': 'C3263',
             'name': 'Neoplasm by Site',
             'status': ['Header_Concept'],
+            'semanticTypes': ['Neoplastic Process'],
             'active': True,
             'edges': ['defining'],
             'childCount': 1,
