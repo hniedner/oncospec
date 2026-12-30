@@ -92,7 +92,7 @@ def _declared(within: str) -> str:
 
 
 REFUSED: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
-    'types listed twice': (closed_list(TYPES, 'Virus', 'Gene', 'Virus'), (TYPES, "'Virus'", 'twice')),
+    'types listed twice': (closed_list(TYPES, 'Gene', 'Virus', 'Virus'), (TYPES, "'Virus'", 'twice')),
     'statuses listed twice': (
         closed_list(STATUSES, 'Retired_Concept', 'Retired_Concept'),
         (STATUSES, "'Retired_Concept'", 'twice'),
