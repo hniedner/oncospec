@@ -49,7 +49,6 @@ with `n`, `first` and `in_ten` (counts), their percents and floors; `reported`, 
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import http
-from itertools import repeat
 import json
 import math
 import os
@@ -399,7 +398,7 @@ class _Check:
         left = iter(texts)
         try:
             with ThreadPoolExecutor(_AT_ONCE) as pool:
-                return [answer for some in pool.map(self._ask, clients, repeat(left)) for answer in some]
+                return [answer for some in pool.map(self._ask, clients, [left] * _AT_ONCE) for answer in some]
         finally:
             for client in clients:
                 client.connection.close()
