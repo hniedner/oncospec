@@ -58,6 +58,7 @@ DECLARATIONS = """
     <owl:AnnotationProperty rdf:about="#NHC0"><rdfs:label>code</rdfs:label></owl:AnnotationProperty>
     <owl:AnnotationProperty rdf:about="#P90"><rdfs:label>FULL_SYN</rdfs:label></owl:AnnotationProperty>
     <owl:AnnotationProperty rdf:about="#P97"><rdfs:label>DEFINITION</rdfs:label></owl:AnnotationProperty>
+    <owl:AnnotationProperty rdf:about="#P106"><rdfs:label>Semantic_Type</rdfs:label></owl:AnnotationProperty>
     <owl:AnnotationProperty rdf:about="#P108"><rdfs:label>Preferred_Name</rdfs:label></owl:AnnotationProperty>
     <owl:AnnotationProperty rdf:about="#P310"><rdfs:label>Concept_Status</rdfs:label></owl:AnnotationProperty>
     <owl:AnnotationProperty rdf:about="#P383"><rdfs:label>term-group</rdfs:label></owl:AnnotationProperty>
@@ -192,6 +193,21 @@ def release(tmp_path: Path) -> rr.Release:
 def test_the_release_names_its_version_and_date(release: rr.Release) -> None:
     assert (release.version, release.date) == ('26.09d', 'September 28, 2026')
     assert sorted(release.concepts, key=rr.order) == ['C1', 'C2', 'C3', 'C4', 'C5']
+
+
+def test_a_concept_and_the_items_of_it_hold_its_semantic_types_in_file_order_with_repeats(tmp_path: Path) -> None:
+    """Given a concept whose P106 values are in no alphabetical order, one of them twice, and one without a P106,
+    then the view and the list item the reader gives hold `semanticTypes` as the file writes them for the first and no
+    such member for the second (#159)."""
+    types = ('Zeta Type', 'Alpha Type', 'Zeta Type')
+    values = ''.join(f'<P106>{kind}</P106>' for kind in types)
+    body = f'<owl:Class rdf:about="#C1">{values}</owl:Class><owl:Class rdf:about="#C2"/>'
+
+    read = rr.read_release(owl(tmp_path, body))
+
+    for held in (rr.concept_view(read, 'C1'), rr.item(read, 'C1')):
+        assert held.get('semanticTypes') == list(types)
+    assert 'semanticTypes' not in rr.concept_view(read, 'C2') | rr.item(read, 'C2')
 
 
 def test_an_annotation_carries_each_axiom_on_it_as_a_list_of_qualifiers(release: rr.Release) -> None:
@@ -768,7 +784,12 @@ def test_each_field_that_differs_is_reported_with_its_code_and_request(
 
 # C2 between C1 and C3, all three named, with a status and deprecated, so that every item of every list of C2 holds
 # every member it can; C2 has a synonym, a definition and a role on C3.
-MARKS = '<P310>Retired_Concept</P310>' + f'<owl:deprecated rdf:datatype="{BOOLEAN}">true</owl:deprecated>'
+TYPES = ['Zeta Type', 'Alpha Type', 'Zeta Type']
+MARKS = (
+    '<P310>Retired_Concept</P310>'
+    + f'<owl:deprecated rdf:datatype="{BOOLEAN}">true</owl:deprecated>'
+    + ''.join(f'<P106>{kind}</P106>' for kind in TYPES)
+)
 PINNED = (
     f'<owl:Class rdf:about="#C1"><P108>One</P108>{MARKS}</owl:Class>'
     + f'<owl:Class rdf:about="#C2"><rdfs:subClassOf rdf:resource="#C1"/><P108>Two</P108>{MARKS}'
@@ -776,7 +797,14 @@ PINNED = (
     + '<owl:someValuesFrom rdf:resource="#C3"/></owl:Restriction></rdfs:subClassOf></owl:Class>'
     + f'<owl:Class rdf:about="#C3"><rdfs:subClassOf rdf:resource="#C2"/><P108>Three</P108>{MARKS}</owl:Class>'
 )
-SUMMARY = {'code': 'C9', 'name': 'Other', 'status': ['Other'], 'deprecated': False, 'active': True}
+SUMMARY = {
+    'code': 'C9',
+    'name': 'Other',
+    'semanticTypes': ['Other'],
+    'status': ['Other'],
+    'deprecated': False,
+    'active': True,
+}
 ITEM_VALUES: dict[str, dict[str, object]] = {
     'parents': {**SUMMARY, 'childCount': 9, 'edges': ['defining']},
     'children': {**SUMMARY, 'childCount': 9, 'edges': ['defining']},
@@ -816,11 +844,17 @@ def _served_page(route: str, field: str, member: str, value: object) -> Mutation
 
 
 PINS = [
-    *[_served_concept(field) for field in ('code', 'name', 'status', 'deprecated')],
+    *[_served_concept(field) for field in ('code', 'name', 'semanticTypes', 'status', 'deprecated')],
     *[_served_entry(field) for field in ('synonyms', 'definitions', 'properties')],
     *[_served_item(route, field) for route, values in ITEM_VALUES.items() for field in values],
     Mutation('paths', 'concepts', 'C2', lambda: first(f'{BASE}/concepts/C2/paths', 'concepts').update(name='Other')),
     Mutation('paths', 'concepts', 'C2', lambda: first(f'{BASE}/concepts/C2/paths', 'concepts').update(childCount=99)),
+    Mutation(
+        'paths',
+        'concepts',
+        'C2',
+        lambda: first(f'{BASE}/concepts/C2/paths', 'concepts').update(semanticTypes=['Other']),
+    ),
     *[_served_page(route, 'state', 'state', {}) for route in ITEM_VALUES],
     *[_served_page(route, 'total', 'total', 9) for route in ITEM_VALUES],
     *[_served_page(route, 'paging', 'next', 'elsewhere') for route in ITEM_VALUES],
@@ -839,11 +873,46 @@ def test_every_compared_field_of_every_route_catches_a_wrong_value(tmp_path: Pat
     assert_reported(tmp_path, server, case)
 
 
+def _types_holders() -> dict[str, tuple[str, rr.Item]]:
+    """One summary of C2 in each shape an answer holds it, or of its parent C1: the route and the served object."""
+    return {
+        'concept': ('concept', _concept('C2')),
+        'an item of a list': ('parents', _item('C2', 'parents')),
+        'a top concept': ('topConcepts', first(TOP, 'topConcepts')),
+    }
+
+
+TYPE_FAULTS: dict[str, Callable[[rr.Item], object]] = {
+    'left out': lambda held: held.pop('semanticTypes', None),
+    'another order': lambda held: held.update(semanticTypes=sorted(TYPES)),
+    'a repeat dropped': lambda held: held.update(semanticTypes=['Zeta Type', 'Alpha Type']),
+}
+
+
+@pytest.mark.parametrize('fault', TYPE_FAULTS)
+@pytest.mark.parametrize('holder', ['concept', 'an item of a list', 'a top concept'])
+def test_semantic_types_left_out_reordered_or_without_their_repeat_are_reported(
+    tmp_path: Path, server: str, holder: str, fault: str
+) -> None:
+    """Given concepts that state a type twice, in no alphabetical order, when a served answer leaves `semanticTypes`
+    out, orders it or drops the repeat, then exactly that field of that route is reported, with the list of members
+    too where it is left out (#159)."""
+    serve(rr.read_release(owl(tmp_path, PINNED)))
+    route, held = _types_holders()[holder]
+    _ = TYPE_FAULTS[fault](held)
+
+    exit_code, document = compare(tmp_path, server)
+
+    expected = ['semanticTypes', 'members'] if fault == 'left out' else ['semanticTypes']
+    code = '' if route == 'topConcepts' else 'C2'
+    assert (exit_code, sorted(differences(document))) == (1, sorted((route, field, code) for field in expected))
+
+
 LISTED = ('response', 'paging', 'total', 'state', 'members')
-ITEM_SUMMARY = ('code', 'name', 'status', 'deprecated', 'active')
+ITEM_SUMMARY = ('code', 'name', 'semanticTypes', 'status', 'deprecated', 'active')
 FIELDS = {
     'concept': {
-        *('response', 'state', 'members', 'code', 'name', 'status', 'deprecated', 'unknown'),
+        *('response', 'state', 'members', 'code', 'name', 'semanticTypes', 'status', 'deprecated', 'unknown'),
         *('synonyms', 'definitions', 'properties', 'associations-in-properties'),
     },
     'parents': {*LISTED, *ITEM_SUMMARY, 'childCount', 'edges'},
