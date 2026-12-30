@@ -1,0 +1,66 @@
+{
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpus": 16,
+    "load": {
+      "start": [
+        2.98681640625,
+        3.76513671875,
+        3.9033203125
+      ],
+      "before": [
+        2.90869140625,
+        3.72265625,
+        3.88671875
+      ],
+      "after": [
+        2.90869140625,
+        3.72265625,
+        3.88671875
+      ]
+    }
+  },
+  "state": {
+    "terminology": "ncit",
+    "version": "26.09d"
+  },
+  "passes": 5,
+  "timed": true,
+  "limit_ms": 300.0,
+  "reading_seconds": 10.7,
+  "concept-statuses": {
+    "values": {
+      "conceptStatuses": 6
+    },
+    "bytes": 472,
+    "read": {
+      "n": 5,
+      "p50": 3.51,
+      "p95": 4.11,
+      "p99": 4.11,
+      "max": 4.11
+    }
+  },
+  "semantic-types": {
+    "values": {
+      "semanticTypes": 127,
+      "unlisted": 5
+    },
+    "bytes": 3107,
+    "read": {
+      "n": 5,
+      "p50": 3.38,
+      "p95": 4.0,
+      "p99": 4.0,
+      "max": 4.0
+    }
+  },
+  "unlisted": {
+    "Carbohydrate": 2,
+    "Lipid": 4,
+    "Neuroreactive Substance or Biogenic Amine": 1,
+    "Organophosphorus Compound": 1,
+    "Steroid": 4
+  },
+  "failures": []
+}

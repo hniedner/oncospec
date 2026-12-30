@@ -1689,6 +1689,35 @@ which the package names its store, since the order depends on it; it names no fi
 - **For AWS (D24):** the file is made in the deployment from the state's files (50 s of processor time, 154 MB) and lies where
   the service may only read. Nothing here would be dear to undo.
 
+## D35 · A release's closed lists get a read route each (owner, 2026-12-24)
+
+The question put to the owner (#49): "May the catalogue gain a read route that serves a release's closed lists (concept
+status, semantic type), as A6 serves relationship kinds? It is an addition beyond nci-sip-mcp's catalogue." The owner's
+answer, typed to the executive project supervisor, who relayed it (2026-12-24, about 11:25 PST): "yes to ... #49".
+
+**What it settles.** Rule X7 asks that closed lists be published as data. The catalogue gains A16, one route for each list
+beside A6, as OncoSpec's own addition: `GET /terminology/{t}@{v}/concept-statuses` and `.../semantic-types`.
+
+**As built** (#49, 2026-12-29; the coordinator's form, by the plan the advisor approved):
+- **Each list is the release's own,** the datatypes `Concept_Status-enum` and `Semantic_Type-enum`, whole, in the
+  release's order, used or not. A release that declares no such list is answered without it: the member is absent, not
+  empty, and none is made from what the concepts hold.
+- **The types the list lacks stand apart** (`unlisted`). 26.09d lists 127 semantic types, and writes 5 others on 12
+  entries: Carbohydrate, Lipid, Neuroreactive Substance or Biogenic Amine, Organophosphorus Compound and Steroid. They
+  are found by comparing the two, each named once, in the order of their characters; the contract says so.
+- **State format 4 and table layout 5.** The builder read the list of semantic types and dropped it. `release.json` now
+  holds it (`semanticTypes`) and the types it lacks (`semanticTypesUnlisted`), so a request compares nothing. No table
+  changes. A state of format 3 is refused by the loader, one of layout 4 by the service (501), so every NCIt state is
+  built and loaded again, and its search index too. 26.09d built again differs from its format 3 state in those two members of `release.json` and
+  in the manifest's format and checksum of that file, and in nothing else.
+- **The builder refuses** a closed list that is declared twice, is stated otherwise than as one `owl:oneOf` whose values
+  follow each other to the end, holds a value twice, holds more than a text, or has more
+  than 1,000 values, and a release that writes more than 1,000 types its list lacks. So the lists are not paged, and an
+  answer is never cut.
+- **Checked on 26.09d** (`docs/evidence/m1.3-a16-26.09d.json`, 2026-12-29, 23:10 PST): `scripts/check_a16.py` reads the
+  release file itself and finds both lists as served: 6 concept statuses, 127 semantic types and the 5 the list lacks.
+  Each of five answers for a list came within 4.2 ms.
+
 ## D36 · A structured concept is an NCIt reference by its origin, whatever its `EVS_SOURCE` (advisor's ruling, 2026-12-29)
 
 This corrects a bullet of D4. A concept of an object class, a property or a representation is a reference to NCIt when its
