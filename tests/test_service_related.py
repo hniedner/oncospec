@@ -94,13 +94,13 @@ def counts_path(ref: str, query: str = '') -> str:
 
 COMPONENT_WORDS: Final = (
     'same-concepts',
-    'no-primary-concept',
     'same-primary-concept',
     'narrower',
     'broader',
+    'no-primary-concept',
     'not-related',
 )
-"""In the order of the requirement's table."""
+"""In the contract's order, the closer first."""
 VALUE_WORDS: Final = (
     'same-value-domain',
     'same-meanings',

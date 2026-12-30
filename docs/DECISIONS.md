@@ -1746,3 +1746,28 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
   another NCIt release is activated, the old tag gets 200, not 304.
 - **Size.** The build refuses a data element whose line is over 1,000,000 bytes (the largest of the 1 July export:
   160,820), so the full view, which is not paged, stays bounded (D26).
+
+## D39 · Related data elements: compared by three components, told in words (owner, 2026-12-29)
+
+**Decided.** The service answers which data elements are related to one, as a list and as counts (B14). No tracker request
+asks for it; it is an addition of ours, approved by the owner from pictures over real data. It serves the question
+whether there is already an element like this one, and how it differs.
+
+- **Three components of equal rank:** object class, property and value domain. Each is told in one word of a closed list,
+  never in one number that mixes them. The contract states each word (`ComponentWord`, `DomainWord`).
+- **No distance in the hierarchy.** The neighbours of a property's concept in NCIt carry a median of 2,846 elements, so
+  "two steps away" says nothing. Only narrower and broader count, at any depth; the fewer steps come first.
+- **What is listed:** the registry's own ties (another version, the same data element concept, the same concepts divided
+  differently); both object class and property related; the same concepts in one of them; or at least half of the
+  meanings of both value domains shared, one of them on at most 1,000 elements. Yes, No and Unknown stand on more, so they
+  tie nothing. The list is symmetric. The half and the 1,000 are judgments that gave usable lists, not measured borders.
+- **Two shares for value domains,** of meanings and of values written alike, because either alone misleads: codes 1 to 7
+  against the same seven words share every meaning and no value; T0 to T4 of two cancers the reverse.
+- **It is computed here,** so every answer says so in `own`, with the rule's version. A change of a word or of the rule is a
+  new version.
+- **What needs no NCIt release is derived by the loader** into tables of their own (caDSR table layout 5; no state file
+  changes); the hierarchy is joined at the request from the release the answer names. No pair is reckoned in advance.
+- **First measurement** on the whole export of 1 July 2026 with NCIt 26.09d, a busy machine: 1,000 elements and the 20 with
+  the longest lists (up to 3,975), a page at most 117 ms, the counts at most 100 ms, a filtered page at most 130 ms,
+  asked of PostgreSQL itself. The limit is 1 s.
+- **Not done:** curators have not yet said whether they read the words as they are meant.

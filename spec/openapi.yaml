@@ -1862,6 +1862,199 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/data-elements/{id}@{v}/related':
+    get:
+      operationId: 'listRelatedDataElements'
+      x-operation: 'B14'
+      summary: 'The data elements of the current caDSR export related to one, each told in words for its three components.'
+      description: >-
+        Worked out by OncoSpec, not stated by caDSR: `own` names the rule and its version. Listed is an element that
+        the registry ties to this one; one whose object class and property are both related to it; one with the same
+        concepts in either; or one that shares at least half of the meanings of both value domains, one of them on at
+        most 1,000 elements. A lists B exactly if B lists A. Elements with the workflow status `RETIRED ARCHIVED` are
+        left out unless `retired` asks for them. `narrower` and `broader` come from the hierarchy of the NCIt release
+        that `terminology` names, or else of the current one, which `Content-Location` then names; with none current
+        the two words do not occur, and `noHierarchy` says so. A page of 100, ordered by the registry's ties, then the
+        closer object class and property, then the closer value domain, then the fewer steps up or down, then name, id
+        and version. A cursor continues only a walk with the same filters.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/relatedObjectClass'
+        - $ref: '#/components/parameters/relatedProperty'
+        - $ref: '#/components/parameters/relatedValueDomain'
+        - $ref: '#/components/parameters/retired'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the related elements, the export they were read from and the release of the hierarchy.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RelatedElementsPage'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headRelatedDataElements'
+      x-operation: 'B14'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/relatedObjectClass'
+        - $ref: '#/components/parameters/relatedProperty'
+        - $ref: '#/components/parameters/relatedValueDomain'
+        - $ref: '#/components/parameters/retired'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/data-elements/{id}@{v}/related-counts':
+    get:
+      operationId: 'countRelatedDataElements'
+      x-operation: 'B14'
+      summary: 'How many data elements are related to one, for each combination of the words of the three components.'
+      description: >-
+        The counts of the whole list `related` answers without filters, by the words of object class, property and
+        value domain. Only combinations that occur are named, in the order of the words. `narrower` and `broader` come
+        from the hierarchy of the NCIt release that `terminology` names, or else of the current one, which `Content-
+        Location` then names; with none current the two words do not occur, and `noHierarchy` says so.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/retired'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The counts, the export they were read from and the release of the hierarchy.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RelatedElementCounts'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headRelatedDataElementCounts'
+      x-operation: 'B14'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/retired'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
   '/registry/value-domains/{id}@{v}/permissible-values':
     get:
       operationId: 'listPermissibleValues'
@@ -3017,6 +3210,48 @@ components:
         type: 'string'
         pattern: '^[a-z][a-z0-9_]*@[A-Za-z0-9][A-Za-z0-9._-]*$'
         maxLength: 65
+    relatedObjectClass:
+      name: 'objectClass'
+      in: 'query'
+      required: false
+      description: >-
+        Only elements whose object class stands to this one's in one of these words; several are separated by commas,
+        each once.
+      schema:
+        type: 'string'
+        pattern: '^(same-concepts|same-primary-concept|narrower|broader|no-primary-concept|not-related)(,(same-concepts|same-primary-concept|narrower|broader|no-primary-concept|not-related))*$'
+        maxLength: 200
+    relatedProperty:
+      name: 'property'
+      in: 'query'
+      required: false
+      description: >-
+        Only elements whose property stands to this one's in one of these words; several are separated by commas, each
+        once.
+      schema:
+        type: 'string'
+        pattern: '^(same-concepts|same-primary-concept|narrower|broader|no-primary-concept|not-related)(,(same-concepts|same-primary-concept|narrower|broader|no-primary-concept|not-related))*$'
+        maxLength: 200
+    relatedValueDomain:
+      name: 'valueDomain'
+      in: 'query'
+      required: false
+      description: >-
+        Only elements whose value domain stands to this one's in one of these words; several are separated by commas,
+        each once.
+      schema:
+        type: 'string'
+        pattern: '^(same-value-domain|same-meanings|all-meanings-and-more|part-of-meanings|half-or-more|same-kind-of-entry|same-words|some-in-common|not-related)(,(same-value-domain|same-meanings|all-meanings-and-more|part-of-meanings|half-or-more|same-kind-of-entry|same-words|some-in-common|not-related))*$'
+        maxLength: 200
+    retired:
+      name: 'retired'
+      in: 'query'
+      required: false
+      description: >-
+        `include`: also elements with the workflow status `RETIRED ARCHIVED`.
+      schema:
+        type: 'string'
+        enum: ['include']
     itemView:
       name: 'view'
       in: 'query'
@@ -3432,7 +3667,7 @@ components:
                 type: 'string'
               layout:
                 description: >-
-                  The table layout the state is stored in: 4 for a terminology and 4 for a registry, two
+                  The table layout the state is stored in: 4 for a terminology and 5 for a registry, two
                   layouts with numbers of their own. The routes read no other.
                 type: 'integer'
               manifestSha256:
@@ -5114,6 +5349,253 @@ components:
           $ref: '#/components/schemas/RegistryPage/properties/next'
         nextCursor:
           $ref: '#/components/schemas/RegistryPage/properties/nextCursor'
+    ComponentWord:
+      description: >-
+        How another element's object class or property stands to this one's; the first that is true. `same-concepts`:
+        the same set of concept codes. `no-primary-concept`: one of the two has none. `same-primary-concept`: the same
+        primary code. `narrower`, `broader`: its primary concept lies below or above this one's in NCIt. `not-
+        related`: anything else.
+      type: 'string'
+      enum:
+        - 'same-concepts'
+        - 'same-primary-concept'
+        - 'narrower'
+        - 'broader'
+        - 'no-primary-concept'
+        - 'not-related'
+    DomainWord:
+      description: >-
+        How another element's value domain stands to this one's; the first that is true. Between two lists: `same-
+        value-domain`; `same-meanings`; `all-meanings-and-more`, it has all of this one's and others; `part-of-
+        meanings`, all of its are among this one's; `half-or-more` of the meanings of both together are shared; `same-
+        words`, fewer are, but at least half of the values are written alike; `some-in-common`. Between two free
+        entries `same-kind-of-entry`: the same type (date, number or text) and unit, without a unit also the same
+        representation. `not-related`: anything else, a list beside a free entry included. A meaning is the set of its
+        concepts' codes, or itself without any.
+      type: 'string'
+      enum:
+        - 'same-value-domain'
+        - 'same-meanings'
+        - 'all-meanings-and-more'
+        - 'part-of-meanings'
+        - 'half-or-more'
+        - 'same-kind-of-entry'
+        - 'same-words'
+        - 'some-in-common'
+        - 'not-related'
+    Share:
+      description: >-
+        What both have of all that the two have together.
+      type: 'object'
+      additionalProperties: false
+      required: ['common', 'together']
+      properties:
+        common:
+          type: 'integer'
+          minimum: 0
+        together:
+          type: 'integer'
+          minimum: 0
+    OwnRule:
+      description: >-
+        What OncoSpec worked out by a rule of its own, with the rule's version.
+      type: 'object'
+      additionalProperties: false
+      required: ['rule', 'version', 'note']
+      properties:
+        rule:
+          type: 'string'
+        version:
+          type: 'string'
+        note:
+          type: 'string'
+    HierarchyRelease:
+      description: >-
+        The NCIt release whose hierarchy gave `narrower` and `broader`, with the licence of what comes from it.
+      type: 'object'
+      additionalProperties: false
+      required: ['terminology', 'version', 'license']
+      properties:
+        terminology:
+          type: 'string'
+        version:
+          type: 'string'
+        date:
+          type: 'string'
+        license:
+          $ref: '#/components/schemas/License'
+    RelatedComponent:
+      description: >-
+        An object class or a property, how it stands to this one's, and its concepts. An element without one has the
+        word alone.
+      type: 'object'
+      additionalProperties: false
+      required: ['word']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        word:
+          $ref: '#/components/schemas/ComponentWord'
+        steps:
+          description: >-
+            Only of `narrower` and `broader`: the fewest levels between the two primary concepts.
+          type: 'integer'
+          minimum: 1
+        concepts:
+          type: 'array'
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/StructuredConcept'
+    RelatedDomain:
+      description: >-
+        A value domain and how it stands to this one's. The two shares are there where both are lists, whatever the
+        word.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version', 'word', 'valueCount']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        word:
+          $ref: '#/components/schemas/DomainWord'
+        type:
+          type: 'string'
+        datatype:
+          type: 'string'
+        unitOfMeasure:
+          type: 'string'
+        valueCount:
+          type: 'integer'
+          minimum: 0
+        meanings:
+          $ref: '#/components/schemas/Share'
+        written:
+          description: >-
+            Values written alike, trimmed and in lower case.
+          $ref: '#/components/schemas/Share'
+    RelatedElement:
+      description: >-
+        A data element related to the one asked for. The words are OncoSpec's; the rest is text as the export writes
+        it.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version', 'objectClass', 'property', 'valueDomain']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        workflowStatus:
+          type: 'string'
+        registrationStatus:
+          type: 'string'
+        ties:
+          description: >-
+            What the registry itself ties the two by: another version of the same id, the same data element concept,
+            or the same concepts divided differently between object class and property.
+          type: 'array'
+          minItems: 1
+          items:
+            type: 'string'
+            enum: ['other-version', 'same-data-element-concept', 'same-concepts-divided-differently']
+        objectClass:
+          $ref: '#/components/schemas/RelatedComponent'
+        property:
+          $ref: '#/components/schemas/RelatedComponent'
+        valueDomain:
+          $ref: '#/components/schemas/RelatedDomain'
+    RelatedElementsPage:
+      description: >-
+        A page of the data elements related to one. Either `hierarchyOf` or `noHierarchy` is there.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'own', 'dataElement', 'total', 'related', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        own:
+          $ref: '#/components/schemas/OwnRule'
+        hierarchyOf:
+          $ref: '#/components/schemas/HierarchyRelease'
+        noHierarchy:
+          description: >-
+            Why nothing is told narrower or broader.
+          type: 'string'
+        dataElement:
+          $ref: '#/components/schemas/ItemReference'
+        total:
+          $ref: '#/components/schemas/RegistryPage/properties/total'
+        related:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/RelatedElement'
+        next:
+          $ref: '#/components/schemas/RegistryPage/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/RegistryPage/properties/nextCursor'
+      oneOf:
+        - required: ['hierarchyOf']
+        - required: ['noHierarchy']
+    RelatedElementCounts:
+      description: >-
+        How many elements are related to one, by the words of the three components. Either `hierarchyOf` or
+        `noHierarchy` is there.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'own', 'dataElement', 'total', 'counts']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        own:
+          $ref: '#/components/schemas/OwnRule'
+        hierarchyOf:
+          $ref: '#/components/schemas/HierarchyRelease'
+        noHierarchy:
+          description: >-
+            Why nothing is told narrower or broader.
+          type: 'string'
+        dataElement:
+          $ref: '#/components/schemas/ItemReference'
+        total:
+          description: >-
+            The sum of the counts, and the total of the list without filters.
+          type: 'integer'
+          minimum: 0
+        counts:
+          type: 'array'
+          maxItems: 324
+          items:
+            type: 'object'
+            additionalProperties: false
+            required: ['objectClass', 'property', 'valueDomain', 'count']
+            properties:
+              objectClass:
+                $ref: '#/components/schemas/ComponentWord'
+              property:
+                $ref: '#/components/schemas/ComponentWord'
+              valueDomain:
+                $ref: '#/components/schemas/DomainWord'
+              count:
+                type: 'integer'
+                minimum: 1
+      oneOf:
+        - required: ['hierarchyOf']
+        - required: ['noHierarchy']
     Problem:
       description: >-
         RFC 9457 problem details, with `state` where the request's content state was resolved, except for

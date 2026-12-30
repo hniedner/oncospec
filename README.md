@@ -10,8 +10,8 @@ its terminologies and versions (A1), a concept (A2) and a batch of them (A3), th
 and its top concepts (A17), relationships (A5) and their kinds (A6), a code's history and its replacements (A7), value
 sets (A9), and the loaded states and the service's limits (P1, P5). For caDSR it
 answers a data element and its versions (B2), its parts (value domain, data element concept, object class, property,
-value meaning) and what uses each (B3), and the values of a value domain (B4), the concepts of parts and values checked
-against NCIt. There is no search or completion yet, and no release. The milestones on GitHub hold the plan. This is an
+value meaning) and what uses each (B3), the values of a value domain (B4), the concepts of parts and values checked against
+NCIt, and the data elements related to one, with their counts (B14). There is no search or completion yet, and no release. The milestones on GitHub hold the plan. This is an
 independent project; it is not an NCI service and holds no content of its own. Everything it serves
 is built from files that EVS and caDSR publish.
 
@@ -121,7 +121,7 @@ runs there, every role may connect to a new database and fill the disk with temp
 does not count, and the service refuses to serve one. On a server other projects share,
 every role may connect to their databases unless their owners withdraw it, which this project does not do for them.
 
-The store's table layout is 4 for NCIt (state format 3, #40; layout 2 before it) and 4 for caDSR as well (#163;
+The store's table layout is 4 for NCIt (state format 3, #40; layout 2 before it) and 5 for caDSR (#171;
 3 before it), two layouts with numbers of their own. The routes read no other: a state loaded before answers 501
 `unreadable-layout`. An NCIt state is then rebuilt from its release file (with its history file) and loaded into a new
 database; a caDSR state of the present format is loaded again into one, without a new build. A change of table layout

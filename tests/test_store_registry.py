@@ -292,10 +292,15 @@ def _derived_rows(state_dir: Path) -> list[int]:
     and written value (trimmed, in lower case)."""
     meanings: set[tuple[object, ...]] = set()
     written: set[tuple[object, ...]] = set()
+    concepts = {
+        (item['VMPUBLICID'], item['VMVERSION']): item.get('MEANINGCONCEPTS') or ''
+        for item in lines(state_dir, 'value_meanings')
+    }
     for line in lines(state_dir, 'permissible_values'):
         domain = (line['value_domain']['PublicId'], line['value_domain']['Version'])
-        codes = frozenset(token.strip() for token in (line.get('MEANINGCONCEPTS') or '').split(',') if token.strip())
-        meanings.add((domain, codes or (line['VMPUBLICID'], line['VMVERSION'])))
+        meaning = (line['VMPUBLICID'], line['VMVERSION'])
+        codes = frozenset(token.strip() for token in concepts[meaning].split(',') if token.strip())
+        meanings.add((domain, codes or meaning))
         if text := (line.get('VALIDVALUE') or '').strip():
             written.add((domain, text.lower()))
     return [len(lines(state_dir, 'data_elements')), len(meanings), len(written)]

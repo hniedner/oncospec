@@ -82,7 +82,8 @@ create table {schema}.related_values as
 select distinct d.domain, dense_rank() over (
     order by lower(btrim(p.document->>'VALIDVALUE', E' \t\n\r') collate "und-x-icu"))::int as value
 from {schema}.permissible_values p
-join {schema}.related_domains d on d.public_id = p.value_domain_id and d.version = p.value_domain_version;
+join {schema}.related_domains d on d.public_id = p.value_domain_id and d.version = p.value_domain_version
+where btrim(p.document->>'VALIDVALUE', E' \t\n\r') <> '';
 
 alter table {schema}.related_domains add column meanings int not null default 0,
     add column written int not null default 0;

@@ -368,6 +368,18 @@ registry:
     mcp_tools: []
     scope: later
     source: derived
+  - id: B14
+    title: Data elements related to one, and their counts
+    form:
+      - GET /registry/data-elements/{id}@{v}/related?terminology=&objectClass=&property=&valueDomain=&retired=&cursor=
+      - GET /registry/data-elements/{id}@{v}/related-counts?terminology=&retired=
+    requests: []
+    mcp_tools: []
+    scope: in
+    source: derived
+    note: >-
+      Our own addition (D39): no tracker request asks for it. Each element is told by its object class, its property and
+      its value domain, in words worked out here; the answer says so and names the rule's version.
 
 bridge:
   - id: S1
