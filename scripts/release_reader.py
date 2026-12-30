@@ -35,6 +35,7 @@ LOGICAL = {f'{{{RDFS}}}subClassOf': 'subClassOf', f'{{{OWL}}}equivalentClass': '
 SKIPPED = f'{{{OWL}}}disjointWith'
 OPERATORS = ('intersectionOf', 'unionOf')
 NAME, STATUS, DEPRECATED = f'{NCIT}P108', f'{NCIT}P310', f'{OWL}deprecated'
+SEMANTIC_TYPE = f'{NCIT}P106'
 SYNONYMS, DEFINITIONS = ('P90',), ('P97', 'P325')
 EDGES = ('stated', 'defining')
 PAGE = 100
@@ -326,13 +327,16 @@ def _index(release: Release) -> None:
 
 
 def _summary(concept: Concept) -> Item:
-    """A2's summary: the first P108, every P310 in file order, `owl:deprecated` true; and D23's `active`."""
-    values = {prop: [a.value for a in concept.annotations if a.prop == prop] for prop in (NAME, STATUS, DEPRECATED)}
+    """A2's summary: the first P108, every P310 and P106 in file order, `owl:deprecated` true; and D23's `active`."""
+    read = (NAME, STATUS, SEMANTIC_TYPE, DEPRECATED)
+    values = {prop: [a.value for a in concept.annotations if a.prop == prop] for prop in read}
     summary: Item = {'code': concept.code}
     if values[NAME]:
         summary['name'] = values[NAME][0]
     if values[STATUS]:
         summary['status'] = values[STATUS]
+    if values[SEMANTIC_TYPE]:
+        summary['semanticTypes'] = values[SEMANTIC_TYPE]
     deprecated = 'true' in values[DEPRECATED]
     if deprecated:
         summary['deprecated'] = True

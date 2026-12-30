@@ -7,7 +7,7 @@ the store (D8): a reader reflects them and declares nothing twice.
 
 A state is of one of two kinds, named by its manifest: a terminology (`"terminology": "ncit"`, written by
 `oncospec.ncit.build` in format 4, loaded as table layout 5) or a registry (`"registry": "cadsr"`, written by
-`oncospec.cadsr.build` in format 1, loaded as table layout 5). `load` reads only those, opens the files the format
+`oncospec.cadsr.build` in format 2, loaded as table layout 5). `load` reads only those, opens the files the format
 names, and streams their rows to the server by client-side COPY while it hashes them, so the bytes checked are the
 bytes sent and the server never reads the directory (which the builder makes readable by its owner only). The whole
 load is one transaction: the catalogue row, the schema, the tables and the rows commit together or not at all. A state
@@ -316,7 +316,7 @@ _KINDS: Final = {
     ),
     'registry': _Kind(
         sources=('cadsr',),
-        format=1,
+        format=2,
         layout=REGISTRY_LAYOUT,
         files={f'{table}.jsonl': table for table in (*_ITEMS, 'permissible_values', 'concept_usage')}
         | {'export.json': 'export'},
@@ -588,7 +588,7 @@ def _kind_fault(name: str, manifest: dict[str, object]) -> str | None:
     found, files = manifest.get('format'), manifest.get('files')
     if not (type(found) is int and found == kind.format):
         written = f'format {found!r}' if 'format' in manifest else 'no format'
-        return f'has {written}; this loader reads format {kind.format} for a {name}'
+        return f'has {written}; this loader reads format {kind.format} for a {name}: build the state again'
     if manifest[name] not in kind.sources:
         return f'names {name} {manifest[name]!r}; this loader loads {", ".join(kind.sources)}'
     if reason := _version_fault(kind, manifest.get('version')):

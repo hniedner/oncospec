@@ -3,7 +3,6 @@ import { isCode, type Release } from './address';
 import { ProblemError, unless, type Api } from './api.svelte';
 import { Growing, type ListPage } from './growing.svelte';
 import { loadHistory } from './page';
-import { SemanticTypes } from './semantic-types.svelte';
 
 type Schemas = components['schemas'];
 export type Hit = Schemas['SearchHit'];
@@ -11,18 +10,12 @@ export type Hit = Schemas['SearchHit'];
 /** What the API gives in one page of a search. */
 export const STEP = 20;
 
-/** The concepts found for a text, which grow as the reader asks for more, with their semantic types. */
+/** The concepts found for a text, which grow as the reader asks for more. */
 export class Found {
 	readonly hits: Growing<Hit>;
-	readonly types: SemanticTypes;
 
-	constructor(api: Api, release: Release, first: Schemas['SearchPage']) {
+	constructor(api: Api, first: Schemas['SearchPage']) {
 		this.hits = new Growing(pageOf(first), STEP, async (path) => pageOf(await api.read(path)));
-		const batch = `/terminology/${release.terminology}@${release.version}/concepts:batchGet?view=full`;
-		this.types = new SemanticTypes(
-			(codes) => api.readBatch(batch, codes),
-			() => true
-		);
 	}
 }
 
@@ -47,16 +40,16 @@ export const heldSearch = (release: Release, text: string) =>
 
 export async function loadSearch(api: Api, release: Release, text: string): Promise<Search> {
 	const path = pathOf(release, text);
-	const search = { ...(await outcome(api, release, text && path)), asked: api.asked };
+	const search = { ...(await outcome(api, text && path)), asked: api.asked };
 	last = search.found && { of: path, search };
 	return search;
 }
 
-async function outcome(api: Api, release: Release, path: string): Promise<Outcome> {
+async function outcome(api: Api, path: string): Promise<Outcome> {
 	if (!path) return { reason: 'no text' };
 	try {
 		const first = await api.read<Schemas['SearchPage']>(path);
-		return { found: new Found(api, release, first), attribution: first.license.attribution };
+		return { found: new Found(api, first), attribution: first.license.attribution };
 	} catch (error) {
 		const type = error instanceof ProblemError ? error.type : undefined;
 		if (type === '/problems/search-not-built') return { reason: 'not built' };

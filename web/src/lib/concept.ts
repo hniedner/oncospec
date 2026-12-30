@@ -21,10 +21,14 @@ export function statusWords({ deprecated, status }: Pick<Schemas['PathConcept'],
 	);
 }
 
-/** Each semantic type once. */
-export const semanticTypes = ({ properties = [] }: Concept) => [
-	...new Set(properties.filter(({ type }) => type === 'Semantic_Type').map(({ value }) => value))
-];
+type Typed = Pick<Schemas['PathConcept'], 'active' | 'semanticTypes'>;
+
+/** Each semantic type once: a release may state one twice. */
+export const typesOf = ({ semanticTypes = [] }: Typed) => [...new Set(semanticTypes)];
+
+/** The semantic types of a concept in a list; "none" only of a concept the release holds. */
+export const typeWords = (concept: Typed) =>
+	typesOf(concept).join(', ') || (concept.active === undefined ? '' : 'none');
 
 /** Where a definition comes from, as the release states it. */
 export const sourcesOf = ({ axioms = [] }: Entry) =>
