@@ -168,6 +168,48 @@ test('a group still being read says so, whatever ends beside it, and nothing is 
 	expect(asked().toSorted()).toEqual(['/more', KINDS, own, others].toSorted());
 });
 
+test('a group opened before the numbers came asks for no page twice and ends with all rows', async () => {
+	const first = later(page([stated('R1', held('C1', 'Pain'))], 2, '/more'));
+	const answers = {
+		[own]: first.answer,
+		[others]: page([]),
+		[KINDS]: kinds,
+		'/more': page([stated('R1', held('C2', 'Cough'))], 2)
+	};
+	const { asked } = section(answers, 'roles');
+	await waitFor(() => {
+		expect(asked()).toContain(KINDS); // the table is there, and the first page is still awaited
+	});
+
+	first.come();
+
+	await waitFor(() => {
+		expect(rows()).toEqual(['has finding Pain C1', 'has finding Cough C2']);
+	});
+	expect(asked().toSorted()).toEqual(['/more', KINDS, own, others].toSorted());
+});
+
+test('the pages of a table are offered only once all of it is read', async () => {
+	const many = Array.from({ length: 60 }, (_, at) =>
+		stated('R1', held(`C${String(100 + at)}`, `Finding ${String(at)}`))
+	);
+	const last = later(page([stated('R1', held('C2', 'Cough'))], 61));
+	const answers = { [own]: page(many, 61, '/more'), [others]: page([]), [KINDS]: kinds, '/more': last.answer };
+	const { asked } = section(answers, 'roles');
+	const pager = () => screen.queryByRole('navigation', { name: 'Pages of relations' });
+	await waitFor(() => {
+		expect(asked()).toContain('/more');
+	});
+	await new Promise((resolve) => setTimeout(resolve));
+	expect(pager()).toBeNull();
+
+	last.come();
+
+	await waitFor(() => {
+		expect(pager()).not.toBeNull();
+	});
+});
+
 test('where no relation came, no number is told, and "Try again" leaves the focus on the heading', async () => {
 	const answers: Record<string, object> = { [others]: page([]), [KINDS]: kinds };
 	section(answers, 'roles');
@@ -228,6 +270,22 @@ test('the rows are ordered by one column and filtered by the words of the relati
 	await waitFor(() => {
 		expect(rows()).toEqual(['Excludes finding Cough C2']);
 	});
+});
+
+test('a second column takes the place of the first in the order, also with the Shift key held', async () => {
+	const relations = [stated('R2', held('C1', 'Pain')), stated('R1', held('C2', 'Cough'))];
+	section({ [own]: page(relations), [others]: page([]), [KINDS]: kinds }, 'roles');
+	await waitFor(() => {
+		expect(rows()).toHaveLength(2);
+	});
+	const order = (name: string) => screen.getByRole('columnheader', { name }).getAttribute('aria-sort');
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Concept' }));
+	expect(order('Concept')).toBe('ascending');
+	await fireEvent.click(screen.getByRole('button', { name: 'Relation' }), { shiftKey: true });
+
+	expect(order('Relation')).toBe('ascending');
+	expect(order('Concept')).not.toBe('ascending');
 });
 
 test('a move to another concept stops the reading', async () => {

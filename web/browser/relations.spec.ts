@@ -109,6 +109,23 @@ async function manyRelations(page: Page, request: APIRequestContext, code: strin
 
 // The section and its buttons
 
+test('the chosen group is seen to be chosen', async ({ page }) => {
+	const look = (name: Name) =>
+		button(page, name).evaluate((one) => {
+			const { backgroundColor, color } = getComputedStyle(one);
+			return `${color} on ${backgroundColor}`;
+		});
+	await openGroup(page, 'C620', 'Roles');
+	const chosen = await look('Roles');
+
+	expect(await look('Associations')).not.toBe(chosen);
+	await button(page, 'Associations').click();
+	await pressed(page, 'Associations');
+
+	await expect.poll(() => look('Associations')).toBe(chosen);
+	expect(await look('Roles')).not.toBe(chosen);
+});
+
 test('the section is headed "Relations" and its four buttons name the groups and their numbers', async ({ page }) => {
 	await page.goto(at('C620'));
 

@@ -54,6 +54,9 @@ children; the choice of the release.
    "one of several alternatives", unless it stands in every member of the union and so always holds (four roles in
    26.09d). Only what the release states of the concept itself is shown, not what holds for it through its parents, and
    the page says so.
+   "Every member" is every member that has a role: the API numbers the members and does not say how many there are.
+   A change of group takes the graph out of the page, unlike a change of arrangement: the rows chosen, the filter, the
+   order and the page come back, the drawing's zoom and moved nodes do not.
 5. The API requests behind the page, folded.
 
 **Search** (#42; the owner agreed to it from three pictures on 2026-12-29). The concepts with any of the words typed
