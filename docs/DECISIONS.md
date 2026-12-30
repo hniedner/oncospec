@@ -1770,4 +1770,7 @@ whether there is already an element like this one, and how it differs.
 - **First measurement** on the whole export of 1 July 2026 with NCIt 26.09d, a busy machine: 1,000 elements and the 20 with
   the longest lists (up to 3,975), a page at most 117 ms, the counts at most 100 ms, a filtered page at most 130 ms,
   asked of PostgreSQL itself. The limit is 1 s.
+- **Through HTTP on a quiet machine** (2026-12-29, 23:10 to 23:14 PST, 3,060 requests for a first page, among them the 20
+  longest lists three times): 95 of 100 first pages took at most 46 ms with one client and 48 ms with four at once, a
+  second page 53, the counts 41, a filtered page 42. The slowest answer of all 21,904 took 75 ms.
 - **Not done:** curators have not yet said whether they read the words as they are meant.
