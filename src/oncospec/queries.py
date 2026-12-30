@@ -1,4 +1,4 @@
-"""The read store's queries over a loaded layout-4 state: completion (A15), search (A8) and relationships (A5); and S4's
+"""The read store's queries over a loaded layout-5 state: completion (A15), search (A8) and relationships (A5); and S4's
 join of a layout-3 registry state's concept usage with it (`usage`). A4's are in `hierarchy`.
 
 Each function refuses a state of another table layout than `store.TERMINOLOGY_LAYOUT` and a limit below one, and is one
@@ -179,8 +179,8 @@ async def usage(  # noqa: PLR0913 - the two states, the code, its filters and th
     numbers (2 < 2.1 < 2.9 < 2.10 < 10); uses by the code's number, the role in `ROLES` order, then the item's id and
     version as numbers. `after` is the previous page's last data element (keyset).
 
-    Refused (`QueryError`): a role not in `ROLES`, no role, a limit below one, a terminology state not in layout 4 or a
-    registry state not in layout 4, and, as in A4, a code the terminology state has no concept for. So the uses of a
+    Refused (`QueryError`): a role not in `ROLES`, no role, a limit below one, a terminology state not in layout 5 or
+    a registry state not in layout 4, and, as in A4, a code the terminology state has no concept for. So the uses of a
     code the registry marks as an NCIt reference but the release lacks cannot be read here."""
     readable(terminology, limit)
     _check_roles(roles)
