@@ -45,11 +45,11 @@ only on a quiet machine; its row counts do not depend on load.
 | --- | --- | --- |
 | 1. Cost | **Open:** no independent check (D28, #107) | `test_queries_cost.py`, `test_queries_value_sets.py`, `test_service_history.py`, `test_service_replacements.py`, `test_service_permissible_values.py` (rows at N and 4N); the bound on a data element's line (`test_build_cadsr.py`); the contract's bounds (`test_contract.py`); `test_service_top_concepts.py` (one search for eight requests at once); the timed checks `scripts/check_a3.py` to `check_a9.py` and `check_a17.py` |
 | 2. Cursors and forged values | two testers | `test_service_cursors.py`, `test_service_problems.py`, `test_service_schemathesis.py`, `test_service_batch.py`, `test_service_value_sets.py`, `test_service_history.py`, `test_service_replacements.py` |
-| 3. Caches | two testers | `test_service_two_states.py`, `test_service_http.py`, `test_service_registry.py`, `test_service_permissible_values.py` (another export or release activated) |
+| 3. Caches | two testers | `test_service_two_states.py`, `test_service_http.py`, `test_service_registry_rules.py` (another export or release activated) |
 | 4. Errors and logs | two testers | `test_service_problems.py`, `test_service_serve.py`; the reader's rights: `test_service_reader.py` |
 | 5. The loader | two testers, and a third for the fixes | `test_build_sources.py`, `test_build_ncit*.py`, `test_build_cadsr.py`, `test_store_sources.py`, `test_store_cli.py` |
 | 6. Correctness | `scripts/compare_release.py`, a reader of the release file that shares no code with the service, over every concept and every code number below the highest; A6's and A7's checks, against the release's files too. The checks of A4, A5 and A9 read the builder's state files and A3's reads A2's answers, so they hold the service to the state, not to the release file | the same scripts, run on the full release at a milestone's close (`docs/evidence/`) |
-| 7. Cross-origin | two testers | `test_service_http.py`, `test_service_batch.py`, `test_service_registry.py` (none granted) |
+| 7. Cross-origin | two testers | `test_service_http.py`, `test_service_batch.py`, `test_service_registry_rules.py` (none granted) |
 
 ## Gaps said openly, not attacked now
 

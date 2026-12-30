@@ -55,6 +55,13 @@ ITEMS: Final = (('2178126', '1'), ('2178126', '2'), ('2262145', '1'))
 DOMAINS: Final = (('3292828', '1'), ('6132681', '1'), ('2896868', '1'), ('2018550', '1'))
 """Value domains of the caDSR fixture: one with 47 values and concepts, one with unequal lists, one with a compound
 code, one without a list."""
+PARTS: Final = {
+    'data-element-concepts': (('2178125', '1'), ('4337091', '1')),
+    'object-classes': (('7318107', '1'), ('2009983', '2.31')),
+    'properties': (('7318108', '1'), ('2234856', '1')),
+    'value-meanings': (('4339094', '1'), ('6769010', '1')),
+}
+"""Data element concepts, object classes, properties and value meanings of the caDSR fixture."""
 
 
 def _valid(value: object, name: str) -> bool:
@@ -112,8 +119,8 @@ def api(database: Database, loaded: State, tmp_path: Path) -> Generator[OpenApiS
         if path_parameters is None or 't' in path_parameters:
             return path_parameters and steer(path_parameters, codes, loaded.version)
         assert context.operation is not None
-        domain = context.operation.path.startswith('/registry/value-domains/')
-        return _steered_item(path_parameters, DOMAINS if domain else ITEMS)
+        items = {'data-elements': ITEMS, 'value-domains': DOMAINS, **PARTS}
+        return _steered_item(path_parameters, items[context.operation.path.split('/')[2]])
 
     @schema.hook
     def map_query(_context: object, query: dict[str, object] | None) -> dict[str, object] | None:

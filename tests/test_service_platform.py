@@ -82,7 +82,7 @@ def test_the_states_list_a_registry_beside_the_terminology_each_by_kind_and_sour
                 'kind': 'registry',
                 'source': 'cadsr',
                 'version': '2026-07-01',
-                'layout': 3,
+                'layout': 4,
                 'manifestSha256': digest(registry),
                 'current': True,
             },

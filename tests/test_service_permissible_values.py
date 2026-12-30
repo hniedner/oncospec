@@ -5,13 +5,10 @@ through the service over the fixture export of 1 July 2026 and over small export
 module's own.
 
 Expected values are read from the fixture's XML by the mapping below, or are literals written by hand; none is computed
-by the service's code. The rules all registry routes share are asserted as test_service_registry.py asserts them for
-B2.
+by the service's code. The rules all registry routes share are in test_service_registry_rules.py.
 """
 
-import hashlib
 import json
-import os
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -23,7 +20,6 @@ from defusedxml import ElementTree
 import pytest
 import schemathesis
 
-from oncospec import service
 from oncospec import store
 from tests.ncit_support import DEPRECATED
 from tests.ncit_support import STATUS_LIST
@@ -36,11 +32,9 @@ from tests.service_support import BAD_CURSORS
 from tests.service_support import CONTRACT
 from tests.service_support import OUTSIDE_THE_CONTRACTS_FORM
 from tests.service_support import REPLACEMENTS_ROUTE
-from tests.service_support import administer
 from tests.service_support import answered
 from tests.service_support import assert_problem
 from tests.service_support import batch_path
-from tests.service_support import contract
 from tests.service_support import cursor_holding
 from tests.service_support import cursor_of
 from tests.service_support import encoded
@@ -48,8 +42,6 @@ from tests.service_support import load_fixture_state
 from tests.service_support import load_registry_state
 from tests.service_support import parts_of
 from tests.service_support import rows_read
-from tests.service_support import sql
-from tests.service_support import trace_of
 from tests.service_support import walk
 from tests.service_support import with_query
 from tests.store_support import CADSR_FIXTURE
@@ -59,10 +51,6 @@ from tests.store_support import SYNTHETIC_VERSION
 from tests.store_support import load_current
 from tests.test_build_cadsr import bare_row
 from tests.test_build_cadsr import part
-from tests.test_service_problems import BACKSTOP
-from tests.test_service_problems import locked_table
-from tests.test_service_registry import BAD_IDS
-from tests.test_service_registry import BAD_VERSIONS
 from tests.test_service_registry import STATE
 from tests.test_service_registry import license_for
 from tests.test_service_registry import load_export
@@ -558,38 +546,6 @@ def test_the_content_location_of_a_page_read_by_cursor_keeps_the_cursor(checked:
     assert location(response) == (LONG, {'cursor': [cursor], 'terminology': [f'ncit@{FIXTURE_VERSION}']})
 
 
-@pytest.mark.parametrize(
-    'query',
-    [
-        'terminology=',
-        'terminology=ncit',
-        'terminology=ncit@',
-        f'terminology=@{FIXTURE_VERSION}',
-        f'terminology={FIXTURE_VERSION}',
-        f'terminology=NCIT@{FIXTURE_VERSION}',
-        f'terminology=ncit@{FIXTURE_VERSION}@x',
-        f'terminology=ncit@{FIXTURE_VERSION}&terminology=ncit@{FIXTURE_VERSION}',
-        f'terminology=cadsr@{REGISTRY_VERSION}',
-        'terminology=cadsr@current',
-        'color=blue',
-        'view=full',
-        'color=',
-        '=',
-        '&',
-    ],
-)
-def test_a_query_outside_the_two_parameters_and_their_forms_is_an_invalid_request(
-    checked: TestClient, query: str
-) -> None:
-    _ = assert_problem(checked.get(f'{CHECKED}?{query}'), '/problems/invalid-request')
-
-
-def test_a_release_that_is_not_loaded_is_an_unknown_state(checked: TestClient) -> None:
-    body = assert_problem(checked.get(f'{CHECKED}?terminology=ncit@99.99z'), '/problems/unknown-state')
-
-    assert 'ncit@99.99z' in body['detail']
-
-
 def test_with_no_release_current_the_values_are_not_checked_unless_one_is_named(
     database: Database, reader: Reader, tmp_path: Path
 ) -> None:
@@ -769,8 +725,10 @@ def test_a_cursor_one_past_the_end_is_refused(checked: TestClient) -> None:
 # --- cost (D26) ------------------------------------------------------------------------------------------------------
 
 
-def read_for_two_pages(client: TestClient, monkeypatch: pytest.MonkeyPatch, url: str) -> tuple[int, int]:
-    """The rows handed back for the first page of `url` and for its second."""
+def read_for_two_pages(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, url: str, listed: str = 'values'
+) -> tuple[int, int]:
+    """The rows handed back for the first page of `url` and for its second, each a full page of `listed`."""
     with monkeypatch.context() as patch:
         handed = rows_read(patch)
         first = answered(client, url)
@@ -778,7 +736,7 @@ def read_for_two_pages(client: TestClient, monkeypatch: pytest.MonkeyPatch, url:
         handed.clear()
         second = answered(client, with_query(url, f'cursor={first["nextCursor"]}'))
         second_rows = sum(handed)
-    assert (len(first['values']), len(second['values'])) == (PAGE, PAGE)
+    assert (len(first[listed]), len(second[listed])) == (PAGE, PAGE)
     return first_rows, second_rows
 
 
@@ -805,164 +763,7 @@ def test_the_rows_read_for_a_page_grow_neither_with_the_domain_nor_with_the_rele
     assert len(set(found.values())) == 1, found
 
 
-# --- the rules of every registry route (D37) -------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    'domain',
-    [*(f'{public_id}@1' for public_id in BAD_IDS), *(f'700@{version}' for version in BAD_VERSIONS)],
-)
-def test_an_address_outside_the_forms_is_an_invalid_request(unchecked: TestClient, domain: str) -> None:
-    _ = assert_problem(unchecked.get(values_path(domain)), '/problems/invalid-request')
-
-
-@pytest.mark.parametrize('domain', ['700@2', '700@1.0', '9700@1', '9999999999@1'])
-def test_a_value_domain_the_export_lacks_is_an_unknown_registry_item(unchecked: TestClient, domain: str) -> None:
-    body = assert_problem(unchecked.get(values_path(domain)), '/problems/unknown-registry-item')
-
-    assert body['state'] == OWN_STATE
-    for named in ('value domain', domain, OWN_EXPORT):
-        assert named in body['detail']
-
-
-@pytest.mark.parametrize('loaded_as', ['nothing', 'an export never activated'])
-def test_without_a_current_export_the_route_is_an_unknown_state(
-    database: Database, reader: Reader, tmp_path: Path, loaded_as: str
-) -> None:
-    del reader
-    if loaded_as != 'nothing':
-        load_export(database, tmp_path / 'export', ROWS[0], activate=False)
-
-    with running_service() as client:
-        body = assert_problem(client.get(CHECKED), '/problems/unknown-state')
-
-    assert 'state' not in body
-
-
-@pytest.mark.parametrize(('kind', 'layout'), [('registry', 2), ('registry', 4), ('terminology', 3)])
-def test_a_state_in_another_table_layout_is_not_implemented(
-    checked: TestClient, database: Database, kind: str, layout: int
-) -> None:
-    sql(database, f"update oncospec.states set layout = {layout} where kind = '{kind}'")  # noqa: S608
-
-    _ = assert_problem(checked.get(CHECKED), '/problems/unreadable-layout')
-
-
-def test_a_store_that_goes_away_is_unavailable(checked: TestClient, database: Database, reader: Reader) -> None:
-    _ = answered(checked, CHECKED)
-    administer(f'alter database "{database.name}" allow_connections false')
-    try:
-        administer(
-            f"select pg_terminate_backend(pid, 5000) from pg_stat_activity where datname = '{database.name}'"  # noqa: S608
-            + f" and usename = '{reader.user}'"
-        )
-        response = checked.get(CHECKED)
-    finally:
-        administer(f'alter database "{database.name}" allow_connections true')
-
-    body = assert_problem(response, '/problems/store-unavailable')
-    assert os.environ['PGHOST'] not in body['detail']
-
-
-def test_a_read_past_the_limit_of_b4_is_unavailable_with_its_state(
-    unchecked: TestClient, database: Database, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Given the permissible values held locked, B4's limit half a second and every other far past the lock's end, then
-    503 naming the current export; once the lock is let go the read is answered."""
-    state = database.run(lambda connection: store.resolve(connection, 'cadsr', OWN_EXPORT, kind='registry'))
-    assert state is not None
-    with locked_table(database, f'"{state.schema}".permissible_values'), monkeypatch.context() as patch:
-        for operation in service.TIME_LIMITS:
-            patch.setitem(service.TIME_LIMITS, operation, BACKSTOP * 6)
-        patch.setitem(service.TIME_LIMITS, 'B4', 0.5)
-        response = unchecked.get(CHECKED)
-
-    body = assert_problem(response, '/problems/store-unavailable')
-    assert body['state'] == OWN_STATE
-    _ = answered(unchecked, CHECKED)
-
-
-def test_the_limits_list_two_seconds_for_b4(unchecked: TestClient) -> None:
-    limits = answered(unchecked, '/platform/limits')['limits']
-
-    assert [each for each in limits if each['operation'] == 'B4'] == [{'operation': 'B4', 'timeLimitSeconds': 2.0}]
-
-
-@pytest.mark.parametrize('query', ['', f'terminology=ncit@{FIXTURE_VERSION}'], ids=['unnamed', 'named'])
-def test_a_read_is_tagged_cached_a_minute_and_answers_head_and_its_tag(checked: TestClient, query: str) -> None:
-    """Given a read, its release named or not, then it is cached 60 seconds, tagged with the hash of its body and
-    traced; HEAD and a read with the tag answer with the same headers, the tag with 304 and no body."""
-    path = f'{CHECKED}?{query}' if query else CHECKED
-
-    answer = checked.get(path)
-
-    assert answer.status_code == 200, answer.text
-    assert answer.headers['cache-control'] == 'public, max-age=60, must-revalidate'
-    assert answer.headers['etag'] == f'"{hashlib.sha256(answer.content).hexdigest()}"'
-    _ = trace_of(answer)
-    condition = {'If-None-Match': answer.headers['etag']}
-    head = checked.head(path)
-    not_modified = [checked.get(path, headers=condition), checked.head(path, headers=condition)]
-    assert [head.status_code, *(response.status_code for response in not_modified)] == [200, 304, 304]
-    assert not_modified[0].content == b''
-    for response in (head, *not_modified):
-        for name in ('etag', 'cache-control'):
-            assert response.headers[name] == answer.headers[name]
-        assert response.headers.get('content-location') == answer.headers.get('content-location')
-
-
-@pytest.mark.parametrize('changed', ['another NCIt release', 'another export'])
-def test_the_old_tag_gets_the_answer_in_full_once_what_is_current_changes(
-    checked: TestClient, database: Database, tmp_path: Path, changed: str
-) -> None:
-    tag = checked.get(CHECKED).headers.get('etag', '"none"')
-
-    if changed == 'another NCIt release':
-        activate(database, SYNTHETIC_VERSION)
-    else:
-        load_export(database, tmp_path / 'later', *ROWS, day='2026-07-03')
-    after = [checked.request(method, CHECKED, headers={'If-None-Match': tag}) for method in ('GET', 'HEAD')]
-
-    assert [response.status_code for response in after] == [200, 200]
-    assert after[0].headers['etag'] != tag
-
-
-@pytest.mark.parametrize(
-    ('path', 'status'), [(CHECKED, 200), (values_path('9700@1'), 404), (values_path('abc@1'), 400)]
-)
-def test_no_answer_of_the_route_grants_cross_origin_access(unchecked: TestClient, path: str, status: int) -> None:
-    response = unchecked.get(path, headers={'Origin': 'https://example.org'})
-
-    assert response.status_code == status, response.text
-    if status != 200:
-        assert response.json()['type'] != '/problems/unknown-route'
-    assert [name for name in response.headers if name.startswith('access-control-')] == []
-
-
-@pytest.mark.parametrize('method', ['OPTIONS', 'POST', 'PUT', 'DELETE'])
-def test_a_method_other_than_get_and_head_is_not_allowed_and_no_preflight_is_granted(
-    unchecked: TestClient, method: str
-) -> None:
-    preflight = {'Origin': 'https://example.org', 'Access-Control-Request-Method': 'GET'}
-
-    response = unchecked.request(method, CHECKED, headers=preflight)
-
-    _ = assert_problem(response, '/problems/method-not-allowed')
-    assert {'GET', 'HEAD'} <= {name.strip() for name in response.headers['allow'].split(',')}
-    assert [name for name in response.headers if name.startswith('access-control-')] == []
-
-
 # --- the contract ----------------------------------------------------------------------------------------------------
-
-
-def test_the_contract_names_the_operations_of_b4_with_a_key_that_is_switched_off() -> None:
-    document_ = contract()
-    assert CONTRACT_ROUTE in document_['paths'], f'the contract has no path {CONTRACT_ROUTE}'
-
-    for method, operation_id in {'get': 'listPermissibleValues', 'head': 'headPermissibleValues'}.items():
-        operation = document_['paths'][CONTRACT_ROUTE][method]
-        assert (operation['operationId'], operation['x-operation']) == (operation_id, 'B4')
-        assert operation['security'] == [{}, {'registryKey': []}]
 
 
 @pytest.mark.parametrize('served', ['checked', 'unchecked'])

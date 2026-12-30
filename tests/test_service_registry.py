@@ -3,14 +3,13 @@
 `GET /registry/data-elements/{id}@{v}` and `GET /registry/data-elements/{id}/versions`, through the service over the
 loaded fixture export of 1 July 2026 and over small exports of this module's own.
 
+The rules all registry routes share are in test_service_registry_rules.py.
+
 Expected values are read from the fixture's XML by the mapping below, which fails on an element it does not name, or
 are literals written from those files; none is computed by the service's code.
 """
 
 from contextlib import contextmanager
-import hashlib
-import os
-import re
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -20,25 +19,16 @@ from fastapi.testclient import TestClient
 import pytest
 
 from oncospec import cadsr
-from oncospec import service
 from oncospec import store
 from oncospec.service import create_app
-from tests.service_support import administer
 from tests.service_support import answered
 from tests.service_support import assert_problem
-from tests.service_support import contract
-from tests.service_support import load_fixture_state
 from tests.service_support import load_registry_state
-from tests.service_support import sql
-from tests.service_support import trace_of
 from tests.store_support import CADSR_FIXTURE
-from tests.store_support import REGISTRY_VERSION
 from tests.test_build_cadsr import bare_row
 from tests.test_build_cadsr import member
 from tests.test_build_cadsr import part
 from tests.test_build_cadsr import write_zip
-from tests.test_service_problems import BACKSTOP
-from tests.test_service_problems import locked_table
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -54,7 +44,6 @@ if TYPE_CHECKING:
 ELEMENTS: Final = '/registry/data-elements'
 ELEMENT: Final = f'{ELEMENTS}/2178126@1'
 VERSIONS: Final = f'{ELEMENTS}/2178126/versions'
-ROUTES: Final = {'data element': ELEMENT, 'versions': VERSIONS}
 STATE: Final = {'registry': 'cadsr', 'version': '2026-07-01'}
 
 
@@ -461,76 +450,7 @@ def test_the_answers_come_from_the_export_that_is_current(database: Database, re
     assert gone['state'] == {'registry': 'cadsr', 'version': '2026-07-02'}
 
 
-def test_no_tag_of_one_export_validates_a_read_of_another_that_holds_the_same_element(
-    database: Database, reader: Reader, tmp_path: Path
-) -> None:
-    """Given two exports that hold the same data element, when the second is made current, then the tags read before it
-    are answered in full, by GET and HEAD, on both routes."""
-    del reader
-    paths = [f'{ELEMENTS}/9001@1', f'{ELEMENTS}/9001/versions']
-    load_export(database, tmp_path / 'first', bare_row())
-    load_export(database, tmp_path / 'second', bare_row(), day='2026-07-03', activate=False)
-
-    with running_service() as client:
-        tags = [client.get(path).headers['etag'] for path in paths]
-        database.run(lambda connection: store.activate(connection, 'cadsr', '2026-07-03'))
-        after = [
-            client.request(method, path, headers={'If-None-Match': tag}).status_code
-            for path, tag in zip(paths, tags, strict=True)
-            for method in ('GET', 'HEAD')
-        ]
-
-    assert after == [200] * 4
-
-
 # --- addresses and queries -----------------------------------------------------------------------------------------
-
-
-BAD_IDS: Final = ['0', '02178126', '12345678901', 'abc', '-1', '1.5', 'latest', 'current', '2178126%20']
-BAD_VERSIONS: Final = ['latest', 'current', '12345', '1.12345', '1.', '.1', '1.2.3', 'v1', '-1', '1%20']
-
-
-@pytest.mark.parametrize(
-    'path',
-    [
-        *(f'{ELEMENTS}/{public_id}@1' for public_id in BAD_IDS),
-        *(f'{ELEMENTS}/2178126@{version}' for version in BAD_VERSIONS),
-        *(f'{ELEMENTS}/{public_id}/versions' for public_id in BAD_IDS),
-    ],
-)
-def test_an_address_outside_the_forms_is_an_invalid_request(registry: TestClient, path: str) -> None:
-    _ = assert_problem(registry.get(path), '/problems/invalid-request')
-
-
-@pytest.mark.parametrize(
-    ('path', 'item'),
-    [
-        (f'{ELEMENTS}/2178126@1.0', '2178126@1.0'),
-        (f'{ELEMENTS}/2178126@01', '2178126@01'),
-        (f'{ELEMENTS}/2178126@3', '2178126@3'),
-        (f'{ELEMENTS}/9999999999@9999.9999', '9999999999@9999.9999'),
-        (f'{ELEMENTS}/999/versions', '999'),
-        (f'{ELEMENTS}/9999999999/versions', '9999999999'),
-    ],
-)
-def test_an_item_the_export_lacks_is_an_unknown_registry_item_naming_kind_item_and_export(
-    registry: TestClient, path: str, item: str
-) -> None:
-    body = assert_problem(registry.get(path), '/problems/unknown-registry-item')
-
-    assert body['state'] == STATE
-    for named in ('data element', item, '2026-07-01'):
-        assert named in body['detail']
-
-
-@pytest.mark.parametrize(
-    'query', ['color=blue', 'color=', '=', '&', 'terminology=ncit', 'a=1&a=1'], ids=lambda query: query
-)
-@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
-def test_a_query_parameter_the_route_does_not_take_is_an_invalid_request(
-    registry: TestClient, path: str, query: str
-) -> None:
-    _ = assert_problem(registry.get(f'{path}?{query}'), '/problems/invalid-request')
 
 
 @pytest.mark.parametrize(
@@ -547,179 +467,3 @@ def test_a_view_outside_the_two_repeated_or_on_the_versions_is_an_invalid_reques
     registry: TestClient, path: str
 ) -> None:
     _ = assert_problem(registry.get(path), '/problems/invalid-request')
-
-
-# --- no export, another layout, the store away ---------------------------------------------------------------------
-
-
-@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
-@pytest.mark.parametrize('loaded_as', ['nothing', 'a terminology alone', 'an export never activated'])
-def test_without_a_current_export_the_routes_are_an_unknown_state(
-    database: Database, reader: Reader, tmp_path: Path, loaded_as: str, path: str
-) -> None:
-    del reader
-    if loaded_as == 'a terminology alone':
-        _ = load_fixture_state(database, tmp_path)
-    elif loaded_as == 'an export never activated':
-        _ = load_registry_state(database, tmp_path, activate=False)
-
-    with running_service() as client:
-        body = assert_problem(client.get(path), '/problems/unknown-state')
-
-    assert 'state' not in body
-
-
-@pytest.mark.parametrize('layout', [2, 4], ids=['an earlier layout', "the terminology's layout"])
-@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
-def test_an_export_in_another_table_layout_is_not_implemented(
-    registry: TestClient, database: Database, path: str, layout: int
-) -> None:
-    sql(database, f'update oncospec.states set layout = {layout}')  # noqa: S608
-
-    body = assert_problem(registry.get(path), '/problems/unreadable-layout')
-
-    assert body['state'] == STATE
-
-
-@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
-def test_a_store_that_goes_away_is_unavailable(
-    registry: TestClient, database: Database, reader: Reader, path: str
-) -> None:
-    _ = answered(registry, path)
-    administer(f'alter database "{database.name}" allow_connections false')
-    try:
-        administer(
-            f"select pg_terminate_backend(pid, 5000) from pg_stat_activity where datname = '{database.name}'"  # noqa: S608
-            + f" and usename = '{reader.user}'"
-        )
-        response = registry.get(path)
-    finally:
-        administer(f'alter database "{database.name}" allow_connections true')
-
-    body = assert_problem(response, '/problems/store-unavailable')
-    assert os.environ['PGHOST'] not in body['detail']
-
-
-@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
-def test_a_read_past_the_limit_of_b2_is_unavailable_with_its_state(
-    registry: TestClient, database: Database, monkeypatch: pytest.MonkeyPatch, path: str
-) -> None:
-    """Given the data elements held locked, B2's limit half a second and every other far past the lock's end, then
-    503 naming the current export; once the lock is let go the read is answered."""
-    state = database.run(lambda connection: store.resolve(connection, 'cadsr', REGISTRY_VERSION, kind='registry'))
-    assert state is not None
-    with locked_table(database, f'"{state.schema}".data_elements'), monkeypatch.context() as patch:
-        for operation in service.TIME_LIMITS:
-            patch.setitem(service.TIME_LIMITS, operation, BACKSTOP * 6)
-        patch.setitem(service.TIME_LIMITS, 'B2', 0.5)
-        response = registry.get(path)
-
-    body = assert_problem(response, '/problems/store-unavailable')
-    assert body['state'] == STATE
-    _ = answered(registry, path)
-
-
-def test_the_limits_list_two_seconds_for_b2(registry: TestClient) -> None:
-    limits = answered(registry, '/platform/limits')['limits']
-
-    assert [each for each in limits if each['operation'] == 'B2'] == [{'operation': 'B2', 'timeLimitSeconds': 2.0}]
-
-
-# --- headers and methods -------------------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
-def test_a_read_is_tagged_cached_a_minute_and_traced_and_names_no_content_location(
-    registry: TestClient, path: str
-) -> None:
-    trace_id = '4bf92f3577b34da6a3ce929d0e0e4736'
-
-    response = registry.get(path, headers={'traceparent': f'00-{trace_id}-00f067aa0ba902b7-01'})
-
-    assert response.status_code == 200, response.text
-    assert re.fullmatch(r'"[0-9a-f]{64}"', response.headers['etag'])
-    assert response.headers['etag'] == f'"{hashlib.sha256(response.content).hexdigest()}"'
-    assert response.headers['cache-control'] == 'public, max-age=60, must-revalidate'
-    assert 'content-location' not in response.headers
-    assert trace_of(response)['trace'] == trace_id
-
-
-@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
-def test_a_head_and_a_read_with_the_tag_answer_with_the_headers_of_the_get(registry: TestClient, path: str) -> None:
-    answer = registry.get(path)
-    assert answer.status_code == 200, answer.text
-    condition = {'If-None-Match': answer.headers['etag']}
-
-    head = registry.head(path)
-    not_modified = [registry.get(path, headers=condition), registry.head(path, headers=condition)]
-
-    assert head.status_code == 200
-    assert [response.status_code for response in not_modified] == [304, 304]
-    assert not_modified[0].content == b''
-    for response in (head, *not_modified):
-        for name in ('etag', 'cache-control'):
-            assert response.headers[name] == answer.headers[name]
-        _ = trace_of(response)
-    assert head.headers['content-type'] == answer.headers['content-type']
-
-
-@pytest.mark.parametrize(
-    ('path', 'status'),
-    [
-        (ELEMENT, 200),
-        (VERSIONS, 200),
-        (f'{ELEMENTS}/999@1', 404),
-        (f'{ELEMENTS}/999/versions', 404),
-        (f'{ELEMENTS}/abc@1', 400),
-    ],
-)
-@pytest.mark.parametrize('origin', [{}, {'Origin': 'https://example.org'}], ids=['no origin', 'an origin'])
-def test_no_answer_of_a_registry_route_grants_cross_origin_access(
-    registry: TestClient, path: str, status: int, origin: dict[str, str]
-) -> None:
-    response = registry.get(path, headers=origin)
-
-    assert response.status_code == status, response.text
-    if status != 200:
-        assert response.json()['type'] != '/problems/unknown-route'
-    assert [name for name in response.headers if name.startswith('access-control-')] == []
-
-
-@pytest.mark.parametrize('method', ['OPTIONS', 'POST', 'PUT', 'DELETE'])
-@pytest.mark.parametrize('path', ROUTES.values(), ids=ROUTES.keys())
-def test_a_method_other_than_get_and_head_is_not_allowed_and_no_preflight_is_granted(
-    registry: TestClient, path: str, method: str
-) -> None:
-    preflight = {'Origin': 'https://example.org', 'Access-Control-Request-Method': 'GET'}
-
-    response = registry.request(method, path, headers=preflight)
-
-    _ = assert_problem(response, '/problems/method-not-allowed')
-    assert {'GET', 'HEAD'} <= {name.strip() for name in response.headers['allow'].split(',')}
-    assert [name for name in response.headers if name.startswith('access-control-')] == []
-
-
-@pytest.mark.parametrize(
-    ('route', 'operations'),
-    [
-        ('/registry/data-elements/{id}@{v}', {'get': 'getDataElement', 'head': 'headDataElement'}),
-        (
-            '/registry/data-elements/{id}/versions',
-            {'get': 'listDataElementVersions', 'head': 'headDataElementVersions'},
-        ),
-    ],
-)
-def test_the_contract_names_the_operations_of_b2_with_a_key_that_is_switched_off(
-    route: str, operations: dict[str, str]
-) -> None:
-    """Given the contract, then each route's GET and HEAD are B2's under their operation ids, and each takes no key or
-    a `registryKey`, an API key in a header: the empty requirement is what switches it off."""
-    document = contract()
-    assert route in document['paths'], f'the contract has no path {route}'
-
-    for method, operation_id in operations.items():
-        operation = document['paths'][route][method]
-        assert (operation['operationId'], operation['x-operation']) == (operation_id, 'B2')
-        assert operation['security'] == [{}, {'registryKey': []}]
-    scheme = document['components']['securitySchemes']['registryKey']
-    assert (scheme['type'], scheme['in']) == ('apiKey', 'header')
