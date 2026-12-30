@@ -117,6 +117,10 @@ REFUSED: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
         closed_list(TYPES, 'Virus').replace(_NIL, '<rdf:rest rdf:nodeID="b"/>'),
         (TYPES, 'nodeID'),
     ),
+    'a list that goes on here and elsewhere': (
+        closed_list(TYPES, 'Virus', 'Gene').replace('<rdf:rest>', '<rdf:rest rdf:resource="http://example.org/more">'),
+        (TYPES, 'resource'),
+    ),
     'a list that does not end': (closed_list(TYPES, 'Virus').replace(_NIL, ''), (TYPES, 'rest')),
     'a value that is not there': (
         closed_list(TYPES, 'Virus').replace('<rdf:first>Virus</rdf:first>', ''),
