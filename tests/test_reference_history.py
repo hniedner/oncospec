@@ -172,6 +172,7 @@ def test_a_merge_that_names_no_other_code_is_no_replacement(tmp_path: Path, refe
     ],
 )
 def test_a_line_of_another_shape_is_refused_by_its_number(tmp_path: Path, line: str) -> None:
-    """Given a line of no documented shape after a good one, then the reading fails and names line 2."""
-    with pytest.raises(ValueError, match=r'^line 2: '):
+    """Given a line of no documented shape after a good one, then the reading fails, names line 2 and says why."""
+    reasons = 'not code|no concept code|no reference|day '
+    with pytest.raises(ValueError, match=rf'^line 2: (?:{reasons})'):
         _ = read_history(history(tmp_path, GOOD, line, GOOD))
