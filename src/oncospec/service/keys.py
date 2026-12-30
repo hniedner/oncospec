@@ -127,7 +127,7 @@ async def posted_keys(request: Request) -> list[str]:
 
 
 def code_keys(keys: list[str]) -> list[str]:
-    """Those of `keys` of A2's code form, the only ones the store is asked for."""
+    """Those of `keys` of A2's code form: no other can be held."""
     return [key for key in keys if _CODE.fullmatch(key)]
 
 

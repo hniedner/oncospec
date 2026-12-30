@@ -25,12 +25,15 @@ _PROBLEMS: Final = {
     'unknown-value-set': (404, 'Unknown value set'),
     'unknown-registry-item': (404, 'Unknown registry item'),
     'history-not-published': (404, 'History not published'),
+    'search-not-built': (404, 'Search not built'),
     'method-not-allowed': (405, 'Method not allowed'),
     'payload-too-large': (413, 'Payload too large'),
     'unsupported-media-type': (415, 'Unsupported media type'),
     'internal': (500, 'Internal error'),
     'unreadable-layout': (501, 'Unreadable content state'),
+    'filter-not-built': (501, 'Filter not built'),
     'store-unavailable': (503, 'Store unavailable'),
+    'search-unavailable': (503, 'Search unavailable'),
 }
 
 
