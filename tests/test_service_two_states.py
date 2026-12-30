@@ -130,6 +130,8 @@ NOT_CRAWLED: Final = {
             for path in (
                 'data-elements/{id}@{v}',
                 'data-elements/{id}/versions',
+                'data-elements/{id}@{v}/related',
+                'data-elements/{id}@{v}/related-counts',
                 'value-domains/{id}@{v}/permissible-values',
                 *(
                     f'{kind}/{{id}}@{{v}}{rest}'
