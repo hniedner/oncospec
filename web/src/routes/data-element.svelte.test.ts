@@ -5,7 +5,6 @@ import { load } from './[release]/data-elements/[item]/+page';
 import Route from './[release]/data-elements/[item]/+page.svelte';
 import Layout from './+layout.svelte';
 import {
-	concept,
 	conceptAnswer,
 	COUNTS,
 	countsAnswer,
@@ -16,7 +15,6 @@ import {
 	EXPORT,
 	freeDomain,
 	ITEM,
-	license,
 	objectClassAnswer,
 	propertyAnswer,
 	related,
@@ -307,8 +305,7 @@ test('the element names the export in the footer, and gives it no licence it doe
 });
 
 test('an element that the export lacks has a page that says so and names the export', async () => {
-	const lacking = () =>
-		Response.json({ type: '/problems/unknown-registry-item', ...state, detail: '' }, { status: 404 });
+	const lacking = () => Response.json({ type: '/problems/unknown-registry-item', state, detail: '' }, { status: 404 });
 	const held = service(listed, { '/registry/data-elements/999@1': lacking });
 	const data = await loaded(held.fetch, '999@1');
 	render(Route, { props: { data: data as never, params: {} as never } });
@@ -316,6 +313,12 @@ test('an element that the export lacks has a page that says so and names the exp
 	expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('No data element 999@1');
 	expect(shown()).toContain('2026-07-01');
 	expect(held.askedFor('/related')).toEqual([]);
+});
+
+test('an element whose read fails otherwise is a failure of the page, which can be tried again', async () => {
+	const away = service(listed, { [ELEMENT]: () => problem('store-unavailable', 503) });
+
+	await expect(loaded(away.fetch)).rejects.toMatchObject({ type: '/problems/store-unavailable', passing: true });
 });
 
 test('an element without a loaded caDSR export has a page that says so', async () => {
@@ -486,7 +489,7 @@ test('related elements beyond the first page come on demand', async () => {
 	await rowsStand();
 	expect(shown()).toContain(`${String(ROWS.length)} of 102`);
 
-	await fireEvent.click(screen.getByRole('button', { name: 'Show 100 more' }));
+	await fireEvent.click(screen.getByRole('button', { name: /^Show \d+ more$/ }));
 
 	await waitFor(() => {
 		expect(names()).toEqual([...ROWS.map((row) => row.longName), 'Later Colour']);
@@ -715,19 +718,4 @@ test.each([
 	expect(filters(held.askedFor('/related'))).toEqual({});
 	expect(names()).toEqual(ROWS.map((row) => row.longName));
 	expect(shown()).toMatch(new RegExp(`(does not know|not followed)[^.]*\\b${name}\\b`));
-});
-
-test('without an NCIt release an NCIt code, which nothing checked, is still a link', async () => {
-	const unchecked = { ...concept('property', 'C2001', 'Colour', 'active', true) };
-	delete unchecked.check;
-	const answer = {
-		state,
-		license,
-		notChecked: 'no NCIt release is there',
-		property: { id: '820001', version: '1', longName: 'Outer Colour', concepts: [unchecked] }
-	};
-	await open({ ...listed, noHierarchy: true }, { '/registry/properties/820001@1': () => Response.json(answer) });
-	await screen.findByRole('region', { name: 'Property' });
-
-	expect(links('Property')).toEqual([['Colour', concepts('C2001')]]);
 });

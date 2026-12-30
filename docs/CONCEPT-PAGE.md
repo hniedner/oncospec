@@ -108,7 +108,7 @@ A page's address is the API's address of the same thing, without `/terminology`:
 | Start | `/` for the current release, `/ncit@26.09d` for a chosen one |
 | A concept | `/ncit@26.09d/concepts/C4817` |
 | A search | `/ncit@26.09d/search?q=herceptin` |
-| Later, a data element | `/cadsr@2026-07-01/data-elements/...`, by the form its API route gets |
+| A data element | `/ncit@26.09d/data-elements/2181650@1`: read from the caDSR export that is current, its concepts with this NCIt release |
 
 - **The release is always in it,** but for the start page of the current one. `/ncit@current/concepts/C4817` is accepted
   and replaced by the address with the release of today, also in the browser's history, so Back does not loop and a
@@ -125,6 +125,10 @@ A page's address is the API's address of the same thing, without `/terminology`:
 
   An unknown parameter or value is not followed: the default is shown, and the page says so. A name that is no short word
   is not quoted, since it could say anything.
+- **A data element** (#172) has the release of NCIt in its address, since its concepts, the links to them and what is
+  narrower or broader hang on it. The caDSR export is always the current one (D37), so no address names it; the page does.
+  What is chosen in the grid stands in `class` and `property`, only together, and `domain`, by the names of the grid's
+  groups: `?class=same&property=same&domain=overlap`.
 - **The arrangement goes along** to the next concept, through a search, and to another release; group, filter, order and page do
   not. Filter, order and page are those of the parents and children; the other groups' own are not in the address.
 - **Not in it:** the divider's place, and what was opened or moved in the graph.

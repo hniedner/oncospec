@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { elementPath, isItem } from '#lib/element.ts';
 	import { conceptPath, isCode, releaseName, searchedText, searchPath, startPath, type Release } from '#lib/address.ts';
 
 	let releases = $derived((page.data as { releases?: Release[] }).releases ?? []);
@@ -21,8 +22,9 @@
 
 	/** The same page in a release the service holds. */
 	const inside = (release: Release) => {
-		const { code } = page.params;
+		const { code, item } = page.params;
 		const text = searchedText(page.url);
+		if (item && isItem(item)) return elementPath(release, item);
 		if (text) return searchPath(release, text);
 		return code && isCode(code) ? conceptPath(release, code) : startPath(release);
 	};

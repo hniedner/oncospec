@@ -5,11 +5,14 @@ type Problem = components['schemas']['Problem'];
 /** No content: the API's problem by its type, or no type where something else answered, or nothing. */
 export class ProblemError extends Error {
 	readonly type: string | undefined;
+	/** The version of the state the problem names, where it names one. */
+	readonly version: string | undefined;
 
-	constructor(message: string, type?: string) {
+	constructor(message: string, type?: string, version?: string) {
 		super(message);
 		this.name = 'ProblemError';
 		this.type = type;
+		this.version = version;
 	}
 
 	/** The service, its store or its search is away and may be back in a moment. */
@@ -50,7 +53,11 @@ export class Api {
 			throw new ProblemError(`${path}: no answer (${String(error)})`); // or one cut off on its way
 		}
 		const problem = (await answer.json().catch(() => ({}))) as Partial<Problem>;
-		throw new ProblemError(problem.detail ?? `${path}: HTTP ${String(answer.status)}`, problem.type);
+		throw new ProblemError(
+			problem.detail ?? `${path}: HTTP ${String(answer.status)}`,
+			problem.type,
+			problem.state?.version
+		);
 	}
 }
 

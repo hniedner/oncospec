@@ -3,8 +3,10 @@
 		/** The code, with the name where there is one. */
 		named: string;
 		address: string;
+		/** What stands before the name. */
+		what?: string;
 	}
-	let { named, address }: Props = $props();
+	let { named, address, what = 'code' }: Props = $props();
 	let said = $state('');
 
 	async function copy(text: string) {
@@ -20,7 +22,7 @@
 
 <div class="row">
 	<button type="button" class="plain" onclick={() => copy(named)}>
-		{named.includes(' ') ? 'Copy code and name' : 'Copy code'}
+		{named.includes(' ') ? `Copy ${what} and name` : `Copy ${what}`}
 	</button>
 	<button type="button" class="plain" onclick={() => copy(address)}>Copy link</button>
 	<span role="status">{said}</span>
