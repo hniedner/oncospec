@@ -3116,6 +3116,8 @@ components:
           $ref: '#/components/schemas/Concept/properties/name'
         status:
           $ref: '#/components/schemas/Concept/properties/status'
+        semanticTypes:
+          $ref: '#/components/schemas/Concept/properties/semanticTypes'
         deprecated:
           $ref: '#/components/schemas/Concept/properties/deprecated'
         active:
