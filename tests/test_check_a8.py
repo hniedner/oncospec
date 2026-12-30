@@ -20,6 +20,7 @@ from dataclasses import dataclass
 import json
 import random
 import re
+import socket
 import threading
 from typing import TYPE_CHECKING
 from typing import Any
@@ -563,7 +564,7 @@ def test_the_timed_parts_ask_each_text_alone_and_four_at_once(check: Run) -> Non
     texts = common(check)
     asked = Counter(check.asked())
     assert [asked[text] for text in texts[1:]] == [5] * 19  # once to warm up, twice alone, twice beside others
-    assert len({port for url, port in check.front.seen if text_of(url) in texts}) == 5
+    assert len({port for url, port in check.front.seen if text_of(url) in texts}) == 6  # warm-up, one client, four
 
 
 def test_four_at_once_are_four_at_the_same_time(check: Run) -> None:
@@ -583,6 +584,24 @@ def test_four_at_once_are_four_at_the_same_time(check: Run) -> None:
     status, _ = check('--passes', '1')
 
     assert (status, len(waited)) == (0, 4)
+
+
+def test_a_connection_that_lay_idle_while_four_asked_is_no_failure(check: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given a server that closes a connection left idle while four others ask, as uvicorn does after 5 s, when the
+    check runs, then the next part begins on a new connection and nothing is counted as dropped."""
+    at_once = check_a8._Check._at_once  # pyright: ignore[reportPrivateUsage]
+
+    def and_close(self: check_a8._Check, texts: list[str]) -> list[tuple[str, int, float]]:  # pyright: ignore[reportPrivateUsage]
+        answers = at_once(self, texts)
+        if (idle := self.client.connection.sock) is not None:
+            _ = idle.shutdown(socket.SHUT_RDWR)
+        return answers
+
+    monkeypatch.setattr(check_a8._Check, '_at_once', and_close)  # pyright: ignore[reportPrivateUsage]
+
+    status, report = check('--passes', '1')
+
+    assert (status, report['failures']) == (0, [])
 
 
 def test_a_connection_the_server_drops_in_a_timed_part_is_a_failure(

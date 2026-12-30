@@ -48,7 +48,6 @@ with `n`, `first` and `in_ten` (counts), their percents and floors; `reported`, 
 
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
 import http
 from itertools import repeat
 import json
@@ -387,6 +386,12 @@ class _Check:
                 self.failures.append(f'{text!r}: the server dropped the connection')
         return answers
 
+    def _alone(self, texts: list[str]) -> list[tuple[str, int, float]]:
+        """The texts asked by one client, on a new connection: the server closes one that lay idle for 5 s, as this
+        client's does while four others ask."""
+        self.client.connection.close()  # the first request opens it again
+        return self._ask(self.client, texts)
+
     def _at_once(self, texts: list[str]) -> list[tuple[str, int, float]]:
         """The texts asked by four clients at the same time, each on a connection of its own; each takes the next one
         left, so that four ask until the end."""
@@ -417,7 +422,7 @@ class _Check:
         for text in common:
             _ = self.first(text)
         texts = {'longer questions': questions, 'very common words': common}
-        ways = (('one client', partial(self._ask, self.client)), ('four at once', self._at_once))
+        ways = (('one client', self._alone), ('four at once', self._at_once))
         return {
             f'{name}, {way}': self._judged(f'{name}, {way}', ask(some * passes))
             for name, some in texts.items()
