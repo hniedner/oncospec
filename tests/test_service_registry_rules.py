@@ -24,8 +24,11 @@ from tests.service_support import administer
 from tests.service_support import answered
 from tests.service_support import assert_problem
 from tests.service_support import contract
+from tests.service_support import cursor_holding
+from tests.service_support import cursor_of
 from tests.service_support import load_fixture_state
 from tests.service_support import load_registry_state
+from tests.service_support import parts_of
 from tests.service_support import sql
 from tests.service_support import trace_of
 from tests.service_support import with_query
@@ -41,6 +44,7 @@ from tests.test_service_registry import STATE
 from tests.test_service_registry import running_service
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from collections.abc import Iterator
     from pathlib import Path
 
@@ -267,6 +271,101 @@ def test_a_release_that_is_not_loaded_is_an_unknown_state(released: TestClient, 
     body = assert_problem(released.get(f'{route.path}?terminology=ncit@99.99z'), '/problems/unknown-state')
 
     assert 'ncit@99.99z' in body['detail']
+
+
+# --- refused cursors ----------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Listing:
+    """A route that pages by cursor: an item of the fixture with more than one entry, another the export holds, how a
+    cursor writes a place no list reaches, and where among its parts it holds the NCIt release (None: it has none)."""
+
+    path: str
+    other: str
+    past: object
+    release: int | None = None
+
+
+LISTINGS: Final = {
+    'permissible values': Listing(PERMISSIBLE_VALUES.path, PERMISSIBLE_VALUES.at('2018550'), 999_999, release=3),
+    'uses of a value domain': Listing(
+        '/registry/value-domains/2018550@1/used-by', '/registry/value-domains/3292828@1/used-by', '999999999@1'
+    ),
+    'related data elements': Listing(RELATED.at('2006895'), RELATED.at('2178126'), '999999999@1', release=4),
+}
+
+
+def _rewritten(cursor: str, place: int, held: object) -> str:
+    parts = parts_of(cursor)
+    parts[place] = held
+    return cursor_holding(parts)
+
+
+# Each way a cursor is refused: the address it is sent to, the cursor sent, and what the detail says of it.
+REFUSALS: Final[dict[str, Callable[[Listing, str], tuple[str, str]]]] = {
+    'no cursor at all': lambda listing, _: (f'{listing.path}?cursor=AAAA', 'not one this service issued'),
+    'of another kind of list': lambda listing, cursor: (
+        f'{listing.path}?cursor={_rewritten(cursor, 0, "members")}',
+        'not one this service issued',
+    ),
+    'at a place the list lacks': lambda listing, cursor: (
+        f'{listing.path}?cursor={_rewritten(cursor, -1, listing.past)}',
+        'not one this service issued',
+    ),
+    'of another item': lambda listing, cursor: (f'{listing.other}?cursor={cursor}', ', not of '),
+    'of another export': lambda listing, cursor: (
+        f'{listing.path}?cursor={_rewritten(cursor, 1, "2026-06-30")}',
+        'cadsr@2026-06-30',
+    ),
+}
+RELEASE_REFUSALS: Final[dict[str, Callable[[Listing, str], tuple[str, str]]]] = {
+    'with another release named': lambda listing, cursor: (
+        f'{listing.path}?terminology=ncit@{SYNTHETIC_VERSION}&cursor={cursor}',
+        f'not ncit@{SYNTHETIC_VERSION}',
+    ),
+    'of a release the store does not hold': lambda listing, cursor: (
+        f'{listing.path}?cursor={_rewritten(cursor, listing.release or 0, "ncit@99.99z")}',
+        'ncit@99.99z, which is no longer loaded',
+    ),
+}
+FILTER_REFUSAL: Final[Callable[[Listing, str], tuple[str, str]]] = lambda listing, cursor: (  # noqa: E731
+    f'{listing.path}?retired=include&cursor={cursor}',
+    'other filters',
+)
+REFUSED: Final = [
+    *((name, refusal) for name in LISTINGS for refusal in REFUSALS.items()),
+    *(
+        (name, refusal)
+        for name, listing in LISTINGS.items()
+        if listing.release is not None
+        for refusal in RELEASE_REFUSALS.items()
+    ),
+    ('related data elements', ('with other filters', FILTER_REFUSAL)),
+]
+
+
+@pytest.mark.parametrize(
+    ('name', 'refusal'),
+    [(name, refusal) for name, (_, refusal) in REFUSED],
+    ids=[f'{name}: {way}' for name, (way, _) in REFUSED],
+)
+def test_a_refused_cursor_is_an_invalid_request_that_says_why_and_names_the_export(
+    released: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    refusal: Callable[[Listing, str], tuple[str, str]],
+) -> None:
+    for module in ('permissible_values', 'registry_parts', 'related'):
+        monkeypatch.setattr(f'oncospec.service.{module}.PAGE', 1)
+    listing = LISTINGS[name]
+    url, why = refusal(listing, cursor_of(released, listing.path))
+
+    body = assert_problem(released.get(url), '/problems/invalid-request')
+
+    assert body['state'] == STATE
+    assert 'cursor' in body['detail']
+    assert why in body['detail']
 
 
 # --- the export that is read, its layout, the store -----------------------------------------------------------------

@@ -572,11 +572,12 @@ def test_the_values_of_a_value_domain_are_counted_for_its_own_version(
     assert counts == [1, 3]
 
 
-def test_what_the_export_lacks_is_absent_from_every_item_and_its_users(
+def test_what_the_export_lacks_is_absent_from_every_item_its_users_its_values_and_its_related_elements(
     database: Database, reader: Reader, tmp_path: Path
 ) -> None:
-    """Given parts that hold their ids and versions alone, then each item holds those and what it refers to by them,
-    and so does each used-by answer."""
+    """Given a data element and parts that hold their ids and versions alone, then each item holds those and what it
+    refers to by them, and so does each used-by answer; the permissible values and the related elements name their
+    item without a `longName`."""
     del reader
     concept = part('DATAELEMENTCONCEPT', '82', '', part('ObjectClass', '83', '') + part('Property', '84', ''))
     domain = part('VALUEDOMAIN', '81', '', f'<PermissibleValues>\n{pv("x", "85")}</PermissibleValues>\n')
@@ -594,7 +595,11 @@ def test_what_the_export_lacks_is_absent_from_every_item_and_its_users(
     with running_service() as client:
         got = {kind: served(client, kind, refs[kind]) for kind in KINDS}
         used = {kind: answered(client, uses_path(kind, refs[kind])) for kind in KINDS}
+        values = answered(client, '/registry/value-domains/81@1/permissible-values')
+        related = [answered(client, f'/registry/data-elements/9001@1/{each}') for each in ('related', 'related-counts')]
 
+    assert values['valueDomain'] == {'id': '81', 'version': '1'}
+    assert [body['dataElement'] for body in related] == [{'id': '9001', 'version': '1'}] * 2
     assert got == {kind: expected_answer(kind, items[kind], '2026-07-02') for kind in KINDS}
     element = {'id': '9001', 'version': '1'}
     users: dict[str, object] = {

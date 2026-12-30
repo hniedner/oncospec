@@ -5,6 +5,7 @@ that is current and, for the narrower and broader ones, the hierarchy of one NCI
 """
 
 from dataclasses import dataclass
+import hashlib
 from typing import TYPE_CHECKING
 from typing import Annotated
 from typing import Final
@@ -133,10 +134,15 @@ def _query(asked: _Asked) -> str:
     return '&'.join([*parts, *(['retired=include'] if asked.retired else [])])
 
 
+def _digest(asked: _Asked) -> str:
+    """The filters in a cursor: always of one length, so that no cursor grows past what the contract takes."""
+    return hashlib.sha256(_query(asked).encode()).hexdigest()[:32]
+
+
 def _continued(cursor: str, asked: _Asked, answer: dict[str, str]) -> tuple[str | None, str]:
     """The release a walk began with, and the element it has come to."""
     match cursor_parts(cursor):
-        case [str(name), str(export), str(of), str(query), str() | None as release, str(last)] if (
+        case [str(name), str(export), str(of), str(filters), str() | None as release, str(last)] if (
             name == _LIST
             and RELEASE.fullmatch(f'{REGISTRY}@{export}')
             and ITEM.fullmatch(of)
@@ -144,7 +150,7 @@ def _continued(cursor: str, asked: _Asked, answer: dict[str, str]) -> tuple[str 
             and ITEM.fullmatch(last)
         ):
             check_walk('related elements', (of, export), asked.item, answer)
-            if query != _query(asked):
+            if filters != _digest(asked):
                 raise ProblemError('invalid-request', 'the cursor continues a list with other filters', answer)
             return release, last
         case _:
@@ -233,7 +239,7 @@ class RelatedElements:
         following = None
         if len(listed) > PAGE:
             reached = f'{entries[-1]["id"]}@{entries[-1]["version"]}'
-            following = cursor_text([_LIST, begun.export.version, asked.item, _query(asked), begun.named, reached])
+            following = cursor_text([_LIST, begun.export.version, asked.item, _digest(asked), begun.named, reached])
         path = f'/registry/data-elements/{asked.item}/{_LIST}'
         body = {
             **begun.head,
