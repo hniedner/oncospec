@@ -829,11 +829,11 @@ def test_the_users_of_an_item_of_the_fixture(
 
 
 # 250 users of one item of every kind, by `id@version`: ids of one to three digits, one of them in five versions that
-# straddle the end of the first page, which falls between two that are the same number (2.031 and 2.31). `USERS` is in
+# straddle the end of the first page, which falls between two that are the same number (2.4 and 2.40). `USERS` is in
 # the order the lists answer; the export writes them in another.
 USERS: Final = [
     *(f'{number}@1' for number in range(1, 98)),
-    *(f'98@{version}' for version in ('2', '2.4', '2.031', '2.31', '10')),
+    *(f'98@{version}' for version in ('2', '2.31', '2.4', '2.40', '10')),
     *(f'{number}@1' for number in range(99, 247)),
 ]
 WRITTEN: Final = [USERS[(place * 7) % len(USERS)] for place in range(len(USERS))]

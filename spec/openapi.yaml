@@ -2162,8 +2162,8 @@ paths:
       summary: 'The data elements of the current caDSR export that use a value domain.'
       description: >-
         A page of 100, a data element an entry; the list is empty where nothing uses the item. The order is this
-        project's: by public id as a number, then by the number before the dot of the version, then by the one after
-        it (2.4 before 2.31), then by its text. Takes `cursor` alone.
+        project's: by public id as a number, then by the decimal number the version is (2.31 before 2.4), then by its
+        text. Takes `cursor` alone.
       security:
         - {}
         - registryKey: []
@@ -2326,8 +2326,8 @@ paths:
       summary: 'The data elements of the current caDSR export that use a data element concept.'
       description: >-
         A page of 100, a data element an entry; the list is empty where nothing uses the item. The order is this
-        project's: by public id as a number, then by the number before the dot of the version, then by the one after
-        it (2.4 before 2.31), then by its text. Takes `cursor` alone.
+        project's: by public id as a number, then by the decimal number the version is (2.31 before 2.4), then by its
+        text. Takes `cursor` alone.
       security:
         - {}
         - registryKey: []
@@ -2496,8 +2496,8 @@ paths:
       summary: 'The data element concepts of the current caDSR export that use an object class.'
       description: >-
         A page of 100, a data element concept an entry; the list is empty where nothing uses the item. The order is
-        this project's: by public id as a number, then by the number before the dot of the version, then by the one
-        after it (2.4 before 2.31), then by its text. Takes `cursor` alone.
+        this project's: by public id as a number, then by the decimal number the version is (2.31 before 2.4), then by
+        its text. Takes `cursor` alone.
       security:
         - {}
         - registryKey: []
@@ -2666,8 +2666,8 @@ paths:
       summary: 'The data element concepts of the current caDSR export that use a property.'
       description: >-
         A page of 100, a data element concept an entry; the list is empty where nothing uses the item. The order is
-        this project's: by public id as a number, then by the number before the dot of the version, then by the one
-        after it (2.4 before 2.31), then by its text. Takes `cursor` alone.
+        this project's: by public id as a number, then by the decimal number the version is (2.31 before 2.4), then by
+        its text. Takes `cursor` alone.
       security:
         - {}
         - registryKey: []
@@ -2837,7 +2837,7 @@ paths:
       description: >-
         A page of 100, a value domain an entry; the list is empty where nothing uses the item. A domain that holds the
         meaning in several values is listed once. The order is this project's: by public id as a number, then by the
-        number before the dot of the version, then by the one after it (2.4 before 2.31), then by its text. Takes `cursor` alone.
+        decimal number the version is (2.31 before 2.4), then by its text. Takes `cursor` alone.
       security:
         - {}
         - registryKey: []
