@@ -756,7 +756,7 @@ test('on a phone a choice in the large graph leaves the drawing as high as it wa
 	const canvas = await sizes(drawing(page))();
 	const middle = await middleOf(drawing(page));
 
-	await page.getByRole('button', { name: 'Show all', exact: true }).click();
+	await page.getByRole('button', { name: 'Show the whole graph', exact: true }).click();
 	await summary(page).click();
 	await entry(page, 'Sarcoma, Parent').click();
 	await summary(page).click();

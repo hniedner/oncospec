@@ -183,7 +183,8 @@ percentile, with an empty browser cache. Sizes are compressed with gzip.
 By the packages' own figures the table takes 29.5 kB and Svelte 14.2 kB, so SvelteKit and our own pages have 56 kB of
 the first line. An empty SvelteKit page was measured in #114: 33 kB with Svelte, which leaves about 37 kB for our own
 pages. The graph was put at SvelteKG's 18 kB and its drawing of 168 kB, and its limit at 190 kB. Measured on the built page
-(#118), the package's part that we use is 192 kB and our own 2 kB, so the limit is 200 kB.
+(#118), the package's part that we use is 192 kB and our own 2 kB, so the limit is 200 kB. With SvelteKG 0.4.0 the two are 199.0 kB
+together (30 December 2026).
 
 Measured for the tree (#138) on 28 December 2026, on the owner's Mac against release 26.09d, in headless Chromium, with
 C162272: its first 100 paths, 973 rows, stood 0.06 s after the press; a key took at most 0.02 s.
