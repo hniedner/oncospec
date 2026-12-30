@@ -270,6 +270,8 @@ def test_a_service_that_agrees_passes_and_the_report_holds_the_figures(
         ('ewing sarcoma', 'C4817'),
     ]
     assert [one['place'] for one in report['reported']] == [None, None, 1, None, None, 1]
+    assert [one['total'] for one in report['reported']] == [0, 0, 11, 0, 0, 11]
+    assert all(url.startswith(f'{ROOT}/concepts:search?') for url in check.front.urls())
     assert [(one['total'], one['pages'], one['served']) for one in report['walks']] == [(240, 12, 240)] * 3
 
 
@@ -283,6 +285,59 @@ def test_the_questions_are_drawn_from_concepts_in_use_in_the_seeds_order(check: 
     names = [check.fake.names[code][0]['text'] for code in codes]
     assert check.asked()[:FEW] == names[:FEW]
     assert not [text for text in check.asked() if text.startswith('Old ')]
+
+
+def drawn(directory: Path) -> dict[str, list[tuple[str, str]]]:
+    return check_a8.questions_of(check_a8._State(directory))  # pyright: ignore[reportPrivateUsage]
+
+
+def one_swap(word: str) -> set[str]:
+    """`word` with two neighbouring inner letters swapped: the first and the last stay."""
+    return {word[:at] + word[at + 1] + word[at] + word[at + 2 :] for at in range(1, len(word) - 2)} - {word}
+
+
+def test_the_begun_and_the_misspelled_question_are_made_of_the_three_words(
+    check: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given concepts in use, some of them without a preferred name, when the questions are drawn, then every other one
+    is still drawn from; three words are three of its name's; "begun" is the first two and four letters of the third;
+    "misspelled" is the three in their order, the longest with two neighbouring inner letters swapped."""
+    monkeypatch.setattr(check_a8, 'SAMPLE', ALL)
+    nameless = [concept(f'C{n}', [('P90', 'some name without preference')]) for n in range(101, 111)]
+    check.fake.state(check.directory, [*state(), *nameless])
+
+    questions = {kind: dict(some) for kind, some in drawn(check.directory).items()}
+
+    assert set(questions[KINDS[0]]) == {EWING, *(f'C{n}' for n in range(1, CONCEPTS + 1))}
+    three = {code: text.split() for code, text in questions[KINDS[3]].items()}
+    assert len(three) == CONCEPTS
+    for code, words in three.items():
+        assert len(set(words)) == len(words) == 3
+        assert set(words) <= set(preferred(int(code[1:])).split())
+        assert questions[KINDS[4]][code].split() == [*words[:2], words[2][:4]]
+        misspelt = questions[KINDS[5]][code].split()
+        ((word, wrong),) = [(a, b) for a, b in zip(words, misspelt, strict=True) if a != b]
+        assert len(word) == max(map(len, words))
+        assert wrong in one_swap(word)
+
+
+def test_the_seed_draws_these_words_and_this_swap(check: Run) -> None:
+    """Given three concepts, when the questions are drawn, then they are these, on which the committed evidence
+    depends."""
+    names = {
+        'C1': 'Recurrent Childhood Kidney Wilms Tumor',
+        'C2': 'Malignant Pancreatic Ductal Adenocarcinoma Cell',
+        'C3': 'Bone Skin Lung Neck Pain',
+    }
+    check.fake.state(check.directory, [concept(code, [('P108', name)]) for code, name in names.items()])
+
+    questions = drawn(check.directory)
+
+    assert [questions[kind] for kind in KINDS[3:6]] == [
+        [('C2', 'ductal pancreatic cell'), ('C1', 'childhood recurrent kidney'), ('C3', 'pain neck bone')],
+        [('C2', 'ductal pancreatic cell'), ('C1', 'childhood recurrent kidn'), ('C3', 'pain neck bone')],
+        [('C2', 'ductal panceratic cell'), ('C1', 'cihldhood recurrent kidney'), ('C3', 'pian neck bone')],
+    ]
 
 
 def test_two_runs_ask_the_same_in_the_same_order(check: Run) -> None:
@@ -332,6 +387,8 @@ def test_a_question_is_drawn_only_from_a_name_of_the_length_its_kind_asks(check:
         ('Skin Patch', 'Skin Patches'),
         ('Tooth Brush', 'Tooth Brushes'),
         ('Lung', 'Lungs'),
+        ('Kidney Biopsy ', 'Kidney Biopsies'),
+        ('Lung ', 'Lungs'),
         ('one two three four Lobe', 'one two three four Lobes'),
         ('one two three four five Lobe', 'one two three four five Lobes'),
         ('Big Toe', None),
@@ -351,13 +408,17 @@ def test_a_plural_is_made_of_the_last_word_by_the_rule(check: Run, name: str, pl
     assert plural is None or plural in check.asked()
 
 
-def test_a_state_with_fewer_questions_than_the_rule_asks_fails(check: Run) -> None:
+def test_a_state_with_fewer_questions_than_the_rule_asks_fails(check: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given a state of one concept, when the check runs, then each kind is named with the number the rule asks of it:
+    its own one for plurals."""
+    monkeypatch.setattr(check_a8, 'PLURALS', 15)
     check.fake.state(check.directory, [concept('C1', [('P108', 'Lung')])])
 
     status, report = check('--untimed')
 
     assert status == 1
     assert f'{KINDS[1]}: 0 questions, the rule asks {FEW}' in report['failures']
+    assert f'{KINDS[6]}: 1 questions, the rule asks 15' in report['failures']
 
 
 FLOORS: Final = [
@@ -524,6 +585,129 @@ def test_fewer_than_three_long_lists_to_walk_fails(check: Run) -> None:
     _, report = check('--untimed')
 
     assert 'walks: 0 questions have a list of more than one page, 3 are walked' in report['failures']
+
+
+BROKEN: Final[dict[str, tuple[str, int, Body, tuple[int | None, int, int], str]]] = {
+    'no page at all': ('', 503, {}, (None, 0, 0), 'HTTP 503'),
+    'an HTTP failure on the third page': ('cursor=40', 503, {}, (70, 2, 40), 'HTTP 503'),
+    "next goes on past one page's total": ('', 200, {'total': 20}, (20, 1, 20), 'past the 1 pages of its total'),
+    'an end after the first page': ('', 200, {'next': None}, (70, 1, 20), '20 served, total 70'),
+}
+
+
+@pytest.mark.parametrize('broken', list(BROKEN.values()), ids=list(BROKEN))
+def test_a_walk_that_breaks_off_still_reports_what_it_got(
+    check: Run, broken: tuple[str, int, Body, tuple[int | None, int, int], str]
+) -> None:
+    """Given one page of each walk at fault (the first is the second asking of its question), when the check runs, then
+    each walk is named and still reported with its text, total, pages and hits served."""
+    cursor, status, edit, figures, words = broken
+
+    def change(url: str, times: int, body: Body) -> tuple[int, Body]:
+        at_fault = url.endswith(cursor) if cursor else times == 1 and 'cursor' not in url
+        if not at_fault:
+            return 200, body
+        body.update(edit)
+        return status, body
+
+    check.front.change = change
+
+    _, report = check('--untimed')
+
+    total, pages, served = figures
+    texts = [one.get('q') for one in report['walks']]
+    assert report['walks'] == [{'q': text, 'total': total, 'pages': pages, 'served': served} for text in texts]
+    assert len(set(texts) & set(check.asked())) == 3
+    assert len([failure for failure in report['failures'] if failure.startswith('walk of') and words in failure]) == 3
+
+
+@pytest.mark.parametrize(
+    ('totals', 'walked'),
+    [
+        ((20, 21, 300, 1001, 1000, 500), (1000, 500, 300)),
+        ((20, 21, 1001, 1000, 500), (1000, 500, 21)),
+        ((20, 21, 1001, 1000), (1000, 21)),
+    ],
+    ids=['four to walk', 'three', 'two'],
+)
+def test_the_three_longest_lists_of_21_to_1000_hits_are_walked(
+    check: Run, totals: tuple[int, ...], walked: tuple[int, ...]
+) -> None:
+    """Given questions of these totals and all others of one page, when the check runs, then it walks those of more
+    than 20 and at most 1,000 hits, the most first, three of them, and fails where there are fewer."""
+    given: dict[str, int] = {}
+
+    def change(url: str, times: int, body: Body) -> tuple[int, Body]:
+        text = text_of(url)
+        if times == 0 and 'cursor' not in url:
+            if text.startswith('thing') and len(given) < len(totals):
+                given[text] = totals[len(given)]
+            body['total'] = given.get(text, 5)
+        return 200, body
+
+    check.front.change = change
+
+    _, report = check('--untimed')
+
+    by_total = {total: text for text, total in given.items()}
+    assert [one['q'] for one in report['walks']] == [by_total[total] for total in walked]
+    few = f'walks: {len(walked)} questions have a list of more than one page, 3 are walked'
+    assert (few in report['failures']) == (len(walked) < 3)
+
+
+def test_a_kind_just_under_its_floor_fails_and_its_shares_are_given_to_one_decimal(
+    check: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given 33 preferred names, one answered second and one eleventh, when the check runs, then 31 first and 32 among
+    the first ten are both under their floors (32 of 33 is 96.97 %, the floor 97 %)."""
+    monkeypatch.setattr(check_a8, 'SAMPLE', 33)
+    behind: dict[str, int] = {}
+
+    def change(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        text = text_of(url)
+        if 'cursor' in url or not any(names_it(n, text) for n in range(1, ALL + 1)):
+            return 200, body
+        asked, code = wanted(text)
+        if asked == KINDS[0] and (text in behind or len(behind) < 2):
+            before = behind.setdefault(text, (1, 10)[len(behind)])
+            body['hits'] = [check.fake.hit(one, split(text)) for one in (*DECOYS[:before], code)]
+            body.update(total=before + 1, next=None, nextCursor=None)
+        return 200, body
+
+    check.front.change = change
+
+    _, report = check('--untimed')
+
+    assert report['kinds'][KINDS[0]] == {
+        'n': 33,
+        'first': 31,
+        'first_percent': 93.9,
+        'floor_first_percent': 95,
+        'in_ten': 32,
+        'in_ten_percent': 97.0,
+        'floor_in_ten_percent': 97,
+    }
+    assert [failure for failure in report['failures'] if failure.startswith(f'{KINDS[0]}: ')] == [
+        f'{KINDS[0]}: first 31 of 33, under the floor of 95 %',
+        f'{KINDS[0]}: in_ten 32 of 33, under the floor of 97 %',
+    ]
+
+
+def test_113_of_120_within_1_s_is_under_95_of_100(check: Run) -> None:
+    """Given 7 of the 120 timed answers of the common texts over 1 s, when the check runs, then it fails: 94.2 %."""
+    always, once = common(check)[:2]
+    seen: list[str] = []
+
+    def seconds(text: str, beside: bool) -> float:
+        if not beside and text == once:
+            seen.append(text)
+        return 5.0 if not beside and (text == always or (text == once and len(seen) == 2)) else 0.001
+
+    check.seconds = seconds
+
+    _, report = check('--passes', '6')
+
+    assert report['failures'] == [f'{COMMON}, one client: 113 of 120 answered within 1 s, under 95 of 100']
 
 
 @pytest.mark.parametrize(
