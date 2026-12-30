@@ -31,13 +31,27 @@ export const startPath = ({ terminology, version, current }: Release) => (curren
 export const conceptPath = ({ terminology, version }: Release, code: string, view: View = 'side') =>
 	`/${terminology}@${version}/concepts/${code}${tableSearch({ view, filter: '', order: '', page: 1 })}`;
 
-export const isCode = (text: string) => /^C[1-9][0-9]{0,8}$/.test(text);
-
-/** What was typed as a code, also with its name after it as the page copies it, or nothing if it is none. */
-export function typedCode(text: string): string | undefined {
-	const [code = ''] = text.trim().toUpperCase().split(/\s/);
-	return isCode(code) ? code : undefined;
+/** The page of a search for a text; the arrangement the reader is in goes along, for the concept they choose there. */
+export function searchPath({ terminology, version }: Release, text: string, view: View = 'side'): string {
+	const params = new URLSearchParams({ q: text });
+	if (view !== 'side') params.set('view', view);
+	return `/${terminology}@${version}/search?${params.toString()}`;
 }
+
+/** The text an address searches for, as it is searched: blanks at its ends fall away, and a tab or many are one. */
+export function searchedText({
+	pathname,
+	searchParams
+}: {
+	pathname: string;
+	searchParams: Pick<URLSearchParams, 'get'>;
+}): string {
+	return /^\/[^/]+\/search$/.test(pathname) ? spaced(searchParams.get('q') ?? '') : '';
+}
+
+export const spaced = (text: string) => text.trim().replace(/\s+/g, ' ');
+
+export const isCode = (text: string) => /^C[1-9][0-9]{0,8}$/.test(text);
 
 export const NAMES: Record<string, string> = { ncit: 'NCIt' };
 
@@ -51,19 +65,31 @@ export type Order = '' | `${'' | '-'}${'relation' | 'name' | 'type' | 'children'
 export const VIEWS = ['side', 'graph-table', 'table-graph', 'table', 'graph'] as const;
 export type View = (typeof VIEWS)[number];
 
+/** The relations a concept's page shows in place of its parents and children (docs/CONCEPT-PAGE.md, Addresses). */
+export const GROUPS = ['roles', 'associations', 'others'] as const;
+export type Group = (typeof GROUPS)[number];
+
 /** What an address says about the table of a concept's page (docs/CONCEPT-PAGE.md, Addresses). */
 export interface TableAddress {
 	view: View;
 	filter: string;
 	order: Order;
 	page: number;
+	/** Nothing for the parents and children, to whose table the others belong. */
+	group?: Group | undefined;
 }
 
 const ORDER = /^-?(relation|name|type|children)$/;
 
+/** The parameters with a closed list of values. */
+const LISTED = new Map<string, readonly string[]>([
+	['view', VIEWS],
+	['group', GROUPS]
+]);
+
 /** Takes one parameter into what was read, and says whether it is followed. */
 function follow(read: TableAddress, name: string, value: string): boolean {
-	if (name === 'view' && (VIEWS as readonly string[]).includes(value)) read.view = value as View;
+	if (LISTED.get(name)?.includes(value)) Object.assign(read, { [name]: value });
 	else if (name === 'filter' && Array.from(value).length <= 200) read.filter = value;
 	else if (name === 'order' && ORDER.test(value)) read.order = value as Order;
 	else if (name === 'page' && /^[1-9]\d{0,5}$/.test(value)) read.page = Number(value);
@@ -83,8 +109,9 @@ export const partsTold = (names: readonly string[]) =>
 	names.map((name) => (/^[\w-]{1,30}$/.test(name) ? name : '…')).join(', ');
 
 /** The end of an address for the table: only what differs from the default. */
-export function tableSearch({ view, filter, order, page }: TableAddress): string {
+export function tableSearch({ view, filter, order, page, group }: TableAddress): string {
 	const params = new URLSearchParams();
+	if (group) params.set('group', group);
 	if (view !== 'side') params.set('view', view);
 	if (filter) params.set('filter', filter);
 	if (order) params.set('order', order);

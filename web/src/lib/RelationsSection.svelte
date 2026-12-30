@@ -10,8 +10,8 @@
 		type DataTableSortEntry
 	} from '@coding_doc/sveltedt';
 	import { createLocalSource } from '@coding_doc/sveltedt/local';
-	import { onDestroy, untrack } from 'svelte';
-	import { partsTold, type TableAddress, type Release } from './address';
+	import { onDestroy, onMount, untrack } from 'svelte';
+	import { partsTold, type Group, type TableAddress, type Release } from './address';
 	import type { Api } from './api.svelte';
 	import Arrangements from './Arrangements.svelte';
 	import { counted, statusWords, type Concept, type Item } from './concept';
@@ -22,6 +22,7 @@
 	import Panes from './Panes.svelte';
 	import { Relations, type Wanted } from './relations.svelte';
 	import { orderOf, rowKey, sortOf, type Row } from './relations';
+	import { Stated } from './stated.svelte';
 
 	interface Props {
 		release: Release;
@@ -42,6 +43,9 @@
 	const initial = untrack(() => ({ view, relations: new Relations(api, release, parents, children) }));
 	const relations = initial.relations;
 	let arrangement = $state(initial.view.view);
+	let group = $state(initial.view.group);
+	const stated = untrack(() => new Stated(api, release, of.code));
+	onMount(() => void stated.count());
 	const { types } = relations;
 	const linked = untrack(
 		() =>
@@ -53,6 +57,7 @@
 	);
 	onDestroy(() => {
 		relations.leave();
+		stated.leave();
 		linked.leave();
 	});
 
@@ -129,6 +134,7 @@
 		const { search: filter, sort: sorted, offset } = source.query;
 		const shown = {
 			view: arrangement,
+			group,
 			filter,
 			order: orderOf(waiting?.sort ?? sorted),
 			page: Math.floor((waiting?.offset ?? offset) / LIMIT) + 1
@@ -157,6 +163,13 @@
 		{ id: 'children', label: 'Children', value: ({ row }) => childText(row), sortable: ['asc', 'desc'] }
 	];
 	let total = $derived(parents.total + children.total);
+	const groups: { of: Group | undefined; name: string }[] = [
+		{ of: undefined, name: 'Parents and children' },
+		{ of: 'roles', name: 'Roles' },
+		{ of: 'associations', name: 'Associations' },
+		{ of: 'others', name: 'Stated by other concepts' }
+	];
+	const numberOf = (one: Group | undefined) => (one ? stated.number(one) : total);
 	/** What was not read of each list, in words. */
 	let partly = $derived(
 		relations.reading
@@ -206,16 +219,44 @@
 
 <section aria-labelledby="relations" class="relations">
 	<div class="row">
-		<h2 id="relations" tabindex="-1" bind:this={heading}>Parents and children</h2>
-		<span class="quiet">
-			{counted(parents.total, 'parent', 'parents')}, {counted(children.total, 'child', 'children')}
-		</span>
-		{#if total > 0}<Arrangements bind:chosen={arrangement} />{/if}
+		<h2 id="relations" tabindex="-1" bind:this={heading}>Relations</h2>
+		<div role="group" aria-label="Relations shown" class="row groups">
+			{#each groups as one (one.name)}
+				{const number = $derived(numberOf(one.of))}
+				<button
+					type="button"
+					class="plain"
+					aria-pressed={one.of === group}
+					aria-disabled={number === 0 || undefined}
+					onclick={() => {
+						if (number !== 0) group = one.of;
+					}}
+				>
+					{one.name}{number === undefined ? '' : ` (${number.toLocaleString('en-US')})`}
+				</button>
+			{/each}
+		</div>
+		{#if !group}
+			<span class="quiet">
+				{counted(parents.total, 'parent', 'parents')}, {counted(children.total, 'child', 'children')}
+			</span>
+			{#if total > 0}<Arrangements bind:chosen={arrangement} />{/if}
+		{/if}
 	</div>
 	{#if view.unknown.length}
 		<p class="quiet">The address holds a part this page does not know: {partsTold(view.unknown)}.</p>
 	{/if}
-	{#if total > 0}
+	{#if group}
+		{#key group}
+			{#await import('./StatedTable.svelte')}
+				<p role="status">Loading the relations…</p>
+			{:then { default: StatedTable }}
+				<StatedTable {release} {named} {group} {stated} onretry={() => heading?.focus()} />
+			{:catch}
+				<p role="alert">This part of the page did not come. Load the page again.</p>
+			{/await}
+		{/key}
+	{:else if total > 0}
 		<Panes view={arrangement}>
 			{#snippet table()}
 				<DataTable
