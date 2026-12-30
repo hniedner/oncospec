@@ -491,11 +491,13 @@ def test_a_release_built_without_its_history_file_has_statuses_and_no_replacemen
     del reader
     _ = load_current(database, built(tmp_path / 'release', history=False))
     load_export(database, tmp_path / 'export', ROWS[0])
+    attribution = f'NCI Thesaurus {FIXTURE_VERSION} (September 28, 2026), National Cancer Institute'
 
     with running_service() as client:
         body = answered(client, CHECKED)
 
     assert plain(body['values']) == expected_checked(history=False)
+    assert body['checkedAgainst']['license'] == NCIT_LICENSE | {'attribution': attribution}
 
 
 # --- which NCIt release ---------------------------------------------------------------------------------------------
@@ -528,22 +530,31 @@ def test_the_release_is_the_one_named_else_the_current_one_and_a_content_locatio
     assert location(response) == ((CHECKED, {'terminology': [f'ncit@{version}']}) if located else None)
 
 
+def linked(address: str) -> tuple[str, dict[str, list[str]]]:
+    """An address's path and query parameters, the empty ones too."""
+    split = urlsplit(address)
+    return split.path, parse_qs(split.query, keep_blank_values=True)
+
+
 def location(response: httpx2.Response) -> tuple[str, dict[str, list[str]]] | None:
     """The `Content-Location`'s path and query parameters; None without the header."""
     named = response.headers.get('content-location')
-    if named is None:
-        return None
-    split = urlsplit(named)
-    return split.path, parse_qs(split.query)
+    return None if named is None else linked(named)
 
 
-def test_the_content_location_of_a_page_read_by_cursor_keeps_the_cursor(checked: TestClient) -> None:
+def test_the_links_of_a_page_name_its_release_and_cursor_and_lead_to_the_same_answers(checked: TestClient) -> None:
+    """Given a page read by cursor with no release named, then `Content-Location` names the release and that cursor,
+    `next` the release and the next one, and reading either address gives the body of the page it stands for."""
     cursor = cursor_of(checked, LONG)
 
     response = checked.get(f'{LONG}?cursor={cursor}')
 
     assert response.status_code == 200, response.text
-    assert location(response) == (LONG, {'cursor': [cursor], 'terminology': [f'ncit@{FIXTURE_VERSION}']})
+    body, release = response.json(), {'terminology': [f'ncit@{FIXTURE_VERSION}']}
+    assert location(response) == (LONG, release | {'cursor': [cursor]})
+    assert linked(body['next']) == (LONG, release | {'cursor': [body['nextCursor']]})
+    assert answered(checked, response.headers['content-location']) == body
+    assert answered(checked, body['next']) == answered(checked, f'{LONG}?cursor={body["nextCursor"]}')
 
 
 def test_with_no_release_current_the_values_are_not_checked_unless_one_is_named(
@@ -620,7 +631,9 @@ def test_a_walk_begun_with_no_release_current_stays_unchecked_after_one_is_activ
 ) -> None:
     """Given a walk begun with no release, when one is then loaded and activated, the walk stays unchecked, and naming
     that release on its cursor is refused."""
-    cursor = cursor_of(unchecked, LONG)
+    first = answered(unchecked, LONG)
+    cursor = first['nextCursor']
+    assert linked(first['next']) == (LONG, {'cursor': [cursor]})
     _ = load_current(database, built(tmp_path / 'release'))
 
     second = answered(unchecked, f'{LONG}?cursor={cursor}')
