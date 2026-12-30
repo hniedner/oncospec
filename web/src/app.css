@@ -559,11 +559,6 @@ summary h2 {
 	scroll-margin: 0.5rem;
 }
 
-.concept-graph .zoom {
-	float: inline-end;
-	margin: 0.3rem 0 0 1rem;
-}
-
 .concept-graph .told p {
 	margin: 0.3rem 0 0;
 }
@@ -733,7 +728,7 @@ button[aria-disabled='true'] {
 
 	.concept-graph > .told {
 		flex: none;
-		min-height: 5.5rem;
+		min-height: 5rem;
 	}
 
 	/* In half a pane the names need smaller letters: with the usual ones a third of 16 large concepts lost names (#118). */

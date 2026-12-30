@@ -55,14 +55,6 @@ const parent = (data: object) => () => Promise.resolve(data);
 const at = (path: string) => new URL(path, 'http://localhost');
 
 beforeEach(() => {
-	// jsdom has none; the sizes it would tell are all 0 here.
-	vi.stubGlobal(
-		'ResizeObserver',
-		class {
-			observe = vi.fn();
-			disconnect = vi.fn();
-		}
-	);
 	Object.assign(kit.page, { params: {}, url: at('/'), data: {}, error: null });
 	kit.arrivals.length = 0;
 	kit.goto.mockClear();

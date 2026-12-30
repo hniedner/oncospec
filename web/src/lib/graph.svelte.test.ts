@@ -88,22 +88,6 @@ test('an opening is told as it begins, and with what it added; a concept opened 
 	expect(graph.said).toBe('The graph is as it was at first.');
 });
 
-test('the graph has grown once a concept joined it, by an opening or from the table, until it starts again', async () => {
-	const { graph, open } = state();
-	graph.choose('C1', false);
-	expect(graph.grown).toBe(false);
-	await open('C1', aroundC1);
-	expect(graph.grown).toBe(true);
-	graph.restart();
-	expect(graph.grown).toBe(false);
-
-	const large = state(many(41)).graph;
-	large.mark(rowsOf([], many(1)), true);
-	expect(large.grown).toBe(false);
-	large.mark(rowsOf([], many(1, 1040)), true);
-	expect(large.grown).toBe(true);
-});
-
 test('while an opening is read, another is not started', async () => {
 	const { graph, asked } = state();
 	const first = graph.open('C1');
