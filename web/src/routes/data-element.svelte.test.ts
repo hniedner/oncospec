@@ -61,6 +61,7 @@ beforeEach(() => {
 	Object.assign(kit.page, { params: {}, url: new URL(PAGE, 'http://localhost'), data: {}, error: null });
 	kit.goto.mockClear();
 	kit.replaceState.mockClear();
+	kit.navigating.to = null;
 });
 
 afterEach(() => {
@@ -332,7 +333,7 @@ test('the element names a retired workflow status, and offers the API requests',
 	const retired = { ...elementAnswer, dataElement: { ...element, workflowStatus: 'RETIRED ARCHIVED' } };
 	await open(listed, { [ELEMENT]: () => Response.json(retired) });
 
-	expect(shown()).toContain('RETIRED ARCHIVED');
+	expect(screen.getByText('RETIRED ARCHIVED').className).toMatch(/\bretired\b/);
 	expect(screen.getByText('Show the API requests')).toBeTruthy();
 });
 
@@ -777,4 +778,137 @@ test.each([
 	expect(filters(held.askedFor('/related'))).toEqual({});
 	expect(names()).toEqual(ROWS.map((row) => row.longName));
 	expect(shown()).toMatch(new RegExp(`(does not know|not followed)[^.]*\\b${name}\\b`));
+});
+
+/** An answer a test gives when it wants to. */
+function later() {
+	const { promise, resolve } = Promise.withResolvers<Response>();
+	return { promise, resolve };
+}
+const heard = () => screen.getByRole('heading', { name: 'Related data elements' });
+const press = async (name: string | RegExp) => {
+	const button = await screen.findByRole('button', { name });
+	button.focus();
+	await fireEvent.click(button);
+};
+
+test('the grid takes no choice while the reader is on the way to another page', async () => {
+	await open();
+	await rowsStand();
+	kit.navigating.to = {};
+
+	await fireEvent.click(field('same', 'same'));
+
+	expect(pressed(field('same', 'same'))).toBe('false');
+	expect(kit.goto).not.toHaveBeenCalled();
+});
+
+test('a list without values is no free entry, on the page and in a row', async () => {
+	const empty = { ...valueDomain, type: 'Enumerated', valueCount: 0 };
+	const row = related('700201', 'Zeta Colour', {
+		valueDomain: { ...domain('not-related'), type: 'Enumerated', valueCount: 0 }
+	});
+	delete row.valueDomain.meanings;
+	delete row.valueDomain.written;
+	await open(
+		{ rows: [row], counts: COUNTS },
+		{ '/registry/value-domains/830001@1': () => Response.json({ ...valueDomainAnswer, valueDomain: empty }) }
+	);
+	await rowsStand();
+
+	expect(text(box('Value domain'))).toContain('no permissible values');
+	expect(text(cell('Zeta Colour', 3))).toContain('list without values');
+	expect(shown()).not.toContain('free entry');
+});
+
+test.each([['related'], ['related-counts']])('after "Try again" for %s the focus is on the heading', async (route) => {
+	let failing = true;
+	await open(listed, {
+		[`${ELEMENT}/${route}`]: (url) =>
+			failing
+				? problem('store-unavailable', 503)
+				: Response.json(route === 'related' ? relatedAnswer(listed, url.searchParams) : countsAnswer(listed))
+	});
+	await screen.findByRole('button', { name: 'Try again' });
+	failing = false;
+
+	await press('Try again');
+
+	expect(document.activeElement).toBe(heard());
+});
+
+test('after "Show all" the focus is on the heading', async () => {
+	await open();
+	await rowsStand();
+	await fireEvent.click(field('same', 'same'));
+
+	await press('Show all');
+
+	expect(document.activeElement).toBe(heard());
+});
+
+test('without the counts, the number of a choice is never told as that of all', async () => {
+	const whole = later();
+	kit.page.url = new URL(`${PAGE}?class=same&property=same`, 'http://localhost');
+	await open(listed, {
+		[`${ELEMENT}/related-counts`]: () => problem('store-unavailable', 503),
+		[`${ELEMENT}/related`]: (url) =>
+			url.searchParams.has('property')
+				? Response.json({ ...relatedAnswer(listed, url.searchParams), related: [], total: 0 })
+				: whole.promise
+	});
+	await waitFor(() => {
+		expect(shown()).toContain('0 of the related data elements shown');
+	});
+
+	await press('Show all');
+
+	expect(shown()).not.toContain('No related data element.');
+	expect(shown()).not.toMatch(/\d+ related data elements?/);
+	whole.resolve(Response.json(relatedAnswer(listed, new URLSearchParams())));
+	await waitFor(() => {
+		expect(shown()).toContain('26 related data elements');
+	});
+});
+
+test('a page of the list that is asked for twice, with a choice between, is added once', async () => {
+	const next = `${ELEMENT}/related?terminology=ncit@26.09d&cursor=second`;
+	const first = { ...relatedAnswer(listed, new URLSearchParams()), total: 102, next, nextCursor: 'second' };
+	const second = { ...first, related: [related('700601', 'Later Colour')], next: null, nextCursor: null };
+	const slow = [later(), later()];
+	const waiting = slow.values();
+	await open(listed, {
+		[`${ELEMENT}/related`]: (url) => {
+			if (url.searchParams.has('cursor')) return waiting.next().value?.promise ?? never();
+			return Response.json(url.searchParams.has('property') ? relatedAnswer(listed, url.searchParams) : first);
+		}
+	});
+	await rowsStand();
+	await fireEvent.click(screen.getByRole('button', { name: /^Show \d+ more$/ }));
+	await fireEvent.click(field('same', 'same'));
+	await waitFor(() => {
+		expect(names()).toEqual(['Widget Colour Type']);
+	});
+	await fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+	await fireEvent.click(await screen.findByRole('button', { name: /^Show \d+ more$/ }));
+
+	for (const { resolve } of slow) resolve(Response.json(second));
+
+	await waitFor(() => {
+		expect(names()).toEqual([...ROWS.map((row) => row.longName), 'Later Colour']);
+	});
+});
+
+test('while a choice is being read the table says that it is busy', async () => {
+	await open(listed, {
+		[`${ELEMENT}/related`]: (url) =>
+			url.searchParams.has('property') ? never() : Response.json(relatedAnswer(listed, url.searchParams))
+	});
+	await rowsStand();
+	const busy = () => table().closest('[aria-busy="true"]') ?? table().querySelector('[aria-busy="true"]');
+	expect(busy()).toBeNull();
+
+	await fireEvent.click(field('same', 'same'));
+
+	expect(busy()).not.toBeNull();
 });

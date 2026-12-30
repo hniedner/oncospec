@@ -251,7 +251,7 @@
 			forced-color-adjust: none;
 		}
 
-		button[aria-pressed='true'] {
+		button[aria-pressed='true']:not(:focus-visible) {
 			outline: 2px solid Highlight;
 		}
 	}

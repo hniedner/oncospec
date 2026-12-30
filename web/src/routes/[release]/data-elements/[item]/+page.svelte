@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { elementPath, partsTold } from '#lib/address.ts';
 	import { choiceSearch, readChoice, type Choice } from '#lib/element.ts';
 	import ElementPage from '#lib/ElementPage.svelte';
@@ -18,8 +18,9 @@
 
 	let heading = $derived(data.kind === 'no element' ? `No data element ${data.item}` : 'No caDSR export is loaded');
 
-	/** The address follows the grid, without a new step in the browser's history. */
+	/** The address follows the grid, without a new step in the browser's history; not during a move, which it would undo. */
 	function follow(chosen: Choice) {
+		if (navigating.to !== null) return;
 		choice = chosen;
 		void goto(address, { shallow: true, replace: true });
 	}

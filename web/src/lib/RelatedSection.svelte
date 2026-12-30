@@ -26,8 +26,10 @@
 		api: Api;
 		choice: Choice;
 		onchoice: (choice: Choice) => void;
+		/** Called as a button is pressed that goes: takes the focus to the heading. */
+		settle: () => void;
 	}
-	let { release, item, api, choice, onchoice }: Props = $props();
+	let { release, item, api, choice, onchoice, settle }: Props = $props();
 
 	const related = untrack(() => new Related(api, release, item)); // the page is made anew for another element
 	onDestroy(() => {
@@ -45,7 +47,7 @@
 	});
 
 	const number = (count: number) => count.toLocaleString('en-US');
-	let all = $derived(related.counts?.total ?? (asked ? undefined : related.total));
+	let all = $derived(related.counts?.total ?? (related.whole ? related.total : undefined));
 	let apart = $derived(related.counts && differingInDomain(related.counts));
 	let filtered = $derived(asked !== '');
 	let shown = $derived(
@@ -54,6 +56,11 @@
 			: ''
 	);
 	let box = $state<HTMLElement>();
+
+	function again(read: () => Promise<void>) {
+		settle();
+		void read();
+	}
 
 	async function more(button: HTMLButtonElement) {
 		const before = related.entries.length;
@@ -119,6 +126,7 @@
 						type="button"
 						class="plain"
 						onclick={() => {
+							settle();
 							onchoice({});
 						}}
 					>
@@ -128,7 +136,15 @@
 			</p>
 			{#if related.failed && !related.entries.length}
 				<p role="alert">The related data elements did not come.</p>
-				<button type="button" class="plain" onclick={() => related.choose(query)}>Try again</button>
+				<button
+					type="button"
+					class="plain"
+					onclick={() => {
+						again(() => related.choose(query));
+					}}
+				>
+					Try again
+				</button>
 			{:else}
 				<p class="quiet sideways">The table scrolls sideways: object class, property, value domain.</p>
 				<div class="list" bind:this={box}>
@@ -138,6 +154,7 @@
 						getRowId={({ row }: { row: RelatedElement }) => itemOf(row)}
 						caption="Data elements related to {item}"
 						regionLabel="Table of related data elements"
+						busy={related.reading}
 						status={related.reading && !related.entries.length ? 'loading' : 'ready'}
 						messages={{
 							loading: 'Loading the related data elements…',
@@ -170,7 +187,15 @@
 		{:else if related.countsFailed}
 			<div>
 				<p role="alert">The overview did not come.</p>
-				<button type="button" class="plain" onclick={() => related.count()}>Try again</button>
+				<button
+					type="button"
+					class="plain"
+					onclick={() => {
+						again(() => related.count());
+					}}
+				>
+					Try again
+				</button>
 			</div>
 		{/if}
 	</div>

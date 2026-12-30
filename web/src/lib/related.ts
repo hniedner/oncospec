@@ -72,10 +72,13 @@ const TIES_SAID = {
 export const tieOf = ({ ties: [first] = [] }: RelatedElement) => first && TIES_SAID[first];
 
 /** The line below a value domain's word: both shares, or what is entered. */
-export function domainDetail({ meanings, written, valueCount, datatype, unitOfMeasure }: Schemas['RelatedDomain']) {
+export function domainDetail(domain: Schemas['RelatedDomain']) {
+	const { meanings, written, valueCount, type, datatype, unitOfMeasure } = domain;
 	if (meanings && written) return `${of(meanings)} meanings, ${of(written)} written alike`;
 	if (valueCount) return `list of ${listOf(valueCount)}`;
-	return ['free entry', datatype, unitOfMeasure].filter(Boolean).join(', ');
+	return [type === 'Enumerated' ? 'list without values' : 'free entry', datatype, unitOfMeasure]
+		.filter(Boolean)
+		.join(', ');
 }
 const number = (count: number) => count.toLocaleString('en-US');
 const of = ({ common, together }: Schemas['Share']) => `${number(common)} of ${number(together)}`;

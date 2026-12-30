@@ -13,14 +13,16 @@ export class Related {
 	entries = $state.raw<RelatedElement[]>([]);
 	/** How many the list holds for the choice; nothing until its first page came. */
 	total = $state<number>();
+	/** Whether what stands here is the whole list, of no choice. */
+	whole = $state(false);
 	next = $state<string | null>(null);
 	reading = $state(false);
 	failed = $state(false);
 	readonly #api: Api;
 	readonly #at: string;
 	readonly #release: string;
-	/** What is read for the choice now; an answer for an earlier one is let go. */
-	#path = '';
+	/** Which read is the last; the answer of an earlier one is let go. */
+	#last = 0;
 
 	constructor(api: Api, release: Release, item: string) {
 		this.#api = api;
@@ -40,30 +42,33 @@ export class Related {
 
 	/** The first page for the filters of a choice; what stood there goes once the new one is there. */
 	async choose(query: string): Promise<void> {
-		await this.#read(`${this.#at}/related${this.#release}${query}`, true);
+		await this.#read(`${this.#at}/related${this.#release}${query}`, { whole: query === '' });
 	}
 
 	async more(): Promise<void> {
-		if (this.next !== null && !this.reading) await this.#read(this.next, false);
+		if (this.next !== null && !this.reading) await this.#read(this.next);
 	}
 
 	leave(): void {
-		this.#path = '';
+		this.#last += 1;
 	}
 
-	async #read(path: string, anew: boolean): Promise<void> {
-		this.#path = path;
+	/** Reads a page: the first of a list that takes the place of the one held, `anew`, or the next of that one. */
+	async #read(path: string, anew?: { whole: boolean }): Promise<void> {
+		this.#last += 1;
+		const read = this.#last;
 		this.reading = true;
 		this.failed = false;
 		try {
 			const page = await this.#api.read<Schemas['RelatedElementsPage']>(path);
-			if (this.#path !== path) return;
+			if (this.#last !== read) return;
 			this.entries = anew ? page.related : [...this.entries, ...page.related];
 			this.total = page.total;
 			this.next = page.next;
+			if (anew) this.whole = anew.whole;
 		} catch (error) {
 			if (!(error instanceof ProblemError)) throw error;
-			if (this.#path !== path) return;
+			if (this.#last !== read) return;
 			this.failed = true;
 			if (anew) [this.entries, this.total, this.next] = [[], undefined, null];
 		}

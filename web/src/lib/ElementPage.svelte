@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Release } from './address';
 	import type { Api } from './api.svelte';
+	import { counted } from './concept';
 	import CopyButtons from './CopyButtons.svelte';
 	import { itemOf, questionsOf, type Choice, type DataElement, type Parts } from './element';
 	import ElementPart from './ElementPart.svelte';
@@ -25,17 +26,20 @@
 	let questions = $derived(questionsOf(element));
 	let { objectClass, property, valueDomain } = $derived(parts);
 
-	const values = (count: number) =>
-		count ? `${count.toLocaleString('en-US')} permissible value${count === 1 ? '' : 's'}` : 'free entry';
+	const values = ({ valueCount, type }: NonNullable<Parts['valueDomain']>) =>
+		valueCount || type === 'Enumerated' ? counted(valueCount, 'permissible value', 'permissible values') : 'free entry';
 	let entered = $derived(
 		valueDomain &&
-			[valueDomain.type, valueDomain.datatype, valueDomain.unitOfMeasure, values(valueDomain.valueCount)]
+			[valueDomain.type, valueDomain.datatype, valueDomain.unitOfMeasure, values(valueDomain)]
 				.filter(Boolean)
 				.join(' · ')
 	);
 
 	// The table and the grid come after the element's own text, with their script and style.
 	let related = $state(import('./RelatedSection.svelte'));
+	let heading = $state<HTMLElement>();
+	/** The reader's place while the button they press goes. */
+	const settle = () => heading?.focus();
 </script>
 
 <svelte:head><title>{element.longName ? `${name} ${item}` : item} · OncoSpec</title></svelte:head>
@@ -66,17 +70,18 @@
 </div>
 
 <section aria-labelledby="related">
-	<h2 id="related">Related data elements</h2>
+	<h2 id="related" tabindex="-1" bind:this={heading}>Related data elements</h2>
 	{#await related}
 		<p class="quiet">Loading…</p>
 	{:then { default: RelatedSection }}
-		<RelatedSection {release} {item} {api} {choice} {onchoice} />
+		<RelatedSection {release} {item} {api} {choice} {onchoice} {settle} />
 	{:catch}
 		<p role="alert">This part of the page did not come.</p>
 		<button
 			type="button"
 			class="plain"
 			onclick={() => {
+				settle();
 				related = import('./RelatedSection.svelte');
 			}}
 		>
