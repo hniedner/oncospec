@@ -64,11 +64,11 @@ async function answered(request: APIRequestContext, text: string): Promise<strin
 	return codes;
 }
 
-/** The codes of each batch the page asks for, from now on, each batch sorted. */
-function batches(page: Page): string[][] {
-	const asked: string[][] = [];
+/** The batch reads the page asks for, from now on. */
+function batches(page: Page): string[] {
+	const asked: string[] = [];
 	page.on('request', (sent: Request) => {
-		if (batch.test(sent.url())) asked.push((sent.postDataJSON() as { codes: string[] }).codes.toSorted());
+		if (batch.test(sent.url())) asked.push(sent.url());
 	});
 	return asked;
 }
@@ -322,41 +322,19 @@ for (const [called, text] of [
 	});
 }
 
-test('the semantic types are read with one batch read for each 20 rows', async ({ page, request }) => {
+test('the rows that are added say their semantic types too, with no batch read', async ({ page, request }) => {
 	const codes = await answered(request, 'shelf');
 	const asked = batches(page);
 	await page.goto(address('shelf'));
-	await expect(cells(page, codes[0] ?? '').nth(2)).not.toContainText('…');
+	await expect(cells(page, codes[0] ?? '').nth(2)).toHaveText(/Neoplastic|Factor/);
 
 	await more(page, 20).click();
 	await more(page, 3).click();
 
 	await expect(bodyRows(page)).toHaveCount(43);
-	await expect(cells(page, codes[42] ?? '').nth(2)).toContainText(/Neoplastic|Factor/);
-	await expect
-		.poll(() => asked)
-		.toEqual([codes.slice(0, 20), codes.slice(20, 40), codes.slice(40)].map((some) => some.toSorted()));
-});
-
-test('where the semantic types do not come, the table stands and says so, and "Try again" reads them', async ({
-	page
-}) => {
-	await page.route(batch, (route) => route.abort());
-	await page.goto(address('member 005'));
-	await expect(bodyRows(page)).toHaveCount(20);
-	const said = main(page).getByRole('status').filter({ hasText: 'Some semantic types did not come.' });
-	await expect(said).toHaveCount(1);
-	const again = main(page).getByRole('button', { name: 'Try again' });
-	await again.press('Enter');
-	await expect(said).toHaveCount(1);
-	await expect(again).toBeFocused(); // it failed once more, and the reader is where they were
-
-	await page.unroute(batch);
-	await again.press('Enter');
-
-	await expect(cells(page, 'C4005').nth(2)).toHaveText('Finding, Neoplastic Process');
-	await expect(said).toHaveCount(0);
-	await expect(heading(page)).toBeFocused(); // the button is gone
+	await expect(cells(page, codes[42] ?? '').nth(2)).toHaveText(/Neoplastic|Factor/);
+	await twoFrames(page);
+	await expect.poll(() => asked).toEqual([]);
 });
 
 // More rows
@@ -668,7 +646,7 @@ test('the API requests of a search are listed, also that for more rows', async (
 	const asked = page.getByRole('listitem').filter({ hasText: '/terminology/ncit@99.02b/concepts' });
 	await expect(asked.filter({ hasText: /concepts:search\?q=shelf&match=any(?!&cursor)/ })).toHaveCount(1);
 	await expect(asked.filter({ hasText: /concepts:search\?q=shelf&match=any&cursor=/ })).toHaveCount(1);
-	await expect(asked.filter({ hasText: 'POST /terminology/ncit@99.02b/concepts:batchGet' })).toHaveCount(2);
+	await expect(asked.filter({ hasText: 'concepts:batchGet' })).toHaveCount(0);
 });
 
 test('the requests that asked whether a text is a code are shown too', async ({ page }) => {
@@ -697,7 +675,6 @@ for (const [called, text, release, told] of [
 			await page.emulateMedia({ colorScheme: 'light' });
 			await page.goto(address(text, release));
 			await expect(main(page)).toContainText(told);
-			await expect(main(page)).not.toContainText('being read');
 
 			expect(await findings(page), 'light').toEqual([]);
 			await page.emulateMedia({ colorScheme: 'dark' });

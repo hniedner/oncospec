@@ -1,6 +1,6 @@
 """Build a caDSR registry content state from the public caDSR XML export (`releasedCDEsXML-OD.zip`).
 
-`build(source, state_dir)` writes a format-1 state (`FORMAT`, issues #30 and #31) into a new directory:
+`build(source, state_dir)` writes a format-2 state (`FORMAT`, issues #30 and #31) into a new directory:
 
 - `data_elements.jsonl`, `data_element_concepts.jsonl`, `value_domains.jsonl`, `object_classes.jsonl`,
   `properties.jsonl`, `representations.jsonl`, `conceptual_domains.jsonl` (those of data element concepts and of
@@ -70,8 +70,9 @@ if TYPE_CHECKING:
 
     from _typeshed import SupportsRead
 
-FORMAT = 1
-"""The manifest format this builder writes; a loader names the formats it reads."""
+FORMAT = 2
+"""The manifest format this builder writes; a loader names the formats it reads. The files
+of format 1 look the same, but were built by the rule before D36 for which concepts refer to NCIt."""
 MAX_MEMBER_BYTES = 256 * 1024 * 1024
 """The most bytes of one member read (the export of 1 July 2026: 105,100,424 at most); past it the build fails, whatever
 the zip's header claims."""

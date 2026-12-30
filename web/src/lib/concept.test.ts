@@ -3,12 +3,12 @@ import {
 	counted,
 	definitionsOf,
 	eventText,
-	semanticTypes,
 	sourcesOf,
 	standing,
 	statusWords,
 	successorsOf,
 	synonymsOf,
+	typeWords,
 	type Event
 } from './concept';
 
@@ -50,11 +50,12 @@ test('a synonym the release repeats for each source is given once, in the order 
 	expect(synonymsOf({ code: 'C15' })).toEqual([]);
 });
 
-test('semantic types are the properties of that name', () => {
-	const properties = [entry('Semantic_Type', 'Neoplastic Process'), entry('UMLS_CUI', 'C0553580')];
+test('the semantic types of a list are told once each, "none" only of a concept the release holds', () => {
+	const word = 'Neoplastic Process';
 
-	expect(semanticTypes({ code: 'C15', properties })).toEqual(['Neoplastic Process']);
-	expect(semanticTypes({ code: 'C15' })).toEqual([]);
+	expect(typeWords({ active: true, semanticTypes: [word, 'Finding', word] })).toBe('Neoplastic Process, Finding');
+	expect(typeWords({ active: false })).toBe('none');
+	expect(typeWords({})).toBe('');
 });
 
 const event = (action: Event['action'], reference?: Event['reference']): Event => ({

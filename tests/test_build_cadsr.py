@@ -263,12 +263,12 @@ def test_the_state_holds_the_listed_files_and_no_other(state: Path) -> None:
 def test_the_manifest_names_the_registry_its_version_the_source_and_each_files_checksum(
     tmp_path: Path, state: Path
 ) -> None:
-    """Given the fixture, then manifest.json states format 1, registry `cadsr`, the members' day, the zip's name,
+    """Given the fixture, then manifest.json states format 2, registry `cadsr`, the members' day, the zip's name,
     size and SHA-256, and the SHA-256 of each other file's bytes."""
     source = (tmp_path / 'export.zip').read_bytes()
 
     assert read(state / 'manifest.json') == {
-        'format': 1,
+        'format': 2,
         'registry': 'cadsr',
         'version': '2026-07-01',
         'source': {'name': 'export.zip', 'bytes': len(source), 'sha256': sha256(source)},

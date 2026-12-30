@@ -14,13 +14,13 @@
 	import { partsTold, type Group, type TableAddress, type Release } from './address';
 	import type { Api } from './api.svelte';
 	import Arrangements from './Arrangements.svelte';
-	import { counted, statusWords, type Concept, type Item } from './concept';
+	import { counted, statusWords, typesOf, typeWords, type Concept, type Item } from './concept';
 	import ConceptLink from './ConceptLink.svelte';
 	import GraphPane from './GraphPane.svelte';
 	import { GraphState, neighboursFrom } from './graph.svelte';
 	import type { ListPage } from './growing.svelte';
 	import Panes from './Panes.svelte';
-	import { Relations, type Wanted } from './relations.svelte';
+	import { Relations } from './relations.svelte';
 	import { orderOf, rowKey, sortOf, type Row } from './relations';
 	import { Stated } from './stated.svelte';
 
@@ -40,13 +40,12 @@
 
 	const LIMIT = 50;
 	// The page is made anew for another concept, so what it was given is read once.
-	const initial = untrack(() => ({ view, relations: new Relations(api, release, parents, children) }));
+	const initial = untrack(() => ({ view, relations: new Relations(api, parents, children) }));
 	const relations = initial.relations;
 	let arrangement = $state(initial.view.view);
 	let group = $state(initial.view.group);
 	const stated = untrack(() => new Stated(api, release, of.code));
 	onMount(() => void stated.count());
-	const { types } = relations;
 	const linked = untrack(
 		() =>
 			new GraphState(
@@ -75,18 +74,16 @@
 	};
 	const rowOfId = (id: string | number) => relations.rows.find((row) => rowKey(row) === id);
 
-	const typeText = (code: string) => types.held.get(code)?.join(', ') ?? '';
 	const statusText = (row: Row) => (row.active === undefined ? '' : statusWords(row).join(', '));
 	const childText = ({ childCount }: Row) => (childCount === undefined ? '' : counted(childCount, 'child', 'children'));
 
-	const byType = sortOf(initial.view.order).some(({ id }) => id === 'type');
 	const source = createLocalSource<Row>({
 		rows: () => relations.rows,
 		columns: {
 			relation: { searchable: false },
 			name: { value: ({ row }) => row.name ?? row.code },
 			code: {},
-			type: { value: ({ row }) => typeText(row.code), searchable: false },
+			type: { value: ({ row }) => typesOf(row).join(', '), searchable: false },
 			children: { type: 'number', value: ({ row }) => row.childCount, searchable: false }
 		},
 		locale: 'en',
@@ -94,50 +91,22 @@
 			limit: LIMIT,
 			offset: (initial.view.page - 1) * LIMIT,
 			search: initial.view.filter,
-			sort: byType ? [] : sortOf(initial.view.order)
+			sort: sortOf(initial.view.order)
 		}
 	});
-	const apply = ({ sort, offset }: Wanted) => {
-		source.query = { ...source.query, sort, offset };
+	/** One column orders the table, as an address says it. */
+	const sort = (next: DataTableSortEntry[]) => {
+		source.table.onsort(next.slice(-1));
 	};
-	if (byType) void relations.orderByType({ sort: sortOf(initial.view.order), offset: source.query.offset }, apply);
-
-	/** One column orders the table, as an address says it. An order by type waits for the types of all rows. */
-	function sort(next: DataTableSortEntry[]) {
-		const only = next.slice(-1);
-		if (only[0]?.id === 'type') types.forgetFailures(); // the press asks again
-		const waits = only[0]?.id === 'type' && (relations.reading || !types.has(relations.codes));
-		if (waits) void relations.orderByType({ sort: only, offset: 0 }, apply);
-		else {
-			relations.wanted = undefined;
-			source.table.onsort(only);
-		}
-	}
-
-	function search(text: string) {
-		if (relations.wanted) void relations.orderByType({ ...relations.wanted, offset: 0 }, apply);
-		source.table.onsearch(text);
-	}
-
-	let loading = $derived(relations.reading || relations.ordering);
-	const readShown = (rows: readonly Row[]) => types.read(rows.map(({ code }) => code));
-	// The types of the rows in sight
-	$effect(() => {
-		const rows = source.table.rows;
-		untrack(() => {
-			void readShown(rows);
-		});
-	});
 
 	$effect(() => {
-		const waiting = relations.ordering ? relations.wanted : undefined;
 		const { search: filter, sort: sorted, offset } = source.query;
 		const shown = {
 			view: arrangement,
 			group,
 			filter,
-			order: orderOf(waiting?.sort ?? sorted),
-			page: Math.floor((waiting?.offset ?? offset) / LIMIT) + 1
+			order: orderOf(sorted),
+			page: Math.floor(offset / LIMIT) + 1
 		};
 		untrack(() => {
 			onview(shown);
@@ -149,17 +118,14 @@
 		// The button goes. The heading is shut off while the table takes the whole window.
 		const tile = currentTarget.closest('[role="dialog"]');
 		(tile?.querySelector<HTMLElement>('.enlarge') ?? heading)?.focus();
-		types.forgetFailures();
-		if (relations.failed) await relations.read(source.query.sort[0]?.id === 'type');
-		if (relations.wanted) await relations.orderByType(relations.wanted, apply);
-		else await readShown(source.table.rows);
+		await relations.read();
 	}
 
 	const columns: DataTableColumn<Row>[] = [
 		{ id: 'relation', label: 'Relation', value: ({ row }) => row.relation, sortable: ['asc', 'desc'] },
 		{ id: 'name', label: 'Concept', cell: concept, sortable: ['asc', 'desc'], rowHeader: true },
 		{ id: 'status', label: 'Status', value: ({ row }) => statusText(row) },
-		{ id: 'type', label: 'Semantic type', cell: type, sortable: ['asc', 'desc'] },
+		{ id: 'type', label: 'Semantic type', value: ({ row }) => typeWords(row), sortable: ['asc', 'desc'] },
 		{ id: 'children', label: 'Children', value: ({ row }) => childText(row), sortable: ['asc', 'desc'] }
 	];
 	let total = $derived(parents.total + children.total);
@@ -188,12 +154,11 @@
 		selectPage: 'Mark all rows of this page in the graph',
 		noMatch: `No matching rows.${searched}`,
 		empty: `No rows.${searched}`,
-		loading: relations.reading ? 'Loading the parents and children…' : 'Loading the semantic types…',
+		loading: 'Loading the parents and children…',
 		// The package's words also tell how to order by several columns, which this page does not offer.
 		sortDescription: ({ direction }: { direction: 'asc' | 'desc' | null }) =>
 			direction === null ? '' : `sorted ${direction === 'asc' ? 'ascending' : 'descending'}`
 	});
-	let failed = $derived(!relations.reading && (relations.failed || types.failed.size > 0));
 </script>
 
 {#snippet concept({ row }: { row: Row })}
@@ -201,20 +166,11 @@
 	{#if row.name}<code>{row.code}</code>{/if}
 {/snippet}
 
-{#snippet type({ row }: { row: Row })}
-	{const held = $derived(types.held.get(row.code))}
-	{#if held}
-		{held.length ? held.join(', ') : 'none'}
-	{:else if types.failed.has(row.code)}
-		not loaded
-	{:else}
-		<span aria-hidden="true">…</span><span class="sr-only">being read</span>
-	{/if}
-{/snippet}
-
 {#snippet notes()}
 	{#each partly as told (told)}<span class="quiet">{told} loaded</span>{/each}
-	{#if failed}<button type="button" class="plain" onclick={retry}>Try again</button>{/if}
+	{#if relations.failed && !relations.reading}<button type="button" class="plain" onclick={retry}>
+			Try again
+		</button>{/if}
 {/snippet}
 
 <section aria-labelledby="relations" class="relations">
@@ -267,9 +223,8 @@
 					regionLabel="Table of parents and children"
 					messages={words}
 					maxLength={200}
-					status={loading ? 'loading' : source.table.status}
+					status={relations.reading ? 'loading' : source.table.status}
 					onsort={sort}
-					onsearch={search}
 					onreset={undefined}
 					actions={notes}
 					{selection}
@@ -283,7 +238,7 @@
 					onpointrow={(id) => (linked.rowPointed = id === null ? undefined : rowOfId(id)?.code)}
 					{pointedRow}
 				/>
-				{#if !loading && source.pager}
+				{#if !relations.reading && source.pager}
 					<Pagination {...source.pager} label="Pages of parents and children" />
 				{/if}
 			{/snippet}
@@ -298,7 +253,7 @@
 					filtered={source.query.search !== ''}
 					rows={relations.rows}
 					{large}
-					onfind={search}
+					onfind={source.table.onsearch}
 				/>
 			{/snippet}
 		</Panes>

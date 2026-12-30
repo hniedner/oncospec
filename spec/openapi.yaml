@@ -12,7 +12,8 @@ info:
     Nothing of a class is dropped: every annotation of the release's class appears exactly once, either in the
     concept's full view, if its value is text, or as a relationship of A5, if its value is a concept (the A-coded
     associations). In the full view it is among `synonyms`, `definitions` and `properties`; `code` is the projection
-    of the NHC0 entry, and `name`, `status` and `deprecated` are projections of entries; all of them stay in
+    of the NHC0 entry, and `name`, `status`, `semanticTypes` and
+    `deprecated` are projections of entries; all of them stay in
     `properties`. An entry's `type` is the label the release declares for its property; a property the release does
     not declare (in 26.09d `rdfs:label`, `rdfs:comment` and `owl:deprecated`) is typed by its local name. Nothing
     is defaulted: what the release does not hold is absent, never null.
@@ -2277,7 +2278,7 @@ components:
       name: 'view'
       in: 'query'
       required: false
-      description: '`summary` (the default): code, name, status, deprecated. `full`: also every annotation.'
+      description: '`summary` (the default): code, name, status, semantic types, deprecated. `full`: also every annotation.'
       schema:
         $ref: '#/components/schemas/View'
     valueSet:
@@ -2690,6 +2691,14 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/ConceptStatus'
+        semanticTypes:
+          description: >-
+            The semantic types (NCIt: P106), as the release writes them and in its order, one it repeats as often as it does;
+            absent where it has none.
+          type: 'array'
+          minItems: 1
+          items:
+            type: 'string'
         deprecated:
           description: 'Present, and true, where the release marks the concept `owl:deprecated` true.'
           type: 'boolean'
@@ -2705,7 +2714,7 @@ components:
           items:
             $ref: '#/components/schemas/Entry'
         properties:
-          description: 'Full view: every other entry, those projected into `name`, `status` and `deprecated` included.'
+          description: 'Full view: every other entry, those projected into `name`, `status`, `semanticTypes` and `deprecated` included.'
           type: 'array'
           items:
             $ref: '#/components/schemas/Entry'
@@ -2882,6 +2891,8 @@ components:
           $ref: '#/components/schemas/Concept/properties/name'
         status:
           $ref: '#/components/schemas/Concept/properties/status'
+        semanticTypes:
+          $ref: '#/components/schemas/Concept/properties/semanticTypes'
         deprecated:
           $ref: '#/components/schemas/Concept/properties/deprecated'
         active:
@@ -2913,6 +2924,8 @@ components:
           $ref: '#/components/schemas/Concept/properties/name'
         status:
           $ref: '#/components/schemas/Concept/properties/status'
+        semanticTypes:
+          $ref: '#/components/schemas/Concept/properties/semanticTypes'
         deprecated:
           $ref: '#/components/schemas/Concept/properties/deprecated'
         active:
@@ -2933,6 +2946,8 @@ components:
           $ref: '#/components/schemas/Concept/properties/name'
         status:
           $ref: '#/components/schemas/Concept/properties/status'
+        semanticTypes:
+          $ref: '#/components/schemas/Concept/properties/semanticTypes'
         deprecated:
           $ref: '#/components/schemas/Concept/properties/deprecated'
         active:
@@ -3086,6 +3101,8 @@ components:
           $ref: '#/components/schemas/Concept/properties/name'
         status:
           $ref: '#/components/schemas/Concept/properties/status'
+        semanticTypes:
+          $ref: '#/components/schemas/Concept/properties/semanticTypes'
         deprecated:
           $ref: '#/components/schemas/Concept/properties/deprecated'
         active:
@@ -3220,6 +3237,8 @@ components:
           $ref: '#/components/schemas/Concept/properties/name'
         status:
           $ref: '#/components/schemas/Concept/properties/status'
+        semanticTypes:
+          $ref: '#/components/schemas/Concept/properties/semanticTypes'
         deprecated:
           $ref: '#/components/schemas/Concept/properties/deprecated'
         active:
@@ -3239,6 +3258,8 @@ components:
           $ref: '#/components/schemas/Concept/properties/name'
         status:
           $ref: '#/components/schemas/Concept/properties/status'
+        semanticTypes:
+          $ref: '#/components/schemas/Concept/properties/semanticTypes'
         deprecated:
           $ref: '#/components/schemas/Concept/properties/deprecated'
         active:
@@ -3332,6 +3353,8 @@ components:
               $ref: '#/components/schemas/Concept/properties/name'
             status:
               $ref: '#/components/schemas/Concept/properties/status'
+            semanticTypes:
+              $ref: '#/components/schemas/Concept/properties/semanticTypes'
             deprecated:
               $ref: '#/components/schemas/Concept/properties/deprecated'
             active:
@@ -3496,6 +3519,8 @@ components:
           $ref: '#/components/schemas/Concept/properties/name'
         status:
           $ref: '#/components/schemas/Concept/properties/status'
+        semanticTypes:
+          $ref: '#/components/schemas/Concept/properties/semanticTypes'
         deprecated:
           $ref: '#/components/schemas/Concept/properties/deprecated'
         active:

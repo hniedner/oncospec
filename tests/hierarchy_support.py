@@ -136,8 +136,10 @@ def _class(code: str, lines: str) -> str:
     return f'    <owl:Class rdf:about="{_NS}{code}">\n{lines}        <NHC0>{code}</NHC0>\n    </owl:Class>\n'
 
 
+TYPED: Final = '        <P106>Zeta Type</P106>\n        <P106>Alpha Type</P106>\n        <P106>Zeta Type</P106>\n'
+"""C20's semantic types: two, one twice, in no alphabetical order (#159)."""
 _STATEMENTS: Final = {
-    'C20': f'        <P310>Retired_Concept</P310>\n        {_DEPRECATED}\n',
+    'C20': f'{TYPED}        <P310>Retired_Concept</P310>\n        {_DEPRECATED}\n',
     'C22': '        <P310>Retired_Concept</P310>\n        <P310>Obsolete_Concept</P310>\n',
     'C24': '        <P363>true</P363>\n',
     STEP: f'        {_DEPRECATED}\n',
