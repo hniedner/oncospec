@@ -46,7 +46,7 @@ STATE_FILES: Final = [
     'release.json',
     'roles.jsonl',
 ]
-"""The files of a built NCIt state (format 3), in name order."""
+"""The files of a built NCIt state (format 4), in name order."""
 
 CADSR_FIXTURE: Final = HERE / 'fixtures' / 'cadsr' / '2026-07-01'
 REGISTRY_VERSION: Final = '2026-07-01'

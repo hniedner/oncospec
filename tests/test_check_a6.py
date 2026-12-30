@@ -11,9 +11,7 @@ so each fault is planted where the script reads it. Times come from a clock that
 Not seen: the real service and the full release (that run is recorded by hand), and real durations.
 """
 
-from dataclasses import dataclass
 import json
-import time
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -22,8 +20,9 @@ from urllib.parse import parse_qs
 import pytest
 
 from scripts import check_a6
-from tests.check_support import Front
-from tests.service_support import serving
+from tests.check_support import ReleaseRun
+from tests.check_support import release_run
+from tests.check_support import send_json
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -164,35 +163,16 @@ class Fake:
         url = scope['path'] + (f'?{query}' if query else '')
         method = scope['method']
         status, body = self.plant(method, url, *self.answered(scope['path'], parse_qs(query)))
-        kind = b'application/json' if status == 200 else b'application/problem+json'
-        headers = [(b'content-type', kind), (b'etag', self.etag(method).encode())]
-        await send({'type': 'http.response.start', 'status': status, 'headers': headers})
-        await send({'type': 'http.response.body', 'body': json.dumps(body).encode()})
+        await send_json(send, status, body, self.etag(method))
 
 
-@dataclass
-class Run:
-    directory: Path
-    front: Front
-    fake: Fake
-    url: str
-
-    def __call__(self, *extra: str, release: str | None = None) -> tuple[int, Body]:
-        """The script's exit status and its report."""
-        source = self.directory / 'Thesaurus.owl'
-        _ = source.write_text(release or owl(ROLES_ALL, ASSOCIATIONS), encoding='utf-8')
-        report = self.directory / 'report.json'
-        status = check_a6.main([str(source), str(report), '--base-url', self.url, *extra])
-        return status, json.loads(report.read_text(encoding='utf-8'))
+type Run = ReleaseRun[Fake]
 
 
 @pytest.fixture
-def check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Run]:
-    fake = Fake()
-    front = Front(fake)
-    monkeypatch.setattr(time, 'perf_counter', lambda: front.now)
-    with serving(front) as port:
-        yield Run(tmp_path, front, fake, f'http://127.0.0.1:{port}')
+def check(tmp_path: Path) -> Iterator[Run]:
+    with release_run(check_a6.main, owl(ROLES_ALL, ASSOCIATIONS), Fake(), tmp_path) as run:
+        yield run
 
 
 def failed(run: Run, *failures: str, release: str | None = None) -> None:

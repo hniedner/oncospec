@@ -12,8 +12,9 @@
   `value_domain`, sorted by value domain and within one in the export's order;
 - `concept_usage.jsonl`, precomputed: one line per distinct use of a concept by a data element, through its object
   class, property, representation or a value meaning of its value domain, its code trimmed, with `ncit` true only
-  for a reference this project checks against NCIt (D4: a standalone code, `C` and digits, labelled NCI Thesaurus;
-  for a structured concept also from `NCI_CONCEPT_CODE`) and the limit `compound` for a compound code;
+  for a reference this project checks against NCIt (D4: a standalone code, `C` and digits, labelled NCI Thesaurus),
+  the limit `compound` for a compound code, and `other-source` for a structured reference to NCIt whose `EVS_SOURCE`
+  is not `NCI_CONCEPT_CODE`;
 - `export.json`: the members' names, unpacked sizes and SHA-256, and the builder's own counts;
 - `manifest.json`: its format, the registry and version, the source zip's name, size and SHA-256, and the SHA-256
   of each file above.
@@ -473,15 +474,27 @@ def _part(items: _Items, kind: str, reference: Json | None) -> tuple[tuple[str, 
     return pair, items.found[kind][pair][0]
 
 
+def _is_ncit(code: str, origin: Json | None) -> bool:
+    """D4's rule for every concept, structured or a value meaning's: labelled NCI Thesaurus, with a standalone code."""
+    return origin == _NCIT and _STANDALONE.fullmatch(code) is not None
+
+
+def _limits_of(code: str, concept: dict[str, Json]) -> list[Json]:
+    """The limits of a structured concept with the trimmed `code`."""
+    if ':' in code:
+        return ['compound']
+    foreign = _is_ncit(code, concept.get('ORIGIN')) and concept.get('EVS_SOURCE') != 'NCI_CONCEPT_CODE'
+    return ['other-source'] if foreign else []
+
+
 def _structured(role: str, pair: tuple[str, str], part: dict[str, Json], element: tuple[str, str]) -> Iterator[Use]:
     for concept in _concepts_of(role, pair, part, role):
         code = cast('str', concept[_CODE]).strip()  # trimmed, as a value meaning's tokens are; the item keeps its text
         use: Use = {'code': code, 'role': role, 'item': list(pair), 'data_element': list(element)}
         use.update({name: concept[tag] for name, tag in _STRUCTURED.items() if tag in concept})
-        source = concept.get('EVS_SOURCE') == 'NCI_CONCEPT_CODE' and concept.get('ORIGIN') == _NCIT
-        use['ncit'] = source and _STANDALONE.fullmatch(code) is not None
-        if ':' in code:
-            use['limits'] = ['compound']
+        use['ncit'] = _is_ncit(code, concept.get('ORIGIN'))
+        if limits := _limits_of(code, concept):
+            use['limits'] = limits
         yield use
 
 
@@ -491,7 +504,7 @@ def _meant(pair: tuple[str, str], reading: _Reading, element: tuple[str, str]) -
         use.update(
             {name: value for name, value in (('origin', concept.origin), ('display_order', concept.order)) if value}
         )
-        use['ncit'] = concept.origin == _NCIT and _STANDALONE.fullmatch(concept.code) is not None
+        use['ncit'] = _is_ncit(concept.code, concept.origin)
         limits = [*concept.limits, *(['unequal-lists'] if reading.unequal else [])]
         if limits:
             use['limits'] = limits
@@ -555,20 +568,21 @@ def _permissible_values(items: _Items) -> Iterator[bytes]:
 
 
 def _limits(items: _Items, readings: Readings) -> dict[str, int]:
-    """The limits counted: of value meanings, per reading or token; `compound` also once per concept item of each
-    distinct object class, property and representation."""
+    """The limits counted: of value meanings, per reading or token; `compound` also, and `other-source` only, once per
+    concept item of each distinct object class, property and representation."""
     concepts = [concept for reading in readings.values() for concept in reading.concepts]
     structured = [
-        cast('str', concept[_CODE])
+        limit
         for role in _CONCEPT_ROLES
         for pair, (item, _) in items.found[role].items()
         for concept in _concepts_of(role, pair, item, role)
+        for limit in _limits_of(cast('str', concept[_CODE]).strip(), concept)
     ]
     return {
         'unequal-lists': sum(1 for reading in readings.values() if reading.unequal),
         'no-origin': sum(1 for concept in concepts if 'no-origin' in concept.limits),
-        'compound': sum(1 for concept in concepts if 'compound' in concept.limits)
-        + sum(1 for code in structured if ':' in code),
+        'compound': sum(1 for concept in concepts if 'compound' in concept.limits) + structured.count('compound'),
+        'other-source': structured.count('other-source'),
     }
 
 
