@@ -21,12 +21,14 @@ import tracemalloc
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
+from typing import cast
 import warnings
 import zipfile
 
 from defusedxml import ElementTree
 import pytest
 
+from oncospec import contract
 from oncospec.cadsr import build
 from oncospec.cli import main
 from oncospec.states import BuildError
@@ -1636,6 +1638,21 @@ def test_a_structured_concept_is_ncit_by_its_origin_and_another_source_is_a_limi
         use('C1', 'object class', '2200@1', each, ncit=ncit, **given, **more) for each in ('9001@1', '9002@1')
     ]
     assert read(built / 'export.json')['counted_by_builder']['limits']['other-source'] == len(limits)
+
+
+@pytest.mark.parametrize('beyond', [0, 1], ids=['at the bound', 'one more'])
+def test_an_id_with_more_versions_than_the_contract_lists_is_refused(tmp_path: Path, beyond: int) -> None:
+    """Given one data element with as many versions as the contract's list may hold, or one more, when the export is
+    built, then the first is built whole and the second refused by its id and the bound."""
+    schemas = cast('dict[str, Any]', contract.document()['components'])['schemas']
+    most = cast('int', schemas['DataElementVersions']['properties']['versions']['maxItems'])
+    rows = [bare_row(version=str(number)) for number in range(1, most + beyond + 1)]
+
+    if beyond:
+        with pytest.raises(BuildError, match=f'9001: more than {most} versions'):
+            _ = build_rows(tmp_path, *rows, bare_row(public_id='9002'))
+    else:
+        assert len(jsonl(build_rows(tmp_path, *rows, bare_row(public_id='9002')), DATA_ELEMENTS)) == most + 1
 
 
 @pytest.mark.parametrize(

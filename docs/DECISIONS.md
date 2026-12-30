@@ -1734,7 +1734,8 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
 - **Which route takes the parameter:** B3 and B4, whose answers hold references. B2 does not (a data element's
   references are its concept's and its value domain's), and refuses it.
 - **Addresses.** The build refuses an id or a version that no route could address. Text as the export writes it; `latest` and `current` are refused. Lists of versions are ordered by
-  the parts of the number, this project's order.
+  the decimal number a version is (2.31 before 2.4), then by its text: the export writes 3.02 and 6.02, and no version
+  that ends in a zero after the dot, so it means decimals, not two counters.
 - **One problem type** for an item the export lacks: `unknown-registry-item`.
 - **Licence.** Neither the export nor its download page (https://cadsr.nci.nih.gov/ftp/caDSR_Downloads/CDE/XML/) nor
   the README there states a licence (read 2026-12-29, 15:22 PST). The answer says so (`stated: false`). It says
@@ -1753,4 +1754,5 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
   same holds for the related list and its counts. Test with the first route that checks references (#162): after
   another NCIt release is activated, the old tag gets 200, not 304.
 - **Size.** The build refuses a data element whose line is over 1,000,000 bytes (the largest of the 1 July export:
-  160,820), so the full view, which is not paged, stays bounded (D26).
+  160,820), so the full view, which is not paged, stays bounded (D26). It also refuses an export with more than 100
+  versions of one data element (today: 6 at most), so the list of versions, which is not paged either, does too.

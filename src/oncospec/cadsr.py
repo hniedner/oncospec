@@ -82,6 +82,9 @@ build fails, whatever the zip's header claims."""
 MAX_ELEMENT_BYTES = 1_000_000
 """The most bytes of one data element's line (the export of 1 July 2026: 160,820 at most), so that the service's full
 view of one stays bounded; past it the build fails (D26)."""
+MAX_VERSIONS = 100
+"""The most versions of one data element (the export of 1 July 2026: 6 at most), so that the service's list of them
+stays bounded; past it the build fails (D26)."""
 
 type Json = str | list[Json] | dict[str, Json]
 type Use = dict[str, object]  # a line of concept usage
@@ -568,6 +571,12 @@ def _lines(kind: str, items: _Items, readings: Readings) -> Iterator[bytes]:
         yield line
 
 
+def _check_versions(items: _Items) -> None:
+    for public_id, count in Counter(public_id for public_id, _ in items.rows).items():
+        if count > MAX_VERSIONS:
+            raise BuildError(f'data element {public_id}: more than {MAX_VERSIONS} versions')
+
+
 def _permissible_values(items: _Items) -> Iterator[bytes]:
     for pair in sorted(items.found['value domain'], key=_order):
         reference: Json = {_PART_KEY[0]: pair[0], _PART_KEY[1]: pair[1]}
@@ -598,6 +607,7 @@ def build(source: Path, state_dir: Path) -> None:
     """Build the content state of the export `source` into `state_dir`, which must not exist or be empty."""
     check_target(state_dir)
     version, items, members, record = _read(source)
+    _check_versions(items)
     readings = {
         pair: reading
         for pair, (meaning, _) in items.found['value meaning'].items()
