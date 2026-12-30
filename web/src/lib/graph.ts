@@ -97,4 +97,10 @@ export function fitted(picture: Picture, more: Picture): Picture | undefined {
 	return all.nodes.length > MOST ? undefined : all;
 }
 
+/** Those of `concepts` that stand in the picture. */
+export function drawnOf<T extends Subject>({ nodes }: Picture, concepts: readonly T[]): T[] {
+	const ids = new Set(nodes.map(({ id }) => id));
+	return concepts.filter(({ code }) => ids.has(code));
+}
+
 export const childrenDrawn = ({ edges }: Picture, code: string) => edges.filter(({ target }) => target === code).length;

@@ -84,6 +84,16 @@ test.each<[string, Relationship[], string[]]>([
 	['stands in every member', [inUnion('C1', 0), inUnion('C2', 0), inUnion('C1', 1), inUnion('C3', 1)], ['C2', 'C3']],
 	['stands in two members of three', [inUnion('C1', 0), inUnion('C1', 1), inUnion('C2', 2)], ['C1', 'C2']],
 	['stands in the only member that has a role', [inUnion('C1', 0)], ['C1']],
+	[
+		'stands in both unions of two expressions, in one member of each',
+		[
+			inUnion('C1', 0),
+			inUnion('C2', 1),
+			inUnion('C3', 0, 0, { expression: 1 }),
+			inUnion('C1', 1, 0, { expression: 1 })
+		],
+		['C1', 'C2', 'C3']
+	],
 	['stands in two unions', [inUnion('C1', 0, 1), inUnion('C2', 1, 1), inUnion('C1', 1, 2)], ['C1', 'C2']],
 	['stands by itself too', [inUnion('C1', 0), inUnion('C2', 1), inUnion('C1', 0, 0, { nesting: [] })], ['C2']],
 	[

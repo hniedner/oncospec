@@ -31,7 +31,7 @@ export type Search = Outcome & { asked: string[] };
  * The searches the reader made, by their address. Back leads to one as it was left: with the rows that were added, so
  * that the browser finds the place it was scrolled to.
  */
-const made: Record<string, Search> = {};
+const made: Record<string, Search | undefined> = {};
 
 const pathOf = ({ terminology, version }: Release, text: string) =>
 	`/terminology/${terminology}@${version}/concepts:search?q=${encodeURIComponent(text)}&match=any`;
@@ -41,7 +41,7 @@ export const heldSearch = (release: Release, text: string) => made[pathOf(releas
 export async function loadSearch(api: Api, release: Release, text: string): Promise<Search> {
 	const path = pathOf(release, text);
 	const search = { ...(await outcome(api, text && path)), asked: api.asked };
-	if (search.found) made[path] = search;
+	made[path] = search.found && search;
 	return search;
 }
 

@@ -83,7 +83,8 @@ test('a retired concept has a note that says where it went', () => {
 test('a retired concept that no other replaces says when it was retired', () => {
 	// A retire names the old superconcept, which replaces nothing.
 	const retire: Event = { action: 'retire', date: '2005-01-10', reference: { code: 'C13', name: 'Old', active: true } };
-	concept({ deprecated: true }, [{ action: 'create', date: '2003-08-12' }, retire]);
+	const before: Event = { ...retire, date: '2004-02-03' }; // C2145 has two
+	concept({ deprecated: true }, [{ action: 'create', date: '2003-08-12' }, before, retire]);
 
 	const note = screen.getByRole('note').textContent.replace(/\s+/g, ' ');
 	expect(note).toMatch(/retired on 2005-01-10/i);

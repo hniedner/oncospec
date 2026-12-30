@@ -415,6 +415,23 @@ test('a search that was left and answers late does not take the place of the one
 	expect(back.search).toBe(shown.search);
 });
 
+test('a search that can no longer be made is not held for the way back with what it once found', async () => {
+	let built = true;
+	const fetch = answers({
+		[`${concepts}:search`]: () =>
+			built ? Response.json({ ...first, total: 1, next: null }) : problem('search-not-built', 404)
+	});
+	await searched('gone', fetch);
+	built = false;
+	expect(await searched('gone', fetch)).toMatchObject({ search: { reason: 'not built' } });
+
+	way.back = true;
+	const back = await searched('gone', fetch);
+	way.back = false;
+
+	expect(back).toMatchObject({ search: { reason: 'not built' } });
+});
+
 test('a search names what ordered its results, in the words of the API', async () => {
 	const ranking = 'some-index 9.9, any word, bm25 over names, words as written v7';
 	const page = { ...first, ranking, total: 1, next: null };

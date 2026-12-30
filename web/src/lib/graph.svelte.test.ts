@@ -177,19 +177,19 @@ test('a box brings in a child that is not drawn, with its edge to the concept, a
 	expect(ids(graph)).toContain('C1040');
 });
 
-test('a box on a child that an opening has drawn gives it its edge to the concept, once, and it is counted', async () => {
+test('a child that an opening has drawn has its edge to the concept, once, and is counted, and so once it is marked', async () => {
 	const { graph, rows, open } = state(many(41));
+
 	await open('C1', { parents: [], children: [item('C1040')] });
-	expect(ids(graph)).toContain('C1040');
-	expect(childrenDrawn(graph.picture, 'C9')).toBe(40);
 
-	graph.mark(rows.slice(-1), true);
-	graph.mark(rows.slice(-1), true);
-
+	const lines = () => graph.picture.edges.map(({ source, target }) => `${source} ${target}`);
 	expect(graph.picture.edges).toContainEqual({ source: 'C1040', target: 'C9', type: 'is_a' });
 	expect(childrenDrawn(graph.picture, 'C9')).toBe(41);
-	const lines = graph.picture.edges.map(({ source, target }) => `${source} ${target}`);
-	expect(lines).toEqual([...new Set(lines)]);
+	const before = lines();
+	graph.mark(rows.slice(-1), true);
+	expect(graph.chosen).toContain('C1040');
+	expect(lines()).toEqual(before);
+	expect(lines()).toEqual([...new Set(lines())]);
 	expect(ids(graph)).toEqual([...new Set(ids(graph))]);
 });
 

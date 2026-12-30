@@ -89,9 +89,9 @@ uv run oncospec index data/states/ncit-26.09d-fixture data/search   # so that na
 uv run --env-file .env oncospec serve --pages web/build --search data/search
 ```
 
-Begin at http://127.0.0.1:8000/ncit@26.09d/concepts/C2991 (Disease or Disorder), or search for "disease". The committed
-fixture is a cut of 31 concepts: none of them is a top concept of the release, so the start page's list of these is
-empty, and some parents and children are named but not held.
+Begin at http://127.0.0.1:8000/ncit@26.09d/concepts/C4835 (Bone Ewing Sarcoma), or search for "disease". The committed fixture is a
+cut of 31 concepts: none of them is a top concept of the release, so the start page's list of these is empty, and some
+parents are named but not held.
 
 Their checks, in `web/`: `npm run static` (format, lint, types), `npm run test` (unit tests with coverage) and, on the
 built pages with the browsers installed (`npx --no-install playwright install`),
