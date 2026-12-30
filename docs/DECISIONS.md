@@ -1679,8 +1679,22 @@ which the package names its store, since the order depends on it; it names no fi
   turns: 20 questions of very common words, 100 hits each, took 0.18 s in the middle alone, and 0.96 s in the middle and
   1.37 s at most with four at once (the advisor's figures, at a load of 60 to 70). In tsi's PostgreSQL store the longer
   questions took 1.69 s and 1.82 s on 28 December (another machine and release).
-- **So D21's rule is not yet shown to hold,** four at once within 1 s for 95 of 100. The check script of A8 decides that
-  on a quiet machine, with its floors and its limit fixed before the run.
+- **D21's rule, four at once within 1 s for 95 of 100, holds for usual searches and not for the dearest ones.**
+  `scripts/check_a8.py`, whose floors and limit were fixed before any run, on 26.09d at a load of 3 to 7
+  (`docs/evidence/m2-a8-26.09d.json`, 2026-12-29, 23:20 to 23:23 PST):
+  - **The concepts are found** as the floors ask, in all seven kinds of question, and every answer is right.
+  - **Longer questions** (three words of a name): 95 of 100 took at most 38 ms alone and 111 ms with four at once.
+  - **Very common words** (the 1 to 20 words that stand in the most names): 307 ms alone, and with four at once only 40
+    of 100 came within 1 s (95 of 100 within 1.5 s; three were refused as busy). A run 13 minutes earlier had 64 of 100.
+    **The check fails for this.**
+  - **Who meets it:** four people at the same moment, each with a text of many such words. Tried apart, four times the
+    same text at once: up to five of the commonest words took at most 0.66 s; from seven words on one of four was
+    refused. "lung cancer", "breast carcinoma", "cell" and "gene fusion" at once took at most 0.14 s.
+  - **Why:** the searches of one process take turns, so four wait for the sum of all.
+  - **What helps:** several server processes (#178). With four, 95 to 100 of 100 came within 1 s in five of six rounds, and
+    66 in one, where the system gave two or three connections to the same process (2026-12-30, 06:11 to 06:27 PST, a load
+    of 7 to 14). One such search is made cheaper in the package, by D34's own rule. Until then the rule is not met for the
+    commonest words, and no floor or limit was changed.
 - **It is built of tsi's kind `sample`,** with a stand-in for a model, because tsi 1.0.0 builds no index for words alone. Its
   vectors are never searched. It ends with tsi's build for words alone, or with a real model for search by meaning.
 - **It is derived, never a source:** from the state's own `names.jsonl`, and bound to the state's manifest.

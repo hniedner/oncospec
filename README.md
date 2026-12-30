@@ -268,6 +268,14 @@ count from the state's files, timed:
 uv run python -m scripts.check_a17 data/states/ncit-26.09d a17.json --base-url http://127.0.0.1:8000
 ```
 
+A8's check asks the search route for concepts by questions drawn from the state's files, holds the share found to fixed
+floors and each hit to the files, and times it (the script's docstring has the rule). Start the service with the
+state's search index (`--search <directory>`, above):
+
+```bash
+uv run python -m scripts.check_a8 data/states/ncit-26.09d a8.json --base-url http://127.0.0.1:8000
+```
+
 ## Sources of the specification
 
 - "EVS and caDSR APIs: target state, gaps and serving architecture", NCI Semantic
