@@ -1,8 +1,8 @@
 # pyright: reportAny=false, reportExplicitAny=false
 """Behaviour every registry route shares (D37): its addresses, the unknown item, the current export, its table layout,
 the store away, the time limit, the headers, `HEAD` and 304, cross-origin, methods, the query, the NCIt release a
-request names and the contract's names. Each rule is asserted once, over the routes of B2 (#161), B4 (#162) and B3
-(#163), through the service over the fixture export of 1 July 2026.
+request names and the contract's names. Each rule is asserted once, over the routes of B2 (#161), B4 (#162), B3
+(#163) and B14 (#171), through the service over the fixture export of 1 July 2026.
 
 `ROUTES` is the list of them; a registry route added to the service is added here.
 """
@@ -128,7 +128,29 @@ B3_ROUTES: Final = (
     *_parts('properties', '7318108@1', 'property', 'Property', checked=True),
     *_parts('value-meanings', '4339094@1', 'value meaning', 'ValueMeaning', checked=True),
 )
-ROUTES: Final = (ELEMENT, ELEMENT_VERSIONS, PERMISSIBLE_VALUES, *B3_ROUTES)
+RELATED: Final = Route(
+    'related data elements',
+    '/registry/data-elements/{id}@{v}/related',
+    '2178126@2',
+    'B14',
+    'data element',
+    'data_elements',
+    'listRelatedDataElements',
+    'headRelatedDataElements',
+    checked=True,
+)
+RELATED_COUNTS: Final = Route(
+    'counts of related data elements',
+    '/registry/data-elements/{id}@{v}/related-counts',
+    '2178126@2',
+    'B14',
+    'data element',
+    'data_elements',
+    'countRelatedDataElements',
+    'headRelatedDataElementCounts',
+    checked=True,
+)
+ROUTES: Final = (ELEMENT, ELEMENT_VERSIONS, PERMISSIBLE_VALUES, *B3_ROUTES, RELATED, RELATED_COUNTS)
 CHECKED_ROUTES: Final = tuple(route for route in ROUTES if route.checked)
 
 
@@ -226,7 +248,7 @@ def _refused_queries(route: Route) -> list[str]:
             f'terminology=cadsr@{REGISTRY_VERSION}',
             'terminology=cadsr@current',
         ]
-    if route.operation == 'B3' and not route.template.endswith('/used-by'):
+    if route is RELATED_COUNTS or (route.operation == 'B3' and not route.template.endswith('/used-by')):
         queries.append('cursor=AAAA')
     return queries
 
@@ -268,11 +290,11 @@ def test_without_a_current_export_the_route_is_an_unknown_state(
 
 
 @every_route
-@pytest.mark.parametrize('layout', [2, 3, 5], ids=['two earlier', 'the one before', 'a later one'])
+@pytest.mark.parametrize('layout', [3, 4, 6], ids=['two earlier', 'the one before', 'a later one'])
 def test_an_export_in_another_table_layout_is_not_implemented(
     registry: TestClient, database: Database, route: Route, layout: int
 ) -> None:
-    """The service reads caDSR states of table layout 4."""
+    """The service reads caDSR states of table layout 5."""
     sql(database, f'update oncospec.states set layout = {layout}')  # noqa: S608
 
     body = assert_problem(registry.get(route.path), '/problems/unreadable-layout')
@@ -327,7 +349,7 @@ def test_a_read_past_the_limit_of_its_operation_is_unavailable_with_its_state(
     _ = answered(registry, route.path)
 
 
-@pytest.mark.parametrize('operation', ['B2', 'B3', 'B4'])
+@pytest.mark.parametrize('operation', ['B2', 'B3', 'B4', 'B14'])
 def test_the_limits_list_two_seconds_for_each_registry_operation(registry: TestClient, operation: str) -> None:
     limits = answered(registry, '/platform/limits')['limits']
 
