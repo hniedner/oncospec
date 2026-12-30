@@ -477,7 +477,11 @@ FAULTS: Final[dict[str, tuple[int, Callable[[Body], object], str]]] = {
     ),
     'a wrong kind': (2, lambda body: first_hit(body).update(matched='P108'), 'no P108 name of it has a word'),
     'a kind that is none': (0, lambda body: first_hit(body).update(matched='P99'), 'no P99 name of it has a word'),
-    'a concept twice on the page': (0, lambda body: body['hits'].__setitem__(1, body['hits'][0]), 'served twice'),
+    'a concept twice on the page': (
+        0,
+        lambda body: body['hits'].__setitem__(1, body['hits'][0]),
+        'served twice on the first page',
+    ),
     'a short page': (0, lambda body: body['hits'].pop(), 'holds 19 hits, total 70'),
 }
 
@@ -563,6 +567,19 @@ def test_a_concept_no_page_of_a_walk_serves_is_named(check: Run) -> None:
     ]
     assert len(missing) == 3
     assert all('C59' in failure for failure in missing)
+
+
+def test_a_concept_a_walk_serves_without_a_word_of_the_question_is_named(check: Run) -> None:
+    """Given a service that finds one concept by a word none of its names has, with a total to match, when the check
+    runs, then the walks name it."""
+    check.fake.index['thing'].add(EWING)
+
+    status, report = check('--untimed')
+
+    assert status == 1
+    beyond = [failure for failure in report['failures'] if '1 served without a word of the question' in failure]
+    assert len(beyond) == 3
+    assert all(EWING in failure for failure in beyond)
 
 
 def test_a_walk_that_does_not_end_is_stopped(check: Run) -> None:
