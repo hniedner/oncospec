@@ -17,6 +17,7 @@ import pytest
 
 from oncospec import search
 from oncospec.service import create_app
+from tests.service_support import REPLACEMENTS_ROUTE
 from tests.service_support import assert_problem
 from tests.service_support import batch_path
 from tests.service_support import concept_path
@@ -633,15 +634,19 @@ def test_a_refused_preflight_is_an_invalid_request(client: TestClient, method: s
     assert 'origin' in words(response, 'vary')
 
 
-@pytest.mark.parametrize('version', ['26.09d', 'current'])
+@pytest.mark.parametrize(
+    'path',
+    [batch_path('26.09d'), batch_path('current'), batch_path(route=REPLACEMENTS_ROUTE)],
+    ids=['26.09d', 'current', 'replacements'],
+)
 def test_a_preflight_for_the_batch_reads_post_of_json_is_granted_without_credentials(
-    client: TestClient, version: str
+    client: TestClient, path: str
 ) -> None:
     """Given the preflight a browser sends before it POSTs a batch as `application/json` with a `traceparent`, when
     it is answered, then 200, any origin, POST among the methods, `Content-Type` and `traceparent` among the headers,
     the lifetime of the other routes, and no credentials. (That the GET routes still refuse POST is
     `test_a_refused_preflight_is_an_invalid_request`.)"""
-    response = preflight(client, 'POST', 'content-type, traceparent', batch_path(version))
+    response = preflight(client, 'POST', 'content-type, traceparent', path)
 
     assert response.status_code == 200, response.text
     assert response.headers.get('access-control-allow-origin') == '*'
@@ -652,24 +657,36 @@ def test_a_preflight_for_the_batch_reads_post_of_json_is_granted_without_credent
     assert 'origin' in words(response, 'vary')
 
 
-@pytest.mark.parametrize('method', ['GET', 'HEAD'])
-def test_a_preflight_for_a_read_of_the_batch_route_is_refused(client: TestClient, method: str) -> None:
+@pytest.mark.parametrize(
+    ('method', 'path'),
+    [('GET', batch_path()), ('HEAD', batch_path()), ('GET', batch_path(route=REPLACEMENTS_ROUTE))],
+    ids=['GET', 'HEAD', 'GET, replacements'],
+)
+def test_a_preflight_for_a_read_of_the_batch_route_is_refused(client: TestClient, method: str, path: str) -> None:
     """Given a preflight for GET or HEAD of the batch route, which offers POST alone, then the `invalid-request`
     problem, varying on `Origin`."""
-    response = preflight(client, method, 'traceparent', batch_path())
+    response = preflight(client, method, 'traceparent', path)
 
     _ = assert_problem(response, '/problems/invalid-request')
     assert 'origin' in words(response, 'vary')
 
 
 @pytest.mark.parametrize(
-    ('content_type', 'status'), [('application/json', 200), ('text/plain', 415)], ids=['answered', 'refused']
+    ('content_type', 'status', 'path'),
+    [
+        ('application/json', 200, batch_path()),
+        ('text/plain', 415, batch_path()),
+        ('application/json', 200, batch_path(route=REPLACEMENTS_ROUTE)),
+    ],
+    ids=['answered', 'refused', 'answered, replacements'],
 )
-def test_a_cross_origin_batch_read_is_open_to_any_origin(client: TestClient, content_type: str, status: int) -> None:
+def test_a_cross_origin_batch_read_is_open_to_any_origin(
+    client: TestClient, content_type: str, status: int, path: str
+) -> None:
     """Given a batch sent with an `Origin`, when it is answered or refused, then `Access-Control-Allow-Origin: *`,
     `traceparent` among the exposed headers, `Vary: Origin` and no credentials, so a page can read either."""
     response = client.post(
-        batch_path(), content=b'{"codes": ["C12578"]}', headers={'Origin': ORIGIN, 'Content-Type': content_type}
+        path, content=b'{"codes": ["C12578"]}', headers={'Origin': ORIGIN, 'Content-Type': content_type}
     )
 
     assert response.status_code == status, response.text

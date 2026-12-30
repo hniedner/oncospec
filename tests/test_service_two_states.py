@@ -129,6 +129,8 @@ STATELESS: Final = ('/platform/limits', '/openapi.json')
 NOT_CRAWLED: Final = {
     '/terminology/{t}@{v}/concepts:batchGet': 'a POST, never stored; two states: tests/test_service_batch.py, '
     + 'test_the_answers_state_names_the_release_that_was_read',
+    '/terminology/{t}@{v}/concepts:replacements': 'a POST, never stored; two states: '
+    + 'tests/test_service_replacements.py, test_current_reads_the_current_releases_rows_and_names_it',
 }
 """A contract path whose reads a GET crawl cannot make, with the reason; its own pull request adds its two-states
 case."""

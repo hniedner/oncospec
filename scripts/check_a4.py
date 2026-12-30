@@ -581,16 +581,16 @@ def command(
     argv: Sequence[str],
     run_with: Callable[[argparse.Namespace], dict[str, Any]],
     *,
-    cut: bool = True,
     source: str = 'state_dir',
+    second: str | None = 'cut',
 ) -> int:
-    """A check's command line: `<state-dir> <cut.json> <report.json> --base-url URL [--passes N] [--untimed]`, without
-    `<cut.json>` for a check that reads no recordings; `source` names the first argument where it is not a state's
-    directory. Its report is written by `reports.finish`."""
+    """A check's command line: `<state-dir> <cut.json> <report.json> --base-url URL [--passes N] [--untimed]`, with
+    `source` and `second` naming the first two arguments where they are not a state's directory and a cut of the
+    recordings, and without the second where it is None. Its report is written by `reports.finish`."""
     parser = argparse.ArgumentParser(description=description)
     _ = parser.add_argument('state_dir', type=Path, metavar=source)
-    if cut:
-        _ = parser.add_argument('cut', type=Path)
+    if second is not None:
+        _ = parser.add_argument('cut', type=Path, metavar=second)
     _ = parser.add_argument('report', type=Path)
     _ = parser.add_argument('--base-url', required=True)
     _ = parser.add_argument('--passes', type=_positive, default=5)
