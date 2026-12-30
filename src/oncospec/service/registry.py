@@ -117,7 +117,10 @@ _ELEMENT: Final = """select e.document, c.document->>'LongName', d.document->>'L
     left join "{schema}".value_domains d on d.public_id = e.document->'VALUEDOMAIN'->>'PublicId'
         and d.version = e.document->'VALUEDOMAIN'->>'Version'
     where e.public_id = $1 and e.version = $2"""
-_VERSIONS: Final = 'select document from "{schema}".data_elements where public_id = $1'
+# The four fields alone: a version's document may hold up to a million bytes.
+_VERSIONS: Final = """select version as "VERSION", document->>'LONGNAME' as "LONGNAME",
+        document->>'WORKFLOWSTATUS' as "WORKFLOWSTATUS", document->>'REGISTRATIONSTATUS' as "REGISTRATIONSTATUS"
+    from "{schema}".data_elements where public_id = $1 order by version::numeric, version"""
 
 # Neither the export nor the page it is downloaded from states a licence (D37).
 _LOOKED_AT: Final = 'https://cadsr.nci.nih.gov/ftp/caDSR_Downloads/CDE/XML/'
@@ -147,12 +150,6 @@ def _field(element: dict[str, object], source: str | tuple[str | None, _Shape]) 
         return element.get(source)
     tag, shape = source
     return _shaped(element if tag is None else element.get(tag, {}), shape)
-
-
-def _order(version: str) -> tuple[int, int]:
-    """A version's place among an item's: by the number before the dot, then the number after it (none is 0)."""
-    before, _, after = version.partition('.')
-    return int(before), int(after or 0)
 
 
 class Registry:
@@ -193,9 +190,7 @@ class Registry:
         answer = state_answer(state)
         if not rows:
             raise _unknown(public_id, answer)
-        elements = [cast('dict[str, str]', document_of(cast('str', row[0]))) for row in rows]
-        elements.sort(key=lambda element: _order(element['VERSION']))
-        return _answered(request, answer, {'id': public_id, 'versions': _shaped(elements, _VERSION)})
+        return _answered(request, answer, {'id': public_id, 'versions': _shaped([dict(row) for row in rows], _VERSION)})
 
 
 async def _current(read: Read) -> store.State:

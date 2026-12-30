@@ -414,13 +414,12 @@ def test_the_versions_of_a_data_element_are_listed_with_their_statuses(registry:
     }
 
 
-def test_versions_ascend_by_the_number_before_the_dot_then_by_the_number_after_it(
-    database: Database, reader: Reader, tmp_path: Path
-) -> None:
-    """Given versions written 10, 2.31, 3, 2.4 and 2 (none after the dot counts as 0), and another id that begins with
-    the same digits, then the id's own are listed 2, 2.4, 2.31, 3, 10, and each is read by its text."""
+def test_versions_ascend_as_the_decimal_numbers_they_are(database: Database, reader: Reader, tmp_path: Path) -> None:
+    """Given versions written 10, 2.4, 3.2, 2.31, 3.02, 2 and 2.0, and another id that begins with the same digits, then
+    the id's own are listed by their value, of equal ones the shorter text first, and each is read by its text."""
     del reader
-    rows = [bare_row(public_id='9001', version=version) for version in ('10', '2.31', '3', '2.4', '2')]
+    written = ('10', '2.4', '3.2', '2.31', '3.02', '2.0', '2')
+    rows = [bare_row(public_id='9001', version=version) for version in written]
     load_export(database, tmp_path / 'export', *rows, bare_row(public_id='90010', version='1'))
 
     with running_service() as client:
@@ -428,8 +427,33 @@ def test_versions_ascend_by_the_number_before_the_dot_then_by_the_number_after_i
         read = element_of(client, '9001@2.4')['version']
         _ = assert_problem(client.get(f'{ELEMENTS}/9001@2.40'), '/problems/unknown-registry-item')
 
-    assert [each['version'] for each in listed] == ['2', '2.4', '2.31', '3', '10']
+    assert [each['version'] for each in listed] == ['2', '2.0', '2.31', '2.4', '3.02', '3.2', '10']
     assert read == '2.4'
+
+
+def test_a_part_is_named_as_the_version_of_it_that_the_element_refers_to(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given two elements that refer to two versions of one concept and of one value domain, each version with a long
+    name of its own, then each element names the parts as the version it refers to does."""
+    del reader
+    rows = [
+        bare_row(
+            part('DATAELEMENTCONCEPT', '71', f'concept {version}', version=version)
+            + part('VALUEDOMAIN', '72', f'domain {version}', version=version),
+            public_id=f'900{version}',
+        )
+        for version in ('1', '2')
+    ]
+    load_export(database, tmp_path / 'export', *rows)
+
+    with running_service() as client:
+        elements = {version: element_of(client, f'900{version}@1') for version in ('1', '2')}
+
+    for version, element in elements.items():
+        concept = {'id': '71', 'version': version, 'longName': f'concept {version}'}
+        domain = {'id': '72', 'version': version, 'longName': f'domain {version}'}
+        assert (element['dataElementConcept'], element['valueDomain']) == (concept, domain)
 
 
 # --- the export that is read ---------------------------------------------------------------------------------------
