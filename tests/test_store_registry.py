@@ -367,7 +367,7 @@ def _refused_row(name: str) -> tuple[str, str]:
 REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
     'format 1, built before the rule of D36': (
         _manifest(lambda manifest: manifest.update(format=1)),
-        ('format 1', 'reads format 2', 'build the state again'),
+        ('format 1', 'reads format 2', '`oncospec build cadsr`'),
     ),
     'a format to come': (_manifest(lambda manifest: manifest.update(format=3)), ('format 3', 'reads format 2')),
     'another registry': (_manifest(lambda manifest: manifest.update(registry='elsewhere')), ('elsewhere',)),

@@ -150,7 +150,7 @@ def test_a_values_rest_may_stand_before_it(tmp_path: Path) -> None:
     first = '<rdf:first>Virus</rdf:first>'
     end = '</rdf:Description></owl:oneOf>'
 
-    found = release(tmp_path, written.replace(first, '').replace(end, first + end))
+    found = release(tmp_path, written.replace(first, '').replace(end, first + end), typed(1, 'Virus'))
 
     assert found['semanticTypes'] == ['Virus', 'Gene']
 

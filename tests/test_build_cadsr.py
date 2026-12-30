@@ -1856,3 +1856,18 @@ def test_a_use_without_a_display_order_is_listed_before_those_with_one(tmp_path:
     lines = jsonl(build_rows(tmp_path, text), CONCEPT_USAGE)
 
     assert [line.get('display_order') for line in lines] == [None, '1']
+
+
+def test_an_export_without_a_data_element_is_refused(tmp_path: Path) -> None:
+    """Given an export whose every member is well formed and holds no data element, then no state is published: a state
+    of it would answer that nothing exists."""
+    assert_refused(tmp_path, {FIRST: member(), SECOND: member()}, 'no data element')
+
+
+@pytest.mark.parametrize(('one', 'other'), [('1', '01'), ('1.0', '1.00')])
+def test_two_versions_of_an_element_that_are_one_number_are_refused(tmp_path: Path, one: str, other: str) -> None:
+    """Given two versions written otherwise that are the same number, then the build fails naming them: a list ordered
+    by number has one place for both, and a page could end between them."""
+    rows = member(bare_row(version=one), bare_row(version=other))
+
+    assert_refused(tmp_path, {FIRST: rows}, '9001', repr(one), repr(other))

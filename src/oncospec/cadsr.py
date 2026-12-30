@@ -586,6 +586,14 @@ def _check_versions(items: _Items) -> None:
             raise BuildError(f'data element {public_id}: more than {MAX_VERSIONS} versions')
 
 
+def _check_distinct(items: _Items) -> None:
+    """Refuse two versions of a data element that are one number: a list ordered by number has one place for both."""
+    written: dict[tuple[int, tuple[int, ...]], str] = {}
+    for public_id, version in items.rows:
+        if (other := written.setdefault(_order((public_id, version)), version)) != version:
+            raise BuildError(f'data element {public_id}: the versions {other!r} and {version!r} are one number')
+
+
 def _permissible_values(items: _Items) -> Iterator[bytes]:
     for pair in sorted(items.found['value domain'], key=_order):
         reference: Json = {_PART_KEY[0]: pair[0], _PART_KEY[1]: pair[1]}
@@ -616,7 +624,10 @@ def build(source: Path, state_dir: Path) -> None:
     """Build the content state of the export `source` into `state_dir`, which must not exist or be empty."""
     check_target(state_dir)
     version, items, members, record = _read(source)
+    if not items.rows:
+        raise BuildError(f'{source.name}: holds no data element')
     _check_versions(items)
+    _check_distinct(items)
     readings = {
         pair: reading
         for pair, (meaning, _) in items.found['value meaning'].items()

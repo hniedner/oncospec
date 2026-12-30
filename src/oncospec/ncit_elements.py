@@ -25,7 +25,7 @@ THESAURUS = '{' + NS + '}'
 ABOUT = f'{RDF}about'
 RESOURCE = f'{RDF}resource'
 DATATYPE = f'{RDF}datatype'
-_CONCEPT = re.compile(r'C[1-9]\d*')  # A4 orders by length, then characters: the number, only without leading zeros
+_CONCEPT = re.compile(r'C[1-9][0-9]*')  # A4 orders by length, then characters: the number, only without leading zeros
 MAX_CODE_LENGTH = 10
 """The longest concept, role or association code a build accepts, so no A5 cursor passes the contract's maxLength."""
 

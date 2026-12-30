@@ -352,6 +352,8 @@ class _Manifest:
     source: str
     version: str
     checksums: dict[str, str]
+    history: bool
+    """Whether it names a history file that the state was built with."""
 
 
 async def load(connection: asyncpg.Connection, state_dir: Path) -> None:
@@ -537,19 +539,23 @@ def _check_regular(state_dir: Path, name: str) -> None:
 
 def _check_record(state_dir: Path, manifest: _Manifest) -> None:
     """Refuse a state whose record of its source (`release.json`, `export.json`) names another source or version
-    than its manifest; the record is first held, as its copy is, to its checksum and to being one JSON object."""
+    than its manifest, or has a history where the manifest names none, or the reverse; the record is first held, as its
+    copy is, to its checksum and to being one JSON object."""
     kind = _KINDS[manifest.kind]
     stream = _Stream(state_dir, kind.single, keyed=False, single=True)
     with stream.open() as lines:
         rows = list(stream.records(lines))
     stream.check(manifest.checksums[kind.single], stream.digest.hexdigest())
     try:
-        source, version = kind.recorded(_json(rows[0][0].encode('utf-8')))
+        record = _json(rows[0][0].encode('utf-8'))
+        source, version = kind.recorded(record)
     except StoreError as error:
         raise StoreError(f'{state_dir}: {kind.single}: {error}') from error
     if (source, version) != (manifest.source, manifest.version):
         recorded, named = quoted(f'{source}@{version}'), quoted(f'{manifest.source}@{manifest.version}')
         raise StoreError(f'{state_dir}: {kind.single} records {recorded}, but {_MANIFEST} names {named}')
+    if manifest.history != ('history' in record):
+        raise StoreError(f'{state_dir}: {_MANIFEST} and {kind.single} disagree on whether there is a history')
 
 
 def _check_manifest(state_dir: Path, data: bytes) -> _Manifest:
@@ -570,7 +576,8 @@ def _check_manifest(state_dir: Path, data: bytes) -> _Manifest:
     if present != expected:
         raise StoreError(f'{state_dir}: holds {", ".join(present)}; a {kind} state holds {", ".join(expected)}')
     checksums = cast('dict[str, str]', manifest['files'])
-    return _Manifest(kind, cast('str', manifest[kind]), cast('str', manifest['version']), checksums)
+    history = 'absent' not in cast('dict[str, object]', manifest.get('history', {'absent': None}))
+    return _Manifest(kind, cast('str', manifest[kind]), cast('str', manifest['version']), checksums, history)
 
 
 def _manifest_fault(manifest: dict[str, object]) -> str | None:
@@ -588,7 +595,8 @@ def _kind_fault(name: str, manifest: dict[str, object]) -> str | None:
     found, files = manifest.get('format'), manifest.get('files')
     if not (type(found) is int and found == kind.format):
         written = f'format {found!r}' if 'format' in manifest else 'no format'
-        return f'has {written}; this loader reads format {kind.format} for a {name}: build the state again'
+        again = f'build the state again (`oncospec build {kind.sources[0]}`)'
+        return f'has {written}; this loader reads format {kind.format} for a {name}: {again}'
     if manifest[name] not in kind.sources:
         return f'names {name} {manifest[name]!r}; this loader loads {", ".join(kind.sources)}'
     if reason := _version_fault(kind, manifest.get('version')):
