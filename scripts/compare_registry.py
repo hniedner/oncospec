@@ -99,8 +99,8 @@ LIMITS: Final = (
     'Superseded',
 )
 """The limit cases of issue #33 that the sample must show. Not the CUI form labelled NCI Thesaurus: the export's
-only codes of that form whose origin by place is NCI Thesaurus are in three MedDRA code elements, which the licensed
-content rule keeps out of the fixture; their concept usage is compared with the rest."""
+only codes of that form whose origin by place is NCI Thesaurus are in three MedDRA code elements, which this sample does
+not ask for; their concept usage is compared with the rest."""
 
 _MEMBER = re.compile(r'cde_xml_(\d{4})(\d{2})(\d{2})\d{6}_\d+\.xml')
 _NCIT = 'NCI Thesaurus'

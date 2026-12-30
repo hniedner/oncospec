@@ -1,5 +1,759 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <DataElementsList>
+  <DataElement num="4337">
+    <RAI>2.16.840.1.113883.3.26.2</RAI>
+    <PUBLICID>3292830</PUBLICID>
+    <LONGNAME>Medical Dictionary for Regulatory Activities Terminology Identifier MedDRA Code</LONGNAME>
+    <PREFERREDNAME>2192754v1.0:3292828v1.0</PREFERREDNAME>
+    <PREFERREDDEFINITION>a system of numbered categories for an international medical terminology designed to support the classification, retrieval, presentation, and communication of medical information throughout the medical product regulatory cycle. (Permissible values are added as needed: http://www.meddramsso.com/MSSOWeb/index.htm)</PREFERREDDEFINITION>
+    <VERSION>1</VERSION>
+    <WORKFLOWSTATUS>RELEASED</WORKFLOWSTATUS>
+    <CONTEXTNAME>CTEP</CONTEXTNAME>
+    <CONTEXTVERSION>2.31</CONTEXTVERSION>
+    <ORIGIN>CALGB CRF:Cancer and Leukemia Group B Case Report Form</ORIGIN>
+    <REGISTRATIONSTATUS>Application</REGISTRATIONSTATUS>
+    <DATAELEMENTCONCEPT>
+      <PublicId>2192754</PublicId>
+      <PreferredName>MedDRA_ID</PreferredName>
+      <PreferredDefinition>Information related to the Medical Dictionary for Regulatory Activities Terminology identification or coding.</PreferredDefinition>
+      <LongName>Medical Dictionary for Regulatory Activities Terminology Identifier</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>NCI Standards</ContextName>
+      <ContextVersion>1</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008549</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>INV_AND_EXT_OF_DZ</PreferredName>
+        <Version>1</Version>
+        <LongName>Involvement and Extent of Disease</LongName>
+      </ConceptualDomain>
+      <ObjectClass>
+        <PublicId>2192752</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>Medical Dictionary for Regulat</PreferredName>
+        <Version>1</Version>
+        <LongName>Medical Dictionary for Regulatory Activities Terminology (MedDRA)</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>CL104089</PREFERRED_NAME>
+            <LONG_NAME>Medical Dictionary for Regulatory Activities Terminology (MedDRA)</LONG_NAME>
+            <CON_ID>2203523</CON_ID>
+            <DEFINITION_SOURCE>No value exists.</DEFINITION_SOURCE>
+            <ORIGIN/>
+            <EVS_SOURCE>NCI_META_CUI</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </ObjectClass>
+      <Property>
+        <PublicId>2222848</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C25364</PreferredName>
+        <Version>1</Version>
+        <LongName>Identifier</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25364</PREFERRED_NAME>
+            <LONG_NAME>Identifier</LONG_NAME>
+            <CON_ID>2202473</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Property>
+      <Origin/>
+    </DATAELEMENTCONCEPT>
+    <VALUEDOMAIN>
+      <PublicId>3292828</PublicId>
+      <PreferredName>3292828v1.0</PreferredName>
+      <PreferredDefinition>a system of numbered categories for an international medical terminology designed to support the classification, retrieval, presentation, and communication of medical information throughout the medical product regulatory cycle.</PreferredDefinition>
+      <LongName>MedDRA Code</LongName>
+      <Version>1</Version>
+      <WorkflowStatus>RELEASED</WorkflowStatus>
+      <ContextName>CTEP</ContextName>
+      <ContextVersion>2.31</ContextVersion>
+      <ConceptualDomain>
+        <PublicId>2008537</PublicId>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <PreferredName>DX</PreferredName>
+        <Version>1</Version>
+        <LongName>Diagnosis</LongName>
+      </ConceptualDomain>
+      <Datatype>NUMBER</Datatype>
+      <ValueDomainType>Enumerated</ValueDomainType>
+      <MaximumLength>20</MaximumLength>
+      <MinimumLength/>
+      <DecimalPlace/>
+      <MaximumValue/>
+      <MinimumValue/>
+      <Origin>CALGB CRF:Cancer and Leukemia Group B Case Report Form</Origin>
+      <Representation>
+        <PublicId>3121582</PublicId>
+        <ContextName>NCIP</ContextName>
+        <ContextVersion>1</ContextVersion>
+        <PreferredName>C43820:C25162</PreferredName>
+        <Version>1</Version>
+        <LongName>MedDRA Code</LongName>
+        <ConceptDetails>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C43820</PREFERRED_NAME>
+            <LONG_NAME>MedDRA</LONG_NAME>
+            <CON_ID>2469032</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>No</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>1</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+          <ConceptDetails_ITEM>
+            <PREFERRED_NAME>C25162</PREFERRED_NAME>
+            <LONG_NAME>Code</LONG_NAME>
+            <CON_ID>2203865</CON_ID>
+            <DEFINITION_SOURCE>NCI</DEFINITION_SOURCE>
+            <ORIGIN>NCI Thesaurus</ORIGIN>
+            <EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE>
+            <PRIMARY_FLAG_IND>Yes</PRIMARY_FLAG_IND>
+            <DISPLAY_ORDER>0</DISPLAY_ORDER>
+          </ConceptDetails_ITEM>
+        </ConceptDetails>
+      </Representation>
+      <PermissibleValues>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10030139</VALIDVALUE>
+          <VALUEMEANING>Esophagus</VALUEMEANING>
+          <MEANINGDESCRIPTION>The portion of the digestive canal between the pharynx and stomach. It is about 25 cm long and consists of three parts: the cervical part, from the cricoid cartilage to the thoracic inlet; thoracic part, from thoracic inlet to the diaphragm; and abdominal part, below the diaphragm to the cardiac opening of the stomach.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C12389</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2011-10-07</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3292829</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10027410</VALIDVALUE>
+          <VALUEMEANING>Mesothelioma</VALUEMEANING>
+          <MEANINGDESCRIPTION>A neoplasm characterized by the proliferation of neoplastic mesothelial cells. It usually arises from the pleura or peritoneum. This category includes malignant mesothelioma, adenomatoid tumor (benign mesothelioma), well differentiated papillary mesothelial tumor, and multicystic mesothelioma.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C3786</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2011-10-07</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3292894</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10052747</VALIDVALUE>
+          <VALUEMEANING>Pancreas</VALUEMEANING>
+          <MEANINGDESCRIPTION>An organ behind the lower part of the stomach that is the shape of a fish and about the size of a hand. It is a compound gland composed of both exocrine and endocrine tissues. The endocrine pancreas makes insulin so that the body can use glucose (sugar) for energy. The exocrine pancreas makes enzymes that help the body digest food. Spread all over the pancreas are areas called the Islets of Langerhans. The cells in these areas each have a special purpose. The alpha cells make glucagon, which raises the level of glucose in the blood; the beta cells make insulin; the delta cells make somatostatin. There are also PP cells and D1 cells, about which little is known.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C12393</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2011-10-25</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3297613</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10006285</VALIDVALUE>
+          <VALUEMEANING>Breast cancer, NOS</VALUEMEANING>
+          <MEANINGDESCRIPTION>A carcinoma arising from the breast, most commonly the terminal ductal-lobular unit. It is the most common malignant tumor in females. Risk factors include country of birth, family history, menstrual and reproductive history, fibrocystic disease and epithelial hyperplasia, exogenous estrogens, contraceptive agents, and ionizing radiation. The vast majority of breast carcinomas are adenocarcinomas (ductal or lobular). Breast carcinoma spreads by direct invasion, by the lymphatic route, and by the blood vessel route. The most common site of lymph node involvement is the axilla.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C4872</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2012-04-25</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3442388</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10013806</VALIDVALUE>
+          <VALUEMEANING>DCIS - Ductal Carcinoma in Situ (High Risk)</VALUEMEANING>
+          <MEANINGDESCRIPTION>A breast carcinoma entirely confined to the mammary ducts. It is also known as DCIS. There is no evidence of invasion of the basement membrane. Currently, it is classified into three categories: High-grade DCIS, intermediate-grade DCIS and low-grade DCIS. In this classification the DCIS grade is defined by a combination of nuclear grade, architectural growth pattern and presence of necrosis. The size of the lesion as well as the grade and the clearance margins play a major role in dictating the most appropriate therapy for DCIS.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C2924</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2011-11-10</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3262799</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10036910</VALIDVALUE>
+          <VALUEMEANING>Prostate Carcinoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>Prostate carcinoma is one of the most common malignant tumors afflicting men.  The majority of carcinomas arise in the peripheral zone and a minority occur in the central or the transitional zone of the prostate gland.  Grossly, prostatic carcinomas appear as ill-defined yellow areas of discoloration in the prostate gland lobes.  Adenocarcinomas represent the overwhelming majority of prostatic carcinomas.  Prostatic-specific antigen (PSA) serum test is widely used as a screening test for the early detection of prostatic carcinoma.  Treatment options include radical prostatectomy, radiation therapy, androgen ablation and cryotherapy.  Watchful waiting or surveillance alone is an option for older patients with low-grade or low-stage disease.  -- 2002</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C4863</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2012-03-06</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2596646</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10012820</VALIDVALUE>
+          <VALUEMEANING>Diffuse Large B-Cell Lymphoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>A non-Hodgkin lymphoma characterized by a diffuse proliferation of predominantly large neoplastic B lymphocytes.  It is the most frequently seen type of non-Hodgkin lymphoma, representing 30%-40% of the cases.  Morphologic variants include centroblastic lymphoma, immunoblastic lymphoma, and anaplastic lymphoma.  Subtypes/entities include T-cell/histiocyte rich large B-cell lymphoma, primary diffuse large B-cell lymphoma of the central nervous system, plasmablastic lymphoma, primary cutaneous diffuse large B-cell lymphoma, leg type, and ALK-positive large B-cell lymphoma._Not characterized in any other way.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C19594, C8851</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2012-04-04</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3431650</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>100295154</VALIDVALUE>
+          <VALUEMEANING>Lung Carcinoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>A carcinoma originating in the lung.  Lung carcinomas usually arise from the epithelium that lines the bronchial tree (bronchogenic carcinomas), and are classified as small cell or non-small cell carcinomas.  Non-small cell lung carcinomas are usually adenocarcinomas, squamous cell carcinomas, or large cell carcinomas.  Metastatic carcinomas to the lung are also common, and can be difficult to distinguish from primary tumors. -- 2004</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C4878</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2011-12-16</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2581279</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10016896</VALIDVALUE>
+          <VALUEMEANING>Non-Hodgkin Lymphoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>Distinct from Hodgkin lymphoma both morphologically and biologically, non-Hodgkin lymphoma (NHL) is characterized by the absence of Reed-Sternberg cells, can occur at any age, and usually presents as a localized or generalized lymphadenopathy associated with fever and weight loss. The clinical course varies according to the morphologic type. NHL is clinically classified as indolent, aggressive, or having a variable clinical course. NHL can be of B-or T-/NK-cell lineage.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C3211</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2012-02-23</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2573076</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10033630</VALIDVALUE>
+          <VALUEMEANING>Pancreatic Neuroendocrine Tumor</VALUEMEANING>
+          <MEANINGDESCRIPTION>A low or intermediate grade well differentiated tumor with neuroendocrine differentiation that arises from the pancreas.  According to the presence or absence of clinical syndromes that result from hormone hypersecretion, pancreatic neuroendocrine tumors are classified either as functional or nonfunctional.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C27720</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2012-02-23</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3250495</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10041071</VALIDVALUE>
+          <VALUEMEANING>Small Cell Lung Carcinoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>A highly aggressive subtype of lung carcinoma characterized by the presence of malignant small cells and necrosis. Metastatic disease is usually present at the time of diagnosis.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C4917</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2012-06-20</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3297699</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10008960</VALIDVALUE>
+          <VALUEMEANING>Chronic Lymphocytic Leukemia</VALUEMEANING>
+          <MEANINGDESCRIPTION>Chronic Lymphocytic Leukemia (CLL)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS/>
+          <MEANINGCONCEPTORIGIN/>
+          <MEANINGCONCEPTDISPLAYORDER/>
+          <PVBEGINDATE>2012-09-15</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2577156</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10029514</VALIDVALUE>
+          <VALUEMEANING>Lung Carcinoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>A carcinoma originating in the lung.  Lung carcinomas usually arise from the epithelium that lines the bronchial tree (bronchogenic carcinomas), and are classified as small cell or non-small cell carcinomas.  Non-small cell lung carcinomas are usually adenocarcinomas, squamous cell carcinomas, or large cell carcinomas.  Metastatic carcinomas to the lung are also common, and can be difficult to distinguish from primary tumors. -- 2004</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C4878</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2011-12-16</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2581279</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10038415</VALIDVALUE>
+          <VALUEMEANING>Renal Cell Carcinoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>Cancer that develops in the lining of the renal tubules, which filter the blood and produce urine.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C9385</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2012-06-19</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2581668</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10000884</VALIDVALUE>
+          <VALUEMEANING>Acute Myeloid Leukemia</VALUEMEANING>
+          <MEANINGDESCRIPTION>A clonal expansion of myeloid blasts in the bone marrow, blood or other tissues.  The classification of acute myeloid leukemias (AMLs) encompasses four major categories: 1) AML with recurrent genetic abnormalities 2) AML with multilineage dysplasia 3) Therapy-related AML 4) AML not otherwise categorized.  The required bone marrow or peripheral blood blast percentage for the diagnosis of AML has been recently reduced from 30% (French-American-British [FAB] classification) to 20% (WHO classification).  (WHO, 2001) -- 2003</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C3171</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2012-08-01</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2581275</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10028534</VALIDVALUE>
+          <VALUEMEANING>Myelodysplastic syndrome</VALUEMEANING>
+          <MEANINGDESCRIPTION>A disorder characterized by insufficiently healthy hematapoietic cell production by the bone marrow.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>E12552</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>CTCAE</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2012-09-04</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3118208</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10020255</VALIDVALUE>
+          <VALUEMEANING>Hodgkin Lymphoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>A lymphoma, previously known as Hodgkin&apos;s disease, characterized by the presence of large tumor cells in an abundant admixture of nonneoplastic cells. There are two distinct subtypes: nodular lymphocyte predominant Hodgkin lymphoma and classical Hodgkin lymphoma. Hodgkin lymphoma involves primarily lymph nodes.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C9357</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2012-07-10</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2573074</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10049010</VALIDVALUE>
+          <VALUEMEANING>Hepatocellular Carcinoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>Pertaining to or affecting liver cells.: A malignant tumor arising from epithelial cells.  Carcinomas that arise from glandular epithelium are called adenocarcinomas, those that arise from squamous epithelium are called squamous cell carcinomas, and those that arise from transitional epithelium are called transitional cell carcinomas.  Morphologically, the malignant epithelial cells may display abnormal mitotic figures, anaplasia, and necrosis.  Carcinomas are graded by the degree of cellular differentiation as well, moderately, or poorly differentiated.  Carcinomas invade the surrounding tissues and tend to metastasize to other anatomic sites.  Lung carcinoma, skin carcinoma, breast carcinoma, and prostate carcinoma are the most frequently seen carcinomas. -- 2004</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C2916, C79753</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2012-07-10</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3187599</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10009951</VALIDVALUE>
+          <VALUEMEANING>Colon Carcinoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>A malignant tumor usually arising from the epithelium lining the large intestinal mucosa.  Colon carcinoma is one of the most common malignancies in both males and females, and is especially common in North America and Europe.  Grossly, most colon carcinomas are polypoid or ulcerating lesions. Microscopically, adenocarcinoma is the most frequently seen morphologic subtype.  Prognosis depends on the stage of the disease (depth of invasion, metastasis to regional/distal lymph nodes or other anatomic sites). -- 2004</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C4910</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2012-06-07</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3475567</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10000846</VALIDVALUE>
+          <VALUEMEANING>Acute Lymphoblastic Leukemia</VALUEMEANING>
+          <MEANINGDESCRIPTION>Leukemia with an acute onset, characterized by the presence of lymphoblasts in the bone marrow and the peripheral blood. It includes the acute B lymphoblastic leukemia and acute T lymphoblastic leukemia.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C3167</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2012-07-19</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3322383</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10044409</VALIDVALUE>
+          <VALUEMEANING>Transitional Cell Carcinoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>A malignant neoplasm arising from the transitional epithelium, usually affecting the urinary bladder, ureter, or renal pelvis. It may or may not have a papillary configuration. It is graded 1 to 3 or 4 according to the degree of cellular differentiation and architectural patterns. Grade 1 transitional cell carcinoma is histologically benign but it may recur. Transitional cell carcinomas may also affect the upper respiratory tract and the ovaries. -- 2003</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C2930</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2012-05-07</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3182041</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10029268</VALIDVALUE>
+          <VALUEMEANING>Neurofibromatosis</VALUEMEANING>
+          <MEANINGDESCRIPTION>A group of disorders characterized by an autosomal dominant pattern of inheritance with high rates of spontaneous mutation and multiple neurofibromas or neurilemmomas. NEUROFIBROMATOSIS 1 (generalized neurofibromatosis) accounts for approximately 95% of cases, although multiple additional subtypes (e.g., NEUROFIBROMATOSIS 2, neurofibromatosis 3, etc.) have been described. (From Neurochirurgie 1998 Nov;44(4):267-72)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C6727</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2568792</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10029261</VALIDVALUE>
+          <VALUEMEANING>Neuroblastoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>Neuroblastoma is a specific type of neuroblastic tumor which is characterized by the presense of neuroblastic cells forming groups or nests separated by delicate stromal septa without prominent Schwannian stroma. (Adapted from WHO.)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C3270</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2573075</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10029208</VALIDVALUE>
+          <VALUEMEANING>CNS-excluded nervous system cancer, NOS</VALUEMEANING>
+          <MEANINGDESCRIPTION>The entire nerve apparatus, composed of a central part, the brain and spinal cord, and a peripheral part, the cranial and spinal nerves, autonomic ganglia, and plexuses.::1: The part of the nervous system that consists of the brain, spinal cord, and meninges.::2: The deliberate act of omission.::3: A tumor composed of atypical neoplastic, often pleomorphic cells that invade other tissues. Malignant neoplasms often metastasize to distant anatomic sites and may recur after excision. The most common malignant neoplasms are carcinomas (adenocarcinomas or squamous cell carcinomas), Hodgkin and non-Hodgkin lymphomas, leukemias, melanomas, and sarcomas.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C9305, C82931, C12438, C12755</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2, 3</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>4339091</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10035106</VALIDVALUE>
+          <VALUEMEANING>Pituitary gland cancer, NOS</VALUEMEANING>
+          <MEANINGDESCRIPTION>Pea-sized endocrine gland located at the base of the brain in the pituitary fossa. It produces and secretes hormones such as oxytocin and vasopressin, to regulate the activities of the hypothalamus.::1: A tumor composed of atypical neoplastic, often pleomorphic cells that invade other tissues. Malignant neoplasms often metastasize to distant anatomic sites and may recur after excision. The most common malignant neoplasms are carcinomas (adenocarcinomas or squamous cell carcinomas), Hodgkin and non-Hodgkin lymphomas, leukemias, melanomas, and sarcomas.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C9305, C12399</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>4339092</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10011318</VALIDVALUE>
+          <VALUEMEANING>Craniopharyngioma</VALUEMEANING>
+          <MEANINGDESCRIPTION>A benign, partly cystic, epithelial tumor of the sellar region, presumably derived from Rathke pouch epithelium. It affects mainly children and young adults. There are two clinicopathological forms: adamantinomatous craniopharyngioma and papillary craniopharyngioma. The most significant factor associated with recurrence is the extent of surgical resection, with lesions greater than 5 cm in diameter carrying a markedly worse prognosis. (Adapted from WHO)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C2964</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>4265243</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10030286</VALIDVALUE>
+          <VALUEMEANING>Oligodendroglioma, NOS</VALUEMEANING>
+          <MEANINGDESCRIPTION>A well-differentiated (WHO grade II), diffusely infiltrating neuroglial tumor, typically located in the cerebral hemispheres.  It is composed predominantly of cells which morphologically resemble oligodendroglia. The neoplastic cells have rounded homogeneous nuclei and, on paraffin sections, a swollen, clear cytoplasm (&apos;honeycomb&apos; appearance). (Adapted from WHO)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C3288</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>4339093</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10026659</VALIDVALUE>
+          <VALUEMEANING>Anaplastic oligodendroglioma</VALUEMEANING>
+          <MEANINGDESCRIPTION>A WHO grade III oligodendroglioma with focal or diffuse malignant morphologic features (prominent nuclear pleomorphism, mitoses, and increased cellularity).</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C4326</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2572933</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10027189</VALIDVALUE>
+          <VALUEMEANING>Meningioma, NOS</VALUEMEANING>
+          <MEANINGDESCRIPTION>A generally slow growing tumor attached to the dura mater. It is composed of neoplastic meningothelial (arachnoidal) cells. It typically occurs in adults, often women and it has a wide range of histopathological appearances. Of the various subtypes, meningothelial, fibrous and transitional meningiomas are the most common. Most meningiomas are WHO grade I tumors, and some are WHO grade II or III tumors. Most subtypes share a common clinical behavior, although some subtypes are more likely to recur and follow a more aggressive clinical course. (Adapted from WHO)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C3230</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2573060</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10065853</VALIDVALUE>
+          <VALUEMEANING>Nongerminomatous germ cell tumor of the CNS</VALUEMEANING>
+          <MEANINGDESCRIPTION>A benign or malignant, primary or metastatic neoplasm that affects the brain, meninges, or spinal cord.  Representative examples of primary neoplasms include astrocytoma, oligodendroglioma, ependymoma, and meningioma.  Representative examples of metastatic neoplasms include carcinoma and leukemia.::1: Germ cell tumors of the central nervous system other than germinoma.  this category includes teratoma, choriocarcinoma, embryonal carcinoma, and yolk sac tumor.::2: A benign or malignant, gonadal or extragonadal neoplasm that originates from germ cells. Representative examples include teratoma, seminoma, embryonal carcinoma, and yolk sac tumor.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C3708, C1000093, C9293</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1, 2</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>4339094</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10065852</VALIDVALUE>
+          <VALUEMEANING>Germinoma of CNS</VALUEMEANING>
+          <MEANINGDESCRIPTION>A malignant germ cell tumor arising from the central nervous system.  It is composed of uniform cells resembling primitive germ cells.  These cells have large, vesicular nuclei, prominent nucleoli and a clear, glycogen-rich cytoplasm.  Additional features are lymphoid or lymphoplasmacytic infiltrates and, less frequently, scattered syncytiotrophoblastic giant cells.  (Adapted from WHO)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C7009</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>4339095</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10014967</VALIDVALUE>
+          <VALUEMEANING>Ependymoma, NOS</VALUEMEANING>
+          <MEANINGDESCRIPTION>A WHO grade II, slow growing tumor of children and young adults, usually located intraventricularly. It is the most common ependymal neoplasm. It often causes clinical symptoms by blocking cerebrospinal fluid pathways. Key histological features include perivascular pseudorosettes and ependymal rosettes. (WHO)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C3017</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2573054</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10056672</VALIDVALUE>
+          <VALUEMEANING>Supratentorial primitive neuroectodermal tumor</VALUEMEANING>
+          <MEANINGDESCRIPTION>A primitive and aggressive malignant neoplasm, usually arising from the cerebral hemispheres.  It is characterized by the presence of poorly differentiated or undifferentiated neuroepithelial cells.  This category includes tumors with exclusively neuronal differentiation which are termed cerebral neuroblastomas and tumors which contain ganglion cells and are termed ganglioneuroblastomas.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C6968</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2578697</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10027107</VALIDVALUE>
+          <VALUEMEANING>Medulloblastoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>A malignant, invasive embryonal neoplasm arising from the cerebellum. It occurs predominantly in children and has the tendency to metastasize via the cerebrospinal fluid pathways. Signs and symptoms include truncal ataxia, disturbed gait, lethargy, headache, and vomiting. There are four histologic variants: anaplastic medulloblastoma, desmoplastic/nodular medulloblastoma, large cell medulloblastoma, and medulloblastoma with extensive nodularity.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C3222</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>4265264</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10065870</VALIDVALUE>
+          <VALUEMEANING>Atypical teratoid/rhabdoid tumor</VALUEMEANING>
+          <MEANINGDESCRIPTION>An aggressive malignant embryonal neoplasm arising from the central nervous system.  It is composed of cells with a large eccentric nucleus, prominent nucleolus, and abundant cytoplasm.  It may be associated with loss of chromosome 22.  The vast majority of cases occur in childhood.  Symptoms include lethargy, vomiting, cranial nerve palsy, headache, and hemiplegia.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C6906</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>4265197</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10035054</VALIDVALUE>
+          <VALUEMEANING>Pineal parenchymal tumor</VALUEMEANING>
+          <MEANINGDESCRIPTION>A neoplasm arising from the pineocyte, a cell with photosensory and neuroendocrine functions. It may be composed of mature elements or primitive, immature cells. The cellular composition determines the biological behavior and clinical outcome. Three types are recognized: pineoblastoma, pineocytoma, and pineal parenchymal tumor of intermediate differentiation (Adapted from WHO.)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C6965</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>4339096</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10007959</VALIDVALUE>
+          <VALUEMEANING>CNS primary tumor, NOS</VALUEMEANING>
+          <MEANINGDESCRIPTION>The part of the nervous system that consists of the brain, spinal cord, and meninges.::1: A tumor at the original site of origin.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C8509, C12438</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3325249</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>90600120</VALIDVALUE>
+          <VALUEMEANING>Choroid plexus carcinoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>Choroid Plexus Carcinoma (WHO grade III) is a malignant Choroid Plexus Tumor which shows anaplastic features and usually invades neighboring brain structures. CSF metastases are frequent. (Adapted from WHO.)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C4715</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2578711</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>90600112</VALIDVALUE>
+          <VALUEMEANING>Pilocytic astrocytoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>Pilocytic Astrocytoma, the most common glioma in children, is a WHO grade I astrocytic tumor. It is a generally well circumscribed, slowly growing, often cystic, astrocytoma. It is histologically characterized by a biphasic pattern with varying proportion of compacted bipolar cells which may have Rosenthal fibers (tapered corkscrew-shaped, brightly eosinophilic, intracytoplasmic hyaline masses) and loose textured multipolar cells with microcysts and granular bodies. (WHO)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C4047</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2578708</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10003571</VALIDVALUE>
+          <VALUEMEANING>Low-grade astrocytoma, NOS</VALUEMEANING>
+          <MEANINGDESCRIPTION>Used to describe tumor samples that exhibit well to moderately well differentiated cells. They are generally expected to be slow growing and less aggressive.::1: A tumor of the brain or spinal cord showing astrocytic differentiation. It includes the following clinicopathological entities: pilocytic astrocytoma, diffuse astrocytoma, anaplastic astrocytoma, pleomorphic xanthoastrocytoma, and subependymal giant cell astrocytoma.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C60781, C14161</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3325250</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10065889</VALIDVALUE>
+          <VALUEMEANING>Fibrillary astrocytoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>The most frequent histological variant of diffuse astrocytoma. It is predominantly composed of fibrillary neoplastic astrocytes. Nuclear atypia is a diagnostic criterion but mitotic activity, necrosis and microvascular proliferation are absent.  The occasional or regional occurrence of gemistocytic neoplastic cells is compatible with the diagnosis of fibrillary astrocytoma. (WHO)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C4322</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2578707</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10008093</VALIDVALUE>
+          <VALUEMEANING>Astrocytoma, NOS</VALUEMEANING>
+          <MEANINGDESCRIPTION>A tumor of the brain or spinal cord showing astrocytic differentiation. It includes the following clinicopathological entities: pilocytic astrocytoma, diffuse astrocytoma, anaplastic astrocytoma, pleomorphic xanthoastrocytoma, and subependymal giant cell astrocytoma.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C60781</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2837827</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10018337</VALIDVALUE>
+          <VALUEMEANING>Glioblastoma multiforme</VALUEMEANING>
+          <MEANINGDESCRIPTION>The most malignant astrocytic tumor (WHO grade IV).  It is composed of poorly differentiated neoplastic astrocytes and it is characterized by the presence of cellular polymorphism, nuclear atypia, brisk mitotic activity, vascular thrombosis, microvascular proliferation and necrosis. It typically affects adults and is preferentially located in the cerebral hemispheres. It may develop from diffuse astrocytoma WHO grade II or anaplastic astrocytoma (secondary glioblastoma), but more frequently, it manifests after a short clinical history de novo, without evidence of a less malignant precursor lesion (primary glioblastoma). Two histologic variants are recognized: giant cell glioblastoma and gliosarcoma. (WHO)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C3058</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2831120</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10006143</VALIDVALUE>
+          <VALUEMEANING>Diffuse Brainstem Glioma</VALUEMEANING>
+          <MEANINGDESCRIPTION>widely spread; not localized or confined.::1: A neuroglial tumor that arises from the brain stem.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C8501, C14175</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus, NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0, 1</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>3270787</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>10002224</VALIDVALUE>
+          <VALUEMEANING>Anaplastic astrocytoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>A diffusely infiltrating, WHO grade III astrocytoma with focal or dispersed anaplasia, and a marked proliferative potential. It may arise from a low-grade astrocytoma, but it can also be diagnosed at first biopsy, without indication of a less malignant precursor lesion. It has an intrinsic tendency for malignant progression to glioblastoma. (WHO)</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C9477</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2014-05-29</PVBEGINDATE>
+          <PVENDDATE/>
+          <VMPUBLICID>2572930</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>Breast Carcinoma</VALIDVALUE>
+          <VALUEMEANING>Breast Carcinoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>A carcinoma arising from the breast, most commonly the terminal ductal-lobular unit. It is the most common malignant tumor in females. Risk factors include country of birth, family history, menstrual and reproductive history, fibrocystic disease and epithelial hyperplasia, exogenous estrogens, contraceptive agents, and ionizing radiation. The vast majority of breast carcinomas are adenocarcinomas (ductal or lobular). Breast carcinoma spreads by direct invasion, by the lymphatic route, and by the blood vessel route. The most common site of lymph node involvement is the axilla.</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C4872</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2012-04-25</PVBEGINDATE>
+          <PVENDDATE>2012-04-26</PVENDDATE>
+          <VMPUBLICID>2581276</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+        <PermissibleValues_ITEM>
+          <VALIDVALUE>Prostate Carcinoma</VALIDVALUE>
+          <VALUEMEANING>Prostate Carcinoma</VALUEMEANING>
+          <MEANINGDESCRIPTION>Prostate carcinoma is one of the most common malignant tumors afflicting men.  The majority of carcinomas arise in the peripheral zone and a minority occur in the central or the transitional zone of the prostate gland.  Grossly, prostatic carcinomas appear as ill-defined yellow areas of discoloration in the prostate gland lobes.  Adenocarcinomas represent the overwhelming majority of prostatic carcinomas.  Prostatic-specific antigen (PSA) serum test is widely used as a screening test for the early detection of prostatic carcinoma.  Treatment options include radical prostatectomy, radiation therapy, androgen ablation and cryotherapy.  Watchful waiting or surveillance alone is an option for older patients with low-grade or low-stage disease.  -- 2002</MEANINGDESCRIPTION>
+          <MEANINGCONCEPTS>C4863</MEANINGCONCEPTS>
+          <MEANINGCONCEPTORIGIN>NCI Thesaurus</MEANINGCONCEPTORIGIN>
+          <MEANINGCONCEPTDISPLAYORDER>0</MEANINGCONCEPTDISPLAYORDER>
+          <PVBEGINDATE>2012-03-06</PVBEGINDATE>
+          <PVENDDATE>2012-03-08</PVENDDATE>
+          <VMPUBLICID>2596646</VMPUBLICID>
+          <VMVERSION>1</VMVERSION>
+        </PermissibleValues_ITEM>
+      </PermissibleValues>
+    </VALUEDOMAIN>
+    <REFERENCEDOCUMENTSLIST>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>MedDRA disease code</Name>
+        <DocumentType>Preferred Question Text</DocumentType>
+        <DocumentText>MedDRA disease code</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+      <REFERENCEDOCUMENTSLIST_ITEM>
+        <Name>CRF Text2</Name>
+        <DocumentType>Alternate Question Text</DocumentType>
+        <DocumentText>Disease code</DocumentText>
+        <URL/>
+        <Language>ENGLISH</Language>
+        <DisplayOrder/>
+      </REFERENCEDOCUMENTSLIST_ITEM>
+    </REFERENCEDOCUMENTSLIST>
+    <CLASSIFICATIONSLIST>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>2008587</PublicId>
+          <ContextName>CTEP</ContextName>
+          <ContextVersion>2.31</ContextVersion>
+          <PreferredName>DISEASE</PreferredName>
+          <Version>2</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>Colorectal</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>DISEASE_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>2811871</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+      <CLASSIFICATIONSLIST_ITEM>
+        <ClassificationScheme>
+          <PublicId>2008589</PublicId>
+          <ContextName>CTEP</ContextName>
+          <ContextVersion>2.31</ContextVersion>
+          <PreferredName>CATEGORY</PreferredName>
+          <Version>2</Version>
+        </ClassificationScheme>
+        <ClassificationSchemeItemName>Patient Char.</ClassificationSchemeItemName>
+        <ClassificationSchemeItemType>CATEGORY_TYPE</ClassificationSchemeItemType>
+        <CsiPublicId>2811959</CsiPublicId>
+        <CsiVersion>1</CsiVersion>
+      </CLASSIFICATIONSLIST_ITEM>
+    </CLASSIFICATIONSLIST>
+    <ALTERNATENAMELIST>
+      <ALTERNATENAMELIST_ITEM>
+        <ContextName>CTEP</ContextName>
+        <ContextVersion>2.31</ContextVersion>
+        <AlternateName>2192754v1.0:3292828v1.0</AlternateName>
+        <AlternateNameType>USED_BY</AlternateNameType>
+        <Language>ENGLISH</Language>
+      </ALTERNATENAMELIST_ITEM>
+    </ALTERNATENAMELIST>
+    <DATAELEMENTDERIVATION>
+      <Methods/>
+      <Rule/>
+      <ConcatenationCharacter/>
+    </DATAELEMENTDERIVATION>
+  </DataElement>
   <DataElement num="4509">
     <RAI>2.16.840.1.113883.3.26.2</RAI>
     <PUBLICID>7118705</PUBLICID>

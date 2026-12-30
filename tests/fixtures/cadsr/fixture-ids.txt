@@ -15,9 +15,12 @@
 2902417@1  # registration Preferred Standard
 2984136@1  # repeated valid value
 3060075@1  # context TEST
+3292830@1  # MedDRA code element (D25); a code in CUI form labelled NCI Thesaurus
 3600170@1  # registration Historical
 3762375@1  # no primary: ObjectClass
 4188776@1  # registration Candidate
+4337066@1.1  # MedDRA code element (D25); a code in CUI form labelled NCI Thesaurus
+4337095@1.1  # MedDRA code element (D25); a code in CUI form labelled NCI Thesaurus
 5035838@1  # unequal lists, origin list present
 6041432@1  # workflow DRAFT NEW
 6132685@1  # one origin for two codes, one of them in CUI form

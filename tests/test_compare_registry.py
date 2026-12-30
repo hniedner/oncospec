@@ -51,33 +51,33 @@ VALUED: Final = '2984136@1'  # a data element with a repeated valid value
 VALUED_DOMAIN: Final = '2984132'  # its value domain
 MEANING: Final = '2982985'  # the value meaning of that domain's first permissible value
 COMPOUND_MEANING: Final = '6769009'  # holds the compound code of 6762857@1
-# Counted from the fixture's XML: 35 rows, 33 pairs, 6931104@1 and 7737858@1 twice; the distinct parts by id and
-# version; the permissible values of the 30 distinct value domains and their distinct value meanings; over those
+# Counted from the fixture's XML: 38 rows, 36 pairs, 6931104@1 and 7737858@1 twice; the distinct parts by id and
+# version; the permissible values of the 31 distinct value domains and their distinct value meanings; over those
 # meanings the lists of another length and the codes without origin or with a colon; the distinct concept uses.
 COUNTS: Final[dict[str, Any]] = {
-    'rows': 35,
-    'distinct_pairs': 33,
+    'rows': 38,
+    'distinct_pairs': 36,
     'repeated_pairs': 2,
     'items': {
-        'data_elements.jsonl': 33,
-        'data_element_concepts.jsonl': 33,
-        'value_domains.jsonl': 30,
-        'object_classes.jsonl': 30,
-        'properties.jsonl': 31,
-        'representations.jsonl': 23,
+        'data_elements.jsonl': 36,
+        'data_element_concepts.jsonl': 36,
+        'value_domains.jsonl': 31,
+        'object_classes.jsonl': 33,
+        'properties.jsonl': 33,
+        'representations.jsonl': 24,
         'conceptual_domains.jsonl': 24,
-        'classification_schemes.jsonl': 13,
-        'value_meanings.jsonl': 65,
-        'permissible_values.jsonl': 65,
+        'classification_schemes.jsonl': 15,
+        'value_meanings.jsonl': 110,
+        'permissible_values.jsonl': 112,
     },
-    'concept_usage': 278,
+    'concept_usage': 457,
     'limits': {'unequal-lists': 4, 'no-origin': 6, 'compound': 33, 'other-source': 1},
 }
 ITEM_TABLES: Final = tuple(
     name.removesuffix('.jsonl') for name in COUNTS['items'] if not name.startswith('permissible')
 )
 # Every fixture pair that shows each limit, read from its rows. No limit is named for a CUI-form code labelled NCI
-# Thesaurus by place: the export's only such rows are MedDRA code elements, which the fixture cannot hold.
+# Thesaurus by place: the script's cases do not include it.
 COVERAGE: Final = {
     'repeated-pair': {'6931104@1', '7737858@1'},
     'no-primary': {'2458742@1', '3762375@1'},
@@ -238,7 +238,7 @@ def test_a_faithful_load_passes_with_the_counts_of_the_export(loaded_registry: L
 
 
 def test_every_case_is_sampled(loaded_registry: Loaded) -> None:
-    """Given the 33 pairs as cases, then the sample is all 33 pairs, each once."""
+    """Given the 36 pairs as cases, then the sample is all 36 pairs, each once."""
     run = loaded_registry.compare()
 
     assert (run.code, run.report['failures']) == (0, [])
@@ -820,8 +820,8 @@ def test_a_use_read_without_the_standalone_rule_is_a_failure(database: Database,
 @pytest.mark.parametrize(
     ('table', 'order', 'said'),
     [
-        ('concept_usage', 'ctid', 'count concept_usage: the table holds 279 rows, the export 278'),
-        ('permissible_values', 'position', 'count permissible_values: the table holds 66 rows, the export 65'),
+        ('concept_usage', 'ctid', 'count concept_usage: the table holds 458 rows, the export 457'),
+        ('permissible_values', 'position', 'count permissible_values: the table holds 113 rows, the export 112'),
     ],
     ids=['usage', 'value'],
 )
@@ -859,8 +859,8 @@ def test_a_reading_of_a_value_meanings_concept_lists_that_differs_is_named(loade
     ('change', 'said'),
     [
         pytest.param(
-            """jsonb_set(document, '{counted_by_builder,rows}', '36', false)""",
-            'count rows: the builder counted 36, the export holds 35',
+            """jsonb_set(document, '{counted_by_builder,rows}', '39', false)""",
+            'count rows: the builder counted 39, the export holds 38',
             id='rows',
         ),
         pytest.param(
@@ -874,8 +874,8 @@ def test_a_reading_of_a_value_meanings_concept_lists_that_differs_is_named(loade
             id='other-source',
         ),
         pytest.param(
-            """jsonb_set(document, '{counted_by_builder,concept_usage}', '279', false)""",
-            'count concept_usage: the builder counted 279, the export holds 278',
+            """jsonb_set(document, '{counted_by_builder,concept_usage}', '458', false)""",
+            'count concept_usage: the builder counted 458, the export holds 457',
             id='concept-usage',
         ),
         pytest.param(
@@ -885,7 +885,7 @@ def test_a_reading_of_a_value_meanings_concept_lists_that_differs_is_named(loade
         ),
         pytest.param(
             """document #- '{counted_by_builder,rows}'""",
-            'count rows: the builder counted None, the export holds 35',
+            'count rows: the builder counted None, the export holds 38',
             id='a-count-the-builder-lacks',
         ),
     ],
@@ -1021,9 +1021,9 @@ def test_the_report_holds_no_text_of_the_export_or_of_the_store(loaded_registry:
 # --- what a failure says, and in which order -----------------------------------------------------------------------
 
 
-def number_order(pair: str) -> tuple[int, int]:
+def number_order(pair: str) -> tuple[int, list[int]]:
     public_id, version = pair.split('@')
-    return int(public_id), int(version)
+    return int(public_id), [int(number) for number in version.split('.')]
 
 
 def rows_of(public_id: str) -> list[tuple[Path, int, int]]:
@@ -1104,7 +1104,7 @@ def test_a_key_failure_lists_pairs_in_number_order_and_at_most_twenty(
     named = ', '.join(f'{public_id}@{version}' for public_id, version in pairs[:20]) + more
     assert run.report['failures'] == [
         f'value_meanings: {count} in the store, not in the export: {named}',
-        f'count value_meanings: the table holds {65 + count} rows, the export 65',
+        f'count value_meanings: the table holds {110 + count} rows, the export 110',
         f"value_meanings: parsed_by_builder is not the export's reading for {count}: {named}",
     ]
 
@@ -1123,7 +1123,7 @@ where ctid = (select min(ctid) from {s}.concept_usage where data_element_id = '2
             "delete from {s}.concept_usage where data_element_id = '2184756'",
             3,
             [
-                'count concept_usage: the table holds 275 rows, the export 278',
+                'count concept_usage: the table holds 454 rows, the export 457',
                 'concept_usage: differs for 1 data elements (3 lines missing from the store, '
                 + f'0 in the store, not in the export): {ELEMENT}',
             ],
@@ -1133,7 +1133,7 @@ where ctid = (select min(ctid) from {s}.concept_usage where data_element_id = '2
             _ADD_FOREIGN_USE,
             1,
             [
-                'count concept_usage: the table holds 279 rows, the export 278',
+                'count concept_usage: the table holds 458 rows, the export 457',
                 'concept_usage: differs for 1 data elements (0 lines missing from the store, '
                 + '1 in the store, not in the export): 999999999@1',
             ],
@@ -1178,7 +1178,7 @@ def test_sample_failures_are_in_number_order_and_go_on_past_a_missing_data_eleme
 
     assert run.report['failures'] == [
         'data_elements: 1 missing from the store: 2004415@1',
-        'count data_elements: the table holds 32 rows, the export 33',
+        'count data_elements: the table holds 35 rows, the export 36',
         'data element 2004415@1: sampled, not in the store',
         'data element 11524550@1: /LONGNAME has another text in the store',
     ]

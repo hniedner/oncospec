@@ -256,10 +256,10 @@ def element_of(client: TestClient, ref: str, query: str = '') -> dict[str, Any]:
 def test_the_full_view_of_every_data_element_of_the_fixture_holds_each_of_its_leaves_once(
     registry: TestClient,
 ) -> None:
-    """Given the fixture's 33 data elements, when each is read in the full view, then it holds exactly the leaves of
+    """Given the fixture's 36 data elements, when each is read in the full view, then it holds exactly the leaves of
     its XML under the answer's names, in the export's order, as text, and nothing else (no null, no empty value)."""
     expected = fixture_elements()
-    assert len(expected) == 33
+    assert len(expected) == 36
 
     assert {ref: element_of(registry, ref, '?view=full') for ref in expected} == expected
 

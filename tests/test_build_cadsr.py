@@ -69,14 +69,14 @@ STATE_FILES: Final = sorted([*ITEM_FILES, *VALUE_FILES, 'export.json', 'manifest
 
 # The distinct items of the fixture, counted from its XML.
 FIXTURE_ITEMS: Final = {
-    DATA_ELEMENTS: 33,
-    CONCEPTS: 33,
-    VALUE_DOMAINS: 30,
-    OBJECT_CLASSES: 30,
-    PROPERTIES: 31,
-    REPRESENTATIONS: 23,
+    DATA_ELEMENTS: 36,
+    CONCEPTS: 36,
+    VALUE_DOMAINS: 31,
+    OBJECT_CLASSES: 33,
+    PROPERTIES: 33,
+    REPRESENTATIONS: 24,
     CONCEPTUAL_DOMAINS: 24,
-    SCHEMES: 13,
+    SCHEMES: 15,
 }
 # Where each file's items stand in a data element row of the export.
 SOURCE_PATHS: Final = {
@@ -286,7 +286,7 @@ def test_the_version_is_the_day_the_members_name(tmp_path: Path) -> None:
 
 def test_export_json_lists_the_members_and_the_builders_counts_of_the_fixture(state: Path) -> None:
     """Given the fixture's 13 members, then each is listed with its name, unpacked size and SHA-256, and the counts
-    are 35 rows, 33 distinct pairs, 2 pairs that repeat, the items of each file, the concept usage lines and, over
+    are 38 rows, 36 distinct pairs, 2 pairs that repeat, the items of each file, the concept usage lines and, over
     the distinct value meanings, the unequal lists and the tokens without an origin or compound."""
     assert read(state / 'export.json') == {
         'members': [
@@ -294,11 +294,11 @@ def test_export_json_lists_the_members_and_the_builders_counts_of_the_fixture(st
             for path in MEMBERS
         ],
         'counted_by_builder': {
-            'rows': 35,
-            'distinct_pairs': 33,
+            'rows': 38,
+            'distinct_pairs': 36,
             'repeated_pairs': 2,
-            'items': {**FIXTURE_ITEMS, PERMISSIBLE_VALUES: 65, VALUE_MEANINGS: 65},
-            'concept_usage': 278,
+            'items': {**FIXTURE_ITEMS, PERMISSIBLE_VALUES: 112, VALUE_MEANINGS: 110},
+            'concept_usage': 457,
             'limits': {'unequal-lists': 4, 'no-origin': 6, 'compound': 33, 'other-source': 1},
         },
     }
@@ -1079,7 +1079,7 @@ def test_the_command_builds_the_state_and_returns_zero(tmp_path: Path) -> None:
 
     lines = (target / DATA_ELEMENTS).read_text(encoding='utf-8').splitlines()
     assert Counter(json.loads(line)['PUBLICID'] for line in lines)['2178126'] == 2
-    assert len(lines) == 33
+    assert len(lines) == 36
 
 
 def test_the_command_gives_a_refusal_as_one_reason_line_on_stderr_and_returns_one(
@@ -1219,7 +1219,7 @@ def test_the_fixtures_permissible_values_are_one_line_each_by_value_domain_then_
         for domain, value in source_values()
     ]
 
-    assert len(expected) == 65
+    assert len(expected) == 112
     assert jsonl(state, PERMISSIBLE_VALUES) == expected
 
 
@@ -1306,7 +1306,7 @@ def test_the_fixtures_value_meanings_are_one_line_each_with_their_fields_as_give
 
     lines = jsonl(state, VALUE_MEANINGS)
 
-    assert len(expected) == 65
+    assert len(expected) == 110
     assert [meaning_key(each) for each in lines] == sorted(expected, key=order)
     for line in lines:
         fields = expected[meaning_key(line)]
@@ -1528,18 +1528,18 @@ def test_a_concept_without_an_origin_is_listed_without_one(state: Path) -> None:
 
 
 def test_the_fixtures_concept_usage_has_each_use_once_in_order(state: Path) -> None:
-    """Given the fixture, then 278 lines: 41 of object classes, 43 of properties, 44 of representations and 150 of
+    """Given the fixture, then 457 lines: 46 of object classes, 46 of properties, 50 of representations and 315 of
     value meanings, none twice, sorted by code, role, data element, item and display order (ids, versions and the
     display order as numbers)."""
     lines = jsonl(state, CONCEPT_USAGE)
 
     assert Counter(each['role'] for each in lines) == {
-        'object class': 41,
-        'property': 43,
-        'representation': 44,
-        'value meaning': 150,
+        'object class': 46,
+        'property': 46,
+        'representation': 50,
+        'value meaning': 315,
     }
-    assert len({json.dumps(each, sort_keys=True) for each in lines}) == 278
+    assert len({json.dumps(each, sort_keys=True) for each in lines}) == 457
     assert lines == sorted(lines, key=usage_order)
 
 
