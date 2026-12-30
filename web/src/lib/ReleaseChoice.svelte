@@ -1,7 +1,16 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { elementPath, isItem } from './element';
-	import { conceptPath, isCode, releaseName, searchPath, startPath, type Release, type View } from './address';
+	import {
+		conceptPath,
+		elementPath,
+		isCode,
+		isItem,
+		releaseName,
+		searchPath,
+		startPath,
+		type Release,
+		type View
+	} from './address';
 
 	interface Props {
 		releases: Release[];

@@ -2,8 +2,8 @@
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { partsTold } from '#lib/address.ts';
-	import { choiceSearch, elementPath, readChoice, type Choice } from '#lib/element.ts';
+	import { elementPath, partsTold } from '#lib/address.ts';
+	import { choiceSearch, readChoice, type Choice } from '#lib/element.ts';
 	import ElementPage from '#lib/ElementPage.svelte';
 	import Requests from '#lib/Requests.svelte';
 	import type { PageProps } from './$types';

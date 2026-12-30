@@ -1,7 +1,16 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { elementPath, isItem } from '#lib/element.ts';
-	import { conceptPath, isCode, releaseName, searchedText, searchPath, startPath, type Release } from '#lib/address.ts';
+	import {
+		conceptPath,
+		elementPath,
+		isItem,
+		isCode,
+		releaseName,
+		searchedText,
+		searchPath,
+		startPath,
+		type Release
+	} from '#lib/address.ts';
 
 	let releases = $derived((page.data as { releases?: Release[] }).releases ?? []);
 	// The release an address names and the service does not hold, taken apart from the address's first part.

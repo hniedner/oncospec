@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
-import { isItem, loadElement } from '#lib/element.ts';
+import { isItem } from '#lib/address.ts';
+import { loadElement } from '#lib/element.ts';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params, parent }) => {

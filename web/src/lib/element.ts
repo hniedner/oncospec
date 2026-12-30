@@ -61,12 +61,6 @@ export function choiceSearch({ field, domain }: Choice): string {
 	return written && `?${written}`;
 }
 
-/** A data element's page; `item` is its public id and version, `2181650@1`. */
-export const elementPath = ({ terminology, version }: Release, item: string) =>
-	`/${terminology}@${version}/data-elements/${item}`;
-
-export const isItem = (text: string) => /^[1-9][0-9]{0,9}@[0-9]{1,4}(\.[0-9]{1,4})?$/.test(text);
-
 export const itemOf = ({ id, version }: { id: string; version: string }) => `${id}@${version}`;
 
 /** The question a data element asks, as its reference documents hold it. */

@@ -2,9 +2,9 @@
 	import '@coding_doc/sveltedt/styles.css';
 	import { DataTable, type DataTableColumn } from '@coding_doc/sveltedt';
 	import { onDestroy, tick, untrack } from 'svelte';
-	import type { Release } from './address';
+	import { elementPath, type Release } from './address';
 	import type { Api } from './api.svelte';
-	import { choiceSearch, elementPath, itemOf, type Choice } from './element';
+	import { choiceSearch, itemOf, type Choice } from './element';
 	import RelatedGrid from './RelatedGrid.svelte';
 	import {
 		choiceSaid,
