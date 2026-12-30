@@ -1662,7 +1662,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/DataElementAnswer'
         '304':
-          $ref: '#/components/responses/notModified'
+          $ref: '#/components/responses/notModifiedItem'
         '400':
           $ref: '#/components/responses/problem'
         '404':
@@ -1699,7 +1699,7 @@ paths:
             traceparent:
               $ref: '#/components/headers/traceparent'
         '304':
-          $ref: '#/components/responses/notModified'
+          $ref: '#/components/responses/notModifiedItem'
         '400':
           $ref: '#/components/responses/problemHead'
         '404':
@@ -1742,7 +1742,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/DataElementVersions'
         '304':
-          $ref: '#/components/responses/notModified'
+          $ref: '#/components/responses/notModifiedItem'
         '400':
           $ref: '#/components/responses/problem'
         '404':
@@ -1777,7 +1777,7 @@ paths:
             traceparent:
               $ref: '#/components/headers/traceparent'
         '304':
-          $ref: '#/components/responses/notModified'
+          $ref: '#/components/responses/notModifiedItem'
         '400':
           $ref: '#/components/responses/problemHead'
         '404':
@@ -2078,6 +2078,17 @@ components:
           $ref: '#/components/headers/Vary'
         Content-Location:
           $ref: '#/components/headers/ContentLocation'
+        traceparent:
+          $ref: '#/components/headers/traceparent'
+    notModifiedItem:
+      description: >-
+        As `notModified`, on a registry route: no `Vary`, since it grants no cross-origin access, and no
+        `Content-Location`, since no address names an export.
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+        Cache-Control:
+          $ref: '#/components/headers/CacheControl'
         traceparent:
           $ref: '#/components/headers/traceparent'
     problem:
