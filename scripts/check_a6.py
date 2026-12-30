@@ -28,6 +28,8 @@ The report gives the machine with its load averages; the state, the passes, whet
 `read`, the timed summary; and every `failures`. Exit 1 if there is a failure.
 """
 
+from abc import ABC
+from abc import abstractmethod
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 import http
@@ -40,6 +42,7 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
 from typing import cast
+from typing import override
 
 from defusedxml.ElementTree import iterparse
 
@@ -120,7 +123,7 @@ def _number(code: str) -> int:
     return int(code[1:])
 
 
-def _top_level(path: Path) -> Iterator[Element]:
+def top_level(path: Path) -> Iterator[Element]:
     """Each child of the file's root, whole, dropped again after it is read."""
     events = iterparse(path, events=('start', 'end'))
     _, root = next(events)
@@ -142,7 +145,7 @@ def read_release(path: Path) -> Release:
     """A file without a version or a concept gives '' for it, which no service's answer agrees with."""
     version = concept = ''
     labels: dict[str, str | None] = {}
-    for element in _top_level(path):
+    for element in top_level(path):
         if element.tag == f'{_OWL}Ontology':
             version = element.findtext(f'{_OWL}versionInfo', '')
         elif element.tag == f'{_OWL}Class':
@@ -217,17 +220,25 @@ def list_failures(name: str, served: object, expected: list[_Body]) -> list[str]
     return failures
 
 
-class _Check:
-    """The requests of one run: their failures, the pinned answer's size and its timed requests."""
+class Check(ABC):
+    """The requests of one run on `route`, which answers one whole list of the release at `version`: their failures,
+    the pinned answer's size and its timed requests. A subclass names the answer's `members` and compares the ones
+    beside `state` and `license` with the file (`content_failures`)."""
 
-    def __init__(self, client: Client, release: Release) -> None:
+    def __init__(self, client: Client, version: str, route: str, members: Sequence[str]) -> None:
         self.client: Final = client
-        self.release: Final = release
-        self.state: Final = {'terminology': 'ncit', 'version': release.version}
-        self.root: Final = f'/terminology/ncit@{release.version}'
+        self.state: Final = {'terminology': 'ncit', 'version': version}
+        self.root: Final = f'/terminology/ncit@{version}'
+        self.route: Final = route
+        self.path: Final = f'{self.root}/{route}'
+        self.members: Final = sorted(members)
         self.failures: Final[list[str]] = []
         self.times: Final[list[float]] = []
         self.bytes: int | None = None
+
+    @abstractmethod
+    def content_failures(self, body: _Body) -> list[str]:
+        """Every difference of the answer's own members from the file."""
 
     def fetch(self, method: str, path: str) -> tuple[int, str | None, bytes]:
         """The status, `ETag` and body of a request on a connection of its own."""
@@ -244,23 +255,20 @@ class _Check:
 
     def answer_failures(self, body: _Body) -> list[str]:
         failures = self.state_failures(body, 'pinned')
-        if sorted(body) != list(_MEMBERS):
-            failures.append(f'pinned: members {sorted(body)}, expected {list(_MEMBERS)}')
+        if sorted(body) != self.members:
+            failures.append(f'pinned: members {sorted(body)}, expected {self.members}')
         if not body.get('license'):
             failures.append('pinned: no license')
-        if body.get('classification') != _CLASSIFICATION:
-            failures.append(f'pinned: classification {body.get("classification")!r}, expected {_CLASSIFICATION}')
-        failures += list_failures('kinds', body.get('kinds'), expected_kinds(self.release))
-        return failures + list_failures('unmatched', body.get('unmatched'), expected_unmatched(self.release))
+        return failures + self.content_failures(body)
 
-    def pinned(self, path: str) -> _Body | None:
+    def pinned(self) -> _Body | None:
         """The pinned answer compared, and HEAD against GET's headers; the answer, if it was 200."""
-        status, etag, content = self.fetch('GET', path)
-        head, head_etag, _ = self.fetch('HEAD', path)
+        status, etag, content = self.fetch('GET', self.path)
+        head, head_etag, _ = self.fetch('HEAD', self.path)
         if (head, head_etag) != (http.HTTPStatus.OK, etag):
             self.failures.append(f'HEAD: HTTP {head} with ETag {head_etag}, GET has ETag {etag}')
         if status != http.HTTPStatus.OK:
-            self.failures.append(f'pinned: HTTP {status} for {path}')
+            self.failures.append(f'pinned: HTTP {status} for {self.path}')
             return None
         self.bytes = len(content)
         body = cast('_Body', json.loads(content))
@@ -268,7 +276,7 @@ class _Check:
         return body
 
     def current(self, pinned: _Body | None) -> None:
-        status, body, _ = self.client.get('/terminology/ncit@current/relationship-kinds')
+        status, body, _ = self.client.get(f'/terminology/ncit@current/{self.route}')
         if status != http.HTTPStatus.OK:
             self.failures.append(f'current: HTTP {status}')
             return
@@ -285,7 +293,43 @@ class _Check:
             wanted = f'{_INVALID[0].value} {_INVALID[1]} naming {list(words)}'
             self.failures.append(f'HTTP {status} {problem.get("type")} {detail!r}, not {wanted}, for {path}')
 
-    def a5(self) -> None:
+    def warm(self) -> None:
+        """Everything asked once, untimed."""
+        self.current(self.pinned())
+        self.refused(f'{self.path}?cursor=x')
+
+    def timed(self) -> None:
+        status, _, seconds = self.client.get(self.path)
+        self.times.append(seconds)
+        if status != http.HTTPStatus.OK:
+            self.failures.append(f'timed: HTTP {status} for {self.path}')
+
+    def judged(self, name: str, *, untimed: bool) -> dict[str, Any]:
+        """The timed summary; unless `untimed`, a p95 over the limit is a failure."""
+        read = timed_summary(self.times)
+        if not untimed and read['p95'] > LIMIT_MS:
+            self.failures.append(f'{name}: p95 {read["p95"]} ms, over the limit of {LIMIT_MS} ms')
+        return read
+
+
+class _Kinds(Check):
+    """A6's route, and A5's refusal of a kind the release does not declare."""
+
+    def __init__(self, client: Client, release: Release) -> None:
+        super().__init__(client, release.version, 'relationship-kinds', _MEMBERS)
+        self.release: Final = release
+
+    @override
+    def content_failures(self, body: _Body) -> list[str]:
+        failures: list[str] = []
+        if body.get('classification') != _CLASSIFICATION:
+            failures.append(f'pinned: classification {body.get("classification")!r}, expected {_CLASSIFICATION}')
+        failures += list_failures('kinds', body.get('kinds'), expected_kinds(self.release))
+        return failures + list_failures('unmatched', body.get('unmatched'), expected_unmatched(self.release))
+
+    @override
+    def warm(self) -> None:
+        super().warm()
         path = f'{self.root}/concepts/{self.release.concept}/relationships?kind='
         for letter in ('R', 'A'):
             highest = max(map(_number, _ordered(self.release.labels, letter)), default=0)
@@ -296,29 +340,15 @@ class _Check:
             if status != http.HTTPStatus.OK:
                 self.failures.append(f'A5 with the declared kind {code}: HTTP {status}')
 
-    def warm(self, path: str) -> None:
-        """Everything asked once, untimed."""
-        self.current(self.pinned(path))
-        self.refused(f'{path}?cursor=x')
-        self.a5()
-
-    def timed(self, path: str) -> None:
-        status, _, seconds = self.client.get(path)
-        self.times.append(seconds)
-        if status != http.HTTPStatus.OK:
-            self.failures.append(f'timed: HTTP {status} for {path}')
-
 
 def run(options: argparse.Namespace) -> dict[str, Any]:
     start = os.getloadavg()  # before this script's own work: reading the file, the warm-up
     started = time.monotonic()
     release = read_release(cast('Path', options.state_dir))  # the OWL file: `command`'s first argument
     reading = round(time.monotonic() - started, 1)
-    check = _Check(Client(cast('str', options.base_url)), release)
-    loads = walk_all(check.client, [f'{check.root}/relationship-kinds'], (check.warm, check.timed), options.passes)
-    read = timed_summary(check.times)
-    if not options.untimed and read['p95'] > LIMIT_MS:
-        check.failures.append(f'relationship kinds: p95 {read["p95"]} ms, over the limit of {LIMIT_MS} ms')
+    check = _Kinds(Client(cast('str', options.base_url)), release)
+    loads = walk_all(check.client, [check], (_Kinds.warm, _Kinds.timed), options.passes)
+    read = check.judged('relationship kinds', untimed=options.untimed)
     return {
         **report_head(check.state, options, (start, *loads), LIMIT_MS),
         'roles': len(_ordered(release.labels, 'R')),

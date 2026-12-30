@@ -138,14 +138,14 @@ def test_the_release_record_names_the_codes_without_a_concept_and_the_active_one
 
 
 def test_the_manifest_records_the_history_file_and_checksums_the_rows(tmp_path: Path) -> None:
-    """Given a release with its history file, then the manifest is format 3, holds the file's name, size, SHA-256 and
+    """Given a release with its history file, then the manifest is format 4, holds the file's name, size, SHA-256 and
     member, and the SHA-256 of history.jsonl."""
     history = write_history(tmp_path, GOOD)
 
     state = build_document(tmp_path, RELEASE, history=history)
 
     manifest = _json(state, 'manifest.json')
-    assert manifest['format'] == 3
+    assert manifest['format'] == 4
     assert manifest['history'] == {
         'name': history.name,
         'bytes': history.stat().st_size,
