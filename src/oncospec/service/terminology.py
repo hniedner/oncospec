@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
 # NCIt's codes for the parts of a concept answer.
 _NAME: Final = 'P108'
-_STATUS: Final = 'P310'
+_LISTS: Final = {'status': 'P310', 'semanticTypes': 'P106'}  # what a release may state several times
 _DEPRECATED: Final = 'owl:deprecated'
 _SYNONYMS: Final = frozenset({'P90'})
 _DEFINITIONS: Final = frozenset({'P97', 'P325'})
@@ -70,9 +70,8 @@ def concept_view(document: dict[str, object], view: str) -> dict[str, object]:
     names = [entry['value'] for entry in entries if entry['code'] == _NAME]
     if names:
         concept['name'] = names[0]
-    statuses = [entry['value'] for entry in entries if entry['code'] == _STATUS]
-    if statuses:
-        concept['status'] = statuses
+    lists = {member: [entry['value'] for entry in entries if entry['code'] == code] for member, code in _LISTS.items()}
+    concept |= {member: values for member, values in lists.items() if values}
     if any(entry['code'] == _DEPRECATED for entry in entries):  # the builder serves only `true`
         concept['deprecated'] = True
     if view == 'full':

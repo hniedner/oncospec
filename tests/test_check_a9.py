@@ -37,6 +37,7 @@ from tests.check_a9_support import PLAIN
 from tests.check_a9_support import ROOT
 from tests.check_a9_support import SETS
 from tests.check_a9_support import TEN
+from tests.check_a9_support import TWICE
 from tests.check_a9_support import Fake
 from tests.check_a9_support import cursor
 from tests.check_a9_support import write_sets
@@ -466,3 +467,48 @@ def test_slow_timed_requests_fail_every_walk_and_the_whole_unless_untimed(
     assert len(report['failures']) == failures, report['failures']
     assert status == (1 if failures else 0)
     assert report['timed'] == (not options)
+
+
+def _member(body: Body, code: str) -> Body:
+    """The item of `code` in a page of members."""
+    [item] = [item for item in body['members'] if item['code'] == code]
+    return item
+
+
+TYPE_FAULTS: Final[dict[str, Edit]] = {
+    'left out': lambda item: item.pop('semanticTypes', None),
+    'another value': lambda item: item.update(semanticTypes=['Another Type']),
+    'another order': lambda item: item.update(semanticTypes=['Alpha Type', 'Zeta Type', 'Zeta Type']),
+    'a repeat dropped': lambda item: item.update(semanticTypes=['Zeta Type', 'Alpha Type']),
+}
+
+
+@pytest.mark.parametrize('fault', TYPE_FAULTS.values(), ids=TYPE_FAULTS.keys())
+def test_a_value_set_whose_semantic_types_differ_from_the_release_fails_naming_it(check: Run, fault: Edit) -> None:
+    """Given the answer of the value set `FIXED` with its concept's `semanticTypes` left out, another, in another order
+    or without the repeat, when the check runs, then it exits 1 with a failure naming the value set and `concept`
+    (#159)."""
+    check.front.change = changed(f'{ROOT}/{FIXED}', lambda body: fault(body['concept']))
+
+    status, report = check('--passes', '1', '--untimed')
+
+    assert status == 1
+    named(report, f'value set {FIXED}', 'concept')
+
+
+@pytest.mark.parametrize('fault', ['left out', 'another value'])
+def test_a_member_whose_semantic_types_differ_from_the_release_fails_naming_the_page(check: Run, fault: str) -> None:
+    """Given `FIXED`'s first page with the `semanticTypes` of one member left out or another, when the check runs, then
+    it exits 1 with a failure naming the value set's members and the page (#159)."""
+
+    def change(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        if url == f'{ROOT}/{FIXED}/members':
+            _ = TYPE_FAULTS[fault](_member(body, TWICE))
+        return 200, body
+
+    check.front.change = change
+
+    status, report = check('--passes', '1', '--untimed')
+
+    assert status == 1
+    named(report, f'members of {FIXED}, page 1', 'members differs')

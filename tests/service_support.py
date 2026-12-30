@@ -401,12 +401,18 @@ def with_query(url: str, query: str) -> str:
 
 def item_of(client: TestClient, code: str, extra: dict[str, object]) -> dict[str, Any]:
     """The item a list holds for `code`: A2's summary of the concept, `extra` (its edges or depth) and `active`, true
-    unless the summary says `deprecated`; `code` and `extra` alone where the state has no concept of the code."""
-    response = client.get(concept_path(code))
+    unless the summary says `deprecated`; `code` and `extra` alone where the state has no concept of the code. The
+    summary's `semanticTypes` are read here from the full view's P106 entries, and left out where there is none, so a
+    list and A2 cannot agree by both leaving them out (#159)."""
+    response = client.get(concept_path(code), params={'view': 'summary'})
     if response.status_code == 404:
         return {'code': code} | extra
     assert response.status_code == 200, response.text
     summary = response.json()['concept']
+    entries = answered(client, f'{concept_path(code)}?view=full')['concept']['properties']
+    types = [entry['value'] for entry in entries if entry['code'] == 'P106']
+    summary = {key: value for key, value in summary.items() if key != 'semanticTypes'}
+    summary |= {'semanticTypes': types} if types else {}
     return summary | extra | {'active': summary.get('deprecated') is not True}
 
 

@@ -55,12 +55,16 @@ from oncospec.hierarchy import ReachedPage
 from oncospec.hierarchy import Related
 from oncospec.hierarchy import RelatedPage
 from oncospec.queries import QueryError
+from oncospec.service import batch
 from oncospec.service import create_app
 from oncospec.service import hierarchy
+from oncospec.service import terminology
 from scripts import check_a4
 from scripts.reference_queries import Reference
+from tests.check_support import WRONG_TYPES
 from tests.check_support import Front
 from tests.check_support import Run
+from tests.check_support import with_wrong_types
 from tests.hierarchy_support import BOTH
 from tests.hierarchy_support import BOUNDED
 from tests.hierarchy_support import BROAD
@@ -1468,3 +1472,23 @@ def test_the_most_paths_concepts_pages_are_judged_on_their_own_line_too(check: R
     assert status == 1
     assert report['lists']['paths']['p95'] == pytest.approx(299.0, abs=0.05)
     assert report['worst_paths']['p95'] == pytest.approx(301.0, abs=0.05)
+
+
+@pytest.mark.parametrize('wrong', WRONG_TYPES.values(), ids=WRONG_TYPES.keys())
+def test_semantic_types_that_disagree_with_the_release_fail_though_the_services_own_summary_says_so(
+    check: Run, monkeypatch: pytest.MonkeyPatch, wrong: Callable[[list[str]], list[str]]
+) -> None:
+    """Given the service's concept view leaving `semanticTypes` out, giving another value or another order than the
+    state's files hold, or one where they hold none, for every code that imports it, when the check runs, then it
+    exits 1 with failures: the check's expected types are its own reading of the files, not the service's (#159).
+    C20, a child of C7, states two types, one of them twice."""
+    seen: list[list[str]] = []
+    broken = with_wrong_types(terminology.concept_view, wrong, seen)
+    for module in (terminology, hierarchy, batch, check_a4):
+        monkeypatch.setattr(module, 'concept_view', broken, raising=False)
+
+    status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
+
+    assert ['Zeta Type', 'Alpha Type', 'Zeta Type'] in seen or [] in seen
+    assert report['failures']
+    assert status == 1

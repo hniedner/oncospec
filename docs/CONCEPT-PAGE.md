@@ -151,10 +151,9 @@ Of 213,524 concepts, 285 have more than 100 children and five more than 1,000; U
   Side by side long names end in "…", whole once pointed at, and one name had no room. With 99 children about half of the
   names have none.
 - **A filter narrows the table alone,** and the page says that the graph still shows all.
-- **Semantic types come second,** by batch read: first those of the rows in sight, the rest only when the user orders by
-  type (the filter is by name and code, accents ignored, as in the approved mockup). For all 923 children of Monoclonal
-  Antibody that is ten requests and 1.75 MB, since only the full view holds the type. For the 3,234 of US
-  County it takes 0.25 s here (#119), so nothing changes in the API.
+- **Semantic types come with the rows** (#159, D38): every list of the API states them, so an order by type needs nothing
+  more than an order by name. Until then they were read in batches of full concepts: for the 3,234 of US County 0.25 s
+  and 33 requests.
 
 - **The other relations** are read to 5,000 of a list too, and the table says where there are more: value sets with many
   members are named by up to 33,183 other concepts. Roles and associations are one list, so where a page of it does not
@@ -173,7 +172,6 @@ percentile, with an empty browser cache. Sizes are compressed with gzip.
 | Name, definition and paths on the screen | 1 s |
 | A table of up to 100 relations | 1 s |
 | A table of all children, also of 3,234 | 2 s |
-| The same, ordered by semantic type for the first time | 3 s |
 | The graph, after its data are there | 0.5 s |
 | A filter or an order in that table | 0.1 s |
 | From a choice in the graph to the table, and back | 0.1 s |
@@ -197,7 +195,7 @@ Measured for the table (#116) on 27 December 2026, on the owner's Mac against re
 | Script of the concept page with its table; styles | 82 kB; 4.6 kB |
 | The table of C4817 (12 rows) and of C9118 (29 rows) | 0.08 s and 0.06 s |
 | 1,000 children of C107687 | 0.15 s |
-| The same, ordered by semantic type for the first time | 0.08 s |
+| The same, ordered by semantic type for the first time, read in batches then | 0.08 s |
 | A filter there | 0.03 s |
 
 Measured for the whole page (#119) on 29 December 2026, on the owner's Mac (M4 Max) against release 26.09d, in Chromium
@@ -208,7 +206,7 @@ with the graphics card, 20 times each with an empty cache, 95th percentile:
 | Name, definition and paths: C4817, C9118, C20401, C107687, and C162272 with 2,061 paths | 0.08 to 0.13 s |
 | The table of C4817 and of C9118 | 0.08 s |
 | All 3,234 children of C107687 | 0.36 s |
-| The same, ordered by semantic type for the first time | 0.25 s |
+| The same, ordered by semantic type for the first time, read in batches then | 0.25 s |
 | A filter or an order there; a choice from table to graph, and back | 0.04 s; 0.03 s, 0.02 s |
 | The graph, after its data are there | 0.06 s |
 

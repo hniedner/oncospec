@@ -193,7 +193,12 @@ def test_the_other_concept_says_whether_it_is_active_and_only_its_code_where_the
     }
 
     assert found[GONE]['active'] is False
-    assert found[NEAR] == {'code': NEAR, 'name': f'Synthetic {NEAR}', 'active': True}
+    assert found[NEAR] == {
+        'code': NEAR,
+        'name': f'Synthetic {NEAR}',
+        'semanticTypes': ['Zeta Type', 'Alpha Type', 'Zeta Type'],
+        'active': True,
+    }
     assert found[ABSENT] == {'code': ABSENT}
 
 

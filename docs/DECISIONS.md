@@ -1559,7 +1559,7 @@ with the curators' tasks before you build the first page."
   2026-12-26). It comes with #113.
 - **A parent and a child carry the number of their children** (`childCount`), on A4's two lists and the top concepts: also
   OncoSpec's own addition, ruled additive by the advisor the same day (#113). It is the `total` of that concept's own
-  children list. The semantic type is not added: it is one property among many, and A3 reads it in a batch.
+  children list. The semantic type is not added: it is one property among many, and A3 reads it in a batch. (Changed by D38.)
 - **The top concepts are searched for once for each state** and their codes kept in the service's memory. Finding them
   reads every edge of the release; done for each request, eight at once exhausted PostgreSQL's shared memory (#113's
   review). For AWS (D24): each process does its own search, and nothing is stored outside it.
@@ -1679,8 +1679,22 @@ which the package names its store, since the order depends on it; it names no fi
   turns: 20 questions of very common words, 100 hits each, took 0.18 s in the middle alone, and 0.96 s in the middle and
   1.37 s at most with four at once (the advisor's figures, at a load of 60 to 70). In tsi's PostgreSQL store the longer
   questions took 1.69 s and 1.82 s on 28 December (another machine and release).
-- **So D21's rule is not yet shown to hold,** four at once within 1 s for 95 of 100. The check script of A8 decides that
-  on a quiet machine, with its floors and its limit fixed before the run.
+- **D21's rule, four at once within 1 s for 95 of 100, holds for usual searches and not for the dearest ones.**
+  `scripts/check_a8.py`, whose floors and limit were fixed before any run, on 26.09d at a load of 3 to 7
+  (`docs/evidence/m2-a8-26.09d.json`, 2026-12-29, 23:20 to 23:23 PST):
+  - **The concepts are found** as the floors ask, in all seven kinds of question, and every answer is right.
+  - **Longer questions** (three words of a name): 95 of 100 took at most 38 ms alone and 111 ms with four at once.
+  - **Very common words** (the 1 to 20 words that stand in the most names): 307 ms alone, and with four at once only 40
+    of 100 came within 1 s (95 of 100 within 1.5 s; three were refused as busy). A run 13 minutes earlier had 64 of 100.
+    **The check fails for this.**
+  - **Who meets it:** four people at the same moment, each with a text of many such words. Tried apart, four times the
+    same text at once: up to five of the commonest words took at most 0.66 s; from seven words on one of four was
+    refused. "lung cancer", "breast carcinoma", "cell" and "gene fusion" at once took at most 0.14 s.
+  - **Why:** the searches of one process take turns, so four wait for the sum of all.
+  - **What helps:** several server processes (#178). With four, 95 to 100 of 100 came within 1 s in five of six rounds, and
+    66 in one, where the system gave two or three connections to the same process (2026-12-30, 06:11 to 06:27 PST, a load
+    of 7 to 14). One such search is made cheaper in the package, by D34's own rule. Until then the rule is not met for the
+    commonest words, and no floor or limit was changed.
 - **It is built of tsi's kind `sample`,** with a stand-in for a model, because tsi 1.0.0 builds no index for words alone. Its
   vectors are never searched. It ends with tsi's build for words alone, or with a real model for search by meaning.
 - **It is derived, never a source:** from the state's own `names.jsonl`, and bound to the state's manifest.
@@ -1688,6 +1702,35 @@ which the package names its store, since the order depends on it; it names no fi
   that somebody changed on purpose together with its digest; against that stand the rights on the folder.
 - **For AWS (D24):** the file is made in the deployment from the state's files (50 s of processor time, 154 MB) and lies where
   the service may only read. Nothing here would be dear to undo.
+
+## D35 · A release's closed lists get a read route each (owner, 2026-12-24)
+
+The question put to the owner (#49): "May the catalogue gain a read route that serves a release's closed lists (concept
+status, semantic type), as A6 serves relationship kinds? It is an addition beyond nci-sip-mcp's catalogue." The owner's
+answer, typed to the executive project supervisor, who relayed it (2026-12-24, about 11:25 PST): "yes to ... #49".
+
+**What it settles.** Rule X7 asks that closed lists be published as data. The catalogue gains A16, one route for each list
+beside A6, as OncoSpec's own addition: `GET /terminology/{t}@{v}/concept-statuses` and `.../semantic-types`.
+
+**As built** (#49, 2026-12-29; the coordinator's form, by the plan the advisor approved):
+- **Each list is the release's own,** the datatypes `Concept_Status-enum` and `Semantic_Type-enum`, whole, in the
+  release's order, used or not. A release that declares no such list is answered without it: the member is absent, not
+  empty, and none is made from what the concepts hold.
+- **The types the list lacks stand apart** (`unlisted`). 26.09d lists 127 semantic types, and writes 5 others on 12
+  entries: Carbohydrate, Lipid, Neuroreactive Substance or Biogenic Amine, Organophosphorus Compound and Steroid. They
+  are found by comparing the two, each named once, in the order of their characters; the contract says so.
+- **State format 4 and table layout 5.** The builder read the list of semantic types and dropped it. `release.json` now
+  holds it (`semanticTypes`) and the types it lacks (`semanticTypesUnlisted`), so a request compares nothing. No table
+  changes. A state of format 3 is refused by the loader, one of layout 4 by the service (501), so every NCIt state is
+  built and loaded again, and its search index too. 26.09d built again differs from its format 3 state in those two members of `release.json` and
+  in the manifest's format and checksum of that file, and in nothing else.
+- **The builder refuses** a closed list that is declared twice, is stated otherwise than as one `owl:oneOf` whose values
+  follow each other to the end, holds a value twice, holds more than a text, or has more
+  than 1,000 values, and a release that writes more than 1,000 types its list lacks. So the lists are not paged, and an
+  answer is never cut.
+- **Checked on 26.09d** (`docs/evidence/m1.3-a16-26.09d.json`, 2026-12-29, 23:10 PST): `scripts/check_a16.py` reads the
+  release file itself and finds both lists as served: 6 concept statuses, 127 semantic types and the 5 the list lacks.
+  Each of five answers for a list came within 4.2 ms.
 
 ## D36 · A structured concept is an NCIt reference by its origin, whatever its `EVS_SOURCE` (advisor's ruling, 2026-12-29)
 
@@ -1712,6 +1755,28 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
   limit `other-source`, which the build counts once for each distinct item's concept.
 - **What it changes:** usage by concept (S4, and B6 to come) joins only uses marked `ncit`, so it missed the data elements that
   use these concepts. An export loaded before this is built and loaded again, into a new database; a state is not changed.
+  Since 30 December 2026 the builder writes format 2 for this rule and the loader refuses format 1, which it had taken
+  without a word.
 - **What stays out,** because the export does not say NCI Thesaurus: 49 uses whose code and name also agree with 26.09d
   (`UMLS_CUI` 18: C3099 15, C118701 2, C148560 1; no source 12, CTCAE 14, `VA_NDF` 3, `NCI_CONCEPT_CODE` without an origin 2), and the value
   meanings' codes labelled CTCAE.
+
+## D38 · A concept's summary carries its semantic types (advisor's ruling, 2026-12-29)
+
+`semanticTypes` (NCIt: P106) joins `name`, `status` and `deprecated` as a projection of A2's summary (#159), and with it
+stands wherever a list or an answer names a concept by that summary (A3 to A5, A7 to A9, A17). This replaces D31's
+sentence that the semantic type is not added. What changed since: both pages with a table show it in every row, so each
+page of a list was followed by a second read of full concepts for one short field.
+- **As the release has it:** its order, its spelling, and twice where it states one twice (the pages show each once; no
+  concept of 26.09d does). Absent where it states none. The entries stay in the full view's `properties`.
+- **A browser that kept a list of the day before** shows "none" for its concepts until that list is a day old: D17's
+  lifetime, and one user today. It ends when every answer is asked for again (`no-cache` with the tag; ruled on 30
+  December 2026, built after this); how long a shared cache may keep one is settled with #157.
+- **One summary, not two:** a field that only some lists carry would have to be explained at each of them.
+- **No query more:** every row's stored document is read already.
+- **What it costs, on 26.09d:** the checks of A3, A4, A5, A9 and A17 compared every page again, now with the types as the
+  release's file states them, and found no difference (`docs/evidence/m4-types-a3-26.09d.json` and its four neighbours,
+  2026-12-29, 21:46 to 22:50 PST, at a load of 3 to 5). Against D5's 300 ms, 95 of 100 took at most 26 ms in a batch
+  (A3), 33 ms in the slowest of A4's five lists (the paths), 27 ms for relationships (A5), 16 ms for a value set's members
+  (A9) and 4 ms for the slower of the two pages of top concepts (A17). A summary grows by about 50 to 60 bytes: a batch of a hundred of the largest from 9.5 to
+  14.4 kB. The concept page loads 2 kB less script, compressed, and asks once where it asked twice.

@@ -1,0 +1,61 @@
+{
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpus": 16,
+    "load": {
+      "start": [
+        4.048828125,
+        4.30126953125,
+        4.5810546875
+      ],
+      "before": [
+        4.048828125,
+        4.30126953125,
+        4.5810546875
+      ],
+      "after": [
+        4.048828125,
+        4.30126953125,
+        4.5810546875
+      ]
+    }
+  },
+  "state": {
+    "terminology": "ncit",
+    "version": "26.09d"
+  },
+  "passes": 5,
+  "timed": true,
+  "limit_ms": 300.0,
+  "top_concepts": {
+    "total": 19,
+    "pages": 1,
+    "first_ms": 52.71,
+    "n": 5,
+    "p50": 2.7,
+    "p95": 2.8,
+    "p99": 2.8,
+    "max": 2.8
+  },
+  "most_children_together": {
+    "code": "C28428",
+    "page": 0,
+    "children": 5614,
+    "n": 5,
+    "p50": 3.66,
+    "p95": 3.93,
+    "p99": 3.93,
+    "max": 3.93
+  },
+  "most_parents_together": {
+    "code": "C107688",
+    "page": 0,
+    "children": 3234,
+    "n": 5,
+    "p50": 2.42,
+    "p95": 2.72,
+    "p99": 2.72,
+    "max": 2.72
+  },
+  "failures": []
+}

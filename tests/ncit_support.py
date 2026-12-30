@@ -1,4 +1,4 @@
-"""Synthetic NCIt releases and history files for the tests of format 3 (#40): a document holding only what a test
+"""Synthetic NCIt releases and history files for the tests of the builder (#40): a document holding only what a test
 writes, so the declared kinds are exactly the ones it declares, and a `subset_cumulative_history_<v>.zip` of its own.
 None of it exists in NCIt."""
 
@@ -17,13 +17,23 @@ VERSION: Final = '26.09d'
 DATE: Final = 'September 28, 2026'
 MEMBER: Final = f'subset_cumulative_history_{VERSION}.txt'
 DEPRECATED: Final = '<owl:deprecated rdf:datatype="http://www.w3.org/2001/XMLSchema#boolean">true</owl:deprecated>'
-STATUS_LIST: Final = (
-    f'    <rdfs:Datatype rdf:about="{NS}Concept_Status-enum"><owl:equivalentClass><rdfs:Datatype><owl:oneOf>'
-    '<rdf:Description><rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#List"/>'
-    '<rdf:first>Retired_Concept</rdf:first>'
-    '<rdf:rest rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"/></rdf:Description>'
-    '</owl:oneOf></rdfs:Datatype></owl:equivalentClass></rdfs:Datatype>\n'
-)
+_LIST: Final = '<rdf:type rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#List"/>'
+_NIL: Final = '<rdf:rest rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"/>'
+
+
+def closed_list(name: str, *values: str) -> str:
+    """The datatype `name` listing `values` as the release writes one: each value's rest holds the next."""
+    rest, nested = _NIL, ''
+    for value in reversed(values):
+        nested = f'<rdf:Description>{_LIST}<rdf:first>{value}</rdf:first>{rest}</rdf:Description>'
+        rest = f'<rdf:rest>{nested}</rdf:rest>'
+    return (
+        f'    <rdfs:Datatype rdf:about="{NS}{name}"><owl:equivalentClass><rdfs:Datatype><owl:oneOf>{nested}'
+        '</owl:oneOf></rdfs:Datatype></owl:equivalentClass></rdfs:Datatype>\n'
+    )
+
+
+STATUS_LIST: Final = closed_list('Concept_Status-enum', 'Retired_Concept')
 """The release's own list of statuses (the datatype `Concept_Status-enum`), holding `Retired_Concept` alone."""
 
 
