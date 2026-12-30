@@ -1479,9 +1479,9 @@ def test_semantic_types_that_disagree_with_the_release_fail_though_the_services_
     check: Run, monkeypatch: pytest.MonkeyPatch, wrong: Callable[[list[str]], list[str]]
 ) -> None:
     """Given the service's concept view leaving `semanticTypes` out, giving another value or another order than the
-    state's files hold, for every code that imports it, when the check runs, then it exits 1 with failures: the check's
-    expected types are its own reading of the files, not the service's (#159). C20, a child of C7, states two types,
-    one of them twice."""
+    state's files hold, or one where they hold none, for every code that imports it, when the check runs, then it
+    exits 1 with failures: the check's expected types are its own reading of the files, not the service's (#159).
+    C20, a child of C7, states two types, one of them twice."""
     seen: list[list[str]] = []
     broken = with_wrong_types(terminology.concept_view, wrong, seen)
     for module in (terminology, hierarchy, batch, check_a4):
@@ -1489,6 +1489,6 @@ def test_semantic_types_that_disagree_with_the_release_fail_though_the_services_
 
     status, report = check('--passes', '1', '--untimed', bodies=UNRECORDED)
 
-    assert ['Zeta Type', 'Alpha Type', 'Zeta Type'] in seen
+    assert ['Zeta Type', 'Alpha Type', 'Zeta Type'] in seen or [] in seen
     assert report['failures']
     assert status == 1

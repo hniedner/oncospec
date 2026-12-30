@@ -139,6 +139,7 @@ WRONG_TYPES: Final[dict[str, Callable[[list[str]], list[str]]]] = {
     'left out': lambda _stated: [],
     'another value': lambda stated: ['Another Type'] if stated else [],
     'another order': sorted,
+    'made up where none is stated': lambda stated: stated or ['Another Type'],
 }
 """What a wrong service makes of a concept's semantic types."""
 
