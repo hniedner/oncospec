@@ -1984,7 +1984,8 @@ paths:
         Worked out by OncoSpec, not stated by caDSR: `own` names the rule and its version. Listed is an element that
         the registry ties to this one; one whose object class and property are both related to it; one with the same
         concepts in either; or one that shares at least half of the meanings of both value domains, one of them on at
-        most 1,000 elements. A lists B exactly if B lists A. Elements with the workflow status `RETIRED ARCHIVED` are
+        most 1,000 elements that are not retired. With the same `retired` and the same NCIt release, A lists B exactly
+        if B lists A. Elements with the workflow status `RETIRED ARCHIVED` are
         left out unless `retired` asks for them. `narrower` and `broader` come from the hierarchy of the NCIt release
         that `terminology` names, or else of the current one, which `Content-Location` then names; with none current
         the two words do not occur, and `noHierarchy` says so. A page of 100, ordered by the registry's ties, then the
@@ -5614,9 +5615,14 @@ components:
         `same-value-domain`; `same-meanings`; `all-meanings-and-more`, it has all of this one's and others;
         `part-of-meanings`, all of its are among this one's; `half-or-more` of the meanings of both together are shared;
         `same-words`, fewer are, but at least half of the values are written alike; `some-in-common`. Between two free
-        entries `same-kind-of-entry`: the same type (date, number or text) and unit, without a unit also the same
-        representation. `not-related`: anything else, a list beside a free entry included. A meaning is the set of its
+        entries `same-kind-of-entry`: the same type and unit, without a unit also a representation with the same
+        concepts. `not-related`: anything else, a list beside a free entry included. A meaning is the set of its
         concepts' codes, or itself without any.
+
+        The type is OncoSpec's own reading of the name of the datatype, in capitals or not: a date where it holds
+        `DATE`, `TIME`, `ISO21090TS` or `HL7TS`; else a number where it holds `NUMBER`, `INT`, `REAL`, `DOUBLE`,
+        `FLOAT`, `DECIMAL`, `LONG` or `SHORT`, or ends with the word `NUMERIC`; else text. Without a datatype there is
+        no type, and two such entries are not of the same kind.
       type: 'string'
       enum:
         - 'same-value-domain'

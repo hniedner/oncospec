@@ -1657,7 +1657,8 @@ database. What we have today and what is to be looked at, none of it checked aga
   takes an advisory lock. That looks ordinary, but nobody has run it as a plain owner.
 - **Versions.** PostgreSQL 18 (`compose.yaml` pins 18.7), and at least 17 for the builtin collation `C.UTF-8` (D24). Search
   (D21, D30) will bring pgvector, tried as 1.0.0, and was measured with `pg_prewarm` and memory settings of our own. A
-  managed service decides which versions it offers, and when it moves them.
+  managed service decides which versions it offers, and when it moves them. The tables of D39 also need a server built with
+  ICU (the collation `und-x-icu`), to compare values without regard to capitals.
 
 ## D34 · Search by name starts on tsi 1.0.0; no code here that a package would later hold (owner, 2026-12-29)
 
@@ -1763,8 +1764,13 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
 ## D39 · Related data elements: compared by three components, told in words (owner, 2026-12-29)
 
 **Decided.** The service answers which data elements are related to one, as a list and as counts (B14). No tracker request
-asks for it; it is an addition of ours, approved by the owner from pictures over real data. It serves the question
-whether there is already an element like this one, and how it differs.
+asks for it; it is an addition of ours. It serves the question whether there is already an element like this one, and how
+it differs.
+
+**What the owner said** (2026-12-29, about 16:58 PST, in the coordinator's session, to pictures drawn from the whole export):
+"pictures look fine for the CDE similarity by component associated concepts - approved". So the comparison by the concepts
+of the components, and its display, are the owner's. The words, the half, the 1,000 and all below are the design of the
+coordinator, read by the advisor.
 
 - **Three components of equal rank:** object class, property and value domain. Each is told in one word of a closed list,
   never in one number that mixes them. The contract states each word (`ComponentWord`, `DomainWord`).
@@ -1772,8 +1778,8 @@ whether there is already an element like this one, and how it differs.
   "two steps away" says nothing. Only narrower and broader count, at any depth; the fewer steps come first.
 - **What is listed:** the registry's own ties (another version, the same data element concept, the same concepts divided
   differently); both object class and property related; the same concepts in one of them; or at least half of the
-  meanings of both value domains shared, one of them on at most 1,000 elements. Yes, No and Unknown stand on more, so they
-  tie nothing. The list is symmetric. The half and the 1,000 are judgments that gave usable lists, not measured borders.
+  meanings of both value domains shared, one of them on at most 1,000 elements that are not retired. Yes, No and Unknown
+  stand on more, so they tie nothing. The list is symmetric for one release and one choice about retired elements. The half and the 1,000 are judgments that gave usable lists, not measured borders.
 - **Two shares for value domains,** of meanings and of values written alike, because either alone misleads: codes 1 to 7
   against the same seven words share every meaning and no value; T0 to T4 of two cancers the reverse.
 - **It is computed here,** so every answer says so in `own`, with the rule's version. A change of a word or of the rule is a
@@ -1786,4 +1792,9 @@ whether there is already an element like this one, and how it differs.
 - **Through HTTP on a quiet machine** (2026-12-29, 23:10 to 23:14 PST, 3,060 requests for a first page, among them the 20
   longest lists three times): 95 of 100 first pages took at most 46 ms with one client and 48 ms with four at once, a
   second page 53, the counts 41, a filtered page 42. The slowest answer of all 21,904 took 75 ms.
+- **Size.** Every page and the counts work out the whole list anew, and nothing in the build bounds how long a list is. The
+  longest of the export of 1 July 2026 has 3,975 elements (4835811@1), and with the retired ones 5,652 (3115786@1). The
+  advisor asked the counts with the retired ones of all 79,835 elements, four at once: 67 ms at most.
+- **The type of a free entry** is worked out here from the datatype's name; the contract states the rule. It is coarse: of
+  this export's datatypes BOOLEAN, ISO21090PQv1.0 and "Numeric Alpha DVG" come out as text, ISO21090PQTIMEv1.0 as a date.
 - **Not done:** curators have not yet said whether they read the words as they are meant.

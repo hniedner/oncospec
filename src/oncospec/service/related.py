@@ -78,7 +78,7 @@ def _own() -> dict[str, str]:
             'Worked out by OncoSpec, not stated by caDSR. Listed is an element that the registry ties to this one, one '
             'whose object class and property are both related to it, one with the same concepts in either, or one that '
             'shares at least half of the meanings of both value domains, one of them on at most '
-            f'{COMMON_MEANING} elements.'
+            f'{COMMON_MEANING} elements that are not retired.'
         ),
     }
 

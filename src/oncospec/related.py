@@ -166,16 +166,17 @@ alike as materialized (
     join {schema}.related_values o on o.value = v.value group by o.domain
 ),
 by_class as materialized (
-    select e.element, e.property_codes, e.property_main
+    select e.element, e.property_codes, e.property_main, e.property_ncit
     from me join {schema}.related_elements e on e.class_codes = me.class_codes
     union
-    select e.element, e.property_codes, e.property_main from near n
+    select e.element, e.property_codes, e.property_main, e.property_ncit from near n
     join {schema}.related_elements e on e.class_main = n.code and (e.class_ncit or n.word = 1)
     where n.kind = 'class'
 ),
 listed as (
     select b.element from by_class b, me where b.property_codes = me.property_codes
-        or b.property_main in (select code from near where kind = 'property')
+        or b.property_main = me.property_main
+        or b.property_ncit and b.property_main in (select code from near where kind = 'property')
     union select e.element from me join {schema}.related_elements e on e.class_codes = me.class_codes
     union select e.element from me join {schema}.related_elements e on e.property_codes = me.property_codes
     union select e.element from me join {schema}.related_elements e on e.codes = me.codes
