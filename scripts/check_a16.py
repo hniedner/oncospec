@@ -163,7 +163,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str]) -> int:
-    return command("A16's check of a release's closed lists through HTTP (D5).", argv, run, cut=False, source='owl')
+    return command("A16's check of a release's closed lists through HTTP (D5).", argv, run, second=None, source='owl')
 
 
 if __name__ == '__main__':

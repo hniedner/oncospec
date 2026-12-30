@@ -143,6 +143,11 @@ input:not([type='checkbox']) {
 	width: 9rem;
 }
 
+input.find {
+	width: 17rem;
+	max-width: 100%;
+}
+
 button {
 	border-color: var(--accent);
 	background: var(--accent);
@@ -198,6 +203,45 @@ button {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
 	gap: 0 2rem;
+}
+
+/* Folded, the hierarchy is its heading alone, below the rest. It stays in the page, so what was opened in it stays so. */
+.halves.folded {
+	display: block;
+}
+
+.folded > .hierarchy > :not(h2) {
+	display: none;
+}
+
+/* The heading that folds the hierarchy looks as the summary of a `details` does. */
+.fold {
+	min-height: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--accent);
+	font: inherit;
+}
+
+.fold::before {
+	display: inline-block;
+	width: 0.55em;
+	height: 0.55em;
+	margin-inline-end: 0.5em;
+	background: currentColor;
+	clip-path: polygon(0 0, 100% 50%, 0 100%);
+	content: '';
+}
+
+@media (forced-colors: active) {
+	.fold::before {
+		background: CanvasText;
+	}
+}
+
+.fold[aria-expanded='true']::before {
+	clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
 /* The hierarchy: one line for each row, moved in by its level. */
@@ -380,6 +424,29 @@ summary h2 {
 
 .relations .row {
 	align-items: baseline;
+}
+
+.groups [aria-pressed='true'] {
+	border-color: var(--accent);
+	background: var(--accent);
+	color: var(--on-accent);
+}
+
+.groups [aria-disabled='true'] {
+	cursor: default;
+}
+
+.excludes {
+	border-color: currentColor;
+	color: var(--retired);
+	font-weight: 700;
+}
+
+.stated {
+	padding: 0.75rem;
+	border: 1px solid var(--line);
+	border-radius: 0.5rem;
+	background: var(--surface);
 }
 
 .relations code {

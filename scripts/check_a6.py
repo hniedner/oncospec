@@ -365,7 +365,9 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str]) -> int:
-    return command("A6's check of the relationship kinds route through HTTP (D5).", argv, run, cut=False, source='owl')
+    return command(
+        "A6's check of the relationship kinds route through HTTP (D5).", argv, run, second=None, source='owl'
+    )
 
 
 if __name__ == '__main__':

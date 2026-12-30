@@ -15,7 +15,7 @@
 <svelte:head><title>OncoSpec</title></svelte:head>
 
 <h1 tabindex="-1">Look up a concept of the NCI Thesaurus</h1>
-<p>Finding a concept by its name comes later. Until then, begin with a code or walk down from the top.</p>
+<p>Type a name or a code above, or walk down from the top.</p>
 
 <section aria-labelledby="top" class="cards">
 	<h2 id="top">Top concepts</h2>

@@ -43,6 +43,7 @@ class _Arguments(argparse.Namespace):
     host: str = ''
     port: int = 0
     pages: Path | None = None
+    search: Path | None = None
 
 
 def _state(text: str) -> tuple[str, str]:
@@ -79,6 +80,7 @@ def _parser() -> argparse.ArgumentParser:
     _ = server.add_argument('--host', default='127.0.0.1')
     _ = server.add_argument('--port', type=int, default=8000)
     _ = server.add_argument('--pages', type=Path, help='also answer the web pages built in this folder (web/build)')
+    _ = server.add_argument('--search', type=Path, help='also search, with the index files (`index`) in this folder')
     return parser
 
 
@@ -128,7 +130,7 @@ def _run(args: _Arguments) -> None:
     if args.command in {'build', 'index'}:
         _stoppable(args)
     elif args.command == 'serve':
-        service.serve(args.host, args.port, args.pages)
+        service.serve(args.host, args.port, args.pages, args.search)
     else:
         asyncio.run(_store(args))
 

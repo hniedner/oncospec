@@ -53,7 +53,7 @@ rule_notes:
     and limit headers are deferred to the cloud phase.
   X10: Time limits are published per operation; jobs are deferred until an operation needs one (P4).
   X11: >-
-    Cache validators are in the first version, on every GET; a POST answer (A3, and later A7's replacements)
+    Cache validators are in the first version, on every GET; a POST answer (A3, and A7's replacements)
     carries no validator and is never stored (`no-store`); compression is deferred to the cloud phase.
   X12: The contract is written by hand in spec/openapi.yaml and the served contract is compared with it.
   X14: >-
@@ -132,7 +132,9 @@ terminology:
     note: >-
       From the release's own subset_cumulative_history_<v>.zip, which the EVS file server publishes with most releases
       (#47): create, merge, split and retire, without edits. A release built without the file says so. The history
-      gives dated events, not the releases that held a code, so CRh-EVS-04 is answered only in part.
+      gives dated events, not the releases that held a code, so CRh-EVS-04 is answered only in part. A code's
+      replacements are its merges into another code, the direct one only; a split is history,
+      and so is the superconcept that a retirement names (3,708 rows in 26.09d): it is no replacement.
   - id: A8
     title: Search with defined match types and checked filters
     form:
