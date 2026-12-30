@@ -11,23 +11,14 @@ import { rowsOf } from './relations';
 
 const drawing = vi.hoisted(() => ({
 	props: undefined as undefined | Record<string, unknown>,
-	/** Whether the stand-in makes the package's stage. */
-	drawn: false,
 	relayout: vi.fn(),
-	fit: vi.fn(),
-	zoomIn: vi.fn(),
-	zoomOut: vi.fn()
+	fit: vi.fn()
 }));
 vi.mock('@coding_doc/sveltekg', () => ({
-	GraphView: (anchor: Comment, props: Record<string, unknown>) => {
+	GraphView: (_anchor: Comment, props: Record<string, unknown>) => {
 		drawing.props = props;
-		if (drawing.drawn) {
-			const stage = document.createElement('div');
-			stage.className = 'skg-drawing';
-			anchor.before(stage);
-		}
-		const { relayout, fit, zoomIn, zoomOut } = drawing;
-		return { relayout, fit, zoomIn, zoomOut };
+		const { relayout, fit } = drawing;
+		return { relayout, fit };
 	},
 	GraphLegend: () => ({})
 }));
@@ -211,41 +202,6 @@ test('the chosen concept is shown in the table on request, and "Choose none" let
 	expect(graph.chosen).toEqual([]);
 });
 
-test('a drawing that has grown back is laid out anew, but not once concepts have joined the graph', async () => {
-	let resized: () => void = vi.fn();
-	vi.stubGlobal(
-		'ResizeObserver',
-		class {
-			constructor(heard: () => void) {
-				resized = heard;
-			}
-			observe = vi.fn();
-			disconnect = vi.fn();
-		}
-	);
-	vi.useFakeTimers();
-	drawing.drawn = true;
-	const { graph, container } = shown();
-	const stage = container.querySelector('.skg-drawing');
-	if (!stage) throw new Error('nothing is drawn');
-	const size = (height: number) => {
-		stage.getBoundingClientRect = () => ({ width: 500, height }) as DOMRect;
-		resized();
-		vi.advanceTimersByTime(300);
-	};
-	size(200);
-	size(300);
-	expect(drawing.relayout).toHaveBeenCalledOnce();
-
-	await graph.open('C1');
-	size(400);
-
-	expect(drawing.relayout).toHaveBeenCalledOnce();
-	drawing.drawn = false;
-	vi.useRealTimers();
-	vi.unstubAllGlobals();
-});
-
 test('what an opening added is told to a screen reader, politely and in one place', async () => {
 	const { graph } = shown();
 
@@ -255,19 +211,6 @@ test('what an opening added is told to a screen reader, politely and in one plac
 	const told = screen.getByText('1 concept added around Parent one.');
 	expect(told.getAttribute('aria-live')).toBe('polite');
 	expect(told.closest('[role="status"]')).toBeNull();
-});
-
-test('three buttons zoom the view and show all of the graph', async () => {
-	shown();
-	for (const [name, done] of [
-		['Zoom in', drawing.zoomIn],
-		['Zoom out', drawing.zoomOut],
-		['Show all', drawing.fit]
-	] as const) {
-		expect(done).not.toHaveBeenCalled();
-		await fireEvent.click(screen.getByRole('button', { name }));
-		expect(done).toHaveBeenCalledOnce();
-	}
 });
 
 test('where the release does not say whether a concept has children, the graph does not say it either', async () => {

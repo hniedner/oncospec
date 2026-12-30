@@ -875,12 +875,16 @@ for (const [what, smaller, larger] of [
 		const written = async () => (await names()).join(' ').split(/\s+/).toSorted().join(' ');
 		await expect.poll(written).toContain('Neuroectodermal');
 		const before = await written();
+		const rest = () => page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
+		// SvelteKG 0.4.0 loses names for good where the size changes within 0.15 s of the first picture. No reader is as
+		// quick, and the page itself does not change it then.
+		await rest();
 
 		await smaller(page);
-		await page.evaluate(() => new Promise((done) => setTimeout(done, 500))); // longer than the size has to rest
+		await rest();
 		await larger(page);
+		await rest();
 
-		await page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
 		await expect.poll(written).toBe(before);
 	});
 }
