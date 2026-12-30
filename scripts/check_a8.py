@@ -459,7 +459,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str]) -> int:
-    return command("A8's check of the search route through HTTP (#42).", argv, run, cut=False)
+    return command("A8's check of the search route through HTTP (#42).", argv, run, second=None)
 
 
 if __name__ == '__main__':

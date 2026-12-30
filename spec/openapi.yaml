@@ -48,7 +48,8 @@ info:
 
     Cross-origin access (X14), on the terminology routes and on /openapi.json, /platform/states and /platform/limits
     (D19): any origin, without credentials; methods GET and HEAD, and POST with the request header `Content-Type` on
-    the routes that read by POST (A3); request headers `If-None-Match`, `traceparent` and `tracestate` besides the
+    the routes that read by POST (A3, and A7's replacements); request headers `If-None-Match`, `traceparent` and
+    `tracestate` besides the
     safelisted `Accept`, `Accept-Language` and `Content-Language` (`Content-Type` is granted on the POST routes alone);
     exposed headers `ETag`, `Content-Location` and `traceparent`; a
     preflight is valid for 600 seconds. Every response on these routes
@@ -767,7 +768,7 @@ paths:
         fails answers: the media type (`/problems/unsupported-media-type` for a body not said to be `application/json`),
         the body's size, the body's form and keys, the query, then the state. A POST answer carries no `ETag` and no
         `Content-Location` (its `state` names the release read), and is never stored (X11 names validators for GET).
-        Cross-origin access: the preflight grants POST with `Content-Type` on this route only.
+        Cross-origin access: the preflight grants POST with `Content-Type`, on the routes that read by POST only.
       parameters:
         - $ref: '#/components/parameters/terminology'
         - $ref: '#/components/parameters/version'
@@ -1216,6 +1217,76 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/storeUnavailableHead'
+  '/terminology/{t}@{v}/concepts:replacements':
+    post:
+      operationId: 'getReplacements'
+      x-operation: 'A7'
+      x-maxBodyBytes: 65536
+      summary: 'What the history file says each code was merged into, many at once, with one result for every key sent.'
+      description: >-
+        One result per key of `codes`, at the key's position. The body, its bounds, their refusals and the order of the
+        checks are those of `concepts:batchGet`; this route takes no query parameter. A key of A2's code form is `found`
+        where the release holds a concept or a row of its history file for it, else `not-found`; a key of printable text
+        in another form is `malformed`.
+
+
+        `replacements` are the code's `merge` rows that name another code, in the file's order, each with the concept
+        that remains, as this release holds it now. Only that direct one is served: where it was itself merged later,
+        its `active` is false, and asking for it gives the next. A `split` and the old superconcept of a `retire` are no
+        replacements; they are in the code's history. Where the file names none, the list is empty. A row written again
+        is served once, but the same concept stands twice where the file names it on two dates: more than one replacement
+        does not mean more than one concept. The file and the release can disagree, and neither is corrected: a code can
+        be `active` and have replacements.
+
+
+        `active` is the release's word on the code. It is absent where the release holds no concept of the code, only
+        rows of its history, and that is the only sign of it: absent does not mean retired. Where the content state was
+        built without the history file, the whole request is `/problems/history-not-published`, whatever its keys. A
+        POST answer carries no `ETag` and no `Content-Location`, and is never stored.
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchRequest'
+      responses:
+        '200':
+          description: 'One result per key, in the content state they were read from.'
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReplacementsAnswer'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '413':
+          $ref: '#/components/responses/problem'
+        '415':
+          $ref: '#/components/responses/problem'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
   '/terminology/{t}@{v}/top-concepts':
     get:
       operationId: 'getTopConcepts'
@@ -2722,14 +2793,16 @@ components:
               const: 'found'
             concept:
               $ref: '#/components/schemas/Concept'
-        - type: 'object'
-          additionalProperties: false
-          required: ['key', 'outcome']
-          properties:
-            key:
-              type: 'string'
-            outcome:
-              enum: ['not-found', 'malformed']
+        - $ref: '#/components/schemas/UnfoundKey'
+    UnfoundKey:
+      type: 'object'
+      additionalProperties: false
+      required: ['key', 'outcome']
+      properties:
+        key:
+          type: 'string'
+        outcome:
+          enum: ['not-found', 'malformed']
     PathConcept:
       description: >-
         A concept as a list or answer names it: its summary as A2 projects it and whether it is active. Only `code`
@@ -2968,6 +3041,66 @@ components:
             On a `retire`, a reference that is no concept code, as the file writes it (in 26.09d `K22` and `ROOT`). It
             names no concept.
           type: 'string'
+    ReplacementsAnswer:
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'results']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        results:
+          description: 'One per key of the request, at the same position.'
+          type: 'array'
+          items:
+            $ref: '#/components/schemas/ReplacementsResult'
+    ReplacementsResult:
+      oneOf:
+        - type: 'object'
+          additionalProperties: false
+          required: ['key', 'outcome', 'replacements']
+          properties:
+            key:
+              type: 'string'
+            outcome:
+              const: 'found'
+            active:
+              description: >-
+                Whether the release holds the code as active. Absent where it holds no concept of the code, only rows of
+                its history.
+              $ref: '#/components/schemas/Reached/properties/active'
+            replacements:
+              description: >-
+                One per merge the history file records of the code into another, never cut: a release with more than 100
+                rows for one code is not built.
+              type: 'array'
+              maxItems: 100
+              items:
+                $ref: '#/components/schemas/Replacement'
+        - $ref: '#/components/schemas/UnfoundKey'
+    Replacement:
+      description: >-
+        A `merge` row of the history file: its date, and the concept that remains, as a list names it (only `code` where
+        the release holds no concept of it).
+      type: 'object'
+      additionalProperties: false
+      required: ['code', 'action', 'date']
+      properties:
+        code:
+          type: 'string'
+        name:
+          $ref: '#/components/schemas/Concept/properties/name'
+        status:
+          $ref: '#/components/schemas/Concept/properties/status'
+        deprecated:
+          $ref: '#/components/schemas/Concept/properties/deprecated'
+        active:
+          $ref: '#/components/schemas/Reached/properties/active'
+        action:
+          const: 'merge'
+        date:
+          $ref: '#/components/schemas/HistoryEvent/properties/date'
     RelationshipKindsAnswer:
       type: 'object'
       additionalProperties: false

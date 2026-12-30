@@ -972,9 +972,9 @@ def _paths_with(place: str, value: str) -> list[str]:
 
 
 def _asked(client: TestClient, path: str) -> Response:
-    """`path` asked by its operation: POST with one key on the batch read, GET with a text on the search, GET on the
-    others."""
-    if path.endswith(':batchGet'):
+    """`path` asked by its operation: POST with one key on the routes that read by POST, GET with a text on the search,
+    GET on the others."""
+    if path.endswith((':batchGet', ':replacements')):
         return client.post(path, json={'codes': ['C12578']})
     if path.endswith(':search'):
         return client.get(path, params={'q': 'neoplasm', 'match': 'any'})

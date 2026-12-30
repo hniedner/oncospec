@@ -103,6 +103,7 @@ def built_operations() -> list[str]:
 
 
 BATCH_ROUTE: Final = '/terminology/{t}@{v}/concepts:batchGet'
+REPLACEMENTS_ROUTE: Final = '/terminology/{t}@{v}/concepts:replacements'
 
 
 @dataclass(frozen=True)
@@ -114,17 +115,17 @@ class BatchBounds:
     body_bytes: int
 
 
-def batch_bounds() -> BatchBounds:
+def batch_bounds(route: str = BATCH_ROUTE) -> BatchBounds:
     """`maxItems` and the keys' `maxLength` from `BatchRequest`, the body limit from the operation's
     `x-maxBodyBytes`."""
     document = contract()
     codes = document['components']['schemas']['BatchRequest']['properties']['codes']
-    body_bytes = document['paths'][BATCH_ROUTE]['post']['x-maxBodyBytes']
+    body_bytes = document['paths'][route]['post']['x-maxBodyBytes']
     return BatchBounds(codes['maxItems'], codes['items']['maxLength'], body_bytes)
 
 
-def batch_path(version: str = FIXTURE_VERSION, terminology: str = 'ncit') -> str:
-    return BATCH_ROUTE.format(t=terminology, v=version)
+def batch_path(version: str = FIXTURE_VERSION, terminology: str = 'ncit', route: str = BATCH_ROUTE) -> str:
+    return route.format(t=terminology, v=version)
 
 
 def concept_path(code: str, version: str = FIXTURE_VERSION, terminology: str = 'ncit') -> str:
