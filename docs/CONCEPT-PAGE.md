@@ -129,6 +129,14 @@ A page's address is the API's address of the same thing, without `/terminology`:
   narrower or broader hang on it. The caDSR export is always the current one (D37), so no address names it; the page does.
   What is chosen in the grid stands in `class` and `property`, only together, and `domain`, by the names of the grid's
   groups: `?class=same&property=same&domain=overlap`.
+  - **What it is for:** a curator sees whether there is already a data element like this one, and in which of its three
+    parts another differs: "15 of them differ only in the value domain".
+  - **The grid says fewer words than the table.** Its "same primary", "narrower" and "broader" are the table's. "Not
+    related" holds the table's "no primary concept" too. Of the value domains, "same" holds the same domain and the same
+    meanings; "overlap" holds "all these meanings and more", "part of these meanings", "half or more in common" and "same
+    kind of entry".
+  - **Not asked for:** data elements that are retired and archived are not listed; the API has them with `retired=include`.
+    A change of the release keeps the data element and drops the choice, since the words can differ in another release.
 - **The arrangement goes along** to the next concept, through a search, and to another release; group, filter, order and page do
   not. Filter, order and page are those of the parents and children; the other groups' own are not in the address.
 - **Not in it:** the divider's place, and what was opened or moved in the graph.

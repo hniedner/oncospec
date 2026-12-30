@@ -103,13 +103,14 @@
 {:else if all !== undefined}
 	<p>
 		<strong>{number(all)} related data {all === 1 ? 'element' : 'elements'}</strong>, the closest first.
-		{#if apart !== undefined}
+		{#if apart}
 			<strong>{number(apart)}</strong> of them {apart === 1 ? 'differs' : 'differ'} only in the value domain.
 		{/if}
 	</p>
 {/if}
 <p class="quiet">
-	Worked out by OncoSpec from the concepts, not stated by caDSR.
+	Worked out by OncoSpec from the concepts{related.counts ? ` (rule ${related.counts.own.version})` : ''}, not stated by
+	caDSR.
 	{#if related.counts?.noHierarchy}Without an NCIt release nothing is told narrower or broader.{/if}
 </p>
 
@@ -206,7 +207,8 @@
 		align-items: start;
 	}
 
-	@media (width >= 1100px) {
+	/* Beside the table only where its four columns have room. */
+	@media (width >= 1200px) {
 		.related {
 			grid-template-columns: minmax(0, 1fr) minmax(0, 27rem);
 		}
@@ -224,9 +226,22 @@
 		padding: 0;
 	}
 
+	/* From here on the four columns share the width there is, and long words wrap: none is cut off. */
 	@media (width >= 700px) {
 		.sideways {
 			display: none;
+		}
+
+		.list :global(table) {
+			table-layout: fixed;
+		}
+
+		.list :global(th:nth-child(1)) {
+			width: 30%;
+		}
+
+		.list :global(th:nth-child(3)) {
+			width: 20%;
 		}
 	}
 
@@ -234,11 +249,11 @@
 		display: inline-flex;
 		gap: 0.4rem;
 		align-items: center;
-		white-space: nowrap;
 	}
 
+	/* A tag goes to the next line whole. */
 	.tag {
-		white-space: nowrap;
+		display: inline-block;
 	}
 
 	.below {

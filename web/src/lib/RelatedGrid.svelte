@@ -246,6 +246,18 @@
 		}
 	}
 
+	/* On the narrowest screens too: "narrower" beside "broader", and a number of four digits. */
+	@media (width < 360px) {
+		th {
+			font-size: 0.65rem;
+		}
+
+		tbody strong {
+			font-size: 0.85rem;
+			white-space: nowrap;
+		}
+	}
+
 	@media (forced-colors: active) {
 		.share {
 			forced-color-adjust: none;

@@ -134,3 +134,26 @@ test('at 320 px the page does not scroll sideways, and the grid can be reached',
 		await expect(field).toBeInViewport({ ratio: 1 });
 	}
 });
+
+test('no column of the table is cut off beside or above the grid', async ({ page }) => {
+	// The longest words the table can say, which the fixture's few elements do not call for.
+	await page.route(/\/related\?/, async (route) => {
+		const response = await route.fetch();
+		const body = (await response.json()) as { related: Record<string, object>[] };
+		for (const row of body.related) {
+			Object.assign(row['objectClass'] ?? {}, { word: 'same-primary-concept' });
+			Object.assign(row['property'] ?? {}, { word: 'same-primary-concept' });
+			Object.assign(row['valueDomain'] ?? {}, { word: 'all-meanings-and-more' });
+		}
+		await route.fulfill({ response, json: body });
+	});
+	const box = page.getByRole('region', { name: 'Table of related data elements' });
+
+	for (const width of [700, 900, 1100, 1280, 1440]) {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto(address());
+		await expect(rows(page).first()).toContainText('all these meanings and more');
+
+		expect(await box.evaluate((held) => held.scrollWidth - held.clientWidth), `at ${width} px`).toBeLessThanOrEqual(0);
+	}
+});
