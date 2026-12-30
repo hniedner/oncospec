@@ -1,12 +1,13 @@
-"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A7, A9, A17, B2, B4, P1, P5), as
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A9, A17, B2, B4, P1, P5), as
 `spec/openapi.yaml` states them.
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, encoded slashes, CORS,
 internal errors, D17; the trace and the logger in `tracing`), `reads` (the reader role, the time limits, a read within
 its limit and the listing of states), `answers` (the parameters, the query check, caching and tags), `keys` (the body
 of a batch: its rules and bounds), and the routes by area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4, A17),
-`relationships` (A5), `kinds` (A6), `history` (A7), `value_sets` (A9), `registry` (B2),
-`permissible_values` (B4) and `platform` (P1, P5); and `pages`, the web pages' built files, only when asked for.
+`relationships` (A5), `kinds` (A6), `history` (A7), `search` (A8), `value_sets` (A9),
+`registry` (B2), `permissible_values` (B4) and `platform` (P1, P5); and `pages`, the web pages' built files, only when
+asked for.
 """
 
 import asyncio
@@ -45,6 +46,7 @@ from oncospec.service.reads import ServiceError
 from oncospec.service.reads import Store
 from oncospec.service.registry import Registry
 from oncospec.service.relationships import Relationships
+from oncospec.service.search import Search
 from oncospec.service.terminology import Terminology
 from oncospec.service.value_sets import ValueSets
 
@@ -55,23 +57,8 @@ if TYPE_CHECKING:
 __all__ = ['TIME_LIMITS', 'ServiceError', 'create_app', 'serve']
 
 
-def create_app(pages: Path | None = None) -> FastAPI:
-    """The service as an ASGI app; its lifespan opens the reader's connection pool and checks the role. With `pages`, it
-    also answers the web pages built in that folder."""
-    reads = Store()
-
-    @asynccontextmanager
-    async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
-        try:
-            await reads.open()
-            yield
-        finally:
-            await reads.close()
-
-    terminology = Terminology(reads)
-    platform = Platform(reads)
-    hierarchy = Hierarchy(reads)
-    app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False, lifespan=lifespan)
+def _answer_failures(app: FastAPI) -> None:
+    """The problems (D16) and the middleware (D17) around every route of `app`."""
     app.add_exception_handler(ProblemError, on_problem)
     app.add_exception_handler(RequestValidationError, on_invalid)
     app.add_exception_handler(HTTPException, on_routing)
@@ -80,6 +67,29 @@ def create_app(pages: Path | None = None) -> FastAPI:
     app.add_middleware(PublicCORS, routes=app.routes)  # the app's own list, which the routes below are added to
     app.add_middleware(EncodedSlashes)
     app.add_middleware(TraceContext)
+
+
+def create_app(pages: Path | None = None, search: Path | None = None) -> FastAPI:
+    """The service as an ASGI app; its lifespan opens the reader's connection pool and checks the role. With `pages`, it
+    also answers the web pages built in that folder; with `search`, it searches by the indexes in that one."""
+    reads = Store()
+    searches = Search(reads, search)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+        try:
+            await reads.open()
+            await searches.open()
+            yield
+        finally:
+            searches.close()
+            await reads.close()
+
+    terminology = Terminology(reads)
+    platform = Platform(reads)
+    hierarchy = Hierarchy(reads)
+    app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False, lifespan=lifespan)
+    _answer_failures(app)
     concepts = '/terminology/{t}@{v}/concepts/{code}'
     value_sets = ValueSets(reads)
     registry = Registry(reads)
@@ -92,6 +102,7 @@ def create_app(pages: Path | None = None) -> FastAPI:
         '/terminology/{t}/versions': terminology.list_versions,
         '/terminology/{t}/channels': terminology.list_channels,
         concepts: terminology.get_concept,
+        '/terminology/{t}@{v}/concepts:search': searches.get_concepts,
         f'{concepts}/parents': hierarchy.get_parents,
         f'{concepts}/children': hierarchy.get_children,
         f'{concepts}/ancestors': hierarchy.get_ancestors,
@@ -116,21 +127,24 @@ def create_app(pages: Path | None = None) -> FastAPI:
     return app
 
 
-async def _check() -> None:
+async def _check(search: Path | None) -> None:
     reads = Store()
+    searches = Search(reads, search)
     try:
         await reads.open()
+        await searches.open()
     finally:
+        searches.close()
         await reads.close()
 
 
-def serve(host: str, port: int, pages: Path | None = None) -> None:
-    """Run the service with uvicorn until it is stopped. Before anything starts, the pages are read and the reader's
-    connection is opened and checked once, so a refusal is a ServiceError to the caller and not a failed startup
-    inside uvicorn. Forwarded headers are not read (`FORWARDED_ALLOW_IPS` notwithstanding): the client logged is the
-    connection's peer."""
-    app = create_app(pages)
-    asyncio.run(_check())
+def serve(host: str, port: int, pages: Path | None = None, search: Path | None = None) -> None:
+    """Run the service with uvicorn until it is stopped. Before anything starts, the pages are read, and the reader's
+    connection and the search indexes are opened and checked once, so a refusal is a ServiceError to the caller and not
+    a failed startup inside uvicorn. Forwarded headers are not read (`FORWARDED_ALLOW_IPS` notwithstanding): the client
+    logged is the connection's peer."""
+    app = create_app(pages, search)
+    asyncio.run(_check(search))
     uvicorn.run(app, host=host, port=port, log_config=_log_config(), proxy_headers=False)
 
 

@@ -30,7 +30,8 @@
     "limits": {
       "unequal-lists": 702,
       "no-origin": 1066,
-      "compound": 2259
+      "compound": 2259,
+      "other-source": 1422
     }
   },
   "sample": [
@@ -1140,8 +1141,8 @@
     ]
   },
   "seconds": {
-    "export": 71.2,
-    "store": 17.5
+    "export": 45.8,
+    "store": 10.2
   },
   "failures": []
 }

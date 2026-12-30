@@ -22,8 +22,8 @@ info:
     `/problems/unknown-route`: an encoded slash never stands for a separator of the path.
 
 
-    Paging (X4). A list of A4, and the top concepts (A17), are read in pages of 100 by an opaque cursor and state their
-    `total`. Parents, children and top concepts are ordered by code number; ancestors and descendants by depth, then code number; paths step by step
+    Paging (X4). A list of A4, and the top concepts (A17), are read in pages of 100, a search (A8) in pages of 20, by an opaque
+    cursor, and state their `total`. Parents, children and top concepts are ordered by code number; ancestors and descendants by depth, then code number; paths step by step
     by code number from the concept up. Its `next` and `nextCursor` name the next page and are null on the last
     one, so a list never ends silently. A cursor is bound to its list, its concept, the release read and, for
     descendants, its `maxDepth`, so a walk that began on `current` stays on that release. It is taken only as
@@ -33,7 +33,7 @@ info:
 
     Caching (X11). Every answer that is not a problem carries a strong `ETag`, the SHA-256 of its body; a read whose
     `If-None-Match` matches it (weak comparison, RFC 9110, 13.1.2) is 304 without a body. A concept read that names its
-    release, and a list of one, may be cached for a day, since a published state never changes; a `current` read and
+    release, and a list of one, may be cached for a day, since a published state never changes; a `current` read, a search and
     the platform routes for a minute, and then only revalidated (`must-revalidate`), since an activation changes
     them; a problem is never stored. There is no `Last-Modified`, so
     `If-Modified-Since` is ignored. The tag is strong while the service sends one encoding.
@@ -824,6 +824,119 @@ paths:
           $ref: '#/components/responses/problem'
         '503':
           $ref: '#/components/responses/storeUnavailable'
+  '/terminology/{t}@{v}/concepts:search':
+    get:
+      operationId: 'searchConcepts'
+      x-operation: 'A8'
+      summary: 'A page of the concepts with a word of a text in one of their names, best first.'
+      description: >-
+        A search by words. A concept is found where one of its names, its preferred name (`P108`) or a synonym (`P90`), holds
+        at least one of the words of `q`. Case and accents are set aside, and nothing else: words are compared whole
+        and as the release spells them, so `neoplasm` does not find `neoplasms`. Retired concepts are found too, and
+        say so.
+
+        The match and the order are computed by this project, not published by the source: `ranking` names the
+        package, its version and its rules. A name equal to `q` comes before the others; how the rest is ordered is
+        the package's and may change with the package, never within one index.
+
+        The index is a file the service opens at its start. A release without one is `/problems/search-not-built`. The
+        filters `status`, `property` and `valueSet` that the catalogue lists are not built: each is
+        `/problems/filter-not-built`, never ignored. A text of more than 64 words is
+        `/problems/invalid-request`.
+
+        Few searches run at once. One that cannot begin within a quarter of the operation's time limit, or has no answer
+        within the whole, is `/problems/search-unavailable`, and so is every search once the index file was replaced
+        or removed under the service; where the content store was the one waited for last, it is
+        `/problems/store-unavailable`. Because an index can be made again for the same release, an answer may be
+        cached for a minute only, as a `current` read is.
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/searchText'
+        - $ref: '#/components/parameters/match'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the concepts found, in the content state the index was made from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchPage'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/searchUnavailable'
+    head:
+      operationId: 'headSearch'
+      x-operation: 'A8'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/searchText'
+        - $ref: '#/components/parameters/match'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the search answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/searchUnavailableHead'
   '/terminology/{t}@{v}/concepts/{code}/paths':
     get:
       operationId: 'getPaths'
@@ -2095,6 +2208,26 @@ components:
         type: 'string'
         pattern: '^[A-Za-z0-9_-]+$'
         maxLength: 512
+    searchText:
+      name: 'q'
+      in: 'query'
+      required: true
+      description: >-
+        The text to find: 1 to 200 characters, of which at least one is no space, and none is a control character.
+      schema:
+        type: 'string'
+        pattern: '^[^\x00-\x1f\x7f-\x9f]*[^\s\x00-\x1f\x7f-\x9f][^\x00-\x1f\x7f-\x9f]*$'
+        maxLength: 200
+    match:
+      name: 'match'
+      in: 'query'
+      required: true
+      description: >-
+        How the words must match, always said. `any`: at least one of them. Further values are added when they are
+        built; what a value means never changes.
+      schema:
+        type: 'string'
+        enum: ['any']
     maxDepth:
       name: 'maxDepth'
       in: 'query'
@@ -2319,6 +2452,28 @@ components:
           $ref: '#/components/headers/NoStoreCacheControl'
         traceparent:
           $ref: '#/components/headers/traceparent'
+    searchUnavailable:
+      description: 'The problem `/problems/search-unavailable` or `/problems/store-unavailable`, with when to ask again.'
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+        Cache-Control:
+          $ref: '#/components/headers/NoStoreCacheControl'
+        traceparent:
+          $ref: '#/components/headers/traceparent'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    searchUnavailableHead:
+      description: 'The headers of `/problems/search-unavailable` or `/problems/store-unavailable`, without its body.'
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+        Cache-Control:
+          $ref: '#/components/headers/NoStoreCacheControl'
+        traceparent:
+          $ref: '#/components/headers/traceparent'
     problemHead:
       description: 'The headers of a problem answer, without its body.'
       headers:
@@ -2368,10 +2523,13 @@ components:
         - '/problems/unknown-value-set'
         - '/problems/unknown-registry-item'
         - '/problems/history-not-published'
+        - '/problems/search-not-built'
         - '/problems/method-not-allowed'
         - '/problems/internal'
         - '/problems/unreadable-layout'
+        - '/problems/filter-not-built'
         - '/problems/store-unavailable'
+        - '/problems/search-unavailable'
         - '/problems/payload-too-large'
         - '/problems/unsupported-media-type'
     State:
@@ -2687,6 +2845,76 @@ components:
           $ref: '#/components/schemas/Reached/properties/active'
         childCount:
           $ref: '#/components/schemas/Related/properties/childCount'
+    SearchHit:
+      description: >-
+        A concept found: its summary as A2 projects it (absent fields as there), whether it is active, the number of
+        its children, and the kind of its name that matched best.
+      type: 'object'
+      additionalProperties: false
+      required: ['code', 'active', 'childCount', 'matched']
+      properties:
+        code:
+          type: 'string'
+        name:
+          $ref: '#/components/schemas/Concept/properties/name'
+        status:
+          $ref: '#/components/schemas/Concept/properties/status'
+        deprecated:
+          $ref: '#/components/schemas/Concept/properties/deprecated'
+        active:
+          $ref: '#/components/schemas/Reached/properties/active'
+        childCount:
+          $ref: '#/components/schemas/Related/properties/childCount'
+        matched:
+          description: >-
+            The property of the name that matched best: `P108`, the preferred name, also where a synonym reads the
+            same; or `P90`, a synonym.
+          type: 'string'
+          enum: ['P108', 'P90']
+    SearchPage:
+      description: >-
+        A page of the concepts found, best first, by a fixed size of 20. Nothing found is `[]` with `total` 0. The
+        route takes only `q`, `match` and `cursor`; any other query parameter but the filters it names, or one given
+        twice, is `/problems/invalid-request`.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'q', 'match', 'ranking', 'hits', 'total', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        q:
+          description: 'The text as it was read.'
+          type: 'string'
+        match:
+          type: 'string'
+          enum: ['any']
+        ranking:
+          description: >-
+            What computed the match and the order, in words: the package, its version, the way of matching, its
+            ranking and its rule for words. A text to show and to compare, not to parse.
+          type: 'string'
+        hits:
+          type: 'array'
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/SearchHit'
+        total:
+          description: >-
+            The number of concepts with at least one of the words in one of their names. It is no measure of how many
+            are of use: every word more finds more.
+          type: 'integer'
+          minimum: 0
+        next:
+          description: >-
+            The path of the next page, pinned to the release read, with the text and the match; null on the last page.
+          type: ['string', 'null']
+        nextCursor:
+          description: >-
+            The next page's cursor; null on the last page. It continues only the same text and match on the same
+            release, index and ranking.
+          type: ['string', 'null']
     TopConceptList:
       description: >-
         A page of the concepts without a parent. See `ChildList` for paging; the list is of the release and names no
