@@ -52,6 +52,9 @@ VALUE_SETS: Final = ('C126659', 'C116977', 'C118464')
 """Value sets of the fixture: flagged `Yes` with three members, without a flag with nine, flagged `Yes` with none."""
 ITEMS: Final = (('2178126', '1'), ('2178126', '2'), ('2262145', '1'))
 """Data elements of the caDSR fixture: two versions of one id, and one with a derivation."""
+DOMAINS: Final = (('3292828', '1'), ('6132681', '1'), ('2896868', '1'), ('2018550', '1'))
+"""Value domains of the caDSR fixture: one with 47 values and concepts, one with unequal lists, one with a compound
+code, one without a list."""
 
 
 def _valid(value: object, name: str) -> bool:
@@ -75,13 +78,22 @@ def steer(values: dict[str, object], codes: list[str], version: str) -> dict[str
     return steered
 
 
-def _steered_item(values: dict[str, object]) -> dict[str, object]:
-    """A registry route's id, and version where it takes one, steered to a data element of the export, two in three."""
+def _steered_item(values: dict[str, object], items: tuple[tuple[str, str], ...]) -> dict[str, object]:
+    """A registry route's id, and version where it takes one, steered to one of the export's `items`, two in three."""
     valid = _valid(values.get('id'), 'itemId') and ('v' not in values or _valid(values['v'], 'itemVersion'))
     if not valid or (number := int(str(values['id']))) % 3 == 0:
         return dict(values)
-    held: dict[str, str] = dict(zip(('id', 'v'), ITEMS[number // 3 % len(ITEMS)], strict=True))
+    held: dict[str, str] = dict(zip(('id', 'v'), items[number // 3 % len(items)], strict=True))
     return {name: held[name] for name in values}
+
+
+def _steered_release(query: dict[str, object], version: str) -> dict[str, object]:
+    """A `terminology=` of the form of a release steered to the loaded one, by its version or `current`; any other, the
+    negative cases, is left as generated."""
+    named = query.get('terminology')
+    if not isinstance(named, str) or re.fullmatch(r'[a-z]+@[^@]+', named) is None or len(named) % 3 == 0:
+        return query
+    return query | {'terminology': f'ncit@{"current" if len(named) % 3 == 1 else version}'}
 
 
 @pytest.fixture
@@ -94,10 +106,18 @@ def api(database: Database, loaded: State, tmp_path: Path) -> Generator[OpenApiS
     schema.app = create_app()
 
     @schema.hook
-    def map_path_parameters(_context: object, path_parameters: dict[str, object] | None) -> dict[str, object] | None:
+    def map_path_parameters(
+        context: schemathesis.HookContext, path_parameters: dict[str, object] | None
+    ) -> dict[str, object] | None:
         if path_parameters is None or 't' in path_parameters:
             return path_parameters and steer(path_parameters, codes, loaded.version)
-        return _steered_item(path_parameters)
+        assert context.operation is not None
+        domain = context.operation.path.startswith('/registry/value-domains/')
+        return _steered_item(path_parameters, DOMAINS if domain else ITEMS)
+
+    @schema.hook
+    def map_query(_context: object, query: dict[str, object] | None) -> dict[str, object] | None:
+        return query and _steered_release(query, loaded.version)
 
     try:
         yield schema
