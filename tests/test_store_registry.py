@@ -1,11 +1,13 @@
 # pyright: reportAny=false, reportExplicitAny=false
 """Behaviour of `oncospec.store` and of `oncospec load` and `activate` for a registry state (#32): the caDSR state
-built from the committed fixture, loaded into PostgreSQL in table layout 4.
+built from the committed fixture, loaded into PostgreSQL in table layout 5.
 
 The expected tables, columns, keys and indexes are the design's (the issue's design comment), and the expected rows
-are the built files' own lines; none is read back from the loader.
+are the built files' own lines; none is read back from the loader. Layout 5 adds the tables the loader derives from
+the rows it has loaded (#171); their names and columns are not fixed here, only how many rows they hold.
 """
 
+from collections import Counter
 import json
 import re
 from typing import TYPE_CHECKING
@@ -49,7 +51,7 @@ FILES: Final = {
     **{table: f'{table}.jsonl' for table in (*ITEM_TABLES, 'permissible_values', 'concept_usage')},
     'export': 'export.json',
 }
-"""Each table of layout 4 with the file it holds, one row per line."""
+"""Each table of the layout that holds a file, one row per line."""
 
 
 def load(database: Database, state_dir: Path) -> None:
@@ -81,17 +83,17 @@ def rows(database: Database, query: str, *arguments: str) -> list[tuple[Any, ...
     return database.run(fetch)
 
 
-def test_a_registry_state_is_loaded_into_a_schema_of_its_own_in_layout_four(database: Database, tmp_path: Path) -> None:
+def test_a_registry_state_is_loaded_into_a_schema_of_its_own_in_layout_five(database: Database, tmp_path: Path) -> None:
     """Given the caDSR fixture built, when it is loaded, then its catalogue row says kind `registry`, source `cadsr`,
-    version 2026-07-01 and layout 4, it resolves to a schema `state_<n>`, and nothing is made current."""
+    version 2026-07-01 and layout 5, it resolves to a schema `state_<n>`, and nothing is made current."""
     load(database, build_registry_state(tmp_path / 'registry'))
 
     state = registry(database)
 
-    assert (state.kind, state.source, state.version, state.layout) == ('registry', 'cadsr', REGISTRY_VERSION, 4)
+    assert (state.kind, state.source, state.version, state.layout) == ('registry', 'cadsr', REGISTRY_VERSION, 5)
     assert state.schema.startswith('state_')
     assert rows(database, 'select kind, source, version, layout from oncospec.states') == [
-        ('registry', 'cadsr', REGISTRY_VERSION, 4)
+        ('registry', 'cadsr', REGISTRY_VERSION, 5)
     ]
     assert resolve(database, 'cadsr', 'current', 'registry') is None
     assert rows(database, 'select * from oncospec.current') == []
@@ -251,15 +253,17 @@ def _expected_columns() -> list[tuple[str, str, str, str, str, str]]:
     )
 
 
-def test_a_loaded_registry_state_has_the_tables_of_layout_four(database: Database, tmp_path: Path) -> None:
-    """Contract (D8): layout 4 is one table per file in the state's schema, each with the line as `document jsonb` and
+def test_each_file_of_a_loaded_registry_state_has_its_table_and_every_table_its_statistics(
+    database: Database, tmp_path: Path
+) -> None:
+    """Contract (D8): there is one table per file in the state's schema, each with the line as `document jsonb` and
     the columns a read queries generated from it, the items keyed by (public_id, version), the permissible values by
     their position and indexed by value domain, concept usage indexed by code and by data element, one more index for
-    each of the five used-by lists, and the planner's statistics taken in the load."""
+    each of the five used-by lists, and the planner's statistics taken in the load, of the derived tables too."""
     load(database, build_registry_state(tmp_path / 'registry'))
     schema = registry(database).schema
 
-    assert sorted(rows(database, _COLUMNS, schema)) == _expected_columns()
+    assert sorted(each for each in rows(database, _COLUMNS, schema) if each[0] in FILES) == _expected_columns()
     designed = [(table, True, True, 'btree', ['public_id', 'version']) for table in ITEM_TABLES] + [
         ('permissible_values', True, True, 'btree', ['position']),
         (
@@ -274,8 +278,43 @@ def test_a_loaded_registry_state_has_the_tables_of_layout_four(database: Databas
     ]
     found = rows(database, _INDEXES, schema)
     assert [each for each in designed if each not in found] == []
-    assert len(rows(database, _INDEX_DEFINITIONS, schema)) == len(designed) + len(USED_BY)
-    assert sorted(rows(database, _ANALYSED, schema)) == sorted((table,) for table in FILES)
+    indexes = [each for each in rows(database, _INDEX_DEFINITIONS, schema) if each[0] in FILES]
+    assert len(indexes) == len(designed) + len(USED_BY)
+    assert sorted(rows(database, _ANALYSED, schema)) == sorted(rows(database, _TABLES, schema))
+
+
+_TABLES: Final = 'select tablename::text from pg_tables where schemaname = $1'
+
+
+def _derived_rows(state_dir: Path) -> list[int]:
+    """How many rows each derived table holds, from the built files: one for each data element, one for each value
+    domain and meaning (the codes of its concepts, a meaning without any being itself), and one for each value domain
+    and written value (trimmed, in lower case)."""
+    meanings: set[tuple[object, ...]] = set()
+    written: set[tuple[object, ...]] = set()
+    for line in lines(state_dir, 'permissible_values'):
+        domain = (line['value_domain']['PublicId'], line['value_domain']['Version'])
+        codes = frozenset(token.strip() for token in (line.get('MEANINGCONCEPTS') or '').split(',') if token.strip())
+        meanings.add((domain, codes or (line['VMPUBLICID'], line['VMVERSION'])))
+        if text := (line.get('VALIDVALUE') or '').strip():
+            written.add((domain, text.lower()))
+    return [len(lines(state_dir, 'data_elements')), len(meanings), len(written)]
+
+
+def test_the_loader_derives_a_row_per_data_element_and_per_meaning_and_written_value_of_each_domain(
+    database: Database, tmp_path: Path
+) -> None:
+    """Given the caDSR fixture loaded, then beside the files' tables the state's schema holds tables with as many rows
+    as there are data elements, as there are pairs of value domain and meaning, and as pairs of value domain and
+    written value."""
+    state_dir = build_registry_state(tmp_path / 'registry')
+    load(database, state_dir)
+    schema = registry(database).schema
+
+    derived = [table for (table,) in rows(database, _TABLES, schema) if table not in FILES]
+    counts = Counter(rows(database, f'select count(*) from {schema}.{table}')[0][0] for table in derived)  # noqa: S608
+
+    assert not Counter(_derived_rows(state_dir)) - counts, (derived, counts)
 
 
 def _manifest(change: Callable[[dict[str, Any]], object]) -> Callable[[Path], None]:
