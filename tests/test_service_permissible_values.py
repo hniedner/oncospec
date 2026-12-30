@@ -98,7 +98,8 @@ CHECKED: Final = values_path('700@1')
 NCIT_LICENSE: Final = {
     'spdx': 'CC-BY-4.0',
     'url': 'https://creativecommons.org/licenses/by/4.0/',
-    'attribution': f'NCI Thesaurus {FIXTURE_VERSION} (September 28, 2026), National Cancer Institute',
+    'attribution': f'NCI Thesaurus {FIXTURE_VERSION} (September 28, 2026), National Cancer Institute'
+    + f'; history from subset_cumulative_history_{FIXTURE_VERSION}.zip',
     'statedBy': 'https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/ThesaurusTermsofUse.htm',
 }
 LONG: Final = values_path('800@1')
@@ -222,6 +223,7 @@ def expected_checked(*, history: bool = True) -> list[dict[str, Any]]:
             spoken('C900002', 'unknown', None, **unequal),
             spoken('C900003', 'unknown', None, **unequal),
             limits=['unequal-lists'],
+            origins=NCIT,
         ),
         meant(9),
     ]
@@ -368,6 +370,7 @@ def expected_value(item: Element) -> dict[str, Any]:
         name=text_of(item, 'VALUEMEANING'),
         description=text_of(item, 'MEANINGDESCRIPTION'),
         limits=['unequal-lists'] if unequal else [],
+        origins=text_of(item, 'MEANINGCONCEPTORIGIN') if unequal else None,
         concepts=concepts,
     )
     held = present(
@@ -666,7 +669,8 @@ def test_a_walk_begun_with_no_release_current_stays_unchecked_after_one_is_activ
 
     second = answered(unchecked, f'{LONG}?cursor={cursor}')
 
-    assert (second['notChecked'], 'checkedAgainst' in second) == (NOT_CHECKED, False)
+    assert second['notChecked'] == 'no NCIt release was current when this walk began'
+    assert 'checkedAgainst' not in second
     assert 'check' not in second['values'][0]['meaning']['concepts'][0]
     named = f'{LONG}?terminology=ncit@{FIXTURE_VERSION}&cursor={cursor}'
     refused_cursor(unchecked, named)
@@ -733,6 +737,18 @@ def test_an_issued_cursor_altered_is_refused(checked: TestClient, rewrite: Calla
     refused_cursor(checked, f'{LONG}?cursor={quote(rewrite(cursor), safe="%")}')
 
     assert answered(checked, f'{LONG}?cursor={cursor}')['values']
+
+
+@pytest.mark.parametrize('position', [2**63, -(2**63) - 1, 10**40, 0, -1, True, 1.0, '1', None])
+def test_a_cursor_with_a_position_no_value_can_have_is_refused(checked: TestClient, position: object) -> None:
+    """Given the cursor of a walk rewritten to the export's first domain, which holds position 1, then with 1 it is
+    followed, and with a position no value can have, `true` among them, it is refused."""
+    held = parts_of(cursor_of(checked, LONG))
+    assert held[2] == '800@1'
+    held[2] = '700@1'
+
+    assert answered(checked, f'{CHECKED}?cursor={cursor_holding([*held[:-1], 1])}')['values']
+    refused_cursor(checked, f'{CHECKED}?cursor={cursor_holding([*held[:-1], position])}')
 
 
 def test_a_cursor_one_past_the_end_is_refused(checked: TestClient) -> None:

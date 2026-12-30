@@ -32,6 +32,7 @@ from oncospec.service.hierarchy import NOT_ISSUED
 from oncospec.service.hierarchy import cursor_parts
 from oncospec.service.hierarchy import cursor_text
 from oncospec.service.hierarchy import item_summary
+from oncospec.service.history import history_license
 from oncospec.service.history import merges
 from oncospec.service.problems import ProblemError
 from oncospec.service.reads import readable
@@ -61,6 +62,7 @@ _NOTE: Final = (
     'An active code can have a rewritten definition, or its concept can have been split, since the reference was made; '
     'this check does not see that.'
 )
+_LAST: Final = 2**63 - 1  # the largest position PostgreSQL's bigint holds
 _RELEASE: Final = re.compile(pattern('release'))
 _ITEM: Final = re.compile(f'{pattern("itemId").strip("^$")}@{pattern("itemVersion").strip("^$")}')
 
@@ -81,9 +83,11 @@ _VALUES: Final = """select p.position, p.document, m.document
 
 @dataclass(frozen=True)
 class _Release:
-    """The NCIt release the references are checked against, and what it holds of a page's codes: each one's `check`."""
+    """The NCIt release the references are checked against, with the licence of what is shown from it, and what it holds
+    of a page's codes: each one's `check`."""
 
     answer: dict[str, str]
+    license: dict[str, str]
     checks: dict[str, dict[str, object]]
 
 
@@ -100,6 +104,8 @@ def _continued(cursor: str, item: str, state: store.State, answer: dict[str, str
     match cursor_parts(cursor):
         case [str(name), str(export), str(of), str() | None as release, int(position)] if (
             name == _LIST
+            and type(position) is int  # `true` is an int too
+            and 0 < position <= _LAST
             and _RELEASE.fullmatch(f'{REGISTRY}@{export}')
             and _ITEM.fullmatch(of)
             and (release is None or _RELEASE.fullmatch(release))
@@ -149,7 +155,8 @@ async def _checked(connection: PoolConnectionProxy, release: store.State, codes:
             pass  # the release was built without the file that names them, so the answer has no `replacements`
     checks: dict[str, dict[str, object]] = {code: {'status': 'active'} for code in held}
     checks |= {code: {'status': 'retired', **replaced.get(code, {})} for code in retired}
-    return _Release(state_answer(release, date), checks)
+    answer = state_answer(release, date)
+    return _Release(answer, (history_license if replaced else license_of)(answer), checks)
 
 
 def _references(meaning: dict[str, object]) -> list[dict[str, object]]:
@@ -182,7 +189,9 @@ def _value(value: dict[str, object], meaning: dict[str, object], release: _Relea
     shape = {'id': 'VMPUBLICID', 'version': 'VMVERSION', 'name': 'VALUEMEANING', 'description': 'MEANINGDESCRIPTION'}
     read = cast('dict[str, object]', meaning.get('parsed_by_builder', {}))
     concepts = [_concept(concept, release) for concept in _references(meaning)]
-    besides = {'limits': read.get('limits'), 'concepts': concepts}
+    # Lists of unequal length are not paired (D4), so what the export wrote of the origins stands here, or nowhere.
+    origins = meaning.get('MEANINGCONCEPTORIGIN') if read.get('limits') else None
+    besides = {'limits': read.get('limits'), 'origins': origins, 'concepts': concepts}
     held = cast('dict[str, object]', shaped(meaning, {**shape}))
     return {**fields, 'meaning': held | {name: each for name, each in besides.items() if each}}
 
@@ -240,7 +249,7 @@ class PermissibleValues:
             'state': answer,
             'license': registry_license(answer),
             'valueDomain': {'id': public_id, 'version': version} | ({} if name is None else {'longName': name}),
-            **_against(checked),
+            **_against(checked, begun=place is not None),
             'total': total,
             'values': [_value(value, meaning, checked) for value, meaning in values],
             'next': None if following is None else _named(path, named, following),
@@ -250,10 +259,10 @@ class PermissibleValues:
         return tagged(request, body, {'Cache-Control': CURRENT_CACHE, **location})
 
 
-def _against(release: _Release | None) -> dict[str, object]:
+def _against(release: _Release | None, *, begun: bool) -> dict[str, object]:
     if release is None:
-        return {'notChecked': 'no NCIt release is current'}
-    return {'checkedAgainst': {**release.answer, 'license': license_of(release.answer), 'note': _NOTE}}
+        return {'notChecked': f'no NCIt release {"was current when this walk began" if begun else "is current"}'}
+    return {'checkedAgainst': {**release.answer, 'license': release.license, 'note': _NOTE}}
 
 
 def _named(path: str, release: str | None, cursor: str | None) -> str:

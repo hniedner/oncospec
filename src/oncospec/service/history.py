@@ -40,7 +40,7 @@ REPLACEMENTS: Final = '/terminology/{t}@{v}/concepts:replacements'
 _NOT_INCLUDED: Final = ['modify']
 
 
-def _license(answer: dict[str, str]) -> dict[str, str]:
+def history_license(answer: dict[str, str]) -> dict[str, str]:
     """The release's licence statement, its attribution naming the history file too (the owner's answer, #48), as EVS
     names it: the builder checks the member of that name, not what the operator called the zip."""
     statement = license_of(answer)
@@ -99,7 +99,7 @@ class Histories:
             raise ProblemError('unknown-concept', detail, answer)
         body = {
             'state': answer,
-            'license': _license(answer),
+            'license': history_license(answer),
             'concept': item_summary(code, found.document),
             'events': [_event(event) for event in found.events],
             'notIncluded': _NOT_INCLUDED,
@@ -118,5 +118,5 @@ class Histories:
                 found = await history.replacements(read.connection, state, code_keys(keys))
             except history.NoHistoryFileError as error:
                 raise _not_published(state, answer, error) from error
-        body = {'state': answer, 'license': _license(answer), 'results': [_replaced(key, found) for key in keys]}
+        body = {'state': answer, 'license': history_license(answer), 'results': [_replaced(key, found) for key in keys]}
         return JSONResponse(body, headers={'Cache-Control': 'no-store'})

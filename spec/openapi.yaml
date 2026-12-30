@@ -3637,7 +3637,8 @@ components:
       properties:
         system:
           description: >-
-            The origin as the export writes it; `unknown` where it names none for this place.
+            The origin as the export writes it; `unknown` where it names none for this place, or where its lists differ in
+            length, so that no origin can be placed.
           type: 'string'
         code:
           description: >-
@@ -3678,12 +3679,15 @@ components:
           type: 'string'
         limits:
           description: >-
-            `unequal-lists`: the export's lists of codes, origins and orders differ in length, so a missing one is not filled in.
+            `unequal-lists`: the export's lists of codes, origins and orders differ in length, so none is paired with a code.
           type: 'array'
           minItems: 1
           items:
             type: 'string'
             enum: ['unequal-lists']
+        origins:
+          description: 'Only with `unequal-lists`: the list of origins as the export writes it, where it writes one.'
+          type: 'string'
         concepts:
           type: 'array'
           minItems: 1
