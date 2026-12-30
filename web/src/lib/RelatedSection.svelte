@@ -130,6 +130,7 @@
 				<p role="alert">The related data elements did not come.</p>
 				<button type="button" class="plain" onclick={() => related.choose(query)}>Try again</button>
 			{:else}
+				<p class="quiet sideways">The table scrolls sideways: object class, property, value domain.</p>
 				<div class="list" bind:this={box}>
 					<DataTable
 						rows={related.entries}
@@ -189,9 +190,22 @@
 		}
 	}
 
-	/* About ten rows are seen; the table scrolls in its own box. */
+	/* About ten rows are seen; the table scrolls in its own box, whose edge shows that it is one. */
 	.list :global(.sdt-region) {
 		max-height: 44rem;
+		border: 1px solid var(--line);
+	}
+
+	/* The line above the table that tells of its state has no room of its own until it says something. */
+	.list :global(.sdt-status) {
+		min-block-size: 0;
+		padding: 0;
+	}
+
+	@media (width >= 700px) {
+		.sideways {
+			display: none;
+		}
 	}
 
 	.word {
