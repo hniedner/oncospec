@@ -766,6 +766,32 @@ def test_a_cursor_one_past_the_end_is_refused(checked: TestClient) -> None:
     refused_cursor(checked, f'{LONG}?cursor={cursor_holding(held)}')
 
 
+def test_a_cursor_at_the_domains_last_value_is_refused(checked: TestClient) -> None:
+    """Given a cursor that names the last value of the domain, which no page's cursor does as nothing follows it, then
+    it is refused, and the one before it is followed to that last value alone."""
+    held, total = parts_of(cursor_of(checked, LONG)), answered(checked, LONG)['total']
+    assert isinstance(held[-1], int)
+    last = held[-1] + total - 100
+
+    before = answered(checked, f'{LONG}?cursor={cursor_holding([*held[:-1], last - 1])}')
+    assert (len(before['values']), before['next']) == (1, None)
+    refused_cursor(checked, f'{LONG}?cursor={cursor_holding([*held[:-1], last])}')
+
+
+def test_a_cursor_at_a_value_of_a_domain_before_this_one_is_refused(checked: TestClient) -> None:
+    """Given a cursor of this domain at the export's first value, which another domain holds, then it is refused though
+    all of this domain's values follow it."""
+    held = parts_of(cursor_of(checked, LONG))
+
+    refused_cursor(checked, f'{LONG}?cursor={cursor_holding([*held[:-1], 1])}')
+
+
+def test_a_cursor_of_another_list_with_the_same_parts_is_refused(checked: TestClient) -> None:
+    held = parts_of(cursor_of(checked, LONG))
+
+    refused_cursor(checked, f'{LONG}?cursor={cursor_holding(["used-by", *held[1:]])}')
+
+
 # --- cost (D26) ------------------------------------------------------------------------------------------------------
 
 
