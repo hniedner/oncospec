@@ -14,10 +14,18 @@ const concept = (code: string, type: string) => ({
 });
 const batch = { results: [concept('C1', 'Virus'), concept('C2', 'Finding')] };
 
+/** A service that states no relation of the concept beside its parents and children; `answer` answers the rest. */
+const apiOf = (answer: typeof fetch) =>
+	new Api((path, request) =>
+		(path as string).includes('/relationships?')
+			? Promise.resolve(Response.json({ relationships: [], total: 0, next: null }))
+			: answer(path, request)
+	);
+
 /** The section over a parent C1 and a child C2; `away` turns the service off. */
 function section(view: Partial<TableAddress> = {}, next: string | null = null) {
 	const service = { away: false };
-	const api = new Api((path) => {
+	const api = apiOf((path) => {
 		if (service.away) return Promise.reject(new Error('away'));
 		const page = { children: [], total: 1, next: null };
 		return Promise.resolve(Response.json(path === '/more' ? page : batch));
@@ -104,7 +112,7 @@ test('a list read only in part is said so, and read again on request', async () 
 function large(view: Partial<TableAddress> = {}, waits = false) {
 	const held: (() => void)[] = [];
 	const service = { waits, away: false };
-	const api = new Api(async (_, request) => {
+	const api = apiOf(async (_, request) => {
 		if (service.waits) await new Promise<void>((resolve) => held.push(resolve));
 		if (service.away) throw new Error('away');
 		const { codes } = JSON.parse(request?.body as string) as { codes: string[] };
@@ -185,7 +193,7 @@ test('a filter typed while an address waits for its order by type is kept, and s
 
 test('a row that "Try again" brings takes its place in an order by type, also from a page out of sight', async () => {
 	let broken = true;
-	const api = new Api((path, request) => {
+	const api = apiOf((path, request) => {
 		if (path === '/more') {
 			if (broken) return Promise.reject(new Error('away'));
 			return Promise.resolve(Response.json({ children: [item('C300', 'Late')], total: 61, next: null }));
@@ -268,7 +276,7 @@ function filtered(children: { items: ReturnType<typeof item>[]; total: number; n
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children,
-		api: new Api(fetcher as typeof fetch),
+		api: apiOf(fetcher as typeof fetch),
 		view: { view: 'table', filter: 'none of these', order: '', page: 1, unknown: [] },
 		onview: vi.fn()
 	});
