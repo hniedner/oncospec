@@ -1903,8 +1903,8 @@ paths:
       x-operation: 'B2'
       summary: 'The versions of a data element that the current caDSR export holds.'
       description: >-
-        Only versions of this export: caDSR may hold others. In ascending order by the number before the dot, then by
-        the number after it (2.4 before 2.31), which is this project's order. Takes no query parameter.
+        Only versions of this export: caDSR may hold others. In ascending order of the decimal number a version is (2.31
+        before 2.4, 3.02 before 3.2), then by its text, which is this project's order. Takes no query parameter.
       security:
         - {}
         - registryKey: []
@@ -3821,7 +3821,8 @@ components:
           type: 'string'
     DataElementVersions:
       description: >-
-        The versions of one data element in the current export; not paged, an id has a handful.
+        The versions of one data element in the current export, all of them and never cut: an export with more than
+        100 versions of one data element is not built.
       type: 'object'
       additionalProperties: false
       required: ['state', 'license', 'id', 'versions']
@@ -3835,6 +3836,7 @@ components:
         versions:
           type: 'array'
           minItems: 1
+          maxItems: 100
           items:
             $ref: '#/components/schemas/DataElementVersion'
     ReferenceCheck:
