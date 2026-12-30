@@ -1,5 +1,5 @@
 # pyright: reportAny=false, reportExplicitAny=false
-"""Behaviour of `oncospec.ncit.build` in format 3 (#40): the declared kinds in `kinds.jsonl`, the roles and
+"""Behaviour of `oncospec.ncit.build` since format 3 (#40): the declared kinds in `kinds.jsonl`, the roles and
 associations held to them, and the bounds that keep an A5 cursor within the contract. Every document is synthetic."""
 
 import hashlib

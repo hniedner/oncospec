@@ -1483,6 +1483,191 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/storeUnavailableHead'
+  '/terminology/{t}@{v}/concept-statuses':
+    get:
+      operationId: 'getConceptStatuses'
+      x-operation: 'A16'
+      summary: 'The release''s own closed list of concept statuses.'
+      description: >-
+        The values a concept's `status` (A2) can have, as the release lists them (NCIt: the datatype
+        Concept_Status-enum), in its order, whether or not a concept holds them. The list is whole: it takes no filter
+        and is not paged. A release that declares no such list has no concept with a status, and the answer then has no
+        `conceptStatuses`.
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The concept statuses, in the content state they were read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConceptStatusList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headConceptStatuses'
+      x-operation: 'A16'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the concept statuses answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/terminology/{t}@{v}/semantic-types':
+    get:
+      operationId: 'getSemanticTypes'
+      x-operation: 'A16'
+      summary: 'The release''s own closed list of semantic types, and the types it writes that the list lacks.'
+      description: >-
+        The semantic types (NCIt: the property P106) as the release lists them (the datatype Semantic_Type-enum), in its
+        order, whether or not a concept holds them. The list is whole: it takes no filter and is not paged. NCIt also
+        writes types its own list lacks (26.09d: 5, on 12 concepts); `unlisted` names them, apart from the list. A
+        release that declares no such list is answered without `semanticTypes` and `unlisted`: no list is made from
+        what its concepts hold.
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The semantic types, in the content state they were read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SemanticTypeList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headSemanticTypes'
+      x-operation: 'A16'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the semantic types answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}@{v}/value-sets/{id}':
     get:
       operationId: 'getValueSet'
@@ -2633,8 +2818,8 @@ components:
                 type: 'string'
               layout:
                 description: >-
-                  The table layout the state is stored in: 4 for a terminology, 3 for a registry. The terminology
-                  routes read layout 4 only.
+                  The table layout the state is stored in: 5 for a terminology, 3 for a registry. The terminology
+                  routes read layout 5 only.
                 type: 'integer'
               manifestSha256:
                 description: 'The SHA-256 the loader recorded for the manifest file the state was built with.'
@@ -3422,6 +3607,53 @@ components:
         label:
           description: 'The label the release gives the code instead; absent where it gives none.'
           type: 'string'
+    ConceptStatusList:
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        conceptStatuses:
+          description: 'The release''s own list, in its order; absent where the release declares none.'
+          type: 'array'
+          maxItems: 6
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ConceptStatus'
+    SemanticTypeList:
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license']
+      dependentRequired:
+        semanticTypes: ['unlisted']
+        unlisted: ['semanticTypes']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        semanticTypes:
+          description: >-
+            The release's own list, in its order and as it spells each value; absent where the release declares none. A
+            release that lists more than 1,000 is not built, so the list is never cut.
+          type: 'array'
+          maxItems: 1000
+          uniqueItems: true
+          items:
+            type: 'string'
+        unlisted:
+          description: >-
+            The semantic types the release's concepts hold and its own list lacks, each once, in the order of their
+            characters: found by comparing the two, not stated by the release. Empty where all are listed. A release
+            with more than 1,000 is not built.
+          type: 'array'
+          maxItems: 1000
+          uniqueItems: true
+          items:
+            type: 'string'
     ValueSetAnswer:
       type: 'object'
       additionalProperties: false

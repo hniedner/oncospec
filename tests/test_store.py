@@ -80,15 +80,15 @@ def test_a_test_database_is_utf8_with_the_builtin_c_utf8_locale(database: Databa
 def test_the_loaded_fixture_is_a_state_of_its_own_schema_holding_the_built_files(
     database: Database, tmp_path: Path
 ) -> None:
-    """Given the fixture built into a state directory, when it is loaded, then `ncit@26.09d` resolves to a layout 4
+    """Given the fixture built into a state directory, when it is loaded, then `ncit@26.09d` resolves to a layout 5
     state whose schema `state_<n>` holds exactly the 31 concepts, each document as in concepts.jsonl, and one release
-    row equal to release.json. (The loader reads format 3 and writes layout 4.)"""
+    row equal to release.json. (The loader reads format 4 and writes layout 5.)"""
     state_dir = build_state(tmp_path / 'state')
 
     load(database, state_dir)
 
     state = resolved(database, '26.09d')
-    assert (state.kind, state.source, state.version, state.layout) == ('terminology', 'ncit', '26.09d', 4)
+    assert (state.kind, state.source, state.version, state.layout) == ('terminology', 'ncit', '26.09d', 5)
     assert re.fullmatch(r'state_\d+', state.schema)
     lines = (state_dir / 'concepts.jsonl').read_text(encoding='utf-8').splitlines()
     assert len(lines) == len(FIXTURE_CODES) == 31
@@ -125,7 +125,7 @@ def test_the_kinds_and_history_of_a_state_are_tables_equal_to_their_files(
     load(database, state_dir)
 
     state = resolved(database, FIXTURE_VERSION)
-    assert state.layout == 4
+    assert state.layout == 5
 
     async def contents(connection: asyncpg.Connection) -> tuple[list[Any], list[Any]]:
         kinds = await connection.fetch(f'select code, type, document from {state.schema}.kinds')  # noqa: S608
@@ -220,6 +220,15 @@ def _as_format_one(state_dir: Path) -> None:
 def _as_format_two(state_dir: Path) -> None:
     """The state as format 2 wrote it: without kinds and history, the manifest saying format 2."""
     _remove_files(state_dir, 2, ADDED_BY_FORMAT_THREE)
+
+
+def _as_format_three(state_dir: Path) -> None:
+    """The state as format 3 wrote it: its files are format 4's, and release.json lacks the list of semantic types and
+    the values outside it. The manifest's checksums hold, so the format alone tells."""
+    release = json.loads((state_dir / 'release.json').read_text(encoding='utf-8'))
+    del release['semanticTypes'], release['semanticTypesUnlisted']
+    replace_file(state_dir, 'release.json', (json.dumps(release) + '\n').encode())
+    edit_manifest(state_dir, _format(3))
 
 
 def _remove_files(state_dir: Path, version: int, names: tuple[str, ...]) -> None:
@@ -331,8 +340,9 @@ HOLDING_NO_RELEASE: Final = 'holds ' + ', '.join(name for name in STATE_FILES if
 
 # What is wrong with the state directory, and the words the one-line reason must hold besides the directory's name.
 REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
-    'format 1': (_as_format_one, ('format 1', 'reads format 3')),
-    'format 2': (_as_format_two, ('format 2', 'reads format 3')),
+    'format 1': (_as_format_one, ('format 1', 'reads format 4')),
+    'format 2': (_as_format_two, ('format 2', 'reads format 4')),
+    'format 3': (_as_format_three, ('format 3', 'reads format 4')),
     'format true': (_manifest_edit(_format(True)), ('format True',)),
     'format as text': (_manifest_edit(_format('1')), ("format '1'",)),
     'no format': (_manifest_edit(_drop_format), ('no format',)),
@@ -846,12 +856,12 @@ from pg_indexes where schemaname = $1 order by 1, 2
 _ANALYSED = 'select distinct tablename::text from pg_stats where schemaname = $1 order by 1'
 
 
-def test_a_loaded_state_has_the_tables_of_layout_four(database: Database, tmp_path: Path) -> None:
-    """Contract (D8): layout 4 is one table per file in the state's schema, each with the line as `document jsonb` and
+def test_a_loaded_state_has_the_tables_of_layout_five(database: Database, tmp_path: Path) -> None:
+    """Contract (D8): layout 5 is one table per file in the state's schema, each with the line as `document jsonb` and
     the columns a reader queries generated from it (so PostgreSQL types them), `names` with its `tsv`, `concepts`
     and `kinds` keyed by `code`, `history` by (code,
     position) and `closure` by (ancestor, depth, descendant), the indexes the store functions read, and the
-    planner's statistics taken in the load (so the first query is planned on them); the state says layout 4 and
+    planner's statistics taken in the load (so the first query is planned on them); the state says layout 5 and
     readers choose their queries by it."""
     load(database, build_state(tmp_path / 'state'))
     state = resolved(database, FIXTURE_VERSION)
@@ -863,7 +873,7 @@ def test_a_loaded_state_has_the_tables_of_layout_four(database: Database, tmp_pa
         ]
 
     columns, primary_keys, indexes, analysed = database.run(shape)
-    assert state.layout == 4
+    assert state.layout == 5
     assert columns == [
         ('associations', 'document', 'jsonb', 'NO', 'NEVER'),
         ('associations', 'code', 'text', 'NO', 'ALWAYS'),

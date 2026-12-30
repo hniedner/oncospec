@@ -8,10 +8,10 @@ target is the one the NCI SIP MCP project specifies.
 into content states and load into PostgreSQL. `oncospec serve` answers for NCIt: its terminologies and versions (A1),
 a concept (A2) and a batch of them (A3), the hierarchy (A4) and its top concepts (A17), relationships (A5) and their
 kinds (A6), a code's history and its replacements (A7), a search by the words of the names (A8, with `--search`),
-value sets (A9), and the loaded states and the service's limits (P1, P5). For caDSR it answers a data element and its
-versions (B2). There is no completion yet and no release. The milestones on GitHub hold the plan. This is an
-independent project; it is not an NCI service and holds no content of its own. Everything it serves is built from
-files that EVS and caDSR publish.
+value sets (A9), the closed lists of concept statuses and semantic types (A16), and the loaded states and the
+service's limits (P1, P5). For caDSR it answers a data element and its versions (B2). There is no completion yet and
+no release. The milestones on GitHub hold the plan. This is an independent project; it is not an NCI service and holds
+no content of its own. Everything it serves is built from files that EVS and caDSR publish.
 
 ## Where things are
 
@@ -119,25 +119,26 @@ runs there, every role may connect to a new database and fill the disk with temp
 does not count, and the service refuses to serve one. On a server other projects share,
 every role may connect to their databases unless their owners withdraw it, which this project does not do for them.
 
-The store's table layout is 4 for NCIt (state format 3, #40; layout 2 before it) and 3 for caDSR (milestone 0.5),
-and the terminology routes read layout 4 only: a state loaded before it answers 501 `unreadable-layout`, so every
-NCIt state is rebuilt from its release file (with its history file) and loaded into a new database. A change of table layout
-(`store.TERMINOLOGY_LAYOUT`, `store.REGISTRY_LAYOUT`) or of the catalogue (milestone 0.5 renamed its column
-`terminology` to `source` and added `kind`; the loader and the service refuse a catalogue of the earlier shape) means
-a new database, loaded from states built in the current format, for any deployment: a loaded state is never changed,
-and `oncospec load` refuses a version the database holds. `activate` waits while a load is running (both take one
-advisory lock), and a load is one transaction. `oncospec load` takes a state directory as the operator's own build: it
-checks every file against the manifest's checksums and the manifest against the state's own record, but a directory
-re-hashed after its rows were edited loads as built. Locally, the database `oncospec` is replaced so, with the server up, and
-other databases on the server (such as `oncospec_full` below, which is replaced the same way) are kept:
+The store's table layout is 5 for NCIt (state format 4, #49; layouts 2 and 4 before it) and 3 for caDSR (milestone
+0.5), and the terminology routes read layout 5 only: a state loaded before it answers 501 `unreadable-layout`, so
+every NCIt state is rebuilt from its release file (with its history file) and loaded into a new database, and its
+search index made again (it belongs to one build). A change of table layout (`store.TERMINOLOGY_LAYOUT`,
+`store.REGISTRY_LAYOUT`) or of the catalogue (milestone 0.5 renamed its column `terminology` to `source` and added
+`kind`; the loader and the service refuse a catalogue of the earlier shape) means a new database, loaded from states
+built in the current format, for any deployment: a loaded state is never changed, and `oncospec load` refuses a
+version the database holds. `activate` waits while a load is running (both take one advisory lock), and a load is one
+transaction. `oncospec load` takes a state directory as the operator's own build: it checks every file against the
+manifest's checksums and the manifest against the state's own record, but a directory re-hashed after its rows were
+edited loads as built. Locally, the database `oncospec` is replaced so, with the server up, and other databases on the
+server (such as `oncospec_full` below, which is replaced the same way) are kept:
 
 ```bash
 docker compose exec -T postgres bash -c 'dropdb -U "$POSTGRES_USER" oncospec && createdb -U "$POSTGRES_USER" oncospec &&
   psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d oncospec --set=loader="$POSTGRES_USER" \
   --set=reader="$ONCOSPEC_READER_USER" --set=database=oncospec -f /oncospec/reader.sql'
-uv run oncospec build ncit tests/fixtures/ncit/ncit-26.09d-fixture.owl data/states/ncit-26.09d-fixture-layout-4 \
+uv run oncospec build ncit tests/fixtures/ncit/ncit-26.09d-fixture.owl data/states/ncit-26.09d-fixture-layout-5 \
   --history tests/fixtures/ncit/subset_cumulative_history_26.09d-fixture.zip
-uv run --env-file .env oncospec load data/states/ncit-26.09d-fixture-layout-4
+uv run --env-file .env oncospec load data/states/ncit-26.09d-fixture-layout-5
 uv run --env-file .env oncospec activate ncit@26.09d
 ```
 
@@ -243,6 +244,13 @@ the state nor the builder's code:
 
 ```bash
 uv run python -m scripts.check_a6 data/ncit/26.09d/Thesaurus.owl a6.json --base-url http://127.0.0.1:8000
+```
+
+A16's check compares the two closed lists with the release file's own, and the semantic types outside its list with those
+its classes hold, reading neither the state nor the builder's code:
+
+```bash
+uv run python -m scripts.check_a16 data/ncit/26.09d/Thesaurus.owl a16.json --base-url http://127.0.0.1:8000
 ```
 
 A7's check compares the history of every code, and the replacements of all of them in batches, with a reading of the
