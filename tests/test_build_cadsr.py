@@ -1655,6 +1655,31 @@ def test_an_id_with_more_versions_than_the_contract_lists_is_refused(tmp_path: P
         assert len(jsonl(build_rows(tmp_path, *rows, bare_row(public_id='9002')), DATA_ELEMENTS)) == most + 1
 
 
+def _with_codes(kind: str, codes: list[str]) -> str:
+    """A row whose value meaning, or whose object class, holds a concept of each of `codes`."""
+    if kind == 'value meaning':
+        return with_values(row(), pv('1', '6100', **coded(','.join(codes))))
+    return with_concepts(row(), 'oc', *({'PREFERRED_NAME': code, 'ORIGIN': NCIT} for code in codes))
+
+
+@pytest.mark.parametrize('kind', ['value meaning', 'object class'])
+def test_an_item_with_more_concepts_than_the_contract_lists_is_refused(tmp_path: Path, kind: str) -> None:
+    """Given a value meaning, or an object class, with as many concepts as the contract lets a meaning hold, then it is
+    built whole; with one more the build fails, naming the item and the bound."""
+    schemas = cast('dict[str, Any]', contract.document()['components'])['schemas']
+    most = cast('int', schemas['ValueMeaning']['properties']['concepts']['maxItems'])
+    codes = [f'C{number}' for number in range(1, most + 2)]
+    whole, more = tmp_path / 'whole', tmp_path / 'more'
+    whole.mkdir()
+    more.mkdir()
+
+    held = [each['code'] for each in jsonl(build_rows(whole, _with_codes(kind, codes[:-1])), CONCEPT_USAGE)]
+    with pytest.raises(BuildError, match=f'{kind} [0-9]+@1.*more than {most} concepts'):
+        _ = build_rows(more, _with_codes(kind, codes))
+
+    assert set(codes[:-1]) <= set(held)
+
+
 @pytest.mark.parametrize(
     ('written', 'source', 'expected'),
     [
