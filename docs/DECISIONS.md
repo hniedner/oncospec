@@ -1761,6 +1761,8 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
   limit `other-source`, which the build counts once for each distinct item's concept.
 - **What it changes:** usage by concept (S4, and B6 to come) joins only uses marked `ncit`, so it missed the data elements that
   use these concepts. An export loaded before this is built and loaded again, into a new database; a state is not changed.
+  Since 30 December 2026 the builder writes format 2 for this rule and the loader refuses format 1, which it had taken
+  without a word.
 - **What stays out,** because the export does not say NCI Thesaurus: 49 uses whose code and name also agree with 26.09d
   (`UMLS_CUI` 18: C3099 15, C118701 2, C148560 1; no source 12, CTCAE 14, `VA_NDF` 3, `NCI_CONCEPT_CODE` without an origin 2), and the value
   meanings' codes labelled CTCAE.

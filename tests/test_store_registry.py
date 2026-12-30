@@ -365,7 +365,11 @@ def _refused_row(name: str) -> tuple[str, str]:
 
 # What is wrong with the registry state directory, and the words the reason must hold.
 REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
-    'format 2': (_manifest(lambda manifest: manifest.update(format=2)), ('format 2', 'reads format 1')),
+    'format 1, built before the rule of D36': (
+        _manifest(lambda manifest: manifest.update(format=1)),
+        ('format 1', 'reads format 2', 'build the state again'),
+    ),
+    'a format to come': (_manifest(lambda manifest: manifest.update(format=3)), ('format 3', 'reads format 2')),
     'another registry': (_manifest(lambda manifest: manifest.update(registry='elsewhere')), ('elsewhere',)),
     'both kinds named': (
         _manifest(lambda manifest: manifest.update(terminology='ncit')),
