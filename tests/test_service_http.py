@@ -1,6 +1,6 @@
 # pyright: reportAny=false, reportExplicitAny=false
-"""Behaviour of the HTTP layer around A2 (M0.2 PR C2): the validators and conditional reads (X11), the cache
-lifetimes, the W3C trace context (X13), HEAD, and cross-origin access on the terminology routes (X14).
+"""Behaviour of the HTTP layer around A2 (M0.2 PR C2): the validators and conditional reads (X11, D40),
+the W3C trace context (X13), HEAD, and cross-origin access on the terminology routes (X14).
 
 The body-less half of HEAD and of 304 is tested through a real uvicorn server: Starlette's `TestClient` does not drop
 a HEAD body, uvicorn does. Problems are in test_service_problems.py.

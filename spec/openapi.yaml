@@ -32,11 +32,11 @@ info:
     `/problems/invalid-request`.
 
 
-    Caching (X11). Every answer that is not a problem carries a strong `ETag`, the SHA-256 of its body; a read whose
-    `If-None-Match` matches it (weak comparison, RFC 9110, 13.1.2) is 304 without a body. Every such
-    answer is asked for again before it is used (`no-cache`), also one that names its release: another build of that
-    release, or another release under `current`, can come to stand at the same address. An answer without a tag, a
-    problem or a POST answer, is never stored. There is no `Last-Modified`, so
+    Caching (X11). Every answer to a GET or HEAD that is not a problem carries a strong `ETag`, the SHA-256 of its
+    body; a read whose `If-None-Match` matches it (weak comparison, RFC 9110, 13.1.2) is 304 without a body.
+    Every such answer is asked for again before it is used (`no-cache`), also one that names its release:
+    another build of that release, or another release under `current`, can come to stand at the same address. An
+    answer without a tag, a problem or a POST answer, is never stored. There is no `Last-Modified`, so
     `If-Modified-Since` is ignored. The tag is strong while the service sends one encoding.
 
 
@@ -844,9 +844,10 @@ paths:
         `/problems/filter-not-built`, never ignored. A text of more than 64 words is
         `/problems/invalid-request`.
 
-        Few searches run at once. One that has waited a quarter of the operation's time limit for its turn, or has no
-        answer within the whole, is `/problems/search-unavailable`, and so is every search once the index file was replaced
-        or removed under the service; where the content store was the one waited for last, it is
+        Few searches run at once. One that finds no free place, and still has none when a quarter of the operation's
+        time limit has passed since the request began, or that has no answer within the whole, is
+        `/problems/search-unavailable`, and so is every search once the index file was replaced or removed
+        under the service; where the content store was the one waited for last, it is
         `/problems/store-unavailable`.
       parameters:
         - $ref: '#/components/parameters/terminology'

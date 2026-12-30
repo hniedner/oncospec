@@ -1357,6 +1357,9 @@ This narrows D2's "cloud second" to AWS.
   - trace context on stored answers: a cache in front removes or rewrites `traceparent` on the answers it stores, so
     one caller's trace-id is not handed to the next (X13). Not `Vary: traceparent`, which would end caching, nor
     `no-cache="traceparent"`, which caches support unevenly.
+- **Open, settings at connect (D40):** the service names `statement_timeout` and `default_transaction_read_only` when it
+  connects. They stand above a stricter value of the reader's role, and a pooler between (PgBouncer) refuses settings it
+  does not know.
 - **Open, the collation (#40, from #90's review):** A4's and A5's text orders follow the database's collation.
   `oncospec_full` is created builtin `C.UTF-8`. The AWS database is created the same way, or the queries say
   `collate "C"`.
@@ -1815,8 +1818,8 @@ page of a list was followed by a second read of full concepts for one short fiel
 - **As the release has it:** its order, its spelling, and twice where it states one twice (the pages show each once; no
   concept of 26.09d does). Absent where it states none. The entries stay in the full view's `properties`.
 - **A browser that kept a list of the day before** shows "none" for its concepts until that list is a day old: D17's
-  lifetime, and one user today. It ends when every answer is asked for again (`no-cache` with the tag; ruled on 30
-  December 2026, built after this); how long a shared cache may keep one is settled with #157.
+  lifetime, and one user today. It ends with D40 (every answer is asked for again); how long a shared cache may keep
+  one is settled with #157.
 - **One summary, not two:** a field that only some lists carry would have to be explained at each of them.
 - **No query more:** every row's stored document is read already.
 - **What it costs, on 26.09d:** the checks of A3, A4, A5, A9 and A17 compared every page again, now with the types as the
@@ -1876,7 +1879,8 @@ platform routes and the contract itself, and for 200, 304 and HEAD alike. Proble
   content for unchangeable, which it is; but a corrected build is loaded into a new database (D13) and served at the
   same address. D26 forbids an answer from the earlier state; its test compared tags only, not what a browser may use
   without asking.
-- **Who met it:** whoever loaded a new build and looked at it in the same browser the same day.
+- **Who met it:** whoever loaded a new build and looked at it in the same browser the same day. An answer stored before
+  this change keeps its old lifetime, a day at most.
 - **What it costs:** one short question for each stored answer. The service still works the answer out to compare its
   tag, so a 304 saves the transfer, not the work.
 - **The pages:** their first document asks again too (`no-cache`, as before); their files carry a hash in their names and

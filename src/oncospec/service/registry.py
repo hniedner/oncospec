@@ -1,7 +1,7 @@
 """The registry routes (B2): a data element of the caDSR export that is current, and its versions there (D37).
 
-No address names an export, so every answer names the one it was read from, is cached as a `current` read and has no
-`Content-Location`. A value is text as the export writes it; what the export lacks is absent.
+No address names an export, so every answer names the one it was read from and has no `Content-Location`. A value is
+text as the export writes it; what the export lacks is absent.
 """
 
 import re

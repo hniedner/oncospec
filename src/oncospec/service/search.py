@@ -3,9 +3,9 @@
 `oncospec.search` finds and orders them in the index file of the state, opened at the service's start; here are the
 request, the page's items (A4's, read from the content state) and the limits. A search cannot be stopped once it runs,
 so each has a thread of its own, at most `PLACES` at once, and its place is free again when the thread has ended, not
-when the request has. One that has no place after `_WAIT` of its time is refused, not begun: under a load just above
-what the places can do, each would else begin too late to be answered, and none would be. No connection of the store is
-held while a search waits or runs.
+when the request has. One that finds no free place until `_WAIT` of its time has passed is refused, not begun: under a
+load just above what the places can do, each would else begin too late to be answered, and none would be. No
+connection of the store is held while a search waits or runs.
 
 A cursor is the JSON array ['search', terminology, version, the search, the number of hits served], where the search is
 the first half of a SHA-256 over the text, the match, the index's build and its ranking: the hits keep their order only
@@ -75,7 +75,7 @@ PLACES: Final = 3
 second."""
 
 _WAIT: Final = 0.25
-"""The share of A8's limit within which a search has to begin."""
+"""The share of A8's limit, from the request's start, after which a search that has no place yet is refused."""
 _FILTERS: Final = ('status', 'property', 'valueSet')
 """The catalogue's filters, refused by name: a filter that is ignored would serve more than was asked for."""
 _QUERY: Final = frozenset({'q', 'match', 'cursor'})
