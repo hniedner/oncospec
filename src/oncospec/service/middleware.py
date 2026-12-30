@@ -1,6 +1,7 @@
 """Around the routes (D17): every response carries a W3C `traceparent` (X13, its parsing in `tracing`); a path that
 holds an encoded slash is no route; the terminology routes, the contract and the platform routes allow cross-origin
-reads (X14), and the batch read (A3) a cross-origin POST; what a route raises unhandled is the `internal` problem."""
+reads (X14), and the batch reads (A3, A7's replacements) a cross-origin POST; what a route raises unhandled is the
+`internal` problem."""
 
 from http import HTTPStatus
 import re
@@ -33,8 +34,8 @@ if TYPE_CHECKING:
 # contract and the two platform routes, by their exact paths.
 _CORS_ROOT: Final = '/terminology'
 _CORS_PATHS: Final = frozenset({'/openapi.json', '/platform/states', '/platform/limits'})
-_POSTED: Final = re.compile(r'/terminology/[^/]+/concepts:batchGet')
-"""The routes that take a POST (A3), on which CORS grants POST alone; every other route GET and HEAD alone."""
+_POSTED: Final = re.compile(r'/terminology/[^/]+/concepts:(?:batchGet|replacements)')
+"""The routes that take a POST (A3, A7's replacements), where CORS grants POST alone; the others GET and HEAD alone."""
 _BODY_HEADERS: Final = frozenset({'content-length', 'content-type'})
 _REFUSED: Final = 'Disallowed CORS '
 """How Starlette's refusal of a preflight begins; the rest names what was refused."""

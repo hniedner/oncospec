@@ -7,7 +7,7 @@ target is the one the NCI SIP MCP project specifies.
 **Status:** the foundations and milestone 1.1 are built, and part of 1.3. An NCIt release and a
 caDSR export build into content states and load into PostgreSQL. `oncospec serve` answers for NCIt:
 its terminologies and versions (A1), a concept (A2) and a batch of them (A3), the hierarchy (A4)
-and its top concepts (A17), relationships (A5) and their kinds (A6), a code's history (A7, without its replacements yet), value
+and its top concepts (A17), relationships (A5) and their kinds (A6), a code's history and its replacements (A7), value
 sets (A9), and the loaded states and the service's limits (P1, P5). For caDSR it
 answers a data element and its versions (B2). There is no search or completion yet, and no release. The milestones on GitHub hold the plan. This is an
 independent project; it is not an NCI service and holds no content of its own. Everything it serves
@@ -242,6 +242,14 @@ the state nor the builder's code:
 
 ```bash
 uv run python -m scripts.check_a6 data/ncit/26.09d/Thesaurus.owl a6.json --base-url http://127.0.0.1:8000
+```
+
+A7's check compares the history of every code, and the replacements of all of them in batches, with a reading of the
+release file and its history file that shares no code with the builder or the service, timed:
+
+```bash
+uv run python -m scripts.check_a7 data/ncit/26.09d/Thesaurus.owl \
+  data/ncit/26.09d/subset_cumulative_history_26.09d.zip a7.json --base-url http://127.0.0.1:8000
 ```
 
 A17's check compares the top concepts, and the pages of parents and children whose items have the most children, with a

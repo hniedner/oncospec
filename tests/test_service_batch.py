@@ -4,6 +4,9 @@ one result for every key sent, at its position, and every refusal a problem, nev
 are read from the contract. Cross-origin access is in test_service_http.py, the published limits in
 test_service_platform.py.
 
+`POST concepts:replacements` (A7, #48) reads its body by the same rules: the cases here that name it show each rule
+once on that route. Its own behaviour is in test_service_replacements.py.
+
 Expected outcomes are read from the fixture file (26.09d), as in test_service_concept.py: C12578, C3263 and C13111
 (retired) are concepts of it, C12508 is only named as a parent, C999999999 is nowhere. A found concept is compared
 with what A2's GET answers for the same code, which test_service_concept.py holds to the file.
@@ -27,6 +30,7 @@ from oncospec import service
 from oncospec.service import create_app
 from tests.service_support import BATCH_ROUTE
 from tests.service_support import CONTRACT
+from tests.service_support import REPLACEMENTS_ROUTE
 from tests.service_support import assert_problem
 from tests.service_support import batch_bounds
 from tests.service_support import batch_path
@@ -51,6 +55,8 @@ if TYPE_CHECKING:
 
 BOUNDS: Final = batch_bounds()
 BATCH: Final = batch_path()
+REPLACEMENTS: Final = batch_path(route=REPLACEMENTS_ROUTE)
+BOTH: Final = pytest.mark.parametrize('path', [BATCH, REPLACEMENTS], ids=['batchGet', 'replacements'])
 JSON: Final = 'application/json'
 FOUND: Final = 'C12578'
 MISSING: Final = 'C999999999'
@@ -326,8 +332,14 @@ def in_pieces(body: bytes) -> Iterator[bytes]:
     yield from (body[start : start + PIECE] for start in range(0, len(body), PIECE))
 
 
-@pytest.mark.parametrize('chunked', [False, True], ids=['with Content-Length', 'chunked'])
-def test_a_body_of_the_limit_is_answered_and_one_byte_more_is_too_large(client: TestClient, chunked: bool) -> None:
+@pytest.mark.parametrize(
+    ('chunked', 'path'),
+    [(False, BATCH), (True, BATCH), (True, REPLACEMENTS)],
+    ids=['with Content-Length', 'chunked', 'chunked, replacements'],
+)
+def test_a_body_of_the_limit_is_answered_and_one_byte_more_is_too_large(
+    client: TestClient, chunked: bool, path: str
+) -> None:
     """Given a valid batch padded to exactly the contract's body limit and to one byte more, declared by
     `Content-Length` or sent in chunks without one, then the first is answered and the second is 413
     `payload-too-large`, whose detail names the limit."""
@@ -335,7 +347,7 @@ def test_a_body_of_the_limit_is_answered_and_one_byte_more_is_too_large(client: 
     def sent(size: int) -> httpx2.Response:
         body = exactly(size)
         content = in_pieces(body) if chunked else body
-        response = client.post(BATCH, content=content, headers={'Content-Type': JSON})
+        response = client.post(path, content=content, headers={'Content-Type': JSON})
         assert ('content-length' in response.request.headers) is not chunked
         return response
 
@@ -359,7 +371,7 @@ class Pieces:
         return {'type': 'http.request', 'body': self.pieces[self.asked - 1], 'more_body': more}
 
 
-def streamed(body: bytes, declared: int | None) -> tuple[httpx2.Response, int]:
+def streamed(body: bytes, declared: int | None, path: str = BATCH) -> tuple[httpx2.Response, int]:
     """POST `body` to the app over ASGI, in pieces the app must ask for one at a time, with `Content-Length: declared`
     or none: the answer, and how many pieces the app asked for. `TestClient` cannot show this, since it reads the whole
     body before the app is called."""
@@ -370,8 +382,8 @@ def streamed(body: bytes, declared: int | None) -> tuple[httpx2.Response, int]:
         'http_version': '1.1',
         'method': 'POST',
         'scheme': 'http',
-        'path': BATCH,
-        'raw_path': BATCH.encode(),
+        'path': path,
+        'raw_path': path.encode(),
         'query_string': b'',
         'root_path': '',
         'headers': [(b'host', b'testserver'), (b'content-type', JSON.encode()), *length],
@@ -396,11 +408,15 @@ def streamed(body: bytes, declared: int | None) -> tuple[httpx2.Response, int]:
 
 
 @pytest.mark.usefixtures('loaded')
-@pytest.mark.parametrize('declared', [BOUNDS.body_bytes + 1, BOUNDS.body_bytes * 10], ids=['one over', 'far over'])
-def test_a_body_declared_over_the_limit_is_refused_before_any_of_it_is_read(declared: int) -> None:
+@pytest.mark.parametrize(
+    ('declared', 'path'),
+    [(BOUNDS.body_bytes + 1, BATCH), (BOUNDS.body_bytes * 10, BATCH), (BOUNDS.body_bytes + 1, REPLACEMENTS)],
+    ids=['one over', 'far over', 'one over, replacements'],
+)
+def test_a_body_declared_over_the_limit_is_refused_before_any_of_it_is_read(declared: int, path: str) -> None:
     """Given a `Content-Length` over the body limit, when the batch is sent, then 413 `payload-too-large` and the
     service never asked for a piece of the body."""
-    response, asked = streamed(exactly(declared), declared)
+    response, asked = streamed(exactly(declared), declared, path)
 
     _ = assert_problem(response, '/problems/payload-too-large')
     assert asked == 0
@@ -428,10 +444,11 @@ def test_a_declared_length_written_with_leading_zeros_is_its_number() -> None:
 
 
 @pytest.mark.usefixtures('loaded')
-def test_a_body_without_a_declared_length_is_read_no_further_than_the_limit() -> None:
+@BOTH
+def test_a_body_without_a_declared_length_is_read_no_further_than_the_limit(path: str) -> None:
     """Given a body of ten times the limit in pieces, with no `Content-Length`, when it is sent, then 413
     `payload-too-large` and the service asked for no piece after the one that passed the limit."""
-    response, asked = streamed(exactly(BOUNDS.body_bytes * 10), None)
+    response, asked = streamed(exactly(BOUNDS.body_bytes * 10), None, path)
 
     _ = assert_problem(response, '/problems/payload-too-large')
     assert asked <= BOUNDS.body_bytes // PIECE + 1
@@ -708,41 +725,109 @@ def test_a_bad_body_answers_before_an_unknown_state(client: TestClient) -> None:
     _ = assert_problem(post(client, [], batch_path('99.99z')), '/problems/invalid-request')
 
 
-@pytest.mark.parametrize('method', ['GET', 'PUT', 'PATCH', 'DELETE'])
-def test_the_batch_route_offers_post_alone(client: TestClient, method: str) -> None:
+@pytest.mark.parametrize(
+    ('method', 'path'),
+    [*((method, BATCH) for method in ('GET', 'PUT', 'PATCH', 'DELETE')), ('GET', REPLACEMENTS)],
+    ids=['GET', 'PUT', 'PATCH', 'DELETE', 'GET, replacements'],
+)
+def test_the_batch_route_offers_post_alone(client: TestClient, method: str, path: str) -> None:
     """Given the batch route, when it is requested by another method, then 405 `method-not-allowed` with `Allow`
     naming POST only."""
-    response = client.request(method, BATCH)
+    response = client.request(method, path)
 
     _ = assert_problem(response, '/problems/method-not-allowed')
     assert [name.strip() for name in response.headers['allow'].split(',')] == ['POST']
 
 
-def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(database: Database, loaded: State) -> None:
+@BOTH
+def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
+    database: Database, loaded: State, path: str
+) -> None:
     """Given a catalogue row whose layout is 1, when a batch is read from it, then 501 `unreadable-layout` naming the
     state."""
     sql(database, 'update oncospec.states set layout = 1')
 
     with TestClient(create_app(), follow_redirects=False) as running:
-        body = assert_problem(post(running, [FOUND]), '/problems/unreadable-layout')
+        body = assert_problem(post(running, [FOUND], path), '/problems/unreadable-layout')
 
     assert body['state']['version'] == loaded.version
 
 
-def test_a_batch_that_outlasts_a3s_time_limit_is_unavailable_and_leaves_no_query_behind(
-    database: Database, loaded: State, reader: Reader, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize('route', [(BATCH, 'A3'), (REPLACEMENTS, 'A7')], ids=['A3', 'A7'])
+def test_a_batch_that_outlasts_its_operations_time_limit_is_unavailable_and_leaves_no_query_behind(
+    database: Database, loaded: State, reader: Reader, monkeypatch: pytest.MonkeyPatch, route: tuple[str, str]
 ) -> None:
-    """Given the state's `concepts` table held locked, every limit but A3's far past the lock's end and A3's half a
-    second, when a batch is read, then 503 `store-unavailable` naming the state, and no session of the reader still
+    """Given the state's `concepts` table held locked, the route's time limit half a second and every other far past the
+    lock's end, when a batch is read, then 503 `store-unavailable` naming the state, and no session of the reader still
     waits on the lock: the batch runs under its own limit and its query is cancelled on the server."""
-    for operation in service.TIME_LIMITS:
-        monkeypatch.setitem(service.TIME_LIMITS, operation, BACKSTOP * 6)
-    monkeypatch.setitem(service.TIME_LIMITS, 'A3', 0.5)
+    path, operation = route
+    for other in service.TIME_LIMITS:
+        monkeypatch.setitem(service.TIME_LIMITS, other, BACKSTOP * 6)
+    monkeypatch.setitem(service.TIME_LIMITS, operation, 0.5)
 
     with TestClient(create_app(), follow_redirects=False) as running, locked_concepts(database, loaded):
-        response = post(running, [FOUND])
+        response = post(running, [FOUND], path)
         left_waiting = lock_waiters(database, reader)
 
     body = assert_problem(response, '/problems/store-unavailable')
     assert body['state']['version'] == loaded.version
     assert left_waiting == 0
+
+
+KEY: Final = b'{"codes": ["C12578"]}'
+UNHELD: Final = '99.99z'
+
+
+def codes_body(codes: list[str]) -> bytes:
+    return json.dumps({'codes': codes}).encode('ascii')
+
+
+@pytest.mark.parametrize(
+    ('sent', 'at', 'problem_type'),
+    [
+        (('text/plain', KEY), ('', '26.09d'), '/problems/unsupported-media-type'),
+        (('text/plain', b'x' * (BOUNDS.body_bytes + 1)), ('', '26.09d'), '/problems/unsupported-media-type'),
+        ((JSON, b'x' * (BOUNDS.body_bytes + 1)), ('', '26.09d'), '/problems/payload-too-large'),
+        ((JSON, b'["C12578"]'), ('', '26.09d'), '/problems/invalid-request'),
+        ((JSON, codes_body([])), ('', '26.09d'), '/problems/invalid-request'),
+        ((JSON, codes_body([FOUND, f'{SENTINEL}\x00'])), ('', '26.09d'), '/problems/invalid-request'),
+        ((JSON, codes_body([MISSING, FOUND, FOUND])), ('', '26.09d'), '/problems/invalid-request'),
+        ((JSON, codes_body([FOUND] * (BOUNDS.items + 1))), ('', '26.09d'), '/problems/invalid-request'),
+        ((JSON, codes_body([])), ('?color=blue', '26.09d'), '/problems/invalid-request'),
+        ((JSON, codes_body([])), ('', UNHELD), '/problems/invalid-request'),
+        ((JSON, KEY), ('', UNHELD), '/problems/unknown-state'),
+    ],
+    ids=[
+        'media type',
+        'media type before size',
+        'size before form',
+        'form',
+        'no key',
+        'a key that is not printable',
+        'a repeated key',
+        'one key past the bound',
+        'body before query',
+        'body before state',
+        'unknown state',
+    ],
+)
+def test_the_replacements_route_refuses_a_body_in_the_words_the_batch_read_does(
+    client: TestClient, sent: tuple[str, bytes], at: tuple[str, str], problem_type: str
+) -> None:
+    """Given a request the batch read refuses by its body rules or their order, when it is sent to both routes, then
+    `concepts:replacements` answers the same problem type, status and detail."""
+    (content_type, content), (query, version) = sent, at
+    batch = assert_problem(send(client, content, content_type, batch_path(version) + query), problem_type)
+
+    path = batch_path(version, route=REPLACEMENTS_ROUTE) + query
+    body = assert_problem(send(client, content, content_type, path), problem_type)
+
+    assert body.get('detail') == batch.get('detail')
+
+
+def test_a_bad_query_of_the_replacements_route_answers_before_an_unknown_state(client: TestClient) -> None:
+    """Given a query parameter and a version that is not loaded, when replacements are asked, then 400
+    `invalid-request`, not 404."""
+    path = f'{batch_path(UNHELD, route=REPLACEMENTS_ROUTE)}?color=blue'
+
+    _ = assert_problem(post(client, [FOUND], path), '/problems/invalid-request')
