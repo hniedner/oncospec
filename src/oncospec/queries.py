@@ -180,7 +180,7 @@ async def usage(  # noqa: PLR0913 - the two states, the code, its filters and th
     version as numbers. `after` is the previous page's last data element (keyset).
 
     Refused (`QueryError`): a role not in `ROLES`, no role, a limit below one, a terminology state not in layout 4 or a
-    registry state not in layout 3, and, as in A4, a code the terminology state has no concept for. So the uses of a
+    registry state not in layout 4, and, as in A4, a code the terminology state has no concept for. So the uses of a
     code the registry marks as an NCIt reference but the release lacks cannot be read here."""
     readable(terminology, limit)
     _check_roles(roles)

@@ -7,7 +7,7 @@ on this page: findings stay private until a release holds their fixes (the owner
 
 ## What a caller controls
 
-- **Routes:** every path of the contract, A1, A2, A4, A5, A6, A7, A9, A17, B2, B4, P1 and P5, by GET and HEAD, A3 and A7's
+- **Routes:** every path of the contract, A1, A2, A4, A5, A6, A7, A9, A17, B2, B3, B4, P1 and P5, by GET and HEAD, A3 and A7's
   replacements by POST, and any other method; any path that is not in the contract (a trailing or doubled slash, dot
   segments, a docs path).
 - **The web pages' paths,** only where `oncospec serve --pages <dir>` was asked for (it is off otherwise): `/`, any path
@@ -43,7 +43,7 @@ only on a quiet machine; its row counts do not depend on load.
 
 | Row | Checked by | Held by |
 | --- | --- | --- |
-| 1. Cost | **Open:** no independent check (D28, #107) | `test_queries_cost.py`, `test_queries_value_sets.py`, `test_service_history.py`, `test_service_replacements.py`, `test_service_permissible_values.py` (rows at N and 4N); the bound on a data element's line (`test_build_cadsr.py`); the contract's bounds (`test_contract.py`); `test_service_top_concepts.py` (one search for eight requests at once); the timed checks `scripts/check_a3.py` to `check_a9.py` and `check_a17.py` |
+| 1. Cost | **Open:** no independent check (D28, #107) | `test_queries_cost.py`, `test_queries_value_sets.py`, `test_service_history.py`, `test_service_replacements.py`, `test_service_permissible_values.py`, `test_service_registry_parts.py` (rows at N and 4N); the bound on a data element's line (`test_build_cadsr.py`); the contract's bounds (`test_contract.py`); `test_service_top_concepts.py` (one search for eight requests at once); the timed checks `scripts/check_a3.py` to `check_a9.py` and `check_a17.py` |
 | 2. Cursors and forged values | two testers | `test_service_cursors.py`, `test_service_problems.py`, `test_service_schemathesis.py`, `test_service_batch.py`, `test_service_value_sets.py`, `test_service_history.py`, `test_service_replacements.py` |
 | 3. Caches | two testers | `test_service_two_states.py`, `test_service_http.py`, `test_service_registry_rules.py` (another export or release activated) |
 | 4. Errors and logs | two testers | `test_service_problems.py`, `test_service_serve.py`; the reader's rights: `test_service_reader.py` |

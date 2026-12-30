@@ -4,6 +4,7 @@ No address names an export, so every answer names the one it was read from, is c
 `Content-Location`. A value is text as the export writes it; what the export lacks is absent.
 """
 
+import re
 from typing import Annotated
 from typing import Final
 from typing import Literal
@@ -32,13 +33,15 @@ REGISTRY: Final = 'cadsr'
 
 ItemParam = Annotated[str, Path(alias='id', pattern=pattern('itemId'), max_length=max_length('itemId'))]
 ItemVersionParam = Annotated[str, Path(alias='v', pattern=pattern('itemVersion'), max_length=max_length('itemVersion'))]
+ITEM: Final = re.compile(f'{pattern("itemId").strip("^$")}@{pattern("itemVersion").strip("^$")}')
+RELEASE: Final = re.compile(pattern('release'))
 
 type Shape = dict[str, str | tuple[str | None, Shape]]
 """An answer's fields: each the export's tag, or the tag of an element (or list of them) with its own fields; with None
 for the tag, fields that the export writes beside the others."""
 
-_CONTEXT: Final[Shape] = {'name': 'ContextName', 'version': 'ContextVersion'}
-_REFERENCE: Final[Shape] = {'id': 'PublicId', 'version': 'Version', 'longName': 'LongName'}
+CONTEXT: Final[Shape] = {'name': 'ContextName', 'version': 'ContextVersion'}
+REFERENCE: Final[Shape] = {'id': 'PublicId', 'version': 'Version', 'longName': 'LongName'}
 _VERSION: Final[Shape] = {
     'version': 'VERSION',
     'longName': 'LONGNAME',
@@ -51,11 +54,11 @@ _SUMMARY: Final[Shape] = {
     'preferredName': 'PREFERREDNAME',
     'definition': 'PREFERREDDEFINITION',
     'context': (None, {'name': 'CONTEXTNAME', 'version': 'CONTEXTVERSION'}),
-    'dataElementConcept': ('DATAELEMENTCONCEPT', _REFERENCE),
-    'valueDomain': ('VALUEDOMAIN', _REFERENCE),
+    'dataElementConcept': ('DATAELEMENTCONCEPT', REFERENCE),
+    'valueDomain': ('VALUEDOMAIN', REFERENCE),
 }
 _COMPONENT: Final[Shape] = {
-    **_REFERENCE,
+    **REFERENCE,
     'preferredName': 'PreferredName',
     'definition': 'PreferredDefinition',
     'workflowStatus': 'WorkflowStatus',
@@ -94,7 +97,7 @@ _FULL: Final[Shape] = {
     ),
     'alternateNames': (
         'ALTERNATENAMELIST',
-        {'name': 'AlternateName', 'type': 'AlternateNameType', 'language': 'Language', 'context': (None, _CONTEXT)},
+        {'name': 'AlternateName', 'type': 'AlternateNameType', 'language': 'Language', 'context': (None, CONTEXT)},
     ),
     'derivation': (
         'DATAELEMENTDERIVATION',
@@ -209,6 +212,16 @@ async def current_export(read: Read) -> store.State:
 
 def unknown_item(kind: str, item: str, state: dict[str, str]) -> ProblemError:
     return ProblemError('unknown-registry-item', f'{REGISTRY}@{state["version"]} holds no {kind} {item}', state)
+
+
+def check_walk(listed: str, begun: tuple[str, str], asked: str, state: dict[str, str]) -> None:
+    """A problem unless a cursor of the list `listed` was `begun`, by its item and export, where it is `asked` for."""
+    item, export = begun
+    if item != asked:
+        raise ProblemError('invalid-request', f'the cursor continues the {listed} of {item}, not of {asked}', state)
+    if export != state['version']:
+        detail = f'the cursor continues {REGISTRY}@{export}, not {REGISTRY}@{state["version"]}'
+        raise ProblemError('invalid-request', detail, state)
 
 
 def _answered(request: Request, state: dict[str, str], resource: dict[str, object]) -> Response:

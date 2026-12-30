@@ -928,7 +928,7 @@ A2 (pages 10, 11 and 17), so these are this project's.
 - **Problem types.** RFC 9457 problems with a closed list of types, each with one fixed title and one status,
   published as an enum in the contract (tracker #1217, CRh-EVS-21): `invalid-request` 400, `unknown-route` 404,
   `unknown-state` 404, `unknown-concept` 404, `unknown-value-set` 404 (A9, #45), `unknown-registry-item` 404
-  (B2, #166; B4, #162; D37), `method-not-allowed` 405, `internal`
+  (B2, #166; B3, #163; B4, #162; D37), `method-not-allowed` 405, `internal`
   500, `unreadable-layout` 501 and `store-unavailable` 503. The list grows only by decision: a route that needs a type
   of its own adds it here and to the contract's enum, in the pull request that builds the route. A type is the relative
   reference `/problems/<name>`, compared as the string given. RFC 9457 (section 3.1.1) allows relative references and
@@ -1734,6 +1734,11 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
 - **No cross-origin access** (X14): the pages work only while the service itself serves them (M6).
 - **Every field once:** each field of an export row is served by exactly one of B2's full view, B3 and B4, except the ids,
   versions and long names by which one item names another; the reader of #165 counts what they leave out.
+- **The parts (B3).** A conceptual domain and a representation have no route in the catalogue, so each stands whole inside
+  the part that names it; an object class and a property are named by id, version and long name. `valueCount` is this
+  project's count. What uses a part is a list of 100 a page, in this project's order: by public id as a number, then by the
+  parts of the version's number. Its cursor is bound to the kind, the item and the export. Table layout 4 of caDSR adds
+  one index for each of the five lists: the longest (7,021 users) took 105 ms without and at most 13 ms with it.
 - **Lifetime.** No registry answer is kept for a day, also when the request names the NCIt release: the export behind
   it is always the current one. All are kept 60 seconds and then revalidated. The tag is the hash of the body, and the
   body names the export and, where references are checked, the NCIt release, so the tag changes when either does. The

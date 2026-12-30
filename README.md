@@ -9,7 +9,9 @@ caDSR export build into content states and load into PostgreSQL. `oncospec serve
 its terminologies and versions (A1), a concept (A2) and a batch of them (A3), the hierarchy (A4)
 and its top concepts (A17), relationships (A5) and their kinds (A6), a code's history and its replacements (A7), value
 sets (A9), and the loaded states and the service's limits (P1, P5). For caDSR it
-answers a data element and its versions (B2) and the values of a value domain, their concepts checked against NCIt (B4). There is no search or completion yet, and no release. The milestones on GitHub hold the plan. This is an
+answers a data element and its versions (B2), its parts (value domain, data element concept, object class, property,
+value meaning) and what uses each (B3), and the values of a value domain (B4), the concepts of parts and values checked
+against NCIt. There is no search or completion yet, and no release. The milestones on GitHub hold the plan. This is an
 independent project; it is not an NCI service and holds no content of its own. Everything it serves
 is built from files that EVS and caDSR publish.
 
@@ -119,9 +121,10 @@ runs there, every role may connect to a new database and fill the disk with temp
 does not count, and the service refuses to serve one. On a server other projects share,
 every role may connect to their databases unless their owners withdraw it, which this project does not do for them.
 
-The store's table layout is 4 for NCIt (state format 3, #40; layout 2 before it) and 3 for caDSR (milestone 0.5),
-and the terminology routes read layout 4 only: a state loaded before it answers 501 `unreadable-layout`, so every
-NCIt state is rebuilt from its release file (with its history file) and loaded into a new database. A change of table layout
+The store's table layout is 4 for NCIt (state format 3, #40; layout 2 before it) and 4 for caDSR as well (#163;
+3 before it), two layouts with numbers of their own. The routes read no other: a state loaded before answers 501
+`unreadable-layout`. An NCIt state is then rebuilt from its release file (with its history file) and loaded into a new
+database; a caDSR state of the present format is loaded again into one, without a new build. A change of table layout
 (`store.TERMINOLOGY_LAYOUT`, `store.REGISTRY_LAYOUT`) or of the catalogue (milestone 0.5 renamed its column
 `terminology` to `source` and added `kind`; the loader and the service refuse a catalogue of the earlier shape) means
 a new database, loaded from states built in the current format, for any deployment: a loaded state is never changed,

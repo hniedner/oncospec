@@ -225,7 +225,10 @@ def test_the_users_of_an_item_are_indexed_by_their_reference_to_its_id_and_versi
     assert [each for each in keys if all(word in each for word in words)], keys
 
 
-_ANALYSED: Final = 'select distinct tablename::text from pg_stats where schemaname = $1'
+# The tables that have statistics; an index on an expression has its own in `pg_stats` too.
+_ANALYSED: Final = """select distinct tablename::text from pg_stats s
+    where schemaname = $1
+        and exists (select from pg_tables t where (t.schemaname, t.tablename) = (s.schemaname, s.tablename))"""
 
 
 def _expected_columns() -> list[tuple[str, str, str, str, str, str]]:

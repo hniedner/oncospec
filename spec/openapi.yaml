@@ -1953,6 +1953,852 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/value-domains/{id}@{v}':
+    get:
+      operationId: 'getValueDomain'
+      x-operation: 'B3'
+      summary: 'A value domain of the current caDSR export by public id and version.'
+      description: >-
+        Every field the export gives the domain but its permissible values, which `/permissible-values` lists;
+        `valueCount` says how many there are. Its conceptual domain and its representation stand inside it, since
+        neither has a route. Each reference to NCIt is checked against the release `terminology` names, or else
+        against the one that is current, which `Content-Location` then names. With none current nothing is checked,
+        and `notChecked` says so.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The item, the export it was read from and the release it was checked against.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValueDomainAnswer'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headValueDomain'
+      x-operation: 'B3'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/value-domains/{id}@{v}/used-by':
+    get:
+      operationId: 'listValueDomainUses'
+      x-operation: 'B3'
+      summary: 'The data elements of the current caDSR export that use a value domain.'
+      description: >-
+        A page of 100, a data element an entry; the list is empty where nothing uses the item. The order is this
+        project's: by public id as a number, then by the number before the dot of the version, then by the one after
+        it (2.4 before 2.31). Takes `cursor` alone.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the users, and the export they were read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValueDomainUses'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headValueDomainUses'
+      x-operation: 'B3'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/data-element-concepts/{id}@{v}':
+    get:
+      operationId: 'getDataElementConcept'
+      x-operation: 'B3'
+      summary: 'A data element concept of the current caDSR export by public id and version.'
+      description: >-
+        Every field the export gives the concept. It names its object class and its property; its conceptual domain
+        stands inside it, since that has no route. It holds no reference to a concept of a terminology, so it takes no
+        query parameter.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The item, the export it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataElementConceptAnswer'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headDataElementConcept'
+      x-operation: 'B3'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/data-element-concepts/{id}@{v}/used-by':
+    get:
+      operationId: 'listDataElementConceptUses'
+      x-operation: 'B3'
+      summary: 'The data elements of the current caDSR export that use a data element concept.'
+      description: >-
+        A page of 100, a data element an entry; the list is empty where nothing uses the item. The order is this
+        project's: by public id as a number, then by the number before the dot of the version, then by the one after
+        it (2.4 before 2.31). Takes `cursor` alone.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the users, and the export they were read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataElementConceptUses'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headDataElementConceptUses'
+      x-operation: 'B3'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/object-classes/{id}@{v}':
+    get:
+      operationId: 'getObjectClass'
+      x-operation: 'B3'
+      summary: 'An object class of the current caDSR export by public id and version.'
+      description: >-
+        Every field the export gives the object class, its concepts in the export's order. Each reference to NCIt is
+        checked against the release `terminology` names, or else against the one that is current, which `Content-
+        Location` then names. With none current nothing is checked, and `notChecked` says so.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The item, the export it was read from and the release it was checked against.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObjectClassAnswer'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headObjectClass'
+      x-operation: 'B3'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/object-classes/{id}@{v}/used-by':
+    get:
+      operationId: 'listObjectClassUses'
+      x-operation: 'B3'
+      summary: 'The data element concepts of the current caDSR export that use an object class.'
+      description: >-
+        A page of 100, a data element concept an entry; the list is empty where nothing uses the item. The order is
+        this project's: by public id as a number, then by the number before the dot of the version, then by the one
+        after it (2.4 before 2.31). Takes `cursor` alone.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the users, and the export they were read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObjectClassUses'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headObjectClassUses'
+      x-operation: 'B3'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/properties/{id}@{v}':
+    get:
+      operationId: 'getProperty'
+      x-operation: 'B3'
+      summary: 'A property of the current caDSR export by public id and version.'
+      description: >-
+        Every field the export gives the property, its concepts in the export's order. Each reference to NCIt is
+        checked against the release `terminology` names, or else against the one that is current, which `Content-
+        Location` then names. With none current nothing is checked, and `notChecked` says so.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The item, the export it was read from and the release it was checked against.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PropertyAnswer'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headProperty'
+      x-operation: 'B3'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/properties/{id}@{v}/used-by':
+    get:
+      operationId: 'listPropertyUses'
+      x-operation: 'B3'
+      summary: 'The data element concepts of the current caDSR export that use a property.'
+      description: >-
+        A page of 100, a data element concept an entry; the list is empty where nothing uses the item. The order is
+        this project's: by public id as a number, then by the number before the dot of the version, then by the one
+        after it (2.4 before 2.31). Takes `cursor` alone.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the users, and the export they were read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PropertyUses'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headPropertyUses'
+      x-operation: 'B3'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/value-meanings/{id}@{v}':
+    get:
+      operationId: 'getValueMeaning'
+      x-operation: 'B3'
+      summary: 'A value meaning of the current caDSR export by public id and version.'
+      description: >-
+        The meaning as the permissible values of a domain hold it. Each reference to NCIt is checked against the
+        release `terminology` names, or else against the one that is current, which `Content-Location` then names.
+        With none current nothing is checked, and `notChecked` says so.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The item, the export it was read from and the release it was checked against.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValueMeaningAnswer'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headValueMeaning'
+      x-operation: 'B3'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/value-meanings/{id}@{v}/used-by':
+    get:
+      operationId: 'listValueMeaningUses'
+      x-operation: 'B3'
+      summary: 'The value domains of the current caDSR export that use a value meaning.'
+      description: >-
+        A page of 100, a value domain an entry; the list is empty where nothing uses the item. A domain that holds the
+        meaning in several values is listed once. The order is this project's: by public id as a number, then by the
+        number before the dot of the version, then by the one after it (2.4 before 2.31). Takes `cursor` alone.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the users, and the export they were read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValueMeaningUses'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headValueMeaningUses'
+      x-operation: 'B3'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
   '/platform/states':
     get:
       operationId: 'listStates'
@@ -2586,8 +3432,8 @@ components:
                 type: 'string'
               layout:
                 description: >-
-                  The table layout the state is stored in: 4 for a terminology, 3 for a registry. The terminology
-                  routes read layout 4 only.
+                  The table layout the state is stored in: 4 for a terminology and 4 for a registry, two
+                  layouts with numbers of their own. The routes read no other.
                 type: 'integer'
               manifestSha256:
                 description: 'The SHA-256 the loader recorded for the manifest file the state was built with.'
@@ -3759,6 +4605,496 @@ components:
       oneOf:
         - required: ['checkedAgainst']
         - required: ['notChecked']
+    StructuredConcept:
+      description: >-
+        A concept of an object class, a property or a representation, at its place in the export's order.
+      type: 'object'
+      additionalProperties: false
+      required: ['system', 'code', 'role']
+      properties:
+        system:
+          description: >-
+            The origin as the export writes it; `unknown` where it names none.
+          type: 'string'
+        code:
+          description: >-
+            As the export writes it; a compound code is not taken apart.
+          type: 'string'
+        role:
+          type: 'string'
+          enum: ['object class', 'property', 'representation']
+        name:
+          description: >-
+            The name the export gives the concept.
+          type: 'string'
+        primary:
+          description: >-
+            Whether the export marks it as the primary concept; the others qualify it.
+          type: 'boolean'
+        order:
+          description: >-
+            The display order, as text.
+          type: 'string'
+        source:
+          description: >-
+            The kind of code the export says it is, such as `NCI_CONCEPT_CODE`.
+          type: 'string'
+        definitionSource:
+          type: 'string'
+        conceptId:
+          description: >-
+            The concept's own id in caDSR.
+          type: 'string'
+        limits:
+          description: >-
+            `compound`: several codes in one, not taken apart. `other-source`: a reference to NCIt whose `source` is none or
+            another than `NCI_CONCEPT_CODE` (D36).
+          type: 'array'
+          minItems: 1
+          items:
+            type: 'string'
+            enum: ['compound', 'other-source']
+        check:
+          description: >-
+            Only of a reference to NCIt: origin NCI Thesaurus and a code of `C` and digits (D36), read without the spaces
+            around it.
+          $ref: '#/components/schemas/ReferenceCheck'
+    NamedItem:
+      description: >-
+        An item that has no route of its own, whole.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        preferredName:
+          type: 'string'
+        context:
+          $ref: '#/components/schemas/ItemContext'
+    Representation:
+      description: >-
+        The representation of a value domain, whole: it has no route of its own.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        preferredName:
+          type: 'string'
+        context:
+          $ref: '#/components/schemas/ItemContext'
+        concepts:
+          type: 'array'
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/StructuredConcept'
+    ValueDomain:
+      description: >-
+        A value domain. Every value is text exactly as the export writes it, numbers included; what the export lacks
+        is absent.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version', 'valueCount']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        preferredName:
+          type: 'string'
+        context:
+          $ref: '#/components/schemas/ItemContext'
+        definition:
+          type: 'string'
+        workflowStatus:
+          type: 'string'
+        origin:
+          type: 'string'
+        conceptualDomain:
+          $ref: '#/components/schemas/NamedItem'
+        type:
+          type: 'string'
+        datatype:
+          type: 'string'
+        unitOfMeasure:
+          type: 'string'
+        displayFormat:
+          type: 'string'
+        minimumLength:
+          type: 'string'
+        maximumLength:
+          type: 'string'
+        decimalPlace:
+          type: 'string'
+        minimumValue:
+          type: 'string'
+        maximumValue:
+          type: 'string'
+        referenceTerminology:
+          type: 'string'
+        referenceTerminologyDataValueSource:
+          type: 'string'
+        representation:
+          $ref: '#/components/schemas/Representation'
+        valueCount:
+          description: >-
+            How many permissible values it has, counted by this project; 0 of a domain of free entries.
+          type: 'integer'
+          minimum: 0
+    DataElementConcept:
+      description: >-
+        A data element concept. Every value is text exactly as the export writes it, numbers included; what the export
+        lacks is absent.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        preferredName:
+          type: 'string'
+        context:
+          $ref: '#/components/schemas/ItemContext'
+        definition:
+          type: 'string'
+        workflowStatus:
+          type: 'string'
+        origin:
+          type: 'string'
+        conceptualDomain:
+          $ref: '#/components/schemas/NamedItem'
+        objectClass:
+          $ref: '#/components/schemas/ItemReference'
+        property:
+          $ref: '#/components/schemas/ItemReference'
+    ObjectClass:
+      description: >-
+        An object class. Every value is text exactly as the export writes it, numbers included; what the export lacks
+        is absent.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        preferredName:
+          type: 'string'
+        context:
+          $ref: '#/components/schemas/ItemContext'
+        concepts:
+          type: 'array'
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/StructuredConcept'
+    Property:
+      description: >-
+        A property. Every value is text exactly as the export writes it, numbers included; what the export lacks is
+        absent.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        preferredName:
+          type: 'string'
+        context:
+          $ref: '#/components/schemas/ItemContext'
+        concepts:
+          type: 'array'
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/StructuredConcept'
+    MeaningReference:
+      description: >-
+        A value meaning by public id and version, with its name.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        name:
+          type: 'string'
+    ItemUse:
+      description: >-
+        An item that uses the one asked for.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        workflowStatus:
+          type: 'string'
+    DataElementUse:
+      description: >-
+        A data element that uses the item asked for.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        workflowStatus:
+          type: 'string'
+        registrationStatus:
+          type: 'string'
+    ValueDomainAnswer:
+      description: >-
+        A value domain of the current export. Either `checkedAgainst` or `notChecked` is there.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'valueDomain']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        checkedAgainst:
+          $ref: '#/components/schemas/CheckedAgainst'
+        notChecked:
+          description: >-
+            Why no reference was checked.
+          type: 'string'
+        valueDomain:
+          $ref: '#/components/schemas/ValueDomain'
+      oneOf:
+        - required: ['checkedAgainst']
+        - required: ['notChecked']
+    ValueDomainUses:
+      description: >-
+        A page of the data elements that use a value domain.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'valueDomain', 'total', 'usedBy', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        valueDomain:
+          $ref: '#/components/schemas/ItemReference'
+        total:
+          $ref: '#/components/schemas/ChildList/properties/total'
+        usedBy:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/DataElementUse'
+        next:
+          $ref: '#/components/schemas/ChildList/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+    DataElementConceptAnswer:
+      description: >-
+        A data element concept of the current export.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'dataElementConcept']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        dataElementConcept:
+          $ref: '#/components/schemas/DataElementConcept'
+    DataElementConceptUses:
+      description: >-
+        A page of the data elements that use a data element concept.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'dataElementConcept', 'total', 'usedBy', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        dataElementConcept:
+          $ref: '#/components/schemas/ItemReference'
+        total:
+          $ref: '#/components/schemas/ChildList/properties/total'
+        usedBy:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/DataElementUse'
+        next:
+          $ref: '#/components/schemas/ChildList/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+    ObjectClassAnswer:
+      description: >-
+        An object class of the current export. Either `checkedAgainst` or `notChecked` is there.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'objectClass']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        checkedAgainst:
+          $ref: '#/components/schemas/CheckedAgainst'
+        notChecked:
+          description: >-
+            Why no reference was checked.
+          type: 'string'
+        objectClass:
+          $ref: '#/components/schemas/ObjectClass'
+      oneOf:
+        - required: ['checkedAgainst']
+        - required: ['notChecked']
+    ObjectClassUses:
+      description: >-
+        A page of the data element concepts that use an object class.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'objectClass', 'total', 'usedBy', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        objectClass:
+          $ref: '#/components/schemas/ItemReference'
+        total:
+          $ref: '#/components/schemas/ChildList/properties/total'
+        usedBy:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ItemUse'
+        next:
+          $ref: '#/components/schemas/ChildList/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+    PropertyAnswer:
+      description: >-
+        A property of the current export. Either `checkedAgainst` or `notChecked` is there.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'property']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        checkedAgainst:
+          $ref: '#/components/schemas/CheckedAgainst'
+        notChecked:
+          description: >-
+            Why no reference was checked.
+          type: 'string'
+        property:
+          $ref: '#/components/schemas/Property'
+      oneOf:
+        - required: ['checkedAgainst']
+        - required: ['notChecked']
+    PropertyUses:
+      description: >-
+        A page of the data element concepts that use a property.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'property', 'total', 'usedBy', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        property:
+          $ref: '#/components/schemas/ItemReference'
+        total:
+          $ref: '#/components/schemas/ChildList/properties/total'
+        usedBy:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ItemUse'
+        next:
+          $ref: '#/components/schemas/ChildList/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+    ValueMeaningAnswer:
+      description: >-
+        A value meaning of the current export. Either `checkedAgainst` or `notChecked` is there.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'valueMeaning']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        checkedAgainst:
+          $ref: '#/components/schemas/CheckedAgainst'
+        notChecked:
+          description: >-
+            Why no reference was checked.
+          type: 'string'
+        valueMeaning:
+          $ref: '#/components/schemas/ValueMeaning'
+      oneOf:
+        - required: ['checkedAgainst']
+        - required: ['notChecked']
+    ValueMeaningUses:
+      description: >-
+        A page of the value domains that use a value meaning.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'valueMeaning', 'total', 'usedBy', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        valueMeaning:
+          $ref: '#/components/schemas/MeaningReference'
+        total:
+          $ref: '#/components/schemas/ChildList/properties/total'
+        usedBy:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ItemUse'
+        next:
+          $ref: '#/components/schemas/ChildList/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/ChildList/properties/nextCursor'
     Problem:
       description: >-
         RFC 9457 problem details, with `state` where the request's content state was resolved, except for

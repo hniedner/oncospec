@@ -484,7 +484,7 @@ def is_ncit(code: str, origin: Json | None) -> bool:
     return origin == _NCIT and _STANDALONE.fullmatch(code) is not None
 
 
-def _limits_of(code: str, concept: dict[str, Json]) -> list[Json]:
+def limits_of(code: str, concept: dict[str, Json]) -> list[Json]:
     """The limits of a structured concept with the trimmed `code`."""
     if ':' in code:
         return ['compound']
@@ -498,7 +498,7 @@ def _structured(role: str, pair: tuple[str, str], part: dict[str, Json], element
         use: Use = {'code': code, 'role': role, 'item': list(pair), 'data_element': list(element)}
         use.update({name: concept[tag] for name, tag in _STRUCTURED.items() if tag in concept})
         use['ncit'] = is_ncit(code, concept.get('ORIGIN'))
-        if limits := _limits_of(code, concept):
+        if limits := limits_of(code, concept):
             use['limits'] = limits
         yield use
 
@@ -584,7 +584,7 @@ def _limits(items: _Items, readings: Readings) -> dict[str, int]:
         for role in _CONCEPT_ROLES
         for pair, (item, _) in items.found[role].items()
         for concept in _concepts_of(role, pair, item, role)
-        for limit in _limits_of(cast('str', concept[_CODE]).strip(), concept)
+        for limit in limits_of(cast('str', concept[_CODE]).strip(), concept)
     ]
     return {
         'unequal-lists': sum(1 for reading in readings.values() if reading.unequal),
