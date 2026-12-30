@@ -43,7 +43,10 @@ def reference(tmp_path: Path) -> Reference:
     return Reference(build_state(tmp_path / 'state'))
 
 
-@pytest.mark.parametrize('case', CASES, ids=lambda case: f'{case.match}-{case.text}')
+# In ASCII: tests/test_test_ids.py says why.
+@pytest.mark.parametrize(
+    'case', CASES, ids=lambda case: f'{case.match}-{case.text}'.encode('ascii', 'replace').decode()
+)
 def test_the_reference_search_returns_the_codes_worked_out_by_hand(reference: Reference, case: Case) -> None:
     page = reference.search(text=case.text, match=case.match, limit=BIG)
     assert codes_of(page.hits) == case.codes, case.why

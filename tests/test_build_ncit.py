@@ -434,7 +434,9 @@ def test_release_json_states_version_date_properties_and_statuses(fixture_state:
         'annotationProperties',
         'conceptStatuses',
         'undeclaredSubjects',
+        'semanticTypes',
         'semanticTypesOutsideEnum',
+        'semanticTypesUnlisted',
         'history',
     }
     assert release['undeclaredSubjects'] == []
@@ -507,13 +509,13 @@ def test_the_concept_statuses_keep_the_order_the_release_declares(tmp_path: Path
 
 
 def test_manifest_names_the_source_and_checksums_the_files_as_written(fixture_state: Path) -> None:
-    """manifest.json: its format (3, which the loader checks), terminology, version, the source's and the history
+    """manifest.json: its format (4, which the loader checks), terminology, version, the source's and the history
     file's name, size and SHA-256 (and its member), and each output file's SHA-256."""
     state = fixture_state
     manifest = json.loads((state / 'manifest.json').read_text(encoding='utf-8'))
-    assert manifest['format'] == 3
+    assert manifest['format'] == 4
     assert manifest == {
-        'format': 3,
+        'format': 4,
         'terminology': 'ncit',
         'version': '26.09d',
         'source': {'name': FIXTURE.name, 'bytes': FIXTURE.stat().st_size, 'sha256': sha256(FIXTURE)},

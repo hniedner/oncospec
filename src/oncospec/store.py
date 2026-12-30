@@ -6,7 +6,7 @@ so no request or release text ever becomes an identifier. The catalogue and the 
 the store (D8): a reader reflects them and declares nothing twice.
 
 A state is of one of two kinds, named by its manifest: a terminology (`"terminology": "ncit"`, written by
-`oncospec.ncit.build` in format 3, loaded as table layout 4) or a registry (`"registry": "cadsr"`, written by
+`oncospec.ncit.build` in format 4, loaded as table layout 5) or a registry (`"registry": "cadsr"`, written by
 `oncospec.cadsr.build` in format 1, loaded as table layout 5). `load` reads only those, opens the files the format
 names, and streams their rows to the server by client-side COPY while it hashes them, so the bytes checked are the
 bytes sent and the server never reads the directory (which the builder makes readable by its owner only). The whole
@@ -49,7 +49,7 @@ if TYPE_CHECKING:
 
     from asyncpg.pool import PoolConnectionProxy
 
-TERMINOLOGY_LAYOUT = 4
+TERMINOLOGY_LAYOUT = 5
 """The table layout this loader writes for an NCIt state; a reader states the layouts it can read and refuses the
 others."""
 REGISTRY_LAYOUT = 5
@@ -94,10 +94,11 @@ where n.nspname = 'oncospec' and c.relname in ('states', 'current') and a.attnum
 group by 1
 """
 
-# Layout 4 (NCIt; caDSR's layouts have numbers of their own). Each table keeps the line as `document` and the columns a
-# reader queries, generated from it, so PostgreSQL checks every value's type. `names.tsv` holds the line's words
-# (oncospec.words) with their positions, built without PostgreSQL's text parser: a query builds its tsquery by cast
-# from the same words. The word rule is part of the layout.
+# Layout 5 (NCIt; caDSR has layouts of its own): the tables of layout 4, whose `release` lacks the semantic types
+# (#49). Each table keeps the line as `document` and the columns a reader queries, generated from it, so PostgreSQL
+# checks every value's type. `names.tsv` holds the line's words (oncospec.words) with their positions, built without
+# PostgreSQL's text parser: a query builds its tsquery by cast from the same words. The word rule is part of the
+# layout.
 _TABLES = """
 create schema {schema};
 create function {schema}.positional_tsvector(words jsonb) returns tsvector
@@ -293,7 +294,7 @@ def _day_fault(version: str) -> str | None:
 _KINDS: Final = {
     'terminology': _Kind(
         sources=('ncit',),
-        format=3,
+        format=4,
         layout=TERMINOLOGY_LAYOUT,
         files={
             'concepts.jsonl': 'concepts',
