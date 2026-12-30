@@ -232,7 +232,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
 
 def main(argv: Sequence[str]) -> int:
     return command(
-        'The check of the top concepts and the worst childCount page through HTTP (D5).', argv, run, cut=False
+        'The check of the top concepts and the worst childCount page through HTTP (D5).', argv, run, second=None
     )
 
 

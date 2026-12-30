@@ -606,12 +606,13 @@ decision above.
   2026-12-22, into the local PostgreSQL 18 beside the full NCIt 26.09d, which loaded in 14.2 s). Rebuilt after #69
   on 2026-12-23 it took 73 s (1.49 GB) and loaded in 10.7 s into a new database, which then replaced the old one.
   The workstation was under other sessions' load.
-- **The loaded export equals the export (D6, #33; re-run for #69).** `scripts/compare_registry.py` reads the export
-  with its own parser and finds no difference (`docs/evidence/m0.5-registry-2026-07-01.json`). The run is of the
-  export built again after #69, into a new database. That build changed the content, so the state loaded before was
-  not changed. The loaded state was built from
+- **The loaded export equals the export (D6, #33; re-run for #69 and for D36).** `scripts/compare_registry.py` reads the
+  export with its own parser and finds no difference (`docs/evidence/m0.5-registry-2026-07-01.json`, the run of
+  2026-12-29 with D36's rule). Each change of the builder's rule was built again and loaded into a new database; no
+  state loaded before was changed. The loaded state was built from
   this zip and holds every item key of every kind. Its counts are the builder's (81,209 rows, 79,835 pairs, 589
-  repeated, 195,987 permissible values, 1,172,448 concept usage lines, and the limits 702, 1,066 and 2,259), and so
+  repeated, 195,987 permissible values, 1,172,448 concept usage lines, and the limits 702, 1,066, 2,259 and, since D36,
+  1,422 of `other-source`), and so
   are all concept usage lines and every value meaning's parsed concept lists. The 533 data elements sampled (the
   fixture's 33 limit cases and the 500 of lowest SHA-256) agree leaf by leaf, and each limit case of the issue is
   shown by at least one of them, but a code in UMLS CUI form labelled NCI Thesaurus. Paired by place, the export has
@@ -621,9 +622,16 @@ decision above.
   128 GB) with PostgreSQL 18.7, while other sessions' work ran (load average 13 to 16). The first, before #69, took
   64 s.
 - **S4's join keeps D5's limit on an unloaded run, and misses it for the broadest root under load (#34, re-run for
-  #69).** `scripts/check_s4.py` ran `queries.usage` on `ncit@26.09d` and `cadsr@2026-07-01`. Its query set was fixed
+  #69 and for D36).** `scripts/check_s4.py` ran `queries.usage` on `ncit@26.09d` and `cadsr@2026-07-01`. Its query set was fixed
   by rule, every page equalled the reading of the state files, and it timed 5 passes in pages of 100.
-  - **The run after #69** (`docs/evidence/m0.5-s4-26.09d-2026-07-01.json`) found no failure. It used the export
+  - **The run with D36's rule** (`docs/evidence/m0.5-s4-26.09d-2026-07-01.json`, 2026-12-29, 21:30 to 21:46 PST, at a
+    load of 4) found no failure. Over all 15,110 pages p95 was 160 ms (p50 11 ms, max 738 ms).
+    - **More data elements are found,** as D36 says: C20189 Property or Attribute 67,628 (43 more than before), C3262
+      Neoplasm 7,577 (101 more, 93 of them by the object class). Of the ten codes used directly by the most data
+      elements none has more.
+    - **C20189's** p95 was 169 ms over 677 pages, C3262's 81 ms (by one role at most 86), the ten codes' at most 16 ms.
+      Two walks had a page that took over half a second (738 and 593 ms); the limit is for 95 of 100 pages.
+  - **The run after #69** found no failure. It used the export
     built again after #69, in a new database. Over all 15,095 pages p95 was 155 ms (p50 11 ms, max 481 ms).
     - **C20189 Property or Attribute** is the root whose code and descendants the most data elements use: 67,585
       of 79,835. Over its 676 pages, p95 was 162 ms (p50 150 ms, max 481 ms).
@@ -757,6 +765,14 @@ decision above.
     of the database that is no content state.
   - **Conditions:** the 1-minute load average was 12.5 at the start, above 10, from other sessions' work; it was 10.2
     after A6, 7.6 when A9 started and 2.9 at the end. So `TIME_LIMITS` stays 2 s for A3, A6 and A9.
+- **A7's two routes equal the release's own files on 26.09d (#48).** `scripts/check_a7.py` read `Thesaurus.owl` and the
+  history zip on its own and compared the history and the replacements of all 214,851 codes that either holds through
+  HTTP: no difference (`docs/evidence/m1.3-a7-26.09d.json`, 2026-12-29, 22:50 to 23:07 PST). 1,327 codes have rows and
+  no concept, 50 concepts have no row; 2,303 codes have a replacement; seven have two, six of them the same concept on two
+  dates; and 18 replacements are themselves retired. Two codes with one, C141271 and C153410, are active.
+  - **The times:** p95 was 4.7 ms over 95 histories (max 6.1) and 22.0 ms over 20 batches of up to 100 codes (max 23.1), at
+    a load of 3 to 5. A first run at a load of 67 to 87 had 35.6 and 78.1 ms. `TIME_LIMITS` stays 2 s for A7, as for the
+    other reads.
 - **M1.1's answers equal the release file (#85, row 6).** `scripts/compare_release.py` read `Thesaurus.owl` 26.09d on
   its own and compared A2's full view, A4's five lists and A5's relationships of all 213,524 concepts through HTTP,
   every page: 15,602,704 comparisons, no difference (`docs/evidence/m1.1-reader-26.09d.json`, made at f2573c0 on

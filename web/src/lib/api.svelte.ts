@@ -12,9 +12,9 @@ export class ProblemError extends Error {
 		this.type = type;
 	}
 
-	/** The service or its store is away and may be back in a moment. */
+	/** The service, its store or its search is away and may be back in a moment. */
 	get passing(): boolean {
-		return this.type === undefined || this.type === '/problems/store-unavailable';
+		return this.type === undefined || /^\/problems\/(store|search)-unavailable$/.test(this.type);
 	}
 }
 

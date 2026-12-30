@@ -64,6 +64,9 @@ PROBLEMS: Final = {
     '/problems/unknown-value-set': (404, 'Unknown value set'),
     '/problems/unknown-registry-item': (404, 'Unknown registry item'),
     '/problems/history-not-published': (404, 'History not published'),
+    '/problems/search-not-built': (404, 'Search not built'),
+    '/problems/filter-not-built': (501, 'Filter not built'),
+    '/problems/search-unavailable': (503, 'Search unavailable'),
     '/problems/method-not-allowed': (405, 'Method not allowed'),
     '/problems/internal': (500, 'Internal error'),
     '/problems/unreadable-layout': (501, 'Unreadable content state'),
@@ -101,6 +104,7 @@ def built_operations() -> list[str]:
 
 
 BATCH_ROUTE: Final = '/terminology/{t}@{v}/concepts:batchGet'
+REPLACEMENTS_ROUTE: Final = '/terminology/{t}@{v}/concepts:replacements'
 
 
 @dataclass(frozen=True)
@@ -112,17 +116,17 @@ class BatchBounds:
     body_bytes: int
 
 
-def batch_bounds() -> BatchBounds:
+def batch_bounds(route: str = BATCH_ROUTE) -> BatchBounds:
     """`maxItems` and the keys' `maxLength` from `BatchRequest`, the body limit from the operation's
     `x-maxBodyBytes`."""
     document = contract()
     codes = document['components']['schemas']['BatchRequest']['properties']['codes']
-    body_bytes = document['paths'][BATCH_ROUTE]['post']['x-maxBodyBytes']
+    body_bytes = document['paths'][route]['post']['x-maxBodyBytes']
     return BatchBounds(codes['maxItems'], codes['items']['maxLength'], body_bytes)
 
 
-def batch_path(version: str = FIXTURE_VERSION, terminology: str = 'ncit') -> str:
-    return BATCH_ROUTE.format(t=terminology, v=version)
+def batch_path(version: str = FIXTURE_VERSION, terminology: str = 'ncit', route: str = BATCH_ROUTE) -> str:
+    return route.format(t=terminology, v=version)
 
 
 def concept_path(code: str, version: str = FIXTURE_VERSION, terminology: str = 'ncit') -> str:

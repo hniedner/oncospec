@@ -19,7 +19,7 @@ const batch = /concepts(:|%3A)batchGet/;
 const nextChildren = /\/children\?cursor=/;
 
 /** The section around the table. The table's own scrolling region may have the same name: the section comes first. */
-const section = (page: Page) => page.getByRole('region', { name: 'Parents and children', exact: true }).first();
+const section = (page: Page) => page.getByRole('region', { name: 'Relations', exact: true }).first();
 
 /** A row's five cells beside its box. A cell has no name of its own: its place among them is its column. */
 const cells = (page: Page, code: string) =>
@@ -65,7 +65,7 @@ test('parents and then children stand in one captioned table, with their numbers
 }) => {
 	await page.goto(at('C15'));
 
-	await expect(section(page).getByRole('heading', { name: /Parents and children/ })).toBeVisible();
+	await expect(section(page).getByRole('heading', { name: 'Relations', exact: true })).toBeVisible();
 	await expect(section(page)).toContainText('2 parents, 2 children');
 	await expect(table(page)).toHaveCount(1);
 	await expect(table(page)).toHaveAccessibleName(/\S/);

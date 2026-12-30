@@ -21,6 +21,7 @@ import schemathesis
 from schemathesis import checks
 from schemathesis.python import asgi
 
+from oncospec import search
 from oncospec.service import create_app
 from tests.service_support import CONTRACT
 from tests.service_support import contract
@@ -58,6 +59,15 @@ def _valid(value: object, name: str) -> bool:
     return isinstance(value, str) and re.fullmatch(PARAMETERS[name]['schema']['pattern'], value) is not None
 
 
+def steer_text(query: dict[str, object]) -> dict[str, object]:
+    """A search's text of the contract's form, replaced half the time by words the fixture's names hold, so that
+    answers with hits are checked too; a text that breaks the form is left as generated."""
+    text = query.get('q')
+    if _valid(text, 'searchText') and len(str(text)) % 2:
+        return query | {'q': 'cell neoplasm'}
+    return query
+
+
 def steer(values: dict[str, object], codes: list[str], version: str) -> dict[str, object]:
     """Generated path values that satisfy the contract's patterns, steered to the loaded state: `ncit`, its version or
     `current`, and for two codes in three a code it holds. Random ones would only ever reach 404 `unknown-state` and
@@ -91,13 +101,17 @@ def api(database: Database, loaded: State, tmp_path: Path) -> Generator[OpenApiS
     codes = sorted(stored_documents(database, loaded))
     _ = load_registry_state(database, tmp_path)
     schema = schemathesis.openapi.from_path(CONTRACT)
-    schema.app = create_app()
+    schema.app = create_app(search=search.build(tmp_path / 'state', tmp_path / 'index').parent)
 
     @schema.hook
     def map_path_parameters(_context: object, path_parameters: dict[str, object] | None) -> dict[str, object] | None:
         if path_parameters is None or 't' in path_parameters:
             return path_parameters and steer(path_parameters, codes, loaded.version)
         return _steered_item(path_parameters)
+
+    @schema.hook
+    def map_query(_context: object, query: dict[str, object] | None) -> dict[str, object] | None:
+        return None if query is None else steer_text(query)
 
     try:
         yield schema

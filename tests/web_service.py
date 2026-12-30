@@ -4,7 +4,8 @@ database of its own, served with the built pages until it is stopped, then dropp
 Usage: python -m tests.web_service <built pages> <port>
 
 It needs the PostgreSQL server and the environment the tests need. The releases hold only what is written here, small
-enough to read, and none of it exists in NCIt: `99.02b`, current, with its history file, and `99.01a`, without one.
+enough to read, and none of it exists in NCIt: `99.02b`, current, with its history file and a search index, and
+`99.01a`, without either. Both declare the same roles and associations; only `99.02b` states any.
 """
 
 import itertools
@@ -16,16 +17,21 @@ import tempfile
 from typing import Final
 from xml.sax.saxutils import escape
 
+from oncospec import search
 from oncospec import service
 from oncospec import store
 from tests.ncit_support import DEPRECATED
 from tests.ncit_support import NS
+from tests.ncit_support import association
 from tests.ncit_support import build_document
 from tests.ncit_support import declaration
 from tests.ncit_support import defining
 from tests.ncit_support import document
 from tests.ncit_support import klass
+from tests.ncit_support import link
 from tests.ncit_support import parent
+from tests.ncit_support import restriction
+from tests.ncit_support import role
 from tests.ncit_support import write_history
 from tests.service_support import made_role
 from tests.store_support import made_database
@@ -203,6 +209,101 @@ def _very_large_family() -> str:
     )
 
 
+def _searched() -> str:
+    """What the search page needs beyond the concepts above, below C6000, a child no table of the tests reaches: C850
+    and C851 have names that begin like codes the release does not hold; C852 has a synonym and no preferred name; and
+    "shelf" finds 43 concepts, C901 to C943, more than two pages. C901 has the long semantic types."""
+    place = parent('C6000')
+    long_types = ('Amino Acid, Peptide, or Protein', 'Immunologic Factor', 'Pharmacologic Substance')
+    return ''.join(
+        (
+            _concept('C850', 'C3', place),
+            _concept('C851', 'C1 Esterase Inhibitor', place),
+            _concept('C852', None, place, synonyms=('Nameless Wonder',)),
+            _concept('C901', 'Shelf Item 01', place, types=long_types),
+            *(_concept(f'C{900 + at}', f'Shelf Item {at:02}', place) for at in range(2, 44)),
+        )
+    )
+
+
+_ROLES: Final = {
+    'R100': 'Disease_Has_Finding',
+    'R101': 'Disease_Has_Associated_Anatomic_Site',
+    'R102': None,
+    'R103': 'Gene_Product_Has_Biochemical_Function',
+    'R104': 'Disease_May_Have_Finding',
+    'R142': 'Disease_Excludes_Finding',
+    'R156': 'Allele_Absent_From_Wild-type_Chromosomal_Location',
+}
+"""R102 has no label. R142 and R156 are excluding by this project's classification (D22); R156's label does not say
+Excludes."""
+_ASSOCIATIONS: Final = {'A8': 'Concept_In_Subset', 'A10': 'Has_CDRH_Parent'}
+
+
+def _kinds() -> str:
+    roles = (role(code, *([label] if label else [])) for code, label in _ROLES.items())
+    associations = (association(code, label) for code, label in _ASSOCIATIONS.items())
+    return ''.join((*roles, *associations))
+
+
+def _states(*roles: str) -> str:
+    return ''.join(f'<rdfs:subClassOf>{one}</rdfs:subClassOf>' for one in roles)
+
+
+def _union(*members: str) -> str:
+    return f'<owl:Class><owl:unionOf rdf:parseType="Collection">{"".join(members)}</owl:unionOf></owl:Class>'
+
+
+def _related() -> str:
+    """What the relations table needs, below C6000 too.
+
+    C620 states eight roles (two in one union, one to C699, which the release does not hold, one to the retired C626)
+    and two associations, one of them hierarchical; C631 to C633 state something of it. C627 has no role and no
+    association of its own. C650 states one role twice, once in its definition. C640 is named by the 120 concepts
+    C7001 to C7120.
+    """
+    place = parent('C6000')
+    defined = (
+        '<owl:equivalentClass><owl:Class><owl:intersectionOf rdf:parseType="Collection">'
+        f'<rdf:Description rdf:about="{NS}C6000"/>{restriction("R100", "C621")}'
+        '</owl:intersectionOf></owl:Class></owl:equivalentClass>'
+    )
+    stated = _states(
+        restriction('R100', 'C621'),
+        restriction('R142', 'C622'),
+        restriction('R156', 'C623'),
+        _union(restriction('R101', 'C624'), restriction('R101', 'C625')),
+        restriction('R102', 'C621'),
+        restriction('R103', 'C699'),
+        restriction('R104', 'C626'),
+    )
+    targets = {
+        'C621': 'Linked Finding',
+        'C622': 'Unwanted Finding',
+        'C623': 'Wild Location',
+        'C624': 'Upper Site',
+        'C625': 'Lower Site',
+        'C627': 'Linked Subset',
+        'C628': 'Device Term',
+        'C640': 'Often Named',
+    }
+    return ''.join(
+        (
+            _concept('C620', 'Linked Lesion', place, stated, extra=link('A8', 'C627') + link('A10', 'C628')),
+            *(_concept(code, name, place) for code, name in targets.items()),
+            _concept('C626', 'Former Finding', place, extra=_status('Retired_Concept') + DEPRECATED),
+            _concept('C631', 'Pointing Disease', place, _states(restriction('R100', 'C620'))),
+            _concept('C632', 'Pointing Value', place, extra=link('A8', 'C620')),
+            _concept('C633', 'Excluding Entity', place, _states(restriction('R142', 'C620'))),
+            _concept(
+                *('C650', 'Twice Linked', defined),
+                _states(restriction('R100', 'C621'), restriction('R104', 'C621')),
+            ),
+            *(_concept(f'C{at}', f'Citing {at}', place, extra=link('A8', 'C640')) for at in range(7001, 7121)),
+        )
+    )
+
+
 HISTORY: Final = (
     'C14|create|12-Aug-03|null',
     'C14|merge|31-Aug-26|C14',
@@ -231,7 +332,7 @@ after a merge. A retire names the old superconcept, which replaces nothing. C16 
 
 def release(version: str, body: str) -> str:
     declared = ''.join(declaration('owl:AnnotationProperty', code, label) for code, label in _LABELS.items())
-    return document(_statuses() + declared + body, version=version)
+    return document(_statuses() + declared + _kinds() + body, version=version)
 
 
 def build_releases(directory: Path) -> tuple[Path, Path]:
@@ -241,6 +342,7 @@ def build_releases(directory: Path) -> tuple[Path, Path]:
     current.mkdir()
     history = write_history(current, *HISTORY, version=CURRENT)
     whole = _WALK + _SPECIAL + _many_paths() + _listed() + _large_family() + _very_large_family()
+    whole += _searched() + _related()
     return (
         build_document(earlier, release(EARLIER, _WALK)),
         build_document(current, release(CURRENT, whole), history=history),
@@ -262,7 +364,9 @@ def main(pages: str, port: str) -> None:
             for state in states:
                 database.run(lambda connection, state=state: store.load(connection, state))
             database.run(lambda connection: store.activate(connection, 'ncit', CURRENT))
-            service.serve('127.0.0.1', int(port), Path(pages))
+            indexes = Path(directory) / 'search'
+            _ = search.build(states[1], indexes)  # the current release alone: the earlier one has no index
+            service.serve('127.0.0.1', int(port), Path(pages), indexes)
 
 
 if __name__ == '__main__':

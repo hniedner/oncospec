@@ -24,12 +24,12 @@ export const bodyRows = (page: Page) => table(page).getByRole('rowgroup').nth(1)
 
 export const filterField = (page: Page) => page.getByRole('searchbox', { name: 'Filter by name or code' });
 
-export const codeField = (page: Page) => page.getByRole('textbox', { name: 'Open a code' });
+export const codeField = (page: Page) => page.getByRole('textbox', { name: 'Find a name or a code' });
 
 export async function openCode(page: Page, code: string): Promise<void> {
 	await expect(codeField(page)).toBeVisible();
 	await codeField(page).fill(code);
-	await page.getByRole('button', { name: 'Open', exact: true }).click();
+	await page.getByRole('button', { name: 'Find', exact: true }).click();
 }
 
 /** The key that moves to the next control. On a Mac, WebKit's Tab passes over links; Option+Tab reaches every one. */
