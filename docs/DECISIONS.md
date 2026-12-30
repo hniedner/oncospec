@@ -1704,7 +1704,8 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
 
 ## D37 · The rules of the registry routes; the NCIt release a reference is checked against (advisor's ruling, 2026-12-29)
 
-- **Export.** Every registry route reads the caDSR export that is current and names it. No route names an export (B1
+- **Export.** Every registry route reads the caDSR export that is current and names it; with none current it is
+  `unknown-state`, without `state`. No route names an export (B1
   is out), so there is no pinned address and no `Content-Location`.
 - **`terminology=` replaces D3's "fixed release, not a moving alias".** Where an answer holds NCIt references, the
   release is the one the request names, else the one `current` names, resolved once for the request and always named
@@ -1713,15 +1714,15 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
   `invalid-request`. The advisor's ruling until the owner settles pinning.
 - **Which route takes the parameter:** B3 and B4, whose answers hold references. B2 does not (a data element's
   references are its concept's and its value domain's), and refuses it.
-- **Addresses.** Text as the export writes it; `latest` and `current` are refused. Lists of versions are ordered by
+- **Addresses.** The build refuses an id or a version that no route could address. Text as the export writes it; `latest` and `current` are refused. Lists of versions are ordered by
   the parts of the number, this project's order.
 - **One problem type** for an item the export lacks: `unknown-registry-item`.
 - **Licence.** Neither the export nor its download page (https://cadsr.nci.nih.gov/ftp/caDSR_Downloads/CDE/XML/) nor
   the README there states a licence (read 2026-12-29, 15:22 PST). The answer says so (`stated: false`). It says
   nothing about the codes of others inside the rows (D25, D32).
 - **No cross-origin access** (X14): the pages work only while the service itself serves them (M6).
-- **Every field once:** each field of an export row is served by exactly one of B2's full view, B3 and B4; the reader
-  of #165 counts what they leave out.
+- **Every field once:** each field of an export row is served by exactly one of B2's full view, B3 and B4, except the ids,
+  versions and long names by which one item names another; the reader of #165 counts what they leave out.
 - **Lifetime.** No registry answer is kept for a day, also when the request names the NCIt release: the export behind
   it is always the current one. All are kept 60 seconds and then revalidated. The tag is the hash of the body, and the
   body names the export and, where references are checked, the NCIt release, so the tag changes when either does. The

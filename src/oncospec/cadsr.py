@@ -53,6 +53,7 @@ import zlib
 
 from defusedxml import DefusedXmlException
 
+from oncospec import contract
 from oncospec import sources
 from oncospec.sources import quoted
 from oncospec.states import BuildError
@@ -86,9 +87,9 @@ type Json = str | list[Json] | dict[str, Json]
 type Use = dict[str, object]  # a line of concept usage
 
 _MEMBER = re.compile(r'cde_xml_(?P<year>[0-9]{4})(?P<month>[0-9]{2})(?P<day>[0-9]{2})[0-9]{6}_[0-9]+\.xml')
-_ID = re.compile(r'[0-9]+')
+_ID = re.compile(contract.pattern('itemId'))  # the forms a route can address
 _STANDALONE = re.compile(r'C[0-9]+')  # D4: a standalone code, the only form an NCIt reference has
-_VERSION = re.compile(r'[0-9]+(?:\.[0-9]+)*')
+_VERSION = re.compile(contract.pattern('itemVersion'))
 _ROOT = 'DataElementsList'
 _IN_ROOT = 1  # the depth of an ended row: inside the root
 _ROW = 'DataElement'
@@ -217,7 +218,7 @@ def _concepts_of(kind: str, pair: tuple[str, str], item: dict[str, Json], place:
 def _key(kind: str, item: dict[str, Json], names: tuple[str, str], place: str) -> tuple[str, str]:
     public_id, version = item.get(names[0]), item.get(names[1])
     if not isinstance(public_id, str) or _ID.fullmatch(public_id) is None:
-        raise BuildError(f'{place}: a {kind} whose {names[0]} is not a number: {_quoted(public_id)}')
+        raise BuildError(f'{place}: a {kind} whose {names[0]} is not a public id: {_quoted(public_id)}')
     if not isinstance(version, str) or _VERSION.fullmatch(version) is None:
         raise BuildError(f'{place}: a {kind} whose {names[1]} is not a version number: {_quoted(version)}')
     return public_id, version

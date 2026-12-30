@@ -19,7 +19,7 @@
 #         operation is meant to serve. Mapped by tool purpose; each tool's requirements are
 #         checked when its operation is built.
 # `terminology=` on a registry or bridge route names the NCIt release that concept references
-#         are checked against (docs/DECISIONS.md, D3).
+#         are checked against (docs/DECISIONS.md, D37).
 
 rules:
   X1: Every response names its content state, and every read can request one.

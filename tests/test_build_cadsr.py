@@ -708,7 +708,7 @@ def test_a_part_without_its_id_or_version_fails_the_build(tmp_path: Path, marker
 @pytest.mark.parametrize(
     ('lacking', 'named'),
     [
-        ('<PUBLICID>9001</PUBLICID>', '(data element ?@1): a data element whose PUBLICID is not a number: None'),
+        ('<PUBLICID>9001</PUBLICID>', '(data element ?@1): a data element whose PUBLICID is not a public id: None'),
         ('<VERSION>1</VERSION>', '(data element 9001@?): a data element whose VERSION is not a version number: None'),
     ],
 )
@@ -831,15 +831,21 @@ def test_every_file_is_sorted_by_id_as_a_number_then_version_as_numbers(tmp_path
     )
 
 
+BAD_VERSIONS: Final = ['', 'a', '1.x', '-1', '1 ', '1..2', '.', '1.2.3', '12345', '1.12345']
+
+
 @pytest.mark.parametrize(
     ('public_id', 'version'),
     [
-        *(pytest.param(bad, '1', id=f'id-{bad!r}') for bad in ['', '12a', '1.5', '-1', ' 12', '²']),
-        *(pytest.param('12', bad, id=f'version-{bad!r}') for bad in ['', 'a', '1.x', '-1', '1 ', '1..2', '.']),
+        *(
+            pytest.param(bad, '1', id=f'id-{bad!r}')
+            for bad in ['', '12a', '1.5', '-1', ' 12', '²', '012', '12345678901']
+        ),
+        *(pytest.param('12', bad, id=f'version-{bad!r}') for bad in BAD_VERSIONS),
     ],
 )
 @pytest.mark.parametrize('place', ['data-element', 'part'])
-def test_an_id_or_version_that_is_not_a_number_fails_the_build(
+def test_an_id_or_version_that_no_route_could_address_fails_the_build(
     tmp_path: Path, place: str, public_id: str, version: str
 ) -> None:
     text = bare_row(public_id=public_id, version=version)

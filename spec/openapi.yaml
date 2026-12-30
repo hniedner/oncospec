@@ -42,8 +42,10 @@ info:
 
     Registry routes (`/registry`; D37). They read the caDSR export that is current and name it in `state`; no address
     names an export, so every answer has the lifetime of a `current` read and no `Content-Location`. An item is addressed
-    by public id and version as the export writes them; one the export lacks is `/problems/unknown-registry-item`. Each
-    field of the export is served by one route. They grant no cross-origin access.
+    by public id and version as the export writes them; one the export lacks is `/problems/unknown-registry-item`. With
+    no current export every one of them is `/problems/unknown-state`, without `state`. A data element's own fields are
+    all in its full view, which names its data element concept and its value domain and does not embed them. The
+    registry routes grant no cross-origin access.
 
 
     Trace context (X13). A valid W3C Trace Context `traceparent` keeps its trace-id; a missing, invalid or repeated
@@ -1980,17 +1982,18 @@ components:
       name: 'id'
       in: 'path'
       required: true
-      description: 'A public id of caDSR: digits, no leading zero.'
+      description: 'A public id of caDSR: digits, no leading zero. The builder refuses an export with an id of another form.'
       schema:
         type: 'string'
-        pattern: '^[1-9][0-9]*$'
+        pattern: '^[1-9][0-9]{0,9}$'
         maxLength: 10
     itemVersion:
       name: 'v'
       in: 'path'
       required: true
       description: >-
-        A version as the export writes it, compared as text: `1.0` is not `1`. There is no `latest` and no `current`.
+        A version as the export writes it, compared as text: `1.0` is not `1`. There is no
+        `latest` and no `current`. The builder refuses an export with a version of another form.
       schema:
         type: 'string'
         pattern: '^[0-9]{1,4}(\.[0-9]{1,4})?$'

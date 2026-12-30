@@ -2,7 +2,8 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUntypedFunctionDecorator=false
 # (schemathesis's checks and its pytest decorator are generic in a type the contract does not give)
 """The service against its contract, by property-based testing (schemathesis, X2, X3, X12): generated requests,
-valid and invalid, sent to the app over the loaded fixture state, and every answer checked against the contract.
+valid and invalid, sent to the app over the loaded fixture state and caDSR export, and every answer
+checked against the contract.
 
 The schema is loaded from `spec/openapi.yaml` and bound to the app, not read from `/openapi.json`: the served
 document is compared with the file in test_contract.py, and a schema that cannot load from a service without that
@@ -23,10 +24,12 @@ from schemathesis.python import asgi
 from oncospec.service import create_app
 from tests.service_support import CONTRACT
 from tests.service_support import contract
+from tests.service_support import load_registry_state
 from tests.service_support import stored_documents
 
 if TYPE_CHECKING:
     from collections.abc import Generator
+    from pathlib import Path
 
     from schemathesis.specs.openapi.schemas import OpenApiSchema
 
@@ -47,6 +50,8 @@ CHECKS: Final[tuple[Any, ...]] = (
 PARAMETERS: Final = contract()['components']['parameters']
 VALUE_SETS: Final = ('C126659', 'C116977', 'C118464')
 """Value sets of the fixture: flagged `Yes` with three members, without a flag with nine, flagged `Yes` with none."""
+ITEMS: Final = (('2178126', '1'), ('2178126', '2'), ('2262145', '1'))
+"""Data elements of the caDSR fixture: two versions of one id, and one with a derivation."""
 
 
 def _valid(value: object, name: str) -> bool:
@@ -70,17 +75,29 @@ def steer(values: dict[str, object], codes: list[str], version: str) -> dict[str
     return steered
 
 
+def _steered_item(values: dict[str, object]) -> dict[str, object]:
+    """A registry route's id, and version where it takes one, steered to a data element of the export, two in three."""
+    valid = _valid(values.get('id'), 'itemId') and ('v' not in values or _valid(values['v'], 'itemVersion'))
+    if not valid or (number := int(str(values['id']))) % 3 == 0:
+        return dict(values)
+    held: dict[str, str] = dict(zip(('id', 'v'), ITEMS[number // 3 % len(ITEMS)], strict=True))
+    return {name: held[name] for name in values}
+
+
 @pytest.fixture
-def api(database: Database, loaded: State) -> Generator[OpenApiSchema]:
-    """The contract, bound to the app over the loaded state, with generated path values steered to it; the lifespan
-    schemathesis started is stopped at the end."""
+def api(database: Database, loaded: State, tmp_path: Path) -> Generator[OpenApiSchema]:
+    """The contract, bound to the app over the loaded state and the current export, with generated path values steered
+    to them; the lifespan schemathesis started is stopped at the end."""
     codes = sorted(stored_documents(database, loaded))
+    _ = load_registry_state(database, tmp_path)
     schema = schemathesis.openapi.from_path(CONTRACT)
     schema.app = create_app()
 
     @schema.hook
     def map_path_parameters(_context: object, path_parameters: dict[str, object] | None) -> dict[str, object] | None:
-        return None if path_parameters is None else steer(path_parameters, codes, loaded.version)
+        if path_parameters is None or 't' in path_parameters:
+            return path_parameters and steer(path_parameters, codes, loaded.version)
+        return _steered_item(path_parameters)
 
     try:
         yield schema

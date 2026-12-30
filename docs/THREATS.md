@@ -7,13 +7,14 @@ on this page: findings stay private until a release holds their fixes (the owner
 
 ## What a caller controls
 
-- **Routes:** every path of the contract, A1, A2, A4, A5, A6, A7, A9, A17, P1 and P5, by GET and HEAD, A3 by POST, and
+- **Routes:** every path of the contract, A1, A2, A4, A5, A6, A7, A9, A17, B2, P1 and P5, by GET and HEAD, A3 by POST, and
   any other method; any path that is not in the contract (a trailing or doubled slash, dot segments, a docs path).
 - **The web pages' paths,** only where `oncospec serve --pages <dir>` was asked for (it is off otherwise): `/`, any path
   whose first part has the form `{t}@{v}`, `/_app/...` and `/favicon.svg`, by GET and HEAD, with their query and
   `If-None-Match`. They answer files that were read at the start and ask nothing of the store.
 - **Several requests at once.**
-- **Path parts:** `{t}`, `{v}` (with `@`), `{code}` and `{id}`, written any way: encoded (`%00`, `%2F`, non-ASCII,
+- **Path parts:** `{t}`, `{v}` (with `@`), `{code}` and `{id}` (of caDSR's items digits, with `@{v}`), written any
+  way: encoded (`%00`, `%2F`, non-ASCII,
   overlong), empty, long.
 - **Query:** `view`, `cursor`, `maxDepth`, `kind`, `direction`, unknown parameters, a parameter given twice.
 - **Body:** the batch read's JSON (A3): its codes, their number, its size and its media type.
