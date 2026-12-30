@@ -49,5 +49,5 @@
 		{/each}
 	</ul>
 {:else}
-	<p>Begin at the <a href="/">start page</a>, or open a code above.</p>
+	<p>Begin at the <a href="/">start page</a>, or find a name or a code above.</p>
 {/if}

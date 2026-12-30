@@ -15,6 +15,7 @@
 	import CopyButtons from './CopyButtons.svelte';
 	import type { Growing, ListPage } from './growing.svelte';
 	import Enlarge from './Enlarge.svelte';
+	import { storedFold, storeFold } from './fold';
 	import HierarchyTree from './HierarchyTree.svelte';
 	import HistoryList from './HistoryList.svelte';
 	import Merges from './Merges.svelte';
@@ -45,6 +46,7 @@
 	let synonyms = $derived(synonymsOf(concept));
 	let words = $derived(statusWords(concept));
 	const tile = new Tile();
+	let folded = $state(storedFold());
 	let chosen = $state.raw<readonly string[]>([]);
 </script>
 
@@ -75,7 +77,7 @@
 	</div>
 {/if}
 
-<div class="halves">
+<div class={['halves', folded && 'folded']}>
 	<div>
 		<section aria-labelledby="definition">
 			<h2 id="definition">Definition</h2>
@@ -110,7 +112,23 @@
 		aria-modal={tile.large || undefined}
 		aria-labelledby="hierarchy"
 	>
-		<h2 id="hierarchy">Hierarchy</h2>
+		<h2 id="hierarchy">
+			{#if tile.large}
+				Hierarchy
+			{:else}
+				<button
+					type="button"
+					class="fold"
+					aria-expanded={!folded}
+					onclick={() => {
+						folded = !folded;
+						storeFold(folded);
+					}}
+				>
+					Hierarchy{folded ? ` (${counted(paths.total, 'path', 'paths')})` : ''}
+				</button>
+			{/if}
+		</h2>
 		<Enlarge {tile} name="Hierarchy" />
 		<HierarchyTree {release} {code} {paths} {api} {chosen} />
 	</section>

@@ -363,7 +363,8 @@ def test_a_search_cursor_continues_no_other_search_and_no_other_list(client: Tes
     `invalid-request` naming the cursor; what it is sent to answers without it, and its own search with it."""
     cursor = cursor_of(client, searching('lump'))
 
-    _ = _assert_refused(client.get(f'{sent}{"&" if "?" in sent else "?"}cursor={cursor}'))
+    refused = _assert_refused(client.get(f'{sent}{"&" if "?" in sent else "?"}cursor={cursor}'))
+    assert f'ncit@{refused["state"]["version"]}' in sent
 
     assert client.get(sent).status_code == 200
     assert client.get(searching('lump', cursor=cursor)).status_code == 200
@@ -457,7 +458,7 @@ def test_a_cursor_with_a_forged_offset_is_refused_and_not_echoed(client: TestCli
 
     response = client.get(searching('forty', cursor=forged))
 
-    _ = _assert_refused(response)
+    assert _assert_refused(response)['state']['version'] == FIXTURE_VERSION
     for echoed in (forged, 'zzforgedzz', str(2**64 * PAGE)):
         assert echoed not in response.text
 
@@ -575,6 +576,25 @@ def test_a_text_of_65_words_is_refused_saying_so_and_not_answered_for_its_first_
     body = assert_problem(client.get(searching(text)), '/problems/invalid-request')
 
     assert '64' in body['detail']
+    assert body['state']['version'] == FIXTURE_VERSION
+
+
+def test_a_text_the_index_refuses_is_an_invalid_request_with_its_reason(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given an index that refuses a text the contract lets through, then 400 naming the parameter, the index's reason
+    and the state, not a server error."""
+
+    def refusing(*_args: object, **_kwargs: object) -> search.Found:
+        raise search.QueryError('a reason of its own')
+
+    monkeypatch.setattr(Index, 'search', refusing)
+
+    body = assert_problem(client.get(searching('lump')), '/problems/invalid-request')
+
+    assert "query's q" in body['detail']
+    assert 'a reason of its own' in body['detail']
+    assert body['state']['version'] == FIXTURE_VERSION
 
 
 # --- which index answers ---
@@ -602,6 +622,7 @@ def test_each_release_is_searched_in_its_own_index_and_current_follows_an_activa
 
 def _not_built(response: Response, version: str) -> None:
     body = assert_problem(response, '/problems/search-not-built')
+    assert version in body['detail']
     assert body['state']['version'] == version
 
 
@@ -754,6 +775,7 @@ def test_an_index_file_replaced_or_removed_is_search_unavailable_naming_no_file_
         assert running.get(concept_path('C1')).status_code == 200
 
     body = assert_problem(response, '/problems/search-unavailable')
+    assert body['detail']
     assert body['state']['version'] == FIXTURE_VERSION
     assert response.headers.get('retry-after', '').isdigit()
     for leak in ('.sqlite3', str(tmp_path), path.stem):

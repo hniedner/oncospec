@@ -205,6 +205,22 @@ test('two terminologies with one version are each offered for a release that is 
 	]);
 });
 
+test('a search in a release that is not loaded is offered in each that is', () => {
+	Object.assign(kit.page, {
+		error: { release: 'ncit@26.07a', message: 'x' },
+		data: { releases: [now, past] },
+		params: { release: 'ncit@26.07a' },
+		url: at('/ncit@26.07a/search?q=ewing+sarcoma')
+	});
+
+	render(Failure);
+
+	expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+		'/ncit@26.09d/search?q=ewing+sarcoma',
+		'/ncit@26.08e/search?q=ewing+sarcoma'
+	]);
+});
+
 test('without any release the page says that none is loaded, and offers no choice', () => {
 	Object.assign(kit.page, { error: { message: 'x' } });
 	render(Failure);
@@ -324,13 +340,15 @@ describe('a search', () => {
 		let failing = true;
 		const fetch = answers({
 			[`${concepts}:search?page=2`]: () =>
-				failing ? problem('search-unavailable', 503) : Response.json({ ...first, hits: [hit(2)], next: null }),
+				failing ? problem('internal-error', 500) : Response.json({ ...first, hits: [hit(2)], next: null }),
 			[`${concepts}:search`]: () => Response.json(first)
 		});
 		const data = await searched('kin', fetch);
 		const { unmount } = render(SearchRoute, { props: { data: data as never, params: {} as never } });
+		await screen.findByText('C1');
+		expect(screen.getAllByText('C1')).toHaveLength(1); // a concept without a name: its code stands once
 		await fireEvent.click(screen.getByRole('button', { name: 'Show 1 more' }));
-		expect((await screen.findByRole('alert')).textContent).toContain('did not answer');
+		expect((await screen.findByRole('alert')).textContent).toContain('did not come');
 		failing = false;
 		await fireEvent.click(screen.getByRole('button', { name: 'Show 1 more' }));
 		await waitFor(() => {

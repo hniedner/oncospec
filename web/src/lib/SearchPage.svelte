@@ -26,7 +26,7 @@
 	let heading = $derived(text ? `Search for “${text}”` : 'Find a concept');
 	let box = $state<HTMLElement>();
 	let growing = $state(false);
-	/** Why the next rows did not come: nothing answered, or the search is refused, as after its index was made anew. */
+	/** Why the next rows did not come: the service failed, or refuses the search, as after its index was made anew. */
 	let failure = $state<'away' | 'refused'>();
 	const number = (count: number) => count.toLocaleString('en-US');
 
@@ -38,7 +38,7 @@
 		try {
 			await found.hits.more(STEP);
 		} catch (error) {
-			failure = error instanceof ProblemError && !error.passing ? 'refused' : 'away';
+			failure = error instanceof ProblemError && error.type === '/problems/invalid-request' ? 'refused' : 'away';
 			return;
 		} finally {
 			growing = false;
@@ -109,7 +109,7 @@
 		{/if}
 	</p>
 	{#if failure === 'away'}
-		<p role="alert">The service did not answer. Try once more.</p>
+		<p role="alert">The next concepts did not come. Try once more.</p>
 	{:else if failure}
 		<p role="alert">These results cannot be read on: the search has changed since it was made.</p>
 		<button
