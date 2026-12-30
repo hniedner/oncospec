@@ -489,13 +489,41 @@ test('related elements beyond the first page come on demand', async () => {
 	await rowsStand();
 	expect(shown()).toContain(`${String(ROWS.length)} of 102`);
 
-	await fireEvent.click(screen.getByRole('button', { name: /^Show \d+ more$/ }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Show 97 more' }));
 
 	await waitFor(() => {
 		expect(names()).toEqual([...ROWS.map((row) => row.longName), 'Later Colour']);
 	});
 	expect(shown()).toContain(`${String(ROWS.length + 1)} of 102`);
 	expect(held.askedFor('/related').at(-1)?.searchParams.get('cursor')).toBe('second');
+});
+
+test('related elements whose next page fails keep the rows, and the reader can ask again', async () => {
+	const next = `${ELEMENT}/related?terminology=ncit@26.09d&cursor=second`;
+	const first = { ...relatedAnswer(listed, new URLSearchParams()), total: 102, next, nextCursor: 'second' };
+	let failing = true;
+	await open(listed, {
+		[`${ELEMENT}/related`]: (url) => {
+			if (!url.searchParams.has('cursor')) return Response.json(first);
+			return failing
+				? problem('store-unavailable', 503)
+				: Response.json({ ...first, related: [related('700601', 'Later Colour')] });
+		}
+	});
+	await rowsStand();
+	await fireEvent.click(screen.getByRole('button', { name: 'Show 97 more' }));
+	const again = await screen.findByRole('button', { name: /^(Try again|Show 97 more)$/ });
+	await waitFor(() => {
+		expect(screen.getByRole('alert').textContent).not.toBe('');
+	});
+	expect(names()).toEqual(ROWS.map((row) => row.longName));
+
+	failing = false;
+	await fireEvent.click(screen.queryByRole('button', { name: 'Try again' }) ?? again);
+
+	await waitFor(() => {
+		expect(names()).toContain('Later Colour');
+	});
 });
 
 test.each([['related'], ['related-counts']])(
@@ -598,6 +626,15 @@ test('the grid asks for both words of "not related"', async () => {
 	await waitFor(() => {
 		expect(written()).toEqual({ class: 'not-related', property: 'same' });
 	});
+
+	await fireEvent.click(field('not related', 'same'));
+	await fireEvent.click(field('narrower', 'not related'));
+	await waitFor(() => {
+		expect(filters(held.askedFor('/related'))).toEqual({
+			objectClass: ['narrower'],
+			property: ['no-primary-concept', 'not-related']
+		});
+	});
 });
 
 test.each([
@@ -682,6 +719,28 @@ test('a grid choice whose filtered read fails says so, and reads it again on dem
 	await waitFor(() => {
 		expect(names()).toEqual(['Widget Colour Type']);
 	});
+});
+
+test('a late answer for an earlier choice does not replace the later one', async () => {
+	let late: (response: Response) => void = () => undefined;
+	await open(listed, {
+		[`${ELEMENT}/related`]: (url) =>
+			url.searchParams.get('objectClass') === 'same-concepts'
+				? new Promise<Response>((resolve) => (late = resolve))
+				: Response.json(relatedAnswer(listed, url.searchParams))
+	});
+	await rowsStand();
+	await fireEvent.click(field('same', 'same'));
+	await fireEvent.click(field('not related', 'same'));
+	await waitFor(() => {
+		expect(names()).toEqual(['Gadget Colour Name', 'Gizmo Hue Text']);
+	});
+
+	late(Response.json(relatedAnswer(listed, new URLSearchParams('objectClass=same-concepts&property=same-concepts'))));
+	await new Promise((resolve) => setTimeout(resolve));
+
+	expect(names()).toEqual(['Gadget Colour Name', 'Gizmo Hue Text']);
+	expect(shown()).toContain('7 of 26 shown');
 });
 
 test('the page opens with the choice the address holds', async () => {
