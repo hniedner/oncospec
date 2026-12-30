@@ -357,15 +357,12 @@ describe('a search', () => {
 		const fetch = answers({
 			[`${concepts}:search?page=2`]: () =>
 				failing ? problem('internal-error', 500) : Response.json({ ...first, hits: [hit(2)], next: null }),
-			[`${concepts}:search`]: () => Response.json(first),
-			[`${concepts}:batchGet`]: () => problem('store-unavailable', 503)
+			[`${concepts}:search`]: () => Response.json(first)
 		});
 		const data = await searched('kin', fetch);
 		const { unmount } = render(SearchRoute, { props: { data: data as never, params: {} as never } });
-		await screen.findByText('not loaded');
+		await screen.findByText('C1');
 		expect(screen.getAllByText('C1')).toHaveLength(1); // a concept without a name: its code stands once
-		await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-
 		await fireEvent.click(screen.getByRole('button', { name: 'Show 1 more' }));
 		expect((await screen.findByRole('alert')).textContent).toContain('did not come');
 		failing = false;
@@ -383,6 +380,22 @@ describe('a search', () => {
 	});
 });
 
+test('a search shows the types its hits state, one stated twice once, "none" without one; no batch', async () => {
+	const hits = [{ ...hit(1), semanticTypes: ['Virus', 'Virus', 'Bacterium'] }, hit(2)];
+	const fetch = answers({ [`${concepts}:search`]: () => Response.json({ ...first, hits, next: null }) });
+	const data = await searched('typed', fetch);
+
+	render(SearchRoute, { props: { data: data as never, params: {} as never } });
+
+	const types = screen
+		.getAllByRole('row')
+		.slice(1)
+		.map((row) => row.children[2]?.textContent.trim());
+	expect(types).toEqual(['Virus, Bacterium', 'none']);
+	expect(fetch.mock.calls.filter(([path]) => path.includes('batchGet'))).toEqual([]);
+	expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+});
+
 test('after a move the reader stands at the heading; an address the table writes is no move', () => {
 	layout({});
 	const heading = document.querySelector('main')?.appendChild(document.createElement('h1'));
@@ -398,18 +411,13 @@ test('after a move the reader stands at the heading; an address the table writes
 
 test('a concept follows its address, and writes what the reader changes back without a new step', async () => {
 	const concept = { license, concept: { code: 'C9', name: 'Anatomy' } };
-	const lists = { total: 0, next: null, paths: [], concepts: [], relationships: [], license, events: [] };
+	const none = { total: 0, next: null, paths: [], concepts: [], relationships: [], results: [] };
+	const lists = { ...none, license, events: [] };
 	const parents = { ...lists, total: 1, parents: [{ code: 'C1', name: 'Part', edges: [] }] };
 	const fetcher = (path: string) =>
 		Promise.resolve(
 			Response.json(
-				path.includes('batchGet')
-					? { results: [] }
-					: path.endsWith('?view=full')
-						? concept
-						: path.endsWith('/parents')
-							? parents
-							: { ...lists, children: [] }
+				path.endsWith('?view=full') ? concept : path.endsWith('/parents') ? parents : { ...lists, children: [] }
 			)
 		);
 	const data = await run(loadConcept, { fetch: fetcher, parent: parent({ release: now }), params: { code: 'C9' } });
@@ -427,9 +435,7 @@ test('a concept follows its address, and writes what the reader changes back wit
 	await fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
 
 	expect(writeText).toHaveBeenCalledWith('http://localhost/ncit@26.09d/concepts/C9?filter=part');
-	await waitFor(() => {
-		expect(document.body.textContent).toContain('concepts:batchGet');
-	});
+	expect(document.body.textContent).not.toContain('concepts:batchGet');
 	vi.unstubAllGlobals();
 });
 

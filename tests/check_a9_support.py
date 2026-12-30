@@ -43,6 +43,9 @@ TWICE: Final = 'C51'
 DEPRECATED: Final = 'C60'
 ABSENT: Final = 'C254'
 DATE: Final = 'September 28, 2026'
+TYPES: Final = {FIXED: ['Zeta Type', 'Alpha Type', 'Zeta Type'], TWICE: ['Single Type']}
+"""The semantic types (P106) of the value set `FIXED` and of its member `TWICE`, as the file writes them; no other
+concept states one (#159)."""
 ROOT: Final = '/terminology/ncit@26.09d/value-sets'
 STATE: Final = {'terminology': 'ncit', 'version': '26.09d', 'date': DATE}
 
@@ -84,6 +87,7 @@ def _annotations(code: str) -> list[dict[str, str]]:
             {'code': 'P310', 'type': 'Concept_Status', 'value': 'Retired_Concept'},
             {'code': 'owl:deprecated', 'type': 'deprecated', 'value': 'true'},
         ]
+    entries += [{'code': 'P106', 'type': 'Semantic_Type', 'value': value} for value in TYPES.get(code, [])]
     if code in PUBLISH:
         entries.append({'code': 'P372', 'type': 'Publish_Value_Set', 'value': PUBLISH[code]})
     return entries
@@ -94,7 +98,8 @@ def summary(code: str) -> Body:
     if code == ABSENT:
         return {'code': code}
     retired = {'status': ['Retired_Concept'], 'deprecated': True} if code == DEPRECATED else {}
-    return {'code': code, 'name': f'Name of {code}', **retired, 'active': code != DEPRECATED}
+    typed = {'semanticTypes': list(TYPES[code])} if code in TYPES else {}
+    return {'code': code, 'name': f'Name of {code}', **typed, **retired, 'active': code != DEPRECATED}
 
 
 def write_state(directory: Path, *, date: str | None = DATE, fixed: bool = True) -> Path:

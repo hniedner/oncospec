@@ -11,6 +11,7 @@ import time
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
+from typing import cast
 from typing import final
 
 import pytest
@@ -122,6 +123,40 @@ class Run:
         report = self.directory / 'report.json'
         status = self.main([str(self.state), str(cut), str(report), '--base-url', self.url, *extra])
         return status, json.loads(report.read_text(encoding='utf-8'))
+
+
+type View = Callable[[dict[str, object], str], dict[str, object]]
+"""`concept_view`: A2's concept from the stored document, in a view."""
+
+
+def _stated_types(document: dict[str, object]) -> list[str]:
+    """The document's P106 values as the file wrote them."""
+    annotations = cast('list[dict[str, str]]', document['annotations'])
+    return [entry['value'] for entry in annotations if entry['code'] == 'P106']
+
+
+WRONG_TYPES: Final[dict[str, Callable[[list[str]], list[str]]]] = {
+    'left out': lambda _stated: [],
+    'another value': lambda stated: ['Another Type'] if stated else [],
+    'another order': sorted,
+    'made up where none is stated': lambda stated: stated or ['Another Type'],
+}
+"""What a wrong service makes of a concept's semantic types."""
+
+
+def with_wrong_types(view: View, wrong: Callable[[list[str]], list[str]], seen: list[list[str]]) -> View:
+    """`view` with `semanticTypes` as `wrong` makes them of the document's, none where that is empty; `seen` collects
+    the stated types of every document shown with another list."""
+
+    def shown(document: dict[str, object], name: str) -> dict[str, object]:
+        stated = _stated_types(document)
+        served = wrong(stated)
+        if served != stated:
+            seen.append(stated)
+        concept = {key: value for key, value in view(document, name).items() if key != 'semanticTypes'}
+        return concept | ({'semanticTypes': served} if served else {})
+
+    return shown
 
 
 async def send_json(send: Send, status: int, body: dict[str, Any], etag: str) -> None:

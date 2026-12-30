@@ -6,13 +6,14 @@ import { Api } from './api.svelte';
 import RelationsSection from './RelationsSection.svelte';
 
 const release = { terminology: 'ncit', version: '26.09d', current: true };
-const item = (code: string, name: string, childCount = 0) => ({ code, name, active: true, childCount, edges: [] });
-const concept = (code: string, type: string) => ({
-	key: code,
-	outcome: 'found',
-	concept: { code, properties: [{ type: 'Semantic_Type', value: type }] }
+const item = (code: string, name: string, childCount = 0, ...types: string[]) => ({
+	code,
+	name,
+	active: true,
+	childCount,
+	edges: [],
+	...(types.length ? { semanticTypes: types } : {})
 });
-const batch = { results: [concept('C1', 'Virus'), concept('C2', 'Finding')] };
 
 /** A service that states no relation of the concept beside its parents and children; `answer` answers the rest. */
 const apiOf = (answer: typeof fetch) =>
@@ -22,22 +23,24 @@ const apiOf = (answer: typeof fetch) =>
 			: answer(path, request)
 	);
 
-/** The section over a parent C1 and a child C2; `away` turns the service off. */
-function section(view: Partial<TableAddress> = {}, next: string | null = null) {
-	const service = { away: false };
+/** The section over a parent C1 and a child C2; `away` turns the service off, `asked` holds what was asked of it. */
+function section(view: Partial<TableAddress> = {}, next: string | null = null, types = [['Virus'], ['Finding']]) {
+	const service = { away: false, asked: [] as string[] };
 	const api = apiOf((path) => {
+		service.asked.push(path as string);
 		if (service.away) return Promise.reject(new Error('away'));
 		const page = { children: [], total: 1, next: null };
-		return Promise.resolve(Response.json(path === '/more' ? page : batch));
+		return Promise.resolve(Response.json(path === '/more' ? page : { results: [] }));
 	});
 	const onview = vi.fn<(shown: TableAddress) => void>();
+	const [ofParent = [], ofChild = []] = types;
 	const mount = () =>
 		render(RelationsSection, {
 			release,
 			concept: { code: 'C9', name: 'Anatomy' },
 			named: 'C9 Anatomy',
-			parents: { items: [item('C1', 'Zeta', 1)], total: 1, next: null },
-			children: { items: [item('C2', 'Alpha')], total: next ? 2 : 1, next },
+			parents: { items: [item('C1', 'Zeta', 1, ...ofParent)], total: 1, next: null },
+			children: { items: [item('C2', 'Alpha', 0, ...ofChild)], total: next ? 2 : 1, next },
 			api,
 			view: { view: 'side', filter: '', order: '', page: 1, unknown: [], ...view },
 			onview
@@ -46,79 +49,75 @@ function section(view: Partial<TableAddress> = {}, next: string | null = null) {
 }
 const rows = () => screen.getAllByRole('row').slice(1);
 const firstRow = () => rows()[0]?.textContent ?? '';
+/** What each row says under "Semantic type". */
+const typeCells = () => {
+	const at = screen.getAllByRole('columnheader').findIndex((head) => head.textContent.includes('Semantic type'));
+	return rows().map((row) => row.children[at]?.textContent.trim());
+};
+const batches = (asked: string[]) => asked.filter((path) => path.includes('batchGet'));
 const many = (count: number) =>
 	Array.from({ length: count }, (_, at) => item(`C${String(1000 + at)}`, `Kin ${String(at)}`));
 const header = (name: string) => screen.getByRole('button', { name });
 
-test('an order by name or type is shown and told to the address', async () => {
-	const { mount, onview } = section();
-	mount();
-	await waitFor(() => {
-		expect(firstRow()).toContain('Virus');
-	});
+test('each row says the types its list states, one stated twice once, and "none" without one; no batch', () => {
+	const { mount, service } = section({}, null, [['Virus', 'Virus', 'Bacterium'], []]);
 
+	mount();
+
+	expect(typeCells()).toEqual(['Virus, Bacterium', 'none']);
+	expect(batches(service.asked)).toEqual([]);
+});
+
+test('an order by name or type is given at once, told to the address, and asks nothing more', async () => {
+	const { mount, onview, service } = section();
+	mount();
 	await fireEvent.click(header('Concept'));
 	expect(firstRow()).toContain('Alpha');
+	await fireEvent.click(header('Concept'));
+	expect(firstRow()).toContain('Zeta');
+	const before = service.asked.length;
+
 	await fireEvent.click(header('Semantic type'));
 
-	expect(firstRow()).toContain('Finding');
+	expect(typeCells()).toEqual(['Finding', 'Virus']);
 	expect(onview).toHaveBeenLastCalledWith({ view: 'side', filter: '', order: 'type', page: 1 });
+	expect(service.asked).toHaveLength(before);
+	expect(batches(service.asked)).toEqual([]);
 	await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'zeta' } });
 	await waitFor(() => {
 		expect(rows()).toHaveLength(1);
 	});
 });
 
-test('types that did not come are said so; a press on their order or "Try again" asks once more', async () => {
-	const { service, mount } = section();
-	service.away = true;
-	mount();
-	await waitFor(() => {
-		expect(firstRow()).toContain('not loaded');
-	});
-
-	await fireEvent.click(header('Semantic type'));
-	await waitFor(() => {
-		expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
-	});
-	service.away = false;
-	await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-
-	await waitFor(() => {
-		expect(firstRow()).toContain('Finding');
-	});
-	expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
-});
-
-test('a list read only in part is said so, and read again on request', async () => {
-	const { service, mount } = section({ order: '-type' }, '/more');
+test('a list read only in part is said so, and read again on request; the rows held say their types', async () => {
+	const { service, mount } = section({}, '/more');
 	service.away = true;
 	mount();
 	await waitFor(() => {
 		expect(document.body.textContent).toContain('1 of 2 children loaded');
-		expect(firstRow()).toContain('not loaded');
 	});
+	expect(typeCells()).toEqual(['Virus', 'Finding']);
 	service.away = false;
 
 	await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
 	await waitFor(() => {
-		expect(firstRow()).toContain('Virus');
 		expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
 	});
+	expect(batches(service.asked)).toEqual([]);
 });
 
-/** The section over 120 children, C101 to C220, of which C220 has the first type by name. Batch reads wait for `open`. */
-function large(view: Partial<TableAddress> = {}, waits = false) {
-	const held: (() => void)[] = [];
-	const service = { waits, away: false };
-	const api = apiOf(async (_, request) => {
-		if (service.waits) await new Promise<void>((resolve) => held.push(resolve));
-		if (service.away) throw new Error('away');
-		const { codes } = JSON.parse(request?.body as string) as { codes: string[] };
-		return Response.json({ results: codes.map((code) => concept(code, code === 'C220' ? 'Anatomy' : 'Virus')) });
+/** The section over 120 children, C101 to C220, whose types order them backwards: C220's, "Anatomy", comes first. */
+function large(view: Partial<TableAddress> = {}) {
+	const asked: string[] = [];
+	const api = apiOf((path) => {
+		asked.push(path as string);
+		return Promise.resolve(Response.json({ results: [] }));
 	});
-	const items = Array.from({ length: 120 }, (_, at) => item(`C${String(101 + at)}`, `Member ${String(999 - at)}`));
+	const items = Array.from({ length: 120 }, (_, at) => {
+		const type = at === 119 ? 'Anatomy' : `Kind ${String(200 - at).padStart(3, '0')}`;
+		return item(`C${String(101 + at)}`, `Member ${String(999 - at)}`, 0, type);
+	});
 	const onview = vi.fn<(shown: TableAddress) => void>();
 	render(RelationsSection, {
 		release,
@@ -130,79 +129,74 @@ function large(view: Partial<TableAddress> = {}, waits = false) {
 		view: { view: 'side', filter: '', order: '', page: 1, unknown: [], ...view },
 		onview
 	});
-	const open = async () => {
-		service.waits = false;
-		while (held.length) {
-			held.shift()?.();
-			await new Promise((resolve) => setTimeout(resolve));
-		}
-	};
-	return { service, onview, open };
+	return { asked, onview };
 }
-const pager = () => screen.queryByRole('navigation');
-const settled = async (text: string) => {
-	await waitFor(() => {
-		expect(firstRow()).toContain(text);
-	});
-};
 
-test('an order by type starts at the first page, and shows no pager until it is there', async () => {
-	const { service, onview, open } = large({ page: 3 });
-	await settled('C201');
-	expect(pager()).not.toBeNull();
-	service.waits = true;
+test('while a list is read on again, neither its pages nor "Try again" are offered', async () => {
+	let answer: (() => void) | undefined;
+	let away = true;
+	const api = apiOf(async () => {
+		if (away) throw new Error('away');
+		await new Promise<void>((resolve) => (answer = resolve));
+		return Response.json({ children: many(121).slice(120), total: 121, next: null });
+	});
+	render(RelationsSection, {
+		release,
+		concept: { code: 'C9', name: 'Anatomy' },
+		named: 'C9 Anatomy',
+		parents: { items: [], total: 0, next: null },
+		children: { items: many(120), total: 121, next: '/more' },
+		api,
+		view: { view: 'side', filter: '', order: '', page: 1, unknown: [] },
+		onview: vi.fn()
+	});
+	const again = await screen.findByRole('button', { name: 'Try again' });
+	expect(screen.getByRole('navigation')).toBeTruthy();
+	away = false;
+
+	await fireEvent.click(again);
+
+	expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+	expect(screen.queryByRole('navigation')).toBeNull();
+	await waitFor(() => {
+		expect(answer).toBeDefined();
+	});
+	answer?.();
+	expect(await screen.findByRole('navigation')).toBeTruthy();
+	expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+});
+
+test('an address ordered by type on its second page opens there, ordered, with no batch', () => {
+	const { asked } = large({ order: 'type', page: 2 });
+
+	// "Anatomy", then "Kind 082" on: the 51st by type is "Kind 131", of C170.
+	expect(typeCells()[0]).toBe('Kind 131');
+	expect(firstRow()).toContain('C170');
+	expect(batches(asked)).toEqual([]);
+});
+
+test('an order by type pressed on the third page starts at the first, at once', async () => {
+	const { asked, onview } = large({ page: 3 });
 
 	await fireEvent.click(header('Semantic type'));
 
-	expect(pager()).toBeNull();
-	await open();
-	await settled('Anatomy');
+	expect(typeCells()[0]).toBe('Anatomy');
+	expect(screen.queryByRole('navigation')).not.toBeNull();
 	expect(onview).toHaveBeenLastCalledWith({ view: 'side', filter: '', order: 'type', page: 1 });
-	expect(pager()).not.toBeNull();
+	expect(batches(asked)).toEqual([]);
 });
 
-test('an order asked for while the types are read takes the place of the one by type', async () => {
-	const { service, onview, open } = large();
-	await settled('C101');
-	service.waits = true;
-	await fireEvent.click(header('Semantic type'));
-
-	await fireEvent.click(header('Concept'));
-	await open();
-
-	await settled('C220'); // "Member 880" is the first by name
-	await waitFor(() => {
-		expect(firstRow()).toContain('Anatomy');
-	});
-	expect(onview).toHaveBeenLastCalledWith({ view: 'side', filter: '', order: 'name', page: 1 });
-	expect(screen.getByRole('columnheader', { name: 'Semantic type' }).getAttribute('aria-sort')).toBeNull();
-});
-
-test('a filter typed while an address waits for its order by type is kept, and starts at the first page', async () => {
-	const { onview, open } = large({ order: 'type', page: 2 }, true);
-
-	await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'member' } });
-	await waitFor(() => {
-		expect(onview).toHaveBeenLastCalledWith({ view: 'side', filter: 'member', order: 'type', page: 1 });
-	});
-	await open();
-
-	await settled('Anatomy');
-	expect(onview).toHaveBeenLastCalledWith({ view: 'side', filter: 'member', order: 'type', page: 1 });
-});
-
-test('a row that "Try again" brings takes its place in an order by type, also from a page out of sight', async () => {
+test('a row that a further page brings takes its place in an order by type, with the type that page states', async () => {
 	let broken = true;
-	const api = apiOf((path, request) => {
-		if (path === '/more') {
-			if (broken) return Promise.reject(new Error('away'));
-			return Promise.resolve(Response.json({ children: [item('C300', 'Late')], total: 61, next: null }));
-		}
-		const { codes } = JSON.parse(request?.body as string) as { codes: string[] };
-		const results = codes.map((code) => concept(code, code === 'C300' ? 'Virus' : 'Finding'));
-		return Promise.resolve(Response.json({ results }));
+	const asked: string[] = [];
+	const api = apiOf((path) => {
+		asked.push(path as string);
+		if (path !== '/more') return Promise.resolve(Response.json({ results: [] }));
+		if (broken) return Promise.reject(new Error('away'));
+		const late = item('C300', 'Late', 0, 'Virus');
+		return Promise.resolve(Response.json({ children: [late], total: 61, next: null }));
 	});
-	const items = Array.from({ length: 60 }, (_, at) => item(`C${String(101 + at)}`, 'Member'));
+	const items = Array.from({ length: 60 }, (_, at) => item(`C${String(101 + at)}`, 'Member', 0, 'Finding'));
 	render(RelationsSection, {
 		release,
 		concept: { code: 'C9', name: 'Anatomy' },
@@ -213,7 +207,9 @@ test('a row that "Try again" brings takes its place in an order by type, also fr
 		view: { view: 'side', filter: '', order: '-type', page: 1, unknown: [] },
 		onview: vi.fn()
 	});
-	await settled('Finding');
+	await waitFor(() => {
+		expect(typeCells()[0]).toBe('Finding');
+	});
 	broken = false;
 
 	await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -221,33 +217,20 @@ test('a row that "Try again" brings takes its place in an order by type, also fr
 	await waitFor(() => {
 		expect(firstRow()).toContain('Late');
 	});
-});
-
-test('a second press on the order by type asks again for the types that did not come', async () => {
-	const { service } = large();
-	await settled('Virus');
-	service.away = true;
-	await fireEvent.click(header('Semantic type'));
-	await waitFor(() => {
-		expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
-	});
-	service.away = false;
-
-	await fireEvent.click(header('Semantic type'));
-
-	await settled('Anatomy');
+	expect(typeCells()[0]).toBe('Virus');
+	expect(batches(asked)).toEqual([]);
 });
 
 test('one column orders the table, also with Shift; and the filter does not look at the semantic types', async () => {
 	const { onview } = large();
-	await settled('Virus');
+	expect(typeCells()[0]).toBe('Kind 200');
 	await fireEvent.click(header('Relation'));
 
 	await fireEvent.click(header('Concept'), { shiftKey: true });
 
 	expect(onview).toHaveBeenLastCalledWith({ view: 'side', filter: '', order: 'name', page: 1 });
 	expect(document.querySelectorAll('th[aria-sort]')).toHaveLength(1);
-	await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'virus' } });
+	await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'anatomy' } });
 	await waitFor(() => {
 		expect(screen.queryByText('C220')).toBeNull();
 		expect(screen.getByRole('table').textContent).toMatch(/no matching/i);
