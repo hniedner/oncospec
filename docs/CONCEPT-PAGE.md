@@ -21,12 +21,12 @@ Each task ends with something to take along: a button copies the code with its n
 of the same release. Each can be done by keyboard alone, and without the graph. Task 4 also holds for a code that only
 the history file knows, such as C227507, merged into C191688.
 
-Search by name is not in step 1 (D30). Task 5 is the way round it and no replacement.
+Search by name was not in step 1 (D30) and came after it (#42, D34). Task 5 stays the way for who has no name to type.
 
-## The two pages
+## The three pages
 
-**Start.** A field for a code, the top concepts with their numbers of children, the choice of the release. It says that
-search by name comes later.
+**Start.** The field that every page has at its top, for a name or a code; the top concepts with their numbers of
+children; the choice of the release.
 
 **Concept,** from top to bottom:
 1. Name, code, semantic type, and whether it is in use or retired: A4's `active` (D23). The release's own status words
@@ -45,6 +45,18 @@ search by name comes later.
 4. Parents and children: table and graph, linked, in one of five arrangements. A neighbour without children is said to
    have none, in words, and looks like an end in the graph: a bare 0 reads as unknown.
 5. The API requests behind the page, folded.
+
+**Search** (#42; the owner agreed to it from three pictures on 2026-12-29). The concepts with any of the words typed
+in one of their names, in the order of the API: name and code, status, semantic type, number of children, and "found
+by another of its names" where a synonym matched best. Above them stands how words are compared. Twenty rows, and a
+button for twenty more; no page numbers, since the API reads a page only from the one before it, and no sorting or
+filter, which would act on the rows shown alone. The total is told as "concepts with at least one of the words",
+because it is no number of useful results. Back from a concept finds the rows as they were left.
+- **One field for both.** A text that begins with a code opens its concept, but only where the release or its history
+  knows the code: "C3" and "C1 Esterase Inhibitor" are names in NCIt. Two names of 26.09d are the code of another
+  concept: "C225" (Cetuximab) opens Recombinant Interferon Alfa and "C77032" opens Calcium Hydroxide. A second word, as
+  in "C225 antibody", searches them.
+- A release without an index says that it cannot be searched.
 
 Hierarchy, table and graph can each take the whole window (#140), by a button in the tile's upper right corner; the same
 button, or Escape, brings the page back as it was, where it was. The tile stays where it is in the page and lies over
@@ -82,6 +94,7 @@ A page's address is the API's address of the same thing, without `/terminology`:
 | --- | --- |
 | Start | `/` for the current release, `/ncit@26.09d` for a chosen one |
 | A concept | `/ncit@26.09d/concepts/C4817` |
+| A search | `/ncit@26.09d/search?q=herceptin` |
 | Later, a data element | `/cadsr@2026-07-01/data-elements/...`, by the form its API route gets |
 
 - **The release is always in it,** but for the start page of the current one. `/ncit@current/concepts/C4817` is accepted
@@ -98,7 +111,7 @@ A page's address is the API's address of the same thing, without `/terminology`:
 
   An unknown parameter or value is not followed: the default is shown, and the page says so. A name that is no short word
   is not quoted, since it could say anything.
-- **The arrangement goes along** to the next concept and to another release; filter, order and page do not.
+- **The arrangement goes along** to the next concept, through a search, and to another release; filter, order and page do not.
 - **Not in it:** the divider's place, and what was opened or moved in the graph.
 - **While the reader types a filter** the address is written at most four times a second: WebKit refuses more than 100
   writes in 10 seconds, and then follows no link (#119).
@@ -135,7 +148,7 @@ percentile, with an empty browser cache. Sizes are compressed with gzip.
 
 | What | At most |
 | --- | --- |
-| Script for the concept page until its text and table stand | 100 kB |
+| Script for the concept page until its text and table stand, and for the page of a search | 100 kB |
 | Styles | 20 kB |
 | Script for the graph, loaded after the text and only where a graph is drawn | 200 kB |
 | Name, definition and paths on the screen | 1 s |

@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import '../app.css';
-	import { namedRelease, partsTold, readTableAddress } from '#lib/address.ts';
-	import CodeForm from '#lib/CodeForm.svelte';
+	import { namedRelease, partsTold, readTableAddress, searchedText } from '#lib/address.ts';
+	import FindForm from '#lib/FindForm.svelte';
 	import ReleaseChoice from '#lib/ReleaseChoice.svelte';
+	import { way } from '#lib/way.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -16,18 +17,27 @@
 	let { attribution } = $derived(page.data as { attribution?: string });
 	// The code in the address of a page that opened.
 	let open = $derived(page.error ? undefined : page.params.code);
-	// What a concept's address says of the arrangement; no other page has one. `page.shallow` as on the concept's page.
+	// What the page of a search searches for, also where it failed.
+	let searched = $derived(searchedText(page.url));
+	// What a concept's address says of the arrangement, or that of a search, which carries it on; no other page has one.
+	// `page.shallow` as on the concept's page.
 	let arrangement = $derived(
-		page.params.code ? readTableAddress((page.shallow?.url ?? page.url).searchParams).view : 'side'
+		page.params.code || searched ? readTableAddress((page.shallow?.url ?? page.url).searchParams).view : 'side'
 	);
 	// A concept's page reads its parameters itself and says which it does not know. The page of a code that the release
-	// does not hold keeps a known `view`, to carry it on.
+	// does not hold and the page of a search keep a known `view`, to carry it on.
 	let unknown = $derived.by(() => {
 		const { kind } = page.data as { kind?: string };
 		if (kind === 'concept') return [];
-		const names = [...new Set(page.url.searchParams.keys())];
-		if (kind !== 'absent' || readTableAddress(page.url.searchParams).unknown.includes('view')) return names;
+		const searches = page.url.pathname.endsWith('/search');
+		const names = [...new Set(page.url.searchParams.keys())].filter((name) => !searches || name !== 'q');
+		if ((kind !== 'absent' && !searches) || readTableAddress(page.url.searchParams).unknown.includes('view'))
+			return names;
 		return names.filter((name) => name !== 'view');
+	});
+
+	beforeNavigate(({ type }) => {
+		way.back = type === 'popstate';
 	});
 
 	// After a move the reader stands at the new page's heading; Back also returns to the place on the page.
@@ -40,11 +50,12 @@
 
 <header>
 	<a class="home" href="/" data-sveltekit-reload={data.away ? '' : 'off'}>OncoSpec</a>
-	{#if release}<CodeForm {release} {open} {arrangement} />{/if}
+	{#if release}<FindForm {release} {open} {searched} {arrangement} />{/if}
 	{#if data.releases.length}<ReleaseChoice
 			releases={data.releases}
 			{release}
 			code={page.params.code}
+			{searched}
 			{arrangement}
 		/>{/if}
 </header>
