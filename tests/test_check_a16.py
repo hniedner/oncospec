@@ -235,11 +235,15 @@ def test_the_service_over_the_committed_fixture_passes(tmp_path: Path) -> None:
     assert (found[STATUSES]['values'], found[TYPES]['values']) == ({'conceptStatuses': 6}, {})
 
 
-def test_a_list_the_check_cannot_read_to_its_end_stops_it(tmp_path: Path) -> None:
-    """Given a file whose list goes on at another place, then the check has nothing to compare a whole answer with."""
+@pytest.mark.parametrize(
+    'ending', ['<rdf:rest rdf:resource="http://example.org/more"/>', ''], ids=['goes on at another place', 'just stops']
+)
+def test_a_list_the_check_cannot_read_to_its_end_stops_it(tmp_path: Path, ending: str) -> None:
+    """Given a file whose lists do not say that they end, then the check has nothing to compare a whole answer with."""
     source = tmp_path / 'source.owl'
-    end = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#nil'
-    _ = source.write_text(RELEASE.replace(end, 'http://example.org/more'), encoding='utf-8')
+    end = '<rdf:rest rdf:resource="http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"/>'
+    assert end in RELEASE
+    _ = source.write_text(RELEASE.replace(end, ending), encoding='utf-8')
 
     with pytest.raises(ValueError, match='Status-enum: its list is not read to an end'):
         _ = check_a16.read_release(source)
