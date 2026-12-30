@@ -709,6 +709,23 @@ FORMS: Final = [
     pytest.param(
         Form(
             'property',
+            'C25150',
+            'C25150',
+            'C25150',
+            True,
+            ['other-source'],
+            "document - 'limits'",
+            source='RADLEX_CODE',
+        ),
+        id='of-another-source',
+    ),
+    pytest.param(
+        Form('property', 'C25150', 'C25150', 'C25150', True, ['other-source'], "document - 'limits'", source=''),
+        id='of-no-source',
+    ),
+    pytest.param(
+        Form(
+            'property',
             'C15220',
             'C45255::24',
             'C45255::24',
@@ -790,22 +807,23 @@ def load_with_form(database: Database, directory: Path, form: Form) -> Loaded:
 
 @pytest.mark.parametrize('form', FORMS)
 def test_a_code_read_by_the_standalone_rule_is_no_failure(database: Database, tmp_path: Path, form: Form) -> None:
-    """Given an export whose structured concept has a padded, compound or free-text code, or whose value meaning has a
-    free-text one, and the store built from it, then there is no failure, and a compound one is counted among the
-    compound codes, never among the references of another source."""
+    """Given an export whose structured concept has a padded, compound or free-text code, or a source that is another
+    (not CTCAE alone) or none, or whose value meaning has a free-text code, and the store built from it, then there is
+    no failure, and a compound code is counted among the compound ones, never among the references of another source."""
     loaded = load_with_form(database, tmp_path, form)
 
     run = loaded.compare()
 
     assert (run.code, run.report['failures']) == (0, [])
-    assert run.report['counts']['limits']['compound'] == COUNTS['limits']['compound'] + len(form.limits)
-    assert run.report['counts']['limits']['other-source'] == COUNTS['limits']['other-source']
+    assert run.report['counts']['limits']['compound'] == COUNTS['limits']['compound'] + form.limits.count('compound')
+    others = COUNTS['limits']['other-source'] + form.limits.count('other-source')
+    assert run.report['counts']['limits']['other-source'] == others
 
 
 @pytest.mark.parametrize('form', FORMS)
 def test_a_use_read_without_the_standalone_rule_is_a_failure(database: Database, tmp_path: Path, form: Form) -> None:
-    """Given the store's line for such a concept turned back into the untrimmed code, or into an NCIt reference, then
-    a failure names concept usage and the data element."""
+    """Given the store's line for such a concept turned back into the untrimmed code, into an NCIt reference, or into
+    one without its limit, then a failure names concept usage and the data element."""
     loaded = load_with_form(database, tmp_path, form)
     loaded.change(
         f'update {{s}}.concept_usage set document = {form.reverted} '  # noqa: S608
