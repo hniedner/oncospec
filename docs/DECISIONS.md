@@ -634,6 +634,11 @@ decision above.
       elements none has more.
     - **C20189's** p95 was 169 ms over 677 pages, C3262's 81 ms (by one role at most 86), the ten codes' at most 16 ms.
       Two walks had a page that took over half a second (738 and 593 ms); the limit is for 95 of 100 pages.
+  - **The order of versions changed with #181** (2026-12-30): they sort as decimal numbers (D37), where they were two
+    counters. One pass over all pages (`docs/evidence/m0.5-s4-order-26.09d-2026-07-01.json`, 12:14 to 12:21 PST, at a load
+    of 4 to 6) found no failure: p95 156 ms over 3,022 pages, C20189's 164 ms. A run at a load of 48 at its start had
+    the right content and missed the limit for C20189 (362 ms). Asked in turn at a load of 4, the old and the new order
+    both took 163 ms for it.
   - **The run after #69** found no failure. It used the export
     built again after #69, in a new database. Over all 15,095 pages p95 was 155 ms (p50 11 ms, max 481 ms).
     - **C20189 Property or Attribute** is the root whose code and descendants the most data elements use: 67,585
