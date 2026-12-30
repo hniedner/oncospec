@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '@coding_doc/sveltedt/styles.css';
 	import { DataTable, type DataTableColumn } from '@coding_doc/sveltedt';
-	import { onDestroy, tick, untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { elementPath, type Release } from './address';
 	import type { Api } from './api.svelte';
 	import { choiceSearch, itemOf, type Choice } from './element';
@@ -32,9 +32,6 @@
 	let { release, item, api, choice, onchoice, settle }: Props = $props();
 
 	const related = untrack(() => new Related(api, release, item)); // the page is made anew for another element
-	onDestroy(() => {
-		related.leave();
-	});
 	void related.count();
 	let asked = $derived(choiceSearch(choice));
 	let query = $derived(filters(choice));

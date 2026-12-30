@@ -49,10 +49,6 @@ export class Related {
 		if (this.next !== null && !this.reading) await this.#read(this.next);
 	}
 
-	leave(): void {
-		this.#last += 1;
-	}
-
 	/** Reads a page: the first of a list that takes the place of the one held, `anew`, or the next of that one. */
 	async #read(path: string, anew?: { whole: boolean }): Promise<void> {
 		this.#last += 1;
