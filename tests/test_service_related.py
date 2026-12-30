@@ -12,6 +12,7 @@ builder's own mistakes where the builder leaves the XML as the service reads it;
 """
 
 from dataclasses import dataclass
+from decimal import Decimal
 from functools import cached_property
 import json
 import re
@@ -257,11 +258,10 @@ def ref_text(ref: Ref) -> str:
     return '@'.join(ref)
 
 
-def _place(item: Item) -> tuple[bool, str, int, int, int, str]:
-    """Long name by code point (none last), public id as a number, the version's two numbers, its text."""
-    before, _, after = item.ref[1].partition('.')
+def _place(item: Item) -> tuple[bool, str, int, Decimal, str]:
+    """Long name by code point (none last), public id as a number, the version as a decimal number, its text."""
     name = item.said.get('longName')
-    return name is None, name or '', int(item.ref[0]), int(before), int(after or 0), item.ref[1]
+    return name is None, name or '', int(item.ref[0]), Decimal(item.ref[1]), item.ref[1]
 
 
 class Reading:
@@ -904,7 +904,7 @@ def test_the_second_reading_gives_what_was_worked_out_by_hand() -> None:
     assert order.index('108@1') < order.index('109@1') < order.index('111@1') < order.index('172@1')
     assert order.index('172@1') < order.index('121@1')
     ties_alone = [ref for ref in order if ref.split('@')[0] in {'8', '9', '10', '11', '12', '300'}]
-    assert ties_alone == ['9@1', '10@1', '300@2', '300@2.4', '300@2.31', '300@10', '12@1', '11@1', '8@1']
+    assert ties_alone == ['9@1', '10@1', '300@2', '300@2.31', '300@2.4', '300@10', '12@1', '11@1', '8@1']
     assert {f'{e["id"]}@{e["version"]}' for e in reading.related('100@1', retired=True)} - set(found) == {
         '195@1',
         '196@1',
