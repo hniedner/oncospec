@@ -194,10 +194,9 @@ def _item_query(part: Part) -> str:
         where i.public_id = $1 and i.version = $2"""  # noqa: S608 (the names are this module's)
 
 
-# A place in a list of users: by the public id as a number, then by the version's two numbers; the version's text sets
-# apart two that are the same number (`1` and `1.0`).
-_PLACE: Final = """({0}::bigint, split_part({1}, '.', 1)::int,
-    coalesce(nullif(split_part({1}, '.', 2), ''), '0')::int, {1})"""
+# A place in a list of users: by the public id as a number, then by the decimal number the version is (D37); its text
+# sets apart two that are the same number (`1` and `1.0`).
+_PLACE: Final = '({0}::bigint, {1}::text::numeric, {1})'
 _ORDER: Final = _PLACE.format('public_id', 'version')
 
 

@@ -229,8 +229,7 @@ _ORDER: Final = """
     least(class_word, 4) + least(property_word, 4), least(class_word, 4),
     (array[0, 0, 1, 1, 1, 1, 3, 2, 4])[domain_word + 1],
     coalesce(class_steps, 0) + coalesce(property_steps, 0),
-    long_name collate "C" nulls last, public_id::bigint, split_part(version, '.', 1)::int,
-    coalesce(nullif(split_part(version, '.', 2), ''), '0')::int, version"""
+    long_name collate "C" nulls last, public_id::bigint, version::numeric, version"""
 
 _COUNTS: Final = """
 select class_word, property_word, domain_word, count(*)::int from worded group by 1, 2, 3 order by 1, 2, 3"""
