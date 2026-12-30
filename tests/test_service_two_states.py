@@ -129,6 +129,9 @@ NOT_CRAWLED: Final = {
         'read from an export, not from a release; two exports: tests/test_service_registry.py, '
         + 'test_no_tag_of_one_export_validates_a_read_of_another_that_holds_the_same_element',
     ),
+    '/registry/value-domains/{id}@{v}/permissible-values': 'an export checked against a release; two of each: '
+    + 'tests/test_service_permissible_values.py, '
+    + 'test_the_old_tag_gets_the_answer_in_full_once_what_is_current_changes',
 }
 """A contract path that the crawl of two releases cannot read, with the reason; its own pull request adds its two-states
 case."""

@@ -12,7 +12,9 @@ IDS: Final = CADSR / 'fixture-ids.txt'
 # The rule of scripts/cut_cadsr_fixture.py: MedDRA, SNOMED, LOINC, an ICD code system (ICD followed by a digit, a
 # hyphen, an underscore, a space, O or 0: the export writes ICD-O also as ICDO, ICD_O and ICD-0), the FACIT
 # questionnaires and AJCC staging (advisor, #63), in any case, or WHO.
-LICENSED: Final = re.compile(rb'(?i:icd[-_ \do]|meddra|snomed|loinc|facit|ajcc|american joint committee)|\bWHO\b')
+LICENSED: Final = re.compile(
+    rb'(?i:icd[-_ \do]|meddra|snomed|loinc|facit|ajcc|american joint committee)|\bWHO\b|\b[89]\d{3}/\d\b'
+)
 # The exception of D25: these three MedDRA code elements, and in them the names MedDRA and WHO alone.
 D25_PAIRS: Final = (b'3292830@1', b'4337066@1.1', b'4337095@1.1')
 

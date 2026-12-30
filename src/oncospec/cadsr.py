@@ -479,7 +479,7 @@ def _part(items: _Items, kind: str, reference: Json | None) -> tuple[tuple[str, 
     return pair, items.found[kind][pair][0]
 
 
-def _is_ncit(code: str, origin: Json | None) -> bool:
+def is_ncit(code: str, origin: Json | None) -> bool:
     """D4's rule for every concept, structured or a value meaning's: labelled NCI Thesaurus, with a standalone code."""
     return origin == _NCIT and _STANDALONE.fullmatch(code) is not None
 
@@ -488,7 +488,7 @@ def _limits_of(code: str, concept: dict[str, Json]) -> list[Json]:
     """The limits of a structured concept with the trimmed `code`."""
     if ':' in code:
         return ['compound']
-    foreign = _is_ncit(code, concept.get('ORIGIN')) and concept.get('EVS_SOURCE') != 'NCI_CONCEPT_CODE'
+    foreign = is_ncit(code, concept.get('ORIGIN')) and concept.get('EVS_SOURCE') != 'NCI_CONCEPT_CODE'
     return ['other-source'] if foreign else []
 
 
@@ -497,7 +497,7 @@ def _structured(role: str, pair: tuple[str, str], part: dict[str, Json], element
         code = cast('str', concept[_CODE]).strip()  # trimmed, as a value meaning's tokens are; the item keeps its text
         use: Use = {'code': code, 'role': role, 'item': list(pair), 'data_element': list(element)}
         use.update({name: concept[tag] for name, tag in _STRUCTURED.items() if tag in concept})
-        use['ncit'] = _is_ncit(code, concept.get('ORIGIN'))
+        use['ncit'] = is_ncit(code, concept.get('ORIGIN'))
         if limits := _limits_of(code, concept):
             use['limits'] = limits
         yield use
@@ -509,7 +509,7 @@ def _meant(pair: tuple[str, str], reading: _Reading, element: tuple[str, str]) -
         use.update(
             {name: value for name, value in (('origin', concept.origin), ('display_order', concept.order)) if value}
         )
-        use['ncit'] = _is_ncit(concept.code, concept.origin)
+        use['ncit'] = is_ncit(concept.code, concept.origin)
         limits = [*concept.limits, *(['unequal-lists'] if reading.unequal else [])]
         if limits:
             use['limits'] = limits

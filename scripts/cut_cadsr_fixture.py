@@ -34,8 +34,10 @@ _VERSION = re.compile(r'<VERSION>([^<]*)</VERSION>')
 # The licensed-content rule of scripts/cut_fixture.py, searched for anywhere in a row's text: MedDRA, SNOMED, LOINC or
 # an ICD code system (ICD followed by a digit, a hyphen, an underscore, a space, O or 0: the export writes ICD-O also
 # as ICDO, ICD_O and ICD-0), the FACIT questionnaires and AJCC staging (advisor, #63), in any case, or the name WHO
-# (in capitals, so that the word "who" is not refused).
-_LICENSED = re.compile(r'(?i:icd[-_ \do]|meddra|snomed|loinc|facit|ajcc|american joint committee)|\bWHO\b')
+# (in capitals, so that the word "who" is not refused), or a morphology code of ICD-O (8140/3).
+_LICENSED = re.compile(
+    r'(?i:icd[-_ \do]|meddra|snomed|loinc|facit|ajcc|american joint committee)|\bWHO\b|\b[89]\d{3}/\d\b'
+)
 # The exception of D25: the three MedDRA code elements of the caDSR export. Their NCIt definitions also name WHO.
 _D25_PAIRS = frozenset({'3292830@1', '4337066@1.1', '4337095@1.1'})
 _D25_NAMES = frozenset({'meddra', 'who'})

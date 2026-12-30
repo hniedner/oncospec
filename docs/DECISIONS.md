@@ -136,6 +136,9 @@ XML export. The live EVS and caDSR APIs are not harvested.
   - A structured concept's code in concept usage is trimmed, as a value meaning's tokens are. Its item keeps the
     export's text. A compound structured code has the limit `compound`, as a value meaning's has. The build's count
     of `compound` counts it once per distinct item's concept, beside the value meanings' tokens.
+  - A code of that form which the release checked against does not hold is told `absent`, whatever label the export gave
+    it (#162, advisor's ruling of 2026-12-29). C1000093, a UMLS identifier labelled NCI Thesaurus, is the case today;
+    NCIt's own codes have at most six digits. The day NCIt issues codes of seven, this is looked at again.
   - Added 2026-12-23 (#69, advisor's ruling): the builder had marked 81 compound, 6 untrimmed and 3 free-text
     structured codes as NCIt references.
 - The live caDSR API supplies what the export lacks (permissible-value ids, a source and a
@@ -925,7 +928,7 @@ A2 (pages 10, 11 and 17), so these are this project's.
 - **Problem types.** RFC 9457 problems with a closed list of types, each with one fixed title and one status,
   published as an enum in the contract (tracker #1217, CRh-EVS-21): `invalid-request` 400, `unknown-route` 404,
   `unknown-state` 404, `unknown-concept` 404, `unknown-value-set` 404 (A9, #45), `unknown-registry-item` 404
-  (B2, #166; D37), `method-not-allowed` 405, `internal`
+  (B2, #166; B4, #162; D37), `method-not-allowed` 405, `internal`
   500, `unreadable-layout` 501 and `store-unavailable` 503. The list grows only by decision: a route that needs a type
   of its own adds it here and to the contract's enum, in the pull request that builds the route. A type is the relative
   reference `/problems/<name>`, compared as the string given. RFC 9457 (section 3.1.1) allows relative references and
@@ -1714,7 +1717,7 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
 
 - **Export.** Every registry route reads the caDSR export that is current and names it; with none current it is
   `unknown-state`, without `state`. No route names an export (B1
-  is out), so there is no pinned address and no `Content-Location`.
+  is out), so there is no pinned address; a `Content-Location` names only the NCIt release chosen for a read.
 - **`terminology=` replaces D3's "fixed release, not a moving alias".** Where an answer holds NCIt references, the
   release is the one the request names, else the one `current` names, resolved once for the request and always named
   in `checkedAgainst` and in `Content-Location`. A cursor carries it and is refused when it is gone. None current:

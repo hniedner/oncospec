@@ -42,6 +42,7 @@ TIME_LIMITS: Final[dict[str, float]] = {
     'A9': 2.0,
     'A17': 2.0,
     'B2': 2.0,
+    'B4': 2.0,
     'P1': 2.0,
     'P5': 2.0,
 }

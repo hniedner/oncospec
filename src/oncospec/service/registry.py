@@ -33,19 +33,19 @@ REGISTRY: Final = 'cadsr'
 ItemParam = Annotated[str, Path(alias='id', pattern=pattern('itemId'), max_length=max_length('itemId'))]
 ItemVersionParam = Annotated[str, Path(alias='v', pattern=pattern('itemVersion'), max_length=max_length('itemVersion'))]
 
-type _Shape = dict[str, str | tuple[str | None, _Shape]]
+type Shape = dict[str, str | tuple[str | None, Shape]]
 """An answer's fields: each the export's tag, or the tag of an element (or list of them) with its own fields; with None
 for the tag, fields that the export writes beside the others."""
 
-_CONTEXT: Final[_Shape] = {'name': 'ContextName', 'version': 'ContextVersion'}
-_REFERENCE: Final[_Shape] = {'id': 'PublicId', 'version': 'Version', 'longName': 'LongName'}
-_VERSION: Final[_Shape] = {
+_CONTEXT: Final[Shape] = {'name': 'ContextName', 'version': 'ContextVersion'}
+_REFERENCE: Final[Shape] = {'id': 'PublicId', 'version': 'Version', 'longName': 'LongName'}
+_VERSION: Final[Shape] = {
     'version': 'VERSION',
     'longName': 'LONGNAME',
     'workflowStatus': 'WORKFLOWSTATUS',
     'registrationStatus': 'REGISTRATIONSTATUS',
 }
-_SUMMARY: Final[_Shape] = {
+_SUMMARY: Final[Shape] = {
     'id': 'PUBLICID',
     **_VERSION,
     'preferredName': 'PREFERREDNAME',
@@ -54,7 +54,7 @@ _SUMMARY: Final[_Shape] = {
     'dataElementConcept': ('DATAELEMENTCONCEPT', _REFERENCE),
     'valueDomain': ('VALUEDOMAIN', _REFERENCE),
 }
-_COMPONENT: Final[_Shape] = {
+_COMPONENT: Final[Shape] = {
     **_REFERENCE,
     'preferredName': 'PreferredName',
     'definition': 'PreferredDefinition',
@@ -62,7 +62,7 @@ _COMPONENT: Final[_Shape] = {
     'context': (None, {'name': 'ContextName'}),
     'displayOrder': 'DisplayOrder',
 }
-_FULL: Final[_Shape] = {
+_FULL: Final[Shape] = {
     **_SUMMARY,
     'registrationAuthorityId': 'RAI',
     'origin': 'ORIGIN',
@@ -124,7 +124,7 @@ _LOOKED_AT: Final = 'https://cadsr.nci.nih.gov/ftp/caDSR_Downloads/CDE/XML/'
 _LOOKED_ON: Final = '2026-12-29'
 
 
-def _license_of(state: dict[str, str]) -> dict[str, object]:
+def registry_license(state: dict[str, str]) -> dict[str, object]:
     return {
         'stated': False,
         'attribution': f'caDSR public export of {state["version"]}, National Cancer Institute',
@@ -133,20 +133,20 @@ def _license_of(state: dict[str, str]) -> dict[str, object]:
     }
 
 
-def _shaped(held: object, shape: _Shape) -> object:
+def shaped(held: object, shape: Shape) -> object:
     """The export's element, or each of a list of them, with `shape`'s fields; those it lacks are left out."""
     if isinstance(held, list):
-        return [_shaped(each, shape) for each in cast('list[object]', held)]
+        return [shaped(each, shape) for each in cast('list[object]', held)]
     element = cast('dict[str, object]', held)
     fields = {name: _field(element, source) for name, source in shape.items()}
     return {name: value for name, value in fields.items() if value}
 
 
-def _field(element: dict[str, object], source: str | tuple[str | None, _Shape]) -> object:
+def _field(element: dict[str, object], source: str | tuple[str | None, Shape]) -> object:
     if isinstance(source, str):
         return element.get(source)
     tag, shape = source
-    return _shaped(element if tag is None else element.get(tag, {}), shape)
+    return shaped(element if tag is None else element.get(tag, {}), shape)
 
 
 def _order(version: str) -> tuple[int, int]:
@@ -171,34 +171,34 @@ class Registry:
         """B2: the data element `public_id@version` of the current export in the view asked for."""
         check_query(request, frozenset({'view'}))
         async with within(self.reads, 'B2') as read:
-            state = await _current(read)
+            state = await current_export(read)
             query = _ELEMENT.format(schema=state.schema)
             row = await read.connection.fetchrow(query, public_id, version)
         answer = state_answer(state)
         if row is None:
-            raise _unknown(f'{public_id}@{version}', answer)
+            raise unknown_item('data element', f'{public_id}@{version}', answer)
         stored, *names = cast('tuple[str, str | None, str | None]', tuple(row))
         element = cast('dict[str, object]', document_of(stored))
         for tag, name in zip(('DATAELEMENTCONCEPT', 'VALUEDOMAIN'), names, strict=True):
             if name is not None:
                 cast('dict[str, object]', element[tag])['LongName'] = name
-        return _answered(request, answer, {'dataElement': _shaped(element, _VIEWS[view])})
+        return _answered(request, answer, {'dataElement': shaped(element, _VIEWS[view])})
 
     async def list_data_element_versions(self, request: Request, public_id: ItemParam) -> Response:
         """B2: the versions of the data element `public_id` that the current export holds, in ascending order."""
         check_query(request, frozenset())
         async with within(self.reads, 'B2') as read:
-            state = await _current(read)
+            state = await current_export(read)
             rows = await read.connection.fetch(_VERSIONS.format(schema=state.schema), public_id)
         answer = state_answer(state)
         if not rows:
-            raise _unknown(public_id, answer)
+            raise unknown_item('data element', public_id, answer)
         elements = [cast('dict[str, str]', document_of(cast('str', row[0]))) for row in rows]
         elements.sort(key=lambda element: _order(element['VERSION']))
-        return _answered(request, answer, {'id': public_id, 'versions': _shaped(elements, _VERSION)})
+        return _answered(request, answer, {'id': public_id, 'versions': shaped(elements, _VERSION)})
 
 
-async def _current(read: Read) -> store.State:
+async def current_export(read: Read) -> store.State:
     """The export that is current, which the answer names; a problem when there is none, or one in another layout."""
     state = await store.resolve(read.connection, REGISTRY, 'current', kind='registry')
     if state is None:
@@ -207,10 +207,10 @@ async def _current(read: Read) -> store.State:
     return state
 
 
-def _unknown(item: str, state: dict[str, str]) -> ProblemError:
-    return ProblemError('unknown-registry-item', f'{REGISTRY}@{state["version"]} holds no data element {item}', state)
+def unknown_item(kind: str, item: str, state: dict[str, str]) -> ProblemError:
+    return ProblemError('unknown-registry-item', f'{REGISTRY}@{state["version"]} holds no {kind} {item}', state)
 
 
 def _answered(request: Request, state: dict[str, str], resource: dict[str, object]) -> Response:
-    body = {'state': state, 'license': _license_of(state), **resource}
+    body = {'state': state, 'license': registry_license(state), **resource}
     return tagged(request, body, {'Cache-Control': CURRENT_CACHE})

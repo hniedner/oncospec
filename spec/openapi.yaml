@@ -41,7 +41,8 @@ info:
 
 
     Registry routes (`/registry`; D37). They read the caDSR export that is current and name it in `state`; no address
-    names an export, so every answer has the lifetime of a `current` read and no `Content-Location`. An item is addressed
+    names an export, so every answer has the lifetime of a `current` read, and a `Content-Location` only names the NCIt
+    release chosen for it. An item is addressed
     by public id and version as the export writes them; one the export lacks is `/problems/unknown-registry-item`. With
     no current export every one of them is `/problems/unknown-state`, without `state`. A data element's own fields are
     all in its full view, which names its data element concept and its value domain and does not embed them. The
@@ -1861,6 +1862,97 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/value-domains/{id}@{v}/permissible-values':
+    get:
+      operationId: 'listPermissibleValues'
+      x-operation: 'B4'
+      summary: 'The permissible values of a value domain, their concepts checked against one NCIt release.'
+      description: >-
+        A page of 100 in the export's order; a domain of free entries has none. Each reference to NCIt is checked against
+        the release `terminology` names; without it, against the one the cursor continues, or else the one that is
+        current, which `Content-Location` then names. With none current the values come unchecked, and `notChecked` says
+        so. `terminology` naming a registry is `/problems/invalid-request`. The export gives a permissible value no
+        identifier, so none can be read by itself.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the values, the export they were read from and the release they were checked against.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissibleValuesPage'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headPermissibleValues'
+      x-operation: 'B4'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
   '/platform/states':
     get:
       operationId: 'listStates'
@@ -2069,6 +2161,16 @@ components:
         type: 'string'
         pattern: '^[0-9]{1,4}(\.[0-9]{1,4})?$'
         maxLength: 9
+    release:
+      name: 'terminology'
+      in: 'query'
+      required: false
+      description: >-
+        The NCIt release that references are checked against, `ncit@<version>` or `ncit@current`.
+      schema:
+        type: 'string'
+        pattern: '^[a-z][a-z0-9_]*@[A-Za-z0-9][A-Za-z0-9._-]*$'
+        maxLength: 65
     itemView:
       name: 'view'
       in: 'query'
@@ -2098,6 +2200,13 @@ components:
         const: 'Origin'
     ContentLocation:
       description: 'Where the request said `current`: the same read with the release named.'
+      required: false
+      schema:
+        type: 'string'
+    ReleaseLocation:
+      description: >-
+        On a registry read that did not name an NCIt release by its version: the same read with the release that was chosen.
+        It names no export.
       required: false
       schema:
         type: 'string'
@@ -2153,13 +2262,15 @@ components:
           $ref: '#/components/headers/traceparent'
     notModifiedItem:
       description: >-
-        As `notModified`, on a registry route: no `Vary`, since it grants no cross-origin access, and no
-        `Content-Location`, since no address names an export.
+        As `notModified`, on a registry route: no `Vary`, since it grants no cross-origin access; `Content-Location`
+        only where an NCIt release was chosen for the read.
       headers:
         ETag:
           $ref: '#/components/headers/ETag'
         Cache-Control:
           $ref: '#/components/headers/CacheControl'
+        Content-Location:
+          $ref: '#/components/headers/ReleaseLocation'
         traceparent:
           $ref: '#/components/headers/traceparent'
     problem:
@@ -3498,6 +3609,152 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/DataElementVersion'
+    ReferenceCheck:
+      description: >-
+        What the release named in `checkedAgainst` says of a code: `active`; `retired`, where it marks the concept
+        `owl:deprecated`; `absent`, where it holds no concept of the code, whatever label the export gave it.
+      type: 'object'
+      additionalProperties: false
+      required: ['status']
+      properties:
+        status:
+          type: 'string'
+          enum: ['active', 'retired', 'absent']
+        replacements:
+          description: >-
+            Of a retired code: what it was merged into, as `concepts:replacements` answers it; empty where the history
+            names nothing, absent where the release was built without its history file.
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Replacement'
+    MeaningConcept:
+      description: >-
+        A concept of a value's meaning, at its place in the export's lists.
+      type: 'object'
+      additionalProperties: false
+      required: ['system', 'code', 'role']
+      properties:
+        system:
+          description: >-
+            The origin as the export writes it; `unknown` where it names none for this place.
+          type: 'string'
+        code:
+          description: >-
+            As the export writes it; a compound code (`C45255::22`) is not taken apart.
+          type: 'string'
+        role:
+          const: 'value meaning'
+        order:
+          description: >-
+            The display order, as text.
+          type: 'string'
+        limits:
+          description: >-
+            What the builder could not read as a plain reference.
+          type: 'array'
+          minItems: 1
+          items:
+            type: 'string'
+            enum: ['no-origin', 'compound']
+        check:
+          description: >-
+            Only of a reference to NCIt: origin NCI Thesaurus and a code of `C` and digits (D4).
+          $ref: '#/components/schemas/ReferenceCheck'
+    ValueMeaning:
+      description: >-
+        What a value means. The export marks no concept as the primary one.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        name:
+          type: 'string'
+        description:
+          type: 'string'
+        limits:
+          description: >-
+            `unequal-lists`: the export's lists of codes, origins and orders differ in length, so a missing one is not filled in.
+          type: 'array'
+          minItems: 1
+          items:
+            type: 'string'
+            enum: ['unequal-lists']
+        concepts:
+          type: 'array'
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/MeaningConcept'
+    PermissibleValue:
+      description: >-
+        A value of the domain, its dates and its meaning, each as the export writes it.
+      type: 'object'
+      additionalProperties: false
+      required: ['value', 'meaning']
+      properties:
+        value:
+          type: 'string'
+        beginDate:
+          type: 'string'
+        endDate:
+          type: 'string'
+        meaning:
+          $ref: '#/components/schemas/ValueMeaning'
+    CheckedAgainst:
+      description: >-
+        The NCIt release the references were checked against, with the licence of what is shown from it, and what the check
+        does not see.
+      type: 'object'
+      additionalProperties: false
+      required: ['terminology', 'version', 'license', 'note']
+      properties:
+        terminology:
+          type: 'string'
+        version:
+          type: 'string'
+        date:
+          type: 'string'
+        license:
+          $ref: '#/components/schemas/License'
+        note:
+          type: 'string'
+    PermissibleValuesPage:
+      description: >-
+        A page of the permissible values of a value domain. Either `checkedAgainst` or `notChecked` is there.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'valueDomain', 'total', 'values', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        valueDomain:
+          $ref: '#/components/schemas/ItemReference'
+        checkedAgainst:
+          $ref: '#/components/schemas/CheckedAgainst'
+        notChecked:
+          description: >-
+            Why no reference was checked.
+          type: 'string'
+        total:
+          $ref: '#/components/schemas/ChildList/properties/total'
+        values:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/PermissibleValue'
+        next:
+          $ref: '#/components/schemas/ChildList/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+      oneOf:
+        - required: ['checkedAgainst']
+        - required: ['notChecked']
     Problem:
       description: >-
         RFC 9457 problem details, with `state` where the request's content state was resolved, except for

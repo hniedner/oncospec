@@ -83,6 +83,9 @@ if TYPE_CHECKING:
 
 DOMAINS: Final = '/registry/value-domains'
 CONTRACT_ROUTE: Final = f'{DOMAINS}/{{id}}@{{v}}/permissible-values'
+OWN_EXPORT: Final = '2026-07-02'
+"""The day of this module's own export."""
+OWN_STATE: Final = {'registry': 'cadsr', 'version': OWN_EXPORT}
 NOT_CHECKED: Final = 'no NCIt release is current'
 PAGE: Final = 100
 
@@ -92,6 +95,12 @@ def values_path(domain: str, query: str = '') -> str:
 
 
 CHECKED: Final = values_path('700@1')
+NCIT_LICENSE: Final = {
+    'spdx': 'CC-BY-4.0',
+    'url': 'https://creativecommons.org/licenses/by/4.0/',
+    'attribution': f'NCI Thesaurus {FIXTURE_VERSION} (September 28, 2026), National Cancer Institute',
+    'statedBy': 'https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/ThesaurusTermsofUse.htm',
+}
 LONG: Final = values_path('800@1')
 """250 values: three pages."""
 FULL_PAGE: Final = values_path('801@1')
@@ -202,7 +211,7 @@ def expected_checked(*, history: bool = True) -> list[dict[str, Any]]:
         meant(6, spoken('C900005', check=ACTIVE)),
         meant(
             7,
-            spoken('C1000093', order='4'),
+            spoken('C1000093', order='4', check=ABSENT),
             spoken('C900002', 'CTCAE', '3'),
             spoken('C900001::22', order='2', limits=['compound']),
             spoken('C900002', 'unknown', '1', limits=['no-origin']),
@@ -419,11 +428,12 @@ def test_every_value_domain_of_the_fixture_is_answered_with_its_values_as_the_ex
     assert {ref: body | {'values': plain(body['values'])} for ref, body in got.items()} == expected
 
 
-def test_a_code_in_umls_cui_form_labelled_nci_thesaurus_is_not_checked(
+def test_a_code_in_umls_cui_form_labelled_nci_thesaurus_is_told_absent_beside_its_label(
     database: Database, reader: Reader, tmp_path: Path
 ) -> None:
-    """Given the fixture export and the fixture release, when the MedDRA value domain is read, then C1000093, a UMLS
-    CUI the export labels NCI Thesaurus, is served as written without a `check`; its NCIt neighbours have one."""
+    """Given the fixture export and the fixture release, which holds none of the three codes, when the MedDRA value
+    domain is read, then C1000093, a UMLS CUI the export labels NCI Thesaurus, is served with that label and told
+    absent, as its neighbours are."""
     del reader
     _ = load_fixture_state(database, tmp_path)
     _ = load_registry_state(database, tmp_path)
@@ -437,10 +447,10 @@ def test_a_code_in_umls_cui_form_labelled_nci_thesaurus_is_not_checked(
         'Nongerminomatous germ cell tumor of the CNS',
     )
     concepts = held['meaning']['concepts']
-    assert [(each['system'], each['code'], each['order'], 'check' in each) for each in concepts] == [
-        (NCIT, 'C3708', '0', True),
-        (NCIT, 'C1000093', '1', False),
-        (NCIT, 'C9293', '2', True),
+    assert [(each['system'], each['code'], each['order'], each['check']['status']) for each in concepts] == [
+        (NCIT, 'C3708', '0', 'absent'),
+        (NCIT, 'C1000093', '1', 'absent'),
+        (NCIT, 'C9293', '2', 'absent'),
     ]
 
 
@@ -459,10 +469,15 @@ def test_a_checked_answer_states_the_release_each_reference_and_the_replacements
     assert all(word in note for word in ('active', 'definition', 'split'))
     body['values'] = plain(body['values'])
     assert body == {
-        'state': STATE,
-        'license': license_for(REGISTRY_VERSION),
+        'state': OWN_STATE,
+        'license': license_for(OWN_EXPORT),
         'valueDomain': {'id': '700', 'version': '1', 'longName': 'domain 700'},
-        'checkedAgainst': {'terminology': 'ncit', 'version': FIXTURE_VERSION},
+        'checkedAgainst': {
+            'terminology': 'ncit',
+            'version': FIXTURE_VERSION,
+            'date': 'September 28, 2026',
+            'license': NCIT_LICENSE,
+        },
         'total': 9,
         'values': expected_checked(),
         'next': None,
@@ -789,8 +804,8 @@ def test_an_address_outside_the_forms_is_an_invalid_request(unchecked: TestClien
 def test_a_value_domain_the_export_lacks_is_an_unknown_registry_item(unchecked: TestClient, domain: str) -> None:
     body = assert_problem(unchecked.get(values_path(domain)), '/problems/unknown-registry-item')
 
-    assert body['state'] == STATE
-    for named in ('value domain', domain, REGISTRY_VERSION):
+    assert body['state'] == OWN_STATE
+    for named in ('value domain', domain, OWN_EXPORT):
         assert named in body['detail']
 
 
@@ -838,7 +853,7 @@ def test_a_read_past_the_limit_of_b4_is_unavailable_with_its_state(
 ) -> None:
     """Given the permissible values held locked, B4's limit half a second and every other far past the lock's end, then
     503 naming the current export; once the lock is let go the read is answered."""
-    state = database.run(lambda connection: store.resolve(connection, 'cadsr', '2026-07-02', kind='registry'))
+    state = database.run(lambda connection: store.resolve(connection, 'cadsr', OWN_EXPORT, kind='registry'))
     assert state is not None
     with locked_table(database, f'"{state.schema}".permissible_values'), monkeypatch.context() as patch:
         for operation in service.TIME_LIMITS:
@@ -847,7 +862,7 @@ def test_a_read_past_the_limit_of_b4_is_unavailable_with_its_state(
         response = unchecked.get(CHECKED)
 
     body = assert_problem(response, '/problems/store-unavailable')
-    assert body['state'] == {'registry': 'cadsr', 'version': '2026-07-02'}
+    assert body['state'] == OWN_STATE
     _ = answered(unchecked, CHECKED)
 
 

@@ -1,12 +1,12 @@
-"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A7, A9, A17, B2, P1, P5), as
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A7, A9, A17, B2, B4, P1, P5), as
 `spec/openapi.yaml` states them.
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, encoded slashes, CORS,
 internal errors, D17; the trace and the logger in `tracing`), `reads` (the reader role, the time limits, a read within
 its limit and the listing of states), `answers` (the parameters, the query check, caching and tags), `keys` (the body
 of a batch: its rules and bounds), and the routes by area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4, A17),
-`relationships` (A5), `kinds` (A6), `history` (A7), `value_sets` (A9), `registry` (B2) and `platform` (P1, P5); and
-`pages`, the web pages' built files, only when asked for.
+`relationships` (A5), `kinds` (A6), `history` (A7), `value_sets` (A9), `registry` (B2),
+`permissible_values` (B4) and `platform` (P1, P5); and `pages`, the web pages' built files, only when asked for.
 """
 
 import asyncio
@@ -33,6 +33,7 @@ from oncospec.service.middleware import InternalErrors
 from oncospec.service.middleware import PublicCORS
 from oncospec.service.middleware import TraceContext
 from oncospec.service.pages import add_pages
+from oncospec.service.permissible_values import PermissibleValues
 from oncospec.service.platform import Platform
 from oncospec.service.platform import served_contract
 from oncospec.service.problems import ProblemError
@@ -104,6 +105,7 @@ def create_app(pages: Path | None = None) -> FastAPI:
         '/terminology/{t}@{v}/value-sets/{id}/members': value_sets.get_members,
         '/registry/data-elements/{id}@{v}': registry.get_data_element,
         '/registry/data-elements/{id}/versions': registry.list_data_element_versions,
+        '/registry/value-domains/{id}@{v}/permissible-values': PermissibleValues(reads).list_values,
     }
     for path, route in reading.items():
         app.add_api_route(path, route, methods=['GET', 'HEAD'])

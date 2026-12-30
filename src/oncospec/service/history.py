@@ -68,11 +68,15 @@ def _replaced(key: str, found: dict[str, history.History]) -> dict[str, object]:
         return unfound(key)
     document = found[key].document
     active = {} if document is None else {'active': item_summary(key, document)['active']}
-    merged = [
+    return {'key': key, 'outcome': 'found', **active, 'replacements': merges(found[key])}
+
+
+def merges(found: history.History) -> list[dict[str, object]]:
+    """What a code of `history.replacements` was merged into, as items of A4 with the action and its date."""
+    return [
         {**item_summary(cast('str', event.reference), event.document), 'action': event.action, 'date': event.date}
-        for event in found[key].events
+        for event in found.events
     ]
-    return {'key': key, 'outcome': 'found', **active, 'replacements': merged}
 
 
 class Histories:
