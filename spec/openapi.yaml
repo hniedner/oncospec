@@ -2086,8 +2086,8 @@ paths:
       description: >-
         The counts of the whole list `related` answers without filters, by the words of object class, property and
         value domain. Only combinations that occur are named, in the order of the words. `narrower` and `broader` come
-        from the hierarchy of the NCIt release that `terminology` names, or else of the current one, which `Content-
-        Location` then names; with none current the two words do not occur, and `noHierarchy` says so.
+        from the hierarchy of the NCIt release that `terminology` names, or else of the current one, which
+        `Content-Location` then names; with none current the two words do not occur, and `noHierarchy` says so.
       security:
         - {}
         - registryKey: []
@@ -2602,8 +2602,8 @@ paths:
       summary: 'An object class of the current caDSR export by public id and version.'
       description: >-
         Every field the export gives the object class, its concepts in the export's order. Each reference to NCIt is
-        checked against the release `terminology` names, or else against the one that is current, which `Content-
-        Location` then names. With none current nothing is checked, and `notChecked` says so.
+        checked against the release `terminology` names, or else against the one that is current, which
+        `Content-Location` then names. With none current nothing is checked, and `notChecked` says so.
       security:
         - {}
         - registryKey: []
@@ -2772,8 +2772,8 @@ paths:
       summary: 'A property of the current caDSR export by public id and version.'
       description: >-
         Every field the export gives the property, its concepts in the export's order. Each reference to NCIt is
-        checked against the release `terminology` names, or else against the one that is current, which `Content-
-        Location` then names. With none current nothing is checked, and `notChecked` says so.
+        checked against the release `terminology` names, or else against the one that is current, which
+        `Content-Location` then names. With none current nothing is checked, and `notChecked` says so.
       security:
         - {}
         - registryKey: []
@@ -5581,8 +5581,8 @@ components:
       description: >-
         How another element's object class or property stands to this one's; the first that is true. `same-concepts`:
         the same set of concept codes. `no-primary-concept`: one of the two has none. `same-primary-concept`: the same
-        primary code. `narrower`, `broader`: its primary concept lies below or above this one's in NCIt. `not-
-        related`: anything else.
+        primary code. `narrower`, `broader`: its primary concept lies below or above this one's in NCIt.
+        `not-related`: anything else.
       type: 'string'
       enum:
         - 'same-concepts'
@@ -5593,10 +5593,10 @@ components:
         - 'not-related'
     DomainWord:
       description: >-
-        How another element's value domain stands to this one's; the first that is true. Between two lists: `same-
-        value-domain`; `same-meanings`; `all-meanings-and-more`, it has all of this one's and others; `part-of-
-        meanings`, all of its are among this one's; `half-or-more` of the meanings of both together are shared; `same-
-        words`, fewer are, but at least half of the values are written alike; `some-in-common`. Between two free
+        How another element's value domain stands to this one's; the first that is true. Between two lists:
+        `same-value-domain`; `same-meanings`; `all-meanings-and-more`, it has all of this one's and others;
+        `part-of-meanings`, all of its are among this one's; `half-or-more` of the meanings of both together are shared;
+        `same-words`, fewer are, but at least half of the values are written alike; `some-in-common`. Between two free
         entries `same-kind-of-entry`: the same type (date, number or text) and unit, without a unit also the same
         representation. `not-related`: anything else, a list beside a free entry included. A meaning is the set of its
         concepts' codes, or itself without any.

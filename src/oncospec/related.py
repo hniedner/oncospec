@@ -11,6 +11,12 @@ from typing import Final
 # Derived in the load, so that no state file changes: `related_sets` the concept set of each item that holds concepts,
 # `related_elements` one row for each data element with its keys, `related_domains` one for each value domain,
 # `related_meanings` and `related_values` one for each domain and meaning, and each domain and written value.
+_BLANKS: Final = (
+    r"E' \t\n\v\f\r\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    r"\u2028\u2029\u202f\u205f\u3000'"
+)
+"""What is trimmed at both ends of a code and of a written value: every blank of Unicode, as the builder trims."""
+
 TABLES: Final = r"""
 create table {schema}.related_sets as
 select kind, public_id, version,
@@ -19,7 +25,7 @@ select kind, public_id, version,
     coalesce((array_agg(origin = 'NCI Thesaurus' and code ~ '^C[0-9]+$' order by place)
         filter (where main))[1], false) as ncit
 from (
-    select i.kind, i.public_id, i.version, place, btrim(c->>'PREFERRED_NAME') collate "C" as code,
+    select i.kind, i.public_id, i.version, place, btrim(c->>'PREFERRED_NAME', BLANKS) collate "C" as code,
         c->>'PRIMARY_FLAG_IND' = 'Yes' as main, c->>'ORIGIN' as origin
     from (
         select 'object class' as kind, public_id, version, document from {schema}.object_classes
@@ -80,17 +86,17 @@ select domain, meaning, coalesce(elements, 0) as elements from numbered left joi
 
 create table {schema}.related_values as
 select distinct d.domain, dense_rank() over (
-    order by lower(btrim(p.document->>'VALIDVALUE', E' \t\n\r') collate "und-x-icu"))::int as value
+    order by lower(btrim(p.document->>'VALIDVALUE', BLANKS) collate "und-x-icu"))::int as value
 from {schema}.permissible_values p
 join {schema}.related_domains d on d.public_id = p.value_domain_id and d.version = p.value_domain_version
-where btrim(p.document->>'VALIDVALUE', E' \t\n\r') <> '';
+where btrim(p.document->>'VALIDVALUE', BLANKS) <> '';
 
 alter table {schema}.related_domains add column meanings int not null default 0,
     add column written int not null default 0;
-update {schema}.related_domains d set meanings = m.n, written = v.n
-from (select domain, count(*)::int n from {schema}.related_meanings group by domain) m
-join (select domain, count(*)::int n from {schema}.related_values group by domain) v using (domain)
-where d.domain = m.domain;
+update {schema}.related_domains d set meanings = m.n
+from (select domain, count(*)::int n from {schema}.related_meanings group by domain) m where d.domain = m.domain;
+update {schema}.related_domains d set written = v.n
+from (select domain, count(*)::int n from {schema}.related_values group by domain) v where d.domain = v.domain;
 
 create unique index on {schema}.related_elements (public_id, version);
 create index on {schema}.related_elements (concept);
@@ -106,7 +112,7 @@ create index on {schema}.related_values (domain, value);
 create index on {schema}.related_values (value, domain);
 analyze {schema}.related_sets, {schema}.related_domains, {schema}.related_elements,
     {schema}.related_meanings, {schema}.related_values;
-"""
+""".replace('BLANKS', _BLANKS)
 
 COMPONENT_WORDS: Final = (
     'same-concepts',
