@@ -108,7 +108,7 @@ class _Places:
         return await asyncio.wrap_future(running)
 
     def close(self) -> None:
-        self._threads.shutdown(wait=False, cancel_futures=True)
+        self._threads.shutdown(wait=False)
 
 
 @final
@@ -237,7 +237,7 @@ def _offset(cursor: str, search: str, state: store.State, answer: dict[str, str]
                 detail = f'the cursor continues {terminology}@{version}, not {state.source}@{state.version}'
             elif of != search:
                 detail = 'the cursor continues a search for another text, or in another index'
-            elif type(served) is bool or served <= 0 or served % PAGE or served > queries.DEEPEST:
+            elif served <= 0 or served % PAGE or served > queries.DEEPEST:
                 detail = NOT_ISSUED
             else:
                 return served
