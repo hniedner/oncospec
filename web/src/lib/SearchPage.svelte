@@ -1,11 +1,11 @@
 <script lang="ts">
 	import '@coding_doc/sveltedt/styles.css';
 	import { DataTable, type DataTableColumn } from '@coding_doc/sveltedt';
-	import { setContext, tick, untrack } from 'svelte';
+	import { setContext, tick } from 'svelte';
 	import { releaseName, type Release, type View } from './address';
 	import { ProblemError } from './api.svelte';
 	import { ARRANGEMENT, type Arrangement } from './arrangement';
-	import { counted, statusWords } from './concept';
+	import { counted, statusWords, typeWords } from './concept';
 	import ConceptLink from './ConceptLink.svelte';
 	import Requests from './Requests.svelte';
 	import { STEP, type Hit, type Search } from './search.svelte';
@@ -28,17 +28,7 @@
 	let growing = $state(false);
 	/** Why the next rows did not come: the service failed, or refuses the search, as after its index was made anew. */
 	let failure = $state<'away' | 'refused'>();
-	let retrying = $state(false);
-	let title = $state<HTMLHeadingElement>();
 	const number = (count: number) => count.toLocaleString('en-US');
-
-	// The types of the rows in sight
-	$effect(() => {
-		const codes = hits.map(({ code }) => code);
-		untrack(() => {
-			void found?.types.read(codes);
-		});
-	});
 
 	async function more(button: HTMLButtonElement) {
 		if (growing || !found) return;
@@ -58,19 +48,10 @@
 		if (free) box?.querySelectorAll<HTMLElement>('tbody a')[before]?.focus();
 	}
 
-	async function retry() {
-		if (!found || retrying) return;
-		retrying = true; // the button stays as long, and with it the reader's place
-		found.types.forgetFailures();
-		const all = await found.types.read(hits.map(({ code }) => code));
-		if (all) title?.focus();
-		retrying = false;
-	}
-
 	const columns: DataTableColumn<Hit>[] = [
 		{ id: 'name', label: 'Concept', cell: concept, rowHeader: true },
 		{ id: 'status', label: 'Status', value: ({ row }) => statusWords(row).join(', ') },
-		{ id: 'type', label: 'Semantic type', cell: type },
+		{ id: 'type', label: 'Semantic type', value: ({ row }) => typeWords(row) },
 		{ id: 'children', label: 'Children', value: ({ row }) => counted(row.childCount ?? 0, 'child', 'children') }
 	];
 </script>
@@ -81,20 +62,9 @@
 	{#if row.matched === 'P90'}<br /><span class="quiet">found by another of its names</span>{/if}
 {/snippet}
 
-{#snippet type({ row }: { row: Hit })}
-	{const held = $derived(found?.types.held.get(row.code))}
-	{#if held}
-		{held.length ? held.join(', ') : 'none'}
-	{:else if found?.types.failed.has(row.code)}
-		not loaded
-	{:else}
-		<span aria-hidden="true">…</span><span class="sr-only">being read</span>
-	{/if}
-{/snippet}
-
 <svelte:head><title>{heading} · OncoSpec</title></svelte:head>
 
-<h1 tabindex="-1" bind:this={title}>{heading}</h1>
+<h1 tabindex="-1">{heading}</h1>
 {#if search.found}
 	{#if total === 0}<p><strong>No name holds any of these words.</strong></p>{/if}
 	<p class="quiet">
@@ -136,12 +106,6 @@
 			>
 				Show {step} more
 			</button>
-		{/if}
-	</p>
-	<p class="row">
-		<span role="status">{found?.types.failed.size ? 'Some semantic types did not come.' : ''}</span>
-		{#if retrying || found?.types.failed.size}
-			<button type="button" class="plain" aria-disabled={retrying || undefined} onclick={retry}>Try again</button>
 		{/if}
 	</p>
 	{#if failure === 'away'}

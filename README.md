@@ -48,23 +48,23 @@ uv run --env-file .env oncospec serve   # http://127.0.0.1:8000, as the read-onl
 ```
 
 In a second terminal, a concept read through `current`, the same concept read by its release with the tag of the
-first answer, and a browser's preflight (output as run on 2026-12-25, abridged):
+first answer, and a browser's preflight (output as run on 2026-12-29, abridged):
 
 ```console
 $ curl -si http://127.0.0.1:8000/terminology/ncit@current/concepts/C2991
 HTTP/1.1 200 OK
 content-type: application/json
 content-location: /terminology/ncit@26.09d/concepts/C2991
-etag: "a3189753073318e4f6e16917711f9ca709cae43ffb909dc3459f50e284476d5d"
+etag: "e4158d7b865a54c8eae55981d07b83c2fca448e38f132d76d1846ef7f494956f"
 cache-control: public, max-age=60, must-revalidate
 vary: Origin
 traceparent: 00-f29b6cff5114026fd5eaa34996b3e86a-77e05ed5e6692800-00
 
 {"state":{"terminology":"ncit","version":"26.09d","date":"September 28, 2026"},"license":{"spdx":"CC-BY-4.0",…
-$ curl -si -H 'If-None-Match: "a3189753073318e4f6e16917711f9ca709cae43ffb909dc3459f50e284476d5d"' \
+$ curl -si -H 'If-None-Match: "e4158d7b865a54c8eae55981d07b83c2fca448e38f132d76d1846ef7f494956f"' \
     http://127.0.0.1:8000/terminology/ncit@26.09d/concepts/C2991
 HTTP/1.1 304 Not Modified
-etag: "a3189753073318e4f6e16917711f9ca709cae43ffb909dc3459f50e284476d5d"
+etag: "e4158d7b865a54c8eae55981d07b83c2fca448e38f132d76d1846ef7f494956f"
 cache-control: public, max-age=86400
 vary: Origin
 traceparent: 00-ce700242b413f52570159f5e38c41cd5-8331510358ff6365-00
@@ -127,15 +127,17 @@ before it), two layouts with numbers of their own. The routes read no other: a s
 `unreadable-layout`. An NCIt state is then rebuilt from its release file (with its history file) and loaded into a new
 database, and its search index made again (it belongs to one build); a caDSR state of the present format is loaded
 again into one, without a new build. A caDSR state has state format 2 since the rule for which concepts refer to NCIt
-changed (D36): the loader refuses one built before, which is built again from its export. A change of table layout
-(`store.TERMINOLOGY_LAYOUT`, `store.REGISTRY_LAYOUT`) or of the catalogue (milestone 0.5 renamed its column
-`terminology` to `source` and added `kind`; the loader and the service refuse a catalogue of the earlier shape) means
-a new database, loaded from states built in the current format, for any deployment: a loaded state is never changed,
-and `oncospec load` refuses a version the database holds. `activate` waits while a load is running (both take one
-advisory lock), and a load is one transaction. `oncospec load` takes a state directory as the operator's own build: it
-checks every file against the manifest's checksums and the manifest against the state's own record, but a directory
-re-hashed after its rows were edited loads as built. Locally, the database `oncospec` is replaced so, with the server
-up, and other databases on the server (such as `oncospec_full` below, which is replaced the same way) are kept:
+changed (D36): the loader refuses one built before, which is built again from its export. A database loaded with a
+caDSR state before 30 December 2026 can miss uses of a concept without saying so: do not rely on it, load the new
+build into a new one. A change of table layout (`store.TERMINOLOGY_LAYOUT`, `store.REGISTRY_LAYOUT`) or of the
+catalogue (milestone 0.5 renamed its column `terminology` to `source` and added `kind`; the loader and the service
+refuse a catalogue of the earlier shape) means a new database, loaded from states built in the current format, for any
+deployment: a loaded state is never changed, and `oncospec load` refuses a version the database holds. `activate`
+waits while a load is running (both take one advisory lock), and a load is one transaction. `oncospec load` takes a
+state directory as the operator's own build: it checks every file against the manifest's checksums and the manifest
+against the state's own record, but a directory re-hashed after its rows were edited loads as built. Locally, the
+database `oncospec` is replaced so, with the server up, and other databases on the server (such as `oncospec_full`
+below, which is replaced the same way) are kept:
 
 ```bash
 docker compose exec -T postgres bash -c 'dropdb -U "$POSTGRES_USER" oncospec && createdb -U "$POSTGRES_USER" oncospec &&
