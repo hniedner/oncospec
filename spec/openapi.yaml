@@ -2489,8 +2489,8 @@ paths:
       summary: 'An object class of the current caDSR export by public id and version.'
       description: >-
         Every field the export gives the object class, its concepts in the export's order. Each reference to NCIt is
-        checked against the release `terminology` names, or else against the one that is current, which `Content-
-        Location` then names. With none current nothing is checked, and `notChecked` says so.
+        checked against the release `terminology` names, or else against the one that is current, which
+        `Content-Location` then names. With none current nothing is checked, and `notChecked` says so.
       security:
         - {}
         - registryKey: []
@@ -2659,8 +2659,8 @@ paths:
       summary: 'A property of the current caDSR export by public id and version.'
       description: >-
         Every field the export gives the property, its concepts in the export's order. Each reference to NCIt is
-        checked against the release `terminology` names, or else against the one that is current, which `Content-
-        Location` then names. With none current nothing is checked, and `notChecked` says so.
+        checked against the release `terminology` names, or else against the one that is current, which
+        `Content-Location` then names. With none current nothing is checked, and `notChecked` says so.
       security:
         - {}
         - registryKey: []
