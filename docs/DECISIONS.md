@@ -1748,6 +1748,7 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
   project's count. What uses a part is a list of 100 a page, in this project's order: by public id as a number, then by the
   decimal number the version is. Its cursor is bound to the kind, the item and the export. Table layout 4 of caDSR adds
   one index for each of the five lists: the longest (7,021 users) took 105 ms without and at most 13 ms with it.
+  Each page counts and sorts all users of the part again, so its cost grows with their number; the export bounds it.
 - **Lifetime.** No registry answer is kept for a day, also when the request names the NCIt release: the export behind
   it is always the current one. All are kept 60 seconds and then revalidated. The tag is the hash of the body, and the
   body names the export and, where references are checked, the NCIt release, so the tag changes when either does. The

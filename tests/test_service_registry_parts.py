@@ -555,6 +555,23 @@ def test_text_is_served_as_written_and_every_field_of_a_value_domain_has_its_nam
     }
 
 
+def test_the_values_of_a_value_domain_are_counted_for_its_own_version(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given two versions of one value domain with one value and with three, then each says its own number."""
+    del reader
+    rows: list[str] = []
+    for version, texts in (('1', 'a'), ('2', 'abc')):
+        held = f'<PermissibleValues>\n{"".join(value(1, text) for text in texts)}</PermissibleValues>\n'
+        rows.append(bare_row(part('VALUEDOMAIN', '61', 'domain', held, version), public_id=f'900{version}'))
+    load_export(database, tmp_path / 'export', *rows)
+
+    with running_service() as client:
+        counts = [served(client, 'value-domains', f'61@{version}')['valueDomain']['valueCount'] for version in '12']
+
+    assert counts == [1, 3]
+
+
 def test_what_the_export_lacks_is_absent_from_every_item_and_its_users(
     database: Database, reader: Reader, tmp_path: Path
 ) -> None:
@@ -619,6 +636,7 @@ DETAILS: Final = ''.join(
         detail('C900002', origin=None),
         detail('C900002', origin='CTCAE'),
         detail('C900001', source=None),
+        detail('C900003 ', source='CTCAE_CODE'),
     ]
 )
 
@@ -631,17 +649,19 @@ def expected_structured(role: str, *, alpha: Mapping[str, object] = ACTIVE) -> l
         return {'system': system, 'code': code, 'role': role} | named | rest
 
     merged = {'status': 'retired', 'replacements': MERGED_INTO}
+    foreign: dict[str, Any] = {'limits': ['other-source'], 'check': {'status': 'retired', 'replacements': []}}
     first = held('C900001', name=' Alpha ', primary=True, order='0', conceptId='11', definitionSource='NCI')
     return [
         first | {'check': alpha},
         held('C900002', primary=False, order='1', check=merged),
         held('C900009', check=ABSENT),
         held('C900001:C900002', limits=['compound']),
-        held('C900003', source='CTCAE_CODE', limits=['other-source'], check={'status': 'retired', 'replacements': []}),
+        held('C900003', source='CTCAE_CODE', **foreign),
         held(' C900001 ', check=alpha),
         held('C900002', 'unknown'),
         held('C900002', 'CTCAE'),
         held('C900001', source=None, limits=['other-source'], check=alpha),
+        held('C900003 ', source='CTCAE_CODE', **foreign),
     ]
 
 
@@ -1000,6 +1020,14 @@ def test_a_cursor_naming_the_last_user_is_refused(many: TestClient, kind: str) -
     parts = parts_of(cursor_of(many, path))
 
     refused_cursor(many, f'{path}?cursor={cursor_holding([*parts[:-1], _expected_users(kind)[-1]])}')
+
+
+def test_a_cursor_of_another_list_with_the_same_parts_is_refused(many: TestClient) -> None:
+    parts = parts_of(cursor_of(many, uses_path('value-domains', SHARED)))
+
+    refused_cursor(
+        many, uses_path('value-domains', SHARED, f'cursor={cursor_holding(["permissible-values", *parts[1:]])}')
+    )
 
 
 # --- cost (D26) -----------------------------------------------------------------------------------------------------
