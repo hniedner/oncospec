@@ -107,7 +107,10 @@ def _started(number: int, paths: list[Path]) -> ProcessPoolExecutor:
     try:
         together = context.Barrier(number)
         pool = ProcessPoolExecutor(number, mp_context=context, initializer=_begin, initargs=(together,))
-        errors = [ready.exception() for ready in [pool.submit(_open, paths) for _ in range(number)]]
+        opening = [pool.submit(_open, paths) for _ in range(number)]
+        # The pool watches a new process from its next task on: without one, nobody saw the last process die here.
+        _ = pool.submit(int)
+        errors = [ready.exception() for ready in opening]
     except (BrokenExecutor, OSError) as error:  # OSError: the system has no process, file or semaphore for it
         errors = [error]
     if pool is not None and not any(errors):
