@@ -1901,7 +1901,8 @@ def test_a_list_of_parents_that_is_not_marked_as_a_list_is_refused(tmp_path: Pat
 def test_a_declaration_with_a_digit_of_another_script_is_refused(tmp_path: Path, declared: str) -> None:
     """Given a declared code with a fullwidth digit, then the build fails: it would else be read as a subject that is
     no code, and be left out without a word."""
-    assert_refused(tmp_path, document(klass('C900001') + declared), 'other digits')
+    [code] = re.findall(r'(\w*[\uff11\uff14])"', declared)
+    assert_refused(tmp_path, document(klass('C900001') + declared), code, 'other digits')
 
 
 def test_a_code_with_a_digit_of_another_script_is_refused(tmp_path: Path) -> None:
