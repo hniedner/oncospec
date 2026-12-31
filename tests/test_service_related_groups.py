@@ -21,6 +21,8 @@ from urllib.parse import quote
 import pytest
 import schemathesis
 
+from oncospec import related
+from oncospec.service.related import COMMON_MEANING
 from tests.ncit_support import build_document
 from tests.ncit_support import declaration
 from tests.ncit_support import document
@@ -61,6 +63,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
+    import asyncpg
     from fastapi.testclient import TestClient
 
     from tests.service_support import Reader
@@ -827,6 +830,27 @@ BY_SET: Final = 'component=object-class&concepts=C900110%7CC900501'
 BY_DOMAIN: Final = 'component=value-domain&domain=50000@1'
 LONG: Final = 'C' * 513
 
+
+def test_the_names_of_concepts_are_looked_up_by_the_index_of_their_codes(database: Database, rich: Served) -> None:
+    """Given the store in which the groups are read, then no step of their query reads the release's concepts one by
+    one: on a whole release that took 2 seconds, and nothing else of the answer shows it."""
+    del rich
+
+    async def plan(connection: asyncpg.Connection) -> str:
+        states = {
+            row['source']: f'"state_{row["id"]}"' for row in await connection.fetch('select * from oncospec.states')
+        }
+        _ = await connection.execute('set enable_seqscan = off')  # a small table is read whole unless that is dear
+        query = related.groups_query(states['cadsr'], states['ncit'])
+        rows = await connection.fetch(f'explain {query}', '1', '1', COMMON_MEANING, False)
+        return '\n'.join(cast('str', row[0]) for row in rows)
+
+    steps = database.run(plan)
+
+    assert 'on concepts n' in steps
+    assert 'Seq Scan on concepts n' not in steps
+
+
 REFUSED_FILTERS: Final = {
     **{f'{component} without its parameter': f'component={component}' for component in ('object-class', 'property')},
     'value-domain without a domain': 'component=value-domain',
@@ -851,6 +875,8 @@ REFUSED_FILTERS: Final = {
     'a set with an empty code first': 'component=object-class&concepts=%7CC900110',
     'a set with an empty code last': 'component=object-class&concepts=C900110%7C',
     'a set with an empty code between': 'component=object-class&concepts=C900110%7C%7CC900501',
+    'a set out of order': 'component=object-class&concepts=C900501%7CC900110',
+    'a set with a code twice': 'component=object-class&concepts=C900110%7CC900110',
     **{
         f'a domain written {held}': f'component=value-domain&domain={held}'
         for held in ('50000', '50000@', '@1', 'abc@1', '050000@1', '50000@latest', '50000@1@1')
