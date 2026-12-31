@@ -1,0 +1,192 @@
+{
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpus": 16,
+    "load": {
+      "start": [
+        3.57421875,
+        5.67724609375,
+        6.310546875
+      ],
+      "before": [
+        3.4833984375,
+        5.349609375,
+        6.1552734375
+      ],
+      "after": [
+        3.94921875,
+        5.1650390625,
+        6.03466796875
+      ]
+    }
+  },
+  "state": {
+    "terminology": "ncit",
+    "version": "26.09d"
+  },
+  "passes": 5,
+  "timed": true,
+  "limit_ms": 1000.0,
+  "kinds": {
+    "its preferred name": {
+      "n": 200,
+      "first": 196,
+      "in_ten": 200,
+      "first_percent": 98.0,
+      "floor_first_percent": 95,
+      "in_ten_percent": 100.0,
+      "floor_in_ten_percent": 97
+    },
+    "another of its names": {
+      "n": 200,
+      "first": 192,
+      "in_ten": 200,
+      "first_percent": 96.0,
+      "floor_first_percent": 93,
+      "in_ten_percent": 100.0,
+      "floor_in_ten_percent": 97
+    },
+    "a short form in capitals": {
+      "n": 200,
+      "first": 150,
+      "in_ten": 200,
+      "first_percent": 75.0,
+      "floor_first_percent": 72,
+      "in_ten_percent": 100.0,
+      "floor_in_ten_percent": 97
+    },
+    "three words of the name, any order": {
+      "n": 200,
+      "first": 77,
+      "in_ten": 158,
+      "first_percent": 38.5,
+      "floor_first_percent": 35,
+      "in_ten_percent": 79.0,
+      "floor_in_ten_percent": 76
+    },
+    "the same, last word only begun": {
+      "n": 200,
+      "first": 26,
+      "in_ten": 106,
+      "first_percent": 13.0,
+      "floor_first_percent": 10,
+      "in_ten_percent": 53.0,
+      "floor_in_ten_percent": 50
+    },
+    "the same, one word misspelled": {
+      "n": 200,
+      "first": 21,
+      "in_ten": 100,
+      "first_percent": 10.5,
+      "floor_first_percent": 7,
+      "in_ten_percent": 50.0,
+      "floor_in_ten_percent": 47
+    },
+    "a preferred name in the plural": {
+      "n": 145,
+      "first": 85,
+      "in_ten": 122,
+      "first_percent": 58.6,
+      "floor_first_percent": 56,
+      "in_ten_percent": 84.1,
+      "floor_in_ten_percent": 81
+    }
+  },
+  "reported": [
+    {
+      "q": "malignant neoplasms",
+      "code": "C9305",
+      "place": null,
+      "total": 2678
+    },
+    {
+      "q": "sarcomas",
+      "code": "C9118",
+      "place": null,
+      "total": 4
+    },
+    {
+      "q": "ewings sarcoma",
+      "code": "C4817",
+      "place": null,
+      "total": 1268
+    },
+    {
+      "q": "leukaemia",
+      "code": "C3161",
+      "place": null,
+      "total": 11
+    },
+    {
+      "q": "cancer of the lung",
+      "code": "C7377",
+      "place": null,
+      "total": 27308
+    },
+    {
+      "q": "ewing sarcoma",
+      "code": "C4817",
+      "place": 2,
+      "total": 1276
+    }
+  ],
+  "walks": [
+    {
+      "q": "Interferon Alfa/Isotretinoin/Paclitaxel",
+      "total": 988,
+      "pages": 50,
+      "served": 988
+    },
+    {
+      "q": "hanlding section trial",
+      "total": 986,
+      "pages": 50,
+      "served": 986
+    },
+    {
+      "q": "log10 plauqe unit",
+      "total": 973,
+      "pages": 49,
+      "served": 973
+    }
+  ],
+  "speed": {
+    "longer questions, one client": {
+      "n": 1000,
+      "p50": 16.21,
+      "p95": 37.7,
+      "p99": 48.85,
+      "max": 66.03,
+      "within": 1000,
+      "refused": 0
+    },
+    "longer questions, four at once": {
+      "n": 1000,
+      "p50": 15.92,
+      "p95": 38.72,
+      "p99": 51.31,
+      "max": 61.4,
+      "within": 1000,
+      "refused": 0
+    },
+    "very common words, one client": {
+      "n": 100,
+      "p50": 233.77,
+      "p95": 303.6,
+      "p99": 309.39,
+      "max": 309.85,
+      "within": 100,
+      "refused": 0
+    },
+    "very common words, four at once": {
+      "n": 100,
+      "p50": 237.93,
+      "p95": 311.02,
+      "p99": 321.35,
+      "max": 322.64,
+      "within": 100,
+      "refused": 0
+    }
+  },
+  "failures": []
+}
