@@ -40,7 +40,7 @@
 
 <section class="nearby" aria-labelledby="nearby-heading">
 	<h2 id="nearby-heading" tabindex="-1">Nearby concepts</h2>
-	<p class="quiet">Not found by your text. They stand one step from the three best results in NCIt's hierarchy.</p>
+	<p class="quiet">One step from the three best results in NCIt's hierarchy, whether or not they hold your words.</p>
 	{#if found.nearby}
 		{#each GROUPS as [step, called, relation] (step)}
 			{const { total, concepts } = $derived(found.nearby[step])}
