@@ -89,6 +89,9 @@ stays bounded; past it the build fails (D26)."""
 MAX_CONCEPTS = 100
 """The most concepts of one value meaning, object class, property or representation (the export of 1 July 2026: 22 at
 most), each of which the service looks up in a release; past it the build fails (D26)."""
+MAX_JOINED = contract.max_length('groupConcepts')
+"""The most characters the codes of one object class or property hold, joined by `|` (the export of 1 July 2026: 103):
+as many as the filter of a group of related data elements takes; past it, or with a `|` in a code, the build fails."""
 
 type Json = str | list[Json] | dict[str, Json]
 type Use = dict[str, object]  # a line of concept usage
@@ -221,7 +224,17 @@ def _concepts_of(kind: str, pair: tuple[str, str], item: dict[str, Json], place:
         raise BuildError(f'{place}: {kind} {pair[0]}@{pair[1]} holds a concept item without a code')
     if len(details) > MAX_CONCEPTS:
         raise BuildError(f'{place}: {kind} {pair[0]}@{pair[1]}: more than {MAX_CONCEPTS} concepts')
-    return cast('list[dict[str, Json]]', details)
+    concepts = cast('list[dict[str, Json]]', details)
+    _check_joined({cast('str', concept[_CODE]).strip() for concept in concepts}, f'{place}: {kind} {pair[0]}@{pair[1]}')
+    return concepts
+
+
+def _check_joined(codes: set[str], held: str) -> None:
+    """Refuse codes that the filter of a group, which joins them, could not name one by one."""
+    if signs := sorted(code for code in codes if '|' in code):
+        raise BuildError(f"{held}: the code {quoted(signs[0])} holds '|', which joins codes")
+    if len('|'.join(codes)) > MAX_JOINED:
+        raise BuildError(f'{held}: its codes are longer than {MAX_JOINED} characters')
 
 
 def _key(kind: str, item: dict[str, Json], names: tuple[str, str], place: str) -> tuple[str, str]:
