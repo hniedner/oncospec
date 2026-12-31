@@ -74,8 +74,8 @@ test('the same concepts and what is not drawn look different from a group of the
 	expect(new Set(looks).size).toBe(3);
 });
 
-test.each([700, 900, 1180])('no two groups overlap in a picture %i px wide', async (width) => {
-	const { boxes } = await laid(full, width);
+test.each([640, 660, 700, 800, 900, 1180])('no two groups overlap in a picture %i px wide', async (width) => {
+	const { boxes } = await laid(full, width, () => sized(180)); // as wide as a box can be
 
 	const pairs = boxes.flatMap((one, at) => boxes.slice(at + 1).filter((other) => overlap(one, other)));
 

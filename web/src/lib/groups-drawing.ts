@@ -79,10 +79,12 @@ function rows(boxes: readonly Box[], from: number, way: 1 | -1, width: number, p
 		at += row.length;
 		const high = Math.max(...row.map(({ height }) => height));
 		const y = edge + high / 2;
-		// Of the same parity the boxes would stand behind those of the first row, not behind its gaps.
-		const shift = first && row.length % 2 === first.count % 2 ? 0.5 : 0;
-		const room = (width - WIDEST) / Math.max(1, row.length - 1 + 2 * shift);
-		const step = first ? Math.min(room, (pitch * y) / first.y) : pitch;
+		// Of the same parity the boxes would stand behind those of the first row, not behind its gaps. Where there is no
+		// room to move them, they stay behind.
+		const between = (steps: number) => (width - WIDEST) / Math.max(1, steps);
+		const aside = first !== undefined && row.length % 2 === first.count % 2 && between(row.length) >= WIDEST + BESIDE;
+		const shift = aside ? 0.5 : 0;
+		const step = first ? Math.min(between(row.length - 1 + 2 * shift), (pitch * y) / first.y) : pitch;
 		row.forEach(({ id }, one) => places.set(id, { x: (one - (row.length - 1) / 2 + shift) * step, y: way * y }));
 		first ??= { y, count: row.length };
 		edge += high + BESIDE;
