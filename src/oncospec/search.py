@@ -84,7 +84,7 @@ class Index:
     """The index file of one loaded state."""
 
     def __init__(self, path: Path) -> None:
-        self._path: Final = path
+        self.path: Final = path
         self._index: Final = SemanticIndex(SqliteStore(path))
         self._manifest: Final = self._index.verify_active().manifest
         self.build_id: Final = self._manifest.build_id
@@ -107,7 +107,7 @@ class Index:
         except IndexQueryError as error:
             raise QueryError(str(error)) from error
         except SemanticIndexError as error:
-            raise SearchError(f'{self._path}: {error}') from error
+            raise SearchError(f'{self.path}: {error}') from error
         hits = tuple(Match(hit.record.key, hit.matched_on) for hit in page.hits)
         return Found(page.total, hits, page.words_not_searched)
 
@@ -131,6 +131,14 @@ def build(state_dir: Path, directory: Path) -> Path:
     return path
 
 
+def opened(path: Path) -> Index:
+    """The index file at `path`; SearchError where it cannot be read."""
+    try:
+        return Index(path)
+    except (SemanticIndexError, OSError) as error:
+        raise SearchError(f'{path}: {error}') from error
+
+
 def open_index(directory: Path, state: store.Loaded) -> Index | None:
     """The index of a loaded state, or None where `directory` holds no file for it. SearchError where the file is
     damaged or holds another state, or cannot be read."""
@@ -140,8 +148,8 @@ def open_index(directory: Path, state: store.Loaded) -> Index | None:
             return None
         if _digest_file(path).read_text(encoding='ascii').split()[0] != _sha256(path):
             raise SearchError(f'{path} is not the file that was written: its SHA-256 is another one')
-        index = Index(path)
-    except (SemanticIndexError, OSError, ValueError, IndexError) as error:
+        index = opened(path)
+    except (OSError, ValueError, IndexError) as error:
         raise SearchError(f'{path}: {error}') from error
     if not index.holds(state.state.source, state.state.version, state.manifest_sha256):
         raise SearchError(f'{path} holds the names of another state than its own name says')

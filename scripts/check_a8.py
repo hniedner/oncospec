@@ -36,7 +36,7 @@ A failure is:
 - unless `--untimed`, fewer than 95 of 100 answers within 1 s (D21), judged apart for the three-word questions and for
   20 texts of very common words (the 1 to 20 words that stand in the most names, joined), each asked `--passes` times
   by one client, and again over four connections at once, after each was asked once. A 503 counts as not answered
-  within 1 s (the service searches at most three texts at once); another status that is not 200, or a connection the
+  within 1 s (the service searches only so many texts at once: D41); another status that is not 200, or a connection the
   server drops, is a failure by itself.
 
 The report gives the machine with its load averages; the state, the passes, whether timed and the limit; `kinds`, each

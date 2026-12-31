@@ -1688,7 +1688,8 @@ which the package names its store, since the order depends on it; it names no fi
   turns: 20 questions of very common words, 100 hits each, took 0.18 s in the middle alone, and 0.96 s in the middle and
   1.37 s at most with four at once (the advisor's figures, at a load of 60 to 70). In tsi's PostgreSQL store the longer
   questions took 1.69 s and 1.82 s on 28 December (another machine and release).
-- **D21's rule, four at once within 1 s for 95 of 100, holds for usual searches and not for the dearest ones.**
+- **D21's rule, four at once within 1 s for 95 of 100, holds for usual searches and not for the dearest ones.** (Changed
+  by D41: it holds for both.)
   `scripts/check_a8.py`, whose floors and limit were fixed before any run, on 26.09d at a load of 3 to 7
   (`docs/evidence/m2-a8-26.09d.json`, 2026-12-29, 23:20 to 23:23 PST):
   - **The concepts are found** as the floors ask, in all seven kinds of question, and every answer is right.
@@ -1890,3 +1891,45 @@ platform routes and the contract itself, and for 200, 304 and HEAD alike. Proble
 - **Late work.** The database ends a query itself shortly after the longest time limit, so that a query whose
   cancellation was lost ends too. `Retry-After` is a suggested wait and promises nothing about the work before it. A
   search that has begun runs to its end.
+
+## D41 · Searches run in processes of their own, four at once (advisor's ruling, 2026-12-30)
+
+One server process, and beside it four processes that only search (`oncospec serve --search-processes`, 1 to 16). They
+are Python's own process pool, started anew and not forked; each opens the index files read-only and holds no
+connection of the store. This replaces the threads of #42, which shared one processor and searched three at once.
+
+- **Why.** The owner's goal is four people who search at the same moment, answered within a second, 95 of 100 times
+  (2026-12-24, D21). For texts of very common words it was missed: a search takes a processor for itself.
+- **What was measured** on NCIt 26.09d, 2026-12-30, 18:11 to 18:29 PST, a backup running, otherwise quiet; each design
+  twice in turn. 95 of 100 answers came within:
+
+  | | Threads, as before | Four server processes | Four search processes |
+  | --- | --- | --- | --- |
+  | very common words, one at a time | 312 ms | 310 ms | 312 ms |
+  | four at once, twelve rounds | 1,284 ms; 60 to 64 of 100 within 1 s | 315 to 916 ms, all within 1 s | 321 to 333 ms, all within 1 s |
+  | eight at once | 1,363 ms; over half refused | 936 ms | 599 ms |
+  | usual searches, four at once | 181 ms | 62 ms | 62 ms |
+  | memory afterwards | 144 MB | 537 MB | 477 MB |
+  | ready after a start | 0.6 s | 0.7 s | 1.7 s |
+
+- **Why not uvicorn's `--workers 4`,** which is one setting, no code of ours, and kept the goal as well. The advisor
+  gave two reasons. The limit on searches at once would stand in each server: either each allows several, and up to four
+  times as many run as were meant to; or each allows one, and two searches that the system happens to give to one server
+  are refused while another is idle. A protection that depends on chance is none (D26). And the margin: 916 ms on this
+  computer is 8 % below the goal, 333 ms is a third of it.
+- **One limit.** As many searches run as there are processes. A further one waits for a place until a quarter of A8's
+  limit has passed since its request began, and is refused then. Sixteen dear searches at once: 43 of 60 were
+  answered, all of them within 0.8 s, and 17 were refused after half a second.
+- **A search that nobody waits for any more** keeps its place until its process is done with it. At A8's limit a timer
+  ends it there. Python acts on it between two of its own steps, so a search that waits inside SQLite ends with that
+  wait. That needs somebody who locks the index file, in a folder the service may only read.
+- **A process that ends by itself** (killed, out of memory) ends the pool; that is how Python's pool works. The searches
+  that ran are 503 `search-unavailable`, the log says it once, and new processes start, which takes about 1.5 s.
+- **No process stays behind:** a clean end kills them, since they only read; and each watches the service and ends when it
+  is gone, also after `kill -9`.
+- **The price:** about 330 MB more memory, a start one second longer, and about 120 lines of our own.
+- **Why it stands here and not in the search package (D29).** The package answers one search; how many run at once and
+  in which processes is the service's choice. The owner tied "four at once within one second" to the package's 1.1 on
+  2026-12-24. For the search by words over OncoSpec's own index the goal is met hereby. For the search by meaning and
+  the combined one on PostgreSQL it is still wanted there: in the trial of 2026-12-30 the combined search answered 80 to
+  96 of 100 usual questions within a second for four users.

@@ -114,7 +114,7 @@ def searched(request: pytest.FixtureRequest, directory: Path) -> Path | None:
 
 
 def app_for(index: Path | None) -> FastAPI:
-    return create_app() if index is None else create_app(search=index)
+    return create_app() if index is None else create_app(search=index, search_processes=1)
 
 
 @pytest.fixture

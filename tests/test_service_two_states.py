@@ -252,7 +252,7 @@ def client(database: Database, reader: Reader, tmp_path: Path) -> Iterator[TestC
     _ = load_current(database, *states)
     for state in states:
         _ = search.build(state, tmp_path / 'index')
-    with TestClient(create_app(search=tmp_path / 'index'), follow_redirects=False) as running:
+    with TestClient(create_app(search=tmp_path / 'index', search_processes=1), follow_redirects=False) as running:
         yield running
 
 
@@ -428,7 +428,7 @@ def test_an_answer_of_one_build_of_a_version_is_checked_against_another_build_of
             _ = load_current(second, corrected, unchanged)
             for state in (corrected, unchanged):
                 _ = search.build(state, tmp_path / 'corrected' / 'index')
-            app = create_app(search=tmp_path / 'corrected' / 'index')
+            app = create_app(search=tmp_path / 'corrected' / 'index', search_processes=1)
             with TestClient(app, follow_redirects=False) as rebuilt:
                 same, wrong = checked_against(rebuilt, stored)
 

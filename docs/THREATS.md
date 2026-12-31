@@ -61,9 +61,11 @@ only on a quiet machine; its row counts do not depend on load.
 - The trust boundary of `oncospec load`: a state directory is the operator's own build. Its files are checked
   against the manifest and the manifest against the state's own record; one re-hashed after its rows were edited loads.
 - **A search costs far more than any other read** (the dearest text of 200 characters takes a processor for half a
-  second on the whole release), and it cannot be stopped once it runs. So at most three run at once; one that finds no
-  free place until a quarter of its limit has passed is 503 and does not run; one past its limit is 503 and keeps its
-  place until it has ended; and no connection of the store is held meanwhile. More searches than that, dear ones above
+  second on the whole release). So at most as many run at once as there are search processes (four, or as
+  `--search-processes` says; D41); one that finds no free place until a quarter of its limit has passed is 503 and does
+  not run; one past its limit is 503, and is ended in its process, which keeps its place until then; and no connection
+  of the store is held meanwhile. Python ends it between two steps of its own, so a search that waits inside SQLite,
+  for a file somebody locks, ends only with that wait: the folder must not be writable for others (below). More searches than that, dear ones above
   all, are refused for as long as they come, whoever sends them; the other routes answer. A text of more than 64 words
   is refused only after it was searched, since the package says so with its answer. A limit for each caller is the
   front door's on AWS (D24).

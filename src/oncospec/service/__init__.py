@@ -51,6 +51,7 @@ from oncospec.service.registry_parts import PARTS
 from oncospec.service.registry_parts import RegistryParts
 from oncospec.service.related import RelatedElements
 from oncospec.service.relationships import Relationships
+from oncospec.service.search import SEARCH_PROCESSES
 from oncospec.service.search import Search
 from oncospec.service.terminology import Terminology
 from oncospec.service.value_sets import ValueSets
@@ -60,7 +61,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-__all__ = ['TIME_LIMITS', 'ServiceError', 'create_app', 'serve']
+__all__ = ['SEARCH_PROCESSES', 'TIME_LIMITS', 'ServiceError', 'create_app', 'serve']
 
 
 def _answer_failures(app: FastAPI) -> None:
@@ -95,20 +96,24 @@ def _registry_routes(reads: Store) -> dict[str, Callable[..., object]]:
     return routes
 
 
-def create_app(pages: Path | None = None, search: Path | None = None) -> FastAPI:
+def create_app(
+    pages: Path | None = None, search: Path | None = None, *, search_processes: int = SEARCH_PROCESSES
+) -> FastAPI:
     """The service as an ASGI app; its lifespan opens the reader's connection pool and checks the role. With `pages`, it
-    also answers the web pages built in that folder; with `search`, it searches by the indexes in that one."""
+    also answers the web pages built in that folder; with `search`, it searches by the indexes in that one, as many
+    searches at once as there are `search_processes`."""
     reads = Store()
-    searches = Search(reads, search)
+    searches = Search(reads, search, search_processes)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
         try:
             await reads.open()
             await searches.open()
+            await searches.start()
             yield
         finally:
-            searches.close()
+            await searches.close()
             await reads.close()
 
     terminology = Terminology(reads)
@@ -159,16 +164,22 @@ async def _check(search: Path | None) -> None:
         await reads.open()
         await searches.open()
     finally:
-        searches.close()
         await reads.close()
 
 
-def serve(host: str, port: int, pages: Path | None = None, search: Path | None = None) -> None:
+def serve(
+    host: str,
+    port: int,
+    pages: Path | None = None,
+    search: Path | None = None,
+    *,
+    search_processes: int = SEARCH_PROCESSES,
+) -> None:
     """Run the service with uvicorn until it is stopped. Before anything starts, the pages are read, and the reader's
     connection and the search indexes are opened and checked once, so a refusal is a ServiceError to the caller and not
     a failed startup inside uvicorn. Forwarded headers are not read (`FORWARDED_ALLOW_IPS` notwithstanding): the client
     logged is the connection's peer."""
-    app = create_app(pages, search)
+    app = create_app(pages, search, search_processes=search_processes)
     asyncio.run(_check(search))
     uvicorn.run(app, host=host, port=port, log_config=_log_config(), proxy_headers=False)
 

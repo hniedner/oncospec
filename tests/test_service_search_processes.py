@@ -1,0 +1,456 @@
+# pyright: reportAny=false
+"""Behaviour of the processes that searches run in (#178): how many, when the service is ready, what a search process
+holds, what happens when one dies or a search does not end, and that none is left behind.
+
+What a search answers, its limit on searches at once and its time limit at the service's side are in
+test_service_search.py. What a test may signal, and how, is in tests/search_support.py. A search is made to stay
+running by locking the index file, or in the search process by `Probe`.
+
+The releases are the committed NCIt fixture and its synthetic second version.
+"""
+
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import wait
+from contextlib import contextmanager
+from contextlib import nullcontext
+import logging
+import os
+import signal
+import subprocess
+from typing import TYPE_CHECKING
+from typing import Final
+
+from fastapi.testclient import TestClient
+import pytest
+import uvicorn
+
+from oncospec import search
+from oncospec import service
+from oncospec import store
+from oncospec.cli import main
+from oncospec.service import create_app
+from tests.search_support import PATIENCE
+from tests.search_support import Probe
+from tests.search_support import cast_pid
+from tests.search_support import go_on
+from tests.search_support import group_of
+from tests.search_support import locked_index
+from tests.search_support import pids
+from tests.search_support import search_processes
+from tests.search_support import searchers_of
+from tests.search_support import service as started_service
+from tests.search_support import stop
+from tests.search_support import stopped
+from tests.search_support import waited_for
+from tests.service_support import answered
+from tests.service_support import assert_problem
+from tests.service_support import concept_path
+from tests.store_support import FIXTURE_VERSION
+from tests.store_support import SYNTHETIC_VERSION
+from tests.store_support import build_synthetic_second_version
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
+    from concurrent.futures import Future
+    from multiprocessing.process import BaseProcess
+    from pathlib import Path
+
+    from fastapi import FastAPI
+    from httpx2 import Response
+
+    from oncospec.store import State
+    from tests.store_support import Database
+
+pytestmark = pytest.mark.usefixtures('no_search_process_left')
+
+SEARCH: Final = f'/terminology/ncit@{FIXTURE_VERSION}/concepts:search?match=any&q='
+FOUND: Final = f'{SEARCH}neoplasm'
+CONCEPT: Final = concept_path('C2991')
+FEW: Final = 20.0
+"""The longest a service may take to end. SQLite waits a minute for a locked file, so a stop that waits for a search
+to end does not pass."""
+
+
+@pytest.fixture
+def index(loaded: State, tmp_path: Path) -> Path:
+    """The loaded fixture's index file, in a directory of its own."""
+    del loaded
+    return search.build(tmp_path / 'state', tmp_path / 'index')
+
+
+def _app(index: Path, processes: int | None = None) -> FastAPI:
+    if processes is None:
+        return create_app(search=index.parent)
+    return create_app(search=index.parent, search_processes=processes)
+
+
+def _limit(monkeypatch: pytest.MonkeyPatch, seconds: float) -> None:
+    monkeypatch.setitem(service.TIME_LIMITS, 'A8', seconds)
+
+
+def _unavailable(response: Response) -> None:
+    body = assert_problem(response, '/problems/search-unavailable')
+    assert body['state']['version'] == FIXTURE_VERSION
+    assert response.headers.get('retry-after', '').isdigit()
+
+
+def _answers_again(client: TestClient) -> None:
+    """A search is answered 200 before long; one that is refused meanwhile is asked again."""
+    statuses: list[int] = []
+
+    def found() -> bool:
+        response = client.get(FOUND)
+        statuses.append(response.status_code)
+        assert response.status_code in {200, 503}, response.text
+        return response.status_code == 200
+
+    assert waited_for(found), f'no search was answered again: {statuses[-5:]}'
+
+
+# --- how many ---
+
+
+@pytest.mark.parametrize(('asked', 'started'), [(None, 4), (2, 2)], ids=['default', '2'])
+def test_the_app_starts_as_many_search_processes_as_asked(index: Path, asked: int | None, started: int) -> None:
+    with TestClient(_app(index, asked), follow_redirects=False) as running:
+        assert len(search_processes()) == started
+        assert answered(running, FOUND)['total'] > 0
+        assert len(search_processes()) == started
+
+
+@pytest.mark.parametrize('held', ['no --search', 'a directory without an index'])
+def test_no_search_process_is_started_where_nothing_can_be_searched(loaded: State, tmp_path: Path, held: str) -> None:
+    del loaded
+    directory = None if held == 'no --search' else tmp_path
+    app = create_app(search=directory, search_processes=2)
+
+    with TestClient(app, follow_redirects=False) as running:
+        assert search_processes() == []
+        _ = assert_problem(running.get(FOUND), '/problems/search-not-built')
+
+
+@pytest.mark.parametrize('number', ['0', '17', '-1', 'two', '1.5', ''])
+def test_serve_refuses_a_number_of_search_processes_outside_1_to_16(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], number: str
+) -> None:
+    def started(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError('a server was started')
+
+    monkeypatch.setattr(uvicorn, 'run', started)
+
+    with pytest.raises(SystemExit) as refused:
+        _ = main(['serve', '--search-processes', number])
+
+    message = capsys.readouterr().err.splitlines()[-1]
+    assert refused.value.code == 2
+    assert 'unrecognized' not in message
+    assert '--search-processes' in message
+
+
+@pytest.mark.parametrize('number', ['1', '16'])
+def test_serve_accepts_a_number_of_search_processes_from_1_to_16_also_without_search(
+    loaded: State, monkeypatch: pytest.MonkeyPatch, number: str
+) -> None:
+    del loaded
+    served: list[object] = []
+
+    def run(app: object, **_options: object) -> None:
+        served.append(app)
+
+    monkeypatch.setattr(uvicorn, 'run', run)
+
+    assert main(['serve', '--search-processes', number]) == 0
+
+    assert len(served) == 1
+
+
+@pytest.mark.parametrize(('arguments', 'started'), [([], 4), (['--search-processes', '2'], 2)], ids=['default', '2'])
+def test_the_command_is_ready_with_the_number_of_search_processes_it_is_given(
+    index: Path, arguments: list[str], started: int
+) -> None:
+    with started_service('--search', str(index.parent), *arguments) as served:
+        served.wait_running()
+
+        assert len(searchers_of(served.process.pid)) == started
+        assert served.get(FOUND) == 200
+
+
+# --- the start ---
+
+
+def _appeared(before: set[int]) -> BaseProcess:
+    """The first search process that starts beyond `before`."""
+    found: list[BaseProcess] = []
+
+    def new() -> bool:
+        found.extend(process for process in search_processes() if process.pid not in before)
+        return bool(found)
+
+    assert waited_for(new, 15), 'no search process was started'
+    return found[0]
+
+
+@contextmanager
+def _entering(app: FastAPI) -> Generator[tuple[TestClient, Future[TestClient], ThreadPoolExecutor]]:
+    """`app` being started on the one thread of the pool: the client, the start and the pool, whose next task runs once
+    the start has ended. A start that succeeded is ended with the block."""
+    client = TestClient(app, follow_redirects=False)
+    with ThreadPoolExecutor(1) as pool:
+        start = pool.submit(client.__enter__)
+        try:
+            yield client, start, pool
+        finally:
+            if start.exception(PATIENCE) is None:
+                pool.submit(client.__exit__, None, None, None).result(PATIENCE)
+
+
+@contextmanager
+def _starting(app: FastAPI) -> Generator[tuple[BaseProcess, TestClient, Future[TestClient], ThreadPoolExecutor]]:
+    """`_entering`, with the first search process stopped as soon as it exists; it goes on when the block ends, at the
+    latest."""
+    before = pids()
+    with _entering(app) as (client, start, pool):
+        first = _appeared(before)
+        stop(cast_pid(first))
+        try:
+            yield first, client, start, pool
+        finally:
+            go_on([first])
+
+
+def test_the_service_is_not_ready_before_every_search_process_is(index: Path) -> None:
+    """Given one of two search processes stopped before it is ready, then the start does not end; once it goes on, it
+    does, and a search is answered. A process that starts takes far longer than the test takes to stop it."""
+    with _starting(_app(index, 2)) as (first, client, _start, pool):
+        ready = pool.submit(lambda: None)  # runs when the start, which holds the pool's one thread, has ended
+        done, _ = wait([ready], timeout=6)
+        assert not done, 'the service was ready while a search process was stopped'
+        go_on([first])
+        ready.result(PATIENCE)
+        assert answered(client, FOUND)['total'] > 0
+
+
+def test_a_search_process_that_dies_at_the_start_refuses_the_start(index: Path) -> None:
+    before = pids()
+    with _entering(_app(index, 2)) as (_client, start, _pool):
+        _appeared(before).kill()
+        error = start.exception(PATIENCE)
+
+    assert isinstance(error, service.ServiceError), repr(error)
+    assert 'process' in str(error), str(error)
+    assert waited_for(lambda: pids() == before, FEW), 'search processes of a refused start run on'
+
+
+@pytest.mark.parametrize('spoiled', [FIXTURE_VERSION, SYNTHETIC_VERSION], ids=['current', 'other'])
+def test_a_search_process_that_cannot_open_an_index_refuses_the_start_naming_it(
+    database: Database, index: Path, tmp_path: Path, spoiled: str
+) -> None:
+    """Given two loaded states with an index each, when one of the files is cut short while a search process has not
+    opened it yet, then the start fails with a ServiceError that names the file."""
+    second = build_synthetic_second_version(tmp_path / 'synthetic')
+    database.run(lambda connection: store.load(connection, second))
+    other = search.build(second, index.parent)
+    spoil = index if spoiled == FIXTURE_VERSION else other
+
+    with _starting(_app(index, 1)) as (first, _client, start, _pool):
+        with spoil.open('r+b') as file:
+            _ = file.truncate(spoil.stat().st_size // 2)
+        go_on([first])
+        error = start.exception(PATIENCE)
+
+    assert isinstance(error, service.ServiceError), repr(error)
+    assert spoil.name in str(error)
+
+
+def test_the_command_ends_where_a_search_process_dies_at_its_start(index: Path) -> None:
+    with started_service('--search', str(index.parent), '--search-processes', '2') as served:
+        found: list[int] = []
+
+        def new() -> bool:
+            found.extend(searchers_of(served.process.pid))
+            return bool(found) or served.process.poll() is not None
+
+        assert waited_for(new), 'no search process was started'
+        assert found, f'no search process was started: {served.output!r}'
+        os.kill(found[0], signal.SIGKILL)
+
+        assert waited_for(lambda: served.process.poll() is not None, FEW), 'the command did not end'
+
+    assert served.process.returncode != 0
+    assert b'Uvicorn running on' not in served.output
+
+
+# --- what a search process holds ---
+
+
+def _sockets(pid: int) -> str:
+    """The TCP sockets the process holds, as `lsof` lists them."""
+    command = ['lsof', '-nP', '-a', '-p', str(pid), '-iTCP']
+    return subprocess.run(command, capture_output=True, text=True, check=False, timeout=PATIENCE).stdout  # noqa: S603
+
+
+def test_a_search_process_holds_no_connection(index: Path) -> None:
+    """Given a ready service that has searched, then its own process holds connections to PostgreSQL and no search
+    process holds a TCP socket. A connection that was closed again before this looks is not seen."""
+    with TestClient(_app(index, 2), follow_redirects=False) as running:
+        assert answered(running, FOUND)['total'] > 0
+        assert f':{os.environ.get("PGPORT", "5432")}' in _sockets(os.getpid()), 'lsof does not show the pool'
+        processes = search_processes()
+        assert len(processes) == 2
+
+        assert [_sockets(cast_pid(process)) for process in processes] == ['', '']
+
+
+# --- a search that does not end in its process ---
+
+
+def test_a_search_that_outlasts_the_limit_is_ended_in_its_process_which_takes_the_next(
+    index: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Given one search process and a search that hangs in it (for two minutes, in Python), then it is 503 at the
+    limit, and the next search is answered by the same process. A search that hangs inside SQLite is not seen here."""
+    _ = Probe(monkeypatch, tmp_path / 'probe')
+
+    with TestClient(_app(index, 1), follow_redirects=False) as running:
+        before = pids()
+        assert len(before) == 1
+        _limit(monkeypatch, 1.5)
+        _unavailable(running.get(f'{SEARCH}zzhang'))
+        _limit(monkeypatch, 16.0)
+
+        assert answered(running, FOUND)['total'] > 0
+        assert pids() == before
+
+
+# --- a search process that dies ---
+
+
+def _warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [record.getMessage() for record in caplog.records if record.levelno >= logging.WARNING]
+
+
+def test_searches_whose_process_dies_are_unavailable_with_one_warning_and_searches_go_on(
+    index: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Given two searches running in two stopped search processes, when one process is killed, then both searches are
+    503, the log has one warning naming a process and not the searched text, a concept is read, and new processes,
+    two again, answer searches without a restart."""
+    _limit(monkeypatch, 16.0)
+
+    with TestClient(_app(index, 2), follow_redirects=False) as running, ThreadPoolExecutor(3) as pool:
+        with stopped(2):
+            old = pids()
+            asked = [pool.submit(running.get, f'{SEARCH}zzsecretzz') for _ in range(3)]
+            refused, held = wait(asked, timeout=15, return_when='FIRST_COMPLETED')
+            assert (len(refused), len(held)) == (1, 2), 'two searches were to run and a third to be refused'
+            caplog.clear()
+
+            search_processes()[0].kill()
+
+            done, _ = wait(held, timeout=8)
+            assert len(done) == 2, 'a search of a dead process was not answered'
+            for future in done:
+                _unavailable(future.result())
+            assert running.get(CONCEPT).status_code == 200
+        warnings = _warnings(caplog)
+        assert len(warnings) == 1, warnings
+        assert 'process' in warnings[0]
+        assert 'zzsecretzz' not in caplog.text
+
+        _answers_again(running)
+        assert waited_for(lambda: len(pids() - old) == 2 and len(pids()) == 2), f'{old} then {pids()}'
+
+
+def test_a_search_process_that_dies_while_no_search_runs_is_replaced(
+    index: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with TestClient(_app(index, 1), follow_redirects=False) as running:
+        assert answered(running, FOUND)['total'] > 0
+        old = pids()
+        [only] = search_processes()
+        caplog.clear()
+
+        only.kill()
+
+        _answers_again(running)
+        assert len(pids()) == 1
+        assert not pids() & old
+        warnings = [warning for warning in _warnings(caplog) if 'process' in warning]
+        assert len(warnings) == 1, _warnings(caplog)
+
+
+# --- nothing is left behind ---
+
+
+def test_the_end_of_the_lifespan_ends_a_search_process_that_is_searching(
+    index: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a search that still runs in its process (the index is locked) after its request ended, when the lifespan
+    ends, then it ends before long and no search process is left."""
+    _limit(monkeypatch, 1.5)
+    client = TestClient(_app(index, 1), follow_redirects=False)
+
+    with ThreadPoolExecutor(1) as pool:
+        _ = pool.submit(client.__enter__).result(PATIENCE)
+        with locked_index(index):
+            try:
+                _unavailable(pool.submit(client.get, FOUND).result(PATIENCE))
+                assert len(search_processes()) == 1
+            finally:
+                end = pool.submit(client.__exit__, None, None, None)
+                ended, _ = wait([end], timeout=FEW)
+                for process in search_processes() if not ended else []:
+                    process.kill()
+        end.result(PATIENCE)
+
+    assert ended, 'the lifespan waited for the search'
+    assert search_processes() == []
+
+
+def _ended(served: subprocess.Popen[bytes]) -> bool:
+    return waited_for(lambda: served.poll() is not None and not group_of(served.pid), FEW)
+
+
+@pytest.mark.parametrize(
+    ('sent', 'whole_group', 'searching'),
+    [
+        (signal.SIGTERM, False, False),
+        (signal.SIGTERM, False, True),
+        (signal.SIGINT, False, True),
+        (signal.SIGINT, True, True),
+    ],
+    ids=['TERM', 'TERM while searching', 'INT while searching', 'Ctrl-C while searching'],
+)
+def test_the_command_that_is_stopped_leaves_no_search_process(
+    index: Path, sent: signal.Signals, whole_group: bool, searching: bool
+) -> None:
+    """Ctrl-C of a terminal reaches the search processes too; the other stops reach the service alone."""
+    with started_service('--search', str(index.parent), '--search-processes', '2') as served:
+        served.wait_running()
+        assert len(searchers_of(served.process.pid)) == 2
+        with locked_index(index) if searching else nullcontext():
+            if searching:
+                assert served.get(FOUND) == 503
+
+            if whole_group:
+                os.killpg(served.process.pid, sent)
+            else:
+                served.process.send_signal(sent)
+
+            assert _ended(served.process), f'still running: {group_of(served.process.pid)}, {served.output!r}'
+    # Python's own warning of semaphores that a stopped service did not give back.
+    assert b'leaked' not in served.output
+
+
+@pytest.mark.parametrize('searching', [False, True], ids=['idle', 'searching'])
+def test_the_search_processes_of_a_killed_service_end_by_themselves(index: Path, searching: bool) -> None:
+    with started_service('--search', str(index.parent), '--search-processes', '2') as served:
+        served.wait_running()
+        assert len(searchers_of(served.process.pid)) == 2
+        with locked_index(index) if searching else nullcontext():
+            if searching:
+                assert served.get(FOUND) == 503
+
+            served.process.kill()
+
+            assert _ended(served.process), f'still running: {group_of(served.process.pid)}'
