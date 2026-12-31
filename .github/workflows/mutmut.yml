@@ -1,6 +1,6 @@
 name: Mutation
 
-# Stock mutmut (pyproject.toml, [tool.mutmut]) split over parallel runners, started by hand (AGENTS.md, "Commands").
+# Stock mutmut (pyproject.toml, [tool.mutmut]) split over parallel runners, started by hand (docs/COMMANDS.md).
 # The selected mutants are dealt out by name to the parts (scripts/mutmut_parts.py); each part runs its share against
 # its own PostgreSQL, and `merge` fails unless every selected mutant has a result and every part has at least one.
 #

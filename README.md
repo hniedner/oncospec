@@ -23,6 +23,7 @@ publish.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md): what was decided, by whom and why, what is still to
   confirm, and which MCP tools the first version does not serve.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): the parts of the local installation.
+- [`docs/COMMANDS.md`](docs/COMMANDS.md): every command of the project with its explanation.
 
 ## Run it locally
 
