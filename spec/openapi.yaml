@@ -6337,7 +6337,7 @@ components:
           $ref: '#/components/schemas/LeftOut'
     ComponentGroups:
       description: >-
-        All related elements by their object class, or their property. The counts of the six members, those left out
+        All related elements by their object class, or their property. The counts of the five members, those left out
         included, add up to `total`.
       type: 'object'
       additionalProperties: false
