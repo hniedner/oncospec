@@ -689,8 +689,8 @@ def test_a_wording_counted_otherwise_than_listed_is_told_with_both_numbers() -> 
 
 def test_every_differing_field_is_told_and_only_the_limits_have_no_order() -> None:
     """Given an answer that lacks a field, holds one more and differs in a later one, then each is told by its name."""
-    expected = {'a': 1, 'limits': ['x', 'y'], 'list': ['x', 'y'], 'z': 1}
-    served = {'b': 2, 'limits': ['y', 'x'], 'list': ['y', 'x'], 'z': 2}
+    expected = {'a': 1, 'limits': ['z', 'y', 'x'], 'list': ['x', 'y'], 'z': 1}
+    served = {'b': 2, 'limits': ['y', 'z', 'x'], 'list': ['y', 'x'], 'z': 2}
 
     assert cr.differences(expected, served) == [
         ('.a', 1, cr.ABSENT),
