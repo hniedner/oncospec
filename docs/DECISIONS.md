@@ -1937,7 +1937,13 @@ connection of the store. This replaces the threads of #42, which shared one proc
   therefore noticed only after a minute. One empty task after the start repairs it (seen on Linux with Python 3.14.11).
 - **No process stays behind:** a clean end kills them, since they only read; and each watches the service and ends when it
   is gone, also after `kill -9`.
-- **The price:** about 380 MB more memory, a start one second longer, and about 135 lines of our own.
+- **After an outside reader** (31 December 2026) found five gaps, each shown by a test first: a process that hangs at the
+  start ends the start after a minute, where it blocked the start and the stop; a start that is called off ends what it
+  had begun, and closes the store; a system without a free thread is treated like one without a free process, where
+  searches had failed with 500 until a restart; a search gets a point in time as its limit, so one that its process
+  takes late does not begin with a full allowance; and a process that starts later refuses an index file of another
+  build than the service checked, whose hits it had served under the old cursors.
+- **The price:** about 380 MB more memory, a start one second longer, and about 160 lines of our own.
 - **Coverage** leaves out the five functions that run in a search process: it is killed at its end and writes no figures.
   Measured once with processes that are asked to end instead, the tests reach 98 % of the file (31 December 2026).
 - **Why it stands here and not in the search package (D29).** The package answers one search; how many run at once and
