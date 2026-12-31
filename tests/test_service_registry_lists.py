@@ -14,6 +14,7 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 import json
+import threading
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -439,3 +440,32 @@ def test_eight_first_requests_at_once_read_the_data_elements_once_and_later_ones
 
     assert [status for status, _ in together] == [200]
     assert (at_once, len(read)) == (alone, alone)
+
+
+def test_while_one_list_is_counted_the_others_are_answered_counted_before_or_not(
+    database: Database, reader: Reader, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a count of the schemes that does not end, when the other lists are read, one of them counted before, then
+    each is answered in its time, and the schemes once their count ends."""
+    del reader
+    _ = load_registry_state(database, tmp_path)
+    begun, ended = threading.Event(), threading.Event()
+    execute = cast('Callable[..., Awaitable[object]]', getattr(asyncpg.Connection, '_execute'))  # noqa: B009
+
+    async def held(connection: object, query: str, *args: object, **kwargs: object) -> object:
+        if 'classification_schemes' in query:
+            begun.set()
+            while not ended.is_set():
+                await asyncio.sleep(0.01)
+        return await execute(connection, query, *args, **kwargs)
+
+    monkeypatch.setattr(asyncpg.Connection, '_execute', held)
+    with running_service() as client, ThreadPoolExecutor(1) as pool:
+        _ = answered(client, CONTEXTS)
+        schemes = pool.submit(client.get, SCHEMES)
+        assert begun.wait(5)
+        others = {path: client.get(path).status_code for path in (CONTEXTS, WORKFLOW)}
+        ended.set()
+
+        assert others == {CONTEXTS: 200, WORKFLOW: 200}
+        assert schemes.result().status_code == 200

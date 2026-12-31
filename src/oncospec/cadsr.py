@@ -195,7 +195,10 @@ class _Items:
             item[_VALUES] = self._values(item, item[_VALUES], place)
 
     def _schemes(self, item: dict[str, Json], place: str) -> None:
-        for entry in item.get(_SCHEMES[0], []):
+        entries = item.get(_SCHEMES[0], [])
+        if not isinstance(entries, list):
+            raise BuildError(f'{place}: {_SCHEMES[0]} that is not a list of classification items')
+        for entry in entries:
             if isinstance(entry, dict) and _SCHEMES[1] in entry:
                 entry[_SCHEMES[1]] = self._reference('classification scheme', entry[_SCHEMES[1]], place)
 
@@ -608,9 +611,20 @@ def _carried(items: _Items, kind: str) -> set[tuple[Json | None, ...]]:
     return {value for value in carried if any(value)}
 
 
+def _schemes_of(items: _Items) -> set[tuple[Json, Json]]:
+    """The schemes the data elements are classified in, by id and version."""
+    entries = (
+        cast('dict[str, dict[str, Json]]', entry)
+        for row, _ in items.found['data element'].values()
+        for entry in cast('list[Json]', row.get(_SCHEMES[0], []))
+        if isinstance(entry, dict) and _SCHEMES[1] in entry
+    )
+    return {(entry[_SCHEMES[1]][_PART_KEY[0]], entry[_SCHEMES[1]][_PART_KEY[1]]) for entry in entries}
+
+
 def _check_lists(items: _Items) -> None:
     counts = {kind: len(_carried(items, kind)) for kind in _LISTED}
-    for kind, count in (counts | {'classification scheme': len(items.found['classification scheme'])}).items():
+    for kind, count in (counts | {'classification scheme': len(_schemes_of(items))}).items():
         if count > MAX_LISTED:
             raise BuildError(f'{kind}: the data elements carry {count} values, more than {MAX_LISTED}')
 
