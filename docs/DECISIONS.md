@@ -1879,6 +1879,19 @@ coordinator, read by the advisor.
   this export's datatypes BOOLEAN, ISO21090PQv1.0 and "Numeric Alpha DVG" come out as text, ISO21090PQTIMEv1.0 as a date.
 - **Not done:** curators have not yet said whether they read the words as they are meant.
 
+**Appended 2026-12-30: the groups (#183).**
+- `related-groups` sorts the related list of an element into groups for each component: object class and property by
+  broader concept, narrower concept and the set of concepts beside the same primary one; value domains by domain. The
+  list's `component=` filter opens one group. The words are the list's, so there is no new rule or version.
+- A group counts elements of the related list only, and the numbers of each component add up to the list's total.
+- **The owner's answers (#182),** given through the executive project supervisor on 2026-12-30, about 17:00 PST, to
+  trial pictures from real data: yes to counting only the related data elements; yes to this read in the catalogue, as
+  an addition of our own; and yes to the narrower concepts by use, the most used first, because only eight are
+  shown. Broader concepts stay in the order of nearness.
+- **What the page must therefore do (#173):** the word "related" stays visible beside the picture, so that a number is not
+  read as the use in the whole registry; the read is marked as our own addition; and the concepts behind "and 53 more"
+  can be reached from there. Whether a concept is drawn as a dot or a box is still open.
+
 ## D40 · Every answer is asked for again (advisor's ruling, 2026-12-30)
 
 This replaces D17's bullet on cache lifetimes and D37's on lifetime. Every answer with an `ETag` says

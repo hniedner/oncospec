@@ -88,6 +88,7 @@ def _registry_routes(reads: Store) -> dict[str, Callable[..., object]]:
     routes |= {
         '/registry/data-elements/{id}@{v}/related': related.list_related,
         '/registry/data-elements/{id}@{v}/related-counts': related.count_related,
+        '/registry/data-elements/{id}@{v}/related-groups': related.group_related,
     }
     lists = RegistryLists(reads)
     routes |= {

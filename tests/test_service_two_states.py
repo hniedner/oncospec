@@ -147,6 +147,7 @@ NOT_CRAWLED: Final = {
                 'data-elements/{id}/versions',
                 'data-elements/{id}@{v}/related',
                 'data-elements/{id}@{v}/related-counts',
+                'data-elements/{id}@{v}/related-groups',
                 'value-domains/{id}@{v}/permissible-values',
                 *(
                     f'{kind}/{{id}}@{{v}}{rest}'

@@ -2174,7 +2174,9 @@ paths:
         that `terminology` names, or else of the current one, which `Content-Location` then names; with none current
         the two words do not occur, and `noHierarchy` says so. A page of 100, ordered by the registry's ties, then the
         closer object class and property, then the closer value domain, then the fewer steps up or down, then name, id
-        and version. A cursor continues only a walk with the same filters.
+        and version. `component` keeps the elements of one group of `related-groups`, together with `primary`,
+        `concepts` or `domain`; it narrows together with the other filters, and a form that no element matches gives an
+        empty list. A cursor continues only a walk with the same filters.
       security:
         - {}
         - registryKey: []
@@ -2185,6 +2187,10 @@ paths:
         - $ref: '#/components/parameters/relatedObjectClass'
         - $ref: '#/components/parameters/relatedProperty'
         - $ref: '#/components/parameters/relatedValueDomain'
+        - $ref: '#/components/parameters/groupComponent'
+        - $ref: '#/components/parameters/groupPrimary'
+        - $ref: '#/components/parameters/groupConcepts'
+        - $ref: '#/components/parameters/groupDomain'
         - $ref: '#/components/parameters/retired'
         - $ref: '#/components/parameters/cursor'
         - $ref: '#/components/parameters/ifNoneMatch'
@@ -2233,6 +2239,10 @@ paths:
         - $ref: '#/components/parameters/relatedObjectClass'
         - $ref: '#/components/parameters/relatedProperty'
         - $ref: '#/components/parameters/relatedValueDomain'
+        - $ref: '#/components/parameters/groupComponent'
+        - $ref: '#/components/parameters/groupPrimary'
+        - $ref: '#/components/parameters/groupConcepts'
+        - $ref: '#/components/parameters/groupDomain'
         - $ref: '#/components/parameters/retired'
         - $ref: '#/components/parameters/cursor'
         - $ref: '#/components/parameters/ifNoneMatch'
@@ -2649,6 +2659,89 @@ paths:
               $ref: '#/components/headers/ETag'
             Cache-Control:
               $ref: '#/components/headers/CacheControl'
+  '/registry/data-elements/{id}@{v}/related-groups':
+    get:
+      operationId: 'groupRelatedDataElements'
+      x-operation: 'B14'
+      summary: 'The data elements related to one in groups: by concept for object class and property, by value domain.'
+      description: >-
+        The whole list `related` answers without filters, grouped for each component: object class and property
+        by broader concept, by narrower concept and by the other concepts beside the same primary concept; value
+        domains by value domain. A group counts elements of that list and nothing else, no element stands in two
+        groups of one component, and the numbers of each component add up to `total`. At most 8 groups are
+        answered at each place, with how many groups and elements are left out. Broader concepts are ordered by
+        the fewer steps, then the more elements, then the code; narrower ones by the more elements, then the
+        fewer steps, then the code; the same primary concept by the more elements, then the codes, one by one;
+        value domains by the closer word, the larger share of common meanings, the more elements, then id and
+        version. The list of a group is `related` with `component` and `primary`, `concepts` or `domain`. The
+        grouping follows the words of the list and is no new rule: `own` names that rule and its version.
+        `narrower` and `broader` come from the hierarchy of the NCIt release that `terminology` names, or else
+        of the current one, which `Content-Location` then names; with none current there are none, no concept
+        has a name, and `noHierarchy` says so.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/retired'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The groups, the export they were read from and the release of the hierarchy.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RelatedElementGroups'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headRelatedDataElementGroups'
+      x-operation: 'B14'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/retired'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
             traceparent:
               $ref: '#/components/headers/traceparent'
         '304':
@@ -3873,6 +3966,49 @@ components:
         type: 'string'
         pattern: '^(same-value-domain|same-meanings|all-meanings-and-more|part-of-meanings|half-or-more|same-kind-of-entry|same-words|some-in-common|not-related)(,(same-value-domain|same-meanings|all-meanings-and-more|part-of-meanings|half-or-more|same-kind-of-entry|same-words|some-in-common|not-related))*$'
         maxLength: 200
+    groupComponent:
+      name: 'component'
+      in: 'query'
+      required: false
+      description: >-
+        The component whose group is listed: with `primary` or `concepts` (`object-class`, `property`), or with `domain`
+        (`value-domain`). Each of the three needs `component`, and no second one goes with it.
+      schema:
+        type: 'string'
+        enum: ['object-class', 'property', 'value-domain']
+    groupPrimary:
+      name: 'primary'
+      in: 'query'
+      required: false
+      description: >-
+        Only elements whose object class or property has this code as its primary concept, narrower or broader than this
+        one's.
+      schema:
+        type: 'string'
+        pattern: '^[^|\x00]+$'
+        maxLength: 512
+    groupConcepts:
+      name: 'concepts'
+      in: 'query'
+      required: false
+      description: >-
+        Only elements whose object class or property has the same primary concept as this one's and exactly this set of
+        concept codes, joined by `|`: each once, in the order of their characters' code points, as `related-groups`
+        gives them.
+      schema:
+        type: 'string'
+        pattern: '^[^|\x00]+(\|[^|\x00]+)*$'
+        maxLength: 512
+    groupDomain:
+      name: 'domain'
+      in: 'query'
+      required: false
+      description: >-
+        Only elements with this value domain, `<id>@<version>`.
+      schema:
+        type: 'string'
+        pattern: '^[1-9][0-9]{0,9}@[0-9]{1,4}(\.[0-9]{1,4})?$'
+        maxLength: 20
     retired:
       name: 'retired'
       in: 'query'
@@ -6553,6 +6689,191 @@ components:
               count:
                 type: 'integer'
                 minimum: 1
+      oneOf:
+        - required: ['hierarchyOf']
+        - required: ['noHierarchy']
+    GroupConcept:
+      description: >-
+        A concept by the code the export writes; its preferred name where the release of the answer holds the code and
+        the export marks it as NCIt's.
+      type: 'object'
+      additionalProperties: false
+      required: ['code']
+      properties:
+        code:
+          type: 'string'
+        name:
+          type: 'string'
+    LeftOut:
+      description: >-
+        The groups of a place that are not answered, and the elements in them.
+      type: 'object'
+      additionalProperties: false
+      required: ['groups', 'elements']
+      properties:
+        groups:
+          type: 'integer'
+          minimum: 0
+        elements:
+          type: 'integer'
+          minimum: 0
+    HierarchyGroups:
+      description: >-
+        The related elements by the broader, or the narrower, primary concept of their component.
+      type: 'object'
+      additionalProperties: false
+      required: ['groups', 'more']
+      properties:
+        groups:
+          type: 'array'
+          maxItems: 8
+          items:
+            type: 'object'
+            additionalProperties: false
+            required: ['concept', 'steps', 'count']
+            properties:
+              concept:
+                $ref: '#/components/schemas/GroupConcept'
+              steps:
+                description: >-
+                  The fewest levels between the two primary concepts.
+                type: 'integer'
+                minimum: 1
+              count:
+                type: 'integer'
+                minimum: 1
+        more:
+          $ref: '#/components/schemas/LeftOut'
+    ConceptSetGroups:
+      description: >-
+        The related elements with the same primary concept, by the whole set of concepts of their component.
+      type: 'object'
+      additionalProperties: false
+      required: ['groups', 'more']
+      properties:
+        groups:
+          type: 'array'
+          maxItems: 8
+          items:
+            type: 'object'
+            additionalProperties: false
+            required: ['concepts', 'count']
+            properties:
+              concepts:
+                description: >-
+                  The set, in the order `concepts` of the filter takes it.
+                type: 'array'
+                minItems: 1
+                items:
+                  $ref: '#/components/schemas/GroupConcept'
+              count:
+                type: 'integer'
+                minimum: 1
+        more:
+          $ref: '#/components/schemas/LeftOut'
+    ComponentGroups:
+      description: >-
+        All related elements by their object class, or their property. The counts of the five members, those left out
+        included, add up to `total`.
+      type: 'object'
+      additionalProperties: false
+      required: ['sameConcepts', 'broader', 'narrower', 'samePrimary', 'otherwise']
+      properties:
+        sameConcepts:
+          description: >-
+            Elements with the same set of concepts.
+          type: 'integer'
+          minimum: 0
+        broader:
+          $ref: '#/components/schemas/HierarchyGroups'
+        narrower:
+          $ref: '#/components/schemas/HierarchyGroups'
+        samePrimary:
+          $ref: '#/components/schemas/ConceptSetGroups'
+        otherwise:
+          description: >-
+            Elements in no group: `no-primary-concept` or `not-related`.
+          type: 'integer'
+          minimum: 0
+    DomainGroups:
+      description: >-
+        All related elements by their value domain. `sameValueDomain`, `otherwise` and the groups, those left out
+        included, add up to `total`.
+      type: 'object'
+      additionalProperties: false
+      required: ['groups', 'more', 'sameValueDomain', 'otherwise']
+      properties:
+        groups:
+          type: 'array'
+          maxItems: 8
+          items:
+            type: 'object'
+            additionalProperties: false
+            required: ['valueDomain', 'word', 'count']
+            properties:
+              valueDomain:
+                type: 'object'
+                additionalProperties: false
+                required: ['id', 'version']
+                properties:
+                  id:
+                    type: 'string'
+                  version:
+                    type: 'string'
+                  longName:
+                    type: 'string'
+              word:
+                $ref: '#/components/schemas/DomainWord'
+              meanings:
+                description: >-
+                  Only between two lists.
+                $ref: '#/components/schemas/Share'
+              count:
+                type: 'integer'
+                minimum: 1
+        more:
+          $ref: '#/components/schemas/LeftOut'
+        sameValueDomain:
+          type: 'integer'
+          minimum: 0
+        otherwise:
+          description: >-
+            Elements in no group: `same-words` or `not-related`.
+          type: 'integer'
+          minimum: 0
+    RelatedElementGroups:
+      description: >-
+        The elements related to one in groups, for each component. Either `hierarchyOf` or
+        `noHierarchy` is there.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'own', 'dataElement', 'total', 'objectClass', 'property', 'valueDomain']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        own:
+          $ref: '#/components/schemas/OwnRule'
+        hierarchyOf:
+          $ref: '#/components/schemas/HierarchyRelease'
+        noHierarchy:
+          description: >-
+            Why nothing is told narrower or broader.
+          type: 'string'
+        dataElement:
+          $ref: '#/components/schemas/ItemReference'
+        total:
+          description: >-
+            The total of the list without filters.
+          type: 'integer'
+          minimum: 0
+        objectClass:
+          $ref: '#/components/schemas/ComponentGroups'
+        property:
+          $ref: '#/components/schemas/ComponentGroups'
+        valueDomain:
+          $ref: '#/components/schemas/DomainGroups'
       oneOf:
         - required: ['hierarchyOf']
         - required: ['noHierarchy']

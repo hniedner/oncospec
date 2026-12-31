@@ -159,6 +159,17 @@ RELATED_COUNTS: Final = Route(
     'headRelatedDataElementCounts',
     checked=True,
 )
+RELATED_GROUPS: Final = Route(
+    'groups of related data elements',
+    '/registry/data-elements/{id}@{v}/related-groups',
+    '2178126@2',
+    'B14',
+    'data element',
+    'data_elements',
+    'groupRelatedDataElements',
+    'headRelatedDataElementGroups',
+    checked=True,
+)
 B7_ROUTES: Final = tuple(
     Route(name, f'/registry/{plural}', '', 'B7', '', 'data_elements', f'list{single}', f'headList{single}')
     for name, plural, single in (
@@ -168,7 +179,16 @@ B7_ROUTES: Final = tuple(
         ('classification schemes', 'classification-schemes', 'ClassificationSchemes'),
     )
 )
-ROUTES: Final = (ELEMENT, ELEMENT_VERSIONS, PERMISSIBLE_VALUES, *B3_ROUTES, RELATED, RELATED_COUNTS, *B7_ROUTES)
+ROUTES: Final = (
+    ELEMENT,
+    ELEMENT_VERSIONS,
+    PERMISSIBLE_VALUES,
+    *B3_ROUTES,
+    RELATED,
+    RELATED_COUNTS,
+    RELATED_GROUPS,
+    *B7_ROUTES,
+)
 ITEM_ROUTES: Final = tuple(route for route in ROUTES if route.names_an_item)
 CHECKED_ROUTES: Final = tuple(route for route in ROUTES if route.checked)
 
@@ -267,11 +287,8 @@ def _refused_queries(route: Route) -> list[str]:
             f'terminology=cadsr@{REGISTRY_VERSION}',
             'terminology=cadsr@current',
         ]
-    if (
-        route is RELATED_COUNTS
-        or route.operation == 'B7'
-        or (route.operation == 'B3' and not route.template.endswith('/used-by'))
-    ):
+    unpaged = route in {RELATED_COUNTS, RELATED_GROUPS} or route.operation == 'B7'
+    if unpaged or (route.operation == 'B3' and not route.template.endswith('/used-by')):
         queries.append('cursor=AAAA')
     return queries
 
