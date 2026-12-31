@@ -104,7 +104,8 @@ def state(count: int = CONCEPTS) -> list[tuple[Body, list[Body]]]:
         concept(f'C{n}', [('P108', preferred(n)), ('P90', preferred(n)), ('P90', synonym(n)), ('P90', short(n))])
         for n in range(1, count + 1)
     ]
-    used.append(concept(EWING, [('P108', 'Ewing Sarcoma')], ('P310', 'Provisional_Concept')))
+    types = (('P106', 'Neoplastic Process'), ('P106', 'Finding'))
+    used.append(concept(EWING, [('P108', 'Ewing Sarcoma')], ('P310', 'Provisional_Concept'), *types))
     held = [('P90', row['text']) for _, rows in used for row in rows]
     for code in DECOYS:
         status = () if code == 'C28428' else (('P310', 'Retired_Concept'), ('owl:deprecated', 'true'))
@@ -144,13 +145,15 @@ class Fake:
     def hit(self, code: str, asked: set[str]) -> Body:
         entries = self.lines[code]['annotations']
         values = {
-            kind: [e['value'] for e in entries if e['code'] == kind] for kind in ('P108', 'P310', 'owl:deprecated')
+            kind: [e['value'] for e in entries if e['code'] == kind]
+            for kind in ('P108', 'P310', 'P106', 'owl:deprecated')
         }
         named = any(split(row['text']) & asked for row in self.names[code] if row['kind'] == 'P108')
         return {
             'code': code,
             'name': values['P108'][0],
             **({'status': values['P310']} if values['P310'] else {}),
+            **({'semanticTypes': values['P106']} if values['P106'] else {}),
             **({'deprecated': True} if values['owl:deprecated'] else {}),
             'active': not values['owl:deprecated'],
             'childCount': self.below.get(code, 0),
@@ -466,6 +469,11 @@ def first_hit(body: Body) -> Body:
 FAULTS: Final[dict[str, tuple[int, Callable[[Body], object], str]]] = {
     'another name': (0, lambda body: first_hit(body).update(name='x'), 'the item of C'),
     'a status the state has not': (0, lambda body: first_hit(body).update(status=['x']), 'the item of C'),
+    'a semantic type the state has not': (
+        0,
+        lambda body: first_hit(body).update(semanticTypes=['x']),
+        'the item of C',
+    ),
     'not active': (0, lambda body: first_hit(body).update(active=False), 'the item of C'),
     'a member too many': (0, lambda body: first_hit(body).update(definition='x'), 'the item of C'),
     'another childCount': (0, lambda body: first_hit(body).update(childCount=7), 'childCount 7, expected'),
