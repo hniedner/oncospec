@@ -4051,11 +4051,13 @@ components:
         type: 'string'
         pattern: '^"[0-9a-f]{64}"$'
     CacheControl:
-      description: 'The answer may be kept, and is asked for again with its `ETag` before each use.'
+      description: >-
+        The answer may be kept, and is asked for again with its `ETag` before each use. Further directives, for a cache
+        in front of the service, may follow `no-cache`.
       required: true
       schema:
         type: 'string'
-        const: 'no-cache'
+        pattern: '^no-cache(, .+)?$'
     Vary:
       required: true
       schema:
