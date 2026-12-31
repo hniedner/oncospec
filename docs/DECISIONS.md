@@ -1933,6 +1933,8 @@ connection of the store. This replaces the threads of #42, which shared one proc
 - **A process that ends by itself** (killed, out of memory) ends the pool; that is how Python's pool works. The searches
   that ran are 503 `search-unavailable`, the log says it once, and new processes start, which takes about 1.5 s. Where
   the system can start none, searches stay 503 with the reason in the log, and each further one tries again.
+  Python's pool watches a new process only from its next task on; on Linux the death of the process started last was
+  therefore noticed only after a minute. One empty task after the start repairs it (seen on Linux with Python 3.14.11).
 - **No process stays behind:** a clean end kills them, since they only read; and each watches the service and ends when it
   is gone, also after `kill -9`.
 - **The price:** about 380 MB more memory, a start one second longer, and about 135 lines of our own.
