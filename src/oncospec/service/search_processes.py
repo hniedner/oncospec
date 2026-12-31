@@ -2,8 +2,8 @@
 happens when a search does not end or its process does.
 
 A search takes a processor for itself, so the searches of one process take turns; each process here opens the index
-files read-only, answers one search at a time, and holds no connection of the store. A place is free again when the
-search has ended in its process, not when its request has.
+files and only reads them, answers one search at a time, and holds no connection of the store. A place is free again
+when the search has ended in its process, not when its request has.
 """
 
 import asyncio

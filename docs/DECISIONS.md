@@ -1895,7 +1895,7 @@ platform routes and the contract itself, and for 200, 304 and HEAD alike. Proble
 ## D41 · Searches run in processes of their own, four at once (advisor's ruling, 2026-12-30)
 
 One server process, and beside it four processes that only search (`oncospec serve --search-processes`, 1 to 16). They
-are Python's own process pool, started anew and not forked; each opens the index files read-only and holds no
+are Python's own process pool, started anew and not forked; each opens the index files, only reads them, and holds no
 connection of the store. This replaces the threads of #42, which shared one processor and searched three at once.
 
 - **Why.** The owner's goal is four people who search at the same moment, answered within a second, 95 of 100 times
