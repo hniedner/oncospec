@@ -235,6 +235,17 @@ terminology:
     source: derived
     note: >-
       OncoSpec's own addition (docs/DECISIONS.md, D31; owner, 2026-12-26): the tracker has no such read.
+  - id: A18
+    title: Concepts one step away from up to three others
+    form:
+      - GET /terminology/{t}@{v}/concepts:nearby?codes=
+    requests: []
+    mcp_tools: []
+    scope: in
+    source: derived
+    note: >-
+      OncoSpec's own addition (docs/DECISIONS.md, D43; owner, 2026-12-31): the parents, children and siblings of the best
+      results of a search, for a section of their own beside the results.
 
 registry:
   - id: B1

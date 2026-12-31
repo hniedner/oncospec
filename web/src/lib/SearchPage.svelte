@@ -7,6 +7,7 @@
 	import { ARRANGEMENT, type Arrangement } from './arrangement';
 	import { counted, statusWords, typeWords } from './concept';
 	import ConceptLink from './ConceptLink.svelte';
+	import NearbyConcepts from './NearbyConcepts.svelte';
 	import Requests from './Requests.svelte';
 	import { STEP, type Hit, type Search } from './search.svelte';
 
@@ -15,8 +16,10 @@
 		text: string;
 		search: Search;
 		view: View;
+		/** Whether the concepts around the best results are shown too. */
+		nearby: boolean;
 	}
-	let { release, text, search, view }: Props = $props();
+	let { release, text, search, view, nearby }: Props = $props();
 	setContext<Arrangement>(ARRANGEMENT, () => view);
 
 	let found = $derived(search.found);
@@ -67,10 +70,14 @@
 <h1 tabindex="-1">{heading}</h1>
 {#if search.found}
 	{#if total === 0}<p><strong>No name holds any of these words.</strong></p>{/if}
-	<p class="quiet">
-		Concepts with any of these words in one of their names, the best match first. Words are compared as NCIt writes
-		them: “neoplasm” does not find “neoplasms”. The order is not NCIt's; it is worked out by {search.ranking}.
-	</p>
+	<p class="quiet">Concepts with any of these words in one of their names, the best match first.</p>
+	<details class="quiet">
+		<summary>How is this ordered?</summary>
+		<p>
+			Words are compared as NCIt writes them: “neoplasm” does not find “neoplasms”. The order is not NCIt's; it is
+			worked out by {search.ranking}.
+		</p>
+	</details>
 {:else if search.reason === 'not built'}
 	<p>
 		The names of this release cannot be searched: it has no search index. The code of a concept, typed above, opens it.
@@ -82,45 +89,55 @@
 {/if}
 
 {#if total > 0}
-	<div class="results" bind:this={box}>
-		<DataTable
-			rows={hits}
-			{columns}
-			getRowId={({ row }: { row: Hit }) => row.code}
-			caption="Concepts of {releaseName(release)} found for “{text}”"
-			regionLabel="Table of the concepts found"
-			messages={{ rowCount: (count) => `${number(count)} of ${number(total)} concepts are in the table.` }}
-		/>
-	</div>
-	<p class="row">
-		<span class="quiet">
-			{number(hits.length)} of {number(total)}
-			{total === 1 ? 'concept' : 'concepts'} with at least one of the words
-		</span>
-		{#if step > 0}
-			<button
-				type="button"
-				class="plain"
-				aria-disabled={growing || undefined}
-				onclick={({ currentTarget }) => more(currentTarget)}
-			>
-				Show {step} more
-			</button>
-		{/if}
-	</p>
-	{#if failure === 'away'}
-		<p role="alert">The next concepts did not come. Try once more.</p>
-	{:else if failure}
-		<p role="alert">These results cannot be read on: the search has changed since it was made.</p>
-		<button
-			type="button"
-			class="plain"
-			onclick={() => {
-				location.reload();
-			}}
-		>
-			Search again
+	{#if nearby && found?.nearby}
+		<button type="button" class="plain jump" onclick={() => document.getElementById('nearby-heading')?.focus()}>
+			Nearby concepts, below the results
 		</button>
 	{/if}
+	<div class={['found', nearby && 'beside']}>
+		<div>
+			<div class="results" bind:this={box}>
+				<DataTable
+					rows={hits}
+					{columns}
+					getRowId={({ row }: { row: Hit }) => row.code}
+					caption="Concepts of {releaseName(release)} found for “{text}”"
+					regionLabel="Table of the concepts found"
+					messages={{ rowCount: (count) => `${number(count)} of ${number(total)} concepts are in the table.` }}
+				/>
+			</div>
+			<p class="row">
+				<span class="quiet">
+					{number(hits.length)} of {number(total)}
+					{total === 1 ? 'concept' : 'concepts'} with at least one of the words
+				</span>
+				{#if step > 0}
+					<button
+						type="button"
+						class="plain"
+						aria-disabled={growing || undefined}
+						onclick={({ currentTarget }) => more(currentTarget)}
+					>
+						Show {step} more
+					</button>
+				{/if}
+			</p>
+			{#if failure === 'away'}
+				<p role="alert">The next concepts did not come. Try once more.</p>
+			{:else if failure}
+				<p role="alert">These results cannot be read on: the search has changed since it was made.</p>
+				<button
+					type="button"
+					class="plain"
+					onclick={() => {
+						location.reload();
+					}}
+				>
+					Search again
+				</button>
+			{/if}
+		</div>
+		{#if nearby && found}<NearbyConcepts {release} {found} />{/if}
+	</div>
 {/if}
 <Requests asked={search.asked} />

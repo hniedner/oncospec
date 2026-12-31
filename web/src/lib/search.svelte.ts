@@ -6,16 +6,49 @@ import { loadHistory } from './page';
 
 type Schemas = components['schemas'];
 export type Hit = Schemas['SearchHit'];
+export type Near = Schemas['NearbyConcepts'];
 
 /** What the API gives in one page of a search. */
 export const STEP = 20;
 
-/** The concepts found for a text, which grow as the reader asks for more. */
+/** How many of the best results the nearby concepts are taken from. */
+const BEST = 3;
+
+/** The concepts found for a text, which grow as the reader asks for more, and what stands around the best of them. */
 export class Found {
 	readonly hits: Growing<Hit>;
+	/** The parents, children and siblings of the best results, once they were asked for and came. */
+	nearby = $state.raw<Near>();
+	nearbyFailed = $state(false);
+	readonly #api: Api;
+	readonly #nearbyPath: string;
+	#reading: Promise<void> | undefined;
 
 	constructor(api: Api, first: Schemas['SearchPage']) {
+		this.#api = api;
 		this.hits = new Growing(pageOf(first), STEP, async (path) => pageOf(await api.read(path)));
+		const best = first.hits.slice(0, BEST).map(({ code }) => code);
+		const { terminology, version } = first.state;
+		this.#nearbyPath = `/terminology/${terminology}@${version}/concepts:nearby?codes=${best.join(',')}`;
+	}
+
+	/** Reads them once; a call while one runs is that one. */
+	readNearby(): Promise<void> {
+		this.#reading ??= this.#readNearby().finally(() => {
+			this.#reading = undefined;
+		});
+		return this.#reading;
+	}
+
+	async #readNearby(): Promise<void> {
+		if (this.nearby) return;
+		this.nearbyFailed = false;
+		try {
+			this.nearby = await this.#api.read<Near>(this.#nearbyPath);
+		} catch (error) {
+			if (!(error instanceof ProblemError)) throw error;
+			this.nearbyFailed = true;
+		}
 	}
 }
 

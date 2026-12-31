@@ -313,6 +313,14 @@ def test_a17_is_published_with_a_limit_of_two_seconds(client: TestClient) -> Non
     assert published.get('A17') == 2.0
 
 
+def test_a18_is_published_with_a_limit_of_two_seconds(client: TestClient) -> None:
+    """Given two seconds for A18 (D43), as for every read, when the limits are read, then A18's `timeLimitSeconds`
+    is 2.0."""
+    published = {entry['operation']: entry['timeLimitSeconds'] for entry in client.get(LIMITS).json()['limits']}
+
+    assert published.get('A18') == 2.0
+
+
 def test_a16_is_published_with_a_limit_of_two_seconds(client: TestClient) -> None:
     """Given two seconds for A16 (#49), as for every read, when the limits are read, then A16's `timeLimitSeconds`
     is 2.0."""

@@ -61,7 +61,8 @@ code {
 	outline-offset: 2px;
 }
 
-h1:focus-visible {
+h1:focus-visible,
+.nearby h2:focus-visible {
 	outline: none; /* the page moves the focus here; it is no control */
 }
 
@@ -419,6 +420,91 @@ summary h2 {
 	border: 1px solid var(--line);
 	border-radius: 0.5rem;
 	background: var(--surface);
+}
+
+/* A checkbox that looks as the switch it is. */
+.switch {
+	display: inline-flex;
+	gap: 0.4rem;
+	align-items: center;
+	cursor: pointer;
+}
+
+.switch input {
+	appearance: none;
+	position: relative;
+	width: 2.5rem;
+	height: 1.4rem;
+	margin: 0;
+	border: 2px solid var(--edge);
+	border-radius: 1rem;
+	background: var(--surface);
+	cursor: pointer;
+}
+
+.switch input::before {
+	position: absolute;
+	inset: 2px auto 2px 2px;
+	width: 0.85rem;
+	border-radius: 50%;
+	background: var(--edge);
+	content: '';
+}
+
+.switch input:checked {
+	border-color: var(--accent);
+	background: var(--accent);
+}
+
+.switch input:checked::before {
+	inset-inline: auto 2px;
+	background: var(--on-accent);
+}
+
+@media (forced-colors: active) {
+	.switch input::before,
+	.switch input:checked::before {
+		background: CanvasText;
+	}
+}
+
+.nearby {
+	padding: 0.3rem 1rem 0.7rem;
+	border: 1px solid var(--line);
+	border-inline-start: 5px solid var(--accent);
+	border-radius: 0.5rem;
+	background: var(--surface);
+}
+
+.nearby h2 {
+	margin-top: 0.4rem;
+	scroll-margin: 1rem;
+}
+
+.nearby h3 {
+	margin: 0.8rem 0 0;
+	font-size: 1rem;
+}
+
+.beside {
+	display: grid;
+	gap: 1rem 1.5rem;
+	align-items: start;
+}
+
+.beside > * {
+	min-width: 0;
+}
+
+/* Beside the results from here on, so nothing leads down to it. */
+@media (min-width: 64rem) {
+	.beside {
+		grid-template-columns: minmax(0, 1fr) 25rem;
+	}
+
+	.jump {
+		display: none;
+	}
 }
 
 .requests {

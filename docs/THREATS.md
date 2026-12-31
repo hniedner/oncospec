@@ -7,9 +7,9 @@ on this page: findings stay private until a release holds their fixes (the owner
 
 ## What a caller controls
 
-- **Routes:** every path of the contract, A1, A2, A4 to A9, A16, A17, B2, B3, B4, B7, B14, P1 and P5, by GET and HEAD, A3
-  and A7's replacements by POST, and any other method; any path that is not in the contract (a trailing or doubled
-  slash, dot segments, a docs path).
+- **Routes:** every path of the contract, A1, A2, A4 to A9, A16 to A18, B2, B3, B4, B7, B14, P1 and P5, by GET and
+  HEAD, A3 and A7's replacements by POST, and any other method; any path that is not in the contract (a trailing or
+  doubled slash, dot segments, a docs path).
 - **The web pages' paths,** only where `oncospec serve --pages <dir>` was asked for (it is off otherwise): `/`, any path
   whose first part has the form `{t}@{v}`, `/_app/...` and `/favicon.svg`, by GET and HEAD, with their query and
   `If-None-Match`. They answer files that were read at the start and ask nothing of the store.
@@ -19,8 +19,8 @@ on this page: findings stay private until a release holds their fixes (the owner
 - **Path parts:** `{t}`, `{v}` (with `@`), `{code}` and `{id}` (of caDSR's items digits, with `@{v}`), written any
   way: encoded (`%00`, `%2F`, non-ASCII,
   overlong), empty, long.
-- **Query:** `q`, `match`, `view`, `terminology`, `cursor`, `maxDepth`, `kind`, `direction`, `retired` and the filters of
-  the related data elements, unknown parameters, a parameter given twice.
+- **Query:** `q`, `match`, `view`, `terminology`, `cursor`, `maxDepth`, `codes`, `kind`, `direction`, `retired` and
+  the filters of the related data elements, unknown parameters, a parameter given twice.
 - **Body:** the JSON of a batch (A3, A7's replacements, one set of rules): its codes, their number, its size and its
   media type.
 - **Headers:** `If-None-Match`, `traceparent`, `Origin` and preflight headers, and any other header.
@@ -46,7 +46,7 @@ only on a quiet machine; its row counts do not depend on load.
 
 | Row | Checked by | Held by |
 | --- | --- | --- |
-| 1. Cost | **Open:** no independent check (D28, #107) | `test_service_search.py` (searches at once, and one that hangs), `test_queries_cost.py`, `test_queries_value_sets.py`, `test_service_history.py`, `test_service_replacements.py`, `test_service_closed_lists.py`, `test_service_permissible_values.py`, `test_service_registry_parts.py`, `test_service_related.py` (rows at N and 4N); the bounds on a data element's line and versions (`test_build_cadsr.py`); the contract's bounds (`test_contract.py`); `test_service_top_concepts.py` (one search for eight requests at once); the timed checks `scripts/check_a3.py` to `check_a9.py`, `check_a16.py` and `check_a17.py` |
+| 1. Cost | **Open:** no independent check (D28, #107) | `test_service_search.py` (searches at once, and one that hangs), `test_queries_cost.py`, `test_queries_value_sets.py`, `test_service_history.py`, `test_service_replacements.py`, `test_service_closed_lists.py`, `test_service_permissible_values.py`, `test_service_registry_parts.py`, `test_service_related.py`, `test_service_nearby.py` (rows at N and 4N); the bounds on a data element's line and versions (`test_build_cadsr.py`); the contract's bounds (`test_contract.py`); `test_service_top_concepts.py` (one search for eight requests at once); the timed checks `scripts/check_a3.py` to `check_a9.py`, `check_a16.py` and `check_a17.py` |
 | 2. Cursors and forged values | two testers; the registry routes one | `test_service_cursors.py`, `test_service_related.py`, `test_service_related_groups.py`, `test_service_permissible_values.py`, `test_service_registry_parts.py`, `test_service_search.py`, `test_service_problems.py`, `test_service_schemathesis.py`, `test_service_batch.py`, `test_service_value_sets.py`, `test_service_history.py`, `test_service_replacements.py` |
 | 3. Caches | two testers; the registry routes one | `test_service_two_states.py`, `test_service_http.py`, `test_service_registry_rules.py` (another export or release activated) |
 | 4. Errors and logs | two testers; the registry routes one | `test_service_problems.py`, `test_service_serve.py`; the reader's rights: `test_service_reader.py` |
@@ -78,10 +78,13 @@ only on a quiet machine; its row counts do not depend on load.
 - **A cursor is not signed.** One changed by hand into another that the service could have issued is followed: from
   another row of the same list, or as if the walk had begun with no NCIt release, whose answers then say that nothing
   was checked. It reads nothing that the caller could not ask for.
+- **The nearby concepts (A18) read every sibling's edge for the total,** though the answer holds ten: at most three codes,
+  and in 26.09d about 8,500 edges in the worst case (15 ms). A release with far larger families would cost more in
+  proportion.
 - **A cursor names the version of the caDSR export, not its build.** Where an operator replaces the build of a version
   in the database, which `oncospec load` refuses, a reader in the middle of a list can miss rows or see some twice.
 - **The testers saw A1, A2, A4, A5, P1 and P5**, and later, one for each row, the registry routes (B2, B3, B4, B7, B14;
-  D42). A3, A6, A7, A8, A9, A16 and A17 were merged after them. Those are held by
+  D42). A3, A6, A7, A8, A9, A16, A17 and A18 were merged after them. Those are held by
   their tests, their checks and the shared rules (the two-states crawl, the bound on every text of a URL, the problem
   types) until M1.3's close, when fresh testers attack them too (#108).
 - What a contract-only attacker cannot see is held by tests: that the reader role cannot write

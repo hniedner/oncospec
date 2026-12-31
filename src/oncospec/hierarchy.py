@@ -1,5 +1,6 @@
 """The read store's queries for NCIt's own hierarchy (A4) over a loaded state of `store.TERMINOLOGY_LAYOUT`, beside
-`queries`: parents and children, ancestors and descendants, the paths up to a root, and the top concepts (A17).
+`queries`: parents and children, ancestors and descendants, the paths up to a root, the top concepts (A17), and the
+concepts one step away from several (A18).
 
 Each function refuses a state of another table layout than `store.TERMINOLOGY_LAYOUT` and a limit below one, and is one
 round trip to PostgreSQL.
@@ -96,6 +97,43 @@ class Top:
     children: int
 
 
+type Step = Literal['parents', 'children', 'siblings']
+
+
+STEPS: tuple[Step, ...] = ('parents', 'children', 'siblings')
+"""How a concept one step away is reached; one reached in several ways counts as the first."""
+
+
+type _NearbyRow = tuple[list[str], int, int, str, str | None, str | None, int]
+
+
+class UnknownCodeError(QueryError):
+    """A code asked for, `code`, for which the state has no concept."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(f'code {code!r}: the state has no such concept')
+        self.code: str = code
+
+
+@dataclass(frozen=True)
+class Nearby:
+    """A concept one step away: its code, the first of the codes asked for that it is reached `of`, its stored document
+    and the `total` of its children list (both None where the state holds no concept of that code)."""
+
+    code: str
+    of: str
+    document: dict[str, object] | None
+    children: int | None
+
+
+@dataclass(frozen=True)
+class NearbyGroup:
+    """The first concepts of one step, `total` the number in the whole group."""
+
+    total: int
+    concepts: list[Nearby]
+
+
 async def parents(
     connection: Connection, state: State, code: str, *, after: str | None = None, limit: int
 ) -> RelatedPage:
@@ -150,6 +188,26 @@ async def counted(connection: Connection, state: State, codes: Sequence[str]) ->
     rows = await connection.fetch(_COUNTED.format(schema=quoted(state)), codes)
     found = [cast('tuple[str, str, int]', tuple(row)) for row in rows]
     return [Top(code, cast('dict[str, object]', json.loads(document)), below) for code, document, below in found]
+
+
+async def nearby(connection: Connection, state: State, codes: Sequence[str], *, limit: int) -> dict[Step, NearbyGroup]:
+    """A18: the parents, children and siblings (the other children of a parent) of `codes`, over both kinds of edge,
+    without `codes` themselves. A concept stands once: in the first of `STEPS` that reaches it, by the first of `codes`.
+    A group lists the concepts of the first code first, each code's by code number, and at most `limit`. A code the
+    state has no concept for is refused (`UnknownCodeError`)."""
+    readable(state, limit)
+    rows = await connection.fetch(_NEARBY.format(schema=quoted(state)), codes, limit)
+    found = [cast('_NearbyRow', tuple(row)) for row in rows]
+    unknown = [code for code in codes if code not in found[0][0]]
+    if unknown:
+        raise UnknownCodeError(unknown[0])
+    groups: dict[Step, NearbyGroup] = {step: NearbyGroup(0, []) for step in STEPS}
+    for _, step, total, of, code, document, below in found:
+        if code is not None:
+            known = document is not None
+            concept = Nearby(code, of, json.loads(document) if known else None, below if known else None)
+            groups[STEPS[step]] = NearbyGroup(total, [*groups[STEPS[step]].concepts, concept])
+    return groups
 
 
 async def descendants(  # noqa: PLR0913 - the code, its depth and the page: each a parameter of its own
@@ -282,6 +340,39 @@ select asked.code, concept.document,
 from unnest($1::text[]) with ordinality as asked (code, place) join {schema}.concepts concept using (code)
 order by asked.place
 """
+
+
+_NEARBY = """
+with asked as (
+    select code, place from unnest($1::text[]) with ordinality as asked (code, place)
+),
+near as (
+    select edge.parent as code, 0 as step, place from asked join {schema}.parents edge on edge.code = asked.code
+    union all
+    select edge.code, 1, place from asked join {schema}.parents edge on edge.parent = asked.code
+    union all
+    select beside.code, 2, place from asked join {schema}.parents above on above.code = asked.code
+        join {schema}.parents beside on beside.parent = above.parent
+),
+once as (
+    select distinct on (code) code, step, place from near where code <> all($1) order by code, step, place
+),
+listed as (
+    select *, count(*) over (partition by step) as total,
+        row_number() over (partition by step order by place, length(code), code) as row
+    from once
+)
+select (select coalesce(array_agg(code), '{{}}') from {schema}.concepts where code = any($1)) as held,
+    page.step, page.total, page.of, page.code, page.document,
+    (select count(distinct below.code) from {schema}.parents below where below.parent = page.code) as below
+from (select) as one left join lateral (
+    select listed.step, listed.total, listed.row, ($1::text[])[listed.place] as of, listed.code, concept.document
+    from listed left join {schema}.concepts concept on concept.code = listed.code where listed.row <= $2
+) page on true
+order by page.step, page.row
+"""
+# The parents (step 0), children (1) and siblings (2) of the codes $1, the first $2 of each step. It reads the edges of
+# every sibling once, for the total; documents and `below` are read for the listed concepts alone.
 
 
 _REACHED = """
