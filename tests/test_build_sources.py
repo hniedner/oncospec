@@ -597,14 +597,14 @@ def test_a_stopped_build_holds_further_stops_back_from_its_callers_handlers(monk
     came: list[int] = []
 
     def stopped(_args: object) -> None:
-        os.kill(os.getpid(), signal.SIGTERM)
+        signal.raise_signal(signal.SIGTERM)
 
     monkeypatch.setattr('oncospec.cli._build', stopped)
     mask = signal.pthread_sigmask(signal.SIG_BLOCK, ())
     previous = signal.signal(signal.SIGTERM, lambda number, _frame: came.append(number))
     try:
         status = main(['build', 'ncit', SOURCE, 'state', '--without-history'])
-        os.kill(os.getpid(), signal.SIGTERM)
+        signal.raise_signal(signal.SIGTERM)  # to this thread: another one in the process has no part in the block
         held = cast('set[signal.Signals]', signal.sigpending())
         before = list(came)
     finally:
