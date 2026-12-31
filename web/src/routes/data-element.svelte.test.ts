@@ -528,6 +528,13 @@ test('the row with a list, beside this free entry, say how many values it has', 
 	expect(text(cell('Zeta Colour', 3))).toBe('not related list of 7 values');
 });
 
+test('a row whose element has no value domain says so', async () => {
+	await open({ rows: [related('700201', 'Zeta Colour', { valueDomain: { word: 'not-related' } })], counts: COUNTS });
+	await rowsStand();
+
+	expect(text(cell('Zeta Colour', 3))).toBe('not related no value domain');
+});
+
 test('related elements beyond the first page come on demand', async () => {
 	const next = `${ELEMENT}/related?terminology=ncit@26.09d&cursor=second`;
 	const first = { ...relatedAnswer(listed, new URLSearchParams()), total: 102, next, nextCursor: 'second' };

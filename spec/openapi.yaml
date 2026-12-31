@@ -6567,10 +6567,10 @@ components:
     RelatedDomain:
       description: >-
         A value domain and how it stands to this one's. The two shares are there where both are lists, whatever the
-        word.
+        word. An element without a value domain has the word alone, `not-related`.
       type: 'object'
       additionalProperties: false
-      required: ['id', 'version', 'word', 'valueCount']
+      required: ['word']
       properties:
         id:
           type: 'string'

@@ -1680,6 +1680,26 @@ def test_an_item_with_more_concepts_than_the_contract_lists_is_refused(tmp_path:
     assert set(codes[:-1]) <= set(held)
 
 
+@pytest.mark.parametrize('kind', ['oc', 'prop'])
+def test_concepts_that_the_filter_of_a_group_could_not_name_are_refused(tmp_path: Path, kind: str) -> None:
+    """Given an object class or a property with a code that holds the sign which joins codes in the filter, or with
+    codes that are longer together than the filter may be, then the build fails, naming the item; at the filter's
+    longest it is built."""
+    parameters = cast('dict[str, Any]', contract.document()['components'])['parameters']
+    most = cast('int', parameters['groupConcepts']['schema']['maxLength'])
+
+    def built(name: str, *codes: str) -> Path:
+        (tmp_path / name).mkdir()
+        concepts = [{'PREFERRED_NAME': code, 'ORIGIN': 'CTCAE'} for code in codes]
+        return build_rows(tmp_path / name, with_concepts(row(), kind, *concepts))
+
+    _ = built('longest', 'C1', 'x' * (most - 3))
+    with pytest.raises(BuildError, match=r"[0-9]+@1: the code 'X\|Y'"):
+        _ = built('joined', 'C1', 'X|Y')
+    with pytest.raises(BuildError, match=f'[0-9]+@1: .*longer than {most} characters'):
+        _ = built('longer', 'C1', 'x' * (most - 2))
+
+
 @pytest.mark.parametrize(
     ('written', 'source', 'expected'),
     [
