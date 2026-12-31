@@ -27,6 +27,7 @@ from tests.service_support import load_fixture_state
 from tests.service_support import load_registry_state
 from tests.service_support import serving
 from tests.store_support import CADSR_FIXTURE
+from tests.store_support import FIXTURE_VERSION
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -422,6 +423,8 @@ def test_a_service_that_answers_as_the_export_reads_passes(export_zip: Path, ser
         assert routes[f'B3 {kind} used-by']['compared'] > 0
     for name in rd.LISTS:
         assert routes[f'B7 {name}'] == {'compared': 1, 'equal': 1}
+    assert report['release'] == f'ncit@{FIXTURE_VERSION}'
+    assert report['notCompared'] == list(cr.NOT_COMPARED)
     assert report['sample']['limitCases']['repeated-row'] == '6931104@1'
 
 
@@ -626,6 +629,76 @@ def test_a_next_page_that_belongs_to_another_list_is_named() -> None:
     [failure] = compared(pages).failures
 
     assert '.next of page 2' in failure
+
+
+RELATED = '/registry/data-elements/1@1/related'
+WORDS = {'objectClass': {'word': 'same'}, 'property': {'word': 'same'}, 'valueDomain': {'word': 'other'}}
+
+
+def related_pages() -> Pages:
+    """The related data elements as the service should answer them: 100, 100 and 50 of them, all with one wording."""
+    entries = [{'id': str(number), 'version': '1', **WORDS} for number in range(250)]
+    head = {
+        'state': {'registry': 'cadsr', 'version': '2026-07-01'},
+        'license': {'stated': False, 'attribution': 'caDSR 2026-07-01', 'lookedAt': 'x', 'lookedOn': 'y'},
+        'own': {'rule': 'x', 'version': '1', 'note': 'y'},
+        'hierarchyOf': {**STATE, 'license': 'plain'},
+        'dataElement': {'id': '1', 'version': '1'},
+        'total': 250,
+    }
+    requests = [RELATED, f'{RELATED}?cursor=c1', f'{RELATED}?cursor=c2']
+    words = {name: held['word'] for name, held in WORDS.items()}
+    return {
+        f'{RELATED}-counts': head | {'counts': [words | {'count': 250}]},
+        **{
+            request: head
+            | {'related': entries[100 * place : 100 * place + 100]}
+            | {'next': [*requests, None][place + 1], 'nextCursor': ['c1', 'c2', None][place]}
+            for place, request in enumerate(requests)
+        },
+    }
+
+
+def related(pages: Pages) -> cr.Report:
+    service_ = Paged(pages)
+    export = rd.Export(version='2026-07-01')
+    export.entries['data elements'] = {('1', '1'): {'id': '1', 'version': '1'}}
+    run_ = cr.Run(export, service_, cr.Release(service_))
+    cr.check_related(run_, ('1', '1'), '')
+    return run_.report
+
+
+def test_the_related_data_elements_of_three_pages_agree_with_their_counts() -> None:
+    report = related(related_pages())
+
+    assert report.failures == []
+    assert set(report.compared) == {'B14 related', 'B14 related paging', 'B14 related-counts'}
+
+
+def test_a_wording_counted_otherwise_than_listed_is_told_with_both_numbers() -> None:
+    pages = related_pages()
+    pages[f'{RELATED}?cursor=c2']['related'][0]['property'] = {'word': 'broader'}
+
+    [failure] = related(pages).failures
+
+    assert '.words' in failure
+    expected, served = failure.split('served')
+    assert ('broader' in expected, 'broader' in served) == (False, True)
+    assert served.count('same') == 1
+
+
+def test_every_differing_field_is_told_and_only_the_limits_have_no_order() -> None:
+    """Given an answer that lacks a field, holds one more and differs in a later one, then each is told by its name."""
+    expected = {'a': 1, 'limits': ['x', 'y'], 'list': ['x', 'y'], 'z': 1}
+    served = {'b': 2, 'limits': ['y', 'x'], 'list': ['y', 'x'], 'z': 2}
+
+    assert cr.differences(expected, served) == [
+        ('.a', 1, cr.ABSENT),
+        ('.b', cr.ABSENT, 2),
+        ('.list[0]', 'x', 'y'),
+        ('.list[1]', 'y', 'x'),
+        ('.z', 1, 2),
+    ]
 
 
 def test_the_times_of_every_route_are_measured_with_one_client_and_four(
