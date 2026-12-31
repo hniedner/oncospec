@@ -25,10 +25,13 @@ from defusedxml import ElementTree
 import pytest
 import schemathesis
 
+from oncospec import service
 from oncospec import store
 from tests.service_support import CONTRACT
 from tests.service_support import answered
+from tests.service_support import assert_problem
 from tests.service_support import load_registry_state
+from tests.service_support import sql
 from tests.store_support import CADSR_FIXTURE
 from tests.store_support import REGISTRY_VERSION
 from tests.test_build_cadsr import bare_row
@@ -102,6 +105,10 @@ def scheme(
         f'<CLASSIFICATIONSLIST_ITEM>\n<ClassificationScheme>\n{tags(**held)}</ClassificationScheme>\n'
         '<CsiPublicId>8800</CsiPublicId>\n</CLASSIFICATIONSLIST_ITEM>\n'
     )
+
+
+NO_SCHEME: Final = '<CLASSIFICATIONSLIST_ITEM>\n<CsiPublicId>8800</CsiPublicId>\n</CLASSIFICATIONSLIST_ITEM>\n'
+"""A classification item that names no scheme."""
 
 
 def classified(*items: str) -> str:
@@ -195,15 +202,15 @@ def test_a_count_is_of_distinct_data_elements_retired_ones_included_and_the_rest
     database: Database, reader: Reader, tmp_path: Path
 ) -> None:
     """Given one element in two versions, one of them retired, a row the export writes twice, an element that names a
-    scheme twice and by two of its items, and one with nothing, then each counts once for what it carries, and each
-    list says how many carry none of its kind."""
+    scheme twice and by two of its items and has one more item that names none, and one with nothing, then each counts
+    once for what it carries, and each list says how many carry none of its kind."""
     del reader
     context = tags(CONTEXTNAME='CTEP', CONTEXTVERSION='2.31')
     released = context + tags(WORKFLOWSTATUS='RELEASED', REGISTRATIONSTATUS='Standard')
     retired = context + tags(WORKFLOWSTATUS='RETIRED ARCHIVED', REGISTRATIONSTATUS='Standard')
     one = scheme('7700', context=('NCIP', '1'))
     other_item = one.replace('<CsiPublicId>8800<', '<CsiPublicId>8801<')
-    twice = bare_row(released + classified(one, one, other_item), '9001')
+    twice = bare_row(released + classified(one, one, other_item, NO_SCHEME), '9001')
 
     lists = served(
         database,
@@ -244,13 +251,12 @@ def test_a_member_the_export_lacks_is_absent_from_its_entry(database: Database, 
     """Given a context without a version, and schemes without a context and without a name, then no entry holds a
     member in their place; an item that names no scheme counts for none."""
     del reader
-    no_scheme = '<CLASSIFICATIONSLIST_ITEM>\n<CsiPublicId>8800</CsiPublicId>\n</CLASSIFICATIONSLIST_ITEM>\n'
 
     lists = served(
         database,
         tmp_path / 'lacking',
         bare_row(tags(CONTEXTNAME='Alone') + classified(scheme('7700', name='bare')), '9001'),
-        bare_row(classified(no_scheme), '9002'),
+        bare_row(classified(NO_SCHEME), '9002'),
     )
     nameless = served(
         database, tmp_path / 'nameless', bare_row(classified(scheme('7701', name=None)), '9003'), day='2026-07-03'
@@ -292,7 +298,9 @@ def test_contexts_and_schemes_are_by_name_then_id_as_a_number_then_version_as_a_
     database: Database, reader: Reader, tmp_path: Path
 ) -> None:
     del reader
-    contexts = [('a', '1'), ('n', '10'), ('n', '2.4'), ('Ä', '1'), ('n', '1.0'), ('n', '2.31'), ('Z', '1'), ('n', '1')]
+    contexts = [('a', '1'), ('n', '10'), ('n', '2.4'), ('Ä', '1'), ('n', '1.0'), ('n', '2.31'), ('Z', '1')]
+    alike = ['1.000', '1.00', '1', '1.0000']  # one number with 1.0, so that only their text orders them
+    contexts += [('n', version) for version in alike]
     schemes = [
         ('a', '1', '1'),
         ('n', '1000', '1'),
@@ -302,7 +310,8 @@ def test_contexts_and_schemes_are_by_name_then_id_as_a_number_then_version_as_a_
         ('n', '999', '1.0'),
         ('n', '999', '2.31'),
         ('Z', '5000', '1'),
-        ('n', '999', '1'),
+        *(('n', '999', version) for version in alike),
+        (None, '3', '1'),  # without a name, last
     ]
     rows = [
         bare_row(tags(CONTEXTNAME=name, CONTEXTVERSION=version), str(9001 + place))
@@ -312,19 +321,20 @@ def test_contexts_and_schemes_are_by_name_then_id_as_a_number_then_version_as_a_
 
     lists = served(database, tmp_path / 'ordered', *rows, bare_row(classified(*items), '9100'))
 
-    versions = ['1', '1.0', '2.31', '2.4', '10']
+    versions = ['1', '1.0', '1.00', '1.000', '1.0000', '2.31', '2.4', '10']
     assert [(entry['name'], entry['version']) for entry in lists[CONTEXTS][0]] == [
         ('Z', '1'),
         ('a', '1'),
         *(('n', version) for version in versions),
         ('Ä', '1'),
     ]
-    assert [(entry['name'], entry['id'], entry['version']) for entry in lists[SCHEMES][0]] == [
+    assert [(entry.get('name'), entry['id'], entry['version']) for entry in lists[SCHEMES][0]] == [
         ('Z', '5000', '1'),
         ('a', '1', '1'),
         *(('n', '999', version) for version in versions),
         ('n', '1000', '1'),
         ('Ä', '2', '1'),
+        (None, '3', '1'),
     ]
 
 
@@ -394,6 +404,73 @@ def test_after_an_activation_each_list_is_the_new_exports_and_an_old_tag_gets_it
     assert conditional == dict.fromkeys(LISTS, 200)
     assert after == dict.fromkeys(LISTS, (200, '2026-07-03', 'new', 2))
     assert again == before
+
+
+def test_a_corrected_export_in_the_place_of_the_first_is_counted_anew_and_an_old_tag_gets_it_in_full(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given a running service that has answered, when the store is emptied and a corrected build of the same export is
+    loaded, whose schema gets the same name, then each list is the corrected one's, also to the old tag."""
+    del reader
+    corrected = tags(CONTEXTNAME='new', WORKFLOWSTATUS='new', REGISTRATIONSTATUS='new')
+    first = tags(CONTEXTNAME='old', WORKFLOWSTATUS='old', REGISTRATIONSTATUS='old')
+    load_export(database, tmp_path / 'first', bare_row(first + classified(scheme('7700', name='old'))))
+
+    with running_service() as client:
+        old = {path: client.get(path).headers['etag'] for path in LISTS}
+        sql(database, 'drop schema state_1 cascade; truncate oncospec.states, oncospec.current restart identity')
+        load_export(database, tmp_path / 'corrected', bare_row(corrected + classified(scheme('7700', name='new'))))
+
+        for path, member in LISTS.items():
+            response = client.get(path, headers={'If-None-Match': old[path]})
+            assert response.status_code == 200, path
+            [entry] = response.json()[member]
+            assert (entry.get('value') or entry['name']) == 'new'
+
+
+@pytest.mark.parametrize(
+    ('before', 'day'),
+    [('data_elements', '2026-07-02'), ('manifest_sha256', '2026-07-03')],
+    ids=['before the count, by a build of the same export', 'before the look for its digest, by another export'],
+)
+def test_an_export_replaced_while_it_is_read_is_not_answered_nor_kept_as_the_first(  # noqa: PLR0913, PLR0917
+    database: Database, reader: Reader, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, before: str, day: str
+) -> None:
+    """Given a first request for a list, when the store is emptied and another content is loaded in its place before
+    the query that names `before`, then the request is 503, for its counts would not be those of the export it names;
+    and when the first build is loaded again, then the list is the first one's."""
+    del reader
+    monkeypatch.setitem(service.TIME_LIMITS, 'B7', 20.0)  # the load is not to pass it
+    first, second = (bare_row(tags(CONTEXTNAME=name)) for name in ('first', 'second'))
+    replaced = False
+
+    def replace(directory: Path, row: str, day: str = '2026-07-02') -> None:
+        sql(database, 'drop schema state_1 cascade; truncate oncospec.states, oncospec.current restart identity')
+        load_export(database, directory, row, day=day)
+
+    load_export(database, tmp_path / 'first', first)
+    execute = cast('Callable[..., Awaitable[object]]', getattr(asyncpg.Connection, '_execute'))  # noqa: B009
+
+    async def meanwhile(connection: object, query: str, *args: object, **kwargs: object) -> object:
+        nonlocal replaced
+        if before in query and not replaced:
+            replaced = True
+            await asyncio.to_thread(replace, tmp_path / 'second', second, day)
+        return await execute(connection, query, *args, **kwargs)
+
+    with running_service() as client:
+        with monkeypatch.context() as patched:
+            patched.setattr(asyncpg.Connection, '_execute', meanwhile)
+            during = client.get(CONTEXTS)
+        now = answered(client, CONTEXTS)
+        replace(tmp_path / 'again', first)
+        again = answered(client, CONTEXTS)
+
+    assert replaced
+    _ = assert_problem(during, '/problems/store-unavailable')
+    assert during.headers['retry-after'].isdigit()
+    assert [entry['name'] for entry in now['contexts']] == ['second']
+    assert [entry['name'] for entry in again['contexts']] == ['first']
 
 
 def _data_element_queries(monkeypatch: pytest.MonkeyPatch) -> list[str]:

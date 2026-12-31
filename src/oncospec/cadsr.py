@@ -89,6 +89,9 @@ stays bounded; past it the build fails (D26)."""
 MAX_CONCEPTS = 100
 """The most concepts of one value meaning, object class, property or representation (the export of 1 July 2026: 22 at
 most), each of which the service looks up in a release; past it the build fails (D26)."""
+MAX_JOINED = contract.max_length('groupConcepts')
+"""The most characters the codes of one object class or property hold, joined by `|` (the export of 1 July 2026: 103):
+as many as the filter of a group of related data elements takes; past it, or with a `|` in a code, the build fails."""
 
 MAX_LISTED = 1000
 """The most distinct contexts, workflow statuses, registration statuses or classification schemes the data elements
@@ -199,8 +202,12 @@ class _Items:
         if not isinstance(entries, list):
             raise BuildError(f'{place}: {_SCHEMES[0]} that is not a list of classification items')
         for entry in entries:
-            if isinstance(entry, dict) and _SCHEMES[1] in entry:
-                entry[_SCHEMES[1]] = self._reference('classification scheme', entry[_SCHEMES[1]], place)
+            if not isinstance(entry, dict):
+                raise BuildError(f'{place}: a classification item that holds no elements')
+            if _SCHEMES[1] in entry:
+                scheme = entry[_SCHEMES[1]]
+                entry[_SCHEMES[1]] = found = self._reference('classification scheme', scheme, place)
+                _check_scheme(cast('dict[str, Json]', scheme), found, place)
 
     def _values(self, domain: dict[str, Json], values: Json, place: str) -> list[Json]:
         """The permissible values of `domain` without their value meanings' fields, the meanings recorded; refuse a
@@ -224,6 +231,13 @@ class _Items:
         return kept
 
 
+def _check_scheme(scheme: dict[str, Json], found: dict[str, Json], place: str) -> None:
+    """Refuse a scheme whose name or context, which the service lists as text, is none."""
+    for tag in ('PreferredName', 'ContextName', 'ContextVersion'):
+        if not isinstance(scheme.get(tag, ''), str):
+            raise BuildError(f'{place}: classification scheme {_label(found, _PART_KEY)}: its {tag} is not text')
+
+
 def _concepts_of(kind: str, pair: tuple[str, str], item: dict[str, Json], place: str) -> list[dict[str, Json]]:
     """The concept items of an object class, property or representation; refuse items concept usage could not list."""
     if kind not in _CONCEPT_ROLES or _DETAILS not in item:
@@ -235,7 +249,17 @@ def _concepts_of(kind: str, pair: tuple[str, str], item: dict[str, Json], place:
         raise BuildError(f'{place}: {kind} {pair[0]}@{pair[1]} holds a concept item without a code')
     if len(details) > MAX_CONCEPTS:
         raise BuildError(f'{place}: {kind} {pair[0]}@{pair[1]}: more than {MAX_CONCEPTS} concepts')
-    return cast('list[dict[str, Json]]', details)
+    concepts = cast('list[dict[str, Json]]', details)
+    _check_joined({cast('str', concept[_CODE]).strip() for concept in concepts}, f'{place}: {kind} {pair[0]}@{pair[1]}')
+    return concepts
+
+
+def _check_joined(codes: set[str], held: str) -> None:
+    """Refuse codes that the filter of a group, which joins them, could not name one by one."""
+    if signs := sorted(code for code in codes if '|' in code):
+        raise BuildError(f"{held}: the code {quoted(signs[0])} holds '|', which joins codes")
+    if len('|'.join(codes)) > MAX_JOINED:
+        raise BuildError(f'{held}: its codes are longer than {MAX_JOINED} characters')
 
 
 def _key(kind: str, item: dict[str, Json], names: tuple[str, str], place: str) -> tuple[str, str]:

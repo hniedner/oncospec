@@ -9,8 +9,10 @@ running by locking the index file, or in the search process by `Probe`.
 The releases are the committed NCIt fixture and its synthetic second version.
 """
 
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import wait
+from concurrent.futures.process import _ExecutorManagerThread  # pyright: ignore[reportPrivateUsage]
 from contextlib import contextmanager
 from contextlib import nullcontext
 import errno
@@ -19,6 +21,7 @@ from multiprocessing.process import BaseProcess
 import os
 import signal
 import subprocess
+import time
 from typing import TYPE_CHECKING
 from typing import Final
 
@@ -31,6 +34,8 @@ from oncospec import service
 from oncospec import store
 from oncospec.cli import main
 from oncospec.service import create_app
+from oncospec.service import search_processes as searching_in
+from oncospec.service.reads import Store
 from tests.search_support import PATIENCE
 from tests.search_support import Probe
 from tests.search_support import cast_pid
@@ -52,6 +57,7 @@ from tests.store_support import SYNTHETIC_VERSION
 from tests.store_support import build_synthetic_second_version
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from collections.abc import Generator
     from concurrent.futures import Future
     from pathlib import Path
@@ -419,8 +425,9 @@ def _ended(served: subprocess.Popen[bytes]) -> bool:
         (signal.SIGTERM, False, True),
         (signal.SIGINT, False, True),
         (signal.SIGINT, True, True),
+        (signal.SIGINT, True, False),
     ],
-    ids=['TERM', 'TERM while searching', 'INT while searching', 'Ctrl-C while searching'],
+    ids=['TERM', 'TERM while searching', 'INT while searching', 'Ctrl-C while searching', 'Ctrl-C'],
 )
 def test_the_command_that_is_stopped_leaves_no_search_process(
     index: Path, sent: signal.Signals, whole_group: bool, searching: bool
@@ -441,6 +448,7 @@ def test_the_command_that_is_stopped_leaves_no_search_process(
             assert _ended(served.process), f'still running: {group_of(served.process.pid)}, {served.output!r}'
     # Python's own warning of semaphores that a stopped service did not give back.
     assert b'leaked' not in served.output
+    assert b'Traceback' not in served.output, served.output.decode()
 
 
 @pytest.mark.parametrize('searching', [False, True], ids=['idle', 'searching'])
@@ -464,14 +472,27 @@ def _no_process_starts(_process: object) -> None:
     raise OSError(errno.EAGAIN, 'Resource temporarily unavailable')
 
 
+def _no_thread_starts(*_: object) -> None:
+    raise RuntimeError("can't start new thread")
+
+
+type Refusal = tuple[object, str, Callable[..., None], str]
+NO_PROCESS: Final[Refusal] = (BaseProcess, 'start', _no_process_starts, 'Resource temporarily unavailable')
+NO_THREAD: Final[Refusal] = (_ExecutorManagerThread, 'start', _no_thread_starts, "can't start new thread")
+NOT_DISPATCHED: Final[Refusal] = (asyncio, 'to_thread', _no_thread_starts, "can't start new thread")
+
+
+@pytest.mark.parametrize(
+    'refused', [NO_PROCESS, NO_THREAD, NOT_DISPATCHED], ids=['no process', 'no thread', 'no thread to start them in']
+)
 def test_new_search_processes_that_cannot_start_leave_searches_unavailable_until_they_can(
-    index: Path, caplog: pytest.LogCaptureFixture
+    index: Path, caplog: pytest.LogCaptureFixture, refused: Refusal
 ) -> None:
-    """Given a search process that died and a system that starts no process now, then searches are 503 and never 500,
-    other reads answer, and once the system starts processes again searches are answered without a restart."""
+    """Given a search process that died and a system that starts no process or thread now, then searches are 503 and
+    never 500, other reads answer, and once the system starts them again searches are answered without a restart."""
     with TestClient(_app(index, 1), follow_redirects=False) as running:
         with pytest.MonkeyPatch.context() as patched:
-            patched.setattr(BaseProcess, 'start', _no_process_starts)
+            patched.setattr(*refused[:3])
             [only] = search_processes()
             only.kill()
             only.join(FEW)
@@ -479,22 +500,25 @@ def test_new_search_processes_that_cannot_start_leave_searches_unavailable_until
             for _ in range(3):
                 _unavailable(running.get(FOUND))
             assert running.get(CONCEPT).status_code == 200
-            assert 'Resource temporarily unavailable' in caplog.text
+            assert refused[3] in caplog.text
 
         _answers_again(running)
-        assert len(pids()) == 1
+        assert waited_for(lambda: len(pids()) == 1), 'a process of a start that failed runs on'
 
 
-def test_a_system_that_starts_no_process_refuses_the_start_with_its_reason(
-    index: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize('refused', [NO_PROCESS, NO_THREAD], ids=['no process', 'no thread'])
+def test_a_system_that_starts_nothing_refuses_the_start_with_its_reason(
+    index: Path, monkeypatch: pytest.MonkeyPatch, refused: Refusal
 ) -> None:
-    monkeypatch.setattr(BaseProcess, 'start', _no_process_starts)
+    monkeypatch.setattr(*refused[:3])
 
     with (
-        pytest.raises(service.ServiceError, match=r'process.*Resource temporarily unavailable'),
+        pytest.raises(service.ServiceError, match=f'process.*{refused[3]}'),
         TestClient(_app(index, 2)),
     ):
         pass
+
+    assert waited_for(lambda: search_processes() == [], FEW), 'a process of the refused start runs on'
 
 
 def test_a_time_limit_that_passes_as_the_search_ends_does_not_end_its_process(
@@ -509,4 +533,132 @@ def test_a_time_limit_that_passes_as_the_search_ends_does_not_end_its_process(
 
         assert answered(running, FOUND)['total'] > 0
         assert pids() == before
+        assert _warnings(caplog) == []
+
+
+# --- what an outside reader found ---
+
+
+def test_a_search_process_that_hangs_at_the_start_refuses_the_start(
+    index: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given one of two search processes that never gets ready, then the start fails when its time is over, and leaves
+    no process."""
+    monkeypatch.setattr(searching_in, '_START', 6.0)
+
+    with _starting(_app(index, 2)) as (_first, _client, start, _pool):
+        error = start.exception(PATIENCE)
+
+        assert isinstance(error, service.ServiceError), repr(error)
+        assert '6 s' in str(error)
+        assert waited_for(lambda: search_processes() == [], FEW), 'a process of the refused start runs on'
+
+
+def test_a_start_that_is_called_off_leaves_no_search_process_and_no_store(
+    index: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a service whose start waits for a search process that hangs, when the start is called off, then it ends
+    before long, with the processes and the store's connections."""
+    closed: list[bool] = []
+    close = Store.close
+
+    async def closing(self: Store) -> None:
+        await close(self)
+        closed.append(True)
+
+    monkeypatch.setattr(Store, 'close', closing)
+    app = _app(index, 2)
+
+    async def called_off() -> None:
+        start = asyncio.ensure_future(app.router.lifespan_context(app).__aenter__())
+        async with asyncio.timeout(PATIENCE):
+            while not search_processes():
+                assert not start.done(), start
+                await asyncio.sleep(0.002)
+        stop(cast_pid(search_processes()[0]))
+        _ = start.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            _ = await asyncio.wait_for(asyncio.shield(start), FEW)
+
+    asyncio.run(called_off())
+
+    assert closed == [True]
+    assert waited_for(lambda: search_processes() == [], FEW), 'a process of the start runs on'
+
+
+def test_a_search_whose_time_is_over_before_its_process_takes_it_is_not_begun(
+    index: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Given a search handed to a process that hangs until the search's time is over, when the process goes on, then
+    it does not search for it, and takes the next search."""
+    probe = Probe(monkeypatch, tmp_path / 'probe')
+
+    with TestClient(_app(index, 1), follow_redirects=False) as running:
+        _limit(monkeypatch, 1.5)
+        with stopped(1):
+            _unavailable(running.get(f'{SEARCH}zzhang'))
+        _limit(monkeypatch, 16.0)
+
+        assert answered(running, FOUND)['total'] > 0
+        assert probe.began == 1
+
+
+def test_a_new_search_process_does_not_search_another_index_put_in_the_place_of_the_one_the_service_checked(
+    index: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Given a running service whose index file is replaced by a sound one of another release, when its search process
+    dies, then the new one refuses the file, and searches are 503 and never the other release's hits."""
+    other = search.build(build_synthetic_second_version(tmp_path / 'synthetic'), tmp_path / 'other')
+
+    with TestClient(_app(index, 1), follow_redirects=False) as running:
+        assert answered(running, FOUND)['total'] > 0
+        _ = other.replace(index)
+        search_processes()[0].kill()
+
+        def refused() -> bool:
+            _unavailable(running.get(FOUND))
+            return f'{index.name} is not the index' in caplog.text
+
+        assert waited_for(refused), caplog.text
+        _unavailable(running.get(FOUND))
+
+
+def test_a_search_process_that_never_goes_on_is_replaced_and_its_place_is_free_again(
+    index: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Given a service with one search process, which hangs with a search in it, when the search's time has long been
+    over, then a new process takes its place without anybody's help, and the log says why, once."""
+    monkeypatch.setattr(searching_in, '_OVERDUE', 1.0)
+
+    with TestClient(_app(index, 1), follow_redirects=False) as running:
+        [stuck] = pids()
+        _limit(monkeypatch, 1.0)
+        with stopped(1):
+            _unavailable(running.get(FOUND))
+            _limit(monkeypatch, 16.0)
+
+            _answers_again(running)
+
+            assert stuck not in pids()
+        assert [warning for warning in _warnings(caplog) if 'new search processes start' in warning] == [
+            'a search did not end within 1 s of its time; new search processes start'
+        ]
+
+
+def test_a_search_that_ended_in_time_has_its_process_kept(
+    index: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Given a search that was answered, when the time passes at which one that hangs would be ended, then its process
+    is still there."""
+    monkeypatch.setattr(searching_in, '_OVERDUE', 0.1)
+    _limit(monkeypatch, 1.0)
+
+    with TestClient(_app(index, 1), follow_redirects=False) as running:
+        before = pids()
+        assert answered(running, FOUND)['total'] > 0
+
+        time.sleep(1.5)
+
+        assert pids() == before
+        assert answered(running, FOUND)['total'] > 0
         assert _warnings(caplog) == []

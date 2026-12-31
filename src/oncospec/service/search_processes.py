@@ -2,19 +2,21 @@
 happens when a search does not end or its process does.
 
 A search takes a processor for itself, so the searches of one process take turns; each process here opens the index
-files read-only, answers one search at a time, and holds no connection of the store. A place is free again when the
-search has ended in its process, not when its request has.
+files and only reads them, answers one search at a time, and holds no connection of the store. A place is free again
+when the search has ended in its process, not when its request has.
 """
 
 import asyncio
 from concurrent.futures import BrokenExecutor
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import wait
 from contextlib import suppress
 import gc
 import multiprocessing
 import os
 import signal
 import threading
+import time
 from typing import TYPE_CHECKING
 from typing import Final
 from typing import cast
@@ -33,9 +35,16 @@ if TYPE_CHECKING:
     from oncospec.search import Found
 
 _START: Final = 60.0
-"""The longest the processes wait for each other at the start, in seconds, so that none waits for ever."""
+"""The longest a start of the processes takes, in seconds: none waits for ever, nor does the service for one."""
+_LOOK: Final = 0.1
+"""How often a start looks whether it was called off or its time is over, in seconds."""
+_OVERDUE: Final = 10.0
+"""How long after its time a search may still run, in seconds: by then its process hangs, and is ended."""
 
 # --- in a search process ---
+
+# `no cover`: a search process is killed at its end, so the coverage of a test run cannot see what ran in it. The tests
+# hold it from outside; D41 says how far they reach.
 
 _indexes: Final[dict[Path, Index]] = {}
 _barriers: Final[list[Barrier]] = []
@@ -46,7 +55,7 @@ class _OutOfTimeError(Exception):
     """The time of a search is over. No OSError, as TimeoutError is: the package reads one as a fault of the file."""
 
 
-def _begin(together: Barrier) -> None:
+def _begin(together: Barrier) -> None:  # pragma: no cover
     """What a new search process does first. A Ctrl-C of the terminal is the service's to act on, and a service that was
     killed cannot end its processes, so each watches it."""
     _ = signal.signal(signal.SIGINT, signal.SIG_IGN)
@@ -55,36 +64,43 @@ def _begin(together: Barrier) -> None:
     _barriers.append(together)
 
 
-def _late(_signal_number: int, _frame: object) -> None:
+def _late(_signal_number: int, _frame: object) -> None:  # pragma: no cover
     if _searching.is_set():  # else the search ended as its time did, and the error would end the process
         raise _OutOfTimeError
 
 
-def _end_with_the_service() -> None:
+def _end_with_the_service() -> None:  # pragma: no cover
     service = multiprocessing.parent_process()
     if service is not None:
         service.join()
         os._exit(1)
 
 
-def _open(paths: list[Path]) -> None:
-    """Open the indexes and wait until every process has, so that each process takes exactly one of these calls."""
+def _open(builds: dict[Path, str]) -> None:  # pragma: no cover
+    """Open the indexes, each of the build the service checked, and wait until every process has, so that each process
+    takes exactly one of these calls. A process that starts later may find another file in an index's place."""
     [together] = _barriers
     try:
-        _indexes.update({path: opened(path) for path in paths})
+        for path, build in builds.items():
+            _indexes[path] = opened(path)
+            if _indexes[path].build_id != build:
+                raise SearchError(f'{path} is not the index the service opened at its start')
     except SearchError:
         together.abort()
         raise
     _ = together.wait(_START)
 
 
-def _search(path: Path, text: str, page: tuple[int, int], seconds: float) -> Found:
-    """The search, a page of limit and offset, ended with TimeoutError after `seconds`."""
+def _search(path: Path, text: str, page: tuple[int, int], until: float) -> Found:  # pragma: no cover
+    """The search, a page of limit and offset, ended with TimeoutError at `until`, on the clock all processes share: a
+    process that takes it late has only what is left, and does not begin it when nothing is."""
     limit, offset = page
+    if (left := until - time.monotonic()) <= 0:
+        raise TimeoutError
     try:
         try:
             _searching.set()
-            _ = signal.setitimer(signal.ITIMER_REAL, max(seconds, 0.001))
+            _ = signal.setitimer(signal.ITIMER_REAL, max(left, 0.001))  # one of 0 sets none
             return _indexes[path].search(text, limit=limit, offset=offset)
         finally:
             _searching.clear()
@@ -100,21 +116,35 @@ class ProcessEndedError(SearchError):
     """The process a search ran in has ended; the log says so once."""
 
 
-def _started(number: int, paths: list[Path]) -> ProcessPoolExecutor:
-    """A pool of `number` processes that all have the indexes of `paths` open; else SearchError, and none is left."""
+def _errors(opening: list[Future[None]], called_off: threading.Event) -> list[BaseException | None]:
+    """What each process says of its start, once all have; one error where the start is called off or takes too long."""
+    until = time.monotonic() + _START
+    while wait(opening, _LOOK).not_done:
+        if called_off.is_set() or time.monotonic() > until:
+            return [SearchError(f'not every one was ready within {_START:g} s')]
+    return [ready.exception() for ready in opening]
+
+
+def _started(number: int, builds: dict[Path, str], called_off: threading.Event) -> ProcessPoolExecutor:
+    """A pool of `number` processes that all have the indexes open, `builds` by their files; else SearchError, and none
+    is left."""
     context = multiprocessing.get_context('spawn')
     pool: ProcessPoolExecutor | None = None
     try:
         together = context.Barrier(number)
         pool = ProcessPoolExecutor(number, mp_context=context, initializer=_begin, initargs=(together,))
-        errors = [ready.exception() for ready in [pool.submit(_open, paths) for _ in range(number)]]
-    except (BrokenExecutor, OSError) as error:  # OSError: the system has no process, file or semaphore for it
+        opening = [pool.submit(_open, builds) for _ in range(number)]
+        # The pool watches a new process from its next task on: without one, nobody saw the last process die here.
+        _ = pool.submit(int)
+        errors = _errors(opening, called_off)
+    except (RuntimeError, OSError) as error:  # the system has no process, thread, file or semaphore for it
         errors = [error]
     if pool is not None and not any(errors):
         return pool
     if pool is not None:
         pool.kill_workers()
-    reasons = [error for error in errors if isinstance(error, SearchError | OSError)]
+    # A broken pool or barrier, each a RuntimeError of its own kind, only says that a process has ended.
+    reasons = [error for error in errors if isinstance(error, SearchError | OSError) or type(error) is RuntimeError]
     raise SearchError(
         f'no search process can start: {reasons[0]}' if reasons else 'a search process ended at its start'
     )
@@ -122,20 +152,28 @@ def _started(number: int, paths: list[Path]) -> ProcessPoolExecutor:
 
 @final
 class SearchProcesses:
-    """`number` search processes over the index files `paths`, and a place for each."""
+    """`number` search processes over index files, given with the build of each, and a place for each."""
 
-    def __init__(self, number: int, paths: list[Path]) -> None:
+    def __init__(self, number: int, builds: dict[Path, str]) -> None:
         self._number: Final = number
-        self._paths: Final = paths
+        self._builds: Final = builds
+        self._called_off: Final = threading.Event()
         self._free: Final = asyncio.Semaphore(number)
         self._pool: asyncio.Task[ProcessPoolExecutor] | None = self._start()
 
     def _start(self) -> asyncio.Task[ProcessPoolExecutor]:
-        return asyncio.create_task(asyncio.to_thread(_started, self._number, self._paths))
+        return asyncio.create_task(self._launched())
+
+    async def _launched(self) -> ProcessPoolExecutor:
+        try:
+            return await asyncio.to_thread(_started, self._number, self._builds, self._called_off)
+        except RuntimeError as error:  # the system has no thread to start them in
+            raise SearchError(f'no search process can start: {error}') from error
 
     async def ready(self) -> None:
-        """Wait until every process can search; SearchError where one cannot."""
-        _ = await cast('asyncio.Task[ProcessPoolExecutor]', self._pool)
+        """Wait until every process can search; SearchError where one cannot. A start whose waiter is cancelled
+        goes on until `close` calls it off: only then is it known what there is to end."""
+        _ = await asyncio.shield(cast('asyncio.Task[ProcessPoolExecutor]', self._pool))
 
     async def search(self, path: Path, text: str, page: tuple[int, int], begin_by: float, until: float) -> Found:
         """The search of `text` in the index at `path`, a page of limit and offset, begun by `begin_by` and ended by
@@ -169,17 +207,28 @@ class SearchProcesses:
         try:
             async with asyncio.timeout_at(begin_by):
                 processes = await asyncio.shield(pool)
-            running = processes.submit(_search, path, text, page, until - loop.time())
+            running = processes.submit(_search, path, text, page, until)
         except BaseException:
             self._free.release()
             raise
 
+        overdue = loop.call_at(until + _OVERDUE, self._end_stuck, pool)
+
+        def over() -> None:
+            overdue.cancel()
+            self._free.release()
+
         def ended(_search: Future[Found]) -> None:
             with suppress(RuntimeError):  # the loop is closed: the service has stopped before the search did
-                _ = loop.call_soon_threadsafe(self._free.release)
+                _ = loop.call_soon_threadsafe(over)
 
         running.add_done_callback(ended)
         return running
+
+    def _end_stuck(self, pool: asyncio.Task[ProcessPoolExecutor]) -> None:
+        """End `pool`'s processes, one of which hangs with a search, and with them the searches that keep places."""
+        self._start_anew(pool, f'a search did not end within {_OVERDUE:g} s of its time')
+        pool.result().kill_workers()
 
     def _start_anew(self, pool: asyncio.Task[ProcessPoolExecutor], reason: str) -> None:
         """Start new processes in place of `pool`'s, once, however many searches find that they have ended."""
@@ -188,7 +237,8 @@ class SearchProcesses:
             self._pool = self._start()
 
     async def close(self) -> None:
-        """End the processes at once, also one that is searching: they only read."""
+        """End the processes at once, also one that is searching or not ready yet: they only read."""
+        self._called_off.set()
         pool, self._pool = cast('asyncio.Task[ProcessPoolExecutor]', self._pool), None
         with suppress(SearchError):
             (await pool).kill_workers()

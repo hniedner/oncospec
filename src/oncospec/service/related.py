@@ -242,7 +242,9 @@ def _entry(row: Item) -> dict[str, object]:
         if row[column]
     ]
     value_domain = cast('dict[str, object]', shaped(_document(row, 'domain'), {**_DOMAIN}))
-    value_domain |= {'word': related.DOMAIN_WORDS[cast('int', row['domain_word'])], 'valueCount': row['held']}
+    value_domain['word'] = related.DOMAIN_WORDS[cast('int', row['domain_word'])]
+    if row['held'] is not None:  # else the element has no value domain
+        value_domain['valueCount'] = row['held']
     if row['shared'] is not None:
         value_domain['meanings'] = {'common': row['shared'], 'together': row['meanings']}
         value_domain['written'] = {'common': row['alike'], 'together': row['written']}
@@ -440,8 +442,9 @@ class RelatedElements:
             began, last = _continued(cursor, asked, answer)
             release = await continued(read.connection, terminology, began, answer)
         if release is None:
+            there = 'is there' if cursor is None else 'was there when this walk began'
             hierarchy: dict[str, object] = {
-                'noHierarchy': 'no NCIt release is there to say what is narrower or broader'
+                'noHierarchy': f'no NCIt release {there} to say what is narrower or broader'
             }
         else:
             found = await checked(read.connection, release, [])

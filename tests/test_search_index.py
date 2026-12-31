@@ -9,6 +9,7 @@ from importlib.metadata import version as package_version
 import inspect
 import json
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -428,6 +429,20 @@ def test_an_index_whose_digest_is_missing_or_another_is_refused(words_state: Pat
         _ = open_index(tmp_path, _loaded(words_state))
     digest.unlink()
     with pytest.raises(SearchError, match='sha256'):
+        _ = open_index(tmp_path, _loaded(words_state))
+
+
+def test_a_file_the_search_package_cannot_read_is_refused_by_name_though_its_digest_is_right(
+    words_state: Path, tmp_path: Path
+) -> None:
+    path = build(words_state, tmp_path)
+    path.chmod(0o644)
+    _ = path.write_bytes(b'no index of this package')
+    digest = tmp_path / _both(path)[1]
+    digest.chmod(0o644)
+    _ = digest.write_text(f'{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n')
+
+    with pytest.raises(SearchError, match=re.escape(str(path))):
         _ = open_index(tmp_path, _loaded(words_state))
 
 

@@ -397,6 +397,26 @@ test('with none that differs in the value domain alone, nothing is said of those
 	expect(shown()).not.toMatch(/only in the value domain/);
 });
 
+test('of an element without a value domain, none is said to differ in the value domain alone', async () => {
+	const without = { ...element };
+	delete without.valueDomain;
+	const count = {
+		objectClass: 'same-concepts',
+		property: 'same-concepts',
+		valueDomain: 'not-related',
+		count: 2
+	} as const;
+	await open(
+		{ rows: ROWS, counts: [count] },
+		{ [ELEMENT]: () => Response.json({ ...elementAnswer, dataElement: without }) }
+	);
+
+	await waitFor(() => {
+		expect(shown()).toContain('2 related data elements, the closest first.');
+	});
+	expect(shown()).not.toMatch(/only in the value domain/);
+});
+
 test('related elements without an NCIt release say that nothing is narrower or broader', async () => {
 	await open({ ...listed, noHierarchy: true });
 	await rowsStand();
@@ -527,6 +547,13 @@ test('the row with a list, beside this free entry, say how many values it has', 
 	await rowsStand();
 
 	expect(text(cell('Zeta Colour', 3))).toBe('not related list of 7 values');
+});
+
+test('a row whose element has no value domain says so', async () => {
+	await open({ rows: [related('700201', 'Zeta Colour', { valueDomain: { word: 'not-related' } })], counts: COUNTS });
+	await rowsStand();
+
+	expect(text(cell('Zeta Colour', 3))).toBe('not related no value domain');
 });
 
 test('related elements beyond the first page come on demand', async () => {

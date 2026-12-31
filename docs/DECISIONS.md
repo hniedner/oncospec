@@ -1922,7 +1922,7 @@ platform routes and the contract itself, and for 200, 304 and HEAD alike. Proble
 ## D41 · Searches run in processes of their own, four at once (advisor's ruling, 2026-12-30)
 
 One server process, and beside it four processes that only search (`oncospec serve --search-processes`, 1 to 16). They
-are Python's own process pool, started anew and not forked; each opens the index files read-only and holds no
+are Python's own process pool, started anew and not forked; each opens the index files, only reads them, and holds no
 connection of the store. This replaces the threads of #42, which shared one processor and searched three at once.
 
 - **Why.** The owner's goal is four people who search at the same moment, answered within a second, 95 of 100 times
@@ -1957,14 +1957,51 @@ connection of the store. This replaces the threads of #42, which shared one proc
 - **A search that nobody waits for any more** keeps its place until its process is done with it. At A8's limit a timer
   ends it there. Python acts on it between two of its own steps, so a search that waits inside SQLite ends with that
   wait. That needs somebody who locks the index file, in a folder the service may only read.
+  A process that is still not done ten seconds after that limit hangs. The service then ends its processes and starts
+  new ones, so that no place is lost for good; searches that run in the others at that moment are 503 too.
 - **A process that ends by itself** (killed, out of memory) ends the pool; that is how Python's pool works. The searches
   that ran are 503 `search-unavailable`, the log says it once, and new processes start, which takes about 1.5 s. Where
   the system can start none, searches stay 503 with the reason in the log, and each further one tries again.
+  Python's pool watches a new process only from its next task on; on Linux the death of the process started last was
+  therefore noticed only after a minute. One empty task after the start repairs it (seen on Linux with Python 3.14.11).
 - **No process stays behind:** a clean end kills them, since they only read; and each watches the service and ends when it
   is gone, also after `kill -9`.
-- **The price:** about 380 MB more memory, a start one second longer, and about 135 lines of our own.
+- **After an outside reader** (31 December 2026) found six gaps, each shown by a test first: a process that hangs at the
+  start ends the start after a minute, where it blocked the start and the stop; a start that is called off ends what it
+  had begun, and closes the store; a system without a free thread is treated like one without a free process, where
+  searches had failed with 500 until a restart; a search gets a point in time as its limit, so one that its process
+  takes late does not begin with a full allowance; a process that starts later refuses an index file of another build than
+  the service checked, whose hits it had served under the old cursors; and a process that hangs with a search is
+  replaced, where the search had kept its place for ever.
+  The point in time relies on one steady clock for all processes of a computer. Linux and macOS have it, though Python
+  does not promise it, and asyncio's own loop uses it; another loop (uvloop) would have to be checked first (#157).
+- **The price:** about 380 MB more memory, a start one second longer, and about 175 lines of our own.
+- **Coverage** leaves out the five functions that run in a search process: it is killed at its end and writes no figures.
+  Measured once with processes that are asked to end instead, the tests reach 98 % of the file (31 December 2026).
 - **Why it stands here and not in the search package (D29).** The package answers one search; how many run at once and
   in which processes is the service's choice. The owner tied "four at once within one second" to the package's 1.1 on
   2026-12-24. For the search by words over OncoSpec's own index the goal is met hereby. For the search by meaning and
   the combined one on PostgreSQL it is still wanted there: in the trial of 2026-12-30 the combined search answered 80 to
   96 of 100 usual questions within a second for four users.
+
+## D42 · The caDSR read routes are checked and M2.1 closes (31 December 2026)
+
+M2.1 serves the published caDSR export: data elements and their parts, values and uses (B2 to B4), the lists of contexts,
+statuses and schemes (B7), and related data elements (B14). Its rules are D36, D37 and D39.
+
+- **Against the export.** `scripts/compare_registry_routes.py`, a reader of its own that shares no code with the service,
+  compared 520 data elements (500 drawn by a fixed rule, and special cases) and everything that belongs to them: 96,791
+  comparisons, no difference, and every one of the 137 fields the export uses is served
+  (`docs/evidence/m2.1-registry-routes-2026-07-01.json`).
+- **Time.** On the owner's Mac, 30 December 2026, 18:41 to 18:45 PST, a backup running, otherwise quiet: 95 of 100 answers
+  within 9 ms for a data element, its parts and its values, 47 ms for the list of related elements and 36 ms for their
+  counts, with one client and with four at once. The slowest was a list's first request, 206 ms; it is counted once.
+  The groups of related elements came after that run; they were timed on four elements only, with the longest lists among
+  them: 95 of 100 answers within 56 ms or less (#187).
+- **Fresh testers.** Two, who had only the contract, the threat page and a running service, each with rows of its own:
+  forged values, refusals, logs and other origins; caches, changing states and content. So each row had one tester, not
+  the two of D26 (the supervisor for the owner, 31 December 2026, for the budget).
+  They found no wrong content, no leak and no failure. What they did find is repaired in the contract's words (when the
+  list of related elements is symmetric, which words are equally close, how a code is written) and in the sentence for
+  a walk that began without an NCIt release, or stands as a gap on the threat page.
+- **Not checked:** cost by somebody independent (D28, #107).

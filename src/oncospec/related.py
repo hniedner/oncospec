@@ -158,7 +158,8 @@ _BELOW_AND_ABOVE: Final = """
 # elements retired and archived are listed too. `near` holds the primary codes related to this element's.
 _WORDED: Final = """
 with me as materialized (select * from {schema}.related_elements where public_id = $1 and version = $2),
-mine as materialized (select d.* from {schema}.related_domains d join me using (domain)),
+-- One row, empty where the element has no value domain.
+mine as materialized (select d.* from me left join {schema}.related_domains d using (domain)),
 near as materialized (
     {near}
 ),
@@ -224,7 +225,7 @@ worded as materialized (  -- so that a filter does not change how the words are 
         case when d.held > 0 and mine.held > 0 then d.written + mine.written - coalesce(a.n, 0) end as written,
         e.class_codes, e.class_main, e.property_codes, e.property_main, d.public_id || '@' || d.version as domain_key
     from listed join {schema}.related_elements e on e.element = listed.element cross join me cross join mine
-    join {schema}.related_domains d on d.domain = e.domain
+    left join {schema}.related_domains d on d.domain = e.domain
     left join near c on c.kind = 'class' and c.code = e.class_main and (e.class_ncit or c.word = 1)
     left join near p on p.kind = 'property' and p.code = e.property_main and (e.property_ncit or p.word = 1)
     left join shared s on s.domain = e.domain left join alike a on a.domain = e.domain

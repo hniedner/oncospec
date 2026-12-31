@@ -340,7 +340,7 @@ PROPERTIES: Final = (
     ('C900190*', 1, 0),
     *((f'C900{n}*', 2 if n == 222 else 1, 0) for n in range(221, 231)),
     (f'{P}* C900501', 2, 0),
-    (f'{P}* C900502', 1, 0),
+    (f'{P}* C900502~', 1, 0),  # beside it another source's code, which the release holds as a code of its own
     (f'{FAR}*', 1, 0),
     (None, 1, 0),
 )
@@ -609,8 +609,8 @@ def test_retired_elements_count_and_order_the_groups_only_with_retired_include(r
 
 
 def test_a_concept_is_named_as_the_release_names_it_and_has_no_name_where_the_release_lacks_it(rich: Served) -> None:
-    """Given groups of concepts the release holds and of codes it does not (`C900,7`, `C900 8`), then each concept of
-    the release has the name the concept read gives it, and the others have a code alone."""
+    """Given groups of concepts the release holds, of codes it does not (`C900,7`, `C900 8`) and of another source's
+    code, then each concept of the release has the name the concept read gives it, and the others have a code alone."""
     body = answered(rich.client, groups_path('1@1'))
 
     narrower = body['objectClass']['narrower']['groups'][0]['concept']
@@ -618,6 +618,11 @@ def test_a_concept_is_named_as_the_release_names_it_and_has_no_name_where_the_re
     assert body['objectClass']['samePrimary']['groups'][2]['concepts'] == [
         {'code': 'C900,7'},
         {'code': M, 'name': f'name of {M}'},
+    ]
+    # Another source's code that reads as one of the release's gets no name; the concept beside it has its own.
+    assert body['property']['samePrimary']['groups'].pop()['concepts'] == [
+        {'code': P, 'name': f'name of {P}'},
+        {'code': 'C900502'},
     ]
     for concept in (*_concepts_of(body['objectClass']), *_concepts_of(body['property'])):
         code = concept['code']
@@ -816,10 +821,12 @@ def test_the_filter_of_a_group_narrows_together_with_the_lists_other_filters(ric
 
 NOTHING: Final = {
     'a concept no element has': of_concept('object-class', 'C999999'),
+    'its own primary concept, as if it were narrower': of_concept('object-class', 'C900110'),
+    'a narrower concept, as if it were a set beside its own': of_set('object-class', ['C900122']),
     'a code of another form': of_concept('property', 'no, such code'),
     'the longest value of a concept': of_concept('object-class', 'C' * 512),
     'a set no element has': of_set('object-class', ['C900110', 'C999999']),
-    'the longest value of a set': of_set('property', ['C' * 255, 'D' * 256]),
+    'the longest value of a set': of_set('property', ['C' * 1023, 'D' * 1024]),
     'a domain no element has': of_domain('999999999'),
     'a domain at another version': of_domain('50000', '9.99'),
 }
@@ -836,6 +843,7 @@ BY_CONCEPT: Final = 'component=object-class&primary=C900122'
 BY_SET: Final = 'component=object-class&concepts=C900110%7CC900501'
 BY_DOMAIN: Final = 'component=value-domain&domain=50000@1'
 LONG: Final = 'C' * 513
+LONG_SET: Final = 'C' * 2049  # 100 concepts of an item, the most the build takes (D37), fit below
 
 
 def test_the_names_of_concepts_are_looked_up_by_the_index_of_their_codes(database: Database, rich: Served) -> None:
@@ -889,7 +897,7 @@ REFUSED_FILTERS: Final = {
         for held in ('50000', '50000@', '@1', 'abc@1', '050000@1', '50000@latest', '50000@1@1')
     },
     'a concept too long': f'component=object-class&primary={LONG}',
-    'a set too long': f'component=object-class&concepts={LONG}',
+    'a set too long': f'component=object-class&concepts={LONG_SET}',
     'a component twice': f'component=object-class&{BY_CONCEPT}',
     'a concept twice': f'{BY_CONCEPT}&primary=C900122',
     'a set twice': f'{BY_SET}&concepts=C900110',

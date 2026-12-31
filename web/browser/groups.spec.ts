@@ -175,7 +175,7 @@ test('whichever script of the picture does not come, the page says so and has th
 
 	for (const path of picture)
 		await test.step(path, async () => {
-			const context = await browser.newContext({ baseURL }); // one that has none of the scripts yet
+			const context = await browser.newContext(baseURL ? { baseURL } : {}); // one that has none of the scripts yet
 			const fresh = await context.newPage();
 			await fresh.route(
 				(url) => url.pathname === path,

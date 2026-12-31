@@ -27,13 +27,15 @@
 		item: string;
 		/** The element's own components, for the middle of a picture. */
 		parts: Parts;
+		/** Whether the element has a value domain, from which another's can differ. */
+		inDomain: boolean;
 		api: Api;
 		choice: Choice;
 		onchoice: (choice: Choice) => void;
 		/** Called as a button is pressed that goes: takes the focus to the heading. */
 		settle: () => void;
 	}
-	let { release, item, parts, api, choice, onchoice, settle }: Props = $props();
+	let { release, item, parts, inDomain, api, choice, onchoice, settle }: Props = $props();
 
 	const related = untrack(() => new Related(api, release, item)); // the page is made anew for another element
 	void related.count();
@@ -49,7 +51,7 @@
 
 	const number = (count: number) => count.toLocaleString('en-US');
 	let all = $derived(related.counts?.total ?? (related.whole ? related.total : undefined));
-	let apart = $derived(related.counts && differingInDomain(related.counts));
+	let apart = $derived(inDomain && related.counts && differingInDomain(related.counts));
 	let filtered = $derived(query !== '');
 	$effect(() => {
 		if (choice.picture) untrack(() => void related.group());

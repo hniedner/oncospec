@@ -66,6 +66,7 @@ from tests.service_support import load_registry_state
 from tests.service_support import made_role
 from tests.service_support import parts_of
 from tests.service_support import sql
+from tests.service_support import trace_of
 from tests.store_support import FIXTURE_VERSION
 from tests.store_support import SYNTHETIC_VERSION
 from tests.store_support import load_current
@@ -950,10 +951,13 @@ def test_a_search_past_the_limit_is_unavailable_and_keeps_its_place_until_its_pr
             third = pool.submit(running.get, searching('gamma'))
             _ = wait([third], timeout=2 * SHORT)  # past the quarter: a third that waits in the pool would now run
 
-        for response in (*answers, third.result(timeout=20)):
+        refused = [*answers, third.result(timeout=20)]
+        for response in refused:
             _unanswered(response)
         messages = [record.getMessage() for record in caplog.records if record.getMessage().startswith('no search (')]
         assert ['no answer within' in message for message in messages] == [True] * 3, messages
+        for response in refused:  # the number in a reader's refusal finds the line about it
+            assert sum(trace_of(response)['trace'] in message for message in messages) == 1, messages
 
         _limit(monkeypatch, LONG)
         assert answered(running, searching('gamma'))['total'] == 3
