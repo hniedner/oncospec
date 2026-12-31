@@ -38,6 +38,8 @@ _START: Final = 60.0
 """The longest a start of the processes takes, in seconds: none waits for ever, nor does the service for one."""
 _LOOK: Final = 0.1
 """How often a start looks whether it was called off or its time is over, in seconds."""
+_OVERDUE: Final = 10.0
+"""How long after its time a search may still run, in seconds: by then its process hangs, and is ended."""
 
 # --- in a search process ---
 
@@ -210,12 +212,23 @@ class SearchProcesses:
             self._free.release()
             raise
 
+        overdue = loop.call_at(until + _OVERDUE, self._end_stuck, pool)
+
+        def over() -> None:
+            overdue.cancel()
+            self._free.release()
+
         def ended(_search: Future[Found]) -> None:
             with suppress(RuntimeError):  # the loop is closed: the service has stopped before the search did
-                _ = loop.call_soon_threadsafe(self._free.release)
+                _ = loop.call_soon_threadsafe(over)
 
         running.add_done_callback(ended)
         return running
+
+    def _end_stuck(self, pool: asyncio.Task[ProcessPoolExecutor]) -> None:
+        """End `pool`'s processes, one of which hangs with a search, and with them the searches that keep places."""
+        self._start_anew(pool, f'a search did not end within {_OVERDUE:g} s of its time')
+        pool.result().kill_workers()
 
     def _start_anew(self, pool: asyncio.Task[ProcessPoolExecutor], reason: str) -> None:
         """Start new processes in place of `pool`'s, once, however many searches find that they have ended."""

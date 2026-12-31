@@ -21,6 +21,7 @@ from multiprocessing.process import BaseProcess
 import os
 import signal
 import subprocess
+import time
 from typing import TYPE_CHECKING
 from typing import Final
 
@@ -615,3 +616,44 @@ def test_a_new_search_process_does_not_search_another_index_put_in_the_place_of_
         for _ in range(3):
             _unavailable(running.get(FOUND))
         assert f'{index.name} is not the index' in caplog.text
+
+
+def test_a_search_process_that_never_goes_on_is_replaced_and_its_place_is_free_again(
+    index: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Given a service with one search process, which hangs with a search in it, when the search's time has long been
+    over, then a new process takes its place without anybody's help, and the log says why, once."""
+    monkeypatch.setattr(searching_in, '_OVERDUE', 1.0)
+
+    with TestClient(_app(index, 1), follow_redirects=False) as running:
+        [stuck] = pids()
+        _limit(monkeypatch, 1.0)
+        with stopped(1):
+            _unavailable(running.get(FOUND))
+            _limit(monkeypatch, 16.0)
+
+            _answers_again(running)
+
+            assert stuck not in pids()
+        assert [warning for warning in _warnings(caplog) if 'new search processes start' in warning] == [
+            'a search did not end within 1 s of its time; new search processes start'
+        ]
+
+
+def test_a_search_that_ended_in_time_has_its_process_kept(
+    index: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Given a search that was answered, when the time passes at which one that hangs would be ended, then its process
+    is still there."""
+    monkeypatch.setattr(searching_in, '_OVERDUE', 0.1)
+    _limit(monkeypatch, 1.0)
+
+    with TestClient(_app(index, 1), follow_redirects=False) as running:
+        before = pids()
+        assert answered(running, FOUND)['total'] > 0
+
+        time.sleep(1.5)
+
+        assert pids() == before
+        assert answered(running, FOUND)['total'] > 0
+        assert _warnings(caplog) == []
