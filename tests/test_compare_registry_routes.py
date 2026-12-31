@@ -606,7 +606,7 @@ def test_a_list_of_three_pages_is_walked_to_its_end() -> None:
     report = compared(three_pages())
 
     assert report.failures == []
-    assert report.compared == {'B3': 3, 'B3 paging': 4}
+    assert report.compared == {'B3': 3, 'B3 paging': 5}
 
 
 def one_later(pages: Pages) -> None:
@@ -619,6 +619,11 @@ def ends_early(pages: Pages) -> None:
 
 def never_ends(pages: Pages) -> None:
     pages[f'{LIST}?cursor=c2'].update(next=f'{LIST}?cursor=c2', nextCursor='c2')
+
+
+def empty_last(pages: Pages) -> None:
+    pages[f'{LIST}?cursor=c3'] = pages[f'{LIST}?cursor=c2'] | {'usedBy': []}
+    pages[f'{LIST}?cursor=c2'].update(next=f'{LIST}?cursor=c3', nextCursor='c3')
 
 
 def turned(**changed: object) -> Callable[[Pages], None]:
@@ -636,12 +641,22 @@ def without_a(name: str) -> Callable[[Pages], None]:
         (one_later, r'B3 .*used-by page 2 \.usedBy\[0\]\.id: expected "100", served "101"'),
         (ends_early, r'B3 paging .*\.entries: expected 250, served 200'),
         (never_ends, r'B3 paging .*\.entries: expected 250'),
+        (empty_last, r'B3 paging .*\.pages: expected 3, served 4'),
         (turned(nextCursor='c3'), r'B3 paging .*\.next of page 2'),
         (turned(nextCursor=None), r'B3 paging .*\.next of page 2'),
         (without_a('next'), r'B3 paging .*\.next of page 3'),
         (without_a('nextCursor'), r'B3 paging .*\.next of page 3'),
     ],
-    ids=['shifted', 'ends early', 'never ends', 'another cursor', 'no cursor', 'next left out', 'cursor left out'],
+    ids=[
+        'shifted',
+        'ends early',
+        'never ends',
+        'an empty last page',
+        'another cursor',
+        'no cursor',
+        'next left out',
+        'cursor left out',
+    ],
 )
 def test_a_fault_in_the_pages_of_a_list_is_named(change: Callable[[Pages], None], said: str) -> None:
     pages = three_pages()

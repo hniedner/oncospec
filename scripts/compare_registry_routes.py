@@ -260,6 +260,8 @@ class Run:
             pages.append(body)
             following = cast('str | None', body.get('next'))
             self.report.add(f'{route} paging', request, _paging(path, body, len(pages)))
+        needed = max(1, -(-total // rd.PAGE))
+        self.report.add(f'{route} paging', request, differences(needed, len(pages), '.pages'))
         return pages
 
     def listed(
