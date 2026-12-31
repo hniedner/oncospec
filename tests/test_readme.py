@@ -35,6 +35,7 @@ import yaml
 from oncospec import cadsr
 from oncospec import cli
 from oncospec import ncit
+from oncospec import search
 from oncospec import service
 from oncospec.service import create_app
 from tests.readme_support import CONSOLE
@@ -475,6 +476,7 @@ def test_an_oncospec_command_of_the_readme_is_accepted_by_the_program(
 
     monkeypatch.setattr(ncit, 'build', replaced('ncit'))
     monkeypatch.setattr(cadsr, 'build', replaced('cadsr'))
+    monkeypatch.setattr(search, 'build', replaced('index'))
     monkeypatch.setattr(service, 'serve', replaced('serve'))
     monkeypatch.setattr(cli, '_store', stored)
 
