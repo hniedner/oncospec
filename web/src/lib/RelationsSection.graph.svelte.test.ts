@@ -91,3 +91,81 @@ test("the table's losing its pointed row does not take away the mark of the node
 		expect(row('Above').classList).toContain('sdt-pointed');
 	});
 });
+
+/** The section of C9 with a second parent, C7, which the release names and does not hold: no `active`, no name. */
+async function withMissingParent() {
+	drawing.props = undefined;
+	const asked: string[] = [];
+	const answer = (path: string) => {
+		if (path.includes('/relationships?')) return { relationships: [], total: 0, next: null };
+		if (path.endsWith('/parents')) return { parents: [], total: 0, next: null };
+		if (path.endsWith('/children')) return { children: [], total: 0, next: null };
+		return {
+			results: [
+				{ key: 'C1', outcome: 'found', concept: { code: 'C1' } },
+				{ key: 'C2', outcome: 'found', concept: { code: 'C2' } },
+				{ key: 'C7', outcome: 'not_found' }
+			]
+		};
+	};
+	render(RelationsSection, {
+		release: { terminology: 'ncit', version: '26.09d', current: true },
+		concept: { code: 'C9', name: 'Middle' },
+		named: 'C9 Middle',
+		parents: { items: [item('C1', 'Above'), { code: 'C7', edges: [] }], total: 2, next: null },
+		children: { items: [item('C2', 'Below')], total: 1, next: null },
+		api: new Api((path) => {
+			asked.push(path as string);
+			return Promise.resolve(Response.json(answer(path as string)));
+		}),
+		view: { view: 'side', filter: '', order: '', page: 1, unknown: [] },
+		onview: vi.fn()
+	});
+	await waitFor(() => {
+		expect(drawing.props).toBeDefined();
+	});
+	return { asked };
+}
+/** The cell of a concept's row in the column of the name given. */
+function cell(concept: string, column: string) {
+	const heads = screen.getAllByRole('columnheader').map((head) => head.textContent.trim());
+	const at = heads.findIndex((head) => head.startsWith(column));
+	return (row(concept) as HTMLTableRowElement).cells[at]?.textContent.replace(/\s+/g, ' ').trim();
+}
+
+test('a parent that the release does not hold reads "not in this release" where its semantic types would stand', async () => {
+	await withMissingParent();
+
+	await waitFor(() => {
+		expect(cell('Above', 'Semantic type')).toBe('none'); // the types are read: a held concept has none
+	});
+	expect(cell('C7', 'Semantic type')).toBe('not in this release');
+});
+
+test('the graph offers to open a parent that the release holds, not one that it does not', async () => {
+	const { asked } = await withMissingParent();
+	const open = () => screen.queryByRole('button', { name: 'Open its parents and children' });
+	const choose = (id: string) => {
+		(given('onnodeclick') as (node: { id: string }, how: object) => void)({ id }, { additive: false });
+	};
+	const twice = (id: string) => {
+		(given('onnodedblclick') as (node: { id: string }, how: object) => void)({ id }, { additive: false });
+	};
+
+	choose('C7');
+	await waitFor(() => {
+		expect(given('selected')).toEqual(['C7']);
+	});
+	expect(open()).toBeNull();
+	twice('C7');
+	choose('C1');
+	await waitFor(() => {
+		expect(open()).not.toBeNull();
+	});
+	twice('C1');
+
+	await waitFor(() => {
+		expect(asked).toContain('/terminology/ncit@26.09d/concepts/C1/parents');
+	});
+	expect(asked.filter((path) => path.includes('/concepts/C7/'))).toEqual([]);
+});

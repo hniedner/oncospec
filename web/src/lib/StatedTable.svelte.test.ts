@@ -138,6 +138,30 @@ test('roles are told in words; what is excluded, an alternative, retired or not 
 	expect(onview).toHaveBeenLastCalledWith(expect.objectContaining({ group: 'roles' }));
 });
 
+test('while a page has not come, a role of a union stays an alternative, unless it is stated by itself', async () => {
+	const inMember = (member: number) => ({ direction: 'outgoing', nesting: [{ operator: 'unionOf', member }] });
+	const pain = held('C1', 'Pain');
+	const cough = stated('R1', held('C2', 'Cough'));
+	// Pain stands in both members read; whether it stands in the third as well, the page that did not come says.
+	const answers: Record<string, object> = {
+		[own]: page([stated('R1', pain, inMember(0)), stated('R1', pain, inMember(1)), cough], 4, '/more'),
+		[others]: page([]),
+		[KINDS]: kinds
+	};
+	section(answers, 'roles');
+	await waitFor(() => {
+		expect(screen.getByRole('alert').textContent).toContain('Not all relations came.');
+	});
+
+	expect(rows().toSorted()).toEqual(['has finding Cough C2', 'has finding one of several alternatives Pain C1']);
+
+	answers['/more'] = page([stated('R1', pain, inMember(2))], 4);
+	await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+	await waitFor(() => {
+		expect(rows().toSorted()).toEqual(['has finding Cough C2', 'has finding Pain C1']);
+	});
+});
+
 test('a group still being read says so, whatever ends beside it, and nothing is asked for twice', async () => {
 	const names = later(kinds);
 	const more = later(page([stated('R1', held('C2', 'Cough'))], 2));

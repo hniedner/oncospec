@@ -18,6 +18,8 @@
 		<ConceptLink {release} concept={into} /> <code>{into.code}</code>, {standing(into)}.
 	</p>
 {:else}
-	{#if events}<p>The release names no concept in its place.</p>
+	{#if events}
+		{const retired = $derived(events.findLast(({ action }) => action === 'retire'))}
+		<p>{retired ? `It was retired on ${retired.date}. ` : ''}The release names no concept in its place.</p>
 	{:else}<p>The history of this release is not published, so it does not say what took its place.</p>{/if}
 {/each}

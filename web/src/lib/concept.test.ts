@@ -55,7 +55,7 @@ test('the semantic types of a list are told once each, "none" only of a concept 
 
 	expect(typeWords({ active: true, semanticTypes: [word, 'Finding', word] })).toBe('Neoplastic Process, Finding');
 	expect(typeWords({ active: false })).toBe('none');
-	expect(typeWords({})).toBe('');
+	expect(typeWords({})).toBe('not in this release');
 });
 
 const event = (action: Event['action'], reference?: Event['reference']): Event => ({
@@ -98,7 +98,9 @@ test.each([
 	['merge', sarcoma, { text: 'Merged into', into: sarcoma }],
 	['merge', { code: 'C21' }, { text: 'Another concept was merged into this one' }],
 	['split', sarcoma, { text: 'Split into', into: sarcoma }],
-	['split', { code: 'C21' }, { text: 'Split; a part keeps this code' }]
+	['split', { code: 'C21' }, { text: 'Split; a part keeps this code' }],
+	['merge', undefined, { text: 'Merged' }],
+	['split', undefined, { text: 'Split' }]
 ] as const)('a %s row naming %o is told', (action, reference, told) => {
 	expect(eventText(event(action, reference), 'C21')).toEqual(told);
 });
