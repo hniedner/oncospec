@@ -586,7 +586,7 @@ def _manifest_fault(manifest: dict[str, object]) -> str | None:
     if len(named) != 1:
         which = 'both a terminology and a registry' if named else 'neither a terminology nor a registry'
         return f'names {which}; a state names one'
-    return _kind_fault(named[0], manifest) or (_history_fault(manifest) if named[0] == 'terminology' else None)
+    return _kind_fault(named[0], manifest) or _history_fault(named[0], manifest)
 
 
 def _kind_fault(name: str, manifest: dict[str, object]) -> str | None:
@@ -606,8 +606,11 @@ def _kind_fault(name: str, manifest: dict[str, object]) -> str | None:
     return None
 
 
-def _history_fault(manifest: dict[str, object]) -> str | None:
-    """Whether the manifest's `history` holds neither the file's `name` nor, in its place, that of the `absent` one."""
+def _history_fault(name: str, manifest: dict[str, object]) -> str | None:
+    """Whether the `history` of a terminology's manifest holds neither the file's `name` nor, in its place, that of the
+    `absent` one, or a registry's manifest holds any."""
+    if name == 'registry':
+        return 'names a history, which a registry state has none of' if 'history' in manifest else None
     history = manifest.get('history')
     if isinstance(history, dict) and ('name' in history) != ('absent' in history):
         return None
