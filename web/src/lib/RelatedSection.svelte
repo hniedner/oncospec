@@ -143,7 +143,27 @@
 			</button>
 		{/each}
 	</div>
-	<div class="related">
+	{#if choice.picture}
+		{#if related.groups}
+			<GroupsPicture groups={related.groups} {parts} {release} choice={choice.picture} {onchoice} />
+		{:else if related.groupsFailed}
+			<div>
+				<p role="alert">The groups did not come.</p>
+				<button
+					type="button"
+					class="plain"
+					onclick={() => {
+						again(() => related.group());
+					}}
+				>
+					Try again
+				</button>
+			</div>
+		{:else}
+			<p class="quiet">Loading the groups…</p>
+		{/if}
+	{/if}
+	<div class={['related', { alone: choice.picture }]}>
 		<div>
 			<p class="row">
 				<span role="status">{shown}</span>
@@ -209,24 +229,7 @@
 			{/if}
 		</div>
 		{#if choice.picture}
-			{#if related.groups}
-				<GroupsPicture groups={related.groups} {parts} {release} choice={choice.picture} {onchoice} />
-			{:else if related.groupsFailed}
-				<div>
-					<p role="alert">The groups did not come.</p>
-					<button
-						type="button"
-						class="plain"
-						onclick={() => {
-							again(() => related.group());
-						}}
-					>
-						Try again
-					</button>
-				</div>
-			{:else}
-				<p class="quiet">Loading the groups…</p>
-			{/if}
+			<!-- The picture stands above the table. -->
 		{:else if related.counts}
 			<RelatedGrid counts={related.counts} {choice} {onchoice} />
 		{:else if related.countsFailed}
@@ -256,7 +259,7 @@
 
 	/* Beside the table only where its four columns have room. */
 	@media (width >= 1200px) {
-		.related {
+		.related:not(.alone) {
 			grid-template-columns: minmax(0, 1fr) minmax(0, 27rem);
 		}
 	}

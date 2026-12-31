@@ -13,7 +13,11 @@ const table = (page: Page) =>
 const names = (page: Page) => table(page).getByRole('link');
 const by = (page: Page, name: string) =>
 	page.getByRole('group', { name: 'Related data elements by' }).getByRole('button', { name, exact: true });
-const same = (page: Page) => page.getByRole('button', { name: /^Same concepts/ });
+const same = (page: Page) => page.getByRole('listitem').getByRole('button', { name: /^Same concepts/ });
+/** The groups as a list, closed beside the picture of a wide window. */
+const openList = (page: Page) => page.getByText('The groups as a list').click();
+/** The button that the package lays over the node of the picture that the keys act on. */
+const drawn = (page: Page) => region(page, /grouped by/).locator('.skg-current');
 const said = (page: Page, words: string) => page.getByRole('status').filter({ hasText: words });
 
 test('the related elements are grouped by a component, and a group shows its own in the table', async ({ page }) => {
@@ -30,6 +34,7 @@ test('the related elements are grouped by a component, and a group shows its own
 	await by(page, 'Object class').click();
 
 	const groups = region(page, '3 related data elements, grouped by object class');
+	await openList(page);
 	await expect(groups).toContainText('Patient');
 	await expect(groups).toContainText(
 		'2 of the 3 related data elements are in the groups shown here; 1 has an unrelated object class.'
@@ -60,6 +65,7 @@ test('a group stands in the address, comes back with Back, and opens from a link
 	const chosen = `${ADDRESS}?by=object-class&side=same`;
 	await page.goto(ADDRESS);
 	await by(page, 'Object class').click();
+	await openList(page);
 	await same(page).click();
 	await expect(page).toHaveURL(chosen);
 	await expect(names(page)).toHaveCount(2);
@@ -69,6 +75,7 @@ test('a group stands in the address, comes back with Back, and opens from a link
 	await page.goBack();
 
 	await expect(page).toHaveURL(chosen);
+	await openList(page);
 	await expect(same(page)).toHaveAttribute('aria-pressed', 'true');
 	await expect(names(page)).toHaveCount(2);
 
@@ -84,6 +91,8 @@ test('the switch and the groups are worked with the keyboard', async ({ page, br
 	await tabTo(page, browserName, by(page, 'Object class'));
 	await page.keyboard.press('Enter');
 	await expect(by(page, 'Object class')).toBeFocused();
+	await tabTo(page, browserName, page.getByText('The groups as a list'));
+	await page.keyboard.press('Enter');
 	await tabTo(page, browserName, same(page));
 	await page.keyboard.press('Space');
 
@@ -93,6 +102,41 @@ test('the switch and the groups are worked with the keyboard', async ({ page, br
 	await page.keyboard.press('Space');
 	await expect(same(page)).toHaveAttribute('aria-pressed', 'false');
 	await expect(names(page)).toHaveCount(3);
+});
+
+test('a group of the picture is reached with the arrows and pressed, and the list says so too', async ({
+	page,
+	browserName
+}) => {
+	await page.goto(`${ADDRESS}?by=object-class`);
+	await tabTo(page, browserName, drawn(page));
+	await expect(drawn(page)).toHaveAccessibleName('Same concepts, 2');
+	await page.keyboard.press('ArrowRight');
+	await expect(drawn(page)).toHaveAccessibleName('Patient');
+	await page.keyboard.press('ArrowLeft');
+	await expect(drawn(page)).toHaveAccessibleName('Same concepts, 2');
+	await page.keyboard.press('Enter');
+
+	await expect(names(page)).toHaveCount(2);
+	await openList(page);
+	await expect(same(page)).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the script that draws comes with the first picture only, and not on a phone', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 800 });
+	const scripts: string[] = [];
+	page.on('request', (request) => {
+		if (request.resourceType() === 'script') scripts.push(request.url());
+	});
+	await page.goto(`${ADDRESS}?by=object-class`);
+	await expect(same(page)).toBeVisible();
+	const narrow = scripts.length;
+	await expect(drawn(page)).toHaveCount(0);
+
+	await page.setViewportSize({ width: 1280, height: 800 });
+
+	await expect(drawn(page)).toBeVisible();
+	expect(scripts.length).toBeGreaterThan(narrow);
 });
 
 test('groups that did not come are read again, and the table stays', async ({ page }) => {
@@ -107,14 +151,17 @@ test('groups that did not come are read again, and the table stays', async ({ pa
 	down = false;
 	await page.getByRole('button', { name: 'Try again' }).click();
 
+	await openList(page);
 	await expect(same(page)).toBeVisible();
 	await expect(failed).toHaveCount(0);
 });
 
 test('axe finds nothing on the groups with one chosen, light and dark', async ({ page }) => {
 	await page.goto(`${ADDRESS}?by=object-class&side=same`);
+	await openList(page);
 	await expect(same(page)).toHaveAttribute('aria-pressed', 'true');
 	await expect(names(page)).toHaveCount(2);
+	await expect(drawn(page)).toBeVisible();
 
 	expect(await findings(page), 'light').toEqual([]);
 	await page.emulateMedia({ colorScheme: 'dark' });

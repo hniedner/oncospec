@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
 	import type { Release } from './address';
-	import ConceptLink from './ConceptLink.svelte';
 	import type { Choice, GroupChoice, Parts } from './element';
 	import { emptyOf, entriesOf, headingOf, remainderOf, sameChoice, type Entry, type Groups } from './groups';
+	import GroupsList from './GroupsList.svelte';
 
 	interface Props {
 		groups: Groups;
@@ -16,87 +17,56 @@
 	let by = $derived(choice.by);
 	let empty = $derived(emptyOf(groups, parts, by));
 	let entries = $derived(entriesOf(groups, parts, by));
-	let isDomain = $derived(by === 'value-domain');
-	const number = (count: number) => count.toLocaleString('en-US');
 
-	/** The places in the order they are read, each with its heading. */
-	let places = $derived(
-		(
-			[
-				['middle', isDomain ? 'This value domain' : 'This data element'],
-				['left', 'The same'],
-				['above', isDomain ? 'Conceptual domain' : 'Broader concepts, the nearest first'],
-				['right', 'The same primary concept, with others or alone'],
-				['below', 'Narrower concepts, the most used first'],
-				['around', 'Value domains with something in common, the closest first']
-			] satisfies [Entry['place'], string][]
-		)
-			.map(([place, heading]) => ({ place, heading, held: entries.filter((entry) => entry.place === place) }))
-			.filter(({ held }) => held.length)
+	/** On a phone the groups stand in the list alone, and the script that draws is not loaded. */
+	const wide = new MediaQuery('width >= 700px');
+	const drawing = () => import('./GroupsDrawing.svelte');
+
+	/** What the places of the picture mean, for those that hold something. */
+	const WHERE: [Entry['place'], string][] = [
+		['above', 'Above: broader concepts, the nearest first'],
+		['right', 'Right: the same primary concept, with others or alone'],
+		['below', 'Below: narrower concepts, the most used first'],
+		['left', 'Left: the same concepts']
+	];
+	let where = $derived(
+		by === 'value-domain'
+			? 'Left and right: value domains with something in common, the closest first · Above: the conceptual domain'
+			: WHERE.filter(([place]) => entries.some((entry) => entry.place === place))
+					.map(([, said]) => said)
+					.join(' · ')
 	);
 
-	const press = (entry: Entry) => {
-		onchoice({ picture: sameChoice(entry.choice, choice) ? { by } : (entry.choice ?? { by }) });
+	const press = ({ choice: pressed }: Entry) => {
+		if (pressed) onchoice({ picture: sameChoice(pressed, choice) ? { by } : pressed });
 	};
-	/** The names of the element's own concepts, for the links of the middle. */
-	let own = $derived(
-		new Map(
-			[...(parts.objectClass?.concepts ?? []), ...(parts.property?.concepts ?? [])].map(({ code, name }) => [
-				code.trim(),
-				name
-			])
-		)
-	);
 </script>
+
+{#snippet list()}
+	<GroupsList {entries} {parts} {release} {choice} onpress={press} />
+{/snippet}
 
 <section aria-labelledby="groups">
 	<h3 id="groups">{headingOf(groups, by)}</h3>
 	{#if empty}
 		<p>{empty}</p>
 	{:else}
-		{#each places as { place, heading, held } (place)}
-			<h4>{heading}</h4>
-			<ul class="items">
-				{#each held as entry (entry.name)}
-					<li>
-						{#if entry.choice}
-							<button
-								type="button"
-								class="plain"
-								aria-pressed={sameChoice(entry.choice, choice)}
-								onclick={() => {
-									press(entry);
-								}}
-							>
-								{entry.name}
-							</button>
-						{:else}
-							<strong>{entry.name}</strong>
-						{/if}
-						{#if entry.count}<span>{number(entry.count)}</span>{/if}
-						{#if entry.note}<span class="quiet">{entry.note}</span>{/if}
-						{#each entry.leads as code (code)}
-							{const name = $derived(entry.choice ? entry.name.replace(/ alone$/, '') : own.get(code))}
-							<span class="quiet">page of <ConceptLink {release} concept={{ code, name }} /></span>
-						{/each}
-					</li>
-				{/each}
-			</ul>
-		{/each}
+		{#if wide.current}
+			<p class="quiet">{where}</p>
+			{#await drawing()}
+				<p class="quiet">Loading the picture…</p>
+			{:then { default: GroupsDrawing }}
+				<GroupsDrawing {entries} {choice} label={headingOf(groups, by)} onpress={press} />
+			{:catch}
+				<p role="status">The picture did not load. The list has the same groups.</p>
+			{/await}
+			<details>
+				<summary>The groups as a list, with the pages of their concepts</summary>
+				{@render list()}
+			</details>
+		{:else}
+			{@render list()}
+		{/if}
 		<p>{remainderOf(groups, by)}</p>
 	{/if}
 </section>
-
-<style>
-	li {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.25rem 0.5rem;
-		align-items: baseline;
-		margin-block: 0.25rem;
-	}
-
-	h4 {
-		margin-block: 0.75rem 0.25rem;
-	}
-</style>
