@@ -2355,6 +2355,314 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/contexts':
+    get:
+      operationId: 'listContexts'
+      x-operation: 'B7'
+      summary: 'The contexts the data elements of the current caDSR export stand in.'
+      description: >-
+        Every value this export uses, each with how many of its data elements carry it, retired ones included. They are
+        spelled as the export spells them and never corrected. This is not caDSR's official list, which the export does
+        not hold. By name, then by the decimal number the version is, then by its text. Not paged: the list is whole. Takes no query parameter.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The contexts, and the export they were read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContextsList'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headListContexts'
+      x-operation: 'B7'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/workflow-statuses':
+    get:
+      operationId: 'listWorkflowStatuses'
+      x-operation: 'B7'
+      summary: 'The workflow statuses the data elements of the current caDSR export carry.'
+      description: >-
+        Every value this export uses, each with how many of its data elements carry it, retired ones included. They are
+        spelled as the export spells them and never corrected. This is not caDSR's official list, which the export does
+        not hold. In the order of their characters. Not paged: the list is whole. Takes no query parameter.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The workflow statuses, and the export they were read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowStatusesList'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headListWorkflowStatuses'
+      x-operation: 'B7'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/registration-statuses':
+    get:
+      operationId: 'listRegistrationStatuses'
+      x-operation: 'B7'
+      summary: 'The registration statuses the data elements of the current caDSR export carry.'
+      description: >-
+        Every value this export uses, each with how many of its data elements carry it, retired ones included. They are
+        spelled as the export spells them and never corrected. This is not caDSR's official list, which the export does
+        not hold. In the order of their characters. Not paged: the list is whole. Takes no query parameter.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The registration statuses, and the export they were read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationStatusesList'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headListRegistrationStatuses'
+      x-operation: 'B7'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/classification-schemes':
+    get:
+      operationId: 'listClassificationSchemes'
+      x-operation: 'B7'
+      summary: 'The classification schemes the data elements of the current caDSR export are classified in.'
+      description: >-
+        Every value this export uses, each with how many of its data elements carry it, retired ones included. They are
+        spelled as the export spells them and never corrected. This is not caDSR's official list, which the export does
+        not hold. By name, then by public id as a number, then by the decimal number the version is, then by its text. Not paged: the list is whole. Takes no query parameter.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The classification schemes, and the export they were read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassificationSchemesList'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headListClassificationSchemes'
+      x-operation: 'B7'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
   '/registry/value-domains/{id}@{v}/permissible-values':
     get:
       operationId: 'listPermissibleValues'
@@ -5178,6 +5486,148 @@ components:
           maxItems: 100
           items:
             $ref: '#/components/schemas/DataElementVersion'
+    ListNote:
+      description: >-
+        Says that these are the values this export uses, not caDSR's official list.
+      type: 'string'
+      minLength: 1
+    CarrierCount:
+      description: >-
+        How many data elements of the export carry the value, retired ones included; each version of a data element
+        counts by itself, and once.
+      type: 'integer'
+      minimum: 1
+    WithoutCount:
+      description: >-
+        How many data elements of the export carry no value of this kind.
+      type: 'integer'
+      minimum: 0
+    ListedContext:
+      description: >-
+        A context, by its name and version as the export writes them.
+      type: 'object'
+      additionalProperties: false
+      required: ['count']
+      minProperties: 2
+      properties:
+        name:
+          type: 'string'
+        version:
+          type: 'string'
+        count:
+          $ref: '#/components/schemas/CarrierCount'
+    ListedStatus:
+      description: >-
+        A status, as the export writes it.
+      type: 'object'
+      additionalProperties: false
+      required: ['value', 'count']
+      properties:
+        value:
+          type: 'string'
+        count:
+          $ref: '#/components/schemas/CarrierCount'
+    ListedScheme:
+      description: >-
+        A classification scheme. A data element that names it by several of its items counts once.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version', 'count']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        name:
+          type: 'string'
+        context:
+          $ref: '#/components/schemas/ItemContext'
+        count:
+          $ref: '#/components/schemas/CarrierCount'
+    ContextsList:
+      description: >-
+        The contexts the data elements of the current export carry, all of them and never cut: an export
+        with more than 1,000 is not built.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'note', 'contexts', 'without']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        note:
+          $ref: '#/components/schemas/ListNote'
+        contexts:
+          type: 'array'
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/ListedContext'
+        without:
+          $ref: '#/components/schemas/WithoutCount'
+    WorkflowStatusesList:
+      description: >-
+        The workflow statuses the data elements of the current export carry, all of them and never cut: an export
+        with more than 1,000 is not built.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'note', 'workflowStatuses', 'without']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        note:
+          $ref: '#/components/schemas/ListNote'
+        workflowStatuses:
+          type: 'array'
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/ListedStatus'
+        without:
+          $ref: '#/components/schemas/WithoutCount'
+    RegistrationStatusesList:
+      description: >-
+        The registration statuses the data elements of the current export carry, all of them and never cut: an export
+        with more than 1,000 is not built.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'note', 'registrationStatuses', 'without']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        note:
+          $ref: '#/components/schemas/ListNote'
+        registrationStatuses:
+          type: 'array'
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/ListedStatus'
+        without:
+          $ref: '#/components/schemas/WithoutCount'
+    ClassificationSchemesList:
+      description: >-
+        The classification schemes the data elements of the current export carry, all of them and never cut: an export
+        with more than 1,000 is not built.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'note', 'classificationSchemes', 'without']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        note:
+          $ref: '#/components/schemas/ListNote'
+        classificationSchemes:
+          type: 'array'
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/ListedScheme'
+        without:
+          $ref: '#/components/schemas/WithoutCount'
     ReferenceCheck:
       description: >-
         What the release named in `checkedAgainst` says of a code: `active`; `retired`, where it marks the concept
