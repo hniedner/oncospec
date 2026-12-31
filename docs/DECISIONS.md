@@ -972,7 +972,7 @@ Design, for every terminology route that follows A2 (tracker #1218, #1219, #1220
   must vary it or make it weak. A 304 and a HEAD have no body, so they name the state only through
   `Content-Location` and the representation stored by the client. There is no `Last-Modified`: the release's date is
   not an HTTP-date and the load time is no change of content.
-- **Cache lifetimes.** A read that names its release `public, max-age=86400`, a `current` read `public, max-age=60`,
+- **Cache lifetimes** (replaced by D40). A read that names its release `public, max-age=86400`, a `current` read `public, max-age=60`,
   a problem `no-store` (D16). Not `immutable` for a year: the state is immutable, the representation is not (the next
   milestones add to A2's shape, a projection may be fixed, the licence statement is this project's), and a browser
   holding an immutable answer never revalidates, so its tag cannot help it. The long lifetime comes with a stable
@@ -1362,6 +1362,9 @@ This narrows D2's "cloud second" to AWS.
   - trace context on stored answers: a cache in front removes or rewrites `traceparent` on the answers it stores, so
     one caller's trace-id is not handed to the next (X13). Not `Vary: traceparent`, which would end caching, nor
     `no-cache="traceparent"`, which caches support unevenly.
+- **Open, settings at connect (D40):** the service names `statement_timeout` and `default_transaction_read_only` when it
+  connects. They stand above a stricter value of the reader's role, and a pooler between (PgBouncer) refuses settings it
+  does not know.
 - **Open, the collation (#40, from #90's review):** A4's and A5's text orders follow the database's collation.
   `oncospec_full` is created builtin `C.UTF-8`. The AWS database is created the same way, or the queries say
   `collate "C"`.
@@ -1800,7 +1803,7 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
   decimal number the version is. Its cursor is bound to the kind, the item and the export. Table layout 4 of caDSR adds
   one index for each of the five lists: the longest (7,021 users) took 105 ms without and at most 13 ms with it.
   Each page counts and sorts all users of the part again, so its cost grows with their number; the export bounds it.
-- **Lifetime.** No registry answer is kept for a day, also when the request names the NCIt release: the export behind
+- **Lifetime** (replaced by D40). No registry answer is kept for a day, also when the request names the NCIt release: the export behind
   it is always the current one. All are kept 60 seconds and then revalidated. The tag is the hash of the body, and the
   body names the export and, where references are checked, the NCIt release, so the tag changes when either does. The
   same holds for the related list and its counts. Test with the first route that checks references (#162): after
@@ -1820,8 +1823,8 @@ page of a list was followed by a second read of full concepts for one short fiel
 - **As the release has it:** its order, its spelling, and twice where it states one twice (the pages show each once; no
   concept of 26.09d does). Absent where it states none. The entries stay in the full view's `properties`.
 - **A browser that kept a list of the day before** shows "none" for its concepts until that list is a day old: D17's
-  lifetime, and one user today. It ends when every answer is asked for again (`no-cache` with the tag; ruled on 30
-  December 2026, built after this); how long a shared cache may keep one is settled with #157.
+  lifetime, and one user today. It ends with D40 (every answer is asked for again); how long a shared cache may keep
+  one is settled with #157.
 - **One summary, not two:** a field that only some lists carry would have to be explained at each of them.
 - **No query more:** every row's stored document is read already.
 - **What it costs, on 26.09d:** the checks of A3, A4, A5, A9 and A17 compared every page again, now with the types as the
@@ -1868,3 +1871,27 @@ coordinator, read by the advisor.
 - **The type of a free entry** is worked out here from the datatype's name; the contract states the rule. It is coarse: of
   this export's datatypes BOOLEAN, ISO21090PQv1.0 and "Numeric Alpha DVG" come out as text, ISO21090PQTIMEv1.0 as a date.
 - **Not done:** curators have not yet said whether they read the words as they are meant.
+
+## D40 · Every answer is asked for again (advisor's ruling, 2026-12-30)
+
+This replaces D17's bullet on cache lifetimes and D37's on lifetime. Every answer with an `ETag` says
+`Cache-Control: no-cache`: a browser may keep it, but asks the service before each use, and gets a 304 without a body
+while nothing has changed. That holds for reads of a named release as for `current`, for the registry, the search, the
+platform routes and the contract itself, and for 200, 304 and HEAD alike. Problems and POST answers stay `no-store`.
+
+- **Why.** An address can come to answer something else while the browser still holds the old answer: after an
+  activation (`current`, a minute), and after another build of one release was loaded (a day). D17 took a state's
+  content for unchangeable, which it is; but a corrected build is loaded into a new database (D13) and served at the
+  same address. D26 forbids an answer from the earlier state; its test compared tags only, not what a browser may use
+  without asking.
+- **Who met it:** whoever loaded a new build and looked at it in the same browser the same day. An answer stored before
+  this change keeps its old lifetime, a day at most.
+- **What it costs:** one short question for each stored answer. The service still works the answer out to compare its
+  tag, so a 304 saves the transfer, not the work.
+- **The pages:** their first document asks again too (`no-cache`, as before); their files carry a hash in their names and
+  are kept for a year.
+- **What the contract promises:** only that every answer is asked for again. How long a cache in front may keep one is
+  decided with the cloud version (#157), where the way to the service is longer.
+- **Late work.** The database ends a query itself shortly after the longest time limit, so that a query whose
+  cancellation was lost ends too. `Retry-After` is a suggested wait and promises nothing about the work before it. A
+  search that has begun runs to its end.

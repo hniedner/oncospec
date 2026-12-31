@@ -13,7 +13,6 @@ from fastapi import Request  # noqa: TC002 (FastAPI resolves a route's annotatio
 from fastapi.responses import Response  # noqa: TC002 (as above)
 
 from oncospec.queries import document_of
-from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import CursorParam
 from oncospec.service.answers import check_query
 from oncospec.service.answers import tagged
@@ -159,4 +158,4 @@ class PermissibleValues:
             'nextCursor': following,
         }
         location = {} if named in {None, terminology} else {'Content-Location': named_path(path, named, cursor)}
-        return tagged(request, body, {'Cache-Control': CURRENT_CACHE, **location})
+        return tagged(request, body, location)

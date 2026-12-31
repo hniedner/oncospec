@@ -15,7 +15,6 @@ from fastapi import Request  # noqa: TC002 (FastAPI resolves a route's annotatio
 from fastapi.responses import Response  # noqa: TC002 (as above)
 
 from oncospec.queries import document_of
-from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import CursorParam
 from oncospec.service.answers import check_query
 from oncospec.service.answers import tagged
@@ -288,7 +287,7 @@ class RegistryParts:
         view = _view(part, item, found) | ({'valueCount': values} if part.key == 'valueDomain' else {})
         said = {} if part.role is None else against(found)
         body = {'state': answer, 'license': registry_license(answer), **said, part.key: view}
-        headers = {'Cache-Control': CURRENT_CACHE}
+        headers: dict[str, str] = {}
         if release is not None and (named := f'{release.source}@{release.version}') != terminology:
             path = f'/registry/{self.path}/{public_id}@{version}'
             headers['Content-Location'] = named_path(path, named, None)
@@ -338,4 +337,4 @@ class RegistryParts:
             'next': None if following is None else named_path(path, None, following),
             'nextCursor': following,
         }
-        return tagged(request, body, {'Cache-Control': CURRENT_CACHE})
+        return tagged(request, body)

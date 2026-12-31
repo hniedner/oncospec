@@ -18,7 +18,6 @@ from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route'
 
 from oncospec import related
 from oncospec.queries import document_of
-from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import CursorParam
 from oncospec.service.answers import check_query
 from oncospec.service.answers import tagged
@@ -325,4 +324,4 @@ def _located(path: str, release: str | None, query: str, cursor: str | None) -> 
 
 def _tagged(request: Request, body: dict[str, object], begun: _Read, terminology: str | None, located: str) -> Response:
     location = {} if begun.named in {None, terminology} else {'Content-Location': located}
-    return tagged(request, body, {'Cache-Control': CURRENT_CACHE, **location})
+    return tagged(request, body, location)

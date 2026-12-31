@@ -87,7 +87,6 @@ if TYPE_CHECKING:
 
 ROUTE: Final = '/terminology/{t}@{v}/concepts:search'
 PAGE: Final = 20
-CACHE: Final = 'public, max-age=60, must-revalidate'
 LONG: Final = 60.0
 """A time limit, and the longest a held search waits, that no passing test reaches."""
 SHORT: Final = 1.5
@@ -251,12 +250,11 @@ def test_a_text_no_name_holds_a_word_of_is_an_empty_list(client: TestClient) -> 
     assert (body['hits'], body['total'], body['next'], body['nextCursor']) == ([], 0, None, None)
 
 
-def test_a_search_of_current_names_the_pinned_url_with_its_query_and_both_are_cached_a_minute(
+def test_a_search_of_current_names_the_pinned_url_with_its_query(
     client: TestClient,
 ) -> None:
-    """Given the second page of a search read as `current` and pinned, then both are cached for a minute and then
-    revalidated, since an index can be made again for the same release; `current` alone has a `Content-Location`, the
-    pinned path with the query; the tag is the body's SHA-256."""
+    """Given the second page of a search read as `current` and pinned, then `current` alone has a `Content-Location`,
+    the pinned path with the query; the tag is the body's SHA-256."""
     cursor = cursor_of(client, searching('lump'))
 
     current = client.get(searching('lump', 'current', cursor=cursor))
@@ -265,7 +263,6 @@ def test_a_search_of_current_names_the_pinned_url_with_its_query_and_both_are_ca
     assert (current.status_code, pinned.status_code) == (200, 200), current.text
     assert current.headers['content-location'] == searching('lump', cursor=cursor)
     assert 'content-location' not in pinned.headers
-    assert [answer.headers['cache-control'] for answer in (current, pinned)] == [CACHE, CACHE]
     assert pinned.headers['etag'] == f'"{hashlib.sha256(pinned.content).hexdigest()}"'
 
 

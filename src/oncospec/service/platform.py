@@ -7,7 +7,6 @@ from fastapi import Request  # noqa: TC002 (FastAPI resolves a route's annotatio
 from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route's annotations at run time)
 
 from oncospec import contract
-from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import check_query
 from oncospec.service.answers import tagged
 from oncospec.service.keys import MAX_BODY
@@ -38,7 +37,7 @@ class Platform:
             }
             for entry, _date in await listed(self.reads, 'P1')
         ]
-        return tagged(request, {'states': states}, {'Cache-Control': CURRENT_CACHE})
+        return tagged(request, {'states': states})
 
     async def list_limits(self, request: Request) -> Response:
         """P5: each built operation's time limit, by operation id, as the service holds its reads to it (X10), and
@@ -49,10 +48,10 @@ class Platform:
             {'operation': name, 'timeLimitSeconds': seconds, **bounds.get(name, {})}
             for name, seconds in sorted(TIME_LIMITS.items())
         ]
-        return tagged(request, {'limits': limits}, {'Cache-Control': CURRENT_CACHE})
+        return tagged(request, {'limits': limits})
 
 
 async def served_contract(request: Request) -> Response:
     """P5: the contract the service answers by, tagged and cached as the other routes; a query is refused."""
     check_query(request, frozenset())
-    return tagged(request, contract.document(), {'Cache-Control': CURRENT_CACHE})
+    return tagged(request, contract.document())
