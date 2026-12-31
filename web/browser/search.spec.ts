@@ -253,7 +253,7 @@ test('a search is headed by its text, names it in the title and says how it matc
 	await expect(heading(page)).toHaveText('Search for “shelf”');
 	await expect(page).toHaveTitle(/^Search for “shelf”/);
 	await expect(main(page)).toContainText(
-		'Concepts with any of these words in one of their names, the best match first.'
+		"Concepts with any of these words in one of their names, best match first in OncoSpec's order, not NCIt's."
 	);
 	await expect(main(page).getByText(wholeWords)).toBeHidden();
 	await main(page).getByText('How is this ordered?').click();
