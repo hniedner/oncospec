@@ -303,6 +303,7 @@ def test_contexts_and_schemes_are_by_name_then_id_as_a_number_then_version_as_a_
         ('n', '999', '2.31'),
         ('Z', '5000', '1'),
         ('n', '999', '1'),
+        (None, '3', '1'),  # without a name, last
     ]
     rows = [
         bare_row(tags(CONTEXTNAME=name, CONTEXTVERSION=version), str(9001 + place))
@@ -319,12 +320,13 @@ def test_contexts_and_schemes_are_by_name_then_id_as_a_number_then_version_as_a_
         *(('n', version) for version in versions),
         ('Ä', '1'),
     ]
-    assert [(entry['name'], entry['id'], entry['version']) for entry in lists[SCHEMES][0]] == [
+    assert [(entry.get('name'), entry['id'], entry['version']) for entry in lists[SCHEMES][0]] == [
         ('Z', '5000', '1'),
         ('a', '1', '1'),
         *(('n', '999', version) for version in versions),
         ('n', '1000', '1'),
         ('Ä', '2', '1'),
+        (None, '3', '1'),
     ]
 
 
