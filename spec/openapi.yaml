@@ -23,7 +23,7 @@ info:
     `/problems/unknown-route`: an encoded slash never stands for a separator of the path.
 
 
-    Paging (X4). A list of A4, and the top concepts (A17), are read in pages of 100, a search (A8) in pages of 20, by an opaque
+    Paging (X4). A list of A4, and the top concepts (A17), are read in pages of 100, a search (A8, S1) in pages of 20, by an opaque
     cursor, and state their `total`. Parents, children and top concepts are ordered by code number; ancestors and descendants by depth, then code number; paths step by step
     by code number from the concept up. Its `next` and `nextCursor` name the next page and are null on the last
     one, so a list never ends silently. A cursor is bound to its list, its concept, the release read and, for
@@ -46,7 +46,7 @@ info:
     by public id and version as the export writes them; one the export lacks is `/problems/unknown-registry-item`. With
     no current export every one of them is `/problems/unknown-state`, without `state`. A data element's own fields are
     all in its full view, which names its data element concept and its value domain and does not embed them. The
-    registry routes grant no cross-origin access.
+    registry routes grant no cross-origin access, nor does the search by meaning (S1).
 
 
     Trace context (X13). A valid W3C Trace Context `traceparent` keeps its trace-id; a missing, invalid or repeated
@@ -1957,6 +1957,110 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/storeUnavailableHead'
+  '/semantic/search':
+    get:
+      operationId: 'searchByMeaning'
+      x-operation: 'S1'
+      summary: 'A page of the concepts nearest to a text by its words and its meaning, best first.'
+      description: >-
+        One ranking from two searches: by the words of `q`, and by its meaning, as a language model compares it with the
+        release's texts. So a concept is found also where none of its texts holds a word of `q`: `found` says of each
+        hit which it is. Searched are the names (`P108`, `P90`) and the definitions (`P97`, `P325`). Retired concepts
+        are found too, and say so.
+
+        The ranking is computed by this project, not published by the source, and is no approved mapping: `ranking`
+        names the package and its rules, `model` the model and its revision. Both can change with a later version of
+        the service, never within one index.
+
+        Every concept is more or less near to every text, so no number of matches exists: the answer offers the best
+        100, by pages of 20, and `offered` is their number. The nearer they come to the end, the less they need to have
+        in common with `q`.
+
+        `terminology` names the release searched; without it, the current one of NCIt, which `Content-Location` then
+        names. A release without an index by meaning is `/problems/search-not-built`. The catalogue's `property` and
+        `valueSet` are not built: each is `/problems/filter-not-built`, never ignored. A text of more than 64 words is
+        `/problems/invalid-request`.
+
+        Four searches run at once. One that finds no free place, and still has none when a quarter of the operation's
+        time limit has passed since the request began, or that has no answer within the whole, is
+        `/problems/search-unavailable`; where the content store was the one waited for last, it is
+        `/problems/store-unavailable`.
+      parameters:
+        - $ref: '#/components/parameters/searchText'
+        - $ref: '#/components/parameters/searchedTypes'
+        - $ref: '#/components/parameters/searchMode'
+        - $ref: '#/components/parameters/searchedRelease'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the concepts found, in the content state the index was made from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeaningPage'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/searchUnavailable'
+    head:
+      operationId: 'headSearchByMeaning'
+      x-operation: 'S1'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/searchText'
+        - $ref: '#/components/parameters/searchedTypes'
+        - $ref: '#/components/parameters/searchMode'
+        - $ref: '#/components/parameters/searchedRelease'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the search answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/searchUnavailableHead'
   '/openapi.json':
     get:
       operationId: 'getContract'
@@ -3986,6 +4090,37 @@ components:
       schema:
         type: 'string'
         enum: ['any']
+    searchedTypes:
+      name: 'types'
+      in: 'query'
+      required: true
+      description: >-
+        What is searched, always said. `concept`: the concepts of a terminology. Further values are added when they are
+        built; what a value means never changes.
+      schema:
+        type: 'string'
+        enum: ['concept']
+    searchMode:
+      name: 'mode'
+      in: 'query'
+      required: true
+      description: >-
+        How it is searched, always said. `hybrid`: by words and by meaning, in one ranking. Of the catalogue's others,
+        `lexical` is not built here, the search by words is A8's; `semantic`, by meaning alone, comes later. Each is
+        `/problems/invalid-request`.
+      schema:
+        type: 'string'
+        enum: ['hybrid']
+    searchedRelease:
+      name: 'terminology'
+      in: 'query'
+      required: false
+      description: >-
+        The release to search, `ncit@<version>` or `ncit@current`; without it, `ncit@current`.
+      schema:
+        type: 'string'
+        pattern: '^[a-z][a-z0-9_]*@[A-Za-z0-9][A-Za-z0-9._-]*$'
+        maxLength: 65
     maxDepth:
       name: 'maxDepth'
       in: 'query'
@@ -4183,8 +4318,8 @@ components:
         type: 'string'
     ReleaseLocation:
       description: >-
-        On a registry read that did not name an NCIt release by its version: the same read with the release that was chosen.
-        It names no export.
+        On a registry read or a search by meaning (S1) that did not name an NCIt release by its version: the same read
+        with the release that was chosen. It names no export.
       required: false
       schema:
         type: 'string'
@@ -4240,7 +4375,7 @@ components:
           $ref: '#/components/headers/traceparent'
     notModifiedItem:
       description: >-
-        As `notModified`, on a registry route: no `Vary`, since it grants no cross-origin access; `Content-Location`
+        As `notModified`, on a registry route or S1: no `Vary`, since it grants no cross-origin access; `Content-Location`
         only where an NCIt release was chosen for the read.
       headers:
         ETag:
@@ -4838,6 +4973,112 @@ components:
         of:
           description: 'The first of the codes asked for to which it stands as its group says: whose parent, child or sibling it is.'
           type: 'string'
+    MeaningHit:
+      description: >-
+        A concept found: its summary as A2 projects it (absent fields as there), whether it is active, the number of
+        its children, and the text that brought it here.
+      type: 'object'
+      additionalProperties: false
+      required: ['type', 'code', 'active', 'childCount', 'found', 'matched', 'text']
+      properties:
+        type:
+          type: 'string'
+          enum: ['concept']
+        code:
+          type: 'string'
+        name:
+          $ref: '#/components/schemas/Concept/properties/name'
+        status:
+          $ref: '#/components/schemas/Concept/properties/status'
+        semanticTypes:
+          $ref: '#/components/schemas/Concept/properties/semanticTypes'
+        deprecated:
+          $ref: '#/components/schemas/Concept/properties/deprecated'
+        active:
+          $ref: '#/components/schemas/Reached/properties/active'
+        childCount:
+          $ref: '#/components/schemas/Related/properties/childCount'
+        found:
+          description: >-
+            How it was found. `words-and-meaning`: one of its texts holds a word of `q`. `meaning`: none does, only the
+            model finds it near.
+          type: 'string'
+          enum: ['words-and-meaning', 'meaning']
+        matched:
+          description: >-
+            The property of the text that matched best: `P108`, the preferred name, also where another text reads the
+            same; `P90`, a synonym; `P97`, a definition of NCI; or `P325`, one of another source.
+          type: 'string'
+          enum: ['P108', 'P90', 'P97', 'P325']
+        text:
+          description: 'That text, whole, as the release has it.'
+          type: 'string'
+    MeaningPage:
+      description: >-
+        A page of the nearest concepts, best first, by a fixed size of 20. The route takes only `q`, `types`, `mode`,
+        `terminology` and `cursor`; any other query parameter but the filters it names, or one given twice, is
+        `/problems/invalid-request`.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'q', 'types', 'mode', 'ranking', 'model', 'hits', 'offered', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        q:
+          description: 'The text as it was read.'
+          type: 'string'
+        types:
+          type: 'array'
+          minItems: 1
+          maxItems: 1
+          items:
+            type: 'string'
+            enum: ['concept']
+        mode:
+          type: 'string'
+          enum: ['hybrid']
+        ranking:
+          description: >-
+            What computed the order, in words: the package, its version, its ranking and its rule for words. A text to
+            show and to compare, not to parse.
+          type: 'string'
+        model:
+          description: >-
+            The model that computed the meaning, of the texts and of `q` alike. Values to show and to compare: another
+            model can stand here after a change of the index.
+          type: 'object'
+          additionalProperties: false
+          required: ['name', 'revision']
+          properties:
+            name:
+              description: 'The public name of the model.'
+              type: 'string'
+            revision:
+              description: 'Its weights and how they are used. Two answers with the same one come from the same model.'
+              type: 'string'
+        hits:
+          type: 'array'
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/MeaningHit'
+        offered:
+          description: >-
+            The number of hits that all pages hold together: 100, or every concept of a release with fewer. It says
+            nothing about how many are of use.
+          type: 'integer'
+          minimum: 0
+          maximum: 100
+        next:
+          description: >-
+            The path of the next page, pinned to the release read; null on the last page.
+          type: ['string', 'null']
+        nextCursor:
+          description: >-
+            The next page's cursor; null on the last page. It continues only the same text on the same release, index,
+            ranking and model.
+          type: ['string', 'null']
     TopConceptList:
       description: >-
         A page of the concepts without a parent. See `ChildList` for paging; the list is of the release and names no
