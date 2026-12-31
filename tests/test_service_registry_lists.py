@@ -25,9 +25,11 @@ from defusedxml import ElementTree
 import pytest
 import schemathesis
 
+from oncospec import service
 from oncospec import store
 from tests.service_support import CONTRACT
 from tests.service_support import answered
+from tests.service_support import assert_problem
 from tests.service_support import load_registry_state
 from tests.service_support import sql
 from tests.store_support import CADSR_FIXTURE
@@ -424,6 +426,50 @@ def test_a_corrected_export_in_the_place_of_the_first_is_counted_anew_and_an_old
             assert response.status_code == 200, path
             [entry] = response.json()[member]
             assert (entry.get('value') or entry['name']) == 'new'
+
+
+@pytest.mark.parametrize(
+    ('before', 'day'),
+    [('data_elements', '2026-07-02'), ('manifest_sha256', '2026-07-03')],
+    ids=['before the count, by a build of the same export', 'before the look for its digest, by another export'],
+)
+def test_an_export_replaced_while_it_is_read_is_not_answered_nor_kept_as_the_first(  # noqa: PLR0913, PLR0917
+    database: Database, reader: Reader, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, before: str, day: str
+) -> None:
+    """Given a first request for a list, when the store is emptied and another content is loaded in its place before
+    the query that names `before`, then the request is 503, for its counts would not be those of the export it names;
+    and when the first build is loaded again, then the list is the first one's."""
+    del reader
+    monkeypatch.setitem(service.TIME_LIMITS, 'B7', 20.0)  # the load is not to pass it
+    first, second = (bare_row(tags(CONTEXTNAME=name)) for name in ('first', 'second'))
+    replaced = False
+
+    def replace(directory: Path, row: str, day: str = '2026-07-02') -> None:
+        sql(database, 'drop schema state_1 cascade; truncate oncospec.states, oncospec.current restart identity')
+        load_export(database, directory, row, day=day)
+
+    load_export(database, tmp_path / 'first', first)
+    execute = cast('Callable[..., Awaitable[object]]', getattr(asyncpg.Connection, '_execute'))  # noqa: B009
+
+    async def meanwhile(connection: object, query: str, *args: object, **kwargs: object) -> object:
+        nonlocal replaced
+        if before in query and not replaced:
+            replaced = True
+            await asyncio.to_thread(replace, tmp_path / 'second', second, day)
+        return await execute(connection, query, *args, **kwargs)
+
+    with running_service() as client:
+        with monkeypatch.context() as patched:
+            patched.setattr(asyncpg.Connection, '_execute', meanwhile)
+            during = client.get(CONTEXTS)
+        now = answered(client, CONTEXTS)
+        replace(tmp_path / 'again', first)
+        again = answered(client, CONTEXTS)
+
+    assert replaced
+    _ = assert_problem(during, '/problems/store-unavailable')
+    assert [entry['name'] for entry in now['contexts']] == ['second']
+    assert [entry['name'] for entry in again['contexts']] == ['first']
 
 
 def _data_element_queries(monkeypatch: pytest.MonkeyPatch) -> list[str]:

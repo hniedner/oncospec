@@ -17,6 +17,8 @@ from oncospec import store
 from oncospec.contract import pattern
 from oncospec.service.answers import check_query
 from oncospec.service.answers import tagged
+from oncospec.service.problems import ProblemError
+from oncospec.service.reads import RETRY_AFTER
 from oncospec.service.reads import state_answer
 from oncospec.service.reads import within
 from oncospec.service.registry import current_export
@@ -78,6 +80,16 @@ def _entry(row: Record) -> dict[str, object]:
     return held | ({'context': context} if context else {})
 
 
+async def _digest(read: Read, state: store.State, known: str | None = None) -> str:
+    """The SHA-256 of the manifest of the content loaded as `state`; the problem `store-unavailable` where that is no
+    longer loaded, or is not `known`: a store can be made anew while it is read."""
+    for entry in await store.loaded(read.connection):
+        if entry.state == state and known in {None, entry.manifest_sha256}:
+            return entry.manifest_sha256
+    detail = 'the export was replaced while it was read; try again'
+    raise ProblemError('store-unavailable', detail, state_answer(state), {'Retry-After': RETRY_AFTER})
+
+
 class RegistryLists:
     """The registry's lists over the reader's store. Each list of an export is counted once, by the first request for
     it, and kept: counting reads every data element, which no small request may ask for again and again (D26), and a
@@ -115,10 +127,11 @@ class RegistryLists:
         return tagged(request, body)
 
     async def _counted(self, read: Read, state: store.State, name: str) -> _Counted:
-        [digest] = [entry.manifest_sha256 for entry in await store.loaded(read.connection) if entry.state == state]
+        digest = await _digest(read, state)
         async with self._counting[name]:  # requests that come together wait for one count of their list
             if (digest, name) not in self._kept:
                 rows = await read.connection.fetch(_QUERIES[name].format(schema=state.schema))
+                _ = await _digest(read, state, digest)  # else another content was counted
                 found = [(_entry(row), cast('int', row['count'])) for row in rows]
                 entries = [{**entry, 'count': count} for entry, count in found if entry]
                 without = sum(count for entry, count in found if not entry)
