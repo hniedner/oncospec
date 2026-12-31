@@ -816,6 +816,8 @@ def test_the_filter_of_a_group_narrows_together_with_the_lists_other_filters(ric
 
 NOTHING: Final = {
     'a concept no element has': of_concept('object-class', 'C999999'),
+    'its own primary concept, as if it were narrower': of_concept('object-class', 'C900110'),
+    'a narrower concept, as if it were a set beside its own': of_set('object-class', ['C900122']),
     'a code of another form': of_concept('property', 'no, such code'),
     'the longest value of a concept': of_concept('object-class', 'C' * 512),
     'a set no element has': of_set('object-class', ['C900110', 'C999999']),
