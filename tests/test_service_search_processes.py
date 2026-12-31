@@ -419,8 +419,9 @@ def _ended(served: subprocess.Popen[bytes]) -> bool:
         (signal.SIGTERM, False, True),
         (signal.SIGINT, False, True),
         (signal.SIGINT, True, True),
+        (signal.SIGINT, True, False),
     ],
-    ids=['TERM', 'TERM while searching', 'INT while searching', 'Ctrl-C while searching'],
+    ids=['TERM', 'TERM while searching', 'INT while searching', 'Ctrl-C while searching', 'Ctrl-C'],
 )
 def test_the_command_that_is_stopped_leaves_no_search_process(
     index: Path, sent: signal.Signals, whole_group: bool, searching: bool
@@ -441,6 +442,7 @@ def test_the_command_that_is_stopped_leaves_no_search_process(
             assert _ended(served.process), f'still running: {group_of(served.process.pid)}, {served.output!r}'
     # Python's own warning of semaphores that a stopped service did not give back.
     assert b'leaked' not in served.output
+    assert b'Traceback' not in served.output, served.output.decode()
 
 
 @pytest.mark.parametrize('searching', [False, True], ids=['idle', 'searching'])
