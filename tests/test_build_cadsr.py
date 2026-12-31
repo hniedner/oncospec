@@ -1927,6 +1927,25 @@ def test_classifications_that_are_no_list_are_refused(tmp_path: Path, held: str)
     assert_refused(tmp_path, {FIRST: member(row)}, 'data element', 'not a list of classification items')
 
 
+def test_a_classification_item_that_is_text_is_refused(tmp_path: Path) -> None:
+    items = '<CLASSIFICATIONSLIST_ITEM>x</CLASSIFICATIONSLIST_ITEM>'
+    row = bare_row(f'<CLASSIFICATIONSLIST>{items}</CLASSIFICATIONSLIST>\n', '20001')
+
+    assert_refused(tmp_path, {FIRST: member(row)}, 'data element', 'a classification item that holds no elements')
+
+
+@pytest.mark.parametrize('tag', ['PreferredName', 'ContextName', 'ContextVersion'])
+def test_a_classification_scheme_whose_name_or_context_is_not_text_is_refused(tmp_path: Path, tag: str) -> None:
+    """The service lists the three as text, and would else show the elements themselves as the scheme's name."""
+    scheme = f'<PublicId>1</PublicId><Version>1</Version><{tag}><Label>N</Label></{tag}>'
+    items = (
+        f'<CLASSIFICATIONSLIST_ITEM><ClassificationScheme>{scheme}</ClassificationScheme></CLASSIFICATIONSLIST_ITEM>'
+    )
+    row = bare_row(f'<CLASSIFICATIONSLIST>{items}</CLASSIFICATIONSLIST>\n', '20001')
+
+    assert_refused(tmp_path, {FIRST: member(row)}, 'classification scheme 1@1', f'its {tag} is not text')
+
+
 def test_the_bound_on_schemes_is_on_those_of_the_data_elements(tmp_path: Path) -> None:
     """Given 1,001 schemes of value domains and none of a data element, then the export is built: no list serves
     them."""
