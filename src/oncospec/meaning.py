@@ -50,6 +50,9 @@ _KINDS: Final = (
 """The texts of a concept that are searched: its preferred name, its synonyms, and its definitions by NCI and by others.
 A text that stands as several of them counts as the first."""
 _NAMES: Final = frozenset(kind.name for kind in _KINDS)
+_ATTRIBUTES: Final = ('status', 'valueSet')
+"""What a later filter will ask for, kept from the start, so that it needs no new index: a concept's statuses (`P310`)
+and the value sets that list it (its `A8` associations)."""
 OFFERED: Final = 100
 """The most concepts a search offers: every concept is near to every text in some degree, so there is no last one."""
 
@@ -165,9 +168,10 @@ def build(
     source = state.state.source
     index = SemanticIndex(tables, model, on_event=told)
     try:
-        _, rows = store.built(state_dir, 'concepts.jsonl')
+        _, associations = store.built(state_dir, 'associations.jsonl')
+        _, concepts = store.built(state_dir, 'concepts.jsonl')
         manifest = index.build(
-            _records(rows),
+            _records(concepts, _value_sets(associations)),
             [SourceRelease(source, state.state.version)],
             _profile(source, state.manifest_sha256),
             kind='sample',
@@ -182,13 +186,26 @@ def _schema(state: store.State) -> str:
 
 
 def _profile(source: str, digest: str) -> Profile:
-    return Profile(kinds=_KINDS, policies={source: TextPolicy(name='names and definitions', digest=digest)})
+    policy = TextPolicy(name='names and definitions', digest=digest)
+    return Profile(kinds=_KINDS, policies={source: policy}, attributes=_ATTRIBUTES)
 
 
-def _records(rows: Iterable[dict[str, object]]) -> Iterator[SourceRecord]:
+def _value_sets(associations: Iterable[dict[str, object]]) -> dict[str, list[str]]:
+    """The value sets of each concept that is in one."""
+    found: dict[str, list[str]] = {}
+    for row in associations:
+        if row['association'] == 'A8':
+            found.setdefault(cast('str', row['code']), []).append(cast('str', row['target']))
+    return found
+
+
+def _records(concepts: Iterable[dict[str, object]], value_sets: dict[str, list[str]]) -> Iterator[SourceRecord]:
     """One record for each concept that has a name or a definition."""
-    for row in rows:
-        annotations = cast('list[dict[str, str]]', row['annotations'])
-        texts = tuple((one['code'], one['value']) for one in annotations if one['code'] in _NAMES)
+    for concept in concepts:
+        code = cast('str', concept['code'])
+        stated = [(one['code'], one['value']) for one in cast('list[dict[str, str]]', concept['annotations'])]
+        texts = tuple((kind, text) for kind, text in stated if kind in _NAMES)
         if texts:
-            yield SourceRecord(cast('str', row['code']), texts)
+            statuses = tuple(dict.fromkeys(value for kind, value in stated if kind == 'P310'))
+            attributes = {'status': statuses, 'valueSet': tuple(dict.fromkeys(value_sets.get(code, ())))}
+            yield SourceRecord(code, texts, attributes=attributes)
