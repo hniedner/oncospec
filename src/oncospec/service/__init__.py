@@ -60,6 +60,7 @@ from oncospec.service.value_sets import ValueSets
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
     from collections.abc import Callable
+    from contextlib import AbstractAsyncContextManager
     from pathlib import Path
 
 __all__ = ['SEARCH_PROCESSES', 'TIME_LIMITS', 'ServiceError', 'create_app', 'serve']
@@ -105,14 +106,8 @@ def _registry_routes(reads: Store) -> dict[str, Callable[..., object]]:
     return routes
 
 
-def create_app(
-    pages: Path | None = None, search: Path | None = None, *, search_processes: int = SEARCH_PROCESSES
-) -> FastAPI:
-    """The service as an ASGI app; its lifespan opens the reader's connection pool and checks the role. With `pages`, it
-    also answers the web pages built in that folder; with `search`, it searches by the indexes in that one, as many
-    searches at once as there are `search_processes`."""
-    reads = Store()
-    searches = Search(reads, search, search_processes)
+def _lifespan(reads: Store, searches: Search) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
+    """From the reader's connections to the search processes and back; whatever ends it, both are closed."""
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
@@ -122,13 +117,29 @@ def create_app(
             await searches.start()
             yield
         finally:
-            await searches.close()
-            await reads.close()
+            try:
+                await searches.close()
+            finally:
+                await reads.close()
+
+    return lifespan
+
+
+def create_app(
+    pages: Path | None = None, search: Path | None = None, *, search_processes: int = SEARCH_PROCESSES
+) -> FastAPI:
+    """The service as an ASGI app; its lifespan opens the reader's connection pool and checks the role. With `pages`, it
+    also answers the web pages built in that folder; with `search`, it searches by the indexes in that one, as many
+    searches at once as there are `search_processes`."""
+    reads = Store()
+    searches = Search(reads, search, search_processes)
 
     terminology = Terminology(reads)
     platform = Platform(reads)
     hierarchy = Hierarchy(reads)
-    app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False, lifespan=lifespan)
+    app = FastAPI(
+        openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False, lifespan=_lifespan(reads, searches)
+    )
     _answer_failures(app)
     concepts = '/terminology/{t}@{v}/concepts/{code}'
     value_sets = ValueSets(reads)

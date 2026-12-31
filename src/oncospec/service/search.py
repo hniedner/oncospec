@@ -117,7 +117,9 @@ class Search:
         """Start the search processes over the opened indexes, if there are any, and wait until each can search;
         ServiceError where one cannot."""
         if self._indexes:
-            self._processes = SearchProcesses(self._number, [index.path for index in self._indexes.values()])
+            self._processes = SearchProcesses(
+                self._number, {index.path: index.build_id for index in self._indexes.values()}
+            )
             try:
                 await self._processes.ready()
             except SearchError as error:
