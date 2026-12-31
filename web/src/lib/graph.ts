@@ -6,7 +6,7 @@ export const FIRST_CHILDREN = 40;
 export const MOST = 500;
 
 /** What the graph knows of a concept. */
-export type Subject = Readonly<Pick<Item, 'code' | 'name' | 'deprecated' | 'childCount'>>;
+export type Subject = Readonly<Pick<Item, 'code' | 'name' | 'active' | 'deprecated' | 'childCount'>>;
 
 export type Look = 'this' | 'parent' | 'branch' | 'leaf';
 export interface Node {
@@ -95,6 +95,12 @@ export function merged(picture: Picture, more: Picture): Picture {
 export function fitted(picture: Picture, more: Picture): Picture | undefined {
 	const all = merged(picture, more);
 	return all.nodes.length > MOST ? undefined : all;
+}
+
+/** Those of `concepts` that stand in the picture. */
+export function drawnOf<T extends Subject>({ nodes }: Picture, concepts: readonly T[]): T[] {
+	const ids = new Set(nodes.map(({ id }) => id));
+	return concepts.filter(({ code }) => ids.has(code));
 }
 
 export const childrenDrawn = ({ edges }: Picture, code: string) => edges.filter(({ target }) => target === code).length;

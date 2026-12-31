@@ -69,7 +69,7 @@
 	{#if total === 0}<p><strong>No name holds any of these words.</strong></p>{/if}
 	<p class="quiet">
 		Concepts with any of these words in one of their names, the best match first. Words are compared as NCIt writes
-		them: “neoplasm” does not find “neoplasms”.
+		them: “neoplasm” does not find “neoplasms”. The order is not NCIt's; it is worked out by {search.ranking}.
 	</p>
 {:else if search.reason === 'not built'}
 	<p>

@@ -30,7 +30,7 @@
 
 	let list = $derived(stated.list(shown));
 	let reading = $derived(stated.reading(shown));
-	let isAlternative = $derived(alternatives(list?.items ?? []));
+	let isAlternative = $derived(alternatives(list?.items ?? [], list?.next === null));
 	let rows = $derived(
 		distinct((list?.items ?? []).filter(within(shown))).map((one) => {
 			const { code, type } = one.kind;

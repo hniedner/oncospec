@@ -482,6 +482,33 @@ test('Back from a concept shows the rows as they were, also the added ones, at t
 	await expect.poll(scrolled(page)).toBe(left);
 });
 
+test('after a second search, Back twice shows the first with its added rows, at the same place', async ({ page }) => {
+	await page.goto(address('shelf'));
+	await more(page, 20).click();
+	await expect(bodyRows(page)).toHaveCount(40);
+	const chosen = links(page).nth(34);
+	await chosen.scrollIntoViewIfNeeded();
+	await expect.poll(scrolled(page)).toBeGreaterThan(0);
+	const left = await scrolled(page)();
+	const before = await targets(page)();
+	await chosen.click();
+	await expect(heading(page)).toHaveText(/^Shelf Item \d\d$/);
+	const concept = page.url();
+	await find(page, 'kin');
+	await expect(heading(page)).toHaveText('Search for “kin”');
+	await expect(bodyRows(page)).toHaveCount(20);
+	await page.goBack();
+	await expect(page).toHaveURL(concept);
+	await expect(heading(page)).toHaveText(/^Shelf Item \d\d$/);
+
+	await page.goBack();
+
+	await expect(heading(page)).toHaveText('Search for “shelf”');
+	await expect(bodyRows(page)).toHaveCount(40);
+	await expect.poll(targets(page)).toEqual(before);
+	await expect.poll(scrolled(page)).toBe(left);
+});
+
 test('another text searched from the search page replaces the results, and the heading has the focus', async ({
 	page
 }) => {
