@@ -1938,6 +1938,8 @@ connection of the store. This replaces the threads of #42, which shared one proc
 - **No process stays behind:** a clean end kills them, since they only read; and each watches the service and ends when it
   is gone, also after `kill -9`.
 - **The price:** about 380 MB more memory, a start one second longer, and about 135 lines of our own.
+- **Coverage** leaves out the five functions that run in a search process: it is killed at its end and writes no figures.
+  Measured once with processes that are asked to end instead, the tests reach 98 % of the file (31 December 2026).
 - **Why it stands here and not in the search package (D29).** The package answers one search; how many run at once and
   in which processes is the service's choice. The owner tied "four at once within one second" to the package's 1.1 on
   2026-12-24. For the search by words over OncoSpec's own index the goal is met hereby. For the search by meaning and

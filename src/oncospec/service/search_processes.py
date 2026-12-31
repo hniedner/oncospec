@@ -37,6 +37,9 @@ _START: Final = 60.0
 
 # --- in a search process ---
 
+# `no cover`: a search process is killed at its end, so the coverage of a test run cannot see what ran in it. The tests
+# hold it from outside; D41 says how far they reach.
+
 _indexes: Final[dict[Path, Index]] = {}
 _barriers: Final[list[Barrier]] = []
 _searching: Final = threading.Event()
@@ -46,7 +49,7 @@ class _OutOfTimeError(Exception):
     """The time of a search is over. No OSError, as TimeoutError is: the package reads one as a fault of the file."""
 
 
-def _begin(together: Barrier) -> None:
+def _begin(together: Barrier) -> None:  # pragma: no cover
     """What a new search process does first. A Ctrl-C of the terminal is the service's to act on, and a service that was
     killed cannot end its processes, so each watches it."""
     _ = signal.signal(signal.SIGINT, signal.SIG_IGN)
@@ -55,19 +58,19 @@ def _begin(together: Barrier) -> None:
     _barriers.append(together)
 
 
-def _late(_signal_number: int, _frame: object) -> None:
+def _late(_signal_number: int, _frame: object) -> None:  # pragma: no cover
     if _searching.is_set():  # else the search ended as its time did, and the error would end the process
         raise _OutOfTimeError
 
 
-def _end_with_the_service() -> None:
+def _end_with_the_service() -> None:  # pragma: no cover
     service = multiprocessing.parent_process()
     if service is not None:
         service.join()
         os._exit(1)
 
 
-def _open(paths: list[Path]) -> None:
+def _open(paths: list[Path]) -> None:  # pragma: no cover
     """Open the indexes and wait until every process has, so that each process takes exactly one of these calls."""
     [together] = _barriers
     try:
@@ -78,7 +81,7 @@ def _open(paths: list[Path]) -> None:
     _ = together.wait(_START)
 
 
-def _search(path: Path, text: str, page: tuple[int, int], seconds: float) -> Found:
+def _search(path: Path, text: str, page: tuple[int, int], seconds: float) -> Found:  # pragma: no cover
     """The search, a page of limit and offset, ended with TimeoutError after `seconds`."""
     limit, offset = page
     try:
