@@ -2,7 +2,7 @@ import type { components } from './api-types';
 import type { Release } from './address';
 import { ProblemError, type Api } from './api.svelte';
 import { counted, type Item } from './concept';
-import { around, fitted, homeOf, joined, merged, type Picture, type Subject } from './graph';
+import { around, drawnOf, fitted, homeOf, joined, merged, type Picture, type Subject } from './graph';
 import { childrenOf, parentsOf } from './page';
 import { readOn, type Row } from './relations';
 
@@ -67,7 +67,11 @@ export class GraphState {
 		const of = (wanted: Row['relation']) => rows.filter(({ relation }) => relation === wanted);
 		return around(this.#page, of('Parent'), of('Child'), this.#home);
 	});
-	readonly picture = $derived(merged(this.#first, this.#added));
+	/** All that is drawn; a parent or child of the page's concept has its edge to it, whatever brought it in. */
+	readonly picture = $derived.by(() => {
+		const all = merged(this.#first, this.#added);
+		return merged(all, this.#around(drawnOf(all, this.#rows())));
+	});
 
 	constructor(page: Subject, rows: () => readonly Row[], read: (code: string) => Promise<Neighbours>) {
 		this.#page = page;
@@ -97,17 +101,14 @@ export class GraphState {
 			return;
 		}
 		const drawn = this.picture.nodes.map(({ id }) => id);
-		const fresh = rows.filter(({ code }) => !drawn.includes(code));
-		const fits = this.#add(
-			joined(
-				this.#page,
-				fresh.filter(({ relation }) => relation === 'Parent'),
-				fresh.filter(({ relation }) => relation === 'Child'),
-				this.#home
-			)
-		);
+		const fits = this.#add(this.#around(rows.filter(({ code }) => !drawn.includes(code))));
 		if (!fits) this.full = { code: rows.length === 1 ? codes[0] : undefined };
 		this.chosen = [...others, ...(fits ? codes : codes.filter((code) => drawn.includes(code)))];
+	}
+
+	/** Whether there is anything to open: the release names some parents that it does not hold. */
+	opens({ code, active }: Subject): boolean {
+		return active !== undefined || code === this.#page.code;
 	}
 
 	/**
@@ -116,7 +117,7 @@ export class GraphState {
 	 */
 	async open(code: string): Promise<boolean> {
 		const concept = this.picture.nodes.find(({ id }) => id === code)?.data;
-		if (this.reading !== undefined || !concept) return false;
+		if (this.reading !== undefined || !concept || !this.opens(concept)) return false;
 		const name = concept.name ?? code;
 		this.chosen = [code];
 		this.failed = this.full = undefined;
@@ -170,6 +171,12 @@ export class GraphState {
 
 	leave(): void {
 		this.#era += 1;
+	}
+
+	/** The page's concept with these of its parents and children. */
+	#around(rows: readonly Row[]): Picture {
+		const of = (wanted: Row['relation']) => rows.filter(({ relation }) => relation === wanted);
+		return joined(this.#page, of('Parent'), of('Child'), this.#home);
 	}
 
 	/** Adds to the picture if all of it has room. */

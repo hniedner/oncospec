@@ -110,9 +110,16 @@
 					<span class="quiet">{counted(chosen.data.childCount, 'child', 'children')}</span>
 				{/if}
 				{#if chosen.type === 'parent' && page}<span class="quiet">parent of {page.data.name ?? page.id}</span>{/if}
-				<button type="button" class="plain" aria-disabled={graph.reading !== undefined} onclick={() => open(chosen.id)}>
-					{reading ? 'Reading its parents and children…' : 'Open its parents and children'}
-				</button>
+				{#if graph.opens(chosen.data)}
+					<button
+						type="button"
+						class="plain"
+						aria-disabled={graph.reading !== undefined}
+						onclick={() => open(chosen.id)}
+					>
+						{reading ? 'Reading its parents and children…' : 'Open its parents and children'}
+					</button>
+				{/if}
 				{#if inTable}
 					<button
 						type="button"
