@@ -396,6 +396,26 @@ test('with none that differs in the value domain alone, nothing is said of those
 	expect(shown()).not.toMatch(/only in the value domain/);
 });
 
+test('of an element without a value domain, none is said to differ in the value domain alone', async () => {
+	const without = { ...element };
+	delete without.valueDomain;
+	const count = {
+		objectClass: 'same-concepts',
+		property: 'same-concepts',
+		valueDomain: 'not-related',
+		count: 2
+	} as const;
+	await open(
+		{ rows: ROWS, counts: [count] },
+		{ [ELEMENT]: () => Response.json({ ...elementAnswer, dataElement: without }) }
+	);
+
+	await waitFor(() => {
+		expect(shown()).toContain('2 related data elements, the closest first.');
+	});
+	expect(shown()).not.toMatch(/only in the value domain/);
+});
+
 test('related elements without an NCIt release say that nothing is narrower or broader', async () => {
 	await open({ ...listed, noHierarchy: true });
 	await rowsStand();
