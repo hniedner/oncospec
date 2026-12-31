@@ -56,7 +56,7 @@ const release = { terminology: 'ncit', version: '26.09d', current: true };
 
 function shown(width: number, choice: GroupChoice = { by: 'object-class' }, held = parts, all = groups) {
 	const answer = { addEventListener: () => undefined, removeEventListener: () => undefined };
-	// The one form of question that the page asks: "(width >= 700px)"
+	// The one form of question that the page asks: "(width >= 1100px)"
 	vi.stubGlobal('matchMedia', (query: string) => ({
 		...answer,
 		matches: width >= Number(/>= (\d+)px/.exec(query)?.[1])
@@ -122,8 +122,8 @@ test('the frame gets the height of what stands in it', async () => {
 	});
 });
 
-test('on a phone the list stands alone and nothing that draws is loaded', async () => {
-	const onchoice = shown(390);
+test('in a narrow window the list stands alone and nothing that draws is loaded', async () => {
+	const onchoice = shown(1000);
 
 	screen.getByRole('button', { name: 'Finding' }).click();
 
@@ -138,7 +138,7 @@ test('a concept that the element names twice breaks nothing', () => {
 	const [own] = objectClass.concepts;
 	const twice = { objectClass: { ...objectClass, concepts: [...objectClass.concepts, { ...own, primary: false }] } };
 
-	shown(390, { by: 'object-class' }, twice as typeof parts);
+	shown(1000, { by: 'object-class' }, twice as typeof parts);
 
 	expect(screen.getByRole('button', { name: 'Finding' })).toBeTruthy();
 });
@@ -149,16 +149,6 @@ test('a browser that cannot draw is sent to the list', async () => {
 	await vi.waitFor(() => {
 		expect([given().messages.unsupported, given().messages.failed].every((said) => said?.includes('list'))).toBe(true);
 	});
-});
-
-test('value domains, whose words take more room, are drawn in a wider window only', () => {
-	const domain = { valueDomain: { id: '5', version: '1' }, word: 'some-in-common', count: 1 };
-	const some = { ...groups, valueDomain: { ...none, groups: [domain], sameValueDomain: 0, otherwise: 5 } };
-
-	shown(900, { by: 'value-domain' }, parts, some as unknown as Groups);
-	expect(screen.queryByText(/^Left and right/)).toBeNull();
-	shown(900);
-	expect(screen.getByText(/^Above/)).toBeTruthy();
 });
 
 test('for value domains the page names only the sides that hold something', () => {

@@ -21,11 +21,11 @@
 	let empty = $derived(emptyOf(groups, parts, by));
 	let entries = $derived(entriesOf(groups, parts, by));
 
-	/** In a narrow window the groups stand in the list alone, and the script that draws is not loaded. */
-	const wide = new MediaQuery('(width >= 700px)');
-	/** The words beside a value domain are never cut and need more room. */
-	const wider = new MediaQuery('(width >= 960px)');
-	let drawn = $derived(by === 'value-domain' ? wider.current : wide.current);
+	/**
+	 * In a narrower window the groups stand in the list alone, and the script that draws is not loaded: there would be a
+	 * third row, and a line that runs behind the groups before it looks as if it came from one of them.
+	 */
+	const wide = new MediaQuery('(width >= 1100px)');
 	const drawing = () => import('./drawings');
 
 	/** What the places of the picture mean, for those that hold something. */
@@ -61,7 +61,7 @@
 	{#if empty}
 		<p>{empty}</p>
 	{:else}
-		{#if drawn}
+		{#if wide.current}
 			<p class="quiet">{where}</p>
 			{#await drawing()}
 				<p class="quiet">Loading the picture…</p>

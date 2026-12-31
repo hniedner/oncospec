@@ -44,38 +44,46 @@
 	);
 </script>
 
-{#each places as { place, heading, held } (place)}
-	<h4>{heading}</h4>
-	<ul class="items">
-		{#each held as entry, at (at)}
-			<li>
-				{#if entry.choice}
-					<button
-						type="button"
-						class="plain"
-						aria-pressed={sameChoice(entry.choice, choice)}
-						onclick={() => {
-							onpress(entry);
-						}}
-					>
-						{entry.name}
-					</button>
-				{:else}
-					<strong>{entry.name}</strong>
-				{/if}
-				{#if entry.count}<span>{number(entry.count)}</span>{/if}
-				{#if entry.note}<span class="quiet">{entry.note}</span>{/if}
-				{#each entry.leads as code (code)}
-					{const name = $derived(entry.choice ? entry.name.replace(/ alone$/, '') : own.get(code))}
-					<span class="quiet">page of <ConceptLink {release} concept={{ code, name }} /></span>
-				{/each}
-			</li>
-		{/each}
-	</ul>
-{/each}
+<div class="columns">
+	{#each places as { place, heading, held } (place)}
+		<h4>{heading}</h4>
+		<ul class="items">
+			{#each held as entry, at (at)}
+				<li>
+					{#if entry.choice}
+						<button
+							type="button"
+							class="plain"
+							aria-pressed={sameChoice(entry.choice, choice)}
+							onclick={() => {
+								onpress(entry);
+							}}
+						>
+							{entry.name}
+						</button>
+					{:else}
+						<strong>{entry.name}</strong>
+					{/if}
+					{#if entry.count}<span>{number(entry.count)}</span>{/if}
+					{#if entry.note}<span class="quiet">{entry.note}</span>{/if}
+					{#each entry.leads as code (code)}
+						{const name = $derived(entry.choice ? entry.name.replace(/ alone$/, '') : own.get(code))}
+						<span class="quiet">page of <ConceptLink {release} concept={{ code, name }} /></span>
+					{/each}
+				</li>
+			{/each}
+		</ul>
+	{/each}
+</div>
 
 <style>
+	/* As many columns as there is room for, read one after the other. */
+	.columns {
+		columns: 22rem;
+	}
+
 	li {
+		break-inside: avoid;
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.25rem 0.5rem;
@@ -84,6 +92,7 @@
 	}
 
 	h4 {
+		break-after: avoid;
 		margin-block: 0.75rem 0.25rem;
 	}
 </style>

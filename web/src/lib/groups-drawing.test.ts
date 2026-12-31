@@ -74,7 +74,7 @@ test('the same concepts and what is not drawn look different from a group of the
 	expect(new Set(looks).size).toBe(3);
 });
 
-test.each([640, 660, 700, 800, 900, 1180])('no two groups overlap in a picture %i px wide', async (width) => {
+test.each([700, 1000, 1180])('no two groups overlap in a picture %i px wide', async (width) => {
 	const { boxes } = await laid(full, width, () => sized(180)); // as wide as a box can be
 
 	const pairs = boxes.flatMap((one, at) => boxes.slice(at + 1).filter((other) => overlap(one, other)));
@@ -83,17 +83,24 @@ test.each([640, 660, 700, 800, 900, 1180])('no two groups overlap in a picture %
 	for (const { x, y } of boxes) expect([x, y].every(Number.isFinite)).toBe(true);
 });
 
-test.each([700, 1180])('a picture %i px wide is seen whole without being made smaller', async (width) => {
+test.each([1000, 1180])('a picture %i px wide is seen whole without being made smaller', async (width) => {
 	const { boxes } = await laid(full, width);
 
 	for (const { x, width: wide } of boxes) expect(Math.abs(x) + wide / 2).toBeLessThanOrEqual(width / 2);
 });
 
-test('value domains with their words are seen whole in the narrowest window that draws them', async () => {
-	// "39 · all these meanings and more: 25 of 25" is never cut and takes about 300 px; 860 px are left of a window of 960.
-	const { boxes } = await laid([entry('middle', 'Status'), ...many('around', 9)], 860, () => sized(280));
+test('in the narrowest window that draws, 1,000 px for the picture, nine narrower groups stand in two rows', async () => {
+	const { boxes } = await laid(full, 1000, () => sized(180));
 
-	for (const { x, width } of boxes) expect(Math.abs(x) + width / 2).toBeLessThanOrEqual(430);
+	const heights = boxes.filter(({ place }) => place === 'below').map(({ y }) => y);
+	expect(new Set(heights).size).toBe(2);
+});
+
+test('and value domains with their words, which are never cut, are seen whole there', async () => {
+	// "39 · all these meanings and more: 25 of 25" takes about 300 px.
+	const { boxes } = await laid([entry('middle', 'Status'), ...many('around', 9)], 1000, () => sized(320));
+
+	for (const { x, width } of boxes) expect(Math.abs(x) + width / 2).toBeLessThanOrEqual(500);
 });
 
 test('each group stands on the side that the page names', async () => {
