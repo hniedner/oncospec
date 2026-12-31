@@ -13,6 +13,7 @@ from typing import cast
 from fastapi import Request  # noqa: TC002 (FastAPI resolves a route's annotations at run time)
 from fastapi.responses import Response  # noqa: TC002 (as above)
 
+from oncospec import store
 from oncospec.contract import pattern
 from oncospec.service.answers import check_query
 from oncospec.service.answers import tagged
@@ -24,7 +25,6 @@ from oncospec.service.registry import registry_license
 if TYPE_CHECKING:
     from asyncpg import Record
 
-    from oncospec import store
     from oncospec.service.reads import Read
     from oncospec.service.reads import Store
 
@@ -81,11 +81,12 @@ def _entry(row: Record) -> dict[str, object]:
 class RegistryLists:
     """The registry's lists over the reader's store. Each list of an export is counted once, by the first request for
     it, and kept: counting reads every data element, which no small request may ask for again and again (D26), and a
-    loaded state never changes."""
+    loaded state never changes. It is known by its manifest's SHA-256: a store made anew can give another content the
+    same names."""
 
     def __init__(self, reads: Store) -> None:
         self.reads: Final = reads
-        self._kept: Final[dict[tuple[store.State, str], _Counted]] = {}
+        self._kept: Final[dict[tuple[str, str], _Counted]] = {}
         self._counting: Final = {name: asyncio.Lock() for name in _QUERIES}
 
     async def list_contexts(self, request: Request) -> Response:
@@ -114,11 +115,12 @@ class RegistryLists:
         return tagged(request, body)
 
     async def _counted(self, read: Read, state: store.State, name: str) -> _Counted:
+        [digest] = [entry.manifest_sha256 for entry in await store.loaded(read.connection) if entry.state == state]
         async with self._counting[name]:  # requests that come together wait for one count of their list
-            if (state, name) not in self._kept:
+            if (digest, name) not in self._kept:
                 rows = await read.connection.fetch(_QUERIES[name].format(schema=state.schema))
                 found = [(_entry(row), cast('int', row['count'])) for row in rows]
                 entries = [{**entry, 'count': count} for entry, count in found if entry]
                 without = sum(count for entry, count in found if not entry)
-                self._kept[state, name] = {name: sorted(entries, key=_place), 'without': without}
-            return self._kept[state, name]
+                self._kept[digest, name] = {name: sorted(entries, key=_place), 'without': without}
+            return self._kept[digest, name]

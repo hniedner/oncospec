@@ -199,8 +199,12 @@ class _Items:
         if not isinstance(entries, list):
             raise BuildError(f'{place}: {_SCHEMES[0]} that is not a list of classification items')
         for entry in entries:
-            if isinstance(entry, dict) and _SCHEMES[1] in entry:
-                entry[_SCHEMES[1]] = self._reference('classification scheme', entry[_SCHEMES[1]], place)
+            if not isinstance(entry, dict):
+                raise BuildError(f'{place}: a classification item that holds no elements')
+            if _SCHEMES[1] in entry:
+                scheme = entry[_SCHEMES[1]]
+                entry[_SCHEMES[1]] = found = self._reference('classification scheme', scheme, place)
+                _check_scheme(cast('dict[str, Json]', scheme), found, place)
 
     def _values(self, domain: dict[str, Json], values: Json, place: str) -> list[Json]:
         """The permissible values of `domain` without their value meanings' fields, the meanings recorded; refuse a
@@ -222,6 +226,13 @@ class _Items:
             held.add(twice)
             kept.append({tag: text for tag, text in value.items() if tag not in _MEANING})
         return kept
+
+
+def _check_scheme(scheme: dict[str, Json], found: dict[str, Json], place: str) -> None:
+    """Refuse a scheme whose name or context, which the service lists as text, is none."""
+    for tag in ('PreferredName', 'ContextName', 'ContextVersion'):
+        if not isinstance(scheme.get(tag, ''), str):
+            raise BuildError(f'{place}: classification scheme {_label(found, _PART_KEY)}: its {tag} is not text')
 
 
 def _concepts_of(kind: str, pair: tuple[str, str], item: dict[str, Json], place: str) -> list[dict[str, Json]]:

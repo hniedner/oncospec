@@ -29,6 +29,7 @@ from oncospec import store
 from tests.service_support import CONTRACT
 from tests.service_support import answered
 from tests.service_support import load_registry_state
+from tests.service_support import sql
 from tests.store_support import CADSR_FIXTURE
 from tests.store_support import REGISTRY_VERSION
 from tests.test_build_cadsr import bare_row
@@ -401,6 +402,28 @@ def test_after_an_activation_each_list_is_the_new_exports_and_an_old_tag_gets_it
     assert conditional == dict.fromkeys(LISTS, 200)
     assert after == dict.fromkeys(LISTS, (200, '2026-07-03', 'new', 2))
     assert again == before
+
+
+def test_a_corrected_export_in_the_place_of_the_first_is_counted_anew_and_an_old_tag_gets_it_in_full(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given a running service that has answered, when the store is emptied and a corrected build of the same export is
+    loaded, whose schema gets the same name, then each list is the corrected one's, also to the old tag."""
+    del reader
+    corrected = tags(CONTEXTNAME='new', WORKFLOWSTATUS='new', REGISTRATIONSTATUS='new')
+    first = tags(CONTEXTNAME='old', WORKFLOWSTATUS='old', REGISTRATIONSTATUS='old')
+    load_export(database, tmp_path / 'first', bare_row(first + classified(scheme('7700', name='old'))))
+
+    with running_service() as client:
+        old = {path: client.get(path).headers['etag'] for path in LISTS}
+        sql(database, 'drop schema state_1 cascade; truncate oncospec.states, oncospec.current restart identity')
+        load_export(database, tmp_path / 'corrected', bare_row(corrected + classified(scheme('7700', name='new'))))
+
+        for path, member in LISTS.items():
+            response = client.get(path, headers={'If-None-Match': old[path]})
+            assert response.status_code == 200, path
+            [entry] = response.json()[member]
+            assert (entry.get('value') or entry['name']) == 'new'
 
 
 def _data_element_queries(monkeypatch: pytest.MonkeyPatch) -> list[str]:
