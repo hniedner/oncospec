@@ -1919,6 +1919,13 @@ def test_a_listed_value_that_is_not_text_is_refused_naming_the_data_element(
     assert_refused(tmp_path, {FIRST: member(row)}, 'data element 20001@1', f'{kind} is not text')
 
 
+def test_a_list_of_statuses_is_refused(tmp_path: Path) -> None:
+    items = ''.join(f'<WORKFLOWSTATUS_ITEM>{status}</WORKFLOWSTATUS_ITEM>\n' for status in ('RELEASED', 'DRAFT NEW'))
+    row = bare_row(f'<WORKFLOWSTATUS>\n{items}</WORKFLOWSTATUS>\n', '20001')
+
+    assert_refused(tmp_path, {FIRST: member(row)}, 'data element 20001@1', 'is not text')
+
+
 @pytest.mark.parametrize('held', ['just text', '<CLASSIFICATIONSLIST_ITEM/><Note>beside</Note>'])
 def test_classifications_that_are_no_list_are_refused(tmp_path: Path, held: str) -> None:
     row = bare_row(f'<CLASSIFICATIONSLIST>{held}</CLASSIFICATIONSLIST>\n', '20001')

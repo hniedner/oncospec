@@ -104,6 +104,10 @@ def scheme(
     )
 
 
+NO_SCHEME: Final = '<CLASSIFICATIONSLIST_ITEM>\n<CsiPublicId>8800</CsiPublicId>\n</CLASSIFICATIONSLIST_ITEM>\n'
+"""A classification item that names no scheme."""
+
+
 def classified(*items: str) -> str:
     return f'<CLASSIFICATIONSLIST>\n{"".join(items)}</CLASSIFICATIONSLIST>\n'
 
@@ -195,15 +199,15 @@ def test_a_count_is_of_distinct_data_elements_retired_ones_included_and_the_rest
     database: Database, reader: Reader, tmp_path: Path
 ) -> None:
     """Given one element in two versions, one of them retired, a row the export writes twice, an element that names a
-    scheme twice and by two of its items, and one with nothing, then each counts once for what it carries, and each
-    list says how many carry none of its kind."""
+    scheme twice and by two of its items and has one more item that names none, and one with nothing, then each counts
+    once for what it carries, and each list says how many carry none of its kind."""
     del reader
     context = tags(CONTEXTNAME='CTEP', CONTEXTVERSION='2.31')
     released = context + tags(WORKFLOWSTATUS='RELEASED', REGISTRATIONSTATUS='Standard')
     retired = context + tags(WORKFLOWSTATUS='RETIRED ARCHIVED', REGISTRATIONSTATUS='Standard')
     one = scheme('7700', context=('NCIP', '1'))
     other_item = one.replace('<CsiPublicId>8800<', '<CsiPublicId>8801<')
-    twice = bare_row(released + classified(one, one, other_item), '9001')
+    twice = bare_row(released + classified(one, one, other_item, NO_SCHEME), '9001')
 
     lists = served(
         database,
@@ -244,13 +248,12 @@ def test_a_member_the_export_lacks_is_absent_from_its_entry(database: Database, 
     """Given a context without a version, and schemes without a context and without a name, then no entry holds a
     member in their place; an item that names no scheme counts for none."""
     del reader
-    no_scheme = '<CLASSIFICATIONSLIST_ITEM>\n<CsiPublicId>8800</CsiPublicId>\n</CLASSIFICATIONSLIST_ITEM>\n'
 
     lists = served(
         database,
         tmp_path / 'lacking',
         bare_row(tags(CONTEXTNAME='Alone') + classified(scheme('7700', name='bare')), '9001'),
-        bare_row(classified(no_scheme), '9002'),
+        bare_row(classified(NO_SCHEME), '9002'),
     )
     nameless = served(
         database, tmp_path / 'nameless', bare_row(classified(scheme('7701', name=None)), '9003'), day='2026-07-03'
@@ -292,7 +295,9 @@ def test_contexts_and_schemes_are_by_name_then_id_as_a_number_then_version_as_a_
     database: Database, reader: Reader, tmp_path: Path
 ) -> None:
     del reader
-    contexts = [('a', '1'), ('n', '10'), ('n', '2.4'), ('Ä', '1'), ('n', '1.0'), ('n', '2.31'), ('Z', '1'), ('n', '1')]
+    contexts = [('a', '1'), ('n', '10'), ('n', '2.4'), ('Ä', '1'), ('n', '1.0'), ('n', '2.31'), ('Z', '1')]
+    alike = ['1.000', '1.00', '1', '1.0000']  # one number with 1.0, so that only their text orders them
+    contexts += [('n', version) for version in alike]
     schemes = [
         ('a', '1', '1'),
         ('n', '1000', '1'),
@@ -302,7 +307,7 @@ def test_contexts_and_schemes_are_by_name_then_id_as_a_number_then_version_as_a_
         ('n', '999', '1.0'),
         ('n', '999', '2.31'),
         ('Z', '5000', '1'),
-        ('n', '999', '1'),
+        *(('n', '999', version) for version in alike),
         (None, '3', '1'),  # without a name, last
     ]
     rows = [
@@ -313,7 +318,7 @@ def test_contexts_and_schemes_are_by_name_then_id_as_a_number_then_version_as_a_
 
     lists = served(database, tmp_path / 'ordered', *rows, bare_row(classified(*items), '9100'))
 
-    versions = ['1', '1.0', '2.31', '2.4', '10']
+    versions = ['1', '1.0', '1.00', '1.000', '1.0000', '2.31', '2.4', '10']
     assert [(entry['name'], entry['version']) for entry in lists[CONTEXTS][0]] == [
         ('Z', '1'),
         ('a', '1'),
