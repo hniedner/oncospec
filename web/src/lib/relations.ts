@@ -61,31 +61,29 @@ export const byCode = (kinds: components['schemas']['RelationshipKind'][]): Kind
 
 const keyOf = ({ kind, concept }: Relationship) => `${kind.code} ${concept.code}`;
 
-/** The union a relation of the concept itself stands in, named by its place in the class, and its member there. */
-function unionOf({ in: element, expression, nesting = [] }: Relationship) {
-	const at = nesting.findIndex(({ operator }) => operator === 'unionOf');
-	return at === -1
-		? undefined
-		: { union: JSON.stringify([element, expression, nesting.slice(0, at)]), member: nesting[at]?.member };
+const inUnion = ({ nesting = [] }: Relationship) => nesting.some(({ operator }) => operator === 'unionOf');
+
+/** Whether the relation `key` holds wherever the class holds, by its places among `all`, of which `depth` steps are taken. */
+function always(all: readonly Relationship[], key: string, depth = 0): boolean {
+	const steps = all.filter((place) => keyOf(place) === key).map(({ nesting }) => nesting?.[depth]);
+	if (steps.includes(undefined)) return true;
+	const [step] = steps;
+	if (!step) return false;
+	const members = [...Map.groupBy(all, ({ nesting }) => nesting?.[depth]?.member).values()];
+	const holds = (member: readonly Relationship[]) => always(member, key, depth + 1);
+	return step.operator === 'unionOf' ? members.length > 1 && members.every(holds) : members.some(holds);
 }
 
 /**
- * Whether a relation is only one of alternatives. It is not where it is stated by itself too, or in every member of a
- * union. Of another concept's union not all members are known here, so its relations stay alternatives.
+ * Whether a relation is only one of alternatives. It is not where it is stated by itself too, or in every branch of its
+ * unions. Of another concept's union not all members are known here, nor are they where the list is not `whole`: then its
+ * relations stay alternatives.
  */
-export function alternatives(relationships: readonly Relationship[]): (one: Relationship) => boolean {
-	const holds = new Set<string>();
-	const members = new Map<string, Set<number | undefined>>();
-	const seen = (name: string) => members.get(name) ?? new Set();
-	const inUnions = relationships.flatMap((one) => {
-		const place = unionOf(one);
-		if (!place) holds.add(keyOf(one));
-		return place && one.direction === 'outgoing' ? [{ ...place, key: keyOf(one) }] : [];
-	});
-	for (const { union, member, key } of inUnions)
-		for (const name of [union, union + key]) members.set(name, seen(name).add(member));
-	for (const { union, key } of inUnions)
-		if (seen(union).size > 1 && seen(union + key).size === seen(union).size) holds.add(key);
+export function alternatives(relationships: readonly Relationship[], whole = true): (one: Relationship) => boolean {
+	const holds = new Set(relationships.filter((one) => !inUnion(one)).map(keyOf));
+	const own = relationships.filter(({ direction }) => whole && direction === 'outgoing');
+	for (const all of Map.groupBy(own, ({ in: element, expression }) => JSON.stringify([element, expression])).values())
+		for (const key of new Set(all.map(keyOf))) if (always(all, key)) holds.add(key);
 	return (one) => !holds.has(keyOf(one));
 }
 

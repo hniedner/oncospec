@@ -23,6 +23,7 @@ publish.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md): what was decided, by whom and why, what is still to
   confirm, and which MCP tools the first version does not serve.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): the parts of the local installation.
+- [`docs/COMMANDS.md`](docs/COMMANDS.md): every command of the project with its explanation.
 
 ## Run it locally
 
@@ -85,8 +86,13 @@ into files, which the service answers beside the API when it is asked to:
 
 ```sh
 cd web && npm ci --ignore-scripts && npm run build && cd ..
-uv run --env-file .env oncospec serve --pages web/build   # http://127.0.0.1:8000/
+uv run oncospec index data/states/ncit-26.09d-fixture data/search   # so that names can be searched
+uv run --env-file .env oncospec serve --pages web/build --search data/search
 ```
+
+Begin at http://127.0.0.1:8000/ncit@26.09d/concepts/C4835 (Bone Ewing Sarcoma), or search for "disease". The committed fixture is a
+cut of 31 concepts: none of them is a top concept of the release, so the start page's list of these is empty, and some
+parents are named but not held.
 
 Their checks, in `web/`: `npm run static` (format, lint, types), `npm run test` (unit tests with coverage) and, on the
 built pages with the browsers installed (`npx --no-install playwright install`),

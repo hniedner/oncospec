@@ -28,7 +28,7 @@ export const typesOf = ({ semanticTypes = [] }: Typed) => [...new Set(semanticTy
 
 /** The semantic types of a concept in a list; "none" only of a concept the release holds. */
 export const typeWords = (concept: Typed) =>
-	typesOf(concept).join(', ') || (concept.active === undefined ? '' : 'none');
+	typesOf(concept).join(', ') || (concept.active === undefined ? 'not in this release' : 'none');
 
 /** Where a definition comes from, as the release states it. */
 export const sourcesOf = ({ axioms = [] }: Entry) =>
@@ -64,18 +64,17 @@ export function standing(concept: Schemas['PathConcept']): string {
 
 /** What an event of `code` says; `into` is the other concept it leads to, never a retire's old superconcept. */
 export function eventText({ action, reference }: Event, code: string): { text: string; into?: Event['reference'] } {
-	const other = reference && reference.code !== code ? { into: reference } : {};
-	switch (action) {
-		case 'create':
-			return { text: 'Created' };
-		case 'retire':
-			return { text: 'Retired' };
-		case 'merge':
-			return other.into ? { text: 'Merged into', ...other } : { text: 'Another concept was merged into this one' };
-		case 'split':
-			return other.into ? { text: 'Split into', ...other } : { text: 'Split; a part keeps this code' };
-	}
+	if (action === 'create') return { text: 'Created' };
+	if (action === 'retire') return { text: 'Retired' };
+	const [alone, other, itself] = LEADS[action];
+	if (!reference) return { text: alone };
+	return reference.code === code ? { text: itself } : { text: other, into: reference };
 }
+/** What a merge or a split says without a code beside it, with another one, and with the concept's own. */
+const LEADS = {
+	merge: ['Merged', 'Merged into', 'Another concept was merged into this one'],
+	split: ['Split', 'Split into', 'Split; a part keeps this code']
+} as const;
 
 export function counted(count: number, one: string, many: string): string {
 	if (count === 0) return `no ${many}`;
