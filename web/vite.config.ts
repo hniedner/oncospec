@@ -27,6 +27,7 @@ export default defineConfig({
 	],
 	test: {
 		environment: 'jsdom',
+		setupFiles: ['./test-setup.ts'],
 		include: ['src/**/*.test.ts'],
 		coverage: {
 			include: ['src/**/*.{ts,svelte}'],

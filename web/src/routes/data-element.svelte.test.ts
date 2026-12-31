@@ -155,9 +155,11 @@ const names = () =>
 	within(table())
 		.queryAllByRole('link')
 		.map((link) => words(link.textContent));
+/** The rows and the grid stand: two answers, and either can come first. */
 const rowsStand = () =>
 	waitFor(() => {
 		expect(names().length).toBeGreaterThan(0);
+		expect(screen.queryAllByRole('table')).toHaveLength(2);
 	});
 
 /** A field of the grid, by the start of its name. */
