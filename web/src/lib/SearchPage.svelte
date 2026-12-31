@@ -71,9 +71,9 @@
 {#if search.found}
 	{#if total === 0}<p><strong>No name holds any of these words.</strong></p>{/if}
 	<p class="quiet">Concepts with any of these words in one of their names, the best match first.</p>
-	<details class="quiet">
+	<details>
 		<summary>How is this ordered?</summary>
-		<p>
+		<p class="quiet">
 			Words are compared as NCIt writes them: “neoplasm” does not find “neoplasms”. The order is not NCIt's; it is
 			worked out by {search.ranking}.
 		</p>

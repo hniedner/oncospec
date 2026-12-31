@@ -253,8 +253,11 @@ test('a search is headed by its text, names it in the title and says how it matc
 	await expect(heading(page)).toHaveText('Search for “shelf”');
 	await expect(page).toHaveTitle(/^Search for “shelf”/);
 	await expect(main(page)).toContainText(
-		`Concepts with any of these words in one of their names, the best match first. ${wholeWords}`
+		'Concepts with any of these words in one of their names, the best match first.'
 	);
+	await expect(main(page).getByText(wholeWords)).toBeHidden();
+	await main(page).getByText('How is this ordered?').click();
+	await expect(main(page).getByText(wholeWords)).toBeVisible();
 });
 
 test('the table holds the first 20 concepts in the order of the answer, without sorting or filter', async ({

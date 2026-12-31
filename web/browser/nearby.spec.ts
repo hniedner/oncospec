@@ -164,7 +164,7 @@ test('the results stand while the nearby concepts are still awaited', async ({ p
 
 for (const width of [1280, 390])
 	test(`the section fits a window of ${String(width)} px without a fault of accessibility`, async ({ page }) => {
-		const told = complaints(page);
+		const told = await complaints(page);
 		await page.setViewportSize({ width, height: 900 });
 		await page.goto(address('sarcoma', '&nearby=on'));
 		await expect(nearby(page).getByRole('link').first()).toBeVisible();
