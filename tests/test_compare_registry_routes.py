@@ -8,6 +8,7 @@ here.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from typing import TYPE_CHECKING
@@ -448,6 +449,12 @@ def test_a_service_that_answers_as_the_export_reads_passes(export_zip: Path, ser
     assert report['references'] == {'absent': 448, 'active': 2}
     parts = {'value-domains': 31, 'data-element-concepts': 36, 'object-classes': 33, 'properties': 33}
     assert report['sample']['parts'] == {**parts, 'value-meanings': 110}
+    assert (report['sample']['dataElements'], report['rows'], report['repeatedPairs']) == (36, 38, 2)
+    assert set(report['sample']) == {'rule', 'drawn', 'limitCases', 'dataElements', 'parts'}
+    digest = hashlib.sha256(export_zip.read_bytes()).hexdigest()
+    assert report['export'] == {'file': str(export_zip), 'version': '2026-07-01', 'sha256': digest}
+    assert report['service'] == served
+    assert report['coverage']['fields'] == 132
     # 36 data elements, two of them versions of one id.
     assert (routes['B2 full']['compared'], routes['B2 versions']['compared']) == (36, 35)
     assert report['sample']['limitCases']['repeated-row'] == '6931104@1'
