@@ -98,7 +98,7 @@ def _search(path: Path, text: str, page: tuple[int, int], until: float) -> Found
     try:
         try:
             _searching.set()
-            _ = signal.setitimer(signal.ITIMER_REAL, left)
+            _ = signal.setitimer(signal.ITIMER_REAL, max(left, 0.001))  # one of 0 sets none
             return _indexes[path].search(text, limit=limit, offset=offset)
         finally:
             _searching.clear()
