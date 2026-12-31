@@ -1968,6 +1968,8 @@ connection of the store. This replaces the threads of #42, which shared one proc
   searches had failed with 500 until a restart; a search gets a point in time as its limit, so one that its process
   takes late does not begin with a full allowance; and a process that starts later refuses an index file of another
   build than the service checked, whose hits it had served under the old cursors.
+  The point in time relies on one steady clock for all processes of a computer. Linux and macOS have it, though Python
+  does not promise it, and asyncio's own loop uses it; another loop (uvloop) would have to be checked first (#157).
 - **The price:** about 380 MB more memory, a start one second longer, and about 160 lines of our own.
 - **Coverage** leaves out the five functions that run in a search process: it is killed at its end and writes no figures.
   Measured once with processes that are asked to end instead, the tests reach 98 % of the file (31 December 2026).
