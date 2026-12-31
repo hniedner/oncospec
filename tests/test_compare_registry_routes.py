@@ -27,6 +27,7 @@ from tests.service_support import load_fixture_state
 from tests.service_support import load_registry_state
 from tests.service_support import serving
 from tests.store_support import CADSR_FIXTURE
+from tests.store_support import FIXTURE_VERSION
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -176,6 +177,182 @@ ROWS = b"""<DataElementsList><DataElement num="1">
 </DataElement></DataElementsList>"""
 
 
+# --- the special cases, chosen from a small export whose every choice can be read off ---
+
+
+def tag(name: str, *held: str) -> str:
+    return f'<{name}>{"".join(held)}</{name}>'
+
+
+def fact(**held: str) -> str:
+    return ''.join(tag(name, value) for name, value in held.items())
+
+
+def concept(code: str, origin: str = 'NCI Thesaurus', source: str = 'NCI_CONCEPT_CODE') -> str:
+    return tag('ConceptDetails_ITEM', fact(PREFERRED_NAME=code, ORIGIN=origin, EVS_SOURCE=source))
+
+
+def thing(name: str, public_id: str, *concepts: str, title: str = 'thing') -> str:
+    """An object class, property or representation."""
+    return tag(
+        name,
+        fact(PublicId=public_id, Version='1', LongName=title),
+        tag('ConceptDetails', *concepts) if concepts else '',
+    )
+
+
+def value(meaning: str, codes: str = '', origins: str = '', orders: str = '') -> str:
+    held = fact(VALIDVALUE='v', VMPUBLICID=meaning, VMVERSION='1')
+    held += fact(MEANINGCONCEPTS=codes, MEANINGCONCEPTORIGIN=origins, MEANINGCONCEPTDISPLAYORDER=orders)
+    return tag('PermissibleValues_ITEM', held)
+
+
+def domain(public_id: str, *held: str) -> str:
+    """A value domain with its representation, if any, and its values."""
+    others = [each for each in held if not each.startswith('<PermissibleValues_ITEM')]
+    values = [each for each in held if each.startswith('<PermissibleValues_ITEM')]
+    return tag('VALUEDOMAIN', fact(PublicId=public_id, Version='1'), *others, tag('PermissibleValues', *values))
+
+
+def data_concept(public_id: str, *held: str) -> str:
+    return tag('DATAELEMENTCONCEPT', fact(PublicId=public_id, Version='1'), *held)
+
+
+def data_row(public_id: str, *held: str, version: str = '1') -> str:
+    return tag('DataElement', fact(PUBLICID=public_id, VERSION=version), *held)
+
+
+def read_rows(tmp_path: Path, *rows: str, drawn: int = 0) -> rd.Export:
+    path = tmp_path / f'made-{len(list(tmp_path.iterdir()))}.zip'
+    return rd.read(zipped(path, {MEMBER: tag('DataElementsList', *rows).encode()}), drawn)
+
+
+def test_the_sample_holds_the_data_element_that_shows_each_limit_most(tmp_path: Path) -> None:
+    """Given a small export in which one data element has the most, or the only one, of each thing, and another has the
+    lowest hash, then that data element stands in the sample for the limit."""
+    one, two = concept('C1'), concept('C2')
+    nci = 'NCI Thesaurus'
+    parts = (thing('ObjectClass', '400', one), thing('Property', '410', one))
+    export = read_rows(
+        tmp_path,
+        # One of each thing, and the lowest hash of all: it stands for no limit.
+        data_row(
+            '10',
+            data_concept('300', *parts),
+            domain('200', thing('Representation', '420', one), value('500', 'C1', nci, '0')),
+        ),
+        data_row('2', data_concept('301', thing('ObjectClass', '401', one, two))),
+        data_row('3', data_concept('302', thing('Property', '412', one, two))),
+        data_row('4', domain('201', thing('Representation', '421', one, two))),
+        data_row('5', domain('202', value('502', 'C1,C2', nci, '1,0'))),
+        data_row('6', data_concept('303', thing('Property', '413', concept('C3', source='UMLS_CUI')))),
+        data_row('7', data_concept('304', thing('Property', '414', concept('C4', origin='MedDRA', source='MEDDRA')))),
+        data_row('8', domain('203', value('503', 'C1', 'MedDRA', '0'))),
+        data_row('9', data_concept('305', thing('Property', '415', concept('C5:C6')))),
+        data_row('11', data_concept('306', thing('Property', '416', concept('no code')))),
+        data_row('13', fact(PREFERREDDEFINITION='long ' * 900)),
+    )
+
+    limits = {name: pair[0] for name, pair in export.limits.items() if not name.startswith(('missing', 'longest'))}
+    assert limits == {
+        'largest-row': '13',
+        'most-concepts: object class': '2',
+        'most-concepts: property': '3',
+        'most-concepts: representation': '4',
+        'most-concepts: value meaning': '5',
+        'unequal-lists': '5',
+        'code-of-another-source: structured': '6',
+        'code-of-another-source: value meaning': '8',
+        'compound-code: structured': '9',
+        'free-text-code: structured': '11',
+        'most-versions': '2',
+    }
+    assert {('6', '1'), ('8', '1'), ('13', '1')} <= set(export.sample)
+
+
+def test_the_longest_lists_are_of_the_first_part_by_number_and_every_version_of_an_id_is_in_the_sample(
+    tmp_path: Path,
+) -> None:
+    """Given two value domains with equally many values, two parts used equally often and an id in three versions,
+    then the lower number stands for the limit, not the lower text, and all three versions are compared."""
+    both = (value('500'), value('501'))
+    export = read_rows(
+        tmp_path,
+        data_row('21', domain('100', *both), data_concept('30', thing('ObjectClass', '10'))),
+        data_row('22', domain('99', *both), data_concept('31', thing('ObjectClass', '10'))),
+        data_row('23', data_concept('32', thing('ObjectClass', '9'))),
+        data_row('24', data_concept('8', thing('ObjectClass', '9'))),
+        *(data_row('20', version=version) for version in ('10', '2', '1')),
+    )
+
+    assert export.limits['longest-value-list'] == ('22', '1')
+    assert export.limits['longest-used-by: object-classes'][0] in {'23', '24'}
+    assert [entry['id'] for entry in export.used('object-classes', ('9', '1'))] == ['8', '32']
+    assert export.used('object-classes', ('77', '1')) == []
+    assert export.limits['most-versions'] == ('20', '1')
+    assert [pair[1] for pair in export.chosen() if pair[0] == '20'] == ['1', '2', '10']
+    assert {('20', '1'), ('20', '2'), ('20', '10')} <= set(export.sample)
+
+
+def test_the_fields_of_a_row_are_counted_where_they_hold_a_text(tmp_path: Path) -> None:
+    held = domain('200', value('500', 'C1', 'NCI Thesaurus', '0'), value('501'))
+
+    export = read_rows(tmp_path, data_row('1', fact(LONGNAME=' ', ORIGIN='x'), held))
+
+    values = '/VALUEDOMAIN/PermissibleValues'
+    lists = ('MEANINGCONCEPTS', 'MEANINGCONCEPTORIGIN', 'MEANINGCONCEPTDISPLAYORDER')
+    assert export.fields == {
+        **dict.fromkeys(('/PUBLICID', '/VERSION', '/ORIGIN', '/VALUEDOMAIN/PublicId', '/VALUEDOMAIN/Version'), 1),
+        **dict.fromkeys((f'{values}/{each}' for each in ('VALIDVALUE', 'VMPUBLICID', 'VMVERSION')), 2),
+        **dict.fromkeys((f'{values}/{each}' for each in lists), 1),
+    }
+
+
+def test_lists_that_no_answer_can_pair_are_counted(tmp_path: Path) -> None:
+    export = read_rows(
+        tmp_path,
+        data_row(
+            '1',
+            domain(
+                '200',
+                value('500', '', 'NCI Thesaurus'),
+                value('501', 'C1,C2', 'a,b', '1'),
+                value('502', 'C1', 'a', '0'),
+                value('503', 'C1', 'a'),
+                value('504'),
+            ),
+        ),
+    )
+
+    assert export.unpaired == {
+        'lists of origins or orders without codes': 1,
+        'lists of display orders of another length than the codes': 1,
+    }
+
+
+def test_a_part_written_otherwise_in_another_row_is_reported_by_its_kind(tmp_path: Path) -> None:
+    """Given an object class with two titles, and a property with the object class's id, then the object class alone is
+    reported; an element of the export that holds nothing is no part."""
+    export = read_rows(
+        tmp_path,
+        data_row('1', data_concept('30', thing('ObjectClass', '10'), thing('Property', '10', title='property'))),
+        data_row('2', data_concept('31', thing('ObjectClass', '10', title='another'))),
+        data_row('3', data_concept('32', '<ObjectClass><PublicId/></ObjectClass>')),
+    )
+
+    assert export.conflicts == {'object-classes': 1}
+    assert set(export.users['object-classes']) == {('10', '1')}
+
+
+def test_a_scheme_a_row_names_twice_counts_once_and_one_without_a_name_stands_last(tmp_path: Path) -> None:
+    nameless = scheme('4', '1', '')
+    row = tag('CLASSIFICATIONSLIST', nameless, scheme('5', '1', 'alpha'), scheme('5', '1', 'beta'))
+
+    entries = read_rows(tmp_path, data_row('1', row)).listed('classificationSchemes')
+
+    assert [(entry['id'], entry['count']) for entry in entries] == [('5', 1), ('4', 1)]
+
+
 def active(code: str) -> dict[str, object]:
     return {'status': 'active', 'of': code}
 
@@ -223,7 +400,7 @@ def test_the_reader_refuses_an_entity(tmp_path: Path) -> None:
     ('members', 'said'),
     [
         ({'rows.xml': b'<DataElementsList/>'}, 'do not name one day'),
-        ({MEMBER: b'<DataElementsList><Other/></DataElementsList>'}, 'a Other among the rows'),
+        ({MEMBER: b'<DataElementsList><Other/></DataElementsList>'}, f'{MEMBER}: a Other among the rows'),
     ],
 )
 def test_the_reader_stops_at_what_is_no_export(tmp_path: Path, members: dict[str, bytes], said: str) -> None:
@@ -246,6 +423,8 @@ def test_a_service_that_answers_as_the_export_reads_passes(export_zip: Path, ser
         assert routes[f'B3 {kind} used-by']['compared'] > 0
     for name in rd.LISTS:
         assert routes[f'B7 {name}'] == {'compared': 1, 'equal': 1}
+    assert report['release'] == f'ncit@{FIXTURE_VERSION}'
+    assert report['notCompared'] == list(cr.NOT_COMPARED)
     assert report['sample']['limitCases']['repeated-row'] == '6931104@1'
 
 
@@ -291,6 +470,7 @@ PLANTED: list[tuple[str, Change, str]] = [
     ('/versions', lambda body: body['versions'].pop(), 'B2 versions .*length'),
     ('view=full', lambda body: body['state'].update(version='2000-01-01'), 'B2 full .*state.version'),
     ('view=full', lambda body: body['license'].update(attribution=''), 'B2 full .*attribution'),
+    ('view=full', lambda body: body['license'].update(attribution='another source'), 'B2 full .*attribution'),
     ('/permissible-values', checked_otherwise, 'B4 .*check'),
     ('/permissible-values', reversed_values, r'B4 .*values\[0\]'),
     ('/permissible-values', lambda body: body['checkedAgainst'].pop('license'), 'B4 .*checkedAgainst.license'),
@@ -328,13 +508,14 @@ def test_a_planted_difference_is_named_and_fails_the_run(
     assert any(re.search(named, failure) for failure in report['failures']), report['failures'][:5]
 
 
+@pytest.mark.parametrize('body', [None, {'type': 'about:blank'}], ids=['nothing', 'a problem'])
 def test_an_answer_that_is_not_200_is_a_failure(
-    export_zip: Path, served: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    export_zip: Path, served: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: object
 ) -> None:
     get = cr.Service.get
 
     def failing(self: cr.Service, request: str) -> tuple[int, object]:
-        return (500, None) if '/permissible-values' in request else get(self, request)
+        return (500, body) if '/permissible-values' in request else get(self, request)
 
     monkeypatch.setattr(cr.Service, 'get', failing)
 
@@ -342,6 +523,182 @@ def test_an_answer_that_is_not_200_is_a_failure(
 
     assert code == 1
     assert any(re.search('B4 .*status: expected 200, served 500', failure) for failure in report['failures'])
+
+
+# --- a list of several pages ---
+
+STATE = {'terminology': 'ncit', 'version': '99'}
+LIST = '/registry/object-classes/1@1/used-by'
+type Pages = dict[str, dict[str, Any]]
+
+
+@final
+class Paged(cr.Service):
+    """The terminology routes the run needs at its start, and a list's pages by their request."""
+
+    def __init__(self, pages: Pages) -> None:
+        super().__init__('http://127.0.0.1:1')
+        self.listed: Pages = pages
+
+    @override
+    def get(self, path: str) -> tuple[int, object]:
+        if path == '/terminology':
+            return 200, {'terminologies': [{'terminology': 'ncit', 'current': '99'}]}
+        return 200, {'state': STATE, 'license': 'plain'} if path.endswith('/top-concepts') else self.listed[path]
+
+
+ENTRIES: list[dict[str, object]] = [{'id': str(number)} for number in range(250)]
+
+
+def three_pages() -> Pages:
+    """The list as the service should answer it: 100, 100 and 50 entries."""
+    requests = [LIST, f'{LIST}?cursor=c1', f'{LIST}?cursor=c2']
+    license_ = {'stated': False, 'attribution': 'caDSR 2026-07-01', 'lookedAt': 'x', 'lookedOn': 'y'}
+    head = {'state': {'registry': 'cadsr', 'version': '2026-07-01'}, 'license': license_, 'total': 250}
+    return {
+        request: head
+        | {'usedBy': ENTRIES[100 * place : 100 * place + 100]}
+        | {'next': [*requests, None][place + 1], 'nextCursor': ['c1', 'c2', None][place]}
+        for place, request in enumerate(requests)
+    }
+
+
+def compared(pages: Pages) -> cr.Report:
+    service_ = Paged(pages)
+    run_ = cr.Run(rd.Export(version='2026-07-01'), service_, cr.Release(service_))
+    run_.listed('B3', LIST, 'usedBy', ENTRIES, lambda _: {})
+    return run_.report
+
+
+def test_a_list_of_three_pages_is_walked_to_its_end() -> None:
+    report = compared(three_pages())
+
+    assert report.failures == []
+    assert report.compared == {'B3': 3, 'B3 paging': 4}
+
+
+def one_later(pages: Pages) -> None:
+    pages[f'{LIST}?cursor=c1']['usedBy'] = ENTRIES[101:201]
+
+
+def ends_early(pages: Pages) -> None:
+    pages[f'{LIST}?cursor=c1'].update(next=None, nextCursor=None)
+
+
+def never_ends(pages: Pages) -> None:
+    pages[f'{LIST}?cursor=c2'].update(next=f'{LIST}?cursor=c2', nextCursor='c2')
+
+
+def turned(**changed: object) -> Callable[[Pages], None]:
+    """The second page's `next` and `nextCursor`, changed."""
+    return lambda pages: pages[f'{LIST}?cursor=c1'].update(changed)
+
+
+def without_a(name: str) -> Callable[[Pages], None]:
+    return lambda pages: pages[f'{LIST}?cursor=c2'].pop(name)
+
+
+@pytest.mark.parametrize(
+    ('change', 'said'),
+    [
+        (one_later, r'B3 .*used-by page 2 \.usedBy\[0\]\.id: expected "100", served "101"'),
+        (ends_early, r'B3 paging .*\.entries: expected 250, served 200'),
+        (never_ends, r'B3 paging .*\.entries: expected 250'),
+        (turned(nextCursor='c3'), r'B3 paging .*\.next of page 2'),
+        (turned(nextCursor=None), r'B3 paging .*\.next of page 2'),
+        (without_a('next'), r'B3 paging .*\.next of page 3'),
+        (without_a('nextCursor'), r'B3 paging .*\.next of page 3'),
+    ],
+    ids=['shifted', 'ends early', 'never ends', 'another cursor', 'no cursor', 'next left out', 'cursor left out'],
+)
+def test_a_fault_in_the_pages_of_a_list_is_named(change: Callable[[Pages], None], said: str) -> None:
+    pages = three_pages()
+    change(pages)
+
+    failures = compared(pages).failures
+
+    assert any(re.search(said, failure) for failure in failures), failures[:5]
+
+
+def test_a_next_page_that_belongs_to_another_list_is_named() -> None:
+    pages = three_pages()
+    other = '/registry/object-classes/2@1/used-by?cursor=c2'
+    pages[other] = pages[f'{LIST}?cursor=c2']
+    pages[f'{LIST}?cursor=c1']['next'] = other
+
+    [failure] = compared(pages).failures
+
+    assert '.next of page 2' in failure
+
+
+RELATED = '/registry/data-elements/1@1/related'
+WORDS = {'objectClass': {'word': 'same'}, 'property': {'word': 'same'}, 'valueDomain': {'word': 'other'}}
+
+
+def related_pages() -> Pages:
+    """The related data elements as the service should answer them: 100, 100 and 50 of them, all with one wording."""
+    entries = [{'id': str(number), 'version': '1', **WORDS} for number in range(250)]
+    head = {
+        'state': {'registry': 'cadsr', 'version': '2026-07-01'},
+        'license': {'stated': False, 'attribution': 'caDSR 2026-07-01', 'lookedAt': 'x', 'lookedOn': 'y'},
+        'own': {'rule': 'x', 'version': '1', 'note': 'y'},
+        'hierarchyOf': {**STATE, 'license': 'plain'},
+        'dataElement': {'id': '1', 'version': '1'},
+        'total': 250,
+    }
+    requests = [RELATED, f'{RELATED}?cursor=c1', f'{RELATED}?cursor=c2']
+    words = {name: held['word'] for name, held in WORDS.items()}
+    return {
+        f'{RELATED}-counts': head | {'counts': [words | {'count': 250}]},
+        **{
+            request: head
+            | {'related': entries[100 * place : 100 * place + 100]}
+            | {'next': [*requests, None][place + 1], 'nextCursor': ['c1', 'c2', None][place]}
+            for place, request in enumerate(requests)
+        },
+    }
+
+
+def related(pages: Pages) -> cr.Report:
+    service_ = Paged(pages)
+    export = rd.Export(version='2026-07-01')
+    export.entries['data elements'] = {('1', '1'): {'id': '1', 'version': '1'}}
+    run_ = cr.Run(export, service_, cr.Release(service_))
+    cr.check_related(run_, ('1', '1'), '')
+    return run_.report
+
+
+def test_the_related_data_elements_of_three_pages_agree_with_their_counts() -> None:
+    report = related(related_pages())
+
+    assert report.failures == []
+    assert set(report.compared) == {'B14 related', 'B14 related paging', 'B14 related-counts'}
+
+
+def test_a_wording_counted_otherwise_than_listed_is_told_with_both_numbers() -> None:
+    pages = related_pages()
+    pages[f'{RELATED}?cursor=c2']['related'][0]['property'] = {'word': 'broader'}
+
+    [failure] = related(pages).failures
+
+    assert '.words' in failure
+    expected, served = failure.split('served')
+    assert ('broader' in expected, 'broader' in served) == (False, True)
+    assert served.count('same') == 1
+
+
+def test_every_differing_field_is_told_and_only_the_limits_have_no_order() -> None:
+    """Given an answer that lacks a field, holds one more and differs in a later one, then each is told by its name."""
+    expected = {'a': 1, 'limits': ['z', 'y', 'x'], 'list': ['x', 'y'], 'z': 1}
+    served = {'b': 2, 'limits': ['y', 'z', 'x'], 'list': ['y', 'x'], 'z': 2}
+
+    assert cr.differences(expected, served) == [
+        ('.a', 1, cr.ABSENT),
+        ('.b', cr.ABSENT, 2),
+        ('.list[0]', 'x', 'y'),
+        ('.list[1]', 'y', 'x'),
+        ('.z', 1, 2),
+    ]
 
 
 def test_the_times_of_every_route_are_measured_with_one_client_and_four(
@@ -378,8 +735,6 @@ def test_a_percentile_over_the_limit_fails_the_run(
 
 
 # What a reference's check should say, asked of the terminology routes.
-
-STATE = {'terminology': 'ncit', 'version': '99'}
 
 
 @final
@@ -421,6 +776,17 @@ def test_a_retired_code_is_told_with_what_replaced_it_and_the_history_s_licence(
     assert release.against([{'check': {'status': 'active'}}])['license'] == 'plain'
 
 
+def test_the_replacements_of_a_retired_code_are_asked_of_the_service_itself(served: str) -> None:
+    """Given the fixture release with its history file, then the service's own answer to the question is understood, and
+    an answer that names a replacement is expected with the file's licence."""
+    release = cr.Release(cr.Service(served))
+
+    check = release.check('C15368')
+
+    assert check == {'status': 'retired', 'replacements': [{'code': 'C49236', 'action': 'merge', 'date': '2006-02-24'}]}
+    assert release.against(check)['license'] == release.history_license != release.license
+
+
 def test_a_release_without_a_history_file_names_no_replacements() -> None:
     release = cr.Release(Terminology(RETIRED, (404, {'type': '/problems/history-not-published'})))
 
@@ -436,7 +802,11 @@ def test_a_code_the_release_lacks_is_absent_and_one_it_holds_is_active() -> None
 
 @pytest.mark.parametrize(
     ('concept', 'replacements', 'said'),
-    [(UNAVAILABLE, UNAVAILABLE, 'answered 503'), (RETIRED, UNAVAILABLE, 'replacements of C1 answered 503')],
+    [
+        (UNAVAILABLE, UNAVAILABLE, 'concepts/C1 answered 503'),
+        ((404, {'type': '/problems/state-not-loaded'}), UNASKED, 'concepts/C1 answered 404'),
+        (RETIRED, UNAVAILABLE, 'replacements of C1 answered 503'),
+    ],
 )
 def test_a_terminology_route_that_fails_stops_the_run(
     concept: tuple[int, object], replacements: tuple[int, object], said: str
