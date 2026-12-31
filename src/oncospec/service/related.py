@@ -442,8 +442,9 @@ class RelatedElements:
             began, last = _continued(cursor, asked, answer)
             release = await continued(read.connection, terminology, began, answer)
         if release is None:
+            there = 'is there' if cursor is None else 'was there when this walk began'
             hierarchy: dict[str, object] = {
-                'noHierarchy': 'no NCIt release is there to say what is narrower or broader'
+                'noHierarchy': f'no NCIt release {there} to say what is narrower or broader'
             }
         else:
             found = await checked(read.connection, release, [])
