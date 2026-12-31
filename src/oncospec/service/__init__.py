@@ -47,6 +47,7 @@ from oncospec.service.reads import TIME_LIMITS
 from oncospec.service.reads import ServiceError
 from oncospec.service.reads import Store
 from oncospec.service.registry import Registry
+from oncospec.service.registry_lists import RegistryLists
 from oncospec.service.registry_parts import PARTS
 from oncospec.service.registry_parts import RegistryParts
 from oncospec.service.related import RelatedElements
@@ -87,6 +88,13 @@ def _registry_routes(reads: Store) -> dict[str, Callable[..., object]]:
     routes |= {
         '/registry/data-elements/{id}@{v}/related': related.list_related,
         '/registry/data-elements/{id}@{v}/related-counts': related.count_related,
+    }
+    lists = RegistryLists(reads)
+    routes |= {
+        '/registry/contexts': lists.list_contexts,
+        '/registry/workflow-statuses': lists.list_workflow_statuses,
+        '/registry/registration-statuses': lists.list_registration_statuses,
+        '/registry/classification-schemes': lists.list_classification_schemes,
     }
     for name in PARTS:
         parts = RegistryParts(reads, name)
