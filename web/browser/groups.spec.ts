@@ -156,6 +156,40 @@ test('groups that did not come are read again, and the table stays', async ({ pa
 	await expect(failed).toHaveCount(0);
 });
 
+test('whichever script of the picture does not come, the page says so and has the groups as a list', async ({
+	page,
+	browser,
+	baseURL
+}) => {
+	const scripts = new Set<string>();
+	page.on('request', (request) => {
+		if (request.resourceType() === 'script') scripts.add(new URL(request.url()).pathname);
+	});
+	await page.goto(ADDRESS);
+	await expect(names(page)).toHaveCount(3);
+	const before = new Set(scripts);
+	await by(page, 'Object class').click();
+	await expect(drawn(page)).toBeVisible();
+	const picture = [...scripts].filter((path) => !before.has(path));
+	expect(picture.length).toBeGreaterThan(1);
+
+	for (const path of picture)
+		await test.step(path, async () => {
+			const context = await browser.newContext({ baseURL }); // one that has none of the scripts yet
+			const fresh = await context.newPage();
+			await fresh.route(
+				(url) => url.pathname === path,
+				(route) => route.abort()
+			);
+			await fresh.goto(`${ADDRESS}?by=object-class`);
+
+			await expect(region(fresh, /grouped by/)).toContainText('The picture did not load.');
+			await openList(fresh);
+			await expect(same(fresh)).toBeVisible();
+			await context.close();
+		});
+});
+
 test('axe finds nothing on the groups with one chosen, light and dark', async ({ page }) => {
 	await page.goto(`${ADDRESS}?by=object-class&side=same`);
 	await openList(page);
