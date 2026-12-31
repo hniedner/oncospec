@@ -98,7 +98,7 @@ def client(database: Database, reader: Reader, tmp_path: Path) -> Iterator[TestC
     state = build_document(tmp_path, _release(), history=write_history(tmp_path, *HISTORY_LINES))
     _ = search.build(state, tmp_path / 'index')
     _ = load_current(database, state)
-    with TestClient(create_app(search=tmp_path / 'index'), follow_redirects=False) as running:
+    with TestClient(create_app(search=tmp_path / 'index', search_processes=1), follow_redirects=False) as running:
         yield running
 
 

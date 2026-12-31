@@ -120,7 +120,7 @@ def api(database: Database, loaded: State, tmp_path: Path) -> Generator[OpenApiS
     codes = sorted(stored_documents(database, loaded))
     _ = load_registry_state(database, tmp_path)
     schema = schemathesis.openapi.from_path(CONTRACT)
-    schema.app = create_app(search=search.build(tmp_path / 'state', tmp_path / 'index').parent)
+    schema.app = create_app(search=search.build(tmp_path / 'state', tmp_path / 'index').parent, search_processes=1)
 
     @schema.hook
     def map_path_parameters(

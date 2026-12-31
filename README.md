@@ -161,7 +161,9 @@ uv run --env-file .env oncospec activate ncit@26.09d
 state, and its SHA-256 beside it (`sha256sum --check` reads it). It takes about a minute for a whole release and no
 PostgreSQL. An index is never written over: another build of a state has another name. Give the service a folder it
 may only read, with `oncospec serve --search <directory>`, and start it again after a new index came; a state without
-an index is not searched. The vectors in it are placeholders, since the package builds no index for words alone yet;
+an index is not searched. Four searches run at once, each in a process of its own of about 110 MB;
+`--search-processes <1 to 16>` sets another number, best no more than the computer has free processors. When more come,
+they wait half a second for a place and are then refused (503). The vectors in it are placeholders, since the package builds no index for words alone yet;
 only words are searched. A build that is stopped or fails leaves nothing behind; one that is killed (`kill -9`, a lost
 machine) can leave a folder `.index-*`, which nobody needs, or the `.sha256` alone, which the next build names: remove
 them.

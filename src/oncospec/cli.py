@@ -31,6 +31,9 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 
+_MOST_PROCESSES: Final = 16
+
+
 class _Arguments(argparse.Namespace):
     command: str = ''
     terminology: str = ''
@@ -44,6 +47,7 @@ class _Arguments(argparse.Namespace):
     port: int = 0
     pages: Path | None = None
     search: Path | None = None
+    search_processes: int = 0
 
 
 def _state(text: str) -> tuple[str, str]:
@@ -52,6 +56,12 @@ def _state(text: str) -> tuple[str, str]:
     if not (at and source and version):
         raise argparse.ArgumentTypeError(f'{text!r} is not <source>@<version>')
     return source, version
+
+
+def _processes(text: str) -> int:
+    if not text.isdecimal() or not 1 <= int(text) <= _MOST_PROCESSES:
+        raise argparse.ArgumentTypeError(f'{text!r} is not a number from 1 to {_MOST_PROCESSES}')
+    return int(text)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -81,6 +91,12 @@ def _parser() -> argparse.ArgumentParser:
     _ = server.add_argument('--port', type=int, default=8000)
     _ = server.add_argument('--pages', type=Path, help='also answer the web pages built in this folder (web/build)')
     _ = server.add_argument('--search', type=Path, help='also search, with the index files (`index`) in this folder')
+    _ = server.add_argument(
+        '--search-processes',
+        type=_processes,
+        default=service.SEARCH_PROCESSES,
+        help='with --search: how many searches run at once, each in a process of its own (default: %(default)s)',
+    )
     return parser
 
 
@@ -130,7 +146,7 @@ def _run(args: _Arguments) -> None:
     if args.command in {'build', 'index'}:
         _stoppable(args)
     elif args.command == 'serve':
-        service.serve(args.host, args.port, args.pages, args.search)
+        service.serve(args.host, args.port, args.pages, args.search, search_processes=args.search_processes)
     else:
         asyncio.run(_store(args))
 
