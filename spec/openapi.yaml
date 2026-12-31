@@ -2659,6 +2659,22 @@ paths:
               $ref: '#/components/headers/ETag'
             Cache-Control:
               $ref: '#/components/headers/CacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
   '/registry/data-elements/{id}@{v}/related-groups':
     get:
       operationId: 'groupRelatedDataElements'
