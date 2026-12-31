@@ -1506,7 +1506,9 @@ def test_a_walk_begun_with_no_release_stays_without_a_hierarchy(
         second = answered(client, f'{path}?cursor={cursor}')
         refused_cursor(client, f'{path}?terminology=ncit@{FIXTURE_VERSION}&cursor={cursor}')
 
-    assert second['noHierarchy']
+    told = 'to say what is narrower or broader'
+    assert first['noHierarchy'] == f'no NCIt release is there {told}'
+    assert second['noHierarchy'] == f'no NCIt release was there when this walk began {told}'
     assert 'hierarchyOf' not in second
 
 

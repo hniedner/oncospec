@@ -2168,13 +2168,14 @@ paths:
         Worked out by OncoSpec, not stated by caDSR: `own` names the rule and its version. Listed is an element that
         the registry ties to this one; one whose object class and property are both related to it; one with the same
         concepts in either; or one that shares at least half of the meanings of both value domains, one of them on at
-        most 1,000 elements that are not retired. With the same `retired` and the same NCIt release, A lists B exactly
-        if B lists A. Elements with the workflow status `RETIRED ARCHIVED` are
-        left out unless `retired` asks for them. `narrower` and `broader` come from the hierarchy of the NCIt release
+        most 1,000 elements that are not retired. Elements with the workflow status `RETIRED ARCHIVED` are left out
+        unless `retired` asks for them. With the same `retired` and the same NCIt release, A lists B exactly if B
+        lists A, except that a retired A lists what does not list it when retired ones are left out. `narrower` and `broader` come from the hierarchy of the NCIt release
         that `terminology` names, or else of the current one, which `Content-Location` then names; with none current
         the two words do not occur, and `noHierarchy` says so. A page of 100, ordered by the registry's ties, then the
         closer object class and property, then the closer value domain, then the fewer steps up or down, then name, id
-        and version. `component` keeps the elements of one group of `related-groups`, together with `primary`,
+        and version. The closest value domains are `same-value-domain` and `same-meanings`, alike; then the words down
+        to `same-kind-of-entry`, alike; then `some-in-common`, `same-words` and `not-related`. `component` keeps the elements of one group of `related-groups`, together with `primary`,
         `concepts` or `domain`; it narrows together with the other filters, and a form that no element matches gives an
         empty list. A cursor continues only a walk with the same filters.
       security:
@@ -6712,8 +6713,8 @@ components:
         - required: ['noHierarchy']
     GroupConcept:
       description: >-
-        A concept by the code the export writes; its preferred name where the release of the answer holds the code and
-        the export marks it as NCIt's.
+        A concept by the code the export writes, without blanks at its ends; its preferred name where the
+        release of the answer holds the code and the export marks it as NCIt's.
       type: 'object'
       additionalProperties: false
       required: ['code']

@@ -1981,3 +1981,25 @@ connection of the store. This replaces the threads of #42, which shared one proc
   2026-12-24. For the search by words over OncoSpec's own index the goal is met hereby. For the search by meaning and
   the combined one on PostgreSQL it is still wanted there: in the trial of 2026-12-30 the combined search answered 80 to
   96 of 100 usual questions within a second for four users.
+
+## D42 · The caDSR read routes are checked and M2.1 closes (31 December 2026)
+
+M2.1 serves the published caDSR export: data elements and their parts, values and uses (B2 to B4), the lists of contexts,
+statuses and schemes (B7), and related data elements (B14). Its rules are D36, D37 and D39.
+
+- **Against the export.** `scripts/compare_registry_routes.py`, a reader of its own that shares no code with the service,
+  compared 520 data elements (500 drawn by a fixed rule, and special cases) and everything that belongs to them: 96,791
+  comparisons, no difference, and every one of the 137 fields the export uses is served
+  (`docs/evidence/m2.1-registry-routes-2026-07-01.json`).
+- **Time.** On the owner's Mac, 30 December 2026, 18:41 to 18:45 PST, a backup running, otherwise quiet: 95 of 100 answers
+  within 9 ms for a data element, its parts and its values, 47 ms for the list of related elements and 36 ms for their
+  counts, with one client and with four at once. The slowest was a list's first request, 206 ms; it is counted once.
+  The groups of related elements came after that run; they were timed on four elements only, with the longest lists among
+  them: 95 of 100 answers within 56 ms or less (#187).
+- **Fresh testers.** Two, who had only the contract, the threat page and a running service, each with rows of its own:
+  forged values, refusals, logs and other origins; caches, changing states and content. So each row had one tester, not
+  the two of D26 (the supervisor for the owner, 31 December 2026, for the budget).
+  They found no wrong content, no leak and no failure. What they did find is repaired in the contract's words (when the
+  list of related elements is symmetric, which words are equally close, how a code is written) and in the sentence for
+  a walk that began without an NCIt release, or stands as a gap on the threat page.
+- **Not checked:** cost by somebody independent (D28, #107).
