@@ -70,12 +70,13 @@
 <h1 tabindex="-1">{heading}</h1>
 {#if search.found}
 	{#if total === 0}<p><strong>No name holds any of these words.</strong></p>{/if}
-	<p class="quiet">Concepts with any of these words in one of their names, the best match first.</p>
+	<p class="quiet">
+		Concepts with any of these words in one of their names, best match first in OncoSpec's order, not NCIt's.
+	</p>
 	<details>
 		<summary>How is this ordered?</summary>
 		<p class="quiet">
-			Words are compared as NCIt writes them: “neoplasm” does not find “neoplasms”. The order is not NCIt's; it is
-			worked out by {search.ranking}.
+			Words are compared as NCIt writes them: “neoplasm” does not find “neoplasms”. The order is worked out by {search.ranking}.
 		</p>
 	</details>
 {:else if search.reason === 'not built'}
