@@ -45,3 +45,5 @@ with its explanation: [`docs/COMMANDS.md`](docs/COMMANDS.md).
   `uv run --env-file ../.env npm run test:browser`.
 - Mutation testing runs before a pull request that changes `src/` or `scripts/` merges, and a timeout is never read as a
   kill (how: `docs/COMMANDS.md`). GitHub keeps one waiting run and cancels it when another is started.
+- Two traps: `scripts/drop_test_databases.sh` runs only while no test or mutation run is in progress, and `oncospec serve`
+  connects as the reader role, never as the loader's `PGUSER`.
