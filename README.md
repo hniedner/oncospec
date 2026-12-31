@@ -207,6 +207,16 @@ PGDATABASE=oncospec_full uv run --env-file .env python -m scripts.compare_regist
   data/cadsr/2026-07-01/releasedCDEsXML-OD.zip tests/fixtures/cadsr/fixture-ids.txt registry.json
 ```
 
+The comparison of the registry routes' answers with the export reads the export with a reader of its own and asks a
+running service over HTTP (the script's docstring says what it compares); with `--time` it times the routes instead.
+With the service started on that database
+(`PGDATABASE=oncospec_full uv run --env-file .env oncospec serve`, in a second terminal):
+
+```bash
+uv run python -m scripts.compare_registry_routes data/cadsr/2026-07-01/releasedCDEsXML-OD.zip \
+  registry-routes.json --base-url http://127.0.0.1:8000
+```
+
 S4's check runs the usage join on the two states, its query set fixed by rule, against a reading of the state files,
 timed against D5's 300 ms a page (the script's docstring has the rules; its run is in `docs/evidence/`):
 
