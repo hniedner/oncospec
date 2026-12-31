@@ -89,6 +89,13 @@ test.each([700, 1180])('a picture %i px wide is seen whole without being made sm
 	for (const { x, width: wide } of boxes) expect(Math.abs(x) + wide / 2).toBeLessThanOrEqual(width / 2);
 });
 
+test('value domains with their words are seen whole in the narrowest window that draws them', async () => {
+	// "39 · all these meanings and more: 25 of 25" is never cut and takes about 300 px; 860 px are left of a window of 960.
+	const { boxes } = await laid([entry('middle', 'Status'), ...many('around', 9)], 860, () => sized(280));
+
+	for (const { x, width } of boxes) expect(Math.abs(x) + width / 2).toBeLessThanOrEqual(430);
+});
+
 test('each group stands on the side that the page names', async () => {
 	const { boxes } = await laid(full, 1180);
 	const all = (place: Entry['place']) => boxes.filter((box) => box.place === place);

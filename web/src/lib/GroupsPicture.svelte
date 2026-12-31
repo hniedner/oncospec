@@ -20,8 +20,11 @@
 	let empty = $derived(emptyOf(groups, parts, by));
 	let entries = $derived(entriesOf(groups, parts, by));
 
-	/** On a phone the groups stand in the list alone, and the script that draws is not loaded. */
-	const wide = new MediaQuery('width >= 700px');
+	/** In a narrow window the groups stand in the list alone, and the script that draws is not loaded. */
+	const wide = new MediaQuery('(width >= 700px)');
+	/** The words beside a value domain are never cut and need more room. */
+	const wider = new MediaQuery('(width >= 960px)');
+	let drawn = $derived(by === 'value-domain' ? wider.current : wide.current);
 	const drawing = () => import('./drawings');
 
 	/** What the places of the picture mean, for those that hold something. */
@@ -31,12 +34,15 @@
 		['below', 'Below: narrower concepts, the most used first'],
 		['left', 'Left: the same concepts']
 	];
+	const WHERE_DOMAIN: [Entry['place'], string][] = [
+		['around', 'Left and right: value domains with something in common, the closest first'],
+		['above', 'Above: the conceptual domain']
+	];
 	let where = $derived(
-		by === 'value-domain'
-			? 'Left and right: value domains with something in common, the closest first · Above: the conceptual domain'
-			: WHERE.filter(([place]) => entries.some((entry) => entry.place === place))
-					.map(([, said]) => said)
-					.join(' · ')
+		(by === 'value-domain' ? WHERE_DOMAIN : WHERE)
+			.filter(([place]) => entries.some((entry) => entry.place === place))
+			.map(([, said]) => said)
+			.join(' · ')
 	);
 
 	const chosen = (entry: Entry) => entry.choice !== undefined && sameChoice(entry.choice, choice);
@@ -54,7 +60,7 @@
 	{#if empty}
 		<p>{empty}</p>
 	{:else}
-		{#if wide.current}
+		{#if drawn}
 			<p class="quiet">{where}</p>
 			{#await drawing()}
 				<p class="quiet">Loading the picture…</p>

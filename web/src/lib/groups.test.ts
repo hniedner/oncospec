@@ -146,6 +146,32 @@ test.each([
 	expect(middle.map((entry) => [entry.name, entry.count, entry.choice])).toEqual([[name, undefined, undefined]]);
 });
 
+test('a concept that the element names twice stands in the middle once', () => {
+	const twice = partsOf([concept('C12468', 'Lung'), concept('C3262', 'Neoplasm', true), concept('C3262', 'Neoplasm')]);
+
+	expect(at('middle', full, twice)).toMatchObject([{ name: 'Neoplasm with Lung', leads: ['C3262', 'C12468'] }]);
+});
+
+test('concepts of one name are told apart by their codes, which stand first and are never cut', () => {
+	const second = (code: string) => ({ concepts: [{ code, name: 'Second' }, neoplasm], count: 1 });
+	const groups = answer({
+		total: 4,
+		objectClass: component({
+			narrower: { groups: [hierarchy('C1', 'Tumour', 1), hierarchy('C2', 'Tumour', 1)], more: left() },
+			samePrimary: { groups: [second('C25666'), second('C42535')], more: left() }
+		})
+	});
+
+	expect(told('right', groups)).toEqual([
+		['with C25666 Second', 1],
+		['with C42535 Second', 1]
+	]);
+	expect(told('below', groups)).toEqual([
+		['C1 Tumour', 1],
+		['C2 Tumour', 1]
+	]);
+});
+
 test('a concept of a group without a name is told by its code', () => {
 	const groups = answer({
 		total: 1,
@@ -206,6 +232,16 @@ test('a group of one concept leads to its page, and the middle to those of its N
 	expect(leads('left')).toEqual([[]]);
 });
 
+test('the primary concept alone leads to no page where the release does not hold it', () => {
+	const foreign = { ...concept('C0392680', undefined, true), check: { status: 'absent' as const } };
+	const groups = answer({
+		total: 1,
+		objectClass: component({ samePrimary: { groups: [{ concepts: [{ code: 'C0392680' }], count: 1 }], more: left() } })
+	});
+
+	expect(at('right', groups, partsOf([foreign]))).toMatchObject([{ name: 'C0392680 alone', leads: [] }]);
+});
+
 const domainGroup = (
 	id: string,
 	longName: string | undefined,
@@ -256,10 +292,7 @@ test('the domains around it have their number, their word and what of the meanin
 		['Shade List', 4, { by: 'value-domain', in: '830002@1' }],
 		['Tint List', 1, { by: 'value-domain', in: '830003@1' }]
 	]);
-	expect(around[0]?.note).toContain('part of these meanings');
-	expect(around[0]?.note).toContain('5 of 7');
-	expect(around[1]?.note).toContain('some in common');
-	expect(around[1]?.note).toContain('1 of 9');
+	expect(around.map(({ note }) => note)).toEqual(['part of these meanings: 5 of 7', 'some in common: 1 of 9']);
 });
 
 test('a word without shares, as between free entries, is told without numbers of meanings', () => {
@@ -292,7 +325,7 @@ test('with nobody of the same value domain and none left out, neither has an ent
 	expect(names).toHaveLength(3);
 });
 
-test('value domains of one name on the picture are told apart by id and version, others are not', () => {
+test('value domains of one name are told apart by id and version, which stand first and are never cut', () => {
 	const groups = answer({
 		total: 4,
 		valueDomain: domains({
@@ -310,10 +343,10 @@ test('value domains of one name on the picture are told apart by id and version,
 		.map(({ name }) => name);
 
 	expect(names).toEqual([
-		expect.stringMatching(/^Colour List\b.*830001@1/),
-		expect.stringMatching(/^Shade List\b.*830002@1/),
-		expect.stringMatching(/^Shade List\b.*830003@1/),
-		expect.stringMatching(/^Colour List\b.*830004@1/),
+		'830001@1 Colour List',
+		'830002@1 Shade List',
+		'830003@1 Shade List',
+		'830004@1 Colour List',
 		'Tint List'
 	]);
 });

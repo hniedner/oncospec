@@ -1,5 +1,14 @@
 import type { components } from './api-types';
-import { itemOf, primaryFirst, SHARING, type Component, type GroupChoice, type Parts, type Side } from './element';
+import {
+	itemOf,
+	primaryFirst,
+	SHARING,
+	type Component,
+	type GroupChoice,
+	type Parts,
+	type Side,
+	type StructuredConcept
+} from './element';
 import { COMPONENT_SAID, DOMAIN_SAID, listOf } from './related';
 
 type Schemas = components['schemas'];
@@ -28,7 +37,17 @@ export const COMPONENT_NAMED: Record<Component, string> = {
 const number = (count: number) => count.toLocaleString('en-US');
 const elements = (count: number) => `related data ${count === 1 ? 'element' : 'elements'}`;
 const listed = new Intl.ListFormat('en');
-const nameOf = ({ code, name }: Concept) => name ?? code;
+/** Names the concepts of a picture: two of one name by their codes too, which stand first, as the end of a long name is cut. */
+function namesOf(all: readonly Concept[]): (concept: Concept) => string {
+	const codes = new Map<string | undefined, Set<string>>();
+	for (const { code, name } of all) codes.set(name, (codes.get(name) ?? new Set()).add(code.trim()));
+	return ({ code, name }) => {
+		if (name === undefined) return code;
+		return (codes.get(name)?.size ?? 0) > 1 ? `${code.trim()} ${name}` : name;
+	};
+}
+/** Whether the release holds an element's concept, so that it has a page. */
+const isHeld = ({ check }: StructuredConcept) => check !== undefined && check.status !== 'absent';
 
 const componentOf = (groups: Groups, by: 'object-class' | 'property') =>
 	by === 'property' ? groups.property : groups.objectClass;
@@ -46,7 +65,16 @@ export function entriesOf(groups: Groups, parts: Parts, by: Component): Entry[] 
 
 function conceptEntries(groups: Groups, parts: Parts, by: 'object-class' | 'property'): Entry[] {
 	const { sameConcepts, broader, narrower, samePrimary } = componentOf(groups, by);
-	const [primary, ...others] = primaryFirst(partOf(parts, by)?.concepts);
+	// An element may name one concept twice.
+	const own = primaryFirst(partOf(parts, by)?.concepts).filter(
+		({ code }, at, all) => all.findIndex((one) => one.code.trim() === code.trim()) === at
+	);
+	const [primary, ...others] = own;
+	const nameOf = namesOf([
+		...own,
+		...[...broader.groups, ...narrower.groups].map(({ concept }) => concept),
+		...samePrimary.groups.flatMap(({ concepts }) => concepts)
+	]);
 	const along = (place: 'above' | 'below', side: 'broader' | 'narrower', { groups, more }: typeof broader): Entry[] => [
 		...groups.map(({ concept, count }) => ({
 			place,
@@ -62,9 +90,7 @@ function conceptEntries(groups: Groups, parts: Parts, by: 'object-class' | 'prop
 				{
 					place: 'middle',
 					name: nameOf(primary) + (others.length ? ` with ${listed.format(others.map(nameOf))}` : ''),
-					leads: [primary, ...others]
-						.filter(({ check }) => check && check.status !== 'absent')
-						.map(({ code }) => code.trim())
+					leads: [primary, ...others].filter(isHeld).map(({ code }) => code.trim())
 				}
 			]
 		: [];
@@ -79,7 +105,7 @@ function conceptEntries(groups: Groups, parts: Parts, by: 'object-class' | 'prop
 			name: alone ? `${concepts.map(nameOf).join()} alone` : `with ${listed.format(differing.map(nameOf))}`,
 			count,
 			choice: { by, concepts: concepts.map(({ code }) => code).join('|') },
-			...(alone && { leads: concepts.map(({ code }) => code) })
+			...(alone && { leads: primary && isHeld(primary) ? [primary.code.trim()] : [] })
 		};
 	});
 	return [
@@ -98,12 +124,12 @@ function domainEntries(
 ): Entry[] {
 	const by = 'value-domain';
 	const domains = [...(own ? [own] : []), ...groups.map(({ valueDomain }) => valueDomain)];
-	/** Two of one name are told apart by id and version. */
+	/** Two of one name are told apart by id and version, which stand first, as the end of a long name is cut. */
 	const named = (domain: Schemas['ItemReference']) => {
 		const item = itemOf(domain);
 		const { longName } = domain;
 		if (longName === undefined) return item;
-		return domains.filter((other) => other.longName === longName).length > 1 ? `${longName}, ${item}` : longName;
+		return domains.filter((other) => other.longName === longName).length > 1 ? `${item} ${longName}` : longName;
 	};
 	const above = own?.conceptualDomain;
 	return [
@@ -123,9 +149,7 @@ function domainEntries(
 			place: 'around' as const,
 			name: named(valueDomain),
 			count,
-			note:
-				DOMAIN_SAID[word].words +
-				(meanings ? `: ${number(meanings.common)} of ${number(meanings.together)} meanings` : ''),
+			note: DOMAIN_SAID[word].words + (meanings ? `: ${number(meanings.common)} of ${number(meanings.together)}` : ''),
 			choice: { by, in: itemOf(valueDomain) } satisfies GroupChoice
 		})),
 		...andMore('around', more, { by, side: 'domains' })

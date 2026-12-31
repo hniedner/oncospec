@@ -47,7 +47,7 @@
 {#each places as { place, heading, held } (place)}
 	<h4>{heading}</h4>
 	<ul class="items">
-		{#each held as entry (entry.name)}
+		{#each held as entry, at (at)}
 			<li>
 				{#if entry.choice}
 					<button

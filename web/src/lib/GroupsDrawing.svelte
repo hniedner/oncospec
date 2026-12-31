@@ -28,7 +28,12 @@
 		frame.style.setProperty('--skg-height', `${String(height)}px`);
 	};
 	/** The kinds are told by where a group stands; the list has them as headings. */
-	const messages = { node: (name: string) => name };
+	const instead = 'The list below has the same groups.';
+	const messages = {
+		node: (name: string) => name,
+		unsupported: `This browser cannot draw the picture. ${instead}`,
+		failed: `The picture did not load. ${instead}`
+	};
 </script>
 
 <div class="groups-drawing" {@attach framed}>
