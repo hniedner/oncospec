@@ -139,6 +139,13 @@ DOMAIN_WORDS: Final = (
 
 TIES: Final = ('other-version', 'same-data-element-concept', 'same-concepts-divided-differently')
 
+SHOWN: Final = 8
+"""How many groups are answered at one place; the others are only counted."""
+
+# Where a word stands in the answer of the groups, in the order of the words above.
+_COMPONENT_SIDES: Final = ('sameConcepts', 'samePrimary', 'narrower', 'broader', 'otherwise', 'otherwise')
+_DOMAIN_SIDES: Final = ('sameValueDomain', *['groups'] * 5, 'otherwise', 'groups', 'otherwise')
+
 _SAME: Final = """select '{kind}' as kind, {kind}_main as code, 1 as word, null::int as steps from me
     where {kind}_main is not null"""
 _BELOW_AND_ABOVE: Final = """
@@ -214,7 +221,8 @@ worded as materialized (  -- so that a filter does not change how the words are 
         case when d.held > 0 and mine.held > 0 then coalesce(s.n, 0) end as shared,
         case when d.held > 0 and mine.held > 0 then d.meanings + mine.meanings - coalesce(s.n, 0) end as meanings,
         case when d.held > 0 and mine.held > 0 then coalesce(a.n, 0) end as alike,
-        case when d.held > 0 and mine.held > 0 then d.written + mine.written - coalesce(a.n, 0) end as written
+        case when d.held > 0 and mine.held > 0 then d.written + mine.written - coalesce(a.n, 0) end as written,
+        e.class_codes, e.class_main, e.property_codes, e.property_main, d.public_id || '@' || d.version as domain_key
     from listed join {schema}.related_elements e on e.element = listed.element cross join me cross join mine
     join {schema}.related_domains d on d.domain = e.domain
     left join near c on c.kind = 'class' and c.code = e.class_main and (e.class_ncit or c.word = 1)
@@ -232,16 +240,32 @@ _ORDER: Final = """
     coalesce(class_steps, 0) + coalesce(property_steps, 0),
     long_name collate "C" nulls last, public_id::bigint, version::numeric, version"""
 
+# What names the group of a component's word: the concept set of the same primary concept, the primary concept of a
+# narrower or broader one; no other word has groups. The groups are counted by it and the list is filtered by it.
+_KEY: Final = 'case {kind}_word when 1 then {kind}_codes when 2 then {kind}_main when 3 then {kind}_main end'
+
+# The object class and property of the data element `e`.
+_PARTS: Final = """left join {schema}.data_element_concepts c
+    on c.public_id = e.document->'DATAELEMENTCONCEPT'->>'PublicId'
+    and c.version = e.document->'DATAELEMENTCONCEPT'->>'Version'
+left join {schema}.object_classes o on o.public_id = c.document->'ObjectClass'->>'PublicId'
+    and o.version = c.document->'ObjectClass'->>'Version'
+left join {schema}.properties r on r.public_id = c.document->'Property'->>'PublicId'
+    and r.version = c.document->'Property'->>'Version'"""
+
 _COUNTS: Final = """
 select class_word, property_word, domain_word, count(*)::int from worded group by 1, 2, 3 order by 1, 2, 3"""
 
-# $5 to $7 the words asked for of each component, as places; $8 and $9 the element a page comes after. The size stands
-# in the text, so that the planner knows how few documents it reads.
+# $5 to $7 the words asked for of each component, as places; $8 and $9 the element a page comes after; $10 to $12 the
+# group asked for of each component, none where null. The size stands in the text, so that the planner knows how few
+# documents it reads.
 # One row at least: the total, and whether the element of $8 is in the list.
 _PAGE: Final = """,
 placed as materialized (
     select *, row_number() over (order by {order}) as place from worded
     where class_word = any($5::int[]) and property_word = any($6::int[]) and domain_word = any($7::int[])
+        and ($10::text is null or {class_key} = $10) and ($11::text is null or {property_key} = $11)
+        and ($12::text is null or domain_key = $12)
 ),
 known as (
     select (select count(*)::int from placed) as total,
@@ -257,13 +281,62 @@ from known k left join page p on true
 left join {schema}.data_elements e on e.public_id = p.public_id and e.version = p.version
 left join {schema}.related_domains v on v.domain = p.domain
 left join {schema}.value_domains d on d.public_id = v.public_id and d.version = v.version
-left join {schema}.data_element_concepts c on c.public_id = e.document->'DATAELEMENTCONCEPT'->>'PublicId'
-    and c.version = e.document->'DATAELEMENTCONCEPT'->>'Version'
-left join {schema}.object_classes o on o.public_id = c.document->'ObjectClass'->>'PublicId'
-    and o.version = c.document->'ObjectClass'->>'Version'
-left join {schema}.properties r on r.public_id = c.document->'Property'->>'PublicId'
-    and r.version = c.document->'Property'->>'Version'
+{parts}
 order by p.place"""
+
+# One row for each group that is shown and for each other place of the answer that holds an element. A side holds at
+# most {shown} groups, ordered by the closer word and the larger share of common meanings (value domains), the fewer
+# steps (narrower and broader), more elements, then the domain's id and version or the codes, one by one. Each row also
+# holds how many groups and elements its side has and how many elements its component.
+_GROUPS: Final = """,
+grouped as (  -- what a group counts is decided here: the elements of the related list, each once for each component
+    select g.part, g.side, g.key, min(g.word) as word, min(g.steps) as steps, min(g.common) as common,
+        min(g.together) as together, min(g.domain) as domain, min(w.element) as element, count(*)::int as count
+    from worded w cross join lateral (values
+        ('objectClass', (array{component_sides})[w.class_word + 1], {class_key},
+            0, w.class_steps, null::int, null::int, null::int),
+        ('property', (array{component_sides})[w.property_word + 1], {property_key},
+            0, w.property_steps, null, null, null),
+        ('valueDomain', (array{domain_sides})[w.domain_word + 1],
+            case when (array{domain_sides})[w.domain_word + 1] = 'groups' then w.domain_key end,
+            w.domain_word, null, w.shared, w.meanings, w.domain)
+    ) g(part, side, key, word, steps, common, together, domain)
+    group by g.part, g.side, g.key
+),
+ranked as (
+    select g.*, v.public_id, v.version, row_number() over ordered as place, count(*) over held as groups,
+        sum(g.count) over held as elements, sum(g.count) over (partition by g.part) as total
+    from grouped g left join {schema}.related_domains v on v.domain = g.domain
+    window held as (partition by g.part, g.side),
+        ordered as (held order by g.word, g.steps, g.common::numeric / g.together desc nulls last, g.count desc,
+            v.public_id::bigint, v.version::numeric, v.version, string_to_array(g.key, '|') collate "C")
+)
+select g.part, g.side, g.count, g.steps, g.word, g.common, g.together, g.groups::int, g.elements::int, g.total::int,
+    d.document as domain_document, named.concepts
+from ranked g
+left join {schema}.value_domains d on d.public_id = g.public_id and d.version = g.version
+-- One element of a group with the same primary concept: its part says which codes the export marks as NCIt's. A
+-- narrower or broader concept is NCIt's, or no hierarchy would have it.
+left join {schema}.related_elements x on g.side = 'samePrimary' and x.element = g.element
+left join {schema}.data_elements e on e.public_id = x.public_id and e.version = x.version
+{parts}
+left join lateral (
+    select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('code', k.code, 'name', case
+        when g.side <> 'samePrimary' or exists (
+            select from jsonb_array_elements(
+                case g.part when 'objectClass' then o.document else r.document end->'ConceptDetails') held
+            where btrim(held->>'PREFERRED_NAME', BLANKS) = k.code and held->>'ORIGIN' = 'NCI Thesaurus'
+        ) then {name} end)) order by k.place) as concepts
+    from unnest(string_to_array(g.key, '|')) with ordinality k(code, place)
+    where g.part <> 'valueDomain'
+) named on true
+where g.place <= {shown}
+order by g.part, g.side, g.place""".replace('BLANKS', _BLANKS)
+
+# A concept's preferred name in the release, as its own read gives it; none where the release lacks the code. A code of
+# a key sorts as "C": compared as the release sorts its codes, or the lookup reads every concept.
+_NAMED: Final = """(select jsonb_path_query_first(n.document, '$.annotations[*] ? (@.code == "P108").value')->>0
+    from {terminology}.concepts n where n.code = k.code collate "default")"""
 
 
 def _worded(schema: str, terminology: str | None) -> str:
@@ -282,4 +355,25 @@ def counts_query(schema: str, terminology: str | None) -> str:
 
 def page_query(schema: str, terminology: str | None, size: int) -> str:
     """A page of at most `size` elements related to one."""
-    return _worded(schema, terminology) + _PAGE.format(schema=schema, order=_ORDER, size=size)
+    return _worded(schema, terminology) + _PAGE.format(
+        schema=schema,
+        order=_ORDER,
+        size=size,
+        class_key=_KEY.format(kind='class'),
+        property_key=_KEY.format(kind='property'),
+        parts=_PARTS.format(schema=schema),
+    )
+
+
+def groups_query(schema: str, terminology: str | None) -> str:
+    """The elements related to one in groups, by component."""
+    return _worded(schema, terminology) + _GROUPS.format(
+        schema=schema,
+        component_sides=list(_COMPONENT_SIDES),
+        domain_sides=list(_DOMAIN_SIDES),
+        class_key=_KEY.format(kind='class'),
+        property_key=_KEY.format(kind='property'),
+        parts=_PARTS.format(schema=schema),
+        name='null' if terminology is None else _NAMED.format(terminology=terminology),
+        shown=SHOWN,
+    )

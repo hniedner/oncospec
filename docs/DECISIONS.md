@@ -1863,3 +1863,11 @@ coordinator, read by the advisor.
 - **The type of a free entry** is worked out here from the datatype's name; the contract states the rule. It is coarse: of
   this export's datatypes BOOLEAN, ISO21090PQv1.0 and "Numeric Alpha DVG" come out as text, ISO21090PQTIMEv1.0 as a date.
 - **Not done:** curators have not yet said whether they read the words as they are meant.
+
+**Appended 2026-12-30: the groups (#183).**
+- `related-groups` sorts the related list of an element into groups for each component: object class and property by
+  broader concept, narrower concept and the set of concepts beside the same primary one; value domains by domain. The
+  list's `component=` filter opens one group. The words are the list's, so there is no new rule or version.
+- A group counts elements of the related list only, and the numbers of each component add up to the list's total.
+- **Pending with the owner (#182):** whether to count this way, and whether the read enters the catalogue (it is
+  our own addition).
