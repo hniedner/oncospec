@@ -1,22 +1,20 @@
 <script lang="ts">
-	import '@coding_doc/sveltekg/styles.css';
 	import { GraphView, type LayoutFunction } from '@coding_doc/sveltekg';
-	import type { GroupChoice } from './element';
-	import { sameChoice, type Entry } from './groups';
+	import type { Component } from './element';
+	import type { Entry } from './groups';
 	import { around, drawingOf, GROUPS_LABELS, GROUPS_STYLE, heightOf, type GroupNode } from './groups-drawing';
 
 	interface Props {
 		entries: Entry[];
-		choice: GroupChoice;
+		by: Component;
+		chosen: (entry: Entry) => boolean;
 		label: string;
 		onpress: (entry: Entry) => void;
 	}
-	let { entries, choice, label, onpress }: Props = $props();
+	let { entries, by, chosen, label, onpress }: Props = $props();
 
-	let { nodes, edges } = $derived(drawingOf(entries, choice.by));
-	let selected = $derived(
-		nodes.filter(({ data }) => data.entry.choice && sameChoice(data.entry.choice, choice)).map(({ id }) => id)
-	);
+	let { nodes, edges } = $derived(drawingOf(entries, by));
+	let selected = $derived(nodes.filter(({ data }) => chosen(data.entry)).map(({ id }) => id));
 
 	/** What the view keeps free at each side of the graph. */
 	const FREE = 30;
@@ -33,7 +31,7 @@
 	const messages = { node: (name: string) => name };
 </script>
 
-<div class="drawing" {@attach framed}>
+<div class="groups-drawing" {@attach framed}>
 	<GraphView
 		{nodes}
 		{edges}
@@ -51,14 +49,3 @@
 		}}
 	/>
 </div>
-
-<style>
-	.drawing {
-		font-size: 0.875rem;
-	}
-
-	/* The picture as text is the page's own list, which also leads to the concepts. */
-	.drawing :global(details) {
-		display: none;
-	}
-</style>

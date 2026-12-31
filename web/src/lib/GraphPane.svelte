@@ -18,7 +18,7 @@
 	async function load() {
 		failed = false;
 		try {
-			({ default: Drawn } = await import('./ConceptGraph.svelte'));
+			({ ConceptGraph: Drawn } = await import('./drawings'));
 		} catch {
 			failed = true;
 		}

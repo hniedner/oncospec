@@ -102,7 +102,9 @@ test('the frame gets the height of what stands in it', async () => {
 
 	// The middle and what is above it, 44 px apart, and 30 px free on each side
 	await vi.waitFor(() => {
-		expect(document.querySelector<HTMLElement>('.drawing')?.style.getPropertyValue('--skg-height')).toBe('204px');
+		expect(document.querySelector<HTMLElement>('.groups-drawing')?.style.getPropertyValue('--skg-height')).toBe(
+			'204px'
+		);
 	});
 });
 

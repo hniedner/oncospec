@@ -1,4 +1,6 @@
 <script lang="ts">
+	// Here and not with the script that draws: a style sheet that comes later moves a page that already stands.
+	import '@coding_doc/sveltekg/styles.css';
 	import { MediaQuery } from 'svelte/reactivity';
 	import type { Release } from './address';
 	import type { Choice, GroupChoice, Parts } from './element';
@@ -20,7 +22,7 @@
 
 	/** On a phone the groups stand in the list alone, and the script that draws is not loaded. */
 	const wide = new MediaQuery('width >= 700px');
-	const drawing = () => import('./GroupsDrawing.svelte');
+	const drawing = () => import('./drawings');
 
 	/** What the places of the picture mean, for those that hold something. */
 	const WHERE: [Entry['place'], string][] = [
@@ -37,6 +39,7 @@
 					.join(' · ')
 	);
 
+	const chosen = (entry: Entry) => entry.choice !== undefined && sameChoice(entry.choice, choice);
 	const press = ({ choice: pressed }: Entry) => {
 		if (pressed) onchoice({ picture: sameChoice(pressed, choice) ? { by } : pressed });
 	};
@@ -55,8 +58,8 @@
 			<p class="quiet">{where}</p>
 			{#await drawing()}
 				<p class="quiet">Loading the picture…</p>
-			{:then { default: GroupsDrawing }}
-				<GroupsDrawing {entries} {choice} label={headingOf(groups, by)} onpress={press} />
+			{:then { GroupsDrawing }}
+				<GroupsDrawing {entries} {by} {chosen} label={headingOf(groups, by)} onpress={press} />
 			{:catch}
 				<p role="status">The picture did not load. The list has the same groups.</p>
 			{/await}
