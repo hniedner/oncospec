@@ -468,6 +468,7 @@ def test_an_export_replaced_while_it_is_read_is_not_answered_nor_kept_as_the_fir
 
     assert replaced
     _ = assert_problem(during, '/problems/store-unavailable')
+    assert during.headers['retry-after'].isdigit()
     assert [entry['name'] for entry in now['contexts']] == ['second']
     assert [entry['name'] for entry in again['contexts']] == ['first']
 
