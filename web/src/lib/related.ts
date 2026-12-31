@@ -107,7 +107,7 @@ export const choiceSaid = ({ field, domain }: Choice) =>
 		.filter(Boolean)
 		.join(', ');
 
-/** The filters of the API for a choice. */
+/** The filters of the API for a choice in the grid. */
 export function filters({ field, domain }: Choice): string {
 	return [
 		field && `&objectClass=${NEARNESS[field.objectClass].join(',')}&property=${NEARNESS[field.property].join(',')}`,

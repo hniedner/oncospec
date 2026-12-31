@@ -74,7 +74,7 @@
 	{#await related}
 		<p class="quiet">Loading…</p>
 	{:then { default: RelatedSection }}
-		<RelatedSection {release} {item} {api} {choice} {onchoice} {settle} />
+		<RelatedSection {release} {item} {parts} {api} {choice} {onchoice} {settle} />
 	{:catch}
 		<p role="alert">This part of the page did not come.</p>
 		<button

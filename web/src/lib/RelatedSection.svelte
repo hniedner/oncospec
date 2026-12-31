@@ -4,7 +4,9 @@
 	import { tick, untrack } from 'svelte';
 	import { elementPath, type Release } from './address';
 	import type { Api } from './api.svelte';
-	import { choiceSearch, itemOf, type Choice } from './element';
+	import { itemOf, type Choice, type Component, type Parts } from './element';
+	import { chosenSaid, groupFilters } from './groups';
+	import GroupsPicture from './GroupsPicture.svelte';
 	import RelatedGrid from './RelatedGrid.svelte';
 	import {
 		choiceSaid,
@@ -23,18 +25,20 @@
 	interface Props {
 		release: Release;
 		item: string;
+		/** The element's own components, for the middle of a picture. */
+		parts: Parts;
 		api: Api;
 		choice: Choice;
 		onchoice: (choice: Choice) => void;
 		/** Called as a button is pressed that goes: takes the focus to the heading. */
 		settle: () => void;
 	}
-	let { release, item, api, choice, onchoice, settle }: Props = $props();
+	let { release, item, parts, api, choice, onchoice, settle }: Props = $props();
 
 	const related = untrack(() => new Related(api, release, item)); // the page is made anew for another element
 	void related.count();
-	let asked = $derived(choiceSearch(choice));
-	let query = $derived(filters(choice));
+	let query = $derived(choice.picture ? groupFilters(choice.picture) : filters(choice));
+	let chosen = $derived(choice.picture ? chosenSaid(related.groups, parts, choice.picture) : choiceSaid(choice));
 	$effect(() => {
 		const wanted = query;
 		// What the read writes, and "Show the API requests" with it, asks for no second one.
@@ -46,10 +50,13 @@
 	const number = (count: number) => count.toLocaleString('en-US');
 	let all = $derived(related.counts?.total ?? (related.whole ? related.total : undefined));
 	let apart = $derived(related.counts && differingInDomain(related.counts));
-	let filtered = $derived(asked !== '');
+	let filtered = $derived(query !== '');
+	$effect(() => {
+		if (choice.picture) untrack(() => void related.group());
+	});
 	let shown = $derived(
 		filtered && related.total !== undefined && !related.reading
-			? `${number(related.total)} of ${all === undefined ? 'the related data elements' : number(all)} shown: ${choiceSaid(choice)}`
+			? `${number(related.total)} of ${all === undefined ? 'the related data elements' : number(all)} shown: ${chosen}`
 			: ''
 	);
 	let box = $state<HTMLElement>();
@@ -66,6 +73,13 @@
 		await tick();
 		if (free && !related.failed) box?.querySelectorAll<HTMLElement>('tbody a')[before]?.focus();
 	}
+
+	const SWITCH: [Component | undefined, string][] = [
+		[undefined, 'All'],
+		['object-class', 'Object class'],
+		['property', 'Property'],
+		['value-domain', 'Value domain']
+	];
 
 	const columns: DataTableColumn<RelatedElement>[] = [
 		{ id: 'element', label: 'Data element', cell: element, rowHeader: true },
@@ -115,6 +129,20 @@
 </p>
 
 {#if all !== 0}
+	<div class="groups" role="group" aria-label="Related data elements by">
+		{#each SWITCH as [by, name] (name)}
+			<button
+				type="button"
+				class="plain"
+				aria-pressed={choice.picture?.by === by}
+				onclick={() => {
+					if (choice.picture?.by !== by) onchoice(by ? { picture: { by } } : {});
+				}}
+			>
+				{name}
+			</button>
+		{/each}
+	</div>
 	<div class="related">
 		<div>
 			<p class="row">
@@ -125,7 +153,7 @@
 						class="plain"
 						onclick={() => {
 							settle();
-							onchoice({});
+							onchoice(choice.picture ? { picture: { by: choice.picture.by } } : {});
 						}}
 					>
 						Show all
@@ -180,7 +208,26 @@
 				{#if related.failed}<p role="alert">The next data elements did not come. Try once more.</p>{/if}
 			{/if}
 		</div>
-		{#if related.counts}
+		{#if choice.picture}
+			{#if related.groups}
+				<GroupsPicture groups={related.groups} {parts} {release} choice={choice.picture} {onchoice} />
+			{:else if related.groupsFailed}
+				<div>
+					<p role="alert">The groups did not come.</p>
+					<button
+						type="button"
+						class="plain"
+						onclick={() => {
+							again(() => related.group());
+						}}
+					>
+						Try again
+					</button>
+				</div>
+			{:else}
+				<p class="quiet">Loading the groups…</p>
+			{/if}
+		{:else if related.counts}
 			<RelatedGrid counts={related.counts} {choice} {onchoice} />
 		{:else if related.countsFailed}
 			<div>
