@@ -2371,18 +2371,19 @@ paths:
       x-operation: 'B14'
       summary: 'The data elements related to one in groups: by concept for object class and property, by value domain.'
       description: >-
-        The whole list `related` answers without filters, grouped for each component: object class and property by
-        broader concept, by narrower concept and by the other concepts beside the same primary concept; value domains by
-        value domain. A group counts elements of that list and nothing else, no element stands in two groups of one
-        component, and the numbers of each component add up to `total`. At most 8 groups are answered at each place,
-        with how many groups and elements are left out. Broader and narrower concepts are ordered by the fewer steps,
-        then the more elements, then the code; the same primary concept by the more elements, then the codes, one by
-        one; value domains by the closer word, the larger share of common meanings, the more elements, then id and
-        version. The list of a group is `related` with `component` and `primary`, `concepts` or `domain`. The grouping
-        follows the words of the list and is no new rule: `own` names that rule and its version. `narrower` and
-        `broader` come from the hierarchy of the NCIt release that `terminology` names, or else of the current one,
-        which `Content-Location` then names; with none current there are none, no concept has a name, and `noHierarchy`
-        says so.
+        The whole list `related` answers without filters, grouped for each component: object class and property
+        by broader concept, by narrower concept and by the other concepts beside the same primary concept; value
+        domains by value domain. A group counts elements of that list and nothing else, no element stands in two
+        groups of one component, and the numbers of each component add up to `total`. At most 8 groups are
+        answered at each place, with how many groups and elements are left out. Broader concepts are ordered by
+        the fewer steps, then the more elements, then the code; narrower ones by the more elements, then the
+        fewer steps, then the code; the same primary concept by the more elements, then the codes, one by one;
+        value domains by the closer word, the larger share of common meanings, the more elements, then id and
+        version. The list of a group is `related` with `component` and `primary`, `concepts` or `domain`. The
+        grouping follows the words of the list and is no new rule: `own` names that rule and its version.
+        `narrower` and `broader` come from the hierarchy of the NCIt release that `terminology` names, or else
+        of the current one, which `Content-Location` then names; with none current there are none, no concept
+        has a name, and `noHierarchy` says so.
       security:
         - {}
         - registryKey: []

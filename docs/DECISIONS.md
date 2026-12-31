@@ -1869,5 +1869,10 @@ coordinator, read by the advisor.
   broader concept, narrower concept and the set of concepts beside the same primary one; value domains by domain. The
   list's `component=` filter opens one group. The words are the list's, so there is no new rule or version.
 - A group counts elements of the related list only, and the numbers of each component add up to the list's total.
-- **Pending with the owner (#182):** whether to count this way, and whether the read enters the catalogue (it is
-  our own addition).
+- **The owner's answers (#182),** given through the executive project supervisor on 2026-12-30, about 17:00 PST, to
+  trial pictures from real data: yes to counting only the related data elements; yes to this read in the catalogue, as
+  an addition of our own; and yes to the narrower concepts by use, the most used first, because only eight are
+  shown. Broader concepts stay in the order of nearness.
+- **What the page must therefore do (#173):** the word "related" stays visible beside the picture, so that a number is not
+  read as the use in the whole registry; the read is marked as our own addition; and the concepts behind "and 53 more"
+  can be reached from there. Whether a concept is drawn as a dot or a box is still open.

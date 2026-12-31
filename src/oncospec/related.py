@@ -308,8 +308,10 @@ ranked as (
         sum(g.count) over held as elements, sum(g.count) over (partition by g.part) as total
     from grouped g left join {schema}.related_domains v on v.domain = g.domain
     window held as (partition by g.part, g.side),
-        ordered as (held order by g.word, g.steps, g.common::numeric / g.together desc nulls last, g.count desc,
-            v.public_id::bigint, v.version::numeric, v.version, string_to_array(g.key, '|') collate "C")
+        -- The narrower concepts by use, everything else by nearness first (D39).
+        ordered as (held order by g.word, case when g.side <> 'narrower' then g.steps end,
+            g.common::numeric / g.together desc nulls last, g.count desc, g.steps, v.public_id::bigint,
+            v.version::numeric, v.version, string_to_array(g.key, '|') collate "C")
 )
 select g.part, g.side, g.count, g.steps, g.word, g.common, g.together, g.groups::int, g.elements::int, g.total::int,
     d.document as domain_document, named.concepts

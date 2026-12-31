@@ -134,9 +134,14 @@ def _component_groups(reading: Reading, field: str, entries: list[dict[str, Any]
         for name in ('sameConcepts', 'otherwise')
     }
     for side in ('broader', 'narrower'):
-        here = [(steps, -count, key[0]) for (place, key, steps), count in found.items() if place == side]
+        nearest_first = side == 'broader'  # the narrower ones by use
+        here = [
+            (steps if nearest_first else 0, -count, steps, key[0])
+            for (place, key, steps), count in found.items()
+            if place == side
+        ]
         answer[side] = _capped(
-            [{'concept': {'code': code}, 'steps': steps, 'count': -less} for steps, less, code in sorted(here)]
+            [{'concept': {'code': code}, 'steps': steps, 'count': -less} for _, less, steps, code in sorted(here)]
         )
     sets = [(-count, key) for (place, key, _), count in found.items() if place == 'samePrimary']
     answer['samePrimary'] = _capped(
@@ -270,6 +275,7 @@ def _rich_hierarchy() -> dict[str, tuple[str, ...]]:
     found |= {f'C9001{n}': (M,) for n in range(21, 26)}
     found['C900126'] = (M, 'C900121')  # narrower by two ways
     found |= {f'C9001{n}': (f'C9001{n - 10}',) for n in range(31, 36)}
+    found['C900120'] = ('C900121',)  # two steps below, its code before those one step below
     found |= {'C900190': (), 'C900200': ('C900190',), P: ('C900200',)}
     found |= {f'C900{n}': (P,) for n in range(221, 231)}
     found |= {f'C9005{n:02}': () for n in range(8)}  # C900508 and C900509 are in no release
@@ -299,6 +305,7 @@ NARROWER_CLASSES: Final = (
     ('C900125*', 1, 0),
     ('C900126*', 1, 0),
     ('C900131*', 5, 0),
+    ('C900120*', 1, 0),
     *((f'C9001{n}*', 1, 0) for n in range(32, 36)),
 )
 BROADER_CLASSES: Final = (
@@ -461,14 +468,14 @@ BY_HAND_CONCEPTS: Final = {
     ),
     ('objectClass', 'narrower'): _narrow(
         [
+            ('131', 2, 5),
             ('122', 1, 3),
             ('123', 1, 2),
             ('124', 1, 2),
             ('121', 1, 1),
             ('125', 1, 1),
             ('126', 1, 1),
-            ('131', 2, 5),
-            ('132', 2, 1),
+            ('120', 2, 1),
         ]
     ),
     ('property', 'broader'): _narrow([('200', 1, 2), ('190', 2, 1)]),
@@ -478,7 +485,7 @@ BY_HAND_CONCEPTS: Final = {
 }
 BY_HAND_LEFT: Final = {
     ('objectClass', 'broader'): (2, 2),
-    ('objectClass', 'narrower'): (3, 3),
+    ('objectClass', 'narrower'): (4, 4),
     ('objectClass', 'samePrimary'): (3, 3),
     ('property', 'broader'): (0, 0),
     ('property', 'narrower'): (2, 2),
@@ -589,11 +596,11 @@ def test_the_list_filtered_by_any_group_the_route_gives_holds_exactly_that_group
 
 
 def test_retired_elements_count_and_order_the_groups_only_with_retired_include(rich: Served) -> None:
-    """Given three retired elements of the narrower concept C900121, which has one other, then it comes first among
+    """Given three retired elements of the narrower concept C900121, which has one other, then it comes second among
     the narrower ones with `retired=include`, with four, and its list holds them."""
-    first = answered(rich.client, groups_path('1@1', 'retired=include'))['objectClass']['narrower']['groups'][0]
+    second = answered(rich.client, groups_path('1@1', 'retired=include'))['objectClass']['narrower']['groups'][1]
 
-    assert (first['concept']['code'], first['count']) == ('C900121', 4)
+    assert (second['concept']['code'], second['count']) == ('C900121', 4)
     assert (
         answered(rich.client, related_path('1@1', f'{of_concept("object-class", "C900121")}&retired=include'))['total']
         == 4
@@ -607,7 +614,7 @@ def test_a_concept_is_named_as_the_release_names_it_and_has_no_name_where_the_re
     body = answered(rich.client, groups_path('1@1'))
 
     narrower = body['objectClass']['narrower']['groups'][0]['concept']
-    assert narrower == {'code': 'C900122', 'name': 'name of C900122'}
+    assert narrower == {'code': 'C900131', 'name': 'name of C900131'}
     assert body['objectClass']['samePrimary']['groups'][2]['concepts'] == [
         {'code': 'C900,7'},
         {'code': M, 'name': f'name of {M}'},
