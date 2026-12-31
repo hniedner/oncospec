@@ -1937,14 +1937,21 @@ connection of the store. This replaces the threads of #42, which shared one proc
   | memory afterwards | 144 MB | 537 MB | 477 MB |
   | ready after a start | 0.6 s | 0.7 s | 1.7 s |
 
+- **The finished service,** over HTTP on the whole release the same evening, 21:30 PST, with a backup running: 95 of 100
+  answers for very common words within 298 ms alone, 313 ms with four at once and 580 ms with eight at once, 100 of 100
+  within a second each time; with sixteen at once 73 of 100 were answered, within 0.81 s, and 27 were refused after half
+  a second. Usual searches, four at once: 61 ms. Memory afterwards: about 520 MB.
+- **The check of the search passes** for the first time (`scripts/check_a8.py`, floors and limit as fixed before any run;
+  `docs/evidence/m2-a8-processes-26.09d.json`, 22:00 PST): every answer right, and within a second 1,000 of 1,000 longer
+  questions and 100 of 100 texts of very common words with four at once (95 of 100 within 311 ms). Before, 40 of 100
+  were (D21's rule, `docs/evidence/m2-a8-26.09d.json`).
 - **Why not uvicorn's `--workers 4`,** which is one setting, no code of ours, and kept the goal as well. The advisor
   gave two reasons. The limit on searches at once would stand in each server: either each allows several, and up to four
   times as many run as were meant to; or each allows one, and two searches that the system happens to give to one server
   are refused while another is idle. A protection that depends on chance is none (D26). And the margin: 916 ms on this
   computer is 8 % below the goal, 333 ms is a third of it.
 - **One limit.** As many searches run as there are processes. A further one waits for a place until a quarter of A8's
-  limit has passed since its request began, and is refused then. Sixteen dear searches at once: 43 of 60 were
-  answered, all of them within 0.8 s, and 17 were refused after half a second.
+  limit has passed since its request began, and is refused then.
 - **A search that nobody waits for any more** keeps its place until its process is done with it. At A8's limit a timer
   ends it there. Python acts on it between two of its own steps, so a search that waits inside SQLite ends with that
   wait. That needs somebody who locks the index file, in a folder the service may only read.
@@ -1953,7 +1960,7 @@ connection of the store. This replaces the threads of #42, which shared one proc
   the system can start none, searches stay 503 with the reason in the log, and each further one tries again.
 - **No process stays behind:** a clean end kills them, since they only read; and each watches the service and ends when it
   is gone, also after `kill -9`.
-- **The price:** about 330 MB more memory, a start one second longer, and about 135 lines of our own.
+- **The price:** about 380 MB more memory, a start one second longer, and about 135 lines of our own.
 - **Why it stands here and not in the search package (D29).** The package answers one search; how many run at once and
   in which processes is the service's choice. The owner tied "four at once within one second" to the package's 1.1 on
   2026-12-24. For the search by words over OncoSpec's own index the goal is met hereby. For the search by meaning and
