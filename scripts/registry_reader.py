@@ -139,6 +139,18 @@ PARTS: Final = {
     'value-meanings': Part('valueMeaning', 'name', _MEANING),
 }
 _WITH_CONCEPTS: Final = {'object-classes': 'object class', 'properties': 'property'}
+_SCHEME: Final[Shape] = {
+    **_tags('id=PublicId version=Version name=PreferredName'),
+    'context': (None, _CONTEXT),
+}
+_SCHEMES_OF_ROW: Final = 'CLASSIFICATIONSLIST/CLASSIFICATIONSLIST_ITEM/ClassificationScheme'
+# B7: each list by the member of its answer, with the path of its route.
+LISTS: Final = {
+    'contexts': '/registry/contexts',
+    'workflowStatuses': '/registry/workflow-statuses',
+    'registrationStatuses': '/registry/registration-statuses',
+    'classificationSchemes': '/registry/classification-schemes',
+}
 
 
 def text(element: Element, tag: str) -> str | None:
@@ -351,11 +363,13 @@ def served_paths() -> dict[str, set[str]]:
     part_paths |= {f'/{holder}/ConceptDetails/{tag}' for holder in held_by for tag in concept}
     values = '/VALUEDOMAIN/PermissibleValues'
     value_paths = {*_paths(_VALUE, values), *_paths(_MEANING, values), *(f'{values}/{tag}' for tag in _LISTS)}
-    return {'B2 full': set(_paths(FULL, '')), 'B3': part_paths, 'B4': value_paths}
+    listed = set(_paths(_SCHEME, '/CLASSIFICATIONSLIST/ClassificationScheme'))
+    listed |= {'/CONTEXTNAME', '/CONTEXTVERSION', '/WORKFLOWSTATUS', '/REGISTRATIONSTATUS'}
+    return {'B2 full': set(_paths(FULL, '')), 'B3': part_paths, 'B4': value_paths, 'B7': listed}
 
 
 def coverage(export: Export) -> dict[str, object]:
-    """How far B2 full, B3 and B4 together cover the fields of the export's rows."""
+    """How far B2 full, B3, B4 and B7 together cover the fields of the export's rows."""
     served = served_paths()
     every = set[str]().union(*served.values())
     held = export.fields
@@ -401,6 +415,12 @@ class Export:
     shapes: dict[str, dict[frozenset[str], tuple[bytes, Pair]]] = dataclasses.field(
         default_factory=lambda: defaultdict(dict)
     )
+    # B7: for each list, how many data elements carry each entry; the entries; and how many carry none.
+    carried: dict[str, Counter[str]] = dataclasses.field(default_factory=lambda: {name: Counter() for name in LISTS})
+    named: dict[tuple[str, str], dict[str, object]] = dataclasses.field(
+        default_factory=dict[tuple[str, str], dict[str, object]]
+    )
+    without: Counter[str] = dataclasses.field(default_factory=Counter[str])
     heap: list[tuple[int, Pair]] = dataclasses.field(default_factory=list[tuple[int, 'Pair']])
     drawn: list[Pair] = dataclasses.field(default_factory=list['Pair'])
     sample: dict[Pair, Element] = dataclasses.field(default_factory=dict[Pair, 'Element'])
@@ -416,6 +436,11 @@ class Export:
         }[kind]
         return [self.entries[entries][user] for user in sorted(self.users[kind].get(item, ()), key=order)]
 
+    def listed(self, name: str) -> list[dict[str, object]]:
+        """A list of B7, whole and in the contract's order."""
+        counted = self.carried[name]
+        return sorted(({**self.named[name, each], 'count': count} for each, count in counted.items()), key=_in_list)
+
     def versions_of(self, public_id: str) -> list[str]:
         return sorted(self.versions[public_id], key=lambda version: (Decimal(version), version))
 
@@ -425,6 +450,39 @@ class Export:
         most = self.limits.get('most-versions')
         versions = [] if most is None else [(most[0], version) for version in self.versions[most[0]]]
         return sorted({*self.drawn, *self.limits.values(), *versions}, key=order)
+
+
+def _in_list(entry: dict[str, object]) -> tuple[bool, str, int, Decimal, str]:
+    """By value or name in code point order, then id as a number, then version as the decimal number it is and by its
+    text; what has no name, or no version that is a number, comes last."""
+    name = cast('str | None', entry.get('value', entry.get('name')))
+    version = cast('str', entry.get('version', ''))
+    number = Decimal(version) if re.fullmatch(r'[0-9]+(\.[0-9]+)?', version) else Decimal('Infinity')
+    return name is None, name or '', int(cast('str', entry.get('id', '0'))), number, version
+
+
+def _carry(export: Export, name: str, entries: list[dict[str, object]]) -> None:
+    """Count one data element for each of its entries of the list `name`, once each; a scheme is known by its id and
+    version."""
+    held = dict[str, dict[str, object]]()
+    for entry in filter(None, entries):
+        identity = (entry.get('id'), entry.get('version')) if name == 'classificationSchemes' else entry
+        held[repr(identity)] = entry
+    for each, entry in held.items():
+        _ = export.named.setdefault((name, each), entry)
+        export.carried[name][each] += 1
+    export.without[name] += not held
+
+
+def _index_lists(export: Export, row: Element) -> None:
+    _carry(export, 'contexts', [members(row, _tags('name=CONTEXTNAME version=CONTEXTVERSION'))])
+    _carry(export, 'workflowStatuses', [members(row, _tags('value=WORKFLOWSTATUS'))])
+    _carry(export, 'registrationStatuses', [members(row, _tags('value=REGISTRATIONSTATUS'))])
+    schemes = row.findall(_SCHEMES_OF_ROW)
+    for scheme in schemes:
+        content = repr([text(scheme, tag) for tag in ('PreferredName', 'ContextName', 'ContextVersion')])
+        _digested(export, 'classification-schemes', key(scheme), content.encode('utf-8'))
+    _carry(export, 'classificationSchemes', [members(scheme, _SCHEME) for scheme in schemes])
 
 
 def _offer(export: Export, case: str, pair: Pair, score: int = 0) -> None:
@@ -616,6 +674,7 @@ def _index(export: Export, path: Path, drawn: int) -> None:
         _walk(export, row, '', (rank(pair), pair))
         _row_cases(export, row, pair)
         _index_row(export, row, pair)
+        _index_lists(export, row)
     export.repeated = len(repeated)
     export.drawn = sorted((pair for _, pair in export.heap), key=rank)
 

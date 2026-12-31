@@ -111,15 +111,58 @@ def test_the_drawn_sample_is_the_data_elements_of_the_lowest_hash(export_zip: Pa
     assert rd.read(export_zip, 3).drawn == every[:3]
 
 
-def test_only_the_classification_schemes_context_and_name_are_served_by_no_route(export: rd.Export) -> None:
+def test_every_field_of_a_row_is_served_the_schemes_name_and_context_by_b7_alone(export: rd.Export) -> None:
     found = cast('dict[str, Any]', rd.coverage(export))
+    assert (found['served'], found['servedByNoRoute']) == (found['fields'], {})
     scheme = '/CLASSIFICATIONSLIST/ClassificationScheme'
-    assert sorted(found['servedByNoRoute']) == [
-        f'{scheme}/ContextName',
-        f'{scheme}/ContextVersion',
-        f'{scheme}/PreferredName',
+    others = set[str]().union(*(paths for route, paths in rd.served_paths().items() if route != 'B7'))
+    only = {f'{scheme}/{tag}' for tag in ('PreferredName', 'ContextName', 'ContextVersion')}
+    assert only <= rd.served_paths()['B7'] - others
+
+
+def scheme(public_id: str, version: str, name: str, context: str = 'NCI') -> str:
+    held = f'<PublicId>{public_id}</PublicId><Version>{version}</Version><PreferredName>{name}</PreferredName>'
+    held += f'<ContextName>{context}</ContextName>'
+    return f'<CLASSIFICATIONSLIST_ITEM><ClassificationScheme>{held}</ClassificationScheme></CLASSIFICATIONSLIST_ITEM>'
+
+
+def listed_row(public_id: str, extra: str) -> str:
+    return f'<DataElement><PUBLICID>{public_id}</PUBLICID><VERSION>1</VERSION>{extra}</DataElement>'
+
+
+def test_a_list_counts_each_data_element_once_in_the_contracts_order(tmp_path: Path) -> None:
+    twice = scheme('5', '10', 'alpha') + scheme('5', '10', 'alpha') + scheme('5', '2.31', 'alpha')
+    rows = listed_row(
+        '1', f'<WORKFLOWSTATUS>b</WORKFLOWSTATUS><CLASSIFICATIONSLIST>{twice}</CLASSIFICATIONSLIST>'
+    ) + listed_row('2', '<WORKFLOWSTATUS>B</WORKFLOWSTATUS><CONTEXTNAME> x </CONTEXTNAME>')
+    rows += listed_row('3', f'<CLASSIFICATIONSLIST>{scheme("5", "10", "alpha")}</CLASSIFICATIONSLIST>')
+
+    read = rd.read(zipped(tmp_path / 'lists.zip', {MEMBER: f'<DataElementsList>{rows}</DataElementsList>'.encode()}))
+
+    assert read.listed('workflowStatuses') == [{'value': 'B', 'count': 1}, {'value': 'b', 'count': 1}]
+    assert read.listed('contexts') == [{'name': ' x ', 'count': 1}]
+    named = {'id': '5', 'name': 'alpha', 'context': {'name': 'NCI'}}
+    assert read.listed('classificationSchemes') == [
+        {**named, 'version': '2.31', 'count': 1},
+        {**named, 'version': '10', 'count': 2},
     ]
-    assert found['served'] == found['fields'] - 3
+    assert dict(read.without) == {
+        'contexts': 2,
+        'workflowStatuses': 1,
+        'registrationStatuses': 3,
+        'classificationSchemes': 1,
+    }
+    assert read.conflicts == {}
+
+
+@pytest.mark.parametrize(('name', 'context'), [('beta', 'NCI'), ('alpha', 'CTEP')])
+def test_a_scheme_written_with_two_names_or_contexts_is_reported(tmp_path: Path, name: str, context: str) -> None:
+    rows = listed_row('1', f'<CLASSIFICATIONSLIST>{scheme("5", "1", "alpha")}</CLASSIFICATIONSLIST>')
+    rows += listed_row('2', f'<CLASSIFICATIONSLIST>{scheme("5", "1", name, context)}</CLASSIFICATIONSLIST>')
+
+    read = rd.read(zipped(tmp_path / 'twice.zip', {MEMBER: f'<DataElementsList>{rows}</DataElementsList>'.encode()}))
+
+    assert read.conflicts == {'classification-schemes': 1}
 
 
 ROWS = b"""<DataElementsList><DataElement num="1">
@@ -201,6 +244,8 @@ def test_a_service_that_answers_as_the_export_reads_passes(export_zip: Path, ser
     for kind in rd.PARTS:
         assert routes[f'B3 {kind}']['equal'] == routes[f'B3 {kind}']['compared'] > 0
         assert routes[f'B3 {kind} used-by']['compared'] > 0
+    for name in rd.LISTS:
+        assert routes[f'B7 {name}'] == {'compared': 1, 'equal': 1}
     assert report['sample']['limitCases']['repeated-row'] == '6931104@1'
 
 
@@ -235,6 +280,10 @@ def one_more(body: dict[str, Any]) -> None:
     body['total'] += 1
 
 
+def one_without(body: dict[str, Any]) -> None:
+    body['without'] += 1
+
+
 PLANTED: list[tuple[str, Change, str]] = [
     ('view=full', lambda body: element(body).update(invented='x'), 'B2 full .*invented'),
     ('view=summary', lambda body: element(body).pop('longName'), 'B2 summary .*longName'),
@@ -253,6 +302,11 @@ PLANTED: list[tuple[str, Change, str]] = [
     ('/related', twice, 'B14 related .*entries'),
     ('/related', other_word, 'B14 related .*words'),
     ('/related', lambda body: body.pop('own', None), 'B14 related.*own'),
+    ('/contexts', lambda body: body['contexts'][0].update(count=0), r'B7 contexts .*contexts\[0\].count'),
+    ('/workflow-statuses', lambda body: body['workflowStatuses'].reverse(), r'B7 workflowStatuses .*\[0\].value'),
+    ('/registration-statuses', one_without, 'B7 registrationStatuses .*without'),
+    ('/classification-schemes', lambda body: body['classificationSchemes'][0].pop('context'), 'B7 .*context'),
+    ('/classification-schemes', lambda body: body['classificationSchemes'].pop(), 'B7 classificationSchemes .*length'),
 ]
 
 
@@ -300,7 +354,13 @@ def test_the_times_of_every_route_are_measured_with_one_client_and_four(
 
     assert (code, report['failures']) == (0, [])
     measured = report['milliseconds']
-    assert {'B4, 1 at once', 'B4, 4 at once', 'B14 related, 1 at once', 'B2 versions, 4 at once'} <= set(measured)
+    assert {
+        'B4, 1 at once',
+        'B4, 4 at once',
+        'B7 contexts, 4 at once',
+        'B14 related, 1 at once',
+        'B2 versions, 4 at once',
+    } <= set(measured)
     assert 'routes' not in report
 
 

@@ -209,7 +209,8 @@ PGDATABASE=oncospec_full uv run --env-file .env python -m scripts.compare_regist
 ```
 
 The comparison of the registry routes' answers with the export reads the export with a reader of its own and asks a
-running service over HTTP (the script's docstring says what it compares); with `--time` it times the routes instead.
+running service over HTTP, for a sample of data elements and for the lists of contexts, statuses and classification
+schemes (the script's docstring says what it compares); with `--time` it times the routes instead.
 With the service started on that database
 (`PGDATABASE=oncospec_full uv run --env-file .env oncospec serve`, in a second terminal):
 

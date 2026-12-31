@@ -7,10 +7,12 @@ The export is read by `scripts/registry_reader.py`, which shares no code with th
 states how the sample is chosen. For each data element of the sample: B2 (its id's versions, its summary and its full
 view); B3 (its value domain, data element concept, object class, property and value meanings, each with every page of
 its `used-by` list); B4 (every page of its value domain's values); B14 (its related list and counts, without and with
-the retired). An answer's members are compared as sets, so a member the export does not give is a difference, and so
-is one that is missing; lists are compared in their order (the export's, D37's). What a reference's `check` should
-say is asked of the terminology routes of the release that is current. Of B14 only that the total is the sum of the
-counts, that the pages hold that many elements once each and that their words are as counted.
+the retired). Over the whole export, not the sample: B7's four lists, each with how many data elements carry each
+entry and how many carry none, in the contract's order. An answer's members are compared as sets, so a member the
+export does not give is a difference, and so is one that is missing; lists are compared in their order (the export's,
+D37's). What a reference's `check` should say is asked of the terminology routes of the release that is current. Of
+B14 only that the total is the sum of the counts, that the pages hold that many elements once each and that their words
+are as counted.
 
 With `--time` nothing is compared: the first page or item of each route over the sample is timed, with one client and
 with four at once; a 95th percentile over 300 ms for a read, or over 1 s for B14, is a failure.
@@ -50,6 +52,8 @@ ABSENT: Final = '<absent>'
 SHOWN: Final = 50
 READ_LIMIT: Final = 300.0
 RELATED_LIMIT: Final = 1000.0
+REPEATS: Final = 20
+"""How often each list of B7 is asked for when timed: it has one address."""
 
 NOT_COMPARED: Final = (
     'The wording the export does not give: `license.lookedAt` and `lookedOn`, the notes of `own` and `checkedAgainst`; '
@@ -394,6 +398,13 @@ def _words_of_count(count: Json) -> tuple[object, ...]:
     return tuple(count.get(name) for name in ('objectClass', 'property', 'valueDomain'))
 
 
+def check_listed(run: Run, name: str) -> None:
+    """B7: one list, whole."""
+    entries = run.export.listed(name)
+    expected = {**run.head(), 'note': Text(), name: entries, 'without': run.export.without[name]}
+    run.item(f'B7 {name}', rd.LISTS[name], expected)
+
+
 # What the sample holds.
 
 
@@ -444,6 +455,7 @@ def compare(run: Run, items: Work, workers: int) -> None:
         for pair in items.elements
         for query in ('', '?retired=include')
     ]
+    tasks += [functools.partial(check_listed, run, name) for name in rd.LISTS]
     with ThreadPoolExecutor(workers) as pool:
         for done, _ in enumerate(pool.map(_call, tasks), 1):
             if done % 1000 == 0:
@@ -463,6 +475,7 @@ def requests(items: Work) -> dict[str, list[str]]:
         'B14 related': [f'{_route(pair)}/related' for pair in items.elements],
         'B14 related-counts': [f'{_route(pair)}/related-counts' for pair in items.elements],
     }
+    found |= {f'B7 {name}': [path] * REPEATS for name, path in rd.LISTS.items()}
     for kind, item in items.parts:
         request = f'/registry/{kind}/{rd.label(item)}'
         found.setdefault(f'B3 {kind}', []).append(request)
