@@ -2361,9 +2361,10 @@ paths:
       x-operation: 'B7'
       summary: 'The contexts the data elements of the current caDSR export stand in.'
       description: >-
-        Every value this export uses, each with how many of its data elements carry it, retired ones included. They are
-        spelled as the export spells them and never corrected. This is not caDSR's official list, which the export does
-        not hold. By name, then by the decimal number the version is, then by its text. Not paged: the list is whole. Takes no query parameter.
+        Every value this export uses, each with how many of its data elements carry it, retired ones included.
+        They are spelled as the export spells them and never corrected. This is not caDSR's official list, which
+        the export does not hold. By name, then by the decimal number the version is, then by its text. Not
+        paged: the list is whole. Takes no query parameter.
       security:
         - {}
         - registryKey: []
@@ -2438,9 +2439,10 @@ paths:
       x-operation: 'B7'
       summary: 'The workflow statuses the data elements of the current caDSR export carry.'
       description: >-
-        Every value this export uses, each with how many of its data elements carry it, retired ones included. They are
-        spelled as the export spells them and never corrected. This is not caDSR's official list, which the export does
-        not hold. In the order of their characters. Not paged: the list is whole. Takes no query parameter.
+        Every value this export uses, each with how many of its data elements carry it, retired ones included.
+        They are spelled as the export spells them and never corrected. This is not caDSR's official list, which
+        the export does not hold. In the order of their characters. Not paged: the list is whole. Takes no query
+        parameter.
       security:
         - {}
         - registryKey: []
@@ -2515,9 +2517,10 @@ paths:
       x-operation: 'B7'
       summary: 'The registration statuses the data elements of the current caDSR export carry.'
       description: >-
-        Every value this export uses, each with how many of its data elements carry it, retired ones included. They are
-        spelled as the export spells them and never corrected. This is not caDSR's official list, which the export does
-        not hold. In the order of their characters. Not paged: the list is whole. Takes no query parameter.
+        Every value this export uses, each with how many of its data elements carry it, retired ones included.
+        They are spelled as the export spells them and never corrected. This is not caDSR's official list, which
+        the export does not hold. In the order of their characters. Not paged: the list is whole. Takes no query
+        parameter.
       security:
         - {}
         - registryKey: []
@@ -2592,9 +2595,10 @@ paths:
       x-operation: 'B7'
       summary: 'The classification schemes the data elements of the current caDSR export are classified in.'
       description: >-
-        Every value this export uses, each with how many of its data elements carry it, retired ones included. They are
-        spelled as the export spells them and never corrected. This is not caDSR's official list, which the export does
-        not hold. By name, then by public id as a number, then by the decimal number the version is, then by its text. Not paged: the list is whole. Takes no query parameter.
+        Every value this export uses, each with how many of its data elements carry it, retired ones included.
+        They are spelled as the export spells them and never corrected. This is not caDSR's official list, which
+        the export does not hold. By name, then by public id as a number, then by the decimal number the version
+        is, then by its text. Not paged: the list is whole. Takes no query parameter.
       security:
         - {}
         - registryKey: []

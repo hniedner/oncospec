@@ -1810,7 +1810,8 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
   elements by id and version, retired ones included; what carries none is told as `without`. Each list is counted once
   for each loaded export and kept in the service's memory, as the top concepts are (D31). One count takes about 0.1 to
   0.3 s and reads all 79,835 data elements, which no small request may ask for again and again (D26). The build refuses
-  more than 1,000 values of a kind (today: 219 schemes at most), because the lists are not paged.
+  more than 1,000 values of a kind (today: 219 schemes at most), because the lists are not paged, and a context or
+  status that is not text, or classifications that are not a list, because no count could take them.
 
 ## D38 · A concept's summary carries its semantic types (advisor's ruling, 2026-12-29)
 

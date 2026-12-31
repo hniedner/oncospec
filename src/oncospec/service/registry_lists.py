@@ -87,7 +87,7 @@ class RegistryLists:
     def __init__(self, reads: Store) -> None:
         self.reads: Final = reads
         self._kept: Final[dict[tuple[store.State, str], _Counted]] = {}
-        self._counting: Final = asyncio.Lock()
+        self._counting: Final = {name: asyncio.Lock() for name in _QUERIES}
 
     async def list_contexts(self, request: Request) -> Response:
         """B7: the contexts the data elements of the current export stand in."""
@@ -115,7 +115,7 @@ class RegistryLists:
         return tagged(request, body, {'Cache-Control': CURRENT_CACHE})
 
     async def _counted(self, read: Read, state: store.State, name: str) -> _Counted:
-        async with self._counting:  # requests that come together wait for one count, not one each
+        async with self._counting[name]:  # requests that come together wait for one count of their list
             if (state, name) not in self._kept:
                 rows = await read.connection.fetch(_QUERIES[name].format(schema=state.schema))
                 found = [(_entry(row), cast('int', row['count'])) for row in rows]
