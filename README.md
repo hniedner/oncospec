@@ -9,9 +9,12 @@ into content states and load into PostgreSQL. `oncospec serve` answers for NCIt:
 a concept (A2) and a batch of them (A3), the hierarchy (A4) and its top concepts (A17), relationships (A5) and their
 kinds (A6), a code's history and its replacements (A7), a search by the words of the names (A8, with `--search`),
 value sets (A9), the closed lists of concept statuses and semantic types (A16), and the loaded states and the
-service's limits (P1, P5). There is no completion yet, no route for caDSR, and no release. The milestones on GitHub
-hold the plan. This is an independent project; it is not an NCI service and holds no content of its own. Everything it
-serves is built from files that EVS and caDSR publish.
+service's limits (P1, P5). For caDSR it answers a data element and its versions (B2), its parts (value domain, data
+element concept, object class, property, value meaning) and what uses each (B3), the values of a value domain (B4),
+the concepts of parts and values checked against NCIt, and the data elements related to one, with their counts (B14).
+There is no completion yet and no release. The milestones on GitHub hold the plan. This is an independent project; it
+is not an NCI service and holds no content of its own. Everything it serves is built from files that EVS and caDSR
+publish.
 
 ## Where things are
 
@@ -119,20 +122,22 @@ runs there, every role may connect to a new database and fill the disk with temp
 does not count, and the service refuses to serve one. On a server other projects share,
 every role may connect to their databases unless their owners withdraw it, which this project does not do for them.
 
-The store's table layout is 5 for NCIt (state format 4, #49; layouts 2 and 4 before it) and 3 for caDSR (milestone
-0.5), and the terminology routes read layout 5 only: a state loaded before it answers 501 `unreadable-layout`, so
-every NCIt state is rebuilt from its release file (with its history file) and loaded into a new database, and its
-search index made again (it belongs to one build). A caDSR state has state format 2 since the rule for which concepts
-refer to NCIt changed (D36): the loader refuses one built before, which is built again from its export. A change of
-table layout (`store.TERMINOLOGY_LAYOUT`, `store.REGISTRY_LAYOUT`) or of the catalogue (milestone 0.5 renamed its
-column `terminology` to `source` and added `kind`; the loader and the service refuse a catalogue of the earlier shape)
-means a new database, loaded from states built in the current format, for any deployment: a loaded state is never
-changed, and `oncospec load` refuses a version the database holds. `activate` waits while a load is running (both take
-one advisory lock), and a load is one transaction. `oncospec load` takes a state directory as the operator's own
-build: it checks every file against the manifest's checksums and the manifest against the state's own record, but a
-directory re-hashed after its rows were edited loads as built. Locally, the database `oncospec` is replaced so, with
-the server up, and other databases on the server (such as `oncospec_full` below, which is replaced the same way) are
-kept:
+The store's table layout is 5 for NCIt (state format 4, #49; layouts 2 and 4 before it) and 5 for caDSR (#171; 3
+before it), two layouts with numbers of their own. The routes read no other: a state loaded before answers 501
+`unreadable-layout`. An NCIt state is then rebuilt from its release file (with its history file) and loaded into a new
+database, and its search index made again (it belongs to one build); a caDSR state of the present format is loaded
+again into one, without a new build. A caDSR state has state format 2 since the rule for which concepts refer to NCIt
+changed (D36): the loader refuses one built before, which is built again from its export. A database loaded with a
+caDSR state before 30 December 2026 can miss uses of a concept without saying so: do not rely on it, load the new
+build into a new one. A change of table layout (`store.TERMINOLOGY_LAYOUT`, `store.REGISTRY_LAYOUT`) or of the
+catalogue (milestone 0.5 renamed its column `terminology` to `source` and added `kind`; the loader and the service
+refuse a catalogue of the earlier shape) means a new database, loaded from states built in the current format, for any
+deployment: a loaded state is never changed, and `oncospec load` refuses a version the database holds. `activate`
+waits while a load is running (both take one advisory lock), and a load is one transaction. `oncospec load` takes a
+state directory as the operator's own build: it checks every file against the manifest's checksums and the manifest
+against the state's own record, but a directory re-hashed after its rows were edited loads as built. Locally, the
+database `oncospec` is replaced so, with the server up, and other databases on the server (such as `oncospec_full`
+below, which is replaced the same way) are kept:
 
 ```bash
 docker compose exec -T postgres bash -c 'dropdb -U "$POSTGRES_USER" oncospec && createdb -U "$POSTGRES_USER" oncospec &&

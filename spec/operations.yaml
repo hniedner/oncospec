@@ -19,7 +19,7 @@
 #         operation is meant to serve. Mapped by tool purpose; each tool's requirements are
 #         checked when its operation is built.
 # `terminology=` on a registry or bridge route names the NCIt release that concept references
-#         are checked against (docs/DECISIONS.md, D3).
+#         are checked against (docs/DECISIONS.md, D37).
 
 rules:
   X1: Every response names its content state, and every read can request one.
@@ -252,7 +252,7 @@ registry:
   - id: B2
     title: Data element by id and version; all versions
     form:
-      - GET /registry/data-elements/{id}@{v}?view=&terminology=
+      - GET /registry/data-elements/{id}@{v}?view=
       - GET /registry/data-elements/{id}/versions
     requests: []
     mcp_tools: [get_data_element]
@@ -376,6 +376,18 @@ registry:
     mcp_tools: []
     scope: later
     source: derived
+  - id: B14
+    title: Data elements related to one, and their counts
+    form:
+      - GET /registry/data-elements/{id}@{v}/related?terminology=&objectClass=&property=&valueDomain=&retired=&cursor=
+      - GET /registry/data-elements/{id}@{v}/related-counts?terminology=&retired=
+    requests: []
+    mcp_tools: []
+    scope: in
+    source: derived
+    note: >-
+      Our own addition (D39): no tracker request asks for it. Each element is told by its object class, its property and
+      its value domain, in words worked out here; the answer says so and names the rule's version.
 
 bridge:
   - id: S1

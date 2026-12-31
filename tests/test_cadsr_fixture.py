@@ -12,7 +12,11 @@ IDS: Final = CADSR / 'fixture-ids.txt'
 # The rule of scripts/cut_cadsr_fixture.py: MedDRA, SNOMED, LOINC, an ICD code system (ICD followed by a digit, a
 # hyphen, an underscore, a space, O or 0: the export writes ICD-O also as ICDO, ICD_O and ICD-0), the FACIT
 # questionnaires and AJCC staging (advisor, #63), in any case, or WHO.
-LICENSED: Final = re.compile(rb'(?i:icd[-_ \do]|meddra|snomed|loinc|facit|ajcc|american joint committee)|\bWHO\b')
+LICENSED: Final = re.compile(
+    rb'(?i:icd[-_ \do]|meddra|snomed|loinc|facit|ajcc|american joint committee)|\bWHO\b|\b[89]\d{3}/\d\b'
+)
+# The exception of D25: these three MedDRA code elements, and in them the names MedDRA and WHO alone.
+D25_PAIRS: Final = (b'3292830@1', b'4337066@1.1', b'4337095@1.1')
 
 
 def members() -> dict[str, bytes]:
@@ -20,6 +24,12 @@ def members() -> dict[str, bytes]:
     found = {path.name: path.read_bytes() for path in sorted(FIXTURE.rglob('*')) if path.is_file()}
     assert found, f'no committed fixture in {FIXTURE}'
     return found
+
+
+def _pair(block: bytes) -> bytes:
+    """`<public id>@<version>` of the row `block`; empty for the head of a member."""
+    held = [re.search(rb'<%s>([^<]*)</%s>' % (tag, tag), block) for tag in (b'PUBLICID', b'VERSION')]
+    return b'@'.join(match[1] for match in held if match)
 
 
 def test_committed_fixture_holds_every_listed_pair_and_no_other() -> None:
@@ -37,8 +47,15 @@ def test_committed_fixture_holds_every_listed_pair_and_no_other() -> None:
 
 
 def test_committed_fixture_names_no_licensed_code_system() -> None:
-    """Contract: no file of the fixture names a licensed code system, in any spelling, anywhere."""
-    found = [(name, match.group()) for name, data in members().items() for match in LICENSED.finditer(data)]
+    """Contract: no file of the fixture names a licensed code system, in any spelling, anywhere, but for MedDRA and
+    WHO in the rows of the three elements of D25."""
+    found = [
+        (name, match.group())
+        for name, data in members().items()
+        for block in re.split(rb'(?=  <DataElement )', data)
+        for match in LICENSED.finditer(block)
+        if not (_pair(block) in D25_PAIRS and match.group().lower() in {b'meddra', b'who'})
+    ]
 
     assert found == []
 

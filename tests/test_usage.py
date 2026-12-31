@@ -274,22 +274,26 @@ def test_store_and_reference_agree_on_the_cadsr_fixtures_usage_moved_onto_ncit_f
     assert any(len(entry.uses) > 1 for page in pages for entry in page.entries), 'no entry has two uses to order'
 
 
-def test_on_the_unaltered_fixtures_no_concept_is_used_and_every_used_code_is_refused_by_both(
+def test_on_the_unaltered_fixtures_one_concept_is_used_and_every_code_the_release_lacks_is_refused_by_both(
     database: Database, tmp_path: Path
 ) -> None:
-    """The two committed fixtures share no code: each NCIt fixture concept has no use, and each NCIt code the caDSR
-    fixture uses is refused as no concept of the release, by the store and the reference alike."""
+    """The two committed fixtures share one code, C2991, which 4337066@1.1 and 4337095@1.1 use: every NCIt fixture
+    concept is answered alike by the store and the reference, no other has a use of its own, and each other NCIt code
+    the caDSR fixture uses is refused as no concept of the release by both."""
     ncit_dir, cadsr_dir = build_state(tmp_path / 'ncit'), build_registry_state(tmp_path / 'cadsr')
     states = load_state(database, ncit_dir), load_state(database, cadsr_dir)
     reference = Reference(ncit_dir)
     files = UsageReference(reference, cadsr_dir)
-    used = sorted({line['code'] for line in usage_lines(cadsr_dir) if line['ncit']})
-    assert used, 'the caDSR fixture uses no NCIt code'
+    used = sorted({line['code'] for line in usage_lines(cadsr_dir) if line['ncit']} - set(reference.concepts))
+    assert used, 'the caDSR fixture uses no NCIt code the release lacks'
 
     async def answers(connection: asyncpg.Connection) -> None:
         for code in sorted(reference.concepts):
-            ours = await queries.usage(connection, *states, code, descendants=True, limit=1)
-            assert ours == files.usage(code, descendants=True, limit=1) == UsagePage(0, [], None), code
+            ours = await queries.usage(connection, *states, code, descendants=True, limit=9)
+            assert ours == files.usage(code, descendants=True, limit=9), code
+            own = await queries.usage(connection, *states, code, descendants=False, limit=9)
+            expected = [('4337066', '1.1'), ('4337095', '1.1')] if code == 'C2991' else []
+            assert [entry.data_element for entry in own.entries] == expected, code
         for code in used:
             with pytest.raises(QueryError):
                 _ = await queries.usage(connection, *states, code, descendants=True, limit=1)

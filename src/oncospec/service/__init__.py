@@ -1,12 +1,14 @@
-"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A9, A16, A17, P1, P5), as
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A9, A16, A17, B2 to B4, B14, P1, P5), as
 `spec/openapi.yaml` states them.
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, encoded slashes, CORS,
 internal errors, D17; the trace and the logger in `tracing`), `reads` (the reader role, the time limits, a read within
 its limit and the listing of states), `answers` (the parameters, the query check, caching and tags), `keys` (the body
 of a batch: its rules and bounds), and the routes by area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4, A17),
-`relationships` (A5), `kinds` (A6), `history` (A7), `search` (A8), `value_sets` (A9),
-`closed_lists` (A16) and `platform` (P1, P5); and `pages`, the web pages' built files, only when asked for.
+`relationships` (A5), `kinds` (A6), `history` (A7), `search` (A8), `value_sets` (A9), `closed_lists` (A16), `registry`
+(B2), `registry_parts` (B3), `permissible_values` (B4) and `related` (B14), these three with `references` (the
+concepts an item holds, checked), and `platform` (P1, P5); and `pages`, the web pages' built files, only when asked
+for.
 """
 
 import asyncio
@@ -34,6 +36,7 @@ from oncospec.service.middleware import InternalErrors
 from oncospec.service.middleware import PublicCORS
 from oncospec.service.middleware import TraceContext
 from oncospec.service.pages import add_pages
+from oncospec.service.permissible_values import PermissibleValues
 from oncospec.service.platform import Platform
 from oncospec.service.platform import served_contract
 from oncospec.service.problems import ProblemError
@@ -43,6 +46,10 @@ from oncospec.service.problems import on_routing
 from oncospec.service.reads import TIME_LIMITS
 from oncospec.service.reads import ServiceError
 from oncospec.service.reads import Store
+from oncospec.service.registry import Registry
+from oncospec.service.registry_parts import PARTS
+from oncospec.service.registry_parts import RegistryParts
+from oncospec.service.related import RelatedElements
 from oncospec.service.relationships import Relationships
 from oncospec.service.search import Search
 from oncospec.service.terminology import Terminology
@@ -50,6 +57,7 @@ from oncospec.service.value_sets import ValueSets
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
+    from collections.abc import Callable
     from pathlib import Path
 
 __all__ = ['TIME_LIMITS', 'ServiceError', 'create_app', 'serve']
@@ -65,6 +73,26 @@ def _answer_failures(app: FastAPI) -> None:
     app.add_middleware(PublicCORS, routes=app.routes)  # the app's own list, which the routes below are added to
     app.add_middleware(EncodedSlashes)
     app.add_middleware(TraceContext)
+
+
+def _registry_routes(reads: Store) -> dict[str, Callable[..., object]]:
+    """Every registry route (D37), by its path."""
+    registry = Registry(reads)
+    routes: dict[str, Callable[..., object]] = {
+        '/registry/data-elements/{id}@{v}': registry.get_data_element,
+        '/registry/data-elements/{id}/versions': registry.list_data_element_versions,
+        '/registry/value-domains/{id}@{v}/permissible-values': PermissibleValues(reads).list_values,
+    }
+    related = RelatedElements(reads)
+    routes |= {
+        '/registry/data-elements/{id}@{v}/related': related.list_related,
+        '/registry/data-elements/{id}@{v}/related-counts': related.count_related,
+    }
+    for name in PARTS:
+        parts = RegistryParts(reads, name)
+        item = f'/registry/{name}/{{id}}@{{v}}'
+        routes |= {item: parts.get_item, f'{item}/used-by': parts.list_uses}
+    return routes
 
 
 def create_app(pages: Path | None = None, search: Path | None = None) -> FastAPI:
@@ -115,7 +143,7 @@ def create_app(pages: Path | None = None, search: Path | None = None) -> FastAPI
         '/terminology/{t}@{v}/value-sets/{id}': value_sets.get_value_set,
         '/terminology/{t}@{v}/value-sets/{id}/members': value_sets.get_members,
     }
-    for path, route in reading.items():
+    for path, route in (reading | _registry_routes(reads)).items():
         app.add_api_route(path, route, methods=['GET', 'HEAD'])
     app.add_api_route(batch.ROUTE, batch.Batch(reads).get_concepts, methods=['POST'])
     app.add_api_route(REPLACEMENTS, histories.get_replacements, methods=['POST'])

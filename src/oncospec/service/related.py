@@ -1,0 +1,328 @@
+"""The data elements related to one, as a list and as counts (B14, D39): worked out by OncoSpec from the caDSR export
+that is current and, for the narrower and broader ones, the hierarchy of one NCIt release, both named in the answer.
+
+`oncospec.related` holds the words and the query; `references` says how the release is chosen.
+"""
+
+from dataclasses import dataclass
+import hashlib
+from typing import TYPE_CHECKING
+from typing import Annotated
+from typing import Final
+from typing import Literal
+from typing import cast
+
+from fastapi import Query
+from fastapi import Request
+from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route's annotations at run time)
+
+from oncospec import related
+from oncospec.queries import document_of
+from oncospec.service.answers import CURRENT_CACHE
+from oncospec.service.answers import CursorParam
+from oncospec.service.answers import check_query
+from oncospec.service.answers import tagged
+from oncospec.service.hierarchy import NOT_ISSUED
+from oncospec.service.hierarchy import cursor_parts
+from oncospec.service.hierarchy import cursor_text
+from oncospec.service.problems import ProblemError
+from oncospec.service.reads import state_answer
+from oncospec.service.reads import within
+from oncospec.service.references import Item
+from oncospec.service.references import ReleaseParam
+from oncospec.service.references import checked
+from oncospec.service.references import chosen
+from oncospec.service.references import continued
+from oncospec.service.references import refuse_registry
+from oncospec.service.references import structured_view
+from oncospec.service.registry import ITEM
+from oncospec.service.registry import REFERENCE
+from oncospec.service.registry import REGISTRY
+from oncospec.service.registry import RELEASE
+from oncospec.service.registry import ItemParam
+from oncospec.service.registry import ItemVersionParam
+from oncospec.service.registry import check_walk
+from oncospec.service.registry import current_export
+from oncospec.service.registry import registry_license
+from oncospec.service.registry import shaped
+from oncospec.service.registry import unknown_item
+
+if TYPE_CHECKING:
+    from oncospec import store
+    from oncospec.service.reads import Read
+    from oncospec.service.reads import Store
+
+PAGE: Final = 100
+COMMON_MEANING: Final = 1000
+"""A meaning on more elements than this ties no two of them, as Yes, No and Unknown would."""
+
+_LIST: Final = 'related'
+_KIND: Final = 'data element'
+_NAME: Final = """select document->>'LONGNAME' from "{schema}".data_elements where public_id = $1 and version = $2"""
+_ENTRY: Final = {
+    'id': 'PUBLICID',
+    'version': 'VERSION',
+    'longName': 'LONGNAME',
+    'workflowStatus': 'WORKFLOWSTATUS',
+    'registrationStatus': 'REGISTRATIONSTATUS',
+}
+_DOMAIN: Final = {**REFERENCE, 'type': 'ValueDomainType', 'datatype': 'Datatype', 'unitOfMeasure': 'UnitOfMeasure'}
+
+_RetiredParam = Annotated[Literal['include'] | None, Query()]
+
+
+def _own() -> dict[str, str]:
+    return {
+        'rule': 'related data elements',
+        'version': '1',
+        'note': (
+            'Worked out by OncoSpec, not stated by caDSR. Listed is an element that the registry ties to this one, one '
+            'whose object class and property are both related to it, one with the same concepts in either, or one that '
+            'shares at least half of the meanings of both value domains, one of them on at most '
+            f'{COMMON_MEANING} elements that are not retired.'
+        ),
+    }
+
+
+@dataclass(frozen=True)
+class _Asked:
+    """What a list is asked for: the element, the words of each component (as places) and whether the retired too."""
+
+    item: str
+    words: tuple[list[int], list[int], list[int]]
+    retired: bool
+
+
+@dataclass(frozen=True)
+class _Read:
+    """What every answer of B14 begins with, and the release its hierarchy is from."""
+
+    export: store.State
+    release: store.State | None
+    head: dict[str, object]
+
+    @property
+    def named(self) -> str | None:
+        return None if self.release is None else f'{self.release.source}@{self.release.version}'
+
+    @property
+    def schemas(self) -> tuple[str, str | None]:
+        return f'"{self.export.schema}"', None if self.release is None else f'"{self.release.schema}"'
+
+
+def _places(name: str, asked: str | None, words: tuple[str, ...]) -> list[int]:
+    """The places in `words` of those asked for, in the order of `words`; all of them where none was."""
+    if asked is None:
+        return list(range(len(words)))
+    given = asked.split(',')
+    if len(set(given)) != len(given) or not set(given) <= set(words):
+        raise ProblemError('invalid-request', f'{name} takes one or more of {", ".join(words)}, each once')
+    return [place for place, word in enumerate(words) if word in given]
+
+
+def _query(asked: _Asked) -> str:
+    """The filters as the route's path names them, every one that leaves a word out."""
+    named = (
+        ('objectClass', related.COMPONENT_WORDS),
+        ('property', related.COMPONENT_WORDS),
+        ('valueDomain', related.DOMAIN_WORDS),
+    )
+    parts = [
+        f'{name}={",".join(words[place] for place in places)}'
+        for (name, words), places in zip(named, asked.words, strict=True)
+        if len(places) < len(words)
+    ]
+    return '&'.join([*parts, *(['retired=include'] if asked.retired else [])])
+
+
+def _digest(asked: _Asked) -> str:
+    """The filters in a cursor: always of one length, so that no cursor grows past what the contract takes."""
+    return hashlib.sha256(_query(asked).encode()).hexdigest()[:32]
+
+
+def _continued(cursor: str, asked: _Asked, answer: dict[str, str]) -> tuple[str | None, str]:
+    """The release a walk began with, and the element it has come to."""
+    match cursor_parts(cursor):
+        case [str(name), str(export), str(of), str(filters), str() | None as release, str(last)] if (
+            name == _LIST
+            and RELEASE.fullmatch(f'{REGISTRY}@{export}')
+            and ITEM.fullmatch(of)
+            and (release is None or RELEASE.fullmatch(release))
+            and ITEM.fullmatch(last)
+        ):
+            check_walk('related elements', (of, export), asked.item, answer)
+            if filters != _digest(asked):
+                raise ProblemError('invalid-request', 'the cursor continues a list with other filters', answer)
+            return release, last
+        case _:
+            raise ProblemError('invalid-request', NOT_ISSUED, answer)
+
+
+def _document(row: Item, name: str) -> Item:
+    return document_of(cast('str | None', row[f'{name}_document'])) or {}
+
+
+def _component(row: Item, name: str, role: str) -> dict[str, object]:
+    held = _document(row, name)
+    fields = cast('dict[str, object]', shaped(held, {**REFERENCE}))
+    fields['word'] = related.COMPONENT_WORDS[cast('int', row[f'{name}_word'])]
+    besides = {'steps': row[f'{name}_steps'], 'concepts': structured_view(held, role, None)}
+    return fields | {field: value for field, value in besides.items() if value}
+
+
+def _entry(row: Item) -> dict[str, object]:
+    """An element of the list, from its row of the page's query."""
+    ties = [
+        name
+        for name, column in zip(related.TIES, ('other_version', 'same_concept', 'divided'), strict=True)
+        if row[column]
+    ]
+    value_domain = cast('dict[str, object]', shaped(_document(row, 'domain'), {**_DOMAIN}))
+    value_domain |= {'word': related.DOMAIN_WORDS[cast('int', row['domain_word'])], 'valueCount': row['held']}
+    if row['shared'] is not None:
+        value_domain['meanings'] = {'common': row['shared'], 'together': row['meanings']}
+        value_domain['written'] = {'common': row['alike'], 'together': row['written']}
+    return {
+        **cast('dict[str, object]', shaped(_document(row, 'element'), {**_ENTRY})),
+        **({'ties': ties} if ties else {}),
+        'objectClass': _component(row, 'class', 'object class'),
+        'property': _component(row, 'property', 'property'),
+        'valueDomain': value_domain,
+    }
+
+
+class RelatedElements:
+    """The two routes over the reader's store."""
+
+    def __init__(self, reads: Store) -> None:
+        self.reads: Final = reads
+
+    async def list_related(  # noqa: PLR0913 (one argument for each parameter of the route)
+        self,
+        request: Request,
+        public_id: ItemParam,
+        version: ItemVersionParam,
+        *,
+        terminology: ReleaseParam = None,
+        object_class: Annotated[str | None, Query(alias='objectClass')] = None,
+        property_: Annotated[str | None, Query(alias='property')] = None,
+        value_domain: Annotated[str | None, Query(alias='valueDomain')] = None,
+        retired: _RetiredParam = None,
+        cursor: CursorParam = None,
+    ) -> Response:
+        """B14: a page of the data elements related to `public_id@version`."""
+        check_query(request, frozenset({'terminology', 'objectClass', 'property', 'valueDomain', 'retired', 'cursor'}))
+        refuse_registry(terminology)
+        words = (
+            _places('objectClass', object_class, related.COMPONENT_WORDS),
+            _places('property', property_, related.COMPONENT_WORDS),
+            _places('valueDomain', value_domain, related.DOMAIN_WORDS),
+        )
+        asked = _Asked(f'{public_id}@{version}', words, retired is not None)
+        async with within(self.reads, 'B14') as read:
+            begun, last = await self._begin(read, asked, terminology, cursor)
+            place = (None, None) if last is None else last.split('@')
+            rows = await read.connection.fetch(
+                related.page_query(*begun.schemas, PAGE + 1),
+                public_id,
+                version,
+                COMMON_MEANING,
+                asked.retired,
+                *words,
+                *place,
+            )
+        answer = cast('dict[str, str]', begun.head['state'])
+        found: list[Item] = [dict(row) for row in rows]
+        listed = [row for row in found if row['place'] is not None]  # with none, one row that holds the total
+        if not found[0]['known'] or (last is not None and not listed):
+            raise ProblemError('invalid-request', NOT_ISSUED, answer)
+        entries = [_entry(row) for row in listed[:PAGE]]
+        following = None
+        if len(listed) > PAGE:
+            reached = f'{entries[-1]["id"]}@{entries[-1]["version"]}'
+            following = cursor_text([_LIST, begun.export.version, asked.item, _digest(asked), begun.named, reached])
+        path = f'/registry/data-elements/{asked.item}/{_LIST}'
+        body = {
+            **begun.head,
+            'total': found[0]['total'],
+            _LIST: entries,
+            'next': None if following is None else _located(path, begun.named, _query(asked), following),
+            'nextCursor': following,
+        }
+        located = _located(path, begun.named, _query(asked), cursor)
+        return _tagged(request, body, begun, terminology, located)
+
+    async def count_related(
+        self,
+        request: Request,
+        public_id: ItemParam,
+        version: ItemVersionParam,
+        terminology: ReleaseParam = None,
+        retired: _RetiredParam = None,
+    ) -> Response:
+        """B14: how many data elements stand to `public_id@version` in each combination of the three words."""
+        check_query(request, frozenset({'terminology', 'retired'}))
+        refuse_registry(terminology)
+        asked = _Asked(f'{public_id}@{version}', ([], [], []), retired is not None)
+        async with within(self.reads, 'B14') as read:
+            begun, _ = await self._begin(read, asked, terminology, None)
+            query = related.counts_query(*begun.schemas)
+            rows = await read.connection.fetch(query, public_id, version, COMMON_MEANING, asked.retired)
+        found = [cast('tuple[int, int, int, int]', tuple(row)) for row in rows]
+        counts = [
+            {
+                'objectClass': related.COMPONENT_WORDS[class_word],
+                'property': related.COMPONENT_WORDS[property_word],
+                'valueDomain': related.DOMAIN_WORDS[domain_word],
+                'count': count,
+            }
+            for class_word, property_word, domain_word, count in found
+        ]
+        body = {**begun.head, 'total': sum(count for *_, count in found), 'counts': counts}
+        query = 'retired=include' if asked.retired else ''
+        located = _located(f'/registry/data-elements/{asked.item}/related-counts', begun.named, query, None)
+        return _tagged(request, body, begun, terminology, located)
+
+    async def _begin(
+        self, read: Read, asked: _Asked, terminology: str | None, cursor: str | None
+    ) -> tuple[_Read, str | None]:
+        """What the answer begins with, and the element its page comes after."""
+        state = await current_export(read)
+        answer = state_answer(state)
+        public_id, version = asked.item.split('@')
+        row = await read.connection.fetchrow(_NAME.format(schema=state.schema), public_id, version)
+        if row is None:
+            raise unknown_item(_KIND, asked.item, answer)
+        last = None
+        if cursor is None:
+            release = await chosen(read.connection, terminology)
+        else:
+            began, last = _continued(cursor, asked, answer)
+            release = await continued(read.connection, terminology, began, answer)
+        if release is None:
+            hierarchy: dict[str, object] = {
+                'noHierarchy': 'no NCIt release is there to say what is narrower or broader'
+            }
+        else:
+            found = await checked(read.connection, release, [])
+            hierarchy = {'hierarchyOf': {**found.answer, 'license': found.license}}
+        name = cast('str | None', row[0])
+        head = {
+            'state': answer,
+            'license': registry_license(answer),
+            'own': _own(),
+            **hierarchy,
+            'dataElement': {'id': public_id, 'version': version} | ({} if name is None else {'longName': name}),
+        }
+        return _Read(state, release, head), last
+
+
+def _located(path: str, release: str | None, query: str, cursor: str | None) -> str:
+    """The route's path with the release, the filters and the cursor, those there are."""
+    parts = (f'terminology={release}' if release else '', query, f'cursor={cursor}' if cursor else '')
+    return f'{path}?{"&".join(part for part in parts if part)}'
+
+
+def _tagged(request: Request, body: dict[str, object], begun: _Read, terminology: str | None, located: str) -> Response:
+    location = {} if begun.named in {None, terminology} else {'Content-Location': located}
+    return tagged(request, body, {'Cache-Control': CURRENT_CACHE, **location})

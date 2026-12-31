@@ -23,6 +23,7 @@ _PROBLEMS: Final = {
     'unknown-state': (404, 'Unknown content state'),
     'unknown-concept': (404, 'Unknown concept'),
     'unknown-value-set': (404, 'Unknown value set'),
+    'unknown-registry-item': (404, 'Unknown registry item'),
     'history-not-published': (404, 'History not published'),
     'search-not-built': (404, 'Search not built'),
     'method-not-allowed': (405, 'Method not allowed'),

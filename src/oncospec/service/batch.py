@@ -32,6 +32,7 @@ from oncospec.service.terminology import license_of
 
 if TYPE_CHECKING:
     import asyncpg
+    from asyncpg.pool import PoolConnectionProxy
 
     from oncospec.service.reads import Store
 
@@ -58,6 +59,16 @@ def _result(key: str, documents: dict[str, dict[str, object]], view: str) -> dic
     return {'key': key, 'outcome': 'found', 'concept': concept_view(documents[key], view)}
 
 
+async def documents(
+    connection: PoolConnectionProxy, state: store.State, codes: list[str]
+) -> tuple[dict[str, dict[str, object]], str | None]:
+    """The stored documents of those of `codes` the state holds, by code, and the release's date."""
+    row = cast('asyncpg.Record', await connection.fetchrow(_DOCUMENTS.format(schema=state.schema), codes))
+    date, stored = cast('tuple[str | None, list[str]]', tuple(row))
+    found = [cast('dict[str, object]', json.loads(document)) for document in stored]
+    return {cast('str', document['code']): document for document in found}, date
+
+
 class Batch:
     """The batch route over the reader's store."""
 
@@ -73,12 +84,12 @@ class Batch:
         """A3: one result for each key of the body's `codes`, at its position, from the state `t@v`."""
         keys = await posted_keys(request)
         view = _view(request)
-        documents, state = await self._read(t, v, code_keys(keys))
+        held, state = await self._read(t, v, code_keys(keys))
         body = {
             'state': state,
             'license': license_of(state),
             'view': view,
-            'results': [_result(key, documents, view) for key in keys],
+            'results': [_result(key, held, view) for key in keys],
         }
         return JSONResponse(body, headers={'Cache-Control': 'no-store'})
 
@@ -91,7 +102,5 @@ class Batch:
                 await store.resolve(read.connection, terminology, version, kind=TERMINOLOGY), terminology, version
             )
             read.state = state_answer(state)
-            row = cast('asyncpg.Record', await read.connection.fetchrow(_DOCUMENTS.format(schema=state.schema), codes))
-        date, stored = cast('tuple[str | None, list[str]]', tuple(row))
-        documents = [cast('dict[str, object]', json.loads(document)) for document in stored]
-        return {cast('str', document['code']): document for document in documents}, state_answer(state, date)
+            held, date = await documents(read.connection, state, codes)
+        return held, state_answer(state, date)

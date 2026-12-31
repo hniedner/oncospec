@@ -21,12 +21,14 @@ import tracemalloc
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
+from typing import cast
 import warnings
 import zipfile
 
 from defusedxml import ElementTree
 import pytest
 
+from oncospec import contract
 from oncospec.cadsr import build
 from oncospec.cli import main
 from oncospec.states import BuildError
@@ -69,14 +71,14 @@ STATE_FILES: Final = sorted([*ITEM_FILES, *VALUE_FILES, 'export.json', 'manifest
 
 # The distinct items of the fixture, counted from its XML.
 FIXTURE_ITEMS: Final = {
-    DATA_ELEMENTS: 33,
-    CONCEPTS: 33,
-    VALUE_DOMAINS: 30,
-    OBJECT_CLASSES: 30,
-    PROPERTIES: 31,
-    REPRESENTATIONS: 23,
+    DATA_ELEMENTS: 36,
+    CONCEPTS: 36,
+    VALUE_DOMAINS: 31,
+    OBJECT_CLASSES: 33,
+    PROPERTIES: 33,
+    REPRESENTATIONS: 24,
     CONCEPTUAL_DOMAINS: 24,
-    SCHEMES: 13,
+    SCHEMES: 15,
 }
 # Where each file's items stand in a data element row of the export.
 SOURCE_PATHS: Final = {
@@ -286,7 +288,7 @@ def test_the_version_is_the_day_the_members_name(tmp_path: Path) -> None:
 
 def test_export_json_lists_the_members_and_the_builders_counts_of_the_fixture(state: Path) -> None:
     """Given the fixture's 13 members, then each is listed with its name, unpacked size and SHA-256, and the counts
-    are 35 rows, 33 distinct pairs, 2 pairs that repeat, the items of each file, the concept usage lines and, over
+    are 38 rows, 36 distinct pairs, 2 pairs that repeat, the items of each file, the concept usage lines and, over
     the distinct value meanings, the unequal lists and the tokens without an origin or compound."""
     assert read(state / 'export.json') == {
         'members': [
@@ -294,11 +296,11 @@ def test_export_json_lists_the_members_and_the_builders_counts_of_the_fixture(st
             for path in MEMBERS
         ],
         'counted_by_builder': {
-            'rows': 35,
-            'distinct_pairs': 33,
+            'rows': 38,
+            'distinct_pairs': 36,
             'repeated_pairs': 2,
-            'items': {**FIXTURE_ITEMS, PERMISSIBLE_VALUES: 65, VALUE_MEANINGS: 65},
-            'concept_usage': 278,
+            'items': {**FIXTURE_ITEMS, PERMISSIBLE_VALUES: 112, VALUE_MEANINGS: 110},
+            'concept_usage': 457,
             'limits': {'unequal-lists': 4, 'no-origin': 6, 'compound': 33, 'other-source': 1},
         },
     }
@@ -590,6 +592,43 @@ def test_a_member_without_rows_adds_none(tmp_path: Path, empty: str) -> None:
     assert [key(each) for each in jsonl(built, DATA_ELEMENTS)] == [('9001', '1')]
 
 
+# --- the size of a data element ------------------------------------------------------------------------------------
+
+# The stored line of `bare_row` with a LONGNAME, without the text of that name, written out by hand.
+LINE_AROUND_THE_NAME: Final = '{"PUBLICID":"9001","VERSION":"1","LONGNAME":""}'
+
+
+def named_row(name: str) -> str:
+    return bare_row(f'<LONGNAME>{name}</LONGNAME>\n')
+
+
+@pytest.mark.parametrize(
+    'name',
+    ['x' * (1_000_001 - len(LINE_AROUND_THE_NAME)), '\u00e9' * 500_000],
+    ids=['one byte over', 'fewer characters than the limit but more bytes'],
+)
+def test_a_data_element_whose_stored_line_is_over_a_million_bytes_fails_the_build_naming_it(
+    tmp_path: Path, name: str
+) -> None:
+    assert_refused(tmp_path, {FIRST: member(named_row(name))}, '9001@1')
+
+
+def test_a_data_element_whose_stored_line_is_just_under_a_million_bytes_is_built(tmp_path: Path) -> None:
+    built = build_rows(tmp_path, named_row('x' * (999_999 - len(LINE_AROUND_THE_NAME))))
+
+    assert len((built / DATA_ELEMENTS).read_bytes()) == 999_999 + len('\n')
+
+
+def test_the_size_limit_is_on_the_stored_line_not_on_the_parts_it_refers_to(tmp_path: Path) -> None:
+    """Given a row whose value domain alone is over a million bytes, then the data element, which holds only a
+    reference to it, is built."""
+    definition = f'<PreferredDefinition>{"x" * 1_100_000}</PreferredDefinition>\n'
+
+    built = build_rows(tmp_path, bare_row(part('VALUEDOMAIN', '5500', 'vd', definition)))
+
+    assert [key(each) for each in jsonl(built, DATA_ELEMENTS)] == [('9001', '1')]
+
+
 # --- parts ---------------------------------------------------------------------------------------------------------
 
 
@@ -671,7 +710,7 @@ def test_a_part_without_its_id_or_version_fails_the_build(tmp_path: Path, marker
 @pytest.mark.parametrize(
     ('lacking', 'named'),
     [
-        ('<PUBLICID>9001</PUBLICID>', '(data element ?@1): a data element whose PUBLICID is not a number: None'),
+        ('<PUBLICID>9001</PUBLICID>', '(data element ?@1): a data element whose PUBLICID is not a public id: None'),
         ('<VERSION>1</VERSION>', '(data element 9001@?): a data element whose VERSION is not a version number: None'),
     ],
 )
@@ -794,15 +833,21 @@ def test_every_file_is_sorted_by_id_as_a_number_then_version_as_numbers(tmp_path
     )
 
 
+BAD_VERSIONS: Final = ['', 'a', '1.x', '-1', '1 ', '1..2', '.', '1.2.3', '12345', '1.12345']
+
+
 @pytest.mark.parametrize(
     ('public_id', 'version'),
     [
-        *(pytest.param(bad, '1', id=f'id-{bad!r}') for bad in ['', '12a', '1.5', '-1', ' 12', '²']),
-        *(pytest.param('12', bad, id=f'version-{bad!r}') for bad in ['', 'a', '1.x', '-1', '1 ', '1..2', '.']),
+        *(
+            pytest.param(bad, '1', id=f'id-{bad!r}')
+            for bad in ['', '12a', '1.5', '-1', ' 12', '²', '012', '12345678901']
+        ),
+        *(pytest.param('12', bad, id=f'version-{bad!r}') for bad in BAD_VERSIONS),
     ],
 )
 @pytest.mark.parametrize('place', ['data-element', 'part'])
-def test_an_id_or_version_that_is_not_a_number_fails_the_build(
+def test_an_id_or_version_that_no_route_could_address_fails_the_build(
     tmp_path: Path, place: str, public_id: str, version: str
 ) -> None:
     text = bare_row(public_id=public_id, version=version)
@@ -1036,7 +1081,7 @@ def test_the_command_builds_the_state_and_returns_zero(tmp_path: Path) -> None:
 
     lines = (target / DATA_ELEMENTS).read_text(encoding='utf-8').splitlines()
     assert Counter(json.loads(line)['PUBLICID'] for line in lines)['2178126'] == 2
-    assert len(lines) == 33
+    assert len(lines) == 36
 
 
 def test_the_command_gives_a_refusal_as_one_reason_line_on_stderr_and_returns_one(
@@ -1176,7 +1221,7 @@ def test_the_fixtures_permissible_values_are_one_line_each_by_value_domain_then_
         for domain, value in source_values()
     ]
 
-    assert len(expected) == 65
+    assert len(expected) == 112
     assert jsonl(state, PERMISSIBLE_VALUES) == expected
 
 
@@ -1263,7 +1308,7 @@ def test_the_fixtures_value_meanings_are_one_line_each_with_their_fields_as_give
 
     lines = jsonl(state, VALUE_MEANINGS)
 
-    assert len(expected) == 65
+    assert len(expected) == 110
     assert [meaning_key(each) for each in lines] == sorted(expected, key=order)
     for line in lines:
         fields = expected[meaning_key(line)]
@@ -1485,18 +1530,18 @@ def test_a_concept_without_an_origin_is_listed_without_one(state: Path) -> None:
 
 
 def test_the_fixtures_concept_usage_has_each_use_once_in_order(state: Path) -> None:
-    """Given the fixture, then 278 lines: 41 of object classes, 43 of properties, 44 of representations and 150 of
+    """Given the fixture, then 457 lines: 46 of object classes, 46 of properties, 50 of representations and 315 of
     value meanings, none twice, sorted by code, role, data element, item and display order (ids, versions and the
     display order as numbers)."""
     lines = jsonl(state, CONCEPT_USAGE)
 
     assert Counter(each['role'] for each in lines) == {
-        'object class': 41,
-        'property': 43,
-        'representation': 44,
-        'value meaning': 150,
+        'object class': 46,
+        'property': 46,
+        'representation': 50,
+        'value meaning': 315,
     }
-    assert len({json.dumps(each, sort_keys=True) for each in lines}) == 278
+    assert len({json.dumps(each, sort_keys=True) for each in lines}) == 457
     assert lines == sorted(lines, key=usage_order)
 
 
@@ -1595,6 +1640,46 @@ def test_a_structured_concept_is_ncit_by_its_origin_and_another_source_is_a_limi
     assert read(built / 'export.json')['counted_by_builder']['limits']['other-source'] == len(limits)
 
 
+@pytest.mark.parametrize('beyond', [0, 1], ids=['at the bound', 'one more'])
+def test_an_id_with_more_versions_than_the_contract_lists_is_refused(tmp_path: Path, beyond: int) -> None:
+    """Given one data element with as many versions as the contract's list may hold, or one more, when the export is
+    built, then the first is built whole and the second refused by its id and the bound."""
+    schemas = cast('dict[str, Any]', contract.document()['components'])['schemas']
+    most = cast('int', schemas['DataElementVersions']['properties']['versions']['maxItems'])
+    rows = [bare_row(version=str(number)) for number in range(1, most + beyond + 1)]
+
+    if beyond:
+        with pytest.raises(BuildError, match=f'9001: more than {most} versions'):
+            _ = build_rows(tmp_path, *rows, bare_row(public_id='9002'))
+    else:
+        assert len(jsonl(build_rows(tmp_path, *rows, bare_row(public_id='9002')), DATA_ELEMENTS)) == most + 1
+
+
+def _with_codes(kind: str, codes: list[str]) -> str:
+    """A row whose value meaning, or whose object class, holds a concept of each of `codes`."""
+    if kind == 'value meaning':
+        return with_values(row(), pv('1', '6100', **coded(','.join(codes))))
+    return with_concepts(row(), 'oc', *({'PREFERRED_NAME': code, 'ORIGIN': NCIT} for code in codes))
+
+
+@pytest.mark.parametrize('kind', ['value meaning', 'object class'])
+def test_an_item_with_more_concepts_than_the_contract_lists_is_refused(tmp_path: Path, kind: str) -> None:
+    """Given a value meaning, or an object class, with as many concepts as the contract lets a meaning hold, then it is
+    built whole; with one more the build fails, naming the item and the bound."""
+    schemas = cast('dict[str, Any]', contract.document()['components'])['schemas']
+    most = cast('int', schemas['ValueMeaning']['properties']['concepts']['maxItems'])
+    codes = [f'C{number}' for number in range(1, most + 2)]
+    whole, more = tmp_path / 'whole', tmp_path / 'more'
+    whole.mkdir()
+    more.mkdir()
+
+    held = [each['code'] for each in jsonl(build_rows(whole, _with_codes(kind, codes[:-1])), CONCEPT_USAGE)]
+    with pytest.raises(BuildError, match=f'{kind} [0-9]+@1.*more than {most} concepts'):
+        _ = build_rows(more, _with_codes(kind, codes))
+
+    assert set(codes[:-1]) <= set(held)
+
+
 @pytest.mark.parametrize(
     ('written', 'source', 'expected'),
     [
@@ -1615,16 +1700,19 @@ def test_a_structured_concept_is_ncit_only_with_a_standalone_code(
     tmp_path: Path, written: str, source: str, expected: tuple[str, bool, list[str]]
 ) -> None:
     """Given a concept with the NCI Thesaurus origin, then its use has the code trimmed, is `ncit` only for `C` and
-    digits alone, and has the limit `compound` for a compound code, and `other-source` only as an NCIt reference."""
+    digits alone, and has the limit `compound` for a compound code, and `other-source` only as an NCIt reference;
+    the builder counts the limits the use has."""
     code, ncit, limits = expected
     fields = {'PREFERRED_NAME': written, 'ORIGIN': NCIT, 'EVS_SOURCE': source}
     more: dict[str, str | list[str]] = {'origin': NCIT, 'evs_source': source}
     if limits:
         more['limits'] = limits
 
-    lines = jsonl(build_rows(tmp_path, with_concepts(row(), 'oc', fields)), CONCEPT_USAGE)
+    built = build_rows(tmp_path, with_concepts(row(), 'oc', fields))
 
-    assert lines == [use(code, 'object class', '2200@1', '9001@1', ncit=ncit, **more)]
+    assert jsonl(built, CONCEPT_USAGE) == [use(code, 'object class', '2200@1', '9001@1', ncit=ncit, **more)]
+    counted = read(built / 'export.json')['counted_by_builder']['limits']
+    assert {limit: count for limit, count in counted.items() if count} == dict.fromkeys(limits, 1)
 
 
 def test_every_role_reads_its_code_alone_while_its_item_keeps_the_exports_text(tmp_path: Path) -> None:

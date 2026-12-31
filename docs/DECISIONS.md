@@ -57,7 +57,8 @@ this on 10 December 2026, and the request for a release on each reference was wi
   where NCIt names one.
 - The release is the one the request names with `terminology=ncit@<version>`. Without it, the
   release is the default that the builder recorded for the loaded export. That default is a
-  fixed release, not a moving alias, so an unnamed read is still reproducible.
+  fixed release, not a moving alias, so an unnamed read is still reproducible. (Replaced by D37: the current
+  release, always named.)
 - "Active" does not mean "unchanged". A code can stay active while its definition is rewritten
   or the concept is split; this check does not see that, and every answer says so (#924
   records 537 rewritten definitions and 563 splits between 21.01d and 26.11e).
@@ -135,6 +136,9 @@ XML export. The live EVS and caDSR APIs are not harvested.
   - A structured concept's code in concept usage is trimmed, as a value meaning's tokens are. Its item keeps the
     export's text. A compound structured code has the limit `compound`, as a value meaning's has. The build's count
     of `compound` counts it once per distinct item's concept, beside the value meanings' tokens.
+  - A code of that form which the release checked against does not hold is told `absent`, whatever label the export gave
+    it (#162, advisor's ruling of 2026-12-29). C1000093, a UMLS identifier labelled NCI Thesaurus, is the case today;
+    NCIt's own codes have at most six digits. The day NCIt issues codes of seven, this is looked at again.
   - Added 2026-12-23 (#69, advisor's ruling): the builder had marked 81 compound, 6 untrimmed and 3 free-text
     structured codes as NCIt references.
 - The live caDSR API supplies what the export lacks (permissible-value ids, a source and a
@@ -931,7 +935,8 @@ A2 (pages 10, 11 and 17), so these are this project's.
   active is the reader's conclusion from it.
 - **Problem types.** RFC 9457 problems with a closed list of types, each with one fixed title and one status,
   published as an enum in the contract (tracker #1217, CRh-EVS-21): `invalid-request` 400, `unknown-route` 404,
-  `unknown-state` 404, `unknown-concept` 404, `unknown-value-set` 404 (A9, #45), `method-not-allowed` 405, `internal`
+  `unknown-state` 404, `unknown-concept` 404, `unknown-value-set` 404 (A9, #45), `unknown-registry-item` 404
+  (B2, #166; B3, #163; B4, #162; D37), `method-not-allowed` 405, `internal`
   500, `unreadable-layout` 501 and `store-unavailable` 503. The list grows only by decision: a route that needs a type
   of its own adds it here and to the contract's enum, in the pull request that builds the route. A type is the relative
   reference `/problems/<name>`, compared as the string given. RFC 9457 (section 3.1.1) allows relative references and
@@ -1652,7 +1657,8 @@ database. What we have today and what is to be looked at, none of it checked aga
   takes an advisory lock. That looks ordinary, but nobody has run it as a plain owner.
 - **Versions.** PostgreSQL 18 (`compose.yaml` pins 18.7), and at least 17 for the builtin collation `C.UTF-8` (D24). Search
   (D21, D30) will bring pgvector, tried as 1.0.0, and was measured with `pg_prewarm` and memory settings of our own. A
-  managed service decides which versions it offers, and when it moves them.
+  managed service decides which versions it offers, and when it moves them. The tables of D39 also need a server built with
+  ICU (the collation `und-x-icu`), to compare values without regard to capitals.
 
 ## D34 · Search by name starts on tsi 1.0.0; no code here that a package would later hold (owner, 2026-12-29)
 
@@ -1761,6 +1767,45 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
   (`UMLS_CUI` 18: C3099 15, C118701 2, C148560 1; no source 12, CTCAE 14, `VA_NDF` 3, `NCI_CONCEPT_CODE` without an origin 2), and the value
   meanings' codes labelled CTCAE.
 
+## D37 · The rules of the registry routes; the NCIt release a reference is checked against (advisor's ruling, 2026-12-29)
+
+- **Export.** Every registry route reads the caDSR export that is current and names it; with none current it is
+  `unknown-state`, without `state`. No route names an export (B1
+  is out), so there is no pinned address; a `Content-Location` names only the NCIt release chosen for a read.
+- **`terminology=` replaces D3's "fixed release, not a moving alias".** Where an answer holds NCIt references, the
+  release is the one the request names, else the one `current` names, resolved once for the request and always named
+  in `checkedAgainst` and in `Content-Location`. A cursor carries it and is refused when it is gone. None current:
+  `checkedAgainst` is absent, with the reason. An unknown release is `unknown-state`, a source that is no terminology
+  `invalid-request`. The advisor's ruling until the owner settles pinning.
+- **Which route takes the parameter:** B3 and B4, whose answers hold references. B2 does not (a data element's
+  references are its concept's and its value domain's), and refuses it.
+- **Addresses.** The build refuses an id or a version that no route could address. Text as the export writes it; `latest` and `current` are refused. Lists of versions are ordered by
+  the decimal number a version is (2.31 before 2.4), then by its text: the export writes 3.02 and 6.02, and no version
+  that ends in a zero after the dot, so it means decimals, not two counters.
+- **One problem type** for an item the export lacks: `unknown-registry-item`.
+- **Licence.** Neither the export nor its download page (https://cadsr.nci.nih.gov/ftp/caDSR_Downloads/CDE/XML/) nor
+  the README there states a licence (read 2026-12-29, 15:22 PST). The answer says so (`stated: false`). It says
+  nothing about the codes of others inside the rows (D25, D32).
+- **No cross-origin access** (X14): the pages work only while the service itself serves them (M6).
+- **Every field once:** each field of an export row is served by exactly one of B2's full view, B3 and B4, except the ids,
+  versions and long names by which one item names another; the reader of #165 counts what they leave out.
+- **The parts (B3).** A conceptual domain and a representation have no route in the catalogue, so each stands whole inside
+  the part that names it; an object class and a property are named by id, version and long name. `valueCount` is this
+  project's count. What uses a part is a list of 100 a page, in this project's order: by public id as a number, then by the
+  decimal number the version is. Its cursor is bound to the kind, the item and the export. Table layout 4 of caDSR adds
+  one index for each of the five lists: the longest (7,021 users) took 105 ms without and at most 13 ms with it.
+  Each page counts and sorts all users of the part again, so its cost grows with their number; the export bounds it.
+- **Lifetime.** No registry answer is kept for a day, also when the request names the NCIt release: the export behind
+  it is always the current one. All are kept 60 seconds and then revalidated. The tag is the hash of the body, and the
+  body names the export and, where references are checked, the NCIt release, so the tag changes when either does. The
+  same holds for the related list and its counts. Test with the first route that checks references (#162): after
+  another NCIt release is activated, the old tag gets 200, not 304.
+- **Size.** The build refuses a data element whose line is over 1,000,000 bytes (the largest of the 1 July export:
+  160,820), so the full view, which is not paged, stays bounded (D26). It also refuses an export with more than 100
+  versions of one data element (today: 6 at most), so the list of versions, which is not paged either, does too.
+  And it refuses a value meaning, an object class, a property or a representation with more than 100 concepts (today: 22,
+  11, 16 and 11 at most): each concept costs a look into the release, so a page of 100 values stays bounded.
+
 ## D38 · A concept's summary carries its semantic types (advisor's ruling, 2026-12-29)
 
 `semanticTypes` (NCIt: P106) joins `name`, `status` and `deprecated` as a projection of A2's summary (#159), and with it
@@ -1780,3 +1825,41 @@ page of a list was followed by a second read of full concepts for one short fiel
   (A3), 33 ms in the slowest of A4's five lists (the paths), 27 ms for relationships (A5), 16 ms for a value set's members
   (A9) and 4 ms for the slower of the two pages of top concepts (A17). A summary grows by about 50 to 60 bytes: a batch of a hundred of the largest from 9.5 to
   14.4 kB. The concept page loads 2 kB less script, compressed, and asks once where it asked twice.
+
+## D39 · Related data elements: compared by three components, told in words (owner, 2026-12-29)
+
+**Decided.** The service answers which data elements are related to one, as a list and as counts (B14). No tracker request
+asks for it; it is an addition of ours. It serves the question whether there is already an element like this one, and how
+it differs.
+
+**What the owner said** (2026-12-29, about 16:58 PST, in the coordinator's session, to pictures drawn from the whole export):
+"pictures look fine for the CDE similarity by component associated concepts - approved". So the comparison by the concepts
+of the components, and its display, are the owner's. The words, the half, the 1,000 and all below are the design of the
+coordinator, read by the advisor.
+
+- **Three components of equal rank:** object class, property and value domain. Each is told in one word of a closed list,
+  never in one number that mixes them. The contract states each word (`ComponentWord`, `DomainWord`).
+- **No distance in the hierarchy.** The neighbours of a property's concept in NCIt carry a median of 2,846 elements, so
+  "two steps away" says nothing. Only narrower and broader count, at any depth; the fewer steps come first.
+- **What is listed:** the registry's own ties (another version, the same data element concept, the same concepts divided
+  differently); both object class and property related; the same concepts in one of them; or at least half of the
+  meanings of both value domains shared, one of them on at most 1,000 elements that are not retired. Yes, No and Unknown
+  stand on more, so they tie nothing. The list is symmetric for one release and one choice about retired elements. The half and the 1,000 are judgments that gave usable lists, not measured borders.
+- **Two shares for value domains,** of meanings and of values written alike, because either alone misleads: codes 1 to 7
+  against the same seven words share every meaning and no value; T0 to T4 of two cancers the reverse.
+- **It is computed here,** so every answer says so in `own`, with the rule's version. A change of a word or of the rule is a
+  new version.
+- **What needs no NCIt release is derived by the loader** into tables of their own (caDSR table layout 5; no state file
+  changes); the hierarchy is joined at the request from the release the answer names. No pair is reckoned in advance.
+- **First measurement** on the whole export of 1 July 2026 with NCIt 26.09d, a busy machine: 1,000 elements and the 20 with
+  the longest lists (up to 3,975), a page at most 117 ms, the counts at most 100 ms, a filtered page at most 130 ms,
+  asked of PostgreSQL itself. The limit is 1 s.
+- **Through HTTP on a quiet machine** (2026-12-29, 23:10 to 23:14 PST, 3,060 requests for a first page, among them the 20
+  longest lists three times): 95 of 100 first pages took at most 46 ms with one client and 48 ms with four at once, a
+  second page 53, the counts 41, a filtered page 42. The slowest answer of all 21,904 took 75 ms.
+- **Size.** Every page and the counts work out the whole list anew, and nothing in the build bounds how long a list is. The
+  longest of the export of 1 July 2026 has 3,975 elements (4835811@1), and with the retired ones 5,652 (3115786@1). The
+  advisor asked the counts with the retired ones of all 79,835 elements, four at once: 67 ms at most.
+- **The type of a free entry** is worked out here from the datatype's name; the contract states the rule. It is coarse: of
+  this export's datatypes BOOLEAN, ISO21090PQv1.0 and "Numeric Alpha DVG" come out as text, ISO21090PQTIMEv1.0 as a date.
+- **Not done:** curators have not yet said whether they read the words as they are meant.

@@ -14,7 +14,7 @@
 		named === undefined ? data.releases.find(({ current }) => current) : namedRelease(data.releases, named)
 	);
 	// Whose content the page beside it shows.
-	let { attribution } = $derived(page.data as { attribution?: string });
+	let { attribution, exportedBy } = $derived(page.data as { attribution?: string; exportedBy?: string });
 	// The code in the address of a page that opened.
 	let open = $derived(page.error ? undefined : page.params.code);
 	// What the page of a search searches for, also where it failed.
@@ -24,11 +24,11 @@
 	let arrangement = $derived(
 		page.params.code || searched ? readTableAddress((page.shallow?.url ?? page.url).searchParams).view : 'side'
 	);
-	// A concept's page reads its parameters itself and says which it does not know. The page of a code that the release
+	// The pages of a concept and of a data element read their parameters themselves and say which they do not know. The page of a code that the release
 	// does not hold and the page of a search keep a known `view`, to carry it on.
 	let unknown = $derived.by(() => {
 		const { kind } = page.data as { kind?: string };
-		if (kind === 'concept') return [];
+		if (kind === 'concept' || page.params.item) return [];
 		const searches = page.url.pathname.endsWith('/search');
 		const names = [...new Set(page.url.searchParams.keys())].filter((name) => !searches || name !== 'q');
 		if ((kind !== 'absent' && !searches) || readTableAddress(page.url.searchParams).unknown.includes('view'))
@@ -55,6 +55,7 @@
 			releases={data.releases}
 			{release}
 			code={page.params.code}
+			item={page.params.item}
 			{searched}
 			{arrangement}
 		/>{/if}
@@ -70,6 +71,7 @@
 </main>
 
 <footer>
+	{#if exportedBy}<p>{exportedBy}. The export states no licence.</p>{/if}
 	{#if attribution}
 		<p>{attribution}. Licence: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
 	{/if}

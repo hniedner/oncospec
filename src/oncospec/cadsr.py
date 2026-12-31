@@ -53,6 +53,7 @@ import zlib
 
 from defusedxml import DefusedXmlException
 
+from oncospec import contract
 from oncospec import sources
 from oncospec.sources import quoted
 from oncospec.states import BuildError
@@ -79,13 +80,23 @@ MAX_EXPORT_BYTES = 4 * 1024 * 1024 * 1024
 """The most bytes of all members together read (the export of 1 July 2026: 1,318,221,540 in 14 members); past it the
 build fails, whatever the zip's header claims."""
 
+MAX_ELEMENT_BYTES = 1_000_000
+"""The most bytes of one data element's line (the export of 1 July 2026: 160,820 at most), so that the service's full
+view of one stays bounded; past it the build fails (D26)."""
+MAX_VERSIONS = 100
+"""The most versions of one data element (the export of 1 July 2026: 6 at most), so that the service's list of them
+stays bounded; past it the build fails (D26)."""
+MAX_CONCEPTS = 100
+"""The most concepts of one value meaning, object class, property or representation (the export of 1 July 2026: 22 at
+most), each of which the service looks up in a release; past it the build fails (D26)."""
+
 type Json = str | list[Json] | dict[str, Json]
 type Use = dict[str, object]  # a line of concept usage
 
 _MEMBER = re.compile(r'cde_xml_(?P<year>[0-9]{4})(?P<month>[0-9]{2})(?P<day>[0-9]{2})[0-9]{6}_[0-9]+\.xml')
-_ID = re.compile(r'[0-9]+')
+_ID = re.compile(contract.pattern('itemId'))  # the forms a route can address
 _STANDALONE = re.compile(r'C[0-9]+')  # D4: a standalone code, the only form an NCIt reference has
-_VERSION = re.compile(r'[0-9]+(?:\.[0-9]+)*')
+_VERSION = re.compile(contract.pattern('itemVersion'))
 _ROOT = 'DataElementsList'
 _IN_ROOT = 1  # the depth of an ended row: inside the root
 _ROW = 'DataElement'
@@ -208,13 +219,15 @@ def _concepts_of(kind: str, pair: tuple[str, str], item: dict[str, Json], place:
         raise BuildError(f'{place}: {kind} {pair[0]}@{pair[1]} holds {_DETAILS} that are not a list of concept items')
     if not all(isinstance(concept, dict) and isinstance(concept.get(_CODE), str) for concept in details):
         raise BuildError(f'{place}: {kind} {pair[0]}@{pair[1]} holds a concept item without a code')
+    if len(details) > MAX_CONCEPTS:
+        raise BuildError(f'{place}: {kind} {pair[0]}@{pair[1]}: more than {MAX_CONCEPTS} concepts')
     return cast('list[dict[str, Json]]', details)
 
 
 def _key(kind: str, item: dict[str, Json], names: tuple[str, str], place: str) -> tuple[str, str]:
     public_id, version = item.get(names[0]), item.get(names[1])
     if not isinstance(public_id, str) or _ID.fullmatch(public_id) is None:
-        raise BuildError(f'{place}: a {kind} whose {names[0]} is not a number: {_quoted(public_id)}')
+        raise BuildError(f'{place}: a {kind} whose {names[0]} is not a public id: {_quoted(public_id)}')
     if not isinstance(version, str) or _VERSION.fullmatch(version) is None:
         raise BuildError(f'{place}: a {kind} whose {names[1]} is not a version number: {_quoted(version)}')
     return public_id, version
@@ -460,6 +473,9 @@ def _reading(meaning: dict[str, Json]) -> _Reading | None:
     codes, origins, orders = (_tokens(meaning, tag) for tag in _LISTS)
     if not codes:
         return None
+    if len(codes) > MAX_CONCEPTS:
+        label = _label(meaning, _KEYS['value meaning'])
+        raise BuildError(f'value meaning {label}: more than {MAX_CONCEPTS} concepts')
     if '' in codes:
         raise BuildError(f'value meaning {_label(meaning, _KEYS["value meaning"])}: an empty code in {_LISTS[0]}')
     paired = [each if len(each) == len(codes) else [''] * len(codes) for each in (origins, orders)]
@@ -475,16 +491,16 @@ def _part(items: _Items, kind: str, reference: Json | None) -> tuple[tuple[str, 
     return pair, items.found[kind][pair][0]
 
 
-def _is_ncit(code: str, origin: Json | None) -> bool:
+def is_ncit(code: str, origin: Json | None) -> bool:
     """D4's rule for every concept, structured or a value meaning's: labelled NCI Thesaurus, with a standalone code."""
     return origin == _NCIT and _STANDALONE.fullmatch(code) is not None
 
 
-def _limits_of(code: str, concept: dict[str, Json]) -> list[Json]:
+def limits_of(code: str, concept: dict[str, Json]) -> list[Json]:
     """The limits of a structured concept with the trimmed `code`."""
     if ':' in code:
         return ['compound']
-    foreign = _is_ncit(code, concept.get('ORIGIN')) and concept.get('EVS_SOURCE') != 'NCI_CONCEPT_CODE'
+    foreign = is_ncit(code, concept.get('ORIGIN')) and concept.get('EVS_SOURCE') != 'NCI_CONCEPT_CODE'
     return ['other-source'] if foreign else []
 
 
@@ -493,8 +509,8 @@ def _structured(role: str, pair: tuple[str, str], part: dict[str, Json], element
         code = cast('str', concept[_CODE]).strip()  # trimmed, as a value meaning's tokens are; the item keeps its text
         use: Use = {'code': code, 'role': role, 'item': list(pair), 'data_element': list(element)}
         use.update({name: concept[tag] for name, tag in _STRUCTURED.items() if tag in concept})
-        use['ncit'] = _is_ncit(code, concept.get('ORIGIN'))
-        if limits := _limits_of(code, concept):
+        use['ncit'] = is_ncit(code, concept.get('ORIGIN'))
+        if limits := limits_of(code, concept):
             use['limits'] = limits
         yield use
 
@@ -505,7 +521,7 @@ def _meant(pair: tuple[str, str], reading: _Reading, element: tuple[str, str]) -
         use.update(
             {name: value for name, value in (('origin', concept.origin), ('display_order', concept.order)) if value}
         )
-        use['ncit'] = _is_ncit(concept.code, concept.origin)
+        use['ncit'] = is_ncit(concept.code, concept.origin)
         limits = [*concept.limits, *(['unequal-lists'] if reading.unequal else [])]
         if limits:
             use['limits'] = limits
@@ -558,7 +574,16 @@ def _lines(kind: str, items: _Items, readings: Readings) -> Iterator[bytes]:
             item = {tag: value for tag, value in item.items() if tag != _VALUES}
         if kind == 'value meaning' and pair in readings:
             item = {**item, 'parsed_by_builder': readings[pair].as_json()}
-        yield json_line(item)
+        line = json_line(item)
+        if kind == 'data element' and len(line) > MAX_ELEMENT_BYTES:
+            raise BuildError(f'{kind} {pair[0]}@{pair[1]}: its line is longer than {MAX_ELEMENT_BYTES} bytes')
+        yield line
+
+
+def _check_versions(items: _Items) -> None:
+    for public_id, count in Counter(public_id for public_id, _ in items.rows).items():
+        if count > MAX_VERSIONS:
+            raise BuildError(f'data element {public_id}: more than {MAX_VERSIONS} versions')
 
 
 def _permissible_values(items: _Items) -> Iterator[bytes]:
@@ -577,7 +602,7 @@ def _limits(items: _Items, readings: Readings) -> dict[str, int]:
         for role in _CONCEPT_ROLES
         for pair, (item, _) in items.found[role].items()
         for concept in _concepts_of(role, pair, item, role)
-        for limit in _limits_of(cast('str', concept[_CODE]).strip(), concept)
+        for limit in limits_of(cast('str', concept[_CODE]).strip(), concept)
     ]
     return {
         'unequal-lists': sum(1 for reading in readings.values() if reading.unequal),
@@ -591,6 +616,7 @@ def build(source: Path, state_dir: Path) -> None:
     """Build the content state of the export `source` into `state_dir`, which must not exist or be empty."""
     check_target(state_dir)
     version, items, members, record = _read(source)
+    _check_versions(items)
     readings = {
         pair: reading
         for pair, (meaning, _) in items.found['value meaning'].items()

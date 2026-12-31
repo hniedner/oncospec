@@ -8,7 +8,8 @@ out-dir gets a file of the member's name: the member's head, every listed row ve
 the export repeats is kept each time), and the member's tail. A member without a listed row is not written.
 
 Nothing is written if a listed pair is missing or listed twice, if a listed row names a licensed code system (the
-rule of scripts/cut_fixture.py; AGENTS.md), if the out-dir is not empty, if a member's name is not a plain file
+rule of scripts/cut_fixture.py; AGENTS.md; the three MedDRA code elements of docs/DECISIONS.md, D25, may name
+MedDRA and WHO), if the out-dir is not empty, if a member's name is not a plain file
 name, or if a member is not in the export's layout: the head `<?xml ...?>` and `<DataElementsList>` lines, rows that
 start on a line `  <DataElement num="<n>">` and end on a line `  </DataElement>`, and nothing else up to
 `</DataElementsList>`.
@@ -33,8 +34,13 @@ _VERSION = re.compile(r'<VERSION>([^<]*)</VERSION>')
 # The licensed-content rule of scripts/cut_fixture.py, searched for anywhere in a row's text: MedDRA, SNOMED, LOINC or
 # an ICD code system (ICD followed by a digit, a hyphen, an underscore, a space, O or 0: the export writes ICD-O also
 # as ICDO, ICD_O and ICD-0), the FACIT questionnaires and AJCC staging (advisor, #63), in any case, or the name WHO
-# (in capitals, so that the word "who" is not refused).
-_LICENSED = re.compile(r'(?i:icd[-_ \do]|meddra|snomed|loinc|facit|ajcc|american joint committee)|\bWHO\b')
+# (in capitals, so that the word "who" is not refused), or a morphology code of ICD-O (8140/3).
+_LICENSED = re.compile(
+    r'(?i:icd[-_ \do]|meddra|snomed|loinc|facit|ajcc|american joint committee)|\bWHO\b|\b[89]\d{3}/\d\b'
+)
+# The exception of D25: the three MedDRA code elements of the caDSR export. Their NCIt definitions also name WHO.
+_D25_PAIRS = frozenset({'3292830@1', '4337066@1.1', '4337095@1.1'})
+_D25_NAMES = frozenset({'meddra', 'who'})
 
 
 def listed_pairs(text: str) -> list[str]:
@@ -74,7 +80,7 @@ def _kept(name: str, text: str, listed: set[str]) -> list[tuple[str, str]]:
         raise ValueError(f'a member name that is not a plain file name: {name}')
     kept = [(pair, row) for row in rows_of(name, text) if (pair := _pair(name, row)) in listed]
     for pair, row in kept:
-        if _LICENSED.search(row) is not None:
+        if any(pair not in _D25_PAIRS or found[0].lower() not in _D25_NAMES for found in _LICENSED.finditer(row)):
             raise ValueError(f'{pair} in {name} names a licensed code system')
     return kept
 

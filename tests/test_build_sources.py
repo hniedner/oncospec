@@ -274,11 +274,11 @@ PAST_BOUND: Final = f'{AT_BOUND}… ({MAX_QUOTED + 1} characters)'
 KEY_QUOTING: Final = {
     'a public id of exactly the bound': (
         bare_row(public_id=AT_BOUND),
-        f'(data element {AT_BOUND}@1): a data element whose PUBLICID is not a number: {AT_BOUND!r}',
+        f'(data element {AT_BOUND}@1): a data element whose PUBLICID is not a public id: {AT_BOUND!r}',
     ),
     'a public id one past the bound': (
         bare_row(public_id=f'{AT_BOUND}x'),
-        f'(data element {PAST_BOUND}@1): a data element whose PUBLICID is not a number: '
+        f'(data element {PAST_BOUND}@1): a data element whose PUBLICID is not a public id: '
         + f'{AT_BOUND!r}… ({MAX_QUOTED + 1} characters)',
     ),
     'a version of exactly the bound': (
@@ -287,7 +287,7 @@ KEY_QUOTING: Final = {
     ),
     'a public id holding elements': (
         bare_row(public_id='<A>1</A>'),
-        "(data element {'A': '1'}@1): a data element whose PUBLICID is not a number: {'A': '1'}",
+        "(data element {'A': '1'}@1): a data element whose PUBLICID is not a public id: {'A': '1'}",
     ),
 }
 

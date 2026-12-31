@@ -235,6 +235,7 @@ LICENSED: Final = {
     'valid-value': '<ValidValue>\n      <VALUEMEANING>Fake SnoMed CT meaning</VALUEMEANING>\n    </ValidValue>',
     'attribute': '<ORIGIN note="loinc"/>',
     'icdo-without-hyphen': '<ORIGIN>ICDO</ORIGIN>',
+    'icd-o-morphology-code': '<VALIDVALUE>8140/3</VALIDVALUE>',
     'icd-o-with-underscore': '<EVS_SOURCE>ICD_O_CODE</EVS_SOURCE>',
     'icd-o-with-space': '<LONGNAME>Fake ICD O-3 term</LONGNAME>',
     'icd-o-with-a-zero': '<LongName>Fake ICD-0-3 Morphology Codes</LongName>',
@@ -261,6 +262,29 @@ def test_a_listed_row_naming_a_licensed_code_system_is_refused_and_nothing_is_wr
     assert status == 1
     assert '1002@1' in capsys.readouterr().err
     assert written(tmp_path / 'out') == {}
+
+
+MEDDRA_ELEMENTS: Final = (('3292830', '1'), ('4337066', '1.1'), ('4337095', '1.1'))
+
+
+@pytest.mark.parametrize('icd_o', ['icdo-without-hyphen', 'icd-o-morphology-code'])
+@pytest.mark.parametrize(('public_id', 'version'), MEDDRA_ELEMENTS)
+def test_a_meddra_element_of_d25_is_kept_with_the_names_meddra_and_who_and_still_refused_for_icd_o(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], public_id: str, version: str, icd_o: str
+) -> None:
+    """Given one of the three MedDRA code elements of D25, naming MedDRA and WHO, then it is kept verbatim; the same
+    element with ICD-O as a source label or a morphology code of ICD-O as well is refused."""
+    named = LICENSED['label'] + LICENSED['who']
+    kept = row(1, int(public_id), version, extra=named)
+    refused = row(1, int(public_id), version, extra=named + LICENSED[icd_o])
+    ids = f'{public_id}@{version}\n'
+    (tmp_path / 'refused').mkdir()
+
+    assert run(tmp_path, {FIRST: member(kept)}, ids) == 0
+    assert written(tmp_path / 'out') == expected(first=member(kept))
+    assert run(tmp_path / 'refused', {FIRST: member(refused)}, ids) == 1
+    assert f'{public_id}@{version}' in capsys.readouterr().err
+    assert written(tmp_path / 'refused' / 'out') == {}
 
 
 def test_licensed_text_in_a_later_occurrence_refuses_the_whole_cut(

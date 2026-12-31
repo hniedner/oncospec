@@ -980,18 +980,22 @@ def test_an_encoded_at_sign_is_read_as_the_at_sign(loaded: State) -> None:
     assert (response.status_code, response.json()) == (200, plain.json())
 
 
+TERMINOLOGY_PARTS: Final = {'{t}': 'ncit', '{v}': '26.09d', '{code}': 'C12578', '{id}': 'C12578'}
+REGISTRY_PARTS: Final = {'{id}': '2178126', '{v}': '1'}
 PARTS: Final = {
-    'terminology': ('{t}', '', 'n'),
-    'version': ('{v}', '', '2'),
-    'code': ('{code}', 'C', '1'),
-    'valueSet': ('{id}', 'C', '1'),
+    'terminology': ('/terminology', TERMINOLOGY_PARTS, '{t}', '', 'n'),
+    'version': ('/terminology', TERMINOLOGY_PARTS, '{v}', '', '2'),
+    'code': ('/terminology', TERMINOLOGY_PARTS, '{code}', 'C', '1'),
+    'valueSet': ('/terminology', TERMINOLOGY_PARTS, '{id}', 'C', '1'),
+    'itemId': ('/registry', REGISTRY_PARTS, '{id}', '', '1'),
+    'itemVersion': ('/registry', REGISTRY_PARTS, '{v}', '1111.', '1'),
 }
-"""Each path parameter of the contract: its place in a path, and the start and the repeated character of a value of its
-form."""
+"""Each path parameter of the contract: the paths it stands in and short values of their parts, its place in them, and
+the start and the repeated character of a value of its form."""
 
 
 def _of_length(parameter: str, length: int) -> str:
-    _, start, character = PARTS[parameter]
+    *_, start, character = PARTS[parameter]
     return start + character * (length - len(start))
 
 
@@ -1001,12 +1005,12 @@ def _bound(parameter: str) -> int:
     return schema['maxLength']
 
 
-def _paths_with(place: str, value: str) -> list[str]:
-    """Every path of the contract that has `place`, with `value` there and short values elsewhere."""
-    short = {'{t}': 'ncit', '{v}': '26.09d', '{code}': 'C12578', '{id}': 'C12578'} | {place: value}
-    paths = [path for path in contract()['paths'] if place in path]
+def _paths_with(parameter: str, value: str) -> list[str]:
+    """Every path of the contract that has `parameter`, with `value` there and short values elsewhere."""
+    root, short, place, *_ = PARTS[parameter]
+    paths = [path for path in contract()['paths'] if path.startswith(root) and place in path]
     assert paths
-    for name, text in short.items():
+    for name, text in (short | {place: value}).items():
         paths = [path.replace(name, text) for path in paths]
     return paths
 
@@ -1025,13 +1029,12 @@ def _asked(client: TestClient, path: str) -> Response:
 def test_a_path_part_past_the_contracts_length_is_refused_unread_and_unquoted(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, parameter: str
 ) -> None:
-    """Given a terminology, version or code one character longer than the contract allows, on every contract path that
+    """Given a path part one character longer than the contract allows, on every contract path that
     holds it, then 400 `invalid-request` by its form: no query reaches the store and the problem does not quote it."""
-    place = PARTS[parameter][0]
     long = _of_length(parameter, _bound(parameter) + 1)
     handed = rows_read(monkeypatch)
 
-    for path in _paths_with(place, long):
+    for path in _paths_with(parameter, long):
         body = assert_problem(_asked(client, path), '/problems/invalid-request')
 
         assert long not in body['detail'], path
@@ -1040,11 +1043,11 @@ def test_a_path_part_past_the_contracts_length_is_refused_unread_and_unquoted(
 
 @pytest.mark.parametrize('parameter', PARTS)
 def test_a_path_part_of_exactly_the_contracts_length_is_looked_up(client: TestClient, parameter: str) -> None:
-    """Given a terminology, version or code as long as the contract allows, which names nothing loaded, then it is
+    """Given a path part as long as the contract allows, which names nothing loaded, then it is
     looked up and answered 404, not refused."""
     value = _of_length(parameter, _bound(parameter))
 
-    for path in _paths_with(PARTS[parameter][0], value):
+    for path in _paths_with(parameter, value):
         assert _asked(client, path).status_code == 404, path
 
 
