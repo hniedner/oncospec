@@ -2,7 +2,8 @@
 """Behaviour every registry route shares (D37): its addresses, the unknown item, the current export, its table layout,
 the store away, the time limit, the headers, `HEAD` and 304, cross-origin, methods, the query, the NCIt release a
 request names and the contract's names. Each rule is asserted once, over the routes of B2 (#161), B4 (#162), B3
-(#163) and B14 (#171), through the service over the fixture export of 1 July 2026.
+(#163), B14 (#171) and B7 (#164), through the service over the fixture export of 1 July 2026. The rules of an address
+that names an item hold only for the routes that have one; B7's lists have none.
 
 `ROUTES` is the list of them; a registry route added to the service is added here.
 """
@@ -72,6 +73,10 @@ class Route:
 
     def at(self, public_id: str, version: str = '1') -> str:
         return self.template.replace('{id}', public_id).replace('{v}', version)
+
+    @property
+    def names_an_item(self) -> bool:
+        return '{id}' in self.template
 
     @property
     def path(self) -> str:
@@ -154,7 +159,17 @@ RELATED_COUNTS: Final = Route(
     'headRelatedDataElementCounts',
     checked=True,
 )
-ROUTES: Final = (ELEMENT, ELEMENT_VERSIONS, PERMISSIBLE_VALUES, *B3_ROUTES, RELATED, RELATED_COUNTS)
+B7_ROUTES: Final = tuple(
+    Route(name, f'/registry/{plural}', '', 'B7', '', 'data_elements', f'list{single}', f'headList{single}')
+    for name, plural, single in (
+        ('contexts', 'contexts', 'Contexts'),
+        ('workflow statuses', 'workflow-statuses', 'WorkflowStatuses'),
+        ('registration statuses', 'registration-statuses', 'RegistrationStatuses'),
+        ('classification schemes', 'classification-schemes', 'ClassificationSchemes'),
+    )
+)
+ROUTES: Final = (ELEMENT, ELEMENT_VERSIONS, PERMISSIBLE_VALUES, *B3_ROUTES, RELATED, RELATED_COUNTS, *B7_ROUTES)
+ITEM_ROUTES: Final = tuple(route for route in ROUTES if route.names_an_item)
 CHECKED_ROUTES: Final = tuple(route for route in ROUTES if route.checked)
 
 
@@ -194,10 +209,10 @@ BAD_VERSIONS: Final = ['latest', 'current', '12345', '1.12345', '1.', '.1', '1.2
 @pytest.mark.parametrize(
     'path',
     [
-        *(route.at(public_id) for route in ROUTES for public_id in BAD_IDS),
+        *(route.at(public_id) for route in ITEM_ROUTES for public_id in BAD_IDS),
         *(
             route.at(route.ref.partition('@')[0], version)
-            for route in ROUTES
+            for route in ITEM_ROUTES
             if route.versioned
             for version in BAD_VERSIONS
         ),
@@ -218,8 +233,8 @@ def _absent(route: Route) -> list[tuple[str, str]]:
 
 @pytest.mark.parametrize(
     ('route', 'path', 'item'),
-    [(route, path, item) for route in ROUTES for path, item in _absent(route)],
-    ids=[f'{route.name}: {item}' for route in ROUTES for _, item in _absent(route)],
+    [(route, path, item) for route in ITEM_ROUTES for path, item in _absent(route)],
+    ids=[f'{route.name}: {item}' for route in ITEM_ROUTES for _, item in _absent(route)],
 )
 def test_an_item_the_export_lacks_is_an_unknown_registry_item_naming_kind_item_and_export(
     registry: TestClient, route: Route, path: str, item: str
@@ -252,7 +267,11 @@ def _refused_queries(route: Route) -> list[str]:
             f'terminology=cadsr@{REGISTRY_VERSION}',
             'terminology=cadsr@current',
         ]
-    if route is RELATED_COUNTS or (route.operation == 'B3' and not route.template.endswith('/used-by')):
+    if (
+        route is RELATED_COUNTS
+        or route.operation == 'B7'
+        or (route.operation == 'B3' and not route.template.endswith('/used-by'))
+    ):
         queries.append('cursor=AAAA')
     return queries
 
@@ -448,7 +467,7 @@ def test_a_read_past_the_limit_of_its_operation_is_unavailable_with_its_state(
     _ = answered(registry, route.path)
 
 
-@pytest.mark.parametrize('operation', ['B2', 'B3', 'B4', 'B14'])
+@pytest.mark.parametrize('operation', ['B2', 'B3', 'B4', 'B7', 'B14'])
 def test_the_limits_list_two_seconds_for_each_registry_operation(registry: TestClient, operation: str) -> None:
     limits = answered(registry, '/platform/limits')['limits']
 
@@ -549,6 +568,8 @@ def test_the_old_tag_gets_the_answer_in_full_once_another_ncit_release_is_activa
 
 
 def _origin_cases(route: Route) -> list[tuple[str, int]]:
+    if not route.names_an_item:
+        return [(route.path, 200), (f'{route.path}?color=blue', 400)]
     return [(route.path, 200), (route.at('999'), 404), (route.at('abc'), 400)]
 
 

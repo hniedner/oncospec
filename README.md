@@ -11,7 +11,8 @@ kinds (A6), a code's history and its replacements (A7), a search by the words of
 value sets (A9), the closed lists of concept statuses and semantic types (A16), and the loaded states and the
 service's limits (P1, P5). For caDSR it answers a data element and its versions (B2), its parts (value domain, data
 element concept, object class, property, value meaning) and what uses each (B3), the values of a value domain (B4),
-the concepts of parts and values checked against NCIt, and the data elements related to one, with their counts (B14).
+the concepts of parts and values checked against NCIt, the lists of contexts, statuses and classification schemes the
+export uses (B7), and the data elements related to one, with their counts (B14).
 There is no completion yet and no release. The milestones on GitHub hold the plan. This is an independent project; it
 is not an NCI service and holds no content of its own. Everything it serves is built from files that EVS and caDSR
 publish.

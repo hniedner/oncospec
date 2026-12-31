@@ -90,6 +90,11 @@ MAX_CONCEPTS = 100
 """The most concepts of one value meaning, object class, property or representation (the export of 1 July 2026: 22 at
 most), each of which the service looks up in a release; past it the build fails (D26)."""
 
+MAX_LISTED = 1000
+"""The most distinct contexts, workflow statuses, registration statuses or classification schemes the data elements
+carry (the export of 1 July 2026: 219 schemes at most), so that the service's lists of them, which are not paged, stay
+bounded; past it the build fails (D26)."""
+
 type Json = str | list[Json] | dict[str, Json]
 type Use = dict[str, object]  # a line of concept usage
 
@@ -123,6 +128,12 @@ _PARTS = {
         'ConceptualDomain': 'conceptual domain',
     },
     'value domain': {'ConceptualDomain': 'conceptual domain', 'Representation': 'representation'},
+}
+# The lists the service counts over the data elements, by the tags of a value.
+_LISTED = {
+    'context': ('CONTEXTNAME', 'CONTEXTVERSION'),
+    'workflow status': ('WORKFLOWSTATUS',),
+    'registration status': ('REGISTRATIONSTATUS',),
 }
 _SCHEMES = ('CLASSIFICATIONSLIST', 'ClassificationScheme')
 _VALUES = 'PermissibleValues'  # a value domain's, written to their own file
@@ -184,7 +195,10 @@ class _Items:
             item[_VALUES] = self._values(item, item[_VALUES], place)
 
     def _schemes(self, item: dict[str, Json], place: str) -> None:
-        for entry in item.get(_SCHEMES[0], []):
+        entries = item.get(_SCHEMES[0], [])
+        if not isinstance(entries, list):
+            raise BuildError(f'{place}: {_SCHEMES[0]} that is not a list of classification items')
+        for entry in entries:
             if isinstance(entry, dict) and _SCHEMES[1] in entry:
                 entry[_SCHEMES[1]] = self._reference('classification scheme', entry[_SCHEMES[1]], place)
 
@@ -586,6 +600,35 @@ def _check_versions(items: _Items) -> None:
             raise BuildError(f'data element {public_id}: more than {MAX_VERSIONS} versions')
 
 
+def _carried(items: _Items, kind: str) -> set[tuple[Json | None, ...]]:
+    """The distinct values of the listed `kind` that the data elements carry, each one text (or two, of a context)."""
+    carried: set[tuple[Json | None, ...]] = set()
+    for (public_id, version), (row, _) in items.found['data element'].items():
+        value = tuple(row.get(tag) for tag in _LISTED[kind])
+        if any(isinstance(text, (dict, list)) for text in value):
+            raise BuildError(f'data element {public_id}@{version}: its {kind} is not text')
+        carried.add(value)
+    return {value for value in carried if any(value)}
+
+
+def _schemes_of(items: _Items) -> set[tuple[Json, Json]]:
+    """The schemes the data elements are classified in, by id and version."""
+    entries = (
+        cast('dict[str, dict[str, Json]]', entry)
+        for row, _ in items.found['data element'].values()
+        for entry in cast('list[Json]', row.get(_SCHEMES[0], []))
+        if isinstance(entry, dict) and _SCHEMES[1] in entry
+    )
+    return {(entry[_SCHEMES[1]][_PART_KEY[0]], entry[_SCHEMES[1]][_PART_KEY[1]]) for entry in entries}
+
+
+def _check_lists(items: _Items) -> None:
+    counts = {kind: len(_carried(items, kind)) for kind in _LISTED}
+    for kind, count in (counts | {'classification scheme': len(_schemes_of(items))}).items():
+        if count > MAX_LISTED:
+            raise BuildError(f'{kind}: the data elements carry {count} values, more than {MAX_LISTED}')
+
+
 def _permissible_values(items: _Items) -> Iterator[bytes]:
     for pair in sorted(items.found['value domain'], key=_order):
         reference: Json = {_PART_KEY[0]: pair[0], _PART_KEY[1]: pair[1]}
@@ -619,6 +662,7 @@ def build(source: Path, state_dir: Path) -> None:
     if not items.rows:
         raise BuildError(f'{source.name}: holds no data element')
     _check_versions(items)
+    _check_lists(items)
     readings = {
         pair: reading
         for pair, (meaning, _) in items.found['value meaning'].items()

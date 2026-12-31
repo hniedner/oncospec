@@ -1813,6 +1813,13 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
   versions of one data element (today: 6 at most), so the list of versions, which is not paged either, does too.
   And it refuses a value meaning, an object class, a property or a representation with more than 100 concepts (today: 22,
   11, 16 and 11 at most): each concept costs a look into the release, so a page of 100 values stays bounded.
+- **The lists of contexts, statuses and classification schemes (B7, #164)** are the values the data elements carry,
+  spelled as the export spells them, and each answer says that they are not caDSR's official lists. A count is of data
+  elements by id and version, retired ones included; what carries none is told as `without`. Each list is counted once
+  for each loaded export and kept in the service's memory, as the top concepts are (D31). One count takes about 0.1 to
+  0.3 s and reads all 79,835 data elements, which no small request may ask for again and again (D26). The build refuses
+  more than 1,000 values of a kind (today: 219 schemes at most), because the lists are not paged, and a context or
+  status that is not text, or classifications that are not a list, because no count could take them.
 
 ## D38 · A concept's summary carries its semantic types (advisor's ruling, 2026-12-29)
 

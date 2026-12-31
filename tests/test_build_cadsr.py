@@ -1862,3 +1862,83 @@ def test_an_export_without_a_data_element_is_refused(tmp_path: Path) -> None:
     """Given an export whose every member is well formed and holds no data element, then no state is published: a state
     of it would answer that nothing exists."""
     assert_refused(tmp_path, {FIRST: member(), SECOND: member()}, 'no data element')
+
+
+def _held(tag: str, value: int) -> str:
+    """The inside of a data element that carries the `value`th value of the kind `tag`; a context's values differ in
+    their version alone."""
+    if tag == 'CONTEXT':
+        return f'<CONTEXTNAME>C</CONTEXTNAME>\n<CONTEXTVERSION>{value}</CONTEXTVERSION>\n'
+    if tag == 'CLASSIFICATIONSLIST':
+        scheme = part('ClassificationScheme', str(30_000 + value), 'cs')
+        return f'<{tag}>\n<{tag}_ITEM>\n{scheme}</{tag}_ITEM>\n</{tag}>\n'
+    return f'<{tag}>value {value}</{tag}>\n'
+
+
+@pytest.mark.parametrize(
+    ('tag', 'kind'),
+    [
+        ('CONTEXT', 'context'),
+        ('WORKFLOWSTATUS', 'workflow status'),
+        ('REGISTRATIONSTATUS', 'registration status'),
+        ('CLASSIFICATIONSLIST', 'classification scheme'),
+    ],
+)
+def test_an_export_with_more_than_a_thousand_values_of_a_list_is_refused_naming_the_kind_and_the_number(
+    tmp_path: Path, tag: str, kind: str
+) -> None:
+    """B7's lists are not paged, so the build bounds them as it does NCIt's closed lists (D35); that 1,000 are taken is
+    held in test_service_registry_lists.py."""
+    rows = [bare_row(_held(tag, value), str(20_000 + value)) for value in range(1, 1002)]
+
+    assert_refused(tmp_path, {FIRST: member(*rows)}, kind, '1001')
+
+
+def test_a_data_element_without_a_value_is_none_of_the_thousand(tmp_path: Path) -> None:
+    rows = [bare_row(_held('WORKFLOWSTATUS', value), str(20_000 + value)) for value in range(1, 1001)]
+
+    lines = jsonl(build_rows(tmp_path, *rows, bare_row('', '30000')), 'data_elements.jsonl')
+
+    assert len(lines) == 1001
+
+
+@pytest.mark.parametrize(
+    ('tag', 'kind'),
+    [
+        ('CONTEXTNAME', 'context'),
+        ('CONTEXTVERSION', 'context'),
+        ('WORKFLOWSTATUS', 'workflow status'),
+        ('REGISTRATIONSTATUS', 'registration status'),
+    ],
+)
+def test_a_listed_value_that_is_not_text_is_refused_naming_the_data_element(
+    tmp_path: Path, tag: str, kind: str
+) -> None:
+    row = bare_row(f'<{tag}><Name>RELEASED</Name></{tag}>\n', '20001')
+
+    assert_refused(tmp_path, {FIRST: member(row)}, 'data element 20001@1', f'{kind} is not text')
+
+
+@pytest.mark.parametrize('held', ['just text', '<CLASSIFICATIONSLIST_ITEM/><Note>beside</Note>'])
+def test_classifications_that_are_no_list_are_refused(tmp_path: Path, held: str) -> None:
+    row = bare_row(f'<CLASSIFICATIONSLIST>{held}</CLASSIFICATIONSLIST>\n', '20001')
+
+    assert_refused(tmp_path, {FIRST: member(row)}, 'data element', 'not a list of classification items')
+
+
+def test_the_bound_on_schemes_is_on_those_of_the_data_elements(tmp_path: Path) -> None:
+    """Given 1,001 schemes of value domains and none of a data element, then the export is built: no list serves
+    them."""
+    rows = [
+        bare_row(
+            f'<VALUEDOMAIN>\n{part_key(value)}{_held("CLASSIFICATIONSLIST", value)}</VALUEDOMAIN>\n',
+            str(20_000 + value),
+        )
+        for value in range(1, 1002)
+    ]
+
+    assert len(jsonl(build_rows(tmp_path, *rows), 'classification_schemes.jsonl')) == 1001
+
+
+def part_key(value: int) -> str:
+    return f'<PublicId>{40_000 + value}</PublicId>\n<Version>1</Version>\n'
