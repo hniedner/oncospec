@@ -1994,6 +1994,8 @@ statuses and schemes (B7), and related data elements (B14). Its rules are D36, D
 - **Time.** On the owner's Mac, 30 December 2026, 18:41 to 18:45 PST, a backup running, otherwise quiet: 95 of 100 answers
   within 9 ms for a data element, its parts and its values, 47 ms for the list of related elements and 36 ms for their
   counts, with one client and with four at once. The slowest was a list's first request, 206 ms; it is counted once.
+  The groups of related elements came after that run; they were timed on four elements only, with the longest lists among
+  them: at most 56 ms (#187).
 - **Fresh testers.** Two, who had only the contract, the threat page and a running service, each with rows of its own:
   forged values, refusals, logs and other origins; caches, changing states and content. So each row had one tester, not
   the two of D26 (the supervisor for the owner, 31 December 2026, for the budget).
