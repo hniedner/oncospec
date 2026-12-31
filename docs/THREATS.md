@@ -65,7 +65,8 @@ only on a quiet machine; its row counts do not depend on load.
   `--search-processes` says; D41); one that finds no free place until a quarter of its limit has passed is 503 and does
   not run; one past its limit is 503, and is ended in its process, which keeps its place until then; and no connection
   of the store is held meanwhile. Python ends it between two steps of its own, so a search that waits inside SQLite,
-  for a file somebody locks, ends only with that wait: the folder must not be writable for others (below). More searches than that, dear ones above
+  for a file somebody locks, ends with that wait, or ten seconds after its time together with its process and those
+  beside it: the folder must not be writable for others (below). More searches than that, dear ones above
   all, are refused for as long as they come, whoever sends them; the other routes answer. A text of more than 64 words
   is refused only after it was searched, since the package says so with its answer. A limit for each caller is the
   front door's on AWS (D24).
