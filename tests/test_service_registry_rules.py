@@ -154,7 +154,18 @@ RELATED_COUNTS: Final = Route(
     'headRelatedDataElementCounts',
     checked=True,
 )
-ROUTES: Final = (ELEMENT, ELEMENT_VERSIONS, PERMISSIBLE_VALUES, *B3_ROUTES, RELATED, RELATED_COUNTS)
+RELATED_GROUPS: Final = Route(
+    'groups of related data elements',
+    '/registry/data-elements/{id}@{v}/related-groups',
+    '2178126@2',
+    'B14',
+    'data element',
+    'data_elements',
+    'groupRelatedDataElements',
+    'headRelatedDataElementGroups',
+    checked=True,
+)
+ROUTES: Final = (ELEMENT, ELEMENT_VERSIONS, PERMISSIBLE_VALUES, *B3_ROUTES, RELATED, RELATED_COUNTS, RELATED_GROUPS)
 CHECKED_ROUTES: Final = tuple(route for route in ROUTES if route.checked)
 
 
@@ -252,7 +263,8 @@ def _refused_queries(route: Route) -> list[str]:
             f'terminology=cadsr@{REGISTRY_VERSION}',
             'terminology=cadsr@current',
         ]
-    if route is RELATED_COUNTS or (route.operation == 'B3' and not route.template.endswith('/used-by')):
+    unpaged = route in {RELATED_COUNTS, RELATED_GROUPS}
+    if unpaged or (route.operation == 'B3' and not route.template.endswith('/used-by')):
         queries.append('cursor=AAAA')
     return queries
 
