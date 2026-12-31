@@ -13,7 +13,9 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import wait
 from contextlib import contextmanager
 from contextlib import nullcontext
+import errno
 import logging
+from multiprocessing.process import BaseProcess
 import os
 import signal
 import subprocess
@@ -52,7 +54,6 @@ from tests.store_support import build_synthetic_second_version
 if TYPE_CHECKING:
     from collections.abc import Generator
     from concurrent.futures import Future
-    from multiprocessing.process import BaseProcess
     from pathlib import Path
 
     from fastapi import FastAPI
@@ -454,3 +455,58 @@ def test_the_search_processes_of_a_killed_service_end_by_themselves(index: Path,
             served.process.kill()
 
             assert _ended(served.process), f'still running: {group_of(served.process.pid)}'
+
+
+# --- what a fresh reader found ---
+
+
+def _no_process_starts(_process: object) -> None:
+    raise OSError(errno.EAGAIN, 'Resource temporarily unavailable')
+
+
+def test_new_search_processes_that_cannot_start_leave_searches_unavailable_until_they_can(
+    index: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Given a search process that died and a system that starts no process now, then searches are 503 and never 500,
+    other reads answer, and once the system starts processes again searches are answered without a restart."""
+    with TestClient(_app(index, 1), follow_redirects=False) as running:
+        with pytest.MonkeyPatch.context() as patched:
+            patched.setattr(BaseProcess, 'start', _no_process_starts)
+            [only] = search_processes()
+            only.kill()
+            only.join(FEW)
+
+            for _ in range(3):
+                _unavailable(running.get(FOUND))
+            assert running.get(CONCEPT).status_code == 200
+            assert 'Resource temporarily unavailable' in caplog.text
+
+        _answers_again(running)
+        assert len(pids()) == 1
+
+
+def test_a_system_that_starts_no_process_refuses_the_start_with_its_reason(
+    index: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(BaseProcess, 'start', _no_process_starts)
+
+    with (
+        pytest.raises(service.ServiceError, match=r'process.*Resource temporarily unavailable'),
+        TestClient(_app(index, 2)),
+    ):
+        pass
+
+
+def test_a_time_limit_that_passes_as_the_search_ends_does_not_end_its_process(
+    index: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The timer's signal, sent to a search process that has just searched and holds no search."""
+    with TestClient(_app(index, 1), follow_redirects=False) as running:
+        assert answered(running, FOUND)['total'] > 0
+        [only] = before = pids()
+
+        os.kill(only, signal.SIGALRM)
+
+        assert answered(running, FOUND)['total'] > 0
+        assert pids() == before
+        assert _warnings(caplog) == []

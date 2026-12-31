@@ -1890,7 +1890,7 @@ platform routes and the contract itself, and for 200, 304 and HEAD alike. Proble
   decided with the cloud version (#157), where the way to the service is longer.
 - **Late work.** The database ends a query itself shortly after the longest time limit, so that a query whose
   cancellation was lost ends too. `Retry-After` is a suggested wait and promises nothing about the work before it. A
-  search that has begun runs to its end.
+  search that has begun runs to its end. (Changed by D41: it is ended at the time limit.)
 
 ## D41 · Searches run in processes of their own, four at once (advisor's ruling, 2026-12-30)
 
@@ -1924,10 +1924,11 @@ connection of the store. This replaces the threads of #42, which shared one proc
   ends it there. Python acts on it between two of its own steps, so a search that waits inside SQLite ends with that
   wait. That needs somebody who locks the index file, in a folder the service may only read.
 - **A process that ends by itself** (killed, out of memory) ends the pool; that is how Python's pool works. The searches
-  that ran are 503 `search-unavailable`, the log says it once, and new processes start, which takes about 1.5 s.
+  that ran are 503 `search-unavailable`, the log says it once, and new processes start, which takes about 1.5 s. Where
+  the system can start none, searches stay 503 with the reason in the log, and each further one tries again.
 - **No process stays behind:** a clean end kills them, since they only read; and each watches the service and ends when it
   is gone, also after `kill -9`.
-- **The price:** about 330 MB more memory, a start one second longer, and about 120 lines of our own.
+- **The price:** about 330 MB more memory, a start one second longer, and about 135 lines of our own.
 - **Why it stands here and not in the search package (D29).** The package answers one search; how many run at once and
   in which processes is the service's choice. The owner tied "four at once within one second" to the package's 1.1 on
   2026-12-24. For the search by words over OncoSpec's own index the goal is met hereby. For the search by meaning and
