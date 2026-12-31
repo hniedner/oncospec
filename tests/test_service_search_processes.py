@@ -571,8 +571,10 @@ def test_a_start_that_is_called_off_leaves_no_search_process_and_no_store(
 
     async def called_off() -> None:
         start = asyncio.ensure_future(app.router.lifespan_context(app).__aenter__())
-        while not search_processes():
-            await asyncio.sleep(0.002)
+        async with asyncio.timeout(PATIENCE):
+            while not search_processes():
+                assert not start.done(), start
+                await asyncio.sleep(0.002)
         stop(cast_pid(search_processes()[0]))
         _ = start.cancel()
         with pytest.raises(asyncio.CancelledError):
@@ -613,9 +615,12 @@ def test_a_new_search_process_does_not_search_another_index_put_in_the_place_of_
         _ = other.replace(index)
         search_processes()[0].kill()
 
-        for _ in range(3):
+        def refused() -> bool:
             _unavailable(running.get(FOUND))
-        assert f'{index.name} is not the index' in caplog.text
+            return f'{index.name} is not the index' in caplog.text
+
+        assert waited_for(refused), caplog.text
+        _unavailable(running.get(FOUND))
 
 
 def test_a_search_process_that_never_goes_on_is_replaced_and_its_place_is_free_again(
