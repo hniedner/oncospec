@@ -2,7 +2,7 @@
 
 `oncospec.search` finds and orders them in the index file of the state, opened at the service's start; here are the
 request, the page's items (A4's, read from the content state) and the limits. The searches run in processes of their
-own (`search_processes`), one in each at a time. One that finds no free place until `_WAIT` of its time has passed is
+own (`search_processes`), one in each at a time. One that finds no free place until `WAIT` of its time has passed is
 refused, not begun: under a load just above what the places can do, each would else begin too late to be answered, and
 none would be. No connection of the store is held while a search waits or runs.
 
@@ -70,15 +70,15 @@ SEARCH_PROCESSES: Final = 4
 """The search processes where nothing else is asked for: the most searches at once (D41)."""
 PAGE: Final = 20
 """The fixed page size of a search."""
-_WAIT: Final = 0.25
-"""The share of A8's limit, from the request's start, after which a search that has no place yet is refused."""
+WAIT: Final = 0.25
+"""The share of a search's limit, from the request's start, after which a search that has no place yet is refused."""
 _FILTERS: Final = ('status', 'property', 'valueSet')
 """The catalogue's filters, refused by name: a filter that is ignored would serve more than was asked for."""
 _QUERY: Final = frozenset({'q', 'match', 'cursor'})
 _RELEASE: Final = re.compile(f'{pattern("terminology").strip("^$")}@{pattern("version").strip("^$")}')
 """A cursor's release by form, checked before it is named in a problem: a forged one may hold any text."""
 
-_TextParam = Annotated[str, Query(alias='q', pattern=pattern('searchText'), max_length=max_length('searchText'))]
+TextParam = Annotated[str, Query(alias='q', pattern=pattern('searchText'), max_length=max_length('searchText'))]
 
 
 @final
@@ -135,12 +135,12 @@ class Search:
         t: TerminologyParam,
         v: VersionParam,
         *,
-        text: _TextParam,
+        text: TextParam,
         match: Annotated[Literal['any'], Query()],
         cursor: CursorParam = None,
     ) -> Response:
         """A8: a page of the concepts of the state `t@v` with a word of `text` in one of their names, best first."""
-        _check_filters(request)
+        refuse_filters(request, _FILTERS)
         check_query(request, _QUERY)
         until = asyncio.get_running_loop().time() + TIME_LIMITS['A8']
         async with within(self.reads, 'A8', until=until) as read:
@@ -151,7 +151,7 @@ class Search:
             detail = f'no search index of {state.source}@{state.version} is served'
             raise ProblemError('search-not-built', detail, answer)
         search = _search_id(text, match, index)
-        offset = 0 if cursor is None else _offset(cursor, search, state, answer)
+        offset = 0 if cursor is None else served_before(cursor, ('search', search), state, answer)
         found = await self._found(index, text, offset, until, answer)
         if offset and offset >= found.total:
             raise ProblemError('invalid-request', NOT_ISSUED, answer)
@@ -182,7 +182,7 @@ class Search:
     async def _found(self, index: Index, text: str, offset: int, until: float, answer: dict[str, str]) -> Found:
         try:
             async with asyncio.timeout_at(until):
-                begin_by = until - (1 - _WAIT) * TIME_LIMITS['A8']
+                begin_by = until - (1 - WAIT) * TIME_LIMITS['A8']
                 processes = cast('SearchProcesses', self._processes)
                 found = await processes.search(index.path, text, (PAGE, offset), begin_by, until)
         except QueryError as error:
@@ -198,9 +198,9 @@ class Search:
         return found
 
 
-def _check_filters(request: Request) -> None:
-    """A problem where the query names one of the catalogue's filters: none is built yet."""
-    asked = [name for name in _FILTERS if name in request.query_params]
+def refuse_filters(request: Request, filters: tuple[str, ...]) -> None:
+    """A problem where the query names one of the catalogue's `filters`: none is built yet."""
+    asked = [name for name in filters if name in request.query_params]
     if asked:
         raise ProblemError('filter-not-built', f'the filter {", ".join(asked)} is not built')
 
@@ -210,17 +210,20 @@ def _search_id(text: str, match: str, index: Index) -> str:
     return hashlib.sha256(asked).hexdigest()[:32]
 
 
-def _offset(cursor: str, search: str, state: store.State, answer: dict[str, str]) -> int:
-    """The number of hits served before, from a cursor of this search, release and index; else a problem."""
+def served_before(
+    cursor: str, search: tuple[str, str], state: store.State, answer: dict[str, str], *, most: int = queries.DEEPEST
+) -> int:
+    """The number of hits served before, at most `most`, from a cursor of this `search` (the kind of search, and what
+    was asked of which index), and release; else a problem."""
     match cursor_parts(cursor):
-        case ['search', str(terminology), str(version), str(of), int(served)] if _RELEASE.fullmatch(
-            f'{terminology}@{version}'
+        case [str(kind), str(terminology), str(version), str(of), int(served)] if kind == search[0] and (
+            _RELEASE.fullmatch(f'{terminology}@{version}')
         ):
             if (terminology, version) != (state.source, state.version):
                 detail = f'the cursor continues {terminology}@{version}, not {state.source}@{state.version}'
-            elif of != search:
+            elif of != search[1]:
                 detail = 'the cursor continues a search for another text, or in another index'
-            elif served <= 0 or served % PAGE or served > queries.DEEPEST:
+            elif served <= 0 or served % PAGE or served > most:
                 detail = NOT_ISSUED
             else:
                 return served

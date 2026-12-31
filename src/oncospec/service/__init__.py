@@ -1,14 +1,14 @@
-"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A9, A16 to A18, B2 to B4, B14, P1, P5), as
-`spec/openapi.yaml` states them.
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A9, A16 to A18, B2 to B4, B14, P1, P5, S1),
+as `spec/openapi.yaml` states them.
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, encoded slashes, CORS,
 internal errors, D17; the trace and the logger in `tracing`), `reads` (the reader role, the time limits, a read within
 its limit and the listing of states), `answers` (the parameters, the query check, caching and tags), `keys` (the body of
 a batch: its rules and bounds), and the routes by area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4, A17,
-A18), `relationships` (A5), `kinds` (A6), `history` (A7), `search` (A8), `value_sets` (A9), `closed_lists` (A16),
-`registry` (B2), `registry_parts` (B3), `permissible_values` (B4) and `related` (B14), these three with `references`
-(the concepts an item holds, checked), and `platform` (P1, P5); and `pages`, the web pages' built files, only when asked
-for.
+A18), `relationships` (A5), `kinds` (A6), `history` (A7), `search` (A8), `meaning` (S1), `value_sets` (A9),
+`closed_lists` (A16), `registry` (B2), `registry_parts` (B3), `permissible_values` (B4) and `related` (B14), these three
+with `references` (the concepts an item holds, checked), and `platform` (P1, P5); and `pages`, the web pages' built
+files, only when asked for.
 """
 
 import asyncio
@@ -31,6 +31,7 @@ from oncospec.service.hierarchy import Hierarchy
 from oncospec.service.history import REPLACEMENTS
 from oncospec.service.history import Histories
 from oncospec.service.kinds import Kinds
+from oncospec.service.meaning import Meaning
 from oncospec.service.middleware import EncodedSlashes
 from oncospec.service.middleware import InternalErrors
 from oncospec.service.middleware import PublicCORS
@@ -62,6 +63,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from contextlib import AbstractAsyncContextManager
     from pathlib import Path
+
+    from terminology_semantic_index.embeddings import EmbeddingProvider
 
 __all__ = ['SEARCH_PROCESSES', 'TIME_LIMITS', 'ServiceError', 'create_app', 'serve']
 
@@ -106,40 +109,50 @@ def _registry_routes(reads: Store) -> dict[str, Callable[..., object]]:
     return routes
 
 
-def _lifespan(reads: Store, searches: Search) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
-    """From the reader's connections to the search processes and back; whatever ends it, both are closed."""
+def _lifespan(
+    reads: Store, searches: Search, meaning: Meaning
+) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
+    """From the reader's connections to the searches and back; whatever ends it, all are closed."""
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
         try:
             await reads.open()
             await searches.open()
+            await meaning.open()
             await searches.start()
             yield
         finally:
             try:
                 await searches.close()
             finally:
-                await reads.close()
+                try:
+                    await meaning.close()
+                finally:
+                    await reads.close()
 
     return lifespan
 
 
 def create_app(
-    pages: Path | None = None, search: Path | None = None, *, search_processes: int = SEARCH_PROCESSES
+    pages: Path | None = None,
+    search: Path | None = None,
+    *,
+    search_processes: int = SEARCH_PROCESSES,
+    model: EmbeddingProvider | None = None,
 ) -> FastAPI:
     """The service as an ASGI app; its lifespan opens the reader's connection pool and checks the role. With `pages`, it
     also answers the web pages built in that folder; with `search`, it searches by the indexes in that one, as many
-    searches at once as there are `search_processes`."""
+    searches at once as there are `search_processes`; with `model`, it also searches by meaning."""
     reads = Store()
     searches = Search(reads, search, search_processes)
+    meaning = Meaning(reads, model)
 
     terminology = Terminology(reads)
     platform = Platform(reads)
     hierarchy = Hierarchy(reads)
-    app = FastAPI(
-        openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False, lifespan=_lifespan(reads, searches)
-    )
+    lifespan = _lifespan(reads, searches, meaning)
+    app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False, lifespan=lifespan)
     _answer_failures(app)
     concepts = '/terminology/{t}@{v}/concepts/{code}'
     value_sets = ValueSets(reads)
@@ -149,6 +162,7 @@ def create_app(
         '/openapi.json': served_contract,
         '/platform/limits': platform.list_limits,
         '/platform/states': platform.list_states,
+        '/semantic/search': meaning.get_concepts,
         '/terminology': terminology.list_terminologies,
         '/terminology/{t}/versions': terminology.list_versions,
         '/terminology/{t}/channels': terminology.list_channels,
@@ -178,30 +192,33 @@ def create_app(
     return app
 
 
-async def _check(search: Path | None) -> None:
+async def _check(search: Path | None, model: EmbeddingProvider | None) -> None:
     reads = Store()
-    searches = Search(reads, search)
+    meaning = Meaning(reads, model)
     try:
         await reads.open()
-        await searches.open()
+        await Search(reads, search).open()
+        await meaning.open()
     finally:
+        await meaning.close()
         await reads.close()
 
 
-def serve(
+def serve(  # noqa: PLR0913 - where it listens, and each part it serves
     host: str,
     port: int,
     pages: Path | None = None,
     search: Path | None = None,
     *,
     search_processes: int = SEARCH_PROCESSES,
+    model: EmbeddingProvider | None = None,
 ) -> None:
     """Run the service with uvicorn until it is stopped. Before anything starts, the pages are read, and the reader's
     connection and the search indexes are opened and checked once, so a refusal is a ServiceError to the caller and not
     a failed startup inside uvicorn. Forwarded headers are not read (`FORWARDED_ALLOW_IPS` notwithstanding): the client
     logged is the connection's peer."""
-    app = create_app(pages, search, search_processes=search_processes)
-    asyncio.run(_check(search))
+    app = create_app(pages, search, search_processes=search_processes, model=model)
+    asyncio.run(_check(search, model))
     uvicorn.run(app, host=host, port=port, log_config=_log_config(), proxy_headers=False)
 
 

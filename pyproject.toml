@@ -14,9 +14,18 @@ dependencies = [
     "asyncpg>=0.32",
     "defusedxml>=0.7.1",
     "fastapi>=0.168.3",
+    "pg8000>=1.31.8",
     "pyyaml>=6",
     "terminology-semantic-index==1.0.0",
     "uvicorn>=0.58",
+]
+
+[project.optional-dependencies]
+# Only the search by meaning (S1) runs a model.
+meaning = [
+    "numpy>=2.5.2,<3",
+    "onnxruntime>=1.32.0",
+    "tokenizers>=1.0.1",
 ]
 
 [project.scripts]
@@ -31,6 +40,7 @@ dev = [
     "hatchling>=1.27",
     "httpx2>=2.18.1",
     "mutmut>=3.10",
+    "oncospec[meaning]",
     "pre-commit>=4.7",
     "pylint>=4.2.0",
     "pytest>=9",
@@ -42,6 +52,9 @@ dev = [
     "vulture>=2.16",
     "zizmor>=1.32",
 ]
+
+[tool.uv.sources]
+oncospec = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/oncospec"]
@@ -84,11 +97,14 @@ min_confidence = 60
 # Used without a reference vulture can see: pytest passes fixtures by parameter name, schemathesis calls its hooks,
 # uvicorn reads `should_exit` on the server a test stops, and http.server calls a stub handler's `do_GET` and
 # `log_message` and reads its `protocol_version` and `close_connection`; Starlette reads a path convertor's `regex` and
-# calls its `convert` and `to_string`, html.parser calls `handle_starttag`, and pytest reads a module's `pytestmark`.
+# calls its `convert` and `to_string`, html.parser calls `handle_starttag`, and pytest reads a module's `pytestmark`;
+# terminology-semantic-index calls a model's `embed` and reads its `longest_input`, onnxruntime and tokenizers read the
+# others of the last line.
 ignore_decorators = ["@pytest.fixture", "@schema.hook"]
 ignore_names = [
     "should_exit", "do_GET", "log_message", "protocol_version", "close_connection",
     "regex", "convert", "to_string", "handle_starttag", "pytestmark",
+    "embed", "longest_input", "intra_op_num_threads", "inter_op_num_threads", "truncation",
 ]
 
 [tool.pylint.main]

@@ -1,0 +1,194 @@
+"""Finding a concept by the meaning of a text and by its words together (S1): one index of `terminology-semantic-index`
+in PostgreSQL for each loaded terminology state, in a schema of its own beside the state's.
+
+The package builds, checks, compares and ranks; here is only which texts go in, which schema belongs to which state, and
+that an index is served only with the model that made it. Every vector is compared, so the answers are exact and the
+same question gives the same pages.
+"""
+
+from dataclasses import dataclass
+from importlib.metadata import version
+from typing import TYPE_CHECKING
+from typing import Final
+from typing import cast
+from typing import final
+
+import asyncpg
+from terminology_semantic_index.catalog import Pin
+from terminology_semantic_index.engine import SemanticIndex
+from terminology_semantic_index.errors import IndexQueryError
+from terminology_semantic_index.errors import SemanticIndexError
+from terminology_semantic_index.ingest import SourceRecord
+from terminology_semantic_index.ingest import SourceRelease
+from terminology_semantic_index.postgres_store import PostgresStore
+from terminology_semantic_index.profile import Profile
+from terminology_semantic_index.profile import TextKind
+from terminology_semantic_index.profile import TextPolicy
+
+from oncospec import store
+from oncospec.search import QueryError
+from oncospec.search import SearchError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from collections.abc import Iterable
+    from collections.abc import Iterator
+    from pathlib import Path
+
+    from asyncpg.pool import PoolConnectionProxy
+    from terminology_semantic_index.catalog import Manifest
+    from terminology_semantic_index.embeddings import EmbeddingProvider
+    from terminology_semantic_index.postgres_connection import Connect
+
+_PACKAGE: Final = 'terminology-semantic-index'
+_KINDS: Final = (
+    TextKind(name='P108', exact=True),
+    TextKind(name='P90', exact=True),
+    TextKind(name='P97'),
+    TextKind(name='P325'),
+)
+"""The texts of a concept that are searched: its preferred name, its synonyms, and its definitions by NCI and by others.
+A text that stands as several of them counts as the first."""
+_NAMES: Final = frozenset(kind.name for kind in _KINDS)
+OFFERED: Final = 100
+"""The most concepts a search offers: every concept is near to every text in some degree, so there is no last one."""
+
+
+@dataclass(frozen=True)
+class Near:
+    """A concept found: the property and the text that matched best, and whether a word of the question stands in any
+    of its texts."""
+
+    code: str
+    kind: str
+    text: str
+    by_words: bool
+
+
+@dataclass(frozen=True)
+class Nearest:
+    """A page of the nearest concepts, best first; `offered` counts all that can be asked for. The package searches the
+    first 64 words of a text; `words_not_searched` counts the others."""
+
+    offered: int
+    hits: tuple[Near, ...]
+    words_not_searched: int = 0
+
+
+@final
+class MeaningIndex:
+    """The index by meaning of the loaded state `state`, in `tables`. SearchError where it is damaged, or made of
+    another state or by another model."""
+
+    def __init__(self, state: store.Loaded, model: EmbeddingProvider, tables: PostgresStore) -> None:
+        self.state: Final = state.state
+        self._index: Final = SemanticIndex(tables, model)
+        manifest = self._checked(state)
+        self.build_id: Final = manifest.build_id
+        self.model: Final = {'name': model.model, 'revision': model.revision or ''}
+        self.ranking: Final = (
+            f'{_PACKAGE} {version(_PACKAGE)}, words and meaning, {self._index.store.ranking}, {manifest.words}'
+        )
+
+    def _checked(self, state: store.Loaded) -> Manifest:
+        named = f'the index by meaning of {self.state.source}@{self.state.version}'
+        try:
+            ready = self._index.verify_active()
+        except SemanticIndexError as error:
+            raise SearchError(f'{named}: {error}') from error
+        if 'hybrid' not in ready.modes:
+            raise SearchError(
+                f'{named} cannot be read: the reader does not find the type vector of pgvector in the schema public'
+            )
+        if ready.manifest.profile != _profile(self.state.source, state.manifest_sha256):
+            raise SearchError(f'{named} holds the texts of another build of that release: make it again')
+        return ready.manifest
+
+    def search(self, text: str, *, limit: int, offset: int) -> Nearest:
+        """The concepts nearest to `text`. SearchError where the index gives no answer, QueryError where the text is
+        none that can be searched."""
+        try:
+            page = self._index.search_page(
+                text,
+                limit=min(limit, OFFERED - offset),
+                offset=offset,
+                pin=Pin(build_id=self.build_id),
+                include_matched_text=True,
+            )
+        except IndexQueryError as error:
+            raise QueryError(str(error)) from error
+        except SemanticIndexError as error:
+            raise SearchError(f'{self.state.source}@{self.state.version}: {error}') from error
+        hits = tuple(
+            Near(hit.record.key, hit.matched_on, cast('str', hit.matched_text), hit.lexical > 0) for hit in page.hits
+        )
+        return Nearest(min(page.total, OFFERED), hits, page.words_not_searched)
+
+
+def tables_of(state: store.State, connect: Connect, role: str, *, limit: float | None = None) -> PostgresStore:
+    """Where the index by meaning of a loaded state is kept, used with the rights of `role` over what `connect` lends,
+    each statement within `limit` seconds."""
+    return PostgresStore(connect, _schema(state), role=role, statement_timeout=limit)
+
+
+async def has_index(connection: PoolConnectionProxy, state: store.State) -> bool:
+    """Whether an index by meaning was begun for the loaded state."""
+    return cast('bool', await connection.fetchval('select to_regnamespace($1) is not null', _schema(state)))
+
+
+async def prepared(connection: asyncpg.Connection, state_dir: Path) -> store.Loaded:
+    """The loaded state that was built in `state_dir`, once the database has pgvector; else SearchError."""
+    wanted, _ = store.built(state_dir, 'concepts.jsonl')
+    loaded = [entry for entry in await store.loaded(connection) if entry.manifest_sha256 == wanted.manifest_sha256]
+    if not loaded:
+        named = f'{wanted.source}@{wanted.version}'
+        raise SearchError(f'{state_dir}: {named} is not loaded, or was loaded from another build')
+    try:
+        # `public`, or it would land in the loader's own schema, which the reader does not look into.
+        _ = await connection.execute('create extension if not exists vector schema public')
+    except asyncpg.FeatureNotSupportedError as error:
+        reason = 'the PostgreSQL server has no pgvector, which the search by meaning needs (README)'
+        raise SearchError(reason) from error
+    return loaded[0]
+
+
+def build(
+    state_dir: Path, state: store.Loaded, model: EmbeddingProvider, tables: PostgresStore, tell: Callable[[int], None]
+) -> None:
+    """Make the index of the state built in `state_dir` and loaded as `state`, in place of one it has. `tell` gets the
+    number of concepts done so far. The index before is kept, since a service that runs goes on with it."""
+
+    def told(event: str, details: dict[str, object]) -> None:
+        if event == 'index_embedding_progress':
+            tell(cast('int', details['records']))
+
+    source = state.state.source
+    index = SemanticIndex(tables, model, on_event=told)
+    try:
+        _, rows = store.built(state_dir, 'concepts.jsonl')
+        manifest = index.build(
+            _records(rows),
+            [SourceRelease(source, state.state.version)],
+            _profile(source, state.manifest_sha256),
+            kind='sample',
+        )
+        _ = index.activate(manifest.build_id)
+    except (store.StoreError, SemanticIndexError) as error:
+        raise SearchError(f'{state_dir}: {error}') from error
+
+
+def _schema(state: store.State) -> str:
+    return state.schema.replace('state_', 'meaning_')
+
+
+def _profile(source: str, digest: str) -> Profile:
+    return Profile(kinds=_KINDS, policies={source: TextPolicy(name='names and definitions', digest=digest)})
+
+
+def _records(rows: Iterable[dict[str, object]]) -> Iterator[SourceRecord]:
+    """One record for each concept that has a name or a definition."""
+    for row in rows:
+        annotations = cast('list[dict[str, str]]', row['annotations'])
+        texts = tuple((one['code'], one['value']) for one in annotations if one['code'] in _NAMES)
+        if texts:
+            yield SourceRecord(cast('str', row['code']), texts)

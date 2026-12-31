@@ -1,0 +1,225 @@
+"""The search by words and by meaning (S1): the concepts nearest to a text, best first, paged by cursor (X4).
+
+`oncospec.meaning` finds and orders them in the index of the release, in PostgreSQL; here are the request, the page's
+items (A4's, read from the content state) and the limits. PostgreSQL compares the vectors and the model computes outside
+Python's lock, so the searches run in threads, `PLACES` at once, each over a connection of its own. As in A8, one that
+finds no free place until `WAIT` of its time has passed is refused, not begun, and a place is free again when its search
+has ended, not when its request has. A search ends by itself: the server stops each statement at the time limit, and a
+server that says nothing for longer loses the connection.
+
+A cursor is the JSON array ['near', terminology, version, the search, the number of hits served], where the search is
+the first half of a SHA-256 over the text, the index's build, its ranking and its model.
+"""
+
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+from typing import TYPE_CHECKING
+from typing import Annotated
+from typing import Final
+from typing import Literal
+from typing import cast
+from typing import final
+from urllib.parse import quote
+
+import asyncpg
+from fastapi import Query
+from fastapi import Request
+from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route's annotations at run time)
+
+from oncospec import hierarchy
+from oncospec import store
+from oncospec.connections import SEARCHING
+from oncospec.connections import Connections
+from oncospec.meaning import OFFERED
+from oncospec.meaning import MeaningIndex
+from oncospec.meaning import Nearest
+from oncospec.meaning import has_index
+from oncospec.meaning import tables_of
+from oncospec.search import QueryError
+from oncospec.search import SearchError
+from oncospec.service.answers import CursorParam
+from oncospec.service.answers import check_query
+from oncospec.service.answers import tagged
+from oncospec.service.hierarchy import NOT_ISSUED
+from oncospec.service.hierarchy import cursor_text
+from oncospec.service.hierarchy import item_summary
+from oncospec.service.hierarchy import resolved
+from oncospec.service.problems import ProblemError
+from oncospec.service.reads import RETRY_AFTER
+from oncospec.service.reads import TIME_LIMITS
+from oncospec.service.reads import ServiceError
+from oncospec.service.reads import reader_credentials
+from oncospec.service.reads import within
+from oncospec.service.references import ReleaseParam  # noqa: TC001 (FastAPI resolves a route's annotations)
+from oncospec.service.search import PAGE
+from oncospec.service.search import WAIT
+from oncospec.service.search import TextParam
+from oncospec.service.search import refuse_filters
+from oncospec.service.search import served_before
+from oncospec.service.terminology import TERMINOLOGY
+from oncospec.service.terminology import license_of
+from oncospec.service.tracing import LOG
+from oncospec.service.tracing import TRACE
+
+if TYPE_CHECKING:
+    from terminology_semantic_index.embeddings import EmbeddingProvider
+
+    from oncospec.service.reads import Store
+
+PLACES: Final = 4
+"""The searches at once: each takes three processes of the server, and four end within a second (D44)."""
+_ROUTE: Final = '/semantic/search'
+_QUERY: Final = frozenset({'q', 'types', 'mode', 'terminology', 'cursor'})
+_FILTERS: Final = ('property', 'valueSet')
+_ELSEWHERE: Final = {
+    'lexical': 'the mode lexical is not built here: /terminology/{t}@{v}/concepts:search is the search by words',
+    'semantic': 'the mode semantic is not built: hybrid searches by words and by meaning',
+}
+"""The catalogue's other modes, each refused with where to go instead."""
+_SILENCE: Final = TIME_LIMITS['S1'] + 0.5
+"""The longest a server may say nothing, in seconds: it stops a statement itself before that."""
+
+
+@final
+class Meaning:
+    """The route over the reader's store, with `model`; without one nothing is searched by meaning."""
+
+    def __init__(self, reads: Store, model: EmbeddingProvider | None) -> None:
+        self._reads: Final = reads
+        self._model: Final = model
+        self._indexes: Final[dict[store.State, MeaningIndex]] = {}
+        self._connections: Connections | None = None
+        self._threads: Final = ThreadPoolExecutor(PLACES, thread_name_prefix='meaning')
+        self._free: Final = asyncio.Semaphore(PLACES)
+
+    async def open(self) -> None:
+        """Open the index by meaning of every loaded terminology state that has one; ServiceError where one cannot be
+        served."""
+        if self._model is None:
+            return
+        user, password = reader_credentials()
+        self._connections = Connections(user, password, SEARCHING, silence=_SILENCE)
+        try:
+            async with cast('asyncpg.Pool', self._reads.pool).acquire() as connection:
+                states = [
+                    entry
+                    for entry in await store.loaded(connection)
+                    if entry.state.kind == TERMINOLOGY and await has_index(connection, entry.state)
+                ]
+        except (OSError, asyncpg.PostgresError) as error:
+            reason = f'{type(error).__name__} {error}'.strip()
+            raise ServiceError(f'PostgreSQL does not say which states are loaded: {reason}') from error
+        try:
+            for entry in states:
+                tables = tables_of(entry.state, self._connections, user, limit=TIME_LIMITS['S1'])
+                self._indexes[entry.state] = await asyncio.to_thread(MeaningIndex, entry, self._model, tables)
+        except SearchError as error:
+            raise ServiceError(str(error)) from error
+
+    async def close(self) -> None:
+        """Wait for the searches that still run, a few seconds at most, and close the connections."""
+        await asyncio.to_thread(self._threads.shutdown)
+        if self._connections is not None:
+            self._connections.close()
+
+    async def get_concepts(  # noqa: PLR0913 - the request and the query's five
+        self,
+        request: Request,
+        *,
+        text: TextParam,
+        types: Annotated[Literal['concept'], Query()],
+        mode: Annotated[Literal['hybrid', 'lexical', 'semantic'], Query()],
+        terminology: ReleaseParam = None,
+        cursor: CursorParam = None,
+    ) -> Response:
+        """S1: a page of the concepts nearest to `text`, by its words and its meaning, best first."""
+        refuse_filters(request, _FILTERS)
+        check_query(request, _QUERY)
+        if mode in _ELSEWHERE:
+            raise ProblemError('invalid-request', _ELSEWHERE[mode])
+        asked = terminology or 'ncit@current'
+        until = asyncio.get_running_loop().time() + TIME_LIMITS['S1']
+        async with within(self._reads, 'S1', until=until) as read:
+            state, answer = await resolved(read, *asked.split('@', 1))
+        index = self._indexes.get(state)
+        if index is None:
+            detail = f'no index by meaning of {state.source}@{state.version} is served'
+            raise ProblemError('search-not-built', detail, answer)
+        search = _search_id(text, index)
+        offset = 0 if cursor is None else served_before(cursor, ('near', search), state, answer, most=OFFERED - 1)
+        found = await self._found(index, text, offset, until, answer)
+        if offset and offset >= found.offered:
+            raise ProblemError('invalid-request', NOT_ISSUED, answer)
+        async with within(self._reads, 'S1', until=until, state=answer) as read:
+            items = await hierarchy.counted(read.connection, state, [hit.code for hit in found.hits])
+        served = offset + PAGE
+        next_cursor = (
+            cursor_text(['near', state.source, state.version, search, served]) if served < found.offered else None
+        )
+        path = f'{_ROUTE}?q={quote(text, safe="")}&types={types}&mode={mode}&terminology={state.source}@{state.version}'
+        body = {
+            'state': answer,
+            'license': license_of(answer),
+            'q': text,
+            'types': [types],
+            'mode': mode,
+            'ranking': index.ranking,
+            'model': index.model,
+            'hits': [
+                {
+                    'type': 'concept',
+                    **item_summary(it.code, it.document),
+                    'childCount': it.children,
+                    'found': 'words-and-meaning' if hit.by_words else 'meaning',
+                    'matched': hit.kind,
+                    'text': hit.text,
+                }
+                for it, hit in zip(items, found.hits, strict=True)
+            ],
+            'offered': found.offered,
+            'next': None if next_cursor is None else f'{path}&cursor={next_cursor}',
+            'nextCursor': next_cursor,
+        }
+        return tagged(request, body, _located(asked, path, cursor))
+
+    async def _found(
+        self, index: MeaningIndex, text: str, offset: int, until: float, answer: dict[str, str]
+    ) -> Nearest:
+        try:
+            async with asyncio.timeout_at(until - (1 - WAIT) * TIME_LIMITS['S1']):
+                _ = await self._free.acquire()
+            searching = asyncio.get_running_loop().run_in_executor(self._threads, _search, index, text, offset)
+            searching.add_done_callback(self._ended)
+            async with asyncio.timeout_at(until):
+                found = await asyncio.shield(searching)
+        except QueryError as error:
+            raise ProblemError('invalid-request', f"the query's q cannot be searched: {error}", answer) from error
+        except (TimeoutError, SearchError) as error:
+            LOG.warning('no search (%s): %s', TRACE.get(), str(error) or f'no answer within {TIME_LIMITS["S1"]} s')
+            detail = 'the search has no answer now; try again later'
+            raise ProblemError('search-unavailable', detail, answer, {'Retry-After': RETRY_AFTER}) from error
+        if found.words_not_searched:
+            raise ProblemError('invalid-request', "the query's q holds more than 64 words", answer)
+        return found
+
+    def _ended(self, searching: asyncio.Future[Nearest]) -> None:
+        self._free.release()
+        _ = searching.cancelled() or searching.exception()  # taken here: its request may be gone
+
+
+def _search(index: MeaningIndex, text: str, offset: int) -> Nearest:
+    return index.search(text, limit=PAGE, offset=offset)
+
+
+def _search_id(text: str, index: MeaningIndex) -> str:
+    asked = json.dumps([text, index.build_id, index.ranking, index.model]).encode()
+    return hashlib.sha256(asked).hexdigest()[:32]
+
+
+def _located(asked: str, path: str, cursor: str | None) -> dict[str, str]:
+    """The same read with the release that was chosen, where the request did not name one by its version."""
+    if not asked.endswith('@current'):
+        return {}
+    return {'Content-Location': path if cursor is None else f'{path}&cursor={cursor}'}
