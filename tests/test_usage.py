@@ -32,6 +32,7 @@ from tests.usage_support import WHOLE
 from tests.usage_support import build_usage_state
 from tests.usage_support import load_state
 from tests.usage_support import usage_lines
+from tests.usage_support import use_line
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -91,7 +92,7 @@ def test_usage_lists_the_data_elements_that_use_the_concept_each_with_its_matchi
 ) -> None:
     """Given usage lines on the concept, on its descendants and on others, some not NCIt references and one repeated,
     when usage is asked, then it answers each data element version with a use in one of the roles asked, once, ids and
-    versions ordered as numbers, with each matching use once, by code number, role and item as numbers."""
+    versions ordered as decimal numbers, with each matching use once, by code number, role and item as numbers."""
     case = CASES[name]
 
     page = ask(case.code, descendants=case.descendants, roles=case.roles, limit=100)
@@ -118,6 +119,38 @@ def test_the_pages_of_a_usage_query_are_the_whole_answer_each_keyed_by_its_last_
     chunks = [WHOLE[start : start + limit] for start in range(0, len(WHOLE), limit)]
     keys = [chunk[-1].data_element for chunk in chunks[:-1]]
     assert pages == [UsagePage(6, chunk, key) for chunk, key in zip(chunks, [*keys, None], strict=True)]
+
+
+@pytest.mark.parametrize('limit', [1, 2, 7])
+def test_the_pages_of_the_versions_of_one_data_element_are_in_order_and_miss_none(
+    database: Database, tmp_path: Path, limit: int
+) -> None:
+    """Given one data element in versions whose order as decimal numbers is not that of their texts, each number
+    written in five ways, when they are asked `limit` at a time, then each comes once, by the number and then
+    the text."""
+    versions = [f'{number}{zeros}' for number in range(1, 31) for zeros in ('', '.0', '.00', '.000', '.0000')]
+    lines = [use_line('C4835', PROPERTY, ('901', '1'), ('77', version)) for version in reversed(versions)]
+    terminology = load_state(database, build_state(tmp_path / 'ncit'))
+    registry = load_state(database, build_usage_state(tmp_path / 'cadsr', lines))
+
+    async def ask(connection: asyncpg.Connection, after: tuple[str, str] | None) -> UsagePage:
+        # Grouped by hashing, so that no order by text comes about by itself where the query asks for none.
+        for order in ('sort', 'indexscan', 'indexonlyscan'):
+            _ = await connection.execute(f'set enable_{order} = off')
+        return await queries.usage(
+            connection, terminology, registry, 'C4835', descendants=False, after=after, limit=limit
+        )
+
+    found: list[str] = []
+    after = None
+    for _ in range(len(versions) + 1):
+        page = database.run(lambda connection, after=after: ask(connection, after))
+        found += [entry.data_element[1] for entry in page.entries]
+        after = page.after
+        if after is None:
+            break
+
+    assert found == versions
 
 
 def test_a_key_after_the_last_data_element_answers_an_empty_last_page_with_the_total(ask: Ask) -> None:

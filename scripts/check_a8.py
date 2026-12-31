@@ -28,15 +28,16 @@ A failure is:
 - an answer that is not 200;
 - a first page that does not hold the first 20 of its `total`, or serves a concept twice;
 - a hit whose code is no concept of the state, whose item is not A4's as the files give it (`code`, `name`, `status`,
-  `deprecated`, `active`), whose `childCount` is not the number of its children in `parents.jsonl`, or whose `matched`
-  kind has no name with a word of the question (NFKD without combining marks, case folded, runs of letters and digits);
+  `semanticTypes`, `deprecated`, `active`), whose `childCount` is not the number of its children in `parents.jsonl`, or
+  whose `matched` kind has no name with a word of the question (NFKD without combining marks, case folded, runs of
+  letters and digits);
 - a walk that serves a concept twice, does not serve its total, changes its total, serves other concepts than those with
   a word of the question in a name, or whose `next` goes on past the pages its total needs; fewer than three questions
   to walk (of the other questions only the first page is read, so their totals are not held against the files);
 - unless `--untimed`, fewer than 95 of 100 answers within 1 s (D21), judged apart for the three-word questions and for
   20 texts of very common words (the 1 to 20 words that stand in the most names, joined), each asked `--passes` times
   by one client, and again over four connections at once, after each was asked once. A 503 counts as not answered
-  within 1 s (the service searches at most three texts at once); another status that is not 200, or a connection the
+  within 1 s (the service searches only so many texts at once: D41); another status that is not 200, or a connection the
   server drops, is a failure by itself.
 
 The report gives the machine with its load averages; the state, the passes, whether timed and the limit; `kinds`, each
@@ -142,6 +143,7 @@ def _item(concept: dict[str, Any]) -> dict[str, Any]:
         'code': concept['code'],
         **({'name': values['P108'][0]} if 'P108' in values else {}),
         **({'status': values['P310']} if 'P310' in values else {}),
+        **({'semanticTypes': values['P106']} if 'P106' in values else {}),
         **({'deprecated': True} if deprecated else {}),
         'active': not deprecated,
     }

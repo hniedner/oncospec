@@ -52,6 +52,7 @@ if TYPE_CHECKING:
     from tests.store_support import Database
 
 _NS: Final = 'http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#'
+_DATE: Final = '<dc:date>September 28, 2026</dc:date>'
 _DEPRECATED: Final = '<owl:deprecated rdf:datatype="http://www.w3.org/2001/XMLSchema#boolean">true</owl:deprecated>'
 
 TOP: Final = 'C7'
@@ -200,16 +201,21 @@ def build_hierarchy_state(  # noqa: PLR0913 - one switch for each optional part 
     even: bool = False,
     extra: str = '',
     history: Path | None = None,
+    dated: str = '',
 ) -> Path:
     """Build the fixture with the synthetic classes, under `version`, into the state directory `directory`; with
     `declared`, `BROAD`, `BOUNDED` and `DEEP` are concepts of it too; with `grandchildren`, C20 has that many
     children; with `even`, `EVEN` is a concept of it; `extra` is more classes, as OWL text. `history` is the release's
-    history file; without one, `FIXTURE_VERSION` takes the fixture's and another version is built without."""
+    history file; without one, `FIXTURE_VERSION` takes the fixture's and another version is built without. `dated`
+    replaces the release's date."""
     text = FIXTURE.read_text(encoding='utf-8')
     for code in (TOP, HUNDRED, MANY, FEW, ABSENT, APEX, STEP, MIDDLE, SHORTCUT, BELOW, DEEP, EVEN, *CHILDREN):
         assert f'#{code}"' not in text, f'the fixture already names {code}'
     assert VERSION_INFO in text
     text = text.replace(VERSION_INFO, VERSION_INFO.replace(FIXTURE_VERSION, version))
+    if dated:
+        assert _DATE in text
+        text = text.replace(_DATE, f'<dc:date>{dated}</dc:date>')
     source = directory.parent / f'{directory.name}.owl'
     classes = _classes() + (_declared() if declared else '') + _grandchildren(grandchildren, text)
     classes += _class(EVEN, ''.join(map(_stated, HUNDRED_CHILDREN))) if even else ''

@@ -46,6 +46,7 @@ TIME_LIMITS: Final[dict[str, float]] = {
     'B2': 2.0,
     'B3': 2.0,
     'B4': 2.0,
+    'B7': 2.0,
     'B14': 2.0,
     'P1': 2.0,
     'P5': 2.0,
@@ -55,8 +56,8 @@ everything a read asks of the store; past it, 503 (D17). P5 reads nothing from t
 
 RETRY_AFTER: Final = str(math.ceil(max(TIME_LIMITS.values())))
 """A `store-unavailable` answer's `Retry-After`, in seconds: the longest limit. By then the cancellation a read past its
-limit starts has ended (the statement timeout of `Store.open` bounds it by that limit), so a retry does not wait for its
-connection; and a store that is away for a moment is asked again within seconds."""
+limit starts has usually ended (the command timeout of `Store.open` bounds it by that limit), so a retry seldom waits
+for its connection; and a store that is away for a moment is asked again within seconds."""
 
 USER: Final = 'ONCOSPEC_READER_USER'
 PASSWORD: Final = 'ONCOSPEC_READER_PASSWORD'  # noqa: S105 (the variable's name, not a password)
@@ -121,7 +122,11 @@ class Store:
                 password=password,
                 min_size=1,
                 command_timeout=timeout,
-                server_settings={'default_transaction_read_only': 'on'},
+                server_settings={
+                    'default_transaction_read_only': 'on',
+                    # The server ends a query whose cancellation was lost with its connection (D40).
+                    'statement_timeout': str(math.ceil(timeout * 1000) + 500),
+                },
             )
             async with self.pool.acquire() as connection:
                 row = await connection.fetchrow(_ROLE)

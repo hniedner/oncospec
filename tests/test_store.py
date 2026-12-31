@@ -29,6 +29,7 @@ from tests.ncit_support import klass
 from tests.ncit_support import role
 from tests.ncit_support import write_history
 from tests.store_support import FIXTURE_VERSION
+from tests.store_support import HISTORY
 from tests.store_support import OLD_CATALOGUE
 from tests.store_support import STATE_FILES
 from tests.store_support import SYNTHETIC_VERSION
@@ -336,11 +337,26 @@ def _source_bytes_not_a_number(manifest: dict[str, Any]) -> None:
     manifest['source']['bytes'] = float('nan')  # json.dumps writes NaN, which is not JSON
 
 
+def _history_named(manifest: dict[str, Any]) -> None:
+    manifest['history'] = {'name': 'subset_cumulative_history_26.10a.zip'}
+
+
 HOLDING_NO_RELEASE: Final = 'holds ' + ', '.join(name for name in STATE_FILES if name != 'release.json') + ';'
 
 # What is wrong with the state directory, and the words the one-line reason must hold besides the directory's name.
 REFUSALS: Final[dict[str, tuple[Callable[[Path], None], tuple[str, ...]]]] = {
-    'format 1': (_as_format_one, ('format 1', 'reads format 4')),
+    'format 1': (_as_format_one, ('format 1', 'reads format 4', '`oncospec build ncit`')),
+    'no word on the history': (_manifest_edit(lambda manifest: manifest.pop('history')), ('neither which history',)),
+    'a history that is null': (_manifest_edit(lambda manifest: manifest.update(history=None)), ('neither which',)),
+    'a history that is a list': (
+        _manifest_edit(lambda manifest: manifest.update(history=['name'])),
+        ('neither which',),
+    ),
+    'a history named and absent': (
+        _manifest_edit(lambda manifest: manifest.update(history={'name': 'x', 'absent': 'x'})),
+        ('neither which',),
+    ),
+    'a history the release lacks': (_manifest_edit(_history_named), ('manifest.json and release.json', 'history')),
     'format 2': (_as_format_two, ('format 2', 'reads format 4')),
     'format 3': (_as_format_three, ('format 3', 'reads format 4')),
     'format true': (_manifest_edit(_format(True)), ('format True',)),
@@ -446,6 +462,18 @@ def test_a_state_directory_that_is_not_a_sound_build_is_refused_and_the_store_is
     assert database.run(snapshot) == before
     assert resolve(database, SYNTHETIC_VERSION) is None
     assert resolved(database, FIXTURE_VERSION)
+
+
+def test_a_state_whose_manifest_hides_its_history_is_refused(database: Database, tmp_path: Path) -> None:
+    """Given a state built with the release's history, whose manifest then says that there is none, then it is not
+    loaded: the service would answer that no history was published."""
+    state = build_state(tmp_path / 'state')
+    edit_manifest(state, lambda manifest: manifest.update(history={'absent': HISTORY.name}))
+
+    with pytest.raises(StoreError, match='disagree on whether there is a history'):
+        load(database, state)
+
+    assert resolve(database, FIXTURE_VERSION) is None
 
 
 def test_a_refused_row_gives_postgresqls_detail_once(database: Database, tmp_path: Path) -> None:

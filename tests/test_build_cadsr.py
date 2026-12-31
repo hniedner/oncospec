@@ -1680,6 +1680,26 @@ def test_an_item_with_more_concepts_than_the_contract_lists_is_refused(tmp_path:
     assert set(codes[:-1]) <= set(held)
 
 
+@pytest.mark.parametrize('kind', ['oc', 'prop'])
+def test_concepts_that_the_filter_of_a_group_could_not_name_are_refused(tmp_path: Path, kind: str) -> None:
+    """Given an object class or a property with a code that holds the sign which joins codes in the filter, or with
+    codes that are longer together than the filter may be, then the build fails, naming the item; at the filter's
+    longest it is built."""
+    parameters = cast('dict[str, Any]', contract.document()['components'])['parameters']
+    most = cast('int', parameters['groupConcepts']['schema']['maxLength'])
+
+    def built(name: str, *codes: str) -> Path:
+        (tmp_path / name).mkdir()
+        concepts = [{'PREFERRED_NAME': code, 'ORIGIN': 'CTCAE'} for code in codes]
+        return build_rows(tmp_path / name, with_concepts(row(), kind, *concepts))
+
+    _ = built('longest', 'C1', 'x' * (most - 3))
+    with pytest.raises(BuildError, match=r"[0-9]+@1: the code 'X\|Y'"):
+        _ = built('joined', 'C1', 'X|Y')
+    with pytest.raises(BuildError, match=f'[0-9]+@1: .*longer than {most} characters'):
+        _ = built('longer', 'C1', 'x' * (most - 2))
+
+
 @pytest.mark.parametrize(
     ('written', 'source', 'expected'),
     [
@@ -1856,3 +1876,115 @@ def test_a_use_without_a_display_order_is_listed_before_those_with_one(tmp_path:
     lines = jsonl(build_rows(tmp_path, text), CONCEPT_USAGE)
 
     assert [line.get('display_order') for line in lines] == [None, '1']
+
+
+def test_an_export_without_a_data_element_is_refused(tmp_path: Path) -> None:
+    """Given an export whose every member is well formed and holds no data element, then no state is published: a state
+    of it would answer that nothing exists."""
+    assert_refused(tmp_path, {FIRST: member(), SECOND: member()}, 'no data element')
+
+
+def _held(tag: str, value: int) -> str:
+    """The inside of a data element that carries the `value`th value of the kind `tag`; a context's values differ in
+    their version alone."""
+    if tag == 'CONTEXT':
+        return f'<CONTEXTNAME>C</CONTEXTNAME>\n<CONTEXTVERSION>{value}</CONTEXTVERSION>\n'
+    if tag == 'CLASSIFICATIONSLIST':
+        scheme = part('ClassificationScheme', str(30_000 + value), 'cs')
+        return f'<{tag}>\n<{tag}_ITEM>\n{scheme}</{tag}_ITEM>\n</{tag}>\n'
+    return f'<{tag}>value {value}</{tag}>\n'
+
+
+@pytest.mark.parametrize(
+    ('tag', 'kind'),
+    [
+        ('CONTEXT', 'context'),
+        ('WORKFLOWSTATUS', 'workflow status'),
+        ('REGISTRATIONSTATUS', 'registration status'),
+        ('CLASSIFICATIONSLIST', 'classification scheme'),
+    ],
+)
+def test_an_export_with_more_than_a_thousand_values_of_a_list_is_refused_naming_the_kind_and_the_number(
+    tmp_path: Path, tag: str, kind: str
+) -> None:
+    """B7's lists are not paged, so the build bounds them as it does NCIt's closed lists (D35); that 1,000 are taken is
+    held in test_service_registry_lists.py."""
+    rows = [bare_row(_held(tag, value), str(20_000 + value)) for value in range(1, 1002)]
+
+    assert_refused(tmp_path, {FIRST: member(*rows)}, kind, '1001')
+
+
+def test_a_data_element_without_a_value_is_none_of_the_thousand(tmp_path: Path) -> None:
+    rows = [bare_row(_held('WORKFLOWSTATUS', value), str(20_000 + value)) for value in range(1, 1001)]
+
+    lines = jsonl(build_rows(tmp_path, *rows, bare_row('', '30000')), 'data_elements.jsonl')
+
+    assert len(lines) == 1001
+
+
+@pytest.mark.parametrize(
+    ('tag', 'kind'),
+    [
+        ('CONTEXTNAME', 'context'),
+        ('CONTEXTVERSION', 'context'),
+        ('WORKFLOWSTATUS', 'workflow status'),
+        ('REGISTRATIONSTATUS', 'registration status'),
+    ],
+)
+def test_a_listed_value_that_is_not_text_is_refused_naming_the_data_element(
+    tmp_path: Path, tag: str, kind: str
+) -> None:
+    row = bare_row(f'<{tag}><Name>RELEASED</Name></{tag}>\n', '20001')
+
+    assert_refused(tmp_path, {FIRST: member(row)}, 'data element 20001@1', f'{kind} is not text')
+
+
+def test_a_list_of_statuses_is_refused(tmp_path: Path) -> None:
+    items = ''.join(f'<WORKFLOWSTATUS_ITEM>{status}</WORKFLOWSTATUS_ITEM>\n' for status in ('RELEASED', 'DRAFT NEW'))
+    row = bare_row(f'<WORKFLOWSTATUS>\n{items}</WORKFLOWSTATUS>\n', '20001')
+
+    assert_refused(tmp_path, {FIRST: member(row)}, 'data element 20001@1', 'is not text')
+
+
+@pytest.mark.parametrize('held', ['just text', '<CLASSIFICATIONSLIST_ITEM/><Note>beside</Note>'])
+def test_classifications_that_are_no_list_are_refused(tmp_path: Path, held: str) -> None:
+    row = bare_row(f'<CLASSIFICATIONSLIST>{held}</CLASSIFICATIONSLIST>\n', '20001')
+
+    assert_refused(tmp_path, {FIRST: member(row)}, 'data element', 'not a list of classification items')
+
+
+def test_a_classification_item_that_is_text_is_refused(tmp_path: Path) -> None:
+    items = '<CLASSIFICATIONSLIST_ITEM>x</CLASSIFICATIONSLIST_ITEM>'
+    row = bare_row(f'<CLASSIFICATIONSLIST>{items}</CLASSIFICATIONSLIST>\n', '20001')
+
+    assert_refused(tmp_path, {FIRST: member(row)}, 'data element', 'a classification item that holds no elements')
+
+
+@pytest.mark.parametrize('tag', ['PreferredName', 'ContextName', 'ContextVersion'])
+def test_a_classification_scheme_whose_name_or_context_is_not_text_is_refused(tmp_path: Path, tag: str) -> None:
+    """The service lists the three as text, and would else show the elements themselves as the scheme's name."""
+    scheme = f'<PublicId>1</PublicId><Version>1</Version><{tag}><Label>N</Label></{tag}>'
+    items = (
+        f'<CLASSIFICATIONSLIST_ITEM><ClassificationScheme>{scheme}</ClassificationScheme></CLASSIFICATIONSLIST_ITEM>'
+    )
+    row = bare_row(f'<CLASSIFICATIONSLIST>{items}</CLASSIFICATIONSLIST>\n', '20001')
+
+    assert_refused(tmp_path, {FIRST: member(row)}, 'classification scheme 1@1', f'its {tag} is not text')
+
+
+def test_the_bound_on_schemes_is_on_those_of_the_data_elements(tmp_path: Path) -> None:
+    """Given 1,001 schemes of value domains and none of a data element, then the export is built: no list serves
+    them."""
+    rows = [
+        bare_row(
+            f'<VALUEDOMAIN>\n{part_key(value)}{_held("CLASSIFICATIONSLIST", value)}</VALUEDOMAIN>\n',
+            str(20_000 + value),
+        )
+        for value in range(1, 1002)
+    ]
+
+    assert len(jsonl(build_rows(tmp_path, *rows), 'classification_schemes.jsonl')) == 1001
+
+
+def part_key(value: int) -> str:
+    return f'<PublicId>{40_000 + value}</PublicId>\n<Version>1</Version>\n'

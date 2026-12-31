@@ -634,6 +634,11 @@ decision above.
       elements none has more.
     - **C20189's** p95 was 169 ms over 677 pages, C3262's 81 ms (by one role at most 86), the ten codes' at most 16 ms.
       Two walks had a page that took over half a second (738 and 593 ms); the limit is for 95 of 100 pages.
+  - **The order of versions changed with #181** (2026-12-30): they sort as decimal numbers (D37), where they were two
+    counters. One pass over all pages (`docs/evidence/m0.5-s4-order-26.09d-2026-07-01.json`, 12:14 to 12:21 PST, at a load
+    of 4 to 6) found no failure: p95 156 ms over 3,022 pages, C20189's 164 ms. A run at a load of 48 at its start had
+    the right content and missed the limit for C20189 (362 ms). Asked in turn at a load of 4, the old and the new order
+    both took 163 ms for it.
   - **The run after #69** found no failure. It used the export
     built again after #69, in a new database. Over all 15,095 pages p95 was 155 ms (p50 11 ms, max 481 ms).
     - **C20189 Property or Attribute** is the root whose code and descendants the most data elements use: 67,585
@@ -967,7 +972,7 @@ Design, for every terminology route that follows A2 (tracker #1218, #1219, #1220
   must vary it or make it weak. A 304 and a HEAD have no body, so they name the state only through
   `Content-Location` and the representation stored by the client. There is no `Last-Modified`: the release's date is
   not an HTTP-date and the load time is no change of content.
-- **Cache lifetimes.** A read that names its release `public, max-age=86400`, a `current` read `public, max-age=60`,
+- **Cache lifetimes** (replaced by D40). A read that names its release `public, max-age=86400`, a `current` read `public, max-age=60`,
   a problem `no-store` (D16). Not `immutable` for a year: the state is immutable, the representation is not (the next
   milestones add to A2's shape, a projection may be fixed, the licence statement is this project's), and a browser
   holding an immutable answer never revalidates, so its tag cannot help it. The long lifetime comes with a stable
@@ -1357,6 +1362,9 @@ This narrows D2's "cloud second" to AWS.
   - trace context on stored answers: a cache in front removes or rewrites `traceparent` on the answers it stores, so
     one caller's trace-id is not handed to the next (X13). Not `Vary: traceparent`, which would end caching, nor
     `no-cache="traceparent"`, which caches support unevenly.
+- **Open, settings at connect (D40):** the service names `statement_timeout` and `default_transaction_read_only` when it
+  connects. They stand above a stricter value of the reader's role, and a pooler between (PgBouncer) refuses settings it
+  does not know.
 - **Open, the collation (#40, from #90's review):** A4's and A5's text orders follow the database's collation.
   `oncospec_full` is created builtin `C.UTF-8`. The AWS database is created the same way, or the queries say
   `collate "C"`.
@@ -1685,7 +1693,8 @@ which the package names its store, since the order depends on it; it names no fi
   turns: 20 questions of very common words, 100 hits each, took 0.18 s in the middle alone, and 0.96 s in the middle and
   1.37 s at most with four at once (the advisor's figures, at a load of 60 to 70). In tsi's PostgreSQL store the longer
   questions took 1.69 s and 1.82 s on 28 December (another machine and release).
-- **D21's rule, four at once within 1 s for 95 of 100, holds for usual searches and not for the dearest ones.**
+- **D21's rule, four at once within 1 s for 95 of 100, holds for usual searches and not for the dearest ones.** (Changed
+  by D41: it holds for both.)
   `scripts/check_a8.py`, whose floors and limit were fixed before any run, on 26.09d at a load of 3 to 7
   (`docs/evidence/m2-a8-26.09d.json`, 2026-12-29, 23:20 to 23:23 PST):
   - **The concepts are found** as the floors ask, in all seven kinds of question, and every answer is right.
@@ -1795,7 +1804,7 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
   decimal number the version is. Its cursor is bound to the kind, the item and the export. Table layout 4 of caDSR adds
   one index for each of the five lists: the longest (7,021 users) took 105 ms without and at most 13 ms with it.
   Each page counts and sorts all users of the part again, so its cost grows with their number; the export bounds it.
-- **Lifetime.** No registry answer is kept for a day, also when the request names the NCIt release: the export behind
+- **Lifetime** (replaced by D40). No registry answer is kept for a day, also when the request names the NCIt release: the export behind
   it is always the current one. All are kept 60 seconds and then revalidated. The tag is the hash of the body, and the
   body names the export and, where references are checked, the NCIt release, so the tag changes when either does. The
   same holds for the related list and its counts. Test with the first route that checks references (#162): after
@@ -1805,6 +1814,13 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
   versions of one data element (today: 6 at most), so the list of versions, which is not paged either, does too.
   And it refuses a value meaning, an object class, a property or a representation with more than 100 concepts (today: 22,
   11, 16 and 11 at most): each concept costs a look into the release, so a page of 100 values stays bounded.
+- **The lists of contexts, statuses and classification schemes (B7, #164)** are the values the data elements carry,
+  spelled as the export spells them, and each answer says that they are not caDSR's official lists. A count is of data
+  elements by id and version, retired ones included; what carries none is told as `without`. Each list is counted once
+  for each loaded export and kept in the service's memory, as the top concepts are (D31). One count takes about 0.1 to
+  0.3 s and reads all 79,835 data elements, which no small request may ask for again and again (D26). The build refuses
+  more than 1,000 values of a kind (today: 219 schemes at most), because the lists are not paged, and a context or
+  status that is not text, or classifications that are not a list, because no count could take them.
 
 ## D38 · A concept's summary carries its semantic types (advisor's ruling, 2026-12-29)
 
@@ -1815,8 +1831,8 @@ page of a list was followed by a second read of full concepts for one short fiel
 - **As the release has it:** its order, its spelling, and twice where it states one twice (the pages show each once; no
   concept of 26.09d does). Absent where it states none. The entries stay in the full view's `properties`.
 - **A browser that kept a list of the day before** shows "none" for its concepts until that list is a day old: D17's
-  lifetime, and one user today. It ends when every answer is asked for again (`no-cache` with the tag; ruled on 30
-  December 2026, built after this); how long a shared cache may keep one is settled with #157.
+  lifetime, and one user today. It ends with D40 (every answer is asked for again); how long a shared cache may keep
+  one is settled with #157.
 - **One summary, not two:** a field that only some lists carry would have to be explained at each of them.
 - **No query more:** every row's stored document is read already.
 - **What it costs, on 26.09d:** the checks of A3, A4, A5, A9 and A17 compared every page again, now with the types as the
@@ -1863,3 +1879,105 @@ coordinator, read by the advisor.
 - **The type of a free entry** is worked out here from the datatype's name; the contract states the rule. It is coarse: of
   this export's datatypes BOOLEAN, ISO21090PQv1.0 and "Numeric Alpha DVG" come out as text, ISO21090PQTIMEv1.0 as a date.
 - **Not done:** curators have not yet said whether they read the words as they are meant.
+
+**Appended 2026-12-30: the groups (#183).**
+- `related-groups` sorts the related list of an element into groups for each component: object class and property by
+  broader concept, narrower concept and the set of concepts beside the same primary one; value domains by domain. The
+  list's `component=` filter opens one group. The words are the list's, so there is no new rule or version.
+- A group counts elements of the related list only, and the numbers of each component add up to the list's total.
+- **The owner's answers (#182),** given through the executive project supervisor on 2026-12-30, about 17:00 PST, to
+  trial pictures from real data: yes to counting only the related data elements; yes to this read in the catalogue, as
+  an addition of our own; and yes to the narrower concepts by use, the most used first, because only eight are
+  shown. Broader concepts stay in the order of nearness.
+- **What the page must therefore do (#173):** the word "related" stays visible beside the picture, so that a number is not
+  read as the use in the whole registry; the read is marked as our own addition; and the concepts behind "and 53 more"
+  can be reached from there. Whether a concept is drawn as a dot or a box is still open.
+
+## D40 · Every answer is asked for again (advisor's ruling, 2026-12-30)
+
+This replaces D17's bullet on cache lifetimes and D37's on lifetime. Every answer with an `ETag` says
+`Cache-Control: no-cache`: a browser may keep it, but asks the service before each use, and gets a 304 without a body
+while nothing has changed. That holds for reads of a named release as for `current`, for the registry, the search, the
+platform routes and the contract itself, and for 200, 304 and HEAD alike. Problems and POST answers stay `no-store`.
+
+- **Why.** An address can come to answer something else while the browser still holds the old answer: after an
+  activation (`current`, a minute), and after another build of one release was loaded (a day). D17 took a state's
+  content for unchangeable, which it is; but a corrected build is loaded into a new database (D13) and served at the
+  same address. D26 forbids an answer from the earlier state; its test compared tags only, not what a browser may use
+  without asking.
+- **Who met it:** whoever loaded a new build and looked at it in the same browser the same day. An answer stored before
+  this change keeps its old lifetime, a day at most.
+- **What it costs:** one short question for each stored answer. The service still works the answer out to compare its
+  tag, so a 304 saves the transfer, not the work.
+- **The pages:** their first document asks again too (`no-cache`, as before); their files carry a hash in their names and
+  are kept for a year.
+- **What the contract promises:** only that every answer is asked for again. How long a cache in front may keep one is
+  decided with the cloud version (#157), where the way to the service is longer.
+- **Late work.** The database ends a query itself shortly after the longest time limit, so that a query whose
+  cancellation was lost ends too. `Retry-After` is a suggested wait and promises nothing about the work before it. A
+  search that has begun runs to its end. (Changed by D41: it is ended at the time limit.)
+
+## D41 · Searches run in processes of their own, four at once (advisor's ruling, 2026-12-30)
+
+One server process, and beside it four processes that only search (`oncospec serve --search-processes`, 1 to 16). They
+are Python's own process pool, started anew and not forked; each opens the index files, only reads them, and holds no
+connection of the store. This replaces the threads of #42, which shared one processor and searched three at once.
+
+- **Why.** The owner's goal is four people who search at the same moment, answered within a second, 95 of 100 times
+  (2026-12-24, D21). For texts of very common words it was missed: a search takes a processor for itself.
+- **What was measured** on NCIt 26.09d, 2026-12-30, 18:11 to 18:29 PST, a backup running, otherwise quiet; each design
+  twice in turn. 95 of 100 answers came within:
+
+  | | Threads, as before | Four server processes | Four search processes |
+  | --- | --- | --- | --- |
+  | very common words, one at a time | 312 ms | 310 ms | 312 ms |
+  | four at once, twelve rounds | 1,284 ms; 60 to 64 of 100 within 1 s | 315 to 916 ms, all within 1 s | 321 to 333 ms, all within 1 s |
+  | eight at once | 1,363 ms; over half refused | 936 ms | 599 ms |
+  | usual searches, four at once | 181 ms | 62 ms | 62 ms |
+  | memory afterwards | 144 MB | 537 MB | 477 MB |
+  | ready after a start | 0.6 s | 0.7 s | 1.7 s |
+
+- **The finished service,** over HTTP on the whole release the same evening, 21:30 PST, with a backup running: 95 of 100
+  answers for very common words within 298 ms alone, 313 ms with four at once and 580 ms with eight at once, 100 of 100
+  within a second each time; with sixteen at once 73 of 100 were answered, within 0.81 s, and 27 were refused after half
+  a second. Usual searches, four at once: 61 ms. Memory afterwards: about 520 MB.
+- **The check of the search passes** for the first time (`scripts/check_a8.py`, floors and limit as fixed before any run;
+  `docs/evidence/m2-a8-processes-26.09d.json`, 22:00 PST): every answer right, and within a second 1,000 of 1,000 longer
+  questions and 100 of 100 texts of very common words with four at once (95 of 100 within 311 ms). Before, 40 of 100
+  were (D21's rule, `docs/evidence/m2-a8-26.09d.json`).
+- **Why not uvicorn's `--workers 4`,** which is one setting, no code of ours, and kept the goal as well. The advisor
+  gave two reasons. The limit on searches at once would stand in each server: either each allows several, and up to four
+  times as many run as were meant to; or each allows one, and two searches that the system happens to give to one server
+  are refused while another is idle. A protection that depends on chance is none (D26). And the margin: 916 ms on this
+  computer is 8 % below the goal, 333 ms is a third of it.
+- **One limit.** As many searches run as there are processes. A further one waits for a place until a quarter of A8's
+  limit has passed since its request began, and is refused then.
+- **A search that nobody waits for any more** keeps its place until its process is done with it. At A8's limit a timer
+  ends it there. Python acts on it between two of its own steps, so a search that waits inside SQLite ends with that
+  wait. That needs somebody who locks the index file, in a folder the service may only read.
+  A process that is still not done ten seconds after that limit hangs. The service then ends its processes and starts
+  new ones, so that no place is lost for good; searches that run in the others at that moment are 503 too.
+- **A process that ends by itself** (killed, out of memory) ends the pool; that is how Python's pool works. The searches
+  that ran are 503 `search-unavailable`, the log says it once, and new processes start, which takes about 1.5 s. Where
+  the system can start none, searches stay 503 with the reason in the log, and each further one tries again.
+  Python's pool watches a new process only from its next task on; on Linux the death of the process started last was
+  therefore noticed only after a minute. One empty task after the start repairs it (seen on Linux with Python 3.14.11).
+- **No process stays behind:** a clean end kills them, since they only read; and each watches the service and ends when it
+  is gone, also after `kill -9`.
+- **After an outside reader** (31 December 2026) found six gaps, each shown by a test first: a process that hangs at the
+  start ends the start after a minute, where it blocked the start and the stop; a start that is called off ends what it
+  had begun, and closes the store; a system without a free thread is treated like one without a free process, where
+  searches had failed with 500 until a restart; a search gets a point in time as its limit, so one that its process
+  takes late does not begin with a full allowance; a process that starts later refuses an index file of another build than
+  the service checked, whose hits it had served under the old cursors; and a process that hangs with a search is
+  replaced, where the search had kept its place for ever.
+  The point in time relies on one steady clock for all processes of a computer. Linux and macOS have it, though Python
+  does not promise it, and asyncio's own loop uses it; another loop (uvloop) would have to be checked first (#157).
+- **The price:** about 380 MB more memory, a start one second longer, and about 175 lines of our own.
+- **Coverage** leaves out the five functions that run in a search process: it is killed at its end and writes no figures.
+  Measured once with processes that are asked to end instead, the tests reach 98 % of the file (31 December 2026).
+- **Why it stands here and not in the search package (D29).** The package answers one search; how many run at once and
+  in which processes is the service's choice. The owner tied "four at once within one second" to the package's 1.1 on
+  2026-12-24. For the search by words over OncoSpec's own index the goal is met hereby. For the search by meaning and
+  the combined one on PostgreSQL it is still wanted there: in the trial of 2026-12-30 the combined search answered 80 to
+  96 of 100 usual questions within a second for four users.

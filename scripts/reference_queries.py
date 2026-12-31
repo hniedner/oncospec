@@ -27,6 +27,7 @@ separators=(',', ':'))` for a role and `''` for an association; it is compared i
 
 from collections import defaultdict
 from dataclasses import astuple
+from decimal import Decimal
 from itertools import islice
 import json
 from typing import TYPE_CHECKING
@@ -549,9 +550,9 @@ def _reach_order(row: tuple[int, str]) -> tuple[int, int]:
     return row[0], number(row[1])
 
 
-def _numbers(key: tuple[str, str]) -> tuple[int, tuple[int, ...]]:
-    """A (public id, version) as numbers: the id, then the version's."""
-    return int(key[0]), tuple(int(number) for number in key[1].split('.'))
+def _numbers(key: tuple[str, str]) -> tuple[int, Decimal, str]:
+    """The place of a (public id, version): the id as a number, the version as a decimal number, then as text (D37)."""
+    return int(key[0]), Decimal(key[1]), key[1]
 
 
 @final
@@ -603,5 +604,5 @@ def _check_usage(roles: frozenset[str], limit: int) -> None:
         raise QueryError(f'limit {limit}: a page holds at least one result')
 
 
-def _use_order(use: Use) -> tuple[int, int, tuple[int, tuple[int, ...]]]:
+def _use_order(use: Use) -> tuple[int, int, tuple[int, Decimal, str]]:
     return number(use.code), ROLES.index(use.role), _numbers(use.item)

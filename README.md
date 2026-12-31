@@ -11,7 +11,8 @@ kinds (A6), a code's history and its replacements (A7), a search by the words of
 value sets (A9), the closed lists of concept statuses and semantic types (A16), and the loaded states and the
 service's limits (P1, P5). For caDSR it answers a data element and its versions (B2), its parts (value domain, data
 element concept, object class, property, value meaning) and what uses each (B3), the values of a value domain (B4),
-the concepts of parts and values checked against NCIt, and the data elements related to one, with their counts (B14).
+the concepts of parts and values checked against NCIt, the lists of contexts, statuses and classification schemes the
+export uses (B7), and the data elements related to one, with their counts (B14).
 There is no completion yet and no release. The milestones on GitHub hold the plan. This is an independent project; it
 is not an NCI service and holds no content of its own. Everything it serves is built from files that EVS and caDSR
 publish.
@@ -57,7 +58,7 @@ HTTP/1.1 200 OK
 content-type: application/json
 content-location: /terminology/ncit@26.09d/concepts/C2991
 etag: "e4158d7b865a54c8eae55981d07b83c2fca448e38f132d76d1846ef7f494956f"
-cache-control: public, max-age=60, must-revalidate
+cache-control: no-cache
 vary: Origin
 traceparent: 00-f29b6cff5114026fd5eaa34996b3e86a-77e05ed5e6692800-00
 
@@ -66,7 +67,7 @@ $ curl -si -H 'If-None-Match: "e4158d7b865a54c8eae55981d07b83c2fca448e38f132d76d
     http://127.0.0.1:8000/terminology/ncit@26.09d/concepts/C2991
 HTTP/1.1 304 Not Modified
 etag: "e4158d7b865a54c8eae55981d07b83c2fca448e38f132d76d1846ef7f494956f"
-cache-control: public, max-age=86400
+cache-control: no-cache
 vary: Origin
 traceparent: 00-ce700242b413f52570159f5e38c41cd5-8331510358ff6365-00
 $ curl -si -X OPTIONS -H 'Origin: https://example.org' -H 'Access-Control-Request-Method: GET' \
@@ -160,7 +161,9 @@ uv run --env-file .env oncospec activate ncit@26.09d
 state, and its SHA-256 beside it (`sha256sum --check` reads it). It takes about a minute for a whole release and no
 PostgreSQL. An index is never written over: another build of a state has another name. Give the service a folder it
 may only read, with `oncospec serve --search <directory>`, and start it again after a new index came; a state without
-an index is not searched. The vectors in it are placeholders, since the package builds no index for words alone yet;
+an index is not searched. Four searches run at once, each in a process of its own of about 110 MB;
+`--search-processes <1 to 16>` sets another number, best no more than the computer has free processors. When more come,
+they wait half a second for a place and are then refused (503). The vectors in it are placeholders, since the package builds no index for words alone yet;
 only words are searched. A build that is stopped or fails leaves nothing behind; one that is killed (`kill -9`, a lost
 machine) can leave a folder `.index-*`, which nobody needs, or the `.sha256` alone, which the next build names: remove
 them.
@@ -211,6 +214,17 @@ docstring says what it compares; its run on this export is in `docs/evidence/`):
 ```bash
 PGDATABASE=oncospec_full uv run --env-file .env python -m scripts.compare_registry \
   data/cadsr/2026-07-01/releasedCDEsXML-OD.zip tests/fixtures/cadsr/fixture-ids.txt registry.json
+```
+
+The comparison of the registry routes' answers with the export reads the export with a reader of its own and asks a
+running service over HTTP, for a sample of data elements and for the lists of contexts, statuses and classification
+schemes (the script's docstring says what it compares); with `--time` it times the routes instead.
+With the service started on that database
+(`PGDATABASE=oncospec_full uv run --env-file .env oncospec serve`, in a second terminal):
+
+```bash
+uv run python -m scripts.compare_registry_routes data/cadsr/2026-07-01/releasedCDEsXML-OD.zip \
+  registry-routes.json --base-url http://127.0.0.1:8000
 ```
 
 S4's check runs the usage join on the two states, its query set fixed by rule, against a reading of the state files,

@@ -6,19 +6,23 @@ that is current and, for the narrower and broader ones, the hierarchy of one NCI
 
 from dataclasses import dataclass
 import hashlib
+import json
 from typing import TYPE_CHECKING
 from typing import Annotated
 from typing import Final
 from typing import Literal
 from typing import cast
+from urllib.parse import quote
+from urllib.parse import urlencode
 
 from fastapi import Query
 from fastapi import Request
 from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route's annotations at run time)
 
 from oncospec import related
+from oncospec.contract import max_length
+from oncospec.contract import pattern
 from oncospec.queries import document_of
-from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import CursorParam
 from oncospec.service.answers import check_query
 from oncospec.service.answers import tagged
@@ -48,6 +52,8 @@ from oncospec.service.registry import shaped
 from oncospec.service.registry import unknown_item
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from oncospec import store
     from oncospec.service.reads import Read
     from oncospec.service.reads import Store
@@ -69,6 +75,16 @@ _ENTRY: Final = {
 _DOMAIN: Final = {**REFERENCE, 'type': 'ValueDomainType', 'datatype': 'Datatype', 'unitOfMeasure': 'UnitOfMeasure'}
 
 _RetiredParam = Annotated[Literal['include'] | None, Query()]
+_ComponentParam = Annotated[Literal['object-class', 'property', 'value-domain'] | None, Query()]
+_PrimaryParam = Annotated[str | None, Query(pattern=pattern('groupPrimary'), max_length=max_length('groupPrimary'))]
+_ConceptsParam = Annotated[str | None, Query(pattern=pattern('groupConcepts'), max_length=max_length('groupConcepts'))]
+_DomainParam = Annotated[str | None, Query(pattern=pattern('groupDomain'), max_length=max_length('groupDomain'))]
+
+# For each parameter that names a group of a component: the places of the words whose groups it names.
+_GROUP_WORDS: Final = {
+    'primary': [related.COMPONENT_WORDS.index(word) for word in ('narrower', 'broader')],
+    'concepts': [related.COMPONENT_WORDS.index('same-primary-concept')],
+}
 
 
 def _own() -> dict[str, str]:
@@ -85,12 +101,38 @@ def _own() -> dict[str, str]:
 
 
 @dataclass(frozen=True)
+class _Group:
+    """A group of the related elements, as the list's filter names it: its component, the parameter and its value."""
+
+    component: str
+    name: str
+    value: str
+
+
+@dataclass(frozen=True)
 class _Asked:
-    """What a list is asked for: the element, the words of each component (as places) and whether the retired too."""
+    """What a list is asked for: the element, the words of each component (as places), whether the retired too and the
+    group."""
 
     item: str
     words: tuple[list[int], list[int], list[int]]
     retired: bool
+    group: _Group | None = None
+
+    def filters(self) -> tuple[list[list[int]], list[str | None]]:
+        """The words and the group of each component, as the query takes them."""
+        words, keys = [*self.words], cast('list[str | None]', [None, None, None])
+        if self.group is not None:
+            place = ('object-class', 'property', 'value-domain').index(self.group.component)
+            keys[place] = self.group.value
+            if (named := _GROUP_WORDS.get(self.group.name)) is not None:
+                words[place] = [word for word in words[place] if word in named]
+        return words, keys
+
+    def of_whole(self, route: str, release: str | None) -> str:
+        """The path of a read that has no pages, of the whole list."""
+        query = 'retired=include' if self.retired else ''
+        return _located(f'/registry/data-elements/{self.item}/{route}', release, query, None)
 
 
 @dataclass(frozen=True)
@@ -120,6 +162,26 @@ def _places(name: str, asked: str | None, words: tuple[str, ...]) -> list[int]:
     return [place for place, word in enumerate(words) if word in given]
 
 
+def _group(component: str | None, given: dict[str, str | None]) -> _Group | None:
+    """The group the filter names, from `component` and the parameters that go with it."""
+    named = [(name, value) for name, value in given.items() if value is not None]
+    match component, named:
+        case None, []:
+            return None
+        case 'value-domain', [('domain', value)]:
+            return _Group(component, 'domain', value)
+        case 'object-class' | 'property', [('primary' | 'concepts' as name, value)]:
+            codes = value.split('|')
+            if name == 'concepts' and codes != sorted(set(codes)):
+                raise ProblemError('invalid-request', 'concepts takes a set of codes as the groups give it, in order')
+            return _Group(component, name, value)
+        case _:
+            raise ProblemError(
+                'invalid-request',
+                'component takes primary or concepts (object-class, property) or domain (value-domain), one of them',
+            )
+
+
 def _query(asked: _Asked) -> str:
     """The filters as the route's path names them, every one that leaves a word out."""
     named = (
@@ -132,6 +194,8 @@ def _query(asked: _Asked) -> str:
         for (name, words), places in zip(named, asked.words, strict=True)
         if len(places) < len(words)
     ]
+    if (group := asked.group) is not None:
+        parts.append(urlencode({'component': group.component, group.name: group.value}, quote_via=quote))
     return '&'.join([*parts, *(['retired=include'] if asked.retired else [])])
 
 
@@ -178,7 +242,9 @@ def _entry(row: Item) -> dict[str, object]:
         if row[column]
     ]
     value_domain = cast('dict[str, object]', shaped(_document(row, 'domain'), {**_DOMAIN}))
-    value_domain |= {'word': related.DOMAIN_WORDS[cast('int', row['domain_word'])], 'valueCount': row['held']}
+    value_domain['word'] = related.DOMAIN_WORDS[cast('int', row['domain_word'])]
+    if row['held'] is not None:  # else the element has no value domain
+        value_domain['valueCount'] = row['held']
     if row['shared'] is not None:
         value_domain['meanings'] = {'common': row['shared'], 'together': row['meanings']}
         value_domain['written'] = {'common': row['alike'], 'together': row['written']}
@@ -191,8 +257,58 @@ def _entry(row: Item) -> dict[str, object]:
     }
 
 
+def _grouped(rows: list[Item], part: str, side: str) -> list[Item]:
+    return [row for row in rows if (row['part'], row['side']) == (part, side)]
+
+
+def _counted(rows: list[Item]) -> int:
+    return sum(cast('int', row['count']) for row in rows)
+
+
+def _capped(rows: list[Item], group: Callable[[Item], dict[str, object]]) -> dict[str, object]:
+    """The groups of one place, from their rows, and how much there is besides them."""
+    held = (cast('int', rows[0]['groups']), cast('int', rows[0]['elements'])) if rows else (0, 0)
+    more = {'groups': held[0] - len(rows), 'elements': held[1] - _counted(rows)}
+    return {'groups': [group(row) for row in rows], 'more': more}
+
+
+def _concept_group(row: Item) -> dict[str, object]:
+    concepts = cast('list[dict[str, str]]', json.loads(cast('str', row['concepts'])))
+    if row['side'] == 'samePrimary':
+        return {'concepts': concepts, 'count': row['count']}
+    return {'concept': concepts[0], 'steps': row['steps'], 'count': row['count']}
+
+
+def _domain_group(row: Item) -> dict[str, object]:
+    group: dict[str, object] = {
+        'valueDomain': shaped(_document(row, 'domain'), {**REFERENCE}),
+        'word': related.DOMAIN_WORDS[cast('int', row['word'])],
+        'count': row['count'],
+    }
+    if row['common'] is not None:
+        group['meanings'] = {'common': row['common'], 'together': row['together']}
+    return group
+
+
+def _groups(rows: list[Item]) -> dict[str, object]:
+    """The total and the three components of the groups' answer, from the query's rows."""
+    body: dict[str, object] = {'total': rows[0]['total'] if rows else 0}
+    for part in ('objectClass', 'property'):
+        body[part] = {
+            **{side: _counted(_grouped(rows, part, side)) for side in ('sameConcepts', 'otherwise')},
+            **{
+                side: _capped(_grouped(rows, part, side), _concept_group)
+                for side in ('broader', 'narrower', 'samePrimary')
+            },
+        }
+    body['valueDomain'] = _capped(_grouped(rows, 'valueDomain', 'groups'), _domain_group) | {
+        side: _counted(_grouped(rows, 'valueDomain', side)) for side in ('sameValueDomain', 'otherwise')
+    }
+    return body
+
+
 class RelatedElements:
-    """The two routes over the reader's store."""
+    """The three routes over the reader's store."""
 
     def __init__(self, reads: Store) -> None:
         self.reads: Final = reads
@@ -207,18 +323,26 @@ class RelatedElements:
         object_class: Annotated[str | None, Query(alias='objectClass')] = None,
         property_: Annotated[str | None, Query(alias='property')] = None,
         value_domain: Annotated[str | None, Query(alias='valueDomain')] = None,
+        component: _ComponentParam = None,
+        primary: _PrimaryParam = None,
+        concepts: _ConceptsParam = None,
+        domain: _DomainParam = None,
         retired: _RetiredParam = None,
         cursor: CursorParam = None,
     ) -> Response:
         """B14: a page of the data elements related to `public_id@version`."""
-        check_query(request, frozenset({'terminology', 'objectClass', 'property', 'valueDomain', 'retired', 'cursor'}))
+        words_named = {'objectClass', 'property', 'valueDomain'}
+        group_named = {'component', 'primary', 'concepts', 'domain'}
+        check_query(request, frozenset({'terminology', 'retired', 'cursor'} | words_named | group_named))
         refuse_registry(terminology)
+        group = _group(component, {'primary': primary, 'concepts': concepts, 'domain': domain})
         words = (
             _places('objectClass', object_class, related.COMPONENT_WORDS),
             _places('property', property_, related.COMPONENT_WORDS),
             _places('valueDomain', value_domain, related.DOMAIN_WORDS),
         )
-        asked = _Asked(f'{public_id}@{version}', words, retired is not None)
+        asked = _Asked(f'{public_id}@{version}', words, retired is not None, group)
+        taken, keys = asked.filters()
         async with within(self.reads, 'B14') as read:
             begun, last = await self._begin(read, asked, terminology, cursor)
             place = (None, None) if last is None else last.split('@')
@@ -228,8 +352,9 @@ class RelatedElements:
                 version,
                 COMMON_MEANING,
                 asked.retired,
-                *words,
+                *taken,
                 *place,
+                *keys,
             )
         answer = cast('dict[str, str]', begun.head['state'])
         found: list[Item] = [dict(row) for row in rows]
@@ -279,9 +404,26 @@ class RelatedElements:
             for class_word, property_word, domain_word, count in found
         ]
         body = {**begun.head, 'total': sum(count for *_, count in found), 'counts': counts}
-        query = 'retired=include' if asked.retired else ''
-        located = _located(f'/registry/data-elements/{asked.item}/related-counts', begun.named, query, None)
-        return _tagged(request, body, begun, terminology, located)
+        return _tagged(request, body, begun, terminology, asked.of_whole('related-counts', begun.named))
+
+    async def group_related(
+        self,
+        request: Request,
+        public_id: ItemParam,
+        version: ItemVersionParam,
+        terminology: ReleaseParam = None,
+        retired: _RetiredParam = None,
+    ) -> Response:
+        """B14: the data elements related to `public_id@version` in groups, by each component."""
+        check_query(request, frozenset({'terminology', 'retired'}))
+        refuse_registry(terminology)
+        asked = _Asked(f'{public_id}@{version}', ([], [], []), retired is not None)
+        async with within(self.reads, 'B14') as read:
+            begun, _ = await self._begin(read, asked, terminology, None)
+            query = related.groups_query(*begun.schemas)
+            rows = await read.connection.fetch(query, public_id, version, COMMON_MEANING, asked.retired)
+        body = {**begun.head, **_groups([dict(row) for row in rows])}
+        return _tagged(request, body, begun, terminology, asked.of_whole('related-groups', begun.named))
 
     async def _begin(
         self, read: Read, asked: _Asked, terminology: str | None, cursor: str | None
@@ -325,4 +467,4 @@ def _located(path: str, release: str | None, query: str, cursor: str | None) -> 
 
 def _tagged(request: Request, body: dict[str, object], begun: _Read, terminology: str | None, located: str) -> Response:
     location = {} if begun.named in {None, terminology} else {'Content-Location': located}
-    return tagged(request, body, {'Cache-Control': CURRENT_CACHE, **location})
+    return tagged(request, body, location)

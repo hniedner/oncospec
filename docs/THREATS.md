@@ -33,7 +33,7 @@ on this page: findings stay private until a release holds their fixes (the owner
 | --- | --- |
 | 1. Cost | A small request makes the service do work far beyond what its answer needs. A parameter at 4N costs much more than 4 times its cost at N, or an unclear or missing limit serves more rows instead of a refusal. An answer is larger than the contract states for its route. A handful of costly requests at once makes other requests fail in any way but the contract's 503, or leaves the service failing after they end. |
 | 2. Cursors and forged values | A cursor that was forged, replayed, taken from another list, release or filter, or changed in any part is followed. A value at or past an integer bound, malformed or over-long input, or an injection through a path part, a cursor or a filter changes what is read. The service answers 500 or echoes input unsafely. |
-| 3. Caches | One content state answers for another: `current` after an activation, or a pinned release, served from an entry, `ETag` or `Cache-Control` of the other. Within one release, the `ETag` of one request answers 304 for another (another page, filter, view or concept; HEAD against GET). |
+| 3. Caches | One content state answers for another: `current` after an activation, or a pinned release, served from an entry, `ETag` or `Cache-Control` of the other. The same for two builds of one release at one address (D40). Within one release, the `ETag` of one request answers 304 for another (another page, filter, view or concept; HEAD against GET). |
 | 4. Errors and logs | A failure is anything but an RFC 9457 problem of the contract's closed list. An answer, or a log line a caller can cause, shows a stack, SQL, a path or a secret. |
 | 5. The loader | A damaged or hostile release file (truncated, oversized, malformed, crafted, entity expansion, an external entity or DTD, a zip bomb, member names with paths or links, a member of the wrong name, an HTML page in place of the file) builds a state, leaves a partial one, changes a published one, extracts a file by its name, or makes the build fetch anything from the network. `oncospec load` takes a state directory whose files were changed after the build (manifest and files disagree), or a second build writes into a directory that holds a state. |
 | 6. Correctness | An answer of M1.1 differs from the release file: content invented, defaulted, dropped or changed. |
@@ -61,12 +61,15 @@ only on a quiet machine; its row counts do not depend on load.
 - The trust boundary of `oncospec load`: a state directory is the operator's own build. Its files are checked
   against the manifest and the manifest against the state's own record; one re-hashed after its rows were edited loads.
 - **A search costs far more than any other read** (the dearest text of 200 characters takes a processor for half a
-  second on the whole release), and it cannot be stopped once it runs. So at most three run at once; one that cannot
-  begin within a quarter of its limit is 503 and does not run; one past its limit is 503 and keeps its place until it
-  has ended; and no connection of the store is held meanwhile. More searches than that, dear ones above all, are
-  refused for as long as they come, whoever sends them; the other routes answer. A text of more than 64 words is
-  refused only after it was searched, since the package says so with its answer. A limit for each caller is the front
-  door's on AWS (D24).
+  second on the whole release). So at most as many run at once as there are search processes (four, or as
+  `--search-processes` says; D41); one that finds no free place until a quarter of its limit has passed is 503 and does
+  not run; one past its limit is 503, and is ended in its process, which keeps its place until then; and no connection
+  of the store is held meanwhile. Python ends it between two steps of its own, so a search that waits inside SQLite,
+  for a file somebody locks, ends with that wait, or ten seconds after its time together with its process and those
+  beside it: the folder must not be writable for others (below). More searches than that, dear ones above
+  all, are refused for as long as they come, whoever sends them; the other routes answer. A text of more than 64 words
+  is refused only after it was searched, since the package says so with its answer. A limit for each caller is the
+  front door's on AWS (D24).
 - **The search index is a file, checked once, at the start** (its SHA-256, its state, the package's own check). A file
   replaced or removed later is refused at the next search. A file that somebody changes in place, within the same
   build, is not noticed after the start, nor is one changed together with its digest before it: the folder must not be

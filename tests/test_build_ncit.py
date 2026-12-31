@@ -26,6 +26,9 @@ import pytest
 
 from oncospec.ncit import build
 from oncospec.states import BuildError
+from tests.ncit_support import defining
+from tests.ncit_support import document
+from tests.ncit_support import klass
 from tests.ncit_support import role
 from tests.store_support import HISTORY
 from tests.store_support import STATE_FILES
@@ -1772,8 +1775,12 @@ LANG: Final = ' xml:lang="en"'
         in_sub(f'{R1}{STRAY}'),
         in_eq(f'<owl:Class>{STRAY}{COLLECTION_EQ}</owl:Class>'),
         in_sub(f'<owl:Class>{COLLECTION_SUB}{STRAY}</owl:Class>'),
-        in_eq(f'<owl:Class><owl:intersectionOf>{STRAY}{R1}</owl:intersectionOf></owl:Class>'),
-        in_sub(f'<owl:Class><owl:intersectionOf>{R1}{STRAY}</owl:intersectionOf></owl:Class>'),
+        in_eq(
+            f'<owl:Class><owl:intersectionOf rdf:parseType="Collection">{STRAY}{R1}</owl:intersectionOf></owl:Class>'
+        ),
+        in_sub(
+            f'<owl:Class><owl:intersectionOf rdf:parseType="Collection">{R1}{STRAY}</owl:intersectionOf></owl:Class>'
+        ),
         in_sub(R1.replace('<owl:Restriction>', f'<owl:Restriction>{STRAY}')),
         in_sub(R1.replace('</owl:Restriction>', f'{STRAY}</owl:Restriction>')),
         in_sub(R1.replace('R1"/>', f'R1">{STRAY}</owl:onProperty>')),
@@ -1864,3 +1871,41 @@ def test_anything_else_inside_a_class_expression_is_refused_naming_it(
     tmp_path: Path, child: str, fragment: str
 ) -> None:
     assert_refused(tmp_path, synthetic(synthetic_class('C900001', f'        {child}\n')), 'C900001', fragment)
+
+
+def test_a_release_without_a_concept_is_refused(tmp_path: Path) -> None:
+    """Given a well-formed release that declares a property and holds no class, then no state is published: a state of
+    it would answer that no concept exists."""
+    assert_refused(tmp_path, synthetic(''), 'holds no concept')
+
+
+@pytest.mark.parametrize('marked', [' rdf:parseType="Literal"', ''], ids=['as text', 'not at all'])
+def test_a_list_of_parents_that_is_not_marked_as_a_list_is_refused(tmp_path: Path, marked: str) -> None:
+    """Given a defining intersection whose XML is marked as a literal, or not marked, then the build fails naming the
+    class: only a collection states parents."""
+    text = document(klass('C900001') + klass('C900002', defining('C900001')))
+    written = ' rdf:parseType="Collection"'
+    assert text.count(written) == 1
+
+    assert_refused(tmp_path, text.replace(written, marked), 'C900002', 'not Collection')
+
+
+@pytest.mark.parametrize(
+    'declared',
+    [
+        f'<owl:AnnotationProperty rdf:about="{NS}A\uff11"><rdfs:label>Has_Part</rdfs:label></owl:AnnotationProperty>',
+        f'<rdf:Description rdf:about="{NS}C9\uff14"><rdfs:label>x</rdfs:label></rdf:Description>',
+    ],
+    ids=['an association', 'a described subject'],
+)
+def test_a_declaration_with_a_digit_of_another_script_is_refused(tmp_path: Path, declared: str) -> None:
+    """Given a declared code with a fullwidth digit, then the build fails: it would else be read as a subject that is
+    no code, and be left out without a word."""
+    [code] = re.findall(r'(\w*[\uff11\uff14])"', declared)
+    assert_refused(tmp_path, document(klass('C900001') + declared), code, 'other digits')
+
+
+def test_a_code_with_a_digit_of_another_script_is_refused(tmp_path: Path) -> None:
+    """Given a class whose code ends in a fullwidth digit, which no address of the service can name, then the build
+    fails."""
+    assert_refused(tmp_path, document(klass('C90000\uff14')), 'C90000\uff14')

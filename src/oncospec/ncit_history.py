@@ -60,7 +60,7 @@ _MONTHS: Final = (
 _SHORT: Final = {name[:3]: number for number, name in enumerate(_MONTHS, 1)}
 _FULL: Final = {name: number for number, name in enumerate(_MONTHS, 1)}
 _ACTIONS: Final = ('create', 'merge', 'split', 'retire')
-_RELEASE_DATE: Final = re.compile(r'([A-Za-z]+) (\d{1,2}), (\d{4})')
+_RELEASE_DATE: Final = re.compile(r'([A-Za-z]+) ([0-9]{1,2}), ([0-9]{4})')
 
 
 def file_name(version: str) -> str:
@@ -189,7 +189,7 @@ def _check_rows(rows: list[dict[str, object]], name: str) -> None:
 
 # A create line of a UUID: no concept's history, read as no row and listed (26.09d writes five, from 2017 and 2018).
 _UUID_CREATE: Final = re.compile(
-    r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\|\|create\|(\d{2})-([A-Za-z]{3})-(\d{2})\|null\|'
+    r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\|\|create\|([0-9]{2})-([A-Za-z]{3})-([0-9]{2})\|null\|'
 )
 _TEXT: Final = '[A-Z][A-Z0-9]{0,9}'  # a retire reference that is no code (26.09d: K22, ROOT), kept as written
 
@@ -200,7 +200,7 @@ def _rows(stream: IO[bytes], latest: date, code: re.Pattern[str]) -> _Reading:
     positions: dict[str, int] = {}
     read = number = 0
     form = re.compile(
-        rf'({code.pattern})\|\|({"|".join(_ACTIONS)})\|(\d{{2}})-([A-Za-z]{{3}})-(\d{{2}})\|'
+        rf'({code.pattern})\|\|({"|".join(_ACTIONS)})\|([0-9]{{2}})-([A-Za-z]{{3}})-([0-9]{{2}})\|'
         + rf'( *)(null|{code.pattern}|{_TEXT})( *)\|'
     )
     while line := stream.readline(MAX_HISTORY_BYTES + 1 - read):

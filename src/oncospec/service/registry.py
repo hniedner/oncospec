@@ -1,7 +1,7 @@
 """The registry routes (B2): a data element of the caDSR export that is current, and its versions there (D37).
 
-No address names an export, so every answer names the one it was read from, is cached as a `current` read and has no
-`Content-Location`. A value is text as the export writes it; what the export lacks is absent.
+No address names an export, so every answer names the one it was read from and has no `Content-Location`. A value is
+text as the export writes it; what the export lacks is absent.
 """
 
 import re
@@ -19,7 +19,6 @@ from oncospec import store
 from oncospec.contract import max_length
 from oncospec.contract import pattern
 from oncospec.queries import document_of
-from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import check_query
 from oncospec.service.answers import tagged
 from oncospec.service.problems import ProblemError
@@ -221,4 +220,4 @@ def check_walk(listed: str, begun: tuple[str, str], asked: str, state: dict[str,
 
 def _answered(request: Request, state: dict[str, str], resource: dict[str, object]) -> Response:
     body = {'state': state, 'license': registry_license(state), **resource}
-    return tagged(request, body, {'Cache-Control': CURRENT_CACHE})
+    return tagged(request, body)

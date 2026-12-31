@@ -209,7 +209,9 @@ class Domain:
     representation: frozenset[str]
 
 
-def _domain(element: Element) -> Domain:
+def _domain(element: Element | None) -> Domain:
+    if element is None:
+        return Domain({}, {}, 0, frozenset(), frozenset(), frozenset())
     values = element.findall('PermissibleValues/PermissibleValues_ITEM')
     written = (each.findtext('VALIDVALUE') or '' for each in values)
     return Domain(
@@ -242,16 +244,15 @@ class Item:
 
 
 def _item(row: Element) -> Item:
-    concept, domain = row.find('DATAELEMENTCONCEPT'), row.find('VALUEDOMAIN')
+    concept = row.find('DATAELEMENTCONCEPT')
     assert concept is not None
-    assert domain is not None
     return Item(
         (row.findtext('PUBLICID') or '', row.findtext('VERSION') or ''),
         _held(row, longName='LONGNAME', workflowStatus='WORKFLOWSTATUS', registrationStatus='REGISTRATIONSTATUS'),
         (concept.findtext('PublicId') or '', concept.findtext('Version') or ''),
         _component(concept.find('ObjectClass'), 'object class'),
         _component(concept.find('Property'), 'property'),
-        _domain(domain),
+        _domain(row.find('VALUEDOMAIN')),
     )
 
 
@@ -308,6 +309,8 @@ class Reading:
 
     def value_word(self, this: Item, other: Item) -> str:
         mine, theirs = this.domain, other.domain
+        if not (mine.head and theirs.head):
+            return 'not-related'
         if (mine.head['id'], mine.head['version']) == (theirs.head['id'], theirs.head['version']):
             return 'same-value-domain'
         if bool(mine.count) != bool(theirs.count):
@@ -383,7 +386,7 @@ class Reading:
             **theirs.head,
             'word': self.value_word(this, other),
             **theirs.said,
-            'valueCount': theirs.count,
+            **({'valueCount': theirs.count} if theirs.head else {}),
         }
         if mine.count and theirs.count:
             for name, one, two in (('meanings', mine.meanings, theirs.meanings), ('written', mine.words, theirs.words)):
@@ -969,6 +972,28 @@ def test_an_element_without_a_component_or_a_primary_concept_is_listed_and_lists
     assert '100@1' in {f'{e["id"]}@{e["version"]}' for e in entries}
     assert cleaned(entries) == wide.reading.related(ref)
     assert ref in {f'{e["id"]}@{e["version"]}' for e in listed_by(wide.client, '100@1')}
+
+
+def test_an_element_without_a_value_domain_is_listed_by_what_else_ties_it_and_lists_back(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given two versions of one element, only the first with a value domain, and another element without one that has
+    the same object class, then each lists and counts the other two, and the groups count them as well."""
+    del reader
+    export = Export()
+    export.add(300, (OC, PR), export.domain('listed', numbered(1, 2)))
+    export.add(300, (FAR_OC, FAR_PR), '', version='2')
+    export.add(301, (OC, FAR_PR), '')
+    load_export(database, tmp_path / 'export', *export.rows)
+    reading = Reading(rows_of(export.rows), None)
+
+    with running_service() as client:
+        for ref in ('300@1', '300@2', '301@1'):
+            assert_same_as_reading(client, reading, ref, retired=False)
+            others = {'300@1', '300@2', '301@1'} - {ref}
+            assert {f'{e["id"]}@{e["version"]}' for e in listed_by(client, ref)} == others, ref
+            groups = answered(client, f'/registry/data-elements/{ref}/related-groups')
+            assert (groups['total'], groups['valueDomain']['otherwise']) == (2, 2), ref
 
 
 # --- the answer ------------------------------------------------------------------------------------------------------

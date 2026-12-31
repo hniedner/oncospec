@@ -12,12 +12,13 @@ refusals to start in test_service_serve.py.
 The releases are synthetic. Which concepts a text finds, and by which name, is worked out from what is written here;
 their order is the index's own (`Index.search`), which tests/test_search_index.py holds.
 
-A search is held by replacing `Index.search` with one that waits on an event. Every wait is bounded.
+The searches run in processes of their own (#178; how those start, die and end is in test_service_search_processes.py),
+one here unless a test needs more. A search is held there by `Probe`, or by stopping the processes (SIGSTOP), which also
+keeps them from ending a search at its time limit. Every wait is bounded.
 """
 
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import wait
-from contextlib import contextmanager
 from dataclasses import dataclass
 import hashlib
 import json
@@ -39,7 +40,6 @@ import schemathesis
 from oncospec import search
 from oncospec import service
 from oncospec import store
-from oncospec.search import Index
 from oncospec.service import create_app
 from tests.ncit_support import DEPRECATED
 from tests.ncit_support import STATUS_LIST
@@ -48,6 +48,9 @@ from tests.ncit_support import build_document
 from tests.ncit_support import document
 from tests.ncit_support import klass
 from tests.ncit_support import parent
+from tests.search_support import Probe
+from tests.search_support import pids
+from tests.search_support import stopped
 from tests.service_support import BAD_CURSORS
 from tests.service_support import CONTRACT
 from tests.service_support import OUTSIDE_THE_CONTRACTS_FORM
@@ -60,34 +63,39 @@ from tests.service_support import cursor_of
 from tests.service_support import encoded
 from tests.service_support import item_of
 from tests.service_support import load_registry_state
+from tests.service_support import made_role
 from tests.service_support import parts_of
 from tests.service_support import sql
+from tests.service_support import trace_of
 from tests.store_support import FIXTURE_VERSION
 from tests.store_support import SYNTHETIC_VERSION
 from tests.store_support import load_current
+from tests.store_support import made_database
 from tests.test_service_problems import BACKSTOP
 from tests.test_service_problems import locked_table
 from tests.test_service_problems import wait_for_lock_waiters
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from collections.abc import Generator
     from collections.abc import Iterator
     from pathlib import Path
 
+    from fastapi import FastAPI
     from httpx2 import Response
     from starlette.types import ASGIApp
     from starlette.types import Receive
     from starlette.types import Scope
     from starlette.types import Send
 
+    from oncospec.search import Index
     from oncospec.store import State
     from tests.service_support import Reader
     from tests.store_support import Database
 
+pytestmark = pytest.mark.usefixtures('no_search_process_left')
+
 ROUTE: Final = '/terminology/{t}@{v}/concepts:search'
 PAGE: Final = 20
-CACHE: Final = 'public, max-age=60, must-revalidate'
 LONG: Final = 60.0
 """A time limit, and the longest a held search waits, that no passing test reaches."""
 SHORT: Final = 1.5
@@ -164,11 +172,43 @@ def loaded_release(database: Database, reader: Reader, release: Release) -> Stat
     return load_current(database, release.state, release.second)
 
 
+@dataclass(frozen=True)
+class Served:
+    database: Database
+    client: TestClient
+
+
+@pytest.fixture(scope='module')
+def served(release: Release) -> Iterator[Served]:
+    """One service over both states and their indexes for every test that changes nothing: a search process takes a
+    while to start."""
+    with pytest.MonkeyPatch.context() as environment, made_database() as database:
+        environment.setenv('PGDATABASE', database.name)
+        with made_role(database) as role:
+            environment.setenv('ONCOSPEC_READER_USER', role.user)
+            environment.setenv('ONCOSPEC_READER_PASSWORD', role.password)
+            _ = load_current(database, release.state, release.second)
+            app = create_app(search=release.index, search_processes=1)
+            with TestClient(app, follow_redirects=False) as running:
+                yield Served(database, running)
+
+
 @pytest.fixture
-def client(loaded_release: State, release: Release) -> Iterator[TestClient]:
-    """The service over both states and their indexes."""
+def client(served: Served) -> TestClient:
+    """The shared service's client: for a test that changes neither the service nor its store."""
+    return served.client
+
+
+@pytest.fixture
+def shared_database(served: Served) -> Database:
+    return served.database
+
+
+@pytest.fixture
+def own_client(loaded_release: State, release: Release) -> Iterator[TestClient]:
+    """A service of the test's own, for one that changes what it serves."""
     del loaded_release
-    with TestClient(create_app(search=release.index), follow_redirects=False) as running:
+    with TestClient(create_app(search=release.index, search_processes=1), follow_redirects=False) as running:
         yield running
 
 
@@ -209,13 +249,13 @@ def _codes(body: dict[str, Any]) -> list[str]:
 
 @pytest.mark.parametrize('version', [FIXTURE_VERSION, 'current'])
 def test_a_search_answers_the_concepts_found_in_the_indexs_order_each_as_a_list_holds_it(
-    client: TestClient, database: Database, release: Release, version: str
+    client: TestClient, shared_database: Database, release: Release, version: str
 ) -> None:
     """Given a text that is the preferred name of one concept, a word of another's synonym and of a retired one's name,
     when it is searched, then 200 as the contract states, with A2's `state` and `license`, `q` and `match` as asked,
     the opened index's `ranking`, and by the index's order each concept as A2 summarizes it with `active`, the number
     of its children and the name that matched."""
-    index = _index(database, release.index)
+    index = _index(shared_database, release.index)
     order = [hit.code for hit in index.search('gamma', limit=PAGE, offset=0).hits]
     expected = {
         'C1': item_of(client, 'C1', {'childCount': 2, 'matched': 'P108'}),
@@ -251,12 +291,11 @@ def test_a_text_no_name_holds_a_word_of_is_an_empty_list(client: TestClient) -> 
     assert (body['hits'], body['total'], body['next'], body['nextCursor']) == ([], 0, None, None)
 
 
-def test_a_search_of_current_names_the_pinned_url_with_its_query_and_both_are_cached_a_minute(
+def test_a_search_of_current_names_the_pinned_url_with_its_query(
     client: TestClient,
 ) -> None:
-    """Given the second page of a search read as `current` and pinned, then both are cached for a minute and then
-    revalidated, since an index can be made again for the same release; `current` alone has a `Content-Location`, the
-    pinned path with the query; the tag is the body's SHA-256."""
+    """Given the second page of a search read as `current` and pinned, then `current` alone has a `Content-Location`,
+    the pinned path with the query; the tag is the body's SHA-256."""
     cursor = cursor_of(client, searching('lump'))
 
     current = client.get(searching('lump', 'current', cursor=cursor))
@@ -265,7 +304,6 @@ def test_a_search_of_current_names_the_pinned_url_with_its_query_and_both_are_ca
     assert (current.status_code, pinned.status_code) == (200, 200), current.text
     assert current.headers['content-location'] == searching('lump', cursor=cursor)
     assert 'content-location' not in pinned.headers
-    assert [answer.headers['cache-control'] for answer in (current, pinned)] == [CACHE, CACHE]
     assert pinned.headers['etag'] == f'"{hashlib.sha256(pinned.content).hexdigest()}"'
 
 
@@ -304,12 +342,12 @@ TEXTS: Final = {
 
 @pytest.mark.parametrize('text', TEXTS.values(), ids=TEXTS.keys())
 def test_following_next_walks_every_hit_once_in_the_order_of_one_long_search(
-    client: TestClient, database: Database, release: Release, text: str
+    client: TestClient, shared_database: Database, release: Release, text: str
 ) -> None:
     """Given a text that finds 45 concepts, whatever signs it holds, when `next` is followed as it is, then pages of 20,
     20 and 5, together the hits of one long search of the index in its order, each page stating `total` 45 and the text
     as asked, `next` the search of 26.09d with that text, the match and `nextCursor`."""
-    whole = [hit.code for hit in _index(database, release.index).search(text, limit=100, offset=0).hits]
+    whole = [hit.code for hit in _index(shared_database, release.index).search(text, limit=100, offset=0).hits]
     assert sorted(whole) == sorted(LUMPS)
     assert whole != sorted(whole), 'the order of this search is that of the codes, so it would not tell them apart'
 
@@ -322,11 +360,11 @@ def test_following_next_walks_every_hit_once_in_the_order_of_one_long_search(
     assert counts == dict.fromkeys(LUMPS, 0) | {LUMPS[0]: LUMP_CHILDREN}
 
 
-def test_a_walk_begun_on_current_stays_on_that_release(client: TestClient, database: Database) -> None:
-    first = answered(client, searching('lump', 'current'))
+def test_a_walk_begun_on_current_stays_on_that_release(own_client: TestClient, database: Database) -> None:
+    first = answered(own_client, searching('lump', 'current'))
     database.run(lambda connection: store.activate(connection, 'ncit', SYNTHETIC_VERSION))
 
-    second = answered(client, first['next'])
+    second = answered(own_client, first['next'])
 
     assert second['state']['version'] == FIXTURE_VERSION
 
@@ -390,12 +428,12 @@ def test_a_cursor_of_another_build_of_the_index_for_the_same_release_is_refused(
     del loaded_release
     again = tmp_path / 'again'
     _ = search.build(release.state, again)
-    with TestClient(create_app(search=release.index), follow_redirects=False) as running:
+    with TestClient(create_app(search=release.index, search_processes=1), follow_redirects=False) as running:
         cursor = cursor_of(running, searching('lump'))
 
-    with TestClient(create_app(search=release.index), follow_redirects=False) as running:
+    with TestClient(create_app(search=release.index, search_processes=1), follow_redirects=False) as running:
         assert running.get(searching('lump', cursor=cursor)).status_code == 200
-    with TestClient(create_app(search=again), follow_redirects=False) as running:
+    with TestClient(create_app(search=again, search_processes=1), follow_redirects=False) as running:
         _ = _assert_refused(running.get(searching('lump', cursor=cursor)))
 
 
@@ -405,7 +443,7 @@ def test_a_cursor_of_another_ranking_of_the_same_index_is_refused(
     """Given a cursor issued under one version of the search package, when the service is started again under another
     (the version `oncospec.search` reads is replaced), then 400: the order may differ, so a walk does not go on."""
     del loaded_release
-    with TestClient(create_app(search=release.index), follow_redirects=False) as running:
+    with TestClient(create_app(search=release.index, search_processes=1), follow_redirects=False) as running:
         cursor = cursor_of(running, searching('lump'))
 
     def upgraded(_package: str) -> str:
@@ -413,7 +451,7 @@ def test_a_cursor_of_another_ranking_of_the_same_index_is_refused(
 
     monkeypatch.setattr(search, 'version', upgraded)
 
-    with TestClient(create_app(search=release.index), follow_redirects=False) as running:
+    with TestClient(create_app(search=release.index, search_processes=1), follow_redirects=False) as running:
         assert '999.0' in answered(running, searching('lump'))['ranking']
         _ = _assert_refused(running.get(searching('lump', cursor=cursor)))
 
@@ -569,9 +607,9 @@ def test_the_64th_word_of_a_text_is_searched(client: TestClient) -> None:
 
 @pytest.mark.parametrize('text', [f'{_words(64)} lump', f'lump {_words(64)}'], ids=['lump last', 'lump first'])
 def test_a_text_of_65_words_is_refused_saying_so_and_not_answered_for_its_first_64(
-    client: TestClient, database: Database, release: Release, text: str
+    client: TestClient, shared_database: Database, release: Release, text: str
 ) -> None:
-    assert _index(database, release.index).search(text, limit=1, offset=0).words_not_searched == 1
+    assert _index(shared_database, release.index).search(text, limit=1, offset=0).words_not_searched == 1
 
     body = assert_problem(client.get(searching(text)), '/problems/invalid-request')
 
@@ -580,17 +618,15 @@ def test_a_text_of_65_words_is_refused_saying_so_and_not_answered_for_its_first_
 
 
 def test_a_text_the_index_refuses_is_an_invalid_request_with_its_reason(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    loaded_release: State, release: Release, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Given an index that refuses a text the contract lets through, then 400 naming the parameter, the index's reason
     and the state, not a server error."""
+    del loaded_release
+    _ = Probe(monkeypatch, tmp_path / 'probe')
 
-    def refusing(*_args: object, **_kwargs: object) -> search.Found:
-        raise search.QueryError('a reason of its own')
-
-    monkeypatch.setattr(Index, 'search', refusing)
-
-    body = assert_problem(client.get(searching('lump')), '/problems/invalid-request')
+    with TestClient(create_app(search=release.index, search_processes=1), follow_redirects=False) as running:
+        body = assert_problem(running.get(searching('zzrefused')), '/problems/invalid-request')
 
     assert "query's q" in body['detail']
     assert 'a reason of its own' in body['detail']
@@ -602,12 +638,12 @@ def test_a_text_the_index_refuses_is_an_invalid_request_with_its_reason(
 
 @pytest.mark.parametrize('order', [(FIXTURE_VERSION, SYNTHETIC_VERSION), (SYNTHETIC_VERSION, FIXTURE_VERSION)])
 def test_each_release_is_searched_in_its_own_index_and_current_follows_an_activation(
-    client: TestClient, database: Database, order: tuple[str, str]
+    own_client: TestClient, database: Database, order: tuple[str, str]
 ) -> None:
     found = {FIXTURE_VERSION: ['C1', 'C2', 'C5'], SYNTHETIC_VERSION: ['C1', 'C5', 'C6']}
 
     def read(version: str) -> tuple[str, list[str]]:
-        body = answered(client, searching('gamma', version))
+        body = answered(own_client, searching('gamma', version))
         return body['state']['version'], sorted(_codes(body))
 
     pinned = [read(version) for version in order * 2]
@@ -636,7 +672,7 @@ def test_a_loaded_state_without_an_index_is_search_not_built_and_the_service_ser
     directory.mkdir()
     if held == "only another state's index":
         _ = search.build(release.second, directory)
-    app = create_app() if held == 'no --search' else create_app(search=directory)
+    app = create_app() if held == 'no --search' else create_app(search=directory, search_processes=1)
 
     with TestClient(app, follow_redirects=False) as running:
         _not_built(running.get(searching('gamma', 'current')), FIXTURE_VERSION)
@@ -650,7 +686,7 @@ def test_one_state_without_an_index_does_not_stop_the_search_of_another(
     directory = tmp_path / 'index'
     _ = search.build(release.state, directory)
 
-    with TestClient(create_app(search=directory), follow_redirects=False) as running:
+    with TestClient(create_app(search=directory, search_processes=1), follow_redirects=False) as running:
         assert answered(running, searching('gamma'))['total'] == 3
         _not_built(running.get(searching('gamma', SYNTHETIC_VERSION)), SYNTHETIC_VERSION)
 
@@ -663,10 +699,10 @@ def test_a_state_loaded_after_the_start_has_no_index_until_the_next(
     del reader
     _ = load_current(database, release.state)
 
-    with TestClient(create_app(search=release.index), follow_redirects=False) as running:
+    with TestClient(create_app(search=release.index, search_processes=1), follow_redirects=False) as running:
         database.run(lambda connection: store.load(connection, release.second))
         _not_built(running.get(searching('gamma', SYNTHETIC_VERSION)), SYNTHETIC_VERSION)
-    with TestClient(create_app(search=release.index), follow_redirects=False) as running:
+    with TestClient(create_app(search=release.index, search_processes=1), follow_redirects=False) as running:
         assert answered(running, searching('gamma', SYNTHETIC_VERSION))['total'] == 3
 
 
@@ -679,7 +715,7 @@ def test_an_index_is_never_used_for_another_content_of_the_same_release(
     old = load_current(database, release.state)
     corrected = _build(tmp_path / 'corrected', klass('C1', _named('Corrected')), FIXTURE_VERSION)
 
-    with TestClient(create_app(search=release.index), follow_redirects=False) as running:
+    with TestClient(create_app(search=release.index, search_processes=1), follow_redirects=False) as running:
         assert answered(running, searching('gamma'))['total'] == 3
         sql(database, f'drop schema {old.schema} cascade; truncate oncospec.states, oncospec.current restart identity')
         new = load_current(database, corrected)
@@ -705,7 +741,7 @@ def test_a_state_that_is_not_loaded_is_unknown_whether_or_not_search_is_served( 
     del reader
     _ = load_current(database, release.state)
     _ = load_registry_state(database, tmp_path)
-    app = create_app(search=release.index) if with_search else create_app()
+    app = create_app(search=release.index, search_processes=1) if with_search else create_app()
 
     with TestClient(app, follow_redirects=False) as running:
         body = assert_problem(running.get(path), '/problems/unknown-state')
@@ -719,7 +755,7 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
     del loaded_release
     sql(database, 'update oncospec.states set layout = 2')
 
-    with TestClient(create_app(search=release.index), follow_redirects=False) as running:
+    with TestClient(create_app(search=release.index, search_processes=1), follow_redirects=False) as running:
         body = assert_problem(running.get(searching('gamma')), '/problems/unreadable-layout')
 
     assert body['state']['version'] == FIXTURE_VERSION
@@ -734,7 +770,7 @@ def test_an_index_and_folder_the_service_may_only_read_are_served(
         path.chmod(0o444)
     directory.chmod(0o555)
     try:
-        with TestClient(create_app(search=directory), follow_redirects=False) as running:
+        with TestClient(create_app(search=directory, search_processes=1), follow_redirects=False) as running:
             assert answered(running, searching('gamma'))['total'] == 3
     finally:
         directory.chmod(0o755)
@@ -767,7 +803,7 @@ def test_an_index_file_replaced_or_removed_is_search_unavailable_naming_no_file_
     directory = _copied(release, tmp_path)
     path = _file_of(directory)
 
-    with TestClient(create_app(search=directory), follow_redirects=False) as running:
+    with TestClient(create_app(search=directory, search_processes=1), follow_redirects=False) as running:
         assert answered(running, searching('gamma'))['total'] == 3
         change(path, release, tmp_path / 'scratch')
         with caplog.at_level(logging.WARNING, logger='oncospec'):
@@ -784,54 +820,6 @@ def test_an_index_file_replaced_or_removed_is_search_unavailable_naming_no_file_
 
 
 # --- slow and many searches ---
-
-
-@final
-class Held:
-    """`Index.search` waits, on the thread that called it, until `release` (at most `LONG` seconds)."""
-
-    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.entered = 0
-        self.inside = 0
-        self.most = 0
-        self._let_go = threading.Event()
-        self._changed = threading.Condition()
-        real = Index.search
-
-        def held(index: Index, text: str, *, limit: int, offset: int) -> search.Found:
-            with self._changed:
-                self.entered += 1
-                self.inside += 1
-                self.most = max(self.most, self.inside)
-                self._changed.notify_all()
-            try:
-                _ = self._let_go.wait(LONG)
-                return real(index, text, limit=limit, offset=offset)
-            finally:
-                with self._changed:
-                    self.inside -= 1
-
-        monkeypatch.setattr(Index, 'search', held)
-
-    def wait_entered(self, count: int) -> bool:
-        with self._changed:
-            return self._changed.wait_for(lambda: self.entered >= count, timeout=15)
-
-    def release(self) -> None:
-        self._let_go.set()
-
-    def hold_again(self) -> None:
-        self._let_go.clear()
-
-
-@contextmanager
-def holding(monkeypatch: pytest.MonkeyPatch) -> Generator[Held]:
-    """Every search held until released; all are released when the block ends."""
-    held = Held(monkeypatch)
-    try:
-        yield held
-    finally:
-        held.release()
 
 
 def _limit(monkeypatch: pytest.MonkeyPatch, seconds: float, operation: str = 'A8') -> None:
@@ -865,98 +853,130 @@ class Arrivals:
             return self._changed.wait_for(lambda: self.seen >= count, timeout=15)
 
 
-def test_three_searches_run_at_once_and_a_fourth_waits_its_turn(
-    loaded_release: State, release: Release, monkeypatch: pytest.MonkeyPatch
+def _app(release: Release, processes: int | None) -> FastAPI:
+    if processes is None:
+        return create_app(search=release.index)
+    return create_app(search=release.index, search_processes=processes)
+
+
+def test_as_many_searches_run_at_once_as_there_are_processes_and_one_more_waits_its_turn(
+    loaded_release: State, release: Release, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Given three searches that have not returned, when a fourth is asked, then it is neither run nor refused: it is
-    still unanswered after another read was, and once the three have ended it is 200."""
+    """Given three search processes and three searches that have not returned, when a fourth is asked, then it is
+    neither run nor refused: it is still unanswered after another read was, and once the three have ended it is 200."""
     del loaded_release
-    app = Arrivals(create_app(search=release.index))
+    probe = Probe(monkeypatch, tmp_path / 'probe')
+    app = Arrivals(_app(release, 3))
     _limit(monkeypatch, LONG)
 
     with (
         TestClient(app, follow_redirects=False) as running,
         ThreadPoolExecutor(4) as pool,
-        holding(monkeypatch) as held,
+        probe.holding(),
     ):
         first = [pool.submit(running.get, searching('lump')) for _ in range(3)]
-        assert held.wait_entered(3), f'{held.entered} searches run at once'
+        assert probe.wait_began(3), f'{probe.began} searches run at once'
         fourth = pool.submit(running.get, searching('gamma'))
         assert app.wait_seen(4)
         assert running.get(concept_path('C1')).status_code == 200
         assert not fourth.done(), fourth.result().text
-        assert held.entered == 3
-        held.release()
+        assert probe.began == 3
+        probe.release()
         statuses = [future.result(timeout=20).status_code for future in (*first, fourth)]
 
     assert statuses == [200] * 4
-    assert held.most == 3
+    assert probe.most == 3
 
 
-def test_a_search_that_gets_no_place_in_a_quarter_of_the_limit_is_refused_then_and_never_runs(
-    loaded_release: State, release: Release, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(('processes', 'places'), [(None, 4), (2, 2)], ids=['4 by default', '2'])
+def test_a_search_that_gets_no_place_in_a_quarter_of_the_limit_is_refused_then_and_never_runs(  # noqa: PLR0913, PLR0917
+    loaded_release: State,
+    release: Release,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    processes: int | None,
+    places: int,
 ) -> None:
-    """Else under a load just above what the places can do, every search would begin so late that none is answered."""
+    """Given as many searches running as there are search processes, one limit for all of them, then a further one is
+    503 after a quarter of the time limit and never runs, and the others are answered; then eight short searches at
+    once are all answered. Else under a load just above what the places can do, every search would begin so late that
+    none is answered."""
     del loaded_release
+    probe = Probe(monkeypatch, tmp_path / 'probe')
+
     with (
-        TestClient(create_app(search=release.index), follow_redirects=False) as running,
-        ThreadPoolExecutor(4) as pool,
-        holding(monkeypatch) as held,
+        TestClient(_app(release, processes), follow_redirects=False) as running,
+        ThreadPoolExecutor(8) as pool,
+        probe.holding(),
     ):
         _limit(monkeypatch, LONG)
-        first = [pool.submit(running.get, searching('lump')) for _ in range(3)]
-        assert held.wait_entered(3)
+        first = [pool.submit(running.get, searching('lump')) for _ in range(places)]
+        assert probe.wait_began(places), f'only {probe.began} searches run at once'
         _limit(monkeypatch, 4 * SHORT)
-        fourth = pool.submit(running.get, searching('gamma'))
-        _ = wait([fourth], timeout=2 * SHORT)  # past the quarter; a place comes free then, long before the limit
-        held.release()
-        _unanswered(fourth.result(timeout=20))
-        assert [future.result(timeout=20).status_code for future in first] == [200] * 3
+        further = pool.submit(running.get, searching('gamma'))
+        _ = wait([further], timeout=2 * SHORT)  # past the quarter; a place comes free then, long before the limit
+        probe.release()
+        _unanswered(further.result(timeout=20))
+        assert [future.result(timeout=20).status_code for future in first] == [200] * places
+        _limit(monkeypatch, LONG)
+        eight = [pool.submit(running.get, searching('lump')) for _ in range(8)]
+        assert [future.result(timeout=20).status_code for future in eight] == [200] * 8
 
-    assert held.entered == 3
+    assert probe.began == places + 8
 
 
-def test_a_search_past_the_limit_is_unavailable_and_keeps_its_place_until_its_thread_ends(
-    loaded_release: State, release: Release, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+def test_a_search_past_the_limit_is_unavailable_and_keeps_its_place_until_its_process_is_done_with_it(
+    loaded_release: State,
+    release: Release,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Given three searches that hang past A8's limit, then each is 503 `search-unavailable` with `Retry-After`, naming
-    the state; a fourth is too, without ever running, though the three requests have ended (its waiting counts). Once
-    the three threads have ended the next is answered, and three can run at once again: the one that gave up waiting
-    took no place with it."""
+    """Given two searches in two stopped search processes past A8's limit, then each is 503 `search-unavailable` with
+    `Retry-After`, naming the state; a third is refused a place, though the two requests have ended, and never runs.
+    Once the processes go on the next is answered, and two can run at once again: the one that gave up waiting took no
+    place with it."""
     del loaded_release
+    probe = Probe(monkeypatch, tmp_path / 'probe')
+    others = pids()  # the shared service's
+
     with (
-        TestClient(create_app(search=release.index), follow_redirects=False) as running,
-        ThreadPoolExecutor(3) as pool,
-        holding(monkeypatch) as held,
+        TestClient(_app(release, 2), follow_redirects=False) as running,
+        ThreadPoolExecutor(2) as pool,
     ):
         _limit(monkeypatch, SHORT)
-        answers = list(pool.map(running.get, [searching('lump')] * 3, timeout=20))
-        assert (held.entered, held.inside) == (3, 3)
-        fourth = running.get(searching('gamma'))
-        assert held.entered == 3, 'a fourth search ran while three threads were running'
+        with stopped(2, beside=others):
+            answers = list(pool.map(running.get, [searching('lump')] * 2, timeout=20))
+            _limit(monkeypatch, 4 * SHORT)
+            third = pool.submit(running.get, searching('gamma'))
+            _ = wait([third], timeout=2 * SHORT)  # past the quarter: a third that waits in the pool would now run
 
-        for response in (*answers, fourth):
+        refused = [*answers, third.result(timeout=20)]
+        for response in refused:
             _unanswered(response)
-        assert [record.getMessage().endswith(f'no answer within {SHORT} s') for record in caplog.records] == [True] * 4
+        messages = [record.getMessage() for record in caplog.records if record.getMessage().startswith('no search (')]
+        assert ['no answer within' in message for message in messages] == [True] * 3, messages
+        for response in refused:  # the number in a reader's refusal finds the line about it
+            assert sum(trace_of(response)['trace'] in message for message in messages) == 1, messages
 
-        held.release()
         _limit(monkeypatch, LONG)
         assert answered(running, searching('gamma'))['total'] == 3
-        held.hold_again()
-        before = held.entered
-        again = [pool.submit(running.get, searching('lump')) for _ in range(3)]
-        assert held.wait_entered(before + 3), f'only {held.entered - before} searches run at once afterwards'
-        held.release()
-        assert [future.result(timeout=20).status_code for future in again] == [200] * 3
+        before = probe.began
+        assert before <= 3, 'the search that got no place ran'
+        with probe.holding():
+            again = [pool.submit(running.get, searching('lump')) for _ in range(2)]
+            assert probe.wait_began(before + 2), f'only {probe.began - before} searches run at once afterwards'
+        assert [future.result(timeout=20).status_code for future in again] == [200] * 2
 
 
 def test_the_other_routes_answer_while_more_searches_hang_than_the_pool_has_connections(
-    loaded_release: State, release: Release, monkeypatch: pytest.MonkeyPatch
+    loaded_release: State, release: Release, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Given twelve searches unanswered, three running and nine waiting, more than the ten connections of the pool, when
     a concept and a list are read, then both are answered: no search holds the loop or a connection meanwhile."""
     del loaded_release
-    app = Arrivals(create_app(search=release.index))
+    probe = Probe(monkeypatch, tmp_path / 'probe')
+    app = Arrivals(_app(release, 3))
     _limit(monkeypatch, LONG)
     for operation in ('A2', 'A4'):
         _limit(monkeypatch, BACKSTOP, operation)
@@ -964,15 +984,15 @@ def test_the_other_routes_answer_while_more_searches_hang_than_the_pool_has_conn
     with (
         TestClient(app, follow_redirects=False) as running,
         ThreadPoolExecutor(12) as pool,
-        holding(monkeypatch) as held,
+        probe.holding(),
     ):
         searches = [pool.submit(running.get, searching('lump')) for _ in range(12)]
         assert app.wait_seen(12)
-        assert held.wait_entered(3), f'{held.entered} searches run at once'
+        assert probe.wait_began(3), f'{probe.began} searches run at once'
         concept = running.get(concept_path('C1'))
         children = running.get(f'{concept_path("C1")}/children')
         unanswered = sum(not future.done() for future in searches)
-        held.release()
+        probe.release()
         statuses = [future.result(timeout=20).status_code for future in searches]
 
     assert (concept.status_code, children.status_code) == (200, 200), concept.text
@@ -980,31 +1000,37 @@ def test_the_other_routes_answer_while_more_searches_hang_than_the_pool_has_conn
     assert statuses == [200] * 12
 
 
-def test_one_deadline_holds_for_the_resolve_the_search_and_the_items_together(
-    database: Database, loaded_release: State, reader: Reader, release: Release, monkeypatch: pytest.MonkeyPatch
+def test_one_deadline_holds_for_the_resolve_the_search_and_the_items_together(  # noqa: PLR0913, PLR0917
+    database: Database,
+    loaded_release: State,
+    reader: Reader,
+    release: Release,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     """Given a limit of 3 seconds and a resolve, a search and a read of the items each delayed by 0.4 of it (the
     catalogue locked, the search held, `concepts` locked), then 503: each is within the limit, the three together are
     past it. The delays are lower bounds: a service with one deadline is 503 however slow the machine; a slow machine
     can only hide a service with more than one."""
+    probe = Probe(monkeypatch, tmp_path / 'probe')
     limit = 3.0
     delay = 0.4 * limit
     _limit(monkeypatch, limit)
 
     with (
-        TestClient(create_app(search=release.index), follow_redirects=False) as running,
+        TestClient(_app(release, 1), follow_redirects=False) as running,
         ThreadPoolExecutor(1) as pool,
         locked_table(database, f'"{loaded_release.schema}".concepts') as let_items,
         locked_table(database, 'oncospec.states') as let_resolve,
-        holding(monkeypatch) as held,
+        probe.holding(),
     ):
         asked = pool.submit(running.get, searching('gamma'))
         assert wait_for_lock_waiters(database, reader, 1)
         _ = wait([asked], timeout=delay)
         let_resolve()
-        assert held.wait_entered(1)
+        assert probe.wait_began(1)
         _ = wait([asked], timeout=delay)
-        held.release()
+        probe.release()
         _ = wait([asked], timeout=delay)
         let_items()
         response = asked.result(timeout=20)
@@ -1025,7 +1051,7 @@ def test_a_store_that_does_not_answer_within_a8s_limit_is_store_unavailable(
     _limit(monkeypatch, 0.5)
 
     with (
-        TestClient(create_app(search=release.index), follow_redirects=False) as running,
+        TestClient(create_app(search=release.index, search_processes=1), follow_redirects=False) as running,
         locked_table(database, name),
     ):
         response = running.get(searching('gamma'))
@@ -1045,12 +1071,12 @@ def _take_away(database: Database, reader: Reader) -> None:
 
 
 def test_a_store_gone_before_the_search_is_store_unavailable(
-    database: Database, reader: Reader, client: TestClient
+    database: Database, reader: Reader, own_client: TestClient
 ) -> None:
-    assert client.get(searching('gamma')).status_code == 200
+    assert own_client.get(searching('gamma')).status_code == 200
     try:
         _take_away(database, reader)
-        response = client.get(searching('gamma'))
+        response = own_client.get(searching('gamma'))
     finally:
         administer(f'alter database "{database.name}" allow_connections true')
 
@@ -1058,16 +1084,27 @@ def test_a_store_gone_before_the_search_is_store_unavailable(
     assert response.headers.get('retry-after', '').isdigit()
 
 
-def test_a_store_gone_while_the_search_runs_is_store_unavailable_naming_the_state(
-    database: Database, reader: Reader, client: TestClient, monkeypatch: pytest.MonkeyPatch
+def test_a_store_gone_while_the_search_runs_is_store_unavailable_naming_the_state(  # noqa: PLR0913, PLR0917
+    database: Database,
+    reader: Reader,
+    loaded_release: State,
+    release: Release,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
+    del loaded_release
+    probe = Probe(monkeypatch, tmp_path / 'probe')
     _limit(monkeypatch, LONG)
     try:
-        with ThreadPoolExecutor(1) as pool, holding(monkeypatch) as held:
-            asked = pool.submit(client.get, searching('gamma'))
-            assert held.wait_entered(1)
+        with (
+            TestClient(_app(release, 1), follow_redirects=False) as running,
+            ThreadPoolExecutor(1) as pool,
+            probe.holding(),
+        ):
+            asked = pool.submit(running.get, searching('gamma'))
+            assert probe.wait_began(1)
             _take_away(database, reader)
-            held.release()
+            probe.release()
             response = asked.result(timeout=40)
     finally:
         administer(f'alter database "{database.name}" allow_connections true')

@@ -123,9 +123,10 @@ _DECLARING = {
     f'{RDFS}Datatype': 'rdfs:Datatype',
     f'{RDF}Description': 'rdf:Description',
 }
-_R = re.compile(re.escape(NS) + r'(R\d+)')
-_P = re.compile(re.escape(THESAURUS) + r'(P\d+)')
-_A = re.compile(re.escape(THESAURUS) + r'A\d+')
+_R = re.compile(re.escape(NS) + r'(R[0-9]+)')
+_P = re.compile(re.escape(THESAURUS) + r'(P[0-9]+)')
+_A = re.compile(re.escape(THESAURUS) + r'A[0-9]+')
+_OTHER_DIGITS = re.compile(r'(?![A-Z][0-9]+$)[A-Z]\d+')
 _CODE = f'{THESAURUS}NHC0'
 _STATUS = 'P310'
 _SEMANTIC_TYPE = 'P106'
@@ -147,8 +148,8 @@ MAX_CLOSURE = 16_000_000
 them."""
 _PROPERTIES = frozenset({f'{OWL}AnnotationProperty', f'{OWL}ObjectProperty'})
 _KIND_CODE = re.compile(contract.pattern('kind'))
-_BOUNDED_CONCEPT = re.compile(rf'C[1-9]\d{{0,{MAX_CODE_LENGTH - 2}}}')
-_KIND = {'role': re.compile(re.escape(NS) + r'(R\d+)'), 'association': re.compile(re.escape(NS) + r'(A\d+)')}
+_BOUNDED_CONCEPT = re.compile(rf'C[1-9][0-9]{{0,{MAX_CODE_LENGTH - 2}}}')
+_KIND = {'role': re.compile(re.escape(NS) + r'(R[0-9]+)'), 'association': re.compile(re.escape(NS) + r'(A[0-9]+)')}
 
 
 @dataclass
@@ -216,6 +217,8 @@ def build(source: Path, state_dir: Path, *, history: Path | None) -> None:
     check_target(state_dir)
     release, read = sources.read_xml(source, _read, 'release file')
     version = ncit_release.check_version(source.name, release.versions, release.dates)
+    if not release.concepts:
+        raise BuildError(f'{source.name}: holds no concept (owl:Class)')
     for axiom in release.pending:
         _attach(axiom, release)
     _check_kinds(release)
@@ -252,6 +255,8 @@ def _subject(element: Element, release: _Release, properties: set[str]) -> None:
         if about in properties:
             raise BuildError(f"{_local(about)}: declared twice, so neither declaration is the property's")
         properties.add(about)
+    if _OTHER_DIGITS.fullmatch(_local(about)):
+        raise BuildError(f'{quoted(_local(about))}: a code with other digits than 0 to 9, which no address can name')
     release.subjects.add(about)
 
 
@@ -485,6 +490,8 @@ def _collection(code: str, item: Element, *, defining: bool) -> tuple[str, Eleme
     if defining and operator != 'intersectionOf':
         raise BuildError(f'{code}: an owl:equivalentClass holding a {operator}, not an intersection')
     expect_attributes(code, collection, frozenset({_PARSE_TYPE}))
+    if (parsed := collection.get(_PARSE_TYPE)) != 'Collection':
+        raise BuildError(f'{code}: an {operator} with the parseType {parsed!r}, not Collection, states no members')
     no_text(code, collection)
     return operator, collection
 

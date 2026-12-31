@@ -23,6 +23,8 @@ from oncospec import contract
 from oncospec import search
 from oncospec import store
 from oncospec.service import create_app
+from oncospec.service.reads import PASSWORD
+from oncospec.service.reads import USER
 from tests.hierarchy_support import EVEN
 from tests.hierarchy_support import MANY
 from tests.hierarchy_support import TOP
@@ -32,10 +34,12 @@ from tests.ncit_support import role
 from tests.ncit_support import write_history
 from tests.service_support import assert_problem
 from tests.service_support import concept_path
+from tests.service_support import made_role
 from tests.service_support import with_query
 from tests.store_support import FIXTURE_VERSION
 from tests.store_support import SYNTHETIC_VERSION
 from tests.store_support import load_current
+from tests.store_support import made_database
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -143,6 +147,7 @@ NOT_CRAWLED: Final = {
                 'data-elements/{id}/versions',
                 'data-elements/{id}@{v}/related',
                 'data-elements/{id}@{v}/related-counts',
+                'data-elements/{id}@{v}/related-groups',
                 'value-domains/{id}@{v}/permissible-values',
                 *(
                     f'{kind}/{{id}}@{{v}}{rest}'
@@ -160,6 +165,14 @@ NOT_CRAWLED: Final = {
         'read from an export, and some checked against a release; two of each: tests/test_service_registry_rules.py, '
         + 'test_no_tag_of_one_export_validates_a_read_of_another_that_holds_the_same_items and '
         + 'test_the_old_tag_gets_the_answer_in_full_once_another_ncit_release_is_activated',
+    ),
+    **dict.fromkeys(
+        [
+            f'/registry/{name}'
+            for name in ('contexts', 'workflow-statuses', 'registration-statuses', 'classification-schemes')
+        ],
+        'read from an export and kept in memory; two exports: tests/test_service_registry_lists.py, '
+        + 'test_after_an_activation_each_list_is_the_new_exports_and_an_old_tag_gets_it_in_full',
     ),
     '/terminology/{t}@{v}/concepts:replacements': 'a POST, never stored; two states: '
     + 'tests/test_service_replacements.py, test_current_reads_the_current_releases_rows_and_names_it',
@@ -248,7 +261,7 @@ def client(database: Database, reader: Reader, tmp_path: Path) -> Iterator[TestC
     _ = load_current(database, *states)
     for state in states:
         _ = search.build(state, tmp_path / 'index')
-    with TestClient(create_app(search=tmp_path / 'index'), follow_redirects=False) as running:
+    with TestClient(create_app(search=tmp_path / 'index', search_processes=1), follow_redirects=False) as running:
         yield running
 
 
@@ -297,15 +310,13 @@ def test_each_release_answers_its_own_list_of_semantic_types(client: TestClient)
 
 def test_current_names_the_current_release_and_its_pinned_url(client: TestClient, database: Database) -> None:
     """Given `current`, before and after an activation, then every read of it names the release current then, has the
-    pinned URL of the same read as its `Content-Location` (that URL answers the same body and tag) and may be cached
-    for a minute only."""
+    pinned URL of the same read as its `Content-Location` (that URL answers the same body and tag)."""
     for release in PINNED:
         activate(database, release)
         for page in crawl(client, 'current').values():
             assert page.answer.json()['state']['version'] == release, page.url
             location = page.url.replace('@current', f'@{release}')
             assert page.answer.headers.get('content-location') == location, page.url
-            assert page.answer.headers['cache-control'] == 'public, max-age=60, must-revalidate', page.url
             pinned = got(client, location)
             assert (pinned.answer.content, pinned.tag) == (page.answer.content, page.tag), page.url
 
@@ -313,14 +324,16 @@ def test_current_names_the_current_release_and_its_pinned_url(client: TestClient
 def test_after_an_activation_no_tag_read_from_current_before_it_validates(
     client: TestClient, database: Database
 ) -> None:
-    """Given tags read from `current`, when the other release is made current and each is sent to the same read of
-    `current` by GET and HEAD, then never 304: a first page is answered in full from the new release, and a later page,
+    """Given answers read from `current`, each of which says `no-cache`, so none is used without asking, when the other
+    release is made current and each tag is sent to the same read of `current` by GET and HEAD, then never 304: a first
+    page is answered in full from the new release, and a later page,
     whose cursor is the old release's, is refused and not to be stored."""
     before = crawl(client, 'current')
 
     activate(database, SYNTHETIC_VERSION)
 
     for name, page in before.items():
+        assert page.answer.headers['cache-control'] == 'no-cache', page.url
         for method, answer in conditional(client, page.url, page.tag):
             if name.endswith(' page 2'):
                 assert answer.status_code == 400, f'{method} {page.url}'
@@ -373,6 +386,69 @@ def test_pinned_answers_are_the_same_before_and_after_an_activation(client: Test
             earlier = pages[name]
             assert (page.url, page.tag) == (earlier.url, earlier.tag), name
             assert page.answer.content == earlier.answer.content, page.url
+
+
+def checked_against(rebuilt: TestClient, stored: list[Page]) -> tuple[set[str], list[str]]:
+    """Each stored page's tag sent to `rebuilt` at its URL by GET and HEAD, held to what `rebuilt` answers there now:
+    304 where that is the stored content, else its status and, by GET, its content. The URLs of the same content, and
+    what was answered otherwise."""
+    same: set[str] = set()
+    wrong: list[str] = []
+    for page in stored:
+        fresh = rebuilt.get(page.url)
+        if fresh.status_code == 200 and fresh.content == page.answer.content:
+            same.add(page.url)
+        status, content = (304, b'') if page.url in same else (fresh.status_code, fresh.content)
+        for method, answer in conditional(rebuilt, page.url, page.tag):
+            # `TestClient` keeps a HEAD's body; that the wire has none is test_service_http.py's claim.
+            if answer.status_code != status or (method == 'GET' and answer.content != content):
+                wrong.append(f'{method} {page.url}: {answer.status_code}, expected {status}')
+    return same, wrong
+
+
+def test_an_answer_of_one_build_of_a_version_is_checked_against_another_build_of_it(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Given every read's answer and tag from one build of 26.09d and of the synthetic version, when a corrected build
+    of 26.09d (another release date, one value-set member more, another history) is served at the same addresses from a
+    database of its own (D13), then no stored answer says it may be used without asking (`no-cache`), and each tag,
+    by GET and HEAD, gets 200 with the corrected content where the content differs, and 304 where it is the same."""
+    crawled = {version: crawl(client, version) for version in (*PINNED, 'current')}
+    stored = [page for pages in crawled.values() for page in pages.values()]
+    stored += [got(client, url) for url in (*LISTINGS, *STATELESS)]
+    assert {page.url: page.answer.headers['cache-control'] for page in stored} == {
+        page.url: 'no-cache' for page in stored
+    }
+    (tmp_path / 'corrected').mkdir()
+    corrected = build_hierarchy_state(
+        tmp_path / 'corrected' / FIXTURE_VERSION,
+        even=True,
+        dated='September 29, 2026',
+        extra=_value_set(SYNTHETIC_VERSION) + _declarations(FIXTURE_VERSION),
+        history=write_history(tmp_path / 'corrected', f'{RICH}|retire|02-Feb-21|null', version=FIXTURE_VERSION),
+    )
+    unchanged = tmp_path / SYNTHETIC_VERSION
+
+    with made_database() as second, monkeypatch.context() as patch:
+        patch.setenv('PGDATABASE', second.name)  # `Database.run` connects to the database this names
+        with made_role(second) as role:
+            patch.setenv(USER, role.user)
+            patch.setenv(PASSWORD, role.password)
+            _ = load_current(second, corrected, unchanged)
+            for state in (corrected, unchanged):
+                _ = search.build(state, tmp_path / 'corrected' / 'index')
+            app = create_app(search=tmp_path / 'corrected' / 'index', search_processes=1)
+            with TestClient(app, follow_redirects=False) as rebuilt:
+                same, wrong = checked_against(rebuilt, stored)
+
+    assert not wrong, '\n'.join(wrong)
+    # Not vacuous: every read of the corrected release differs, none of the release built the same does.
+    assert not same & {page.url for name in (FIXTURE_VERSION, 'current') for page in crawled[name].values()}
+    # Its search is left out: an index made again names itself anew, in the answer and its cursor.
+    unchanged_reads = {
+        page.url for name, page in crawled[SYNTHETIC_VERSION].items() if not name.startswith(SEARCH_PATH)
+    }
+    assert same >= unchanged_reads | {'/terminology', *STATELESS}
 
 
 _CONCEPT: Final = '/terminology/{t}@{v}/concepts/{code}'

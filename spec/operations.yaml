@@ -377,10 +377,11 @@ registry:
     scope: later
     source: derived
   - id: B14
-    title: Data elements related to one, and their counts
+    title: Data elements related to one, their counts and their groups
     form:
-      - GET /registry/data-elements/{id}@{v}/related?terminology=&objectClass=&property=&valueDomain=&retired=&cursor=
+      - GET /registry/data-elements/{id}@{v}/related?terminology=&objectClass=&property=&valueDomain=&component=&primary=&concepts=&domain=&retired=&cursor=
       - GET /registry/data-elements/{id}@{v}/related-counts?terminology=&retired=
+      - GET /registry/data-elements/{id}@{v}/related-groups?terminology=&retired=
     requests: []
     mcp_tools: []
     scope: in
@@ -388,6 +389,7 @@ registry:
     note: >-
       Our own addition (D39): no tracker request asks for it. Each element is told by its object class, its property and
       its value domain, in words worked out here; the answer says so and names the rule's version.
+      The read of the groups (`related-groups`) is our own addition too; the owner agreed to it on 2026-12-30 (#182).
 
 bridge:
   - id: S1

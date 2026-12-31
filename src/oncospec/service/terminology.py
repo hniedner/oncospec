@@ -16,7 +16,6 @@ from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route'
 
 from oncospec import store
 from oncospec.queries import document_of
-from oncospec.service.answers import CURRENT_CACHE
 from oncospec.service.answers import CodeParam
 from oncospec.service.answers import TerminologyParam
 from oncospec.service.answers import VersionParam
@@ -109,7 +108,7 @@ class Terminology:
             terminology = terminologies.setdefault(entry.state.source, {'terminology': entry.state.source})
             if entry.current:
                 terminology['current'] = entry.state.version
-        return tagged(request, {'terminologies': list(terminologies.values())}, {'Cache-Control': CURRENT_CACHE})
+        return tagged(request, {'terminologies': list(terminologies.values())})
 
     async def list_versions(self, request: Request, t: TerminologyParam) -> Response:
         """A1: every loaded state of `t`, in load order, with its release's date where it is read and whether
@@ -119,7 +118,7 @@ class Terminology:
             {'version': entry.state.version, **({} if date is None else {'date': date}), 'current': entry.current}
             for entry, date in await self._states_of(t)
         ]
-        return tagged(request, {'terminology': t, 'versions': versions}, {'Cache-Control': CURRENT_CACHE})
+        return tagged(request, {'terminology': t, 'versions': versions})
 
     async def list_channels(self, request: Request, t: TerminologyParam) -> Response:
         """A1: the channels of `t` that name a state: `current`, the only one, when it names one."""
@@ -129,7 +128,7 @@ class Terminology:
             for entry, _date in await self._states_of(t)
             if entry.current
         ]
-        return tagged(request, {'terminology': t, 'channels': channels}, {'Cache-Control': CURRENT_CACHE})
+        return tagged(request, {'terminology': t, 'channels': channels})
 
     async def _states_of(self, terminology: str) -> list[tuple[store.Loaded, str | None]]:
         states = await listed(self.reads, 'A1', TERMINOLOGY, terminology)

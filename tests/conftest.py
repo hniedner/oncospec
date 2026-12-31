@@ -7,6 +7,7 @@ import pytest
 
 from oncospec import store
 from oncospec.service import create_app
+from tests.search_support import search_processes
 from tests.service_support import Reader
 from tests.service_support import load_fixture_state
 from tests.service_support import made_role
@@ -66,3 +67,16 @@ def two_states(database: Database, reader: Reader, tmp_path: Path) -> Iterator[T
     _ = load_fixture_state(database, tmp_path)
     with TestClient(create_app(), follow_redirects=False) as running:
         yield running
+
+
+@pytest.fixture
+def no_search_process_left() -> Iterator[None]:
+    """After the test, and after its other fixtures have ended, no search process it started runs; one that does is
+    killed, so that it fails this test alone."""
+    before = set(search_processes())
+    yield
+    left = [process for process in search_processes() if process not in before]
+    for process in left:
+        process.kill()
+        process.join(10)
+    assert not left, f'{len(left)} search processes were left behind'
