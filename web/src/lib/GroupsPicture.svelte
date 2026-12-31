@@ -5,6 +5,7 @@
 	import type { Release } from './address';
 	import type { Choice, GroupChoice, Parts } from './element';
 	import { emptyOf, entriesOf, headingOf, remainderOf, sameChoice, type Entry, type Groups } from './groups';
+	import GroupsDrawing from './GroupsDrawing.svelte';
 	import GroupsList from './GroupsList.svelte';
 
 	interface Props {
@@ -64,8 +65,8 @@
 			<p class="quiet">{where}</p>
 			{#await drawing()}
 				<p class="quiet">Loading the picture…</p>
-			{:then { GroupsDrawing }}
-				<GroupsDrawing {entries} {by} {chosen} label={headingOf(groups, by)} onpress={press} />
+			{:then { GraphView }}
+				<GroupsDrawing {GraphView} {entries} {by} {chosen} label={headingOf(groups, by)} onpress={press} />
 			{:catch}
 				<p role="status">The picture did not load. The list has the same groups.</p>
 			{/await}

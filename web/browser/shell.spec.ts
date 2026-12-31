@@ -111,3 +111,17 @@ test('the graph adds at most 200 kB of script, and the styles stay within 20 kB'
 	expect(added).toBeLessThanOrEqual(200_000);
 	expect(await total('stylesheet')).toBeLessThanOrEqual(20_000);
 });
+
+test('the page of a data element stays within 100 kB of script, compressed, until a picture is opened', async ({
+	page
+}) => {
+	const total = weighed(page);
+
+	await page.goto('/ncit@99.02b/data-elements/2006895@1', { waitUntil: 'networkidle' });
+
+	await expect(page.getByRole('table', { name: /^Data elements related to/ })).toBeVisible(); // the weight is that of the page with its related elements
+	const scripts = await total('script');
+	expect(scripts).toBeGreaterThan(20_000); // the scripts were seen at all
+	expect(scripts).toBeLessThanOrEqual(100_000);
+	expect(await total('stylesheet')).toBeLessThanOrEqual(20_000);
+});
