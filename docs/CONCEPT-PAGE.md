@@ -108,7 +108,7 @@ A page's address is the API's address of the same thing, without `/terminology`:
 | Start | `/` for the current release, `/ncit@26.09d` for a chosen one |
 | A concept | `/ncit@26.09d/concepts/C4817` |
 | A search | `/ncit@26.09d/search?q=herceptin` |
-| Later, a data element | `/cadsr@2026-07-01/data-elements/...`, by the form its API route gets |
+| A data element | `/ncit@26.09d/data-elements/2181650@1`: read from the caDSR export that is current, its concepts with this NCIt release |
 
 - **The release is always in it,** but for the start page of the current one. `/ncit@current/concepts/C4817` is accepted
   and replaced by the address with the release of today, also in the browser's history, so Back does not loop and a
@@ -125,6 +125,18 @@ A page's address is the API's address of the same thing, without `/terminology`:
 
   An unknown parameter or value is not followed: the default is shown, and the page says so. A name that is no short word
   is not quoted, since it could say anything.
+- **A data element** (#172) has the release of NCIt in its address, since its concepts, the links to them and what is
+  narrower or broader hang on it. The caDSR export is always the current one (D37), so no address names it; the page does.
+  What is chosen in the grid stands in `class` and `property`, only together, and `domain`, by the names of the grid's
+  groups: `?class=same&property=same&domain=overlap`.
+  - **What it is for:** a curator sees whether there is already a data element like this one, and in which of its three
+    parts another differs: "15 of them differ only in the value domain".
+  - **The grid says fewer words than the table.** Its "same primary", "narrower" and "broader" are the table's. "Not
+    related" holds the table's "no primary concept" too. Of the value domains, "same" holds the same domain and the same
+    meanings; "overlap" holds "all these meanings and more", "part of these meanings", "half or more in common" and "same
+    kind of entry".
+  - **Not asked for:** data elements that are retired and archived are not listed; the API has them with `retired=include`.
+    A change of the release keeps the data element and drops the choice, since the words can differ in another release.
 - **The arrangement goes along** to the next concept, through a search, and to another release; group, filter, order and page do
   not. Filter, order and page are those of the parents and children; the other groups' own are not in the address.
 - **Not in it:** the divider's place, and what was opened or moved in the graph.
@@ -181,7 +193,8 @@ percentile, with an empty browser cache. Sizes are compressed with gzip.
 By the packages' own figures the table takes 29.5 kB and Svelte 14.2 kB, so SvelteKit and our own pages have 56 kB of
 the first line. An empty SvelteKit page was measured in #114: 33 kB with Svelte, which leaves about 37 kB for our own
 pages. The graph was put at SvelteKG's 18 kB and its drawing of 168 kB, and its limit at 190 kB. Measured on the built page
-(#118), the package's part that we use is 192 kB and our own 2 kB, so the limit is 200 kB.
+(#118), the package's part that we use is 192 kB and our own 2 kB, so the limit is 200 kB. With SvelteKG 0.4.0 the two are 199.0 kB
+together (30 December 2026).
 
 Measured for the tree (#138) on 28 December 2026, on the owner's Mac against release 26.09d, in headless Chromium, with
 C162272: its first 100 paths, 973 rows, stood 0.06 s after the press; a key took at most 0.02 s.

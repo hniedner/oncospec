@@ -7,7 +7,6 @@
 	import { childrenDrawn, MOST, type Edge, type Node } from './graph';
 	import { GRAPH_STYLE, TYPE_LABELS } from './graph-look';
 	import type { GraphState } from './graph.svelte';
-	import { Regrown } from './regrown';
 	import type { Row } from './relations';
 
 	interface Props {
@@ -44,24 +43,11 @@
 		return shown < all ? { shown, all } : undefined;
 	});
 
-	// A graph that has grown would get another picture, with fewer names in some cases
-	const regrown = new Regrown(() => {
-		if (!graph.grown) drawing?.relayout();
-	});
-	function showAll() {
-		regrown.moved = false;
-		drawing?.fit();
-	}
-	function zoom(by: 'zoomIn' | 'zoomOut') {
-		regrown.moved = true;
-		drawing?.[by]();
-	}
-
 	const nameOf = (code: string) => nodes.get(code)?.data.name ?? rows.find((row) => row.code === code)?.name ?? code;
 	const written = (count: number) => count.toLocaleString('en-US');
 
 	async function open(code: string) {
-		if (await graph.open(code)) showAll();
+		if (await graph.open(code)) drawing?.fit();
 	}
 	/** For a button that goes with its own press: the focus stays in the graph. */
 	function pressed(act: () => void) {
@@ -76,7 +62,6 @@
 	$effect(() => {
 		if (shape === laid) return;
 		laid = shape;
-		regrown.moved = false;
 		if (view !== 'table') void tick().then(() => drawing?.relayout());
 	});
 </script>
@@ -86,7 +71,7 @@
 {/snippet}
 
 <div bind:this={root} class="concept-graph" tabindex="-1">
-	<div class="drawing" {@attach regrown.attach}>
+	<div class="drawing">
 		<GraphView
 			bind:this={drawing}
 			nodes={graph.picture.nodes}
@@ -97,7 +82,7 @@
 			graphStyle={GRAPH_STYLE}
 			typeLabels={TYPE_LABELS}
 			gestures="shared"
-			controls={false}
+			controls="below"
 			selected={graph.chosen}
 			pointedNode={graph.rowPointed}
 			onnodepoint={(node) => (graph.nodePointed = node?.id)}
@@ -117,32 +102,6 @@
 
 	<!-- What comes and goes here has its room kept: else a choice would resize the drawing, and move the node clicked. -->
 	<div class="told">
-		<!-- The package's own lie over the drawing, and there over names. -->
-		<div role="group" aria-label="View of the graph" class="row zoom">
-			<button
-				type="button"
-				class="plain"
-				aria-label="Zoom in"
-				title="Zoom in"
-				onclick={() => {
-					zoom('zoomIn');
-				}}
-			>
-				+
-			</button>
-			<button
-				type="button"
-				class="plain"
-				aria-label="Zoom out"
-				title="Zoom out"
-				onclick={() => {
-					zoom('zoomOut');
-				}}
-			>
-				−
-			</button>
-			<button type="button" class="plain" onclick={showAll}>Show all</button>
-		</div>
 		{#if chosen}
 			<p class="row chosen">
 				<ConceptLink {release} concept={{ code: chosen.id, name: chosen.data.name }} />
@@ -223,7 +182,7 @@
 						onclick={() => {
 							pressed(() => {
 								graph.restart();
-								showAll();
+								drawing?.fit();
 							});
 						}}
 					>

@@ -1,17 +1,29 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { conceptPath, isCode, releaseName, searchPath, startPath, type Release, type View } from './address';
+	import {
+		conceptPath,
+		elementPath,
+		isCode,
+		isItem,
+		releaseName,
+		searchPath,
+		startPath,
+		type Release,
+		type View
+	} from './address';
 
 	interface Props {
 		releases: Release[];
 		/** The release of the page; nothing where the address names none that is loaded. */
 		release: Release | undefined;
 		code: string | undefined;
+		/** The data element of the page, by id and version. */
+		item?: string | undefined;
 		/** What the page has searched for, where it is that of a search. */
 		searched: string;
 		arrangement: View;
 	}
-	let { releases, release, code, searched, arrangement }: Props = $props();
+	let { releases, release, code, item, searched, arrangement }: Props = $props();
 	// Written to by the reader's choice, and set again when the page's release changes.
 	let chosen = $derived(release ? releases.indexOf(release) : -1);
 
@@ -19,7 +31,8 @@
 		event.preventDefault();
 		const other = releases[chosen];
 		if (!other) return;
-		if (searched) await goto(searchPath(other, searched, arrangement));
+		if (item && isItem(item)) await goto(elementPath(other, item));
+		else if (searched) await goto(searchPath(other, searched, arrangement));
 		else await goto(code && isCode(code) ? conceptPath(other, code, arrangement) : startPath(other));
 	}
 </script>

@@ -205,6 +205,25 @@ button {
 	gap: 0 2rem;
 }
 
+/* The parts of a data element, of equal rank. */
+.parts {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+	gap: 0.75rem;
+	margin-top: 0.75rem;
+}
+
+.part {
+	padding: 0.4rem 0.9rem;
+	border: 1px solid var(--line);
+	border-radius: 0.5rem;
+	background: var(--surface);
+}
+
+.part h2 {
+	margin-top: 0.25rem;
+}
+
 /* Folded, the hierarchy is its heading alone, below the rest. It stays in the page, so what was opened in it stays so. */
 .halves.folded {
 	display: block;
@@ -540,11 +559,6 @@ summary h2 {
 	scroll-margin: 0.5rem;
 }
 
-.concept-graph .zoom {
-	float: inline-end;
-	margin: 0.3rem 0 0 1rem;
-}
-
 .concept-graph .told p {
 	margin: 0.3rem 0 0;
 }
@@ -714,7 +728,7 @@ button[aria-disabled='true'] {
 
 	.concept-graph > .told {
 		flex: none;
-		min-height: 5.5rem;
+		min-height: 5rem;
 	}
 
 	/* In half a pane the names need smaller letters: with the usual ones a third of 16 large concepts lost names (#118). */

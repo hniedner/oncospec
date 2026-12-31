@@ -10,9 +10,7 @@ export const GRAPH_STYLE = {
 		parent: { shape: 'triangle', color: '#8b5cf6', size: 15 },
 		branch: { shape: 'circle', color: '#0a7fc2' },
 		leaf: { shape: 'diamond', color: '#5f8a2f' }
-	},
-	// The package's own orange has too little contrast on the light surface
-	states: { node: { selected: { borderColor: '#d97706' } } }
+	}
 } as const satisfies GraphStyle;
 
 export const TYPE_LABELS = {

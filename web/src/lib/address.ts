@@ -31,6 +31,12 @@ export const startPath = ({ terminology, version, current }: Release) => (curren
 export const conceptPath = ({ terminology, version }: Release, code: string, view: View = 'side') =>
 	`/${terminology}@${version}/concepts/${code}${tableSearch({ view, filter: '', order: '', page: 1 })}`;
 
+/** A data element's page; `item` is its public id and version, `2181650@1`. */
+export const elementPath = ({ terminology, version }: Release, item: string) =>
+	`/${terminology}@${version}/data-elements/${item}`;
+
+export const isItem = (text: string) => /^[1-9][0-9]{0,9}@[0-9]{1,4}(\.[0-9]{1,4})?$/.test(text);
+
 /** The page of a search for a text; the arrangement the reader is in goes along, for the concept they choose there. */
 export function searchPath({ terminology, version }: Release, text: string, view: View = 'side'): string {
 	const params = new URLSearchParams({ q: text });
