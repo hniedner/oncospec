@@ -115,6 +115,11 @@ def test_the_drawn_sample_is_the_data_elements_of_the_lowest_hash(export_zip: Pa
 def test_every_field_of_a_row_is_served_the_schemes_name_and_context_by_b7_alone(export: rd.Export) -> None:
     found = cast('dict[str, Any]', rd.coverage(export))
     assert (found['served'], found['servedByNoRoute']) == (found['fields'], {})
+    assert found['byRoute'] == {'B2 full': 45, 'B3': 80, 'B4': 10, 'B7': 9}
+    assert found['textsServed'] == found['textsOfAllRows'] == export.fields.total() > 0
+    assert found['writtenTwiceDifferently'] == {}
+    for tag in ('WORKFLOWSTATUS', 'REGISTRATIONSTATUS', 'CONTEXTNAME', 'CONTEXTVERSION'):
+        assert f'/{tag}' in rd.served_paths()['B7']
     scheme = '/CLASSIFICATIONSLIST/ClassificationScheme'
     others = set[str]().union(*(paths for route, paths in rd.served_paths().items() if route != 'B7'))
     only = {f'{scheme}/{tag}' for tag in ('PreferredName', 'ContextName', 'ContextVersion')}
@@ -282,6 +287,7 @@ def test_the_longest_lists_are_of_the_first_part_by_number_and_every_version_of_
         data_row('22', domain('99', *both), data_concept('31', thing('ObjectClass', '10'))),
         data_row('23', data_concept('32', thing('ObjectClass', '9'))),
         data_row('24', data_concept('8', thing('ObjectClass', '9'))),
+        data_row('25', data_concept('33', thing('ObjectClass', '999'))),
         *(data_row('20', version=version) for version in ('10', '2', '1')),
     )
 
@@ -290,6 +296,7 @@ def test_the_longest_lists_are_of_the_first_part_by_number_and_every_version_of_
     assert [entry['id'] for entry in export.used('object-classes', ('9', '1'))] == ['8', '32']
     assert export.used('object-classes', ('77', '1')) == []
     assert export.limits['most-versions'] == ('20', '1')
+    assert export.versions_of('20') == ['1', '2', '10']
     assert [pair[1] for pair in export.chosen() if pair[0] == '20'] == ['1', '2', '10']
     assert {('20', '1'), ('20', '2'), ('20', '10')} <= set(export.sample)
 
@@ -342,6 +349,19 @@ def test_a_part_written_otherwise_in_another_row_is_reported_by_its_kind(tmp_pat
 
     assert export.conflicts == {'object-classes': 1}
     assert set(export.users['object-classes']) == {('10', '1')}
+
+
+@pytest.mark.parametrize('field', ['VALUEMEANING', 'MEANINGDESCRIPTION', 'MEANINGCONCEPTS'])
+def test_a_meaning_written_otherwise_in_another_value_domain_is_reported(tmp_path: Path, field: str) -> None:
+    def worded(text: str) -> str:
+        return tag('PermissibleValues_ITEM', fact(VALIDVALUE='v', VMPUBLICID='500', VMVERSION='1', **{field: text}))
+
+    rows = (data_row('1', domain('200', worded('one'))), data_row('2', domain('201', worded('one'))))
+
+    assert read_rows(tmp_path, *rows).conflicts == {}
+    otherwise = read_rows(tmp_path, *rows, data_row('3', domain('202', worded('two'))))
+    assert otherwise.conflicts == {'value-meanings': 1}
+    assert cast('dict[str, Any]', rd.coverage(otherwise))['writtenTwiceDifferently'] == {'value-meanings': 1}
 
 
 def test_a_scheme_a_row_names_twice_counts_once_and_one_without_a_name_stands_last(tmp_path: Path) -> None:
@@ -425,6 +445,11 @@ def test_a_service_that_answers_as_the_export_reads_passes(export_zip: Path, ser
         assert routes[f'B7 {name}'] == {'compared': 1, 'equal': 1}
     assert report['release'] == f'ncit@{FIXTURE_VERSION}'
     assert report['notCompared'] == list(cr.NOT_COMPARED)
+    assert report['references'] == {'absent': 448, 'active': 2}
+    parts = {'value-domains': 31, 'data-element-concepts': 36, 'object-classes': 33, 'properties': 33}
+    assert report['sample']['parts'] == {**parts, 'value-meanings': 110}
+    # 36 data elements, two of them versions of one id.
+    assert (routes['B2 full']['compared'], routes['B2 versions']['compared']) == (36, 35)
     assert report['sample']['limitCases']['repeated-row'] == '6931104@1'
 
 
@@ -719,6 +744,7 @@ def test_the_times_of_every_route_are_measured_with_one_client_and_four(
         'B2 versions, 4 at once',
     } <= set(measured)
     assert 'routes' not in report
+    assert all(0 < times['p50'] <= times['p95'] for times in measured.values())
 
 
 def test_a_percentile_over_the_limit_fails_the_run(
