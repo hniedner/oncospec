@@ -328,13 +328,15 @@ def test_lists_that_no_answer_can_pair_are_counted(tmp_path: Path) -> None:
                 value('502', 'C1', 'a', '0'),
                 value('503', 'C1', 'a'),
                 value('504'),
+                value('505', 'C1,C2', 'a,b', '1'),
+                value('506', '', 'NCI Thesaurus'),
             ),
         ),
     )
 
     assert export.unpaired == {
-        'lists of origins or orders without codes': 1,
-        'lists of display orders of another length than the codes': 1,
+        'lists of origins or orders without codes': 2,
+        'lists of display orders of another length than the codes': 2,
     }
 
 
@@ -363,6 +365,19 @@ def test_a_meaning_written_otherwise_in_another_value_domain_is_reported(tmp_pat
     otherwise = read_rows(tmp_path, *rows, data_row('3', domain('202', worded('two'))))
     assert otherwise.conflicts == {'value-meanings': 1}
     assert cast('dict[str, Any]', rd.coverage(otherwise))['writtenTwiceDifferently'] == {'value-meanings': 1}
+
+
+def test_the_sample_holds_an_element_that_lacks_what_others_hold_and_the_longest_list_whatever_its_number(
+    tmp_path: Path,
+) -> None:
+    export = read_rows(
+        tmp_path,
+        data_row('1', fact(LONGNAME='name'), domain('100', value('500'), value('501'))),
+        data_row('2', domain('900', value('500'))),
+    )
+
+    assert export.limits['missing: /LONGNAME'] == ('2', '1')
+    assert export.limits['longest-value-list'] == ('1', '1')
 
 
 def test_a_scheme_a_row_names_twice_counts_once_and_one_without_a_name_stands_last(tmp_path: Path) -> None:
@@ -734,6 +749,10 @@ def test_a_wording_counted_otherwise_than_listed_is_told_with_both_numbers() -> 
     assert served.count('same') == 1
 
 
+def test_a_number_is_no_truth_value_and_no_text() -> None:
+    assert cr.differences([1, 1, 1], [True, 1.0, '1']) == [('[0]', 1, True), ('[1]', 1, 1.0), ('[2]', 1, '1')]
+
+
 def test_every_differing_field_is_told_and_only_the_limits_have_no_order() -> None:
     """Given an answer that lacks a field, holds one more and differs in a later one, then each is told by its name."""
     expected = {'a': 1, 'limits': ['z', 'y', 'x'], 'list': ['x', 'y'], 'z': 1}
@@ -770,7 +789,7 @@ def test_the_times_of_every_route_are_measured_with_one_client_and_four(
 
 
 def test_a_percentile_over_the_limit_fails_the_run(
-    export_zip: Path, served: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    export_zip: Path, served: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(cr, 'READ_LIMIT', 0.0)
     monkeypatch.setattr(cr, 'RELATED_LIMIT', 60_000.0)
@@ -780,6 +799,9 @@ def test_a_percentile_over_the_limit_fails_the_run(
     assert code == 1
     assert any(failure.startswith('B2 full, 1 at once: p95') for failure in report['failures'])
     assert not any(failure.startswith('B14') for failure in report['failures'])
+    said = capsys.readouterr()
+    assert report['failures'][0] in said.err
+    assert f'{report["failureCount"]} failures' in said.out
 
 
 # What a reference's check should say, asked of the terminology routes.
