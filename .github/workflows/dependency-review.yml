@@ -30,9 +30,11 @@ jobs:
           fail-on-scopes: runtime, development
           # BlueOak-1.0.0, BSD-2-Clause-Views and CC0-1.0 came with the web pages' development tools (web/): permissive
           # licences, on sveltedt's list too.
+          # Zlib came with numpy, which the search by meaning computes with: permissive as MIT is, and approved by the OSI;
+          # it asks that altered sources are marked as such, and we alter none.
           allow-licenses: >-
             MIT, MIT-0, Apache-2.0, BSD-2-Clause, BSD-2-Clause-Views, BSD-3-Clause, 0BSD, BlueOak-1.0.0, CC0-1.0, ISC,
-            PSF-2.0, Python-2.0, Python-2.0.1, MPL-2.0, Unlicense
+            PSF-2.0, Python-2.0, Python-2.0.1, MPL-2.0, Unlicense, Zlib
           # pylint (GPL-2.0-or-later) and astroid, its parser (LGPL-2.1-or-later): a development tool the pre-commit hooks
           # run on the code. Nothing imports them, and they are never shipped with the project, so their licences place no
           # condition on it.
