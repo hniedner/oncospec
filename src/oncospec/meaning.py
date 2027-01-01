@@ -6,6 +6,7 @@ that an index is served only with the model that made it. Every vector is compar
 same question gives the same pages.
 """
 
+from collections.abc import Callable  # noqa: TC003
 from dataclasses import dataclass
 from importlib.metadata import version
 from typing import TYPE_CHECKING
@@ -31,7 +32,6 @@ from oncospec.search import QueryError
 from oncospec.search import SearchError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     from collections.abc import Iterable
     from collections.abc import Iterator
     from pathlib import Path
@@ -42,15 +42,38 @@ if TYPE_CHECKING:
     from terminology_semantic_index.postgres_connection import Connect
 
 _PACKAGE: Final = 'terminology-semantic-index'
-_KINDS: Final = (
-    TextKind(name='P108', exact=True),
-    TextKind(name='P90', exact=True),
-    TextKind(name='P97'),
-    TextKind(name='P325'),
+type Stated = list[tuple[str, str]]
+"""What NCIt states of a concept: the code of each property and its value, in the order of the release."""
+
+
+@dataclass(frozen=True)
+class Recipe:
+    """Which texts of a concept go into the index, and how they are cut. An index records the `name` and the `kinds` and
+    is served only by the same recipe, so whoever changes what `texts` gives, changes the number in the name too: then
+    an index is made anew and never mixed. What the model reads of a long text is the model's (`oncospec.model`)."""
+
+    name: str
+    kinds: tuple[TextKind, ...]
+    texts: Callable[[Stated], Stated]
+
+
+def _each_alone(*kinds: str) -> Callable[[Stated], Stated]:
+    """Every value of these properties as a text of its own, whole."""
+    return lambda stated: [(kind, text) for kind, text in stated if kind in kinds]
+
+
+RECIPE: Final = Recipe(
+    name='names and definitions, version 1',
+    kinds=(
+        TextKind(name='P108', exact=True),
+        TextKind(name='P90', exact=True),
+        TextKind(name='P97'),
+        TextKind(name='P325'),
+    ),
+    texts=_each_alone('P108', 'P90', 'P97', 'P325'),
 )
-"""The texts of a concept that are searched: its preferred name, its synonyms, and its definitions by NCI and by others.
-A text that stands as several of them counts as the first."""
-_NAMES: Final = frozenset(kind.name for kind in _KINDS)
+"""The preferred name, the synonyms, and the definitions by NCI and by others. A text that stands as several of them
+counts as the first."""
 _ATTRIBUTES: Final = ('status', 'valueSet')
 """What a later filter will ask for, kept from the start, so that it needs no new index: a concept's statuses (`P310`)
 and the value sets that list it (its `A8` associations)."""
@@ -88,17 +111,20 @@ class MeaningIndex:
     """The index by meaning of the loaded state `state`, in `tables`. SearchError where it is damaged, made of
     another state or by another model, or not finished (`UnfinishedError`)."""
 
-    def __init__(self, state: store.Loaded, model: EmbeddingProvider, tables: PostgresStore) -> None:
+    def __init__(
+        self, state: store.Loaded, model: EmbeddingProvider, tables: PostgresStore, recipe: Recipe = RECIPE
+    ) -> None:
         self.state: Final = state.state
+        self.texts: Final = recipe.name
         self._index: Final = SemanticIndex(tables, model)
-        manifest = self._checked(state)
+        manifest = self._checked(state, recipe)
         self.build_id: Final = manifest.build_id
         self.model: Final = {'name': model.model, 'revision': model.revision or ''}
         self.ranking: Final = (
             f'{_PACKAGE} {version(_PACKAGE)}, words and meaning, {self._index.store.ranking}, {manifest.words}'
         )
 
-    def _checked(self, state: store.Loaded) -> Manifest:
+    def _checked(self, state: store.Loaded, recipe: Recipe) -> Manifest:
         named = f'the index by meaning of {self.state.source}@{self.state.version}'
         try:
             ready = self._index.verify_active()
@@ -110,8 +136,10 @@ class MeaningIndex:
             raise SearchError(
                 f'{named} cannot be read: the reader does not find the type vector of pgvector in the schema public'
             )
-        if ready.manifest.profile != _profile(self.state.source, state.manifest_sha256):
-            raise SearchError(f'{named} holds the texts of another build of that release: make it again')
+        if ready.manifest.profile != _profile(self.state.source, state.manifest_sha256, recipe):
+            raise SearchError(
+                f'{named} holds the texts of another build of that release, or not {recipe.name}: make it again'
+            )
         return ready.manifest
 
     def search(self, text: str, *, limit: int, offset: int) -> Nearest:
@@ -162,8 +190,13 @@ async def prepared(connection: asyncpg.Connection, state_dir: Path) -> store.Loa
     return loaded[0]
 
 
-def build(
-    state_dir: Path, state: store.Loaded, model: EmbeddingProvider, tables: PostgresStore, tell: Callable[[int], None]
+def build(  # noqa: PLR0913, PLR0917 - the state's folder and its place, the two that can be exchanged, and the report
+    state_dir: Path,
+    state: store.Loaded,
+    model: EmbeddingProvider,
+    tables: PostgresStore,
+    tell: Callable[[int], None],
+    recipe: Recipe = RECIPE,
 ) -> None:
     """Make the index of the state built in `state_dir` and loaded as `state`, in place of one it has. `tell` gets the
     number of concepts done so far. The index before is kept, since a service that runs goes on
@@ -179,9 +212,9 @@ def build(
         _, associations = store.built(state_dir, 'associations.jsonl')
         _, concepts = store.built(state_dir, 'concepts.jsonl')
         manifest = index.build(
-            _records(concepts, _value_sets(associations)),
+            _records(concepts, _value_sets(associations), recipe),
             [SourceRelease(source, state.state.version)],
-            _profile(source, state.manifest_sha256),
+            _profile(source, state.manifest_sha256, recipe),
             kind='sample',
         )
         _ = index.activate(manifest.build_id)
@@ -193,9 +226,9 @@ def _schema(state: store.State) -> str:
     return state.schema.replace('state_', 'meaning_')
 
 
-def _profile(source: str, digest: str) -> Profile:
-    policy = TextPolicy(name='names and definitions', digest=digest)
-    return Profile(kinds=_KINDS, policies={source: policy}, attributes=_ATTRIBUTES)
+def _profile(source: str, digest: str, recipe: Recipe) -> Profile:
+    policy = TextPolicy(name=recipe.name, digest=digest)
+    return Profile(kinds=recipe.kinds, policies={source: policy}, attributes=_ATTRIBUTES)
 
 
 def _value_sets(associations: Iterable[dict[str, object]]) -> dict[str, list[str]]:
@@ -207,12 +240,14 @@ def _value_sets(associations: Iterable[dict[str, object]]) -> dict[str, list[str
     return found
 
 
-def _records(concepts: Iterable[dict[str, object]], value_sets: dict[str, list[str]]) -> Iterator[SourceRecord]:
-    """One record for each concept that has a name or a definition."""
+def _records(
+    concepts: Iterable[dict[str, object]], value_sets: dict[str, list[str]], recipe: Recipe
+) -> Iterator[SourceRecord]:
+    """One record for each concept that has a text by the recipe."""
     for concept in concepts:
         code = cast('str', concept['code'])
         stated = [(one['code'], one['value']) for one in cast('list[dict[str, str]]', concept['annotations'])]
-        texts = tuple((kind, text) for kind, text in stated if kind in _NAMES)
+        texts = tuple(recipe.texts(stated))
         if texts:
             statuses = tuple(dict.fromkeys(value for kind, value in stated if kind == 'P310'))
             attributes = {'status': statuses, 'valueSet': tuple(dict.fromkeys(value_sets.get(code, ())))}

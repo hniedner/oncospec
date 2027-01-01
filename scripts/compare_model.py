@@ -98,12 +98,16 @@ def main(argv: Sequence[str]) -> int:
             write_original(Path(state_dir), Path(target))
             return 0
         case ['compare', source, model_dir, report]:
-            from oncospec.model import FILES  # noqa: PLC0415 (the first part runs without this project)
+            from oncospec.model import SETTINGS  # noqa: PLC0415 (the first part runs without this project)
             from oncospec.model import Model  # noqa: PLC0415
 
             held = np.load(source)
             ours = np.array(Model(Path(model_dir)).embed(held['texts'].tolist()), np.float32)
-            result = {'original': f'{ORIGINAL}@{REVISION}', 'files': FILES, **compared(held['vectors'], ours)}
+            result = {
+                'original': f'{ORIGINAL}@{REVISION}',
+                'files': dict(SETTINGS.files),
+                **compared(held['vectors'], ours),
+            }
             _ = Path(report).write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
             return 1 if result['failures'] else 0
         case _:

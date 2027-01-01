@@ -187,6 +187,7 @@ class Meaning:
             'mode': mode,
             'ranking': index.ranking,
             'model': index.model,
+            'texts': index.texts,
             'hits': [
                 {
                     'type': 'concept',

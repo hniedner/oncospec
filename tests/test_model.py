@@ -9,6 +9,7 @@ the real ones, with a real tokenizer over a few words and a session in the place
 computes is not tested, only what is done with its answer.
 """
 
+from dataclasses import replace
 import hashlib
 import threading
 from typing import TYPE_CHECKING
@@ -68,8 +69,8 @@ def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     tokenizer.pre_tokenizer = Whitespace()
     tokenizer.save(str(tmp_path / 'tokenizer.json'))
     _ = (tmp_path / 'model.onnx').write_bytes(b'weights')
-    for name in FILES:
-        monkeypatch.setitem(model.FILES, name, hashlib.sha256((tmp_path / name).read_bytes()).hexdigest())
+    files = {name: hashlib.sha256((tmp_path / name).read_bytes()).hexdigest() for name in FILES}
+    monkeypatch.setattr(model, 'SETTINGS', replace(model.SETTINGS, files=files))
     monkeypatch.setattr(onnxruntime, 'InferenceSession', _Session)
     return tmp_path
 
@@ -85,13 +86,13 @@ def test_one_vector_for_each_text_in_the_order_given(folder: Path, cores: int) -
     four, then the vectors come in the order of the texts, each that of its own words alone."""
     texts = [' '.join(f'w{(number + part) % 40}' for part in range(1 + (number * 7) % 9)) for number in range(30)]
 
-    vectors = model.Model(folder, cores=cores).embed(iter(texts))
+    vectors = model.Model(folder, cores=cores, settings=model.SETTINGS).embed(iter(texts))
 
     assert [list(vector) for vector in vectors] == [pytest.approx(_expected(text)) for text in texts]
 
 
 def test_a_search_computes_its_text_alone(folder: Path) -> None:
-    assert list(model.Model(folder).embed_query('w3 w5')) == pytest.approx(_expected('w3 w5'))
+    assert list(model.Model(folder, settings=model.SETTINGS).embed_query('w3 w5')) == pytest.approx(_expected('w3 w5'))
 
 
 @pytest.mark.parametrize('name', FILES)
@@ -99,7 +100,7 @@ def test_a_missing_file_is_refused_by_name(folder: Path, name: str) -> None:
     (folder / name).unlink()
 
     with pytest.raises(SearchError, match=f'the model cannot be read: .*{name}'):
-        _ = model.Model(folder)
+        _ = model.Model(folder, settings=model.SETTINGS)
 
 
 @pytest.mark.parametrize('name', FILES)
@@ -108,7 +109,7 @@ def test_a_damaged_file_is_refused_by_name(folder: Path, name: str) -> None:
         _ = file.write(b' ')
 
     with pytest.raises(SearchError, match=f'{name} is not the file of the model'):
-        _ = model.Model(folder)
+        _ = model.Model(folder, settings=model.SETTINGS)
 
 
 def test_each_file_is_held_to_its_own_digest(folder: Path) -> None:
@@ -118,7 +119,7 @@ def test_each_file_is_held_to_its_own_digest(folder: Path) -> None:
     _ = (folder / 'tokenizer.json').write_bytes(weights)
 
     with pytest.raises(SearchError, match=r'model\.onnx is not the file of the model'):
-        _ = model.Model(folder)
+        _ = model.Model(folder, settings=model.SETTINGS)
 
 
 def test_another_file_than_the_published_one_is_refused(tmp_path: Path) -> None:
@@ -131,10 +132,30 @@ def test_another_file_than_the_published_one_is_refused(tmp_path: Path) -> None:
         _ = model.Model(tmp_path)
 
 
-def test_the_revision_names_the_weights(folder: Path) -> None:
-    """The index records the revision and is served only with it, so it must name the weights: it holds the start of
-    their SHA-256."""
-    revision = model.Model(folder).revision
+def test_every_setting_that_changes_a_vector_changes_the_revision() -> None:
+    """The index records the revision and is served only with it: it names the weights by the start of their SHA-256,
+    and two settings that differ in anything but the public name have two revisions."""
+    shipped = model.SETTINGS
+    others = [
+        replace(shipped, weights='another commit'),
+        replace(shipped, files={**shipped.files, 'model.onnx': '0' * 64}),
+        replace(shipped, pooling='another way'),
+        replace(shipped, longest=256),
+        replace(shipped, before_text='text: '),
+        replace(shipped, before_question='text: '),
+    ]
 
-    assert revision is not None
-    assert model._WEIGHTS[:8] in revision  # pyright: ignore[reportPrivateUsage]
+    assert shipped.files['model.onnx'][:8] in shipped.revision
+    assert len({settings.revision for settings in (shipped, *others)}) == 1 + len(others)
+
+
+def test_other_settings_are_what_the_model_then_does(folder: Path) -> None:
+    """Given settings with a word before each text, another before each question and two tokens at most, then a text and
+    a question are read so, and the model goes by its own name."""
+    settings = replace(model.SETTINGS, model='another/model', longest=2, before_text='w9 ', before_question='w30 ')
+
+    other = model.Model(folder, settings=settings)
+
+    assert list(other.embed(['w1 w2'])[0]) == pytest.approx(_expected('w9 w1'))
+    assert list(other.embed_query('w1 w2')) == pytest.approx(_expected('w30 w1'))
+    assert (other.model, other.longest_input) == ('another/model', '2 tokens')

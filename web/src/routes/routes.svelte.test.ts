@@ -430,7 +430,16 @@ describe('a search by meaning', () => {
 	const near = { ...hit(1), found: 'meaning', matched: 'P97', text: `A tumor ${'of bone '.repeat(40)}` };
 	const model = { name: 'some/model', revision: 'r1' };
 	const second = '/semantic/search?page=2';
-	const page = { state, license, ranking: 'a package 1', model, hits: [near], offered: 2, next: second };
+	const page = {
+		state,
+		license,
+		ranking: 'a package 1',
+		model,
+		texts: 'some texts, version 3',
+		hits: [near],
+		offered: 2,
+		next: second
+	};
 	const byMeaning = (fetch: ReturnType<typeof answers>, more = '') =>
 		run(loadSearch, {
 			fetch,

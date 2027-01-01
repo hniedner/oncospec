@@ -239,6 +239,7 @@ def test_an_answer_names_its_state_licence_ranking_and_model_and_conforms_to_the
     assert (body['q'], body['types'], body['mode']) == ('neoplasm', ['concept'], 'hybrid')
     assert body['ranking'].startswith('terminology-semantic-index ')
     assert body['model'] == {'name': 'words', 'revision': 'r1'}
+    assert body['texts'] == 'names and definitions, version 1'
     assert response.headers['etag'] == f'"{hashlib.sha256(response.content).hexdigest()}"'
 
 

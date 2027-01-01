@@ -2047,6 +2047,12 @@ The owner decided that it belongs into the first version (D43). This entry says 
 - **A schema for each loaded release,** since the package serves one index from each schema and several releases are
   served at once. An index holds the checksum of its state and the model's revision; the service refuses to start with
   one that does not fit.
+- **Model and texts can be exchanged** (the owner, 31 December: it may have to match what caDSR uses). The model and how
+  it is used are one block of settings (`oncospec.model`), and which texts of a concept are compared, and how they are
+  cut, is one rule with a name and a version (`RECIPE` in `oncospec.meaning`). An index records both and is refused with
+  others, so another model or rule is another index, never a mix; the answer names both. A change costs the whole index
+  again, a new look at the quality of the answers, and memory that grows with the numbers of a vector. One service runs
+  one model and one rule for all its releases.
 - **Not in this version:** the filters `property` and `valueSet` (refused by name; status and value sets are in the
   index already), `semantic` alone, data elements, and access from other origins (D19's list stays as the owner set it).
 - **How fast:** the goal of four people at once, 95 of 100 answers within one second, is not met yet. With the whole

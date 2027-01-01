@@ -63,9 +63,12 @@ const pageOf = (page: First): ListPage<Hit> => ({
 	next: page.next
 });
 
+/** What compared the meaning, and with which texts. */
+type Meant = Pick<Schemas['MeaningPage'], 'model' | 'texts'>;
+
 /** What stands on the page of a search: what was found, or why nothing was searched. */
 export type Outcome =
-	| { found: Found; ranking: string; attribution: string; model?: Schemas['MeaningPage']['model'] | undefined }
+	| { found: Found; ranking: string; attribution: string; meaning?: Meant | undefined }
 	| { found?: never; reason: 'no text' | 'not built' | 'refused' };
 export type Search = Outcome & { asked: string[] };
 
@@ -93,8 +96,8 @@ async function outcome(api: Api, path: string): Promise<Outcome> {
 	if (!path) return { reason: 'no text' };
 	try {
 		const first = await api.read<First>(path);
-		const model = 'model' in first ? first.model : undefined;
-		return { found: new Found(api, first), ranking: first.ranking, attribution: first.license.attribution, model };
+		const meaning = 'model' in first ? { model: first.model, texts: first.texts } : undefined;
+		return { found: new Found(api, first), ranking: first.ranking, attribution: first.license.attribution, meaning };
 	} catch (error) {
 		const type = error instanceof ProblemError ? error.type : undefined;
 		if (type === '/problems/search-not-built') return { reason: 'not built' };

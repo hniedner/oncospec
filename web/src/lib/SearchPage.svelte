@@ -76,14 +76,14 @@
 
 <h1 tabindex="-1">{heading}</h1>
 {#if search.found}
-	{#if search.model}
+	{#if search.meaning}
 		<p class="quiet">Best match first, by words and meaning together, in OncoSpec's order, not NCIt's.</p>
 		<details>
 			<summary>How is this ordered?</summary>
 			<p class="quiet">
 				Every concept is more or less near to your text, so there is no number of matches: the 100 best can be read. The
-				names and definitions are compared by their words and, for their meaning, by the model {search.model.name} ({search
-					.model.revision}). The order is worked out by {search.ranking}.
+				texts of the concepts ({search.meaning.texts}) are compared by their words and, for their meaning, by the model
+				{search.meaning.model.name} ({search.meaning.model.revision}). The order is worked out by {search.ranking}.
 			</p>
 		</details>
 	{:else}
@@ -128,7 +128,7 @@
 			</div>
 			<p class="row">
 				<span class="quiet">
-					{#if search.found && search.model}
+					{#if search.found && search.meaning}
 						{number(hits.length)} of the {number(total)} best
 					{:else}
 						{number(hits.length)} of {number(total)}
