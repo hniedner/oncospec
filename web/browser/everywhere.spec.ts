@@ -58,7 +58,7 @@ const pages: readonly { called: string; open: (page: Page) => Promise<void> }[] 
 		called: 'the start page',
 		open: async (page) => {
 			await opened(page, '/', 'Look up a concept of the NCI Thesaurus');
-			await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(3);
+			await expect(page.getByRole('main').getByRole('treeitem')).toHaveCount(2);
 		}
 	},
 	{ called: "C15's page with everything unfolded", open: unfolded },

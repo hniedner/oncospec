@@ -2185,7 +2185,7 @@ and back or even from an NCIt mapped terminology to NCIt and or to caDSR and bac
 ## D48 · The start page is the concept tree, and a concept's page has four panes (owner, 2027-01-01)
 
 The owner approved a picture of both on 1 January 2027, by way of the executive project supervisor ("pictures for oncospec
-are great"). Built with #206, after the stage buttons.
+are great"). Built with #206: the tree first, by the owner's wish, and the panes after the stage buttons.
 
 - **The tree takes the place of the 19 cards**, and "Retired Concept" stands apart below it.
 - **Each of the four inner edges has a grip.** The upper and the lower pair divide on their own, and the line between

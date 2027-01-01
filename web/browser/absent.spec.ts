@@ -96,7 +96,7 @@ test('once the service is back, the way to the start page works again', async ({
 
 	await page.getByRole('link', { name: 'OncoSpec', exact: true }).click();
 
-	await expect(page.getByRole('heading', { name: 'Top concepts' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Browse all concepts' })).toBeVisible();
 });
 
 for (const address of ['/ncit@99.02b/nothing', '/ncit@99.02b/concepts/x1']) {
