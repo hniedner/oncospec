@@ -167,7 +167,7 @@ def _run(args: _Arguments) -> None:
     if args.command in {'build', 'index', 'index-meaning'}:
         _stoppable(args)
     elif args.command == 'serve':
-        model = None if args.model is None else _model(args.model, threads=1)
+        model = None if args.model is None else _model(args.model, cores=1)
         service.serve(
             args.host, args.port, args.pages, args.search, search_processes=args.search_processes, model=model
         )
@@ -207,18 +207,18 @@ def _build(args: _Arguments) -> None:
         ncit.build(args.source, args.state_dir, history=args.history)
 
 
-def _model(directory: Path, *, threads: int) -> EmbeddingProvider:
+def _model(directory: Path, *, cores: int) -> EmbeddingProvider:
     """The model of the search by meaning, whose libraries are an extra that only this search needs."""
     try:
         from oncospec.model import Model  # noqa: PLC0415
     except ImportError as error:
         raise search.SearchError(f'the search by meaning needs the extra oncospec[meaning]: {error}') from error
-    return Model(directory, threads=threads)
+    return Model(directory, cores=cores)
 
 
 def _index_meaning(state_dir: Path, model_dir: Path) -> None:
     """Make the index by meaning on all cores but two, and say every minute or so how far it is."""
-    model = _model(model_dir, threads=max(1, (os.cpu_count() or 1) - 2))
+    model = _model(model_dir, cores=max(1, (os.cpu_count() or 1) - 2))
     state = asyncio.run(_prepared(state_dir))
     user = os.environ.get('PGUSER', getpass.getuser())
     connections = Connections(user, os.environ.get('PGPASSWORD'), {})

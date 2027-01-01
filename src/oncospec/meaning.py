@@ -17,6 +17,7 @@ import asyncpg
 from terminology_semantic_index.catalog import Pin
 from terminology_semantic_index.engine import SemanticIndex
 from terminology_semantic_index.errors import IndexQueryError
+from terminology_semantic_index.errors import NoActiveIndexError
 from terminology_semantic_index.errors import SemanticIndexError
 from terminology_semantic_index.ingest import SourceRecord
 from terminology_semantic_index.ingest import SourceRelease
@@ -57,6 +58,10 @@ OFFERED: Final = 100
 """The most concepts a search offers: every concept is near to every text in some degree, so there is no last one."""
 
 
+class UnfinishedError(SearchError):
+    """The index was begun and never finished: its command was stopped, or still runs."""
+
+
 @dataclass(frozen=True)
 class Near:
     """A concept found: the property and the text that matched best, and whether a word of the question stands in any
@@ -80,8 +85,8 @@ class Nearest:
 
 @final
 class MeaningIndex:
-    """The index by meaning of the loaded state `state`, in `tables`. SearchError where it is damaged, or made of
-    another state or by another model."""
+    """The index by meaning of the loaded state `state`, in `tables`. SearchError where it is damaged, made of
+    another state or by another model, or not finished (`UnfinishedError`)."""
 
     def __init__(self, state: store.Loaded, model: EmbeddingProvider, tables: PostgresStore) -> None:
         self.state: Final = state.state
@@ -97,6 +102,8 @@ class MeaningIndex:
         named = f'the index by meaning of {self.state.source}@{self.state.version}'
         try:
             ready = self._index.verify_active()
+        except NoActiveIndexError as error:
+            raise UnfinishedError(f'{named} is not finished') from error
         except SemanticIndexError as error:
             raise SearchError(f'{named}: {error}') from error
         if 'hybrid' not in ready.modes:
@@ -149,8 +156,8 @@ async def prepared(connection: asyncpg.Connection, state_dir: Path) -> store.Loa
     try:
         # `public`, or it would land in the loader's own schema, which the reader does not look into.
         _ = await connection.execute('create extension if not exists vector schema public')
-    except asyncpg.FeatureNotSupportedError as error:
-        reason = 'the PostgreSQL server has no pgvector, which the search by meaning needs (README)'
+    except (asyncpg.FeatureNotSupportedError, asyncpg.InsufficientPrivilegeError) as error:
+        reason = f'the search by meaning needs pgvector in the database (README): {error}'
         raise SearchError(reason) from error
     return loaded[0]
 
@@ -159,7 +166,8 @@ def build(
     state_dir: Path, state: store.Loaded, model: EmbeddingProvider, tables: PostgresStore, tell: Callable[[int], None]
 ) -> None:
     """Make the index of the state built in `state_dir` and loaded as `state`, in place of one it has. `tell` gets the
-    number of concepts done so far. The index before is kept, since a service that runs goes on with it."""
+    number of concepts done so far. The index before is kept, since a service that runs goes on
+    with it; the one before that goes."""
 
     def told(event: str, details: dict[str, object]) -> None:
         if event == 'index_embedding_progress':

@@ -113,6 +113,10 @@ class Search:
             raise ServiceError(str(error)) from error
         self._indexes.update({digest: index for digest, index in opened.items() if index is not None})
 
+    def holds(self, entry: store.Loaded) -> bool:
+        """Whether the names of the loaded state can be searched."""
+        return entry.manifest_sha256 in self._indexes
+
     async def start(self) -> None:
         """Start the search processes over the opened indexes, if there are any, and wait until each can search;
         ServiceError where one cannot."""

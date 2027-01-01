@@ -2026,3 +2026,34 @@ graph expansion with the option to toggle it on or off". Both can be combined. T
   Leaving out a nearby concept that is among the results shown is the page's part.
 - **The idea is old:** a thesaurus that widens a search by broader and narrower terms has long been used in searching the
   medical literature. What differs here is that the widened part never mixes with what the text itself found.
+
+## D44 · The search by words and by meaning: how it is built, and what it needs (coordinator, advisor agreeing, 2026-12-31)
+
+The owner decided that it belongs into the first version (D43). This entry says how.
+
+- **One ranking** by `terminology-semantic-index` over PostgreSQL with pgvector: every vector is compared, none is left
+  out for speed, so the same question on the same index gives the same pages. Names and definitions are searched; A8
+  stays with names.
+- **No number of matches.** Every concept is more or less near to every text. The answer offers the best 100 and says so.
+- **The answer says** how each concept was found, by which of its texts, and by which model and revision. No score is
+  shown: a number would look like a probability. It is no mapping, and no approval by a curator.
+- **The model** is SapBERT, trained on the names of biomedical concepts, run by ONNX Runtime on the processor instead of
+  PyTorch: 130 MB of libraries instead of about 720 MB, 6.6 ms for a question instead of 9.9 ms. Its converted file is
+  another publisher's (Apache-2.0, as the original), so it is taken by commit and SHA-256 and was compared: no number of
+  a vector differs by more than 0.0000008, and of 208 questions 198 have the same 20 concepts in the same order; in the
+  other ten, concepts with practically equal scores change places. The smaller file with 8-bit numbers ranks differently
+  and is not used.
+- **A schema for each loaded release,** since the package serves one index from each schema and several releases are
+  served at once. An index holds the checksum of its state and the model's revision; the service refuses to start with
+  one that does not fit.
+- **Not in this version:** the filters `property` and `valueSet` (refused by name; status and value sets are in the
+  index already), `semantic` alone, data elements, and access from other origins (D19's list stays as the owner set it).
+- **What it needs,** measured with four people who pause between questions, model included: with 2 GB of `shared_buffers`
+  99.4 of 100 answers within one second; with 1 GB 97.7, and only 90.7 for the longer questions. So 2 GB is the smallest
+  that is supported, beside about 2.7 GB that the machine keeps in memory for the vectors, and the service itself. Four
+  searches at once keep twelve processes busy: about 8 cores and 16 GB for four people.
+- **Shared memory of the container:** at the usual 64 MB the server refuses helpers when dozens of searches run at once;
+  256 MB held 90 at once.
+- **For the cloud (D33)** this is the part to choose the machine for: many cores and the vectors in memory at the same
+  time. A managed PostgreSQL chooses its version of pgvector and has no such setting for shared memory. The index can be
+  made again elsewhere in under an hour; the contract, which names the model only as a value, stays.

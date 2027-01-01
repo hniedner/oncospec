@@ -16,6 +16,9 @@ from typing import final
 from pg8000 import dbapi
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from collections.abc import Sequence
+
     from terminology_semantic_index.postgres_connection import Cursor
 
 SEARCHING: Final = {
@@ -42,9 +45,9 @@ class Connections:
 
     def __call__(self) -> Lent:
         try:
-            return Lent(self._free.pop(), self._free)
+            return Lent(self._free.pop(), self)
         except IndexError:
-            return Lent(self._opened(), self._free)
+            return Lent(self._opened(), self)
 
     def _opened(self) -> dbapi.Connection:
         host = os.environ.get('PGHOST', 'localhost')
@@ -60,6 +63,16 @@ class Connections:
             startup_params=self._settings,
         )
 
+    def back(self, connection: dbapi.Connection) -> None:
+        """Take back a connection that works."""
+        self._free.append(connection)
+
+    def drop(self, connection: dbapi.Connection) -> None:
+        """Close a connection on which something failed, and the free ones: what ended it, such as a server that was
+        started anew, has most likely ended them too."""
+        _closed(connection)
+        self.close()
+
     def close(self) -> None:
         """Close those that are free. One that is lent is closed by nobody: the caller has ended its searches before."""
         while self._free:
@@ -68,14 +81,19 @@ class Connections:
 
 @final
 class Lent:
-    """A connection of `Connections`, as the package uses it; `close` gives it back, unless it no longer answers."""
+    """A connection of `Connections`, as the package uses it; `close` gives it back, unless a statement failed on it:
+    the driver does not say whether the connection still works, and a new one costs little."""
 
-    def __init__(self, connection: dbapi.Connection, free: deque[dbapi.Connection]) -> None:
+    def __init__(self, connection: dbapi.Connection, owner: Connections) -> None:
         self._connection: Final = connection
-        self._free: Final = free
+        self._owner: Final = owner
+        self._failed = False
 
     def cursor(self) -> Cursor:
-        return self._connection.cursor()
+        return _Cursor(self._connection.cursor(), self.fail)
+
+    def fail(self) -> None:
+        self._failed = True
 
     def commit(self) -> None:
         self._connection.commit()
@@ -84,12 +102,41 @@ class Lent:
         self._connection.rollback()
 
     def close(self) -> None:
-        try:
-            self._connection.rollback()
-        except dbapi.Error, OSError:
-            _closed(self._connection)
+        if not self._failed:
+            try:
+                self._connection.rollback()
+            except dbapi.Error, OSError:
+                self._failed = True
+        if self._failed:
+            self._owner.drop(self._connection)
         else:
-            self._free.append(self._connection)
+            self._owner.back(self._connection)
+
+
+@final
+class _Cursor:
+    """A cursor that tells when a statement failed."""
+
+    def __init__(self, cursor: dbapi.Cursor, failed: Callable[[], None]) -> None:
+        self._cursor: Final = cursor
+        self._failed: Final = failed
+
+    @property
+    def rowcount(self) -> int:
+        return self._cursor.rowcount
+
+    def execute(self, query: str, values: Sequence[object], /) -> object:
+        try:
+            return self._cursor.execute(query, values)
+        except BaseException:
+            self._failed()
+            raise
+
+    def fetchone(self) -> Sequence[object] | None:
+        return self._cursor.fetchone()
+
+    def fetchall(self) -> Sequence[Sequence[object]]:
+        return self._cursor.fetchall()
 
 
 def _closed(connection: dbapi.Connection) -> None:

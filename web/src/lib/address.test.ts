@@ -1,6 +1,9 @@
 import { expect, test } from 'vitest';
 import {
 	conceptPath,
+	searchPath,
+	searchKnows,
+	switchesOf,
 	namedRelease,
 	partsTold,
 	isCode,
@@ -13,8 +16,8 @@ import {
 	type Release
 } from './address';
 
-const earlier: Release = { terminology: 'ncit', version: '26.08e', current: false };
-const now: Release = { terminology: 'ncit', version: '26.09d', current: true };
+const earlier: Release = { terminology: 'ncit', version: '26.08e', current: false, meaning: false };
+const now: Release = { terminology: 'ncit', version: '26.09d', current: true, meaning: true };
 
 test('only terminology states are releases, the current one first, then the later before the earlier', () => {
 	const state = { layout: 4, manifestSha256: 'a'.repeat(64), current: true };
@@ -22,7 +25,13 @@ test('only terminology states are releases, the current one first, then the late
 	const states = [
 		{ ...past, version: '26.08e' },
 		{ ...past, version: '26.11e' },
-		{ ...state, kind: 'terminology' as const, source: 'ncit', version: '26.09d' },
+		{
+			...state,
+			kind: 'terminology' as const,
+			source: 'ncit',
+			version: '26.09d',
+			searches: ['words' as const, 'meaning' as const]
+		},
 		{ ...state, kind: 'registry' as const, source: 'cadsr', version: '2026-07-01' }
 	];
 
@@ -140,4 +149,20 @@ test('the arrangement is written first, before filter, order and page', () => {
 test('an unknown part of an address is named where its name is a word, and never quoted at length', () => {
 	expect(partsTold(['sort', 'Page_2'])).toBe('sort, Page_2');
 	expect(partsTold(['NOTICE: C4817 is retired', 'x', 'a'.repeat(31)])).toBe('…, x, …');
+});
+
+test.each([
+	['', { meaning: true, nearby: false }, ['q']],
+	['&meaning=off', { meaning: false, nearby: false }, ['q', 'meaning']],
+	['&nearby=on', { meaning: true, nearby: true }, ['q', 'nearby']],
+	['&meaning=off&nearby=on', { meaning: false, nearby: true }, ['q', 'meaning', 'nearby']],
+	['&meaning=on&nearby=yes', { meaning: true, nearby: false }, ['q']]
+])('the switches of a search stand in its address: %s', (written, switches, known) => {
+	const url = new URL(`http://localhost/ncit@26.09d/search?q=kin${written}`);
+
+	expect(switchesOf(url)).toEqual(switches);
+	expect(searchKnows(url)).toEqual(known);
+	if (known.length === written.split('&').length) {
+		expect(searchPath(now, 'kin', 'side', switches)).toBe(`/ncit@26.09d/search?q=kin${written}`);
+	}
 });

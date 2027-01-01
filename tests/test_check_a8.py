@@ -291,7 +291,7 @@ def test_the_questions_are_drawn_from_concepts_in_use_in_the_seeds_order(check: 
 
 
 def drawn(directory: Path) -> dict[str, list[tuple[str, str]]]:
-    return check_a8.questions_of(check_a8._State(directory))  # pyright: ignore[reportPrivateUsage]
+    return check_a8.questions_of(check_a8.State(directory))
 
 
 def one_swap(word: str) -> set[str]:
@@ -798,15 +798,15 @@ def test_four_at_once_are_four_at_the_same_time(check: Run) -> None:
 def test_a_connection_that_lay_idle_while_four_asked_is_no_failure(check: Run, monkeypatch: pytest.MonkeyPatch) -> None:
     """Given a server that closes a connection left idle while four others ask, as uvicorn does after 5 s, when the
     check runs, then the next part begins on a new connection and nothing is counted as dropped."""
-    at_once = check_a8._Check._at_once  # pyright: ignore[reportPrivateUsage]
+    at_once = check_a8.Check._at_once  # pyright: ignore[reportPrivateUsage]
 
-    def and_close(self: check_a8._Check, texts: list[str]) -> list[tuple[str, int, float]]:  # pyright: ignore[reportPrivateUsage]
+    def and_close(self: check_a8.Check, texts: list[str]) -> list[tuple[str, int, float]]:
         answers = at_once(self, texts)
         if (idle := self.client.connection.sock) is not None:
             _ = idle.shutdown(socket.SHUT_RDWR)
         return answers
 
-    monkeypatch.setattr(check_a8._Check, '_at_once', and_close)  # pyright: ignore[reportPrivateUsage]
+    monkeypatch.setattr(check_a8.Check, '_at_once', and_close)
 
     status, report = check('--passes', '1')
 

@@ -99,6 +99,25 @@ Their checks, in `web/`: `npm run static` (format, lint, types), `npm run test` 
 built pages with the browsers installed (`npx --no-install playwright install`),
 `uv run --env-file ../.env npm run test:browser` in Chromium, Firefox and WebKit, over two small releases of its own.
 
+**The search by meaning** (S1) also finds "Jaundice" for "yellow skin and eyes". It is optional and needs a machine for
+it: about 8 processor cores and 16 GB of memory for four people at once. A model turns every name and definition of a
+release into 768 numbers, and each question is compared with all of them. The libraries that run it, about 130 MB, come
+with `uv sync`; an installation without the development tools names the extra `oncospec[meaning]`.
+
+```sh
+# The model's two files, 417 MB, of one fixed version; the service refuses any other:
+base=https://huggingface.co/Xenova/SapBERT-from-PubMedBERT-fulltext/resolve/84f14c64141bd096a5101e444ab8f20ddc88fe0d
+mkdir -p data/model && curl -L "$base/onnx/model.onnx" -o data/model/model.onnx \
+  && curl -L "$base/tokenizer.json" -o data/model/tokenizer.json
+docker compose -f compose.yaml -f compose.meaning.yaml up --detach --wait   # a server with memory for it, 2 GB at least
+uv run --env-file .env oncospec index-meaning data/states/ncit-26.09d data/model   # a whole release: about 50 minutes
+uv run --env-file .env oncospec serve --meaning data/model
+```
+
+The index of a whole release takes about 5 GB of the server's disk, and one made again stands beside the one before it.
+Each loaded release needs its own; one without is searched by words alone. `ONCOSPEC_SHARED_BUFFERS` in `.env` gives the
+server more memory of its own than 2 GB. A volume made before pgvector came with `compose.yaml` opens unchanged.
+
 The read-only role is made when the server's volume is first created (`db/init/10-reader.sh`). A volume made before
 the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then recreate the volume with
 `docker compose down --volumes` and `up` again, and reload the states (the volume holds nothing that is not rebuilt
@@ -108,8 +127,8 @@ concepts for a new state.
 The reader is read-only by privilege: in each database `db/reader.sql` runs in, it may connect, use the loader's
 schemas and read their tables, and nothing else (no temporary table, large object or advisory lock), and
 `db/reader-role.sql` bounds its temporary files and connections, settings it cannot lift. Its read-only default it can
-switch off, so the service asks for read-only sessions itself. The connection limit (16) holds one service's pool
-(at most 10) and a margin: run one service per reader role, or raise the limit to the pools' sum. A server or a database set up before these lines gets
+switch off, so the service asks for read-only sessions itself. The connection limit (16) holds one service's connections
+(at most 10, and 4 for the search by meaning) and a margin: run one service per reader role, or raise the limit to the pools' sum. A server or a database set up before these lines gets
 them by running the three files again, `db/reader-role.sql` once per server, `db/reader.sql` once per database and
 `db/server.sql` once in `template1` (with the server up again by `docker compose up --detach --wait`, which mounts
 them; name your databases in the loop):

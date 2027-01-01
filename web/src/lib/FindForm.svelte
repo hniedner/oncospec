@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
-	import { searchPath, spaced, type Release, type View } from './address';
+	import { searchPath, spaced, type Release, type Switches, type View } from './address';
 
 	interface Props {
 		release: Release;
@@ -10,10 +10,11 @@
 		/** What the open page has searched for, where it is that of a search. */
 		searched: string;
 		arrangement: View;
-		/** Whether the search open on the page shows the nearby concepts too. */
-		nearby: boolean;
+		/** How the switches of the open search stand. */
+		switches: Switches;
 	}
-	let { release, open, searched, arrangement, nearby }: Props = $props();
+	let { release, open, searched, arrangement, switches }: Props = $props();
+	let without = $derived(!release.meaning);
 	let text = $state('');
 	let refusal = $state('');
 
@@ -36,13 +37,20 @@
 			document.querySelector<HTMLElement>('main h1')?.focus();
 		} else {
 			// The page of the search leads on to a concept where the text is the code of one.
-			await goto(searchPath(release, wanted, arrangement, nearby));
+			await goto(searchPath(release, wanted, arrangement, switches));
 		}
 	}
 
+	const turned = (change: Partial<Switches>) => searchPath(release, searched, arrangement, { ...switches, ...change });
+
 	/** Writes the switch into the address; what is searched stays, and so does what is being typed. */
-	async function turn() {
-		await goto(searchPath(release, searched, arrangement, !nearby), { shallow: true, replace: true });
+	async function turnNearby() {
+		await goto(turned({ nearby: !switches.nearby }), { shallow: true, replace: true });
+	}
+
+	/** Searches the same text the other way, in the place of this search; the reader stays at the switch. */
+	async function turnMeaning() {
+		await goto(turned({ meaning: !switches.meaning }), { replace: true, reset: false });
 	}
 </script>
 
@@ -60,10 +68,27 @@
 	/>
 	<button>Find</button>
 	{#if searched}
+		<label class={['switch', without && 'without']}>
+			<input
+				type="checkbox"
+				role="switch"
+				checked={switches.meaning && !without}
+				disabled={without}
+				aria-describedby={without ? 'without' : undefined}
+				onchange={turnMeaning}
+			/>
+			By meaning
+			<span class="quiet" aria-hidden="true">{without ? 'not available' : switches.meaning ? 'on' : 'off'}</span>
+		</label>
 		<label class="switch">
-			<input type="checkbox" role="switch" checked={nearby} onchange={turn} />
-			Nearby concepts <span class="quiet" aria-hidden="true">{nearby ? 'on' : 'off'}</span>
+			<input type="checkbox" role="switch" checked={switches.nearby} onchange={turnNearby} />
+			Nearby concepts <span class="quiet" aria-hidden="true">{switches.nearby ? 'on' : 'off'}</span>
 		</label>
 	{/if}
 	<span id="refusal" role="alert">{refusal}</span>
+	{#if searched && without}
+		<span id="without" class="quiet">
+			By meaning is not available: this release has no index for it. Words are searched.
+		</span>
+	{/if}
 </form>

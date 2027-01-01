@@ -149,7 +149,7 @@ def create_app(
     meaning = Meaning(reads, model)
 
     terminology = Terminology(reads)
-    platform = Platform(reads)
+    platform = Platform(reads, {'words': searches.holds, 'meaning': meaning.holds})
     hierarchy = Hierarchy(reads)
     lifespan = _lifespan(reads, searches, meaning)
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False, lifespan=lifespan)

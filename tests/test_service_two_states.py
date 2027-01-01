@@ -29,6 +29,9 @@ from tests.hierarchy_support import EVEN
 from tests.hierarchy_support import MANY
 from tests.hierarchy_support import TOP
 from tests.hierarchy_support import build_hierarchy_state
+from tests.meaning_support import WordModel
+from tests.meaning_support import make_index
+from tests.meaning_support import semantic
 from tests.ncit_support import closed_list
 from tests.ncit_support import role
 from tests.ncit_support import write_history
@@ -115,6 +118,8 @@ TOP_PATH: Final = '/top-concepts'
 NEARBY_PATH: Final = '/concepts:nearby'
 SEARCH_PATH: Final = '/concepts:search'
 """A8, searched for a word that the synthetic hierarchy's classes hold in their names: more than a page of them."""
+SEMANTIC_PATH: Final = '/semantic/search'
+"""S1, which names the release in its query."""
 
 
 def search_path(version: str) -> str:
@@ -221,6 +226,10 @@ def crawl(client: TestClient, version: str) -> dict[str, Page]:
     cursor = found.answer.json()['nextCursor']
     assert cursor is not None, f'{found.url} has no second page'
     pages[f'{SEARCH_PATH} page 2'] = got(client, with_query(found.url, f'cursor={cursor}'))
+    near = pages[SEMANTIC_PATH] = got(client, semantic('neoplasm', f'ncit@{version}'))
+    cursor = near.answer.json()['nextCursor']
+    assert cursor is not None, f'{near.url} has no second page'
+    pages[f'{SEMANTIC_PATH} page 2'] = got(client, with_query(near.url, f'cursor={cursor}'))
     for rest in VALUE_SET_READS:
         url = value_set_path(version, rest)
         first = pages[f'{VALUE_SET}{rest}'] = got(client, url)
@@ -263,7 +272,9 @@ def client(database: Database, reader: Reader, tmp_path: Path) -> Iterator[TestC
     _ = load_current(database, *states)
     for state in states:
         _ = search.build(state, tmp_path / 'index')
-    with TestClient(create_app(search=tmp_path / 'index', search_processes=1), follow_redirects=False) as running:
+        make_index(database, state, WordModel())
+    app = create_app(search=tmp_path / 'index', search_processes=1, model=WordModel())
+    with TestClient(app, follow_redirects=False) as running:
         yield running
 
 
@@ -368,9 +379,8 @@ def test_a_cursor_of_one_release_is_refused_on_the_other(client: TestClient, dat
     activate(database, OTHER[release])
 
     for page in second_pages.values():
-        split = urlsplit(page.url)
         for version in (OTHER[release], 'current'):
-            url = f'{split.path.replace(f"@{issued}", f"@{version}")}?{split.query}'
+            url = page.url.replace(f'@{issued}', f'@{version}')  # in the path, or in S1's query
             refused = client.get(url, headers={'If-None-Match': page.tag})
             body = assert_problem(refused, '/problems/invalid-request')
             assert body['detail'].startswith(f'the cursor continues ncit@{release}, not '), url
@@ -439,7 +449,8 @@ def test_an_answer_of_one_build_of_a_version_is_checked_against_another_build_of
             _ = load_current(second, corrected, unchanged)
             for state in (corrected, unchanged):
                 _ = search.build(state, tmp_path / 'corrected' / 'index')
-            app = create_app(search=tmp_path / 'corrected' / 'index', search_processes=1)
+                make_index(second, state, WordModel())
+            app = create_app(search=tmp_path / 'corrected' / 'index', search_processes=1, model=WordModel())
             with TestClient(app, follow_redirects=False) as rebuilt:
                 same, wrong = checked_against(rebuilt, stored)
 
@@ -448,7 +459,9 @@ def test_an_answer_of_one_build_of_a_version_is_checked_against_another_build_of
     assert not same & {page.url for name in (FIXTURE_VERSION, 'current') for page in crawled[name].values()}
     # Its search is left out: an index made again names itself anew, in the answer and its cursor.
     unchanged_reads = {
-        page.url for name, page in crawled[SYNTHETIC_VERSION].items() if not name.startswith(SEARCH_PATH)
+        page.url
+        for name, page in crawled[SYNTHETIC_VERSION].items()
+        if not name.startswith((SEARCH_PATH, SEMANTIC_PATH))
     }
     assert same >= unchanged_reads | {'/terminology', *STATELESS}
 
@@ -465,7 +478,7 @@ def _missed(paths: list[str]) -> list[str]:
     templates |= {
         '/terminology/{t}@{v}' + rest for rest in (KINDS_PATH, TOP_PATH, NEARBY_PATH, SEARCH_PATH, *CLOSED_LISTS)
     }
-    crawled = {*LISTINGS, *STATELESS}
+    crawled = {*LISTINGS, *STATELESS, SEMANTIC_PATH}
     return [
         path
         for path in paths

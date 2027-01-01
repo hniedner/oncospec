@@ -4742,6 +4742,15 @@ components:
               current:
                 description: 'Whether the `current` channel of its source names this state.'
                 type: 'boolean'
+              searches:
+                description: >-
+                  How the concepts of a terminology release can be searched here: `words` (A8), `meaning` (S1), both or
+                  neither, by the indexes this service opened at its start. Absent for a registry export.
+                type: 'array'
+                uniqueItems: true
+                items:
+                  type: 'string'
+                  enum: ['words', 'meaning']
     LimitList:
       description: >-
         The time limit, in seconds, of every built operation, ordered by operation id (X10). One entry per operation
@@ -5065,7 +5074,8 @@ components:
             $ref: '#/components/schemas/MeaningHit'
         offered:
           description: >-
-            The number of hits that all pages hold together: 100, or every concept of a release with fewer. It says
+            The number of hits that all pages hold together: 100, or every concept that has a name or a definition, where
+            a release has fewer. It says
             nothing about how many are of use.
           type: 'integer'
           minimum: 0

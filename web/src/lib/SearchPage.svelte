@@ -51,6 +51,11 @@
 		if (free) box?.querySelectorAll<HTMLElement>('tbody a')[before]?.focus();
 	}
 
+	const HOW = { 'words-and-meaning': 'found by words and meaning', meaning: 'found by meaning' };
+	const WHICH = { P108: 'the name', P90: 'the name', P97: 'the definition', P325: 'the definition' };
+	/** A definition can be a page long; its beginning says what it is about. */
+	const brief = (all: string) => (all.length > 160 ? `${all.slice(0, 160).trimEnd()} …` : all);
+
 	const columns: DataTableColumn<Hit>[] = [
 		{ id: 'name', label: 'Concept', cell: concept, rowHeader: true },
 		{ id: 'status', label: 'Status', value: ({ row }) => statusWords(row).join(', ') },
@@ -62,23 +67,37 @@
 {#snippet concept({ row }: { row: Hit })}
 	<ConceptLink {release} concept={row} />
 	{#if row.name}<code>{row.code}</code>{/if}
-	{#if row.matched === 'P90'}<br /><span class="quiet">found by another of its names</span>{/if}
+	{#if row.found}
+		<br /><span class="quiet">{HOW[row.found]}: {WHICH[row.matched]} “{brief(row.text ?? '')}”</span>
+	{:else if row.matched === 'P90'}<br /><span class="quiet">found by another of its names</span>{/if}
 {/snippet}
 
 <svelte:head><title>{heading} · OncoSpec</title></svelte:head>
 
 <h1 tabindex="-1">{heading}</h1>
 {#if search.found}
-	{#if total === 0}<p><strong>No name holds any of these words.</strong></p>{/if}
-	<p class="quiet">
-		Concepts with any of these words in one of their names, best match first in OncoSpec's order, not NCIt's.
-	</p>
-	<details>
-		<summary>How is this ordered?</summary>
+	{#if search.model}
+		<p class="quiet">Best match first, by words and meaning together, in OncoSpec's order, not NCIt's.</p>
+		<details>
+			<summary>How is this ordered?</summary>
+			<p class="quiet">
+				Every concept is more or less near to your text, so there is no number of matches: the 100 best can be read. The
+				names and definitions are compared by their words and, for their meaning, by the model {search.model.name} ({search
+					.model.revision}). The order is worked out by {search.ranking}.
+			</p>
+		</details>
+	{:else}
+		{#if total === 0}<p><strong>No name holds any of these words.</strong></p>{/if}
 		<p class="quiet">
-			Words are compared as NCIt writes them: “neoplasm” does not find “neoplasms”. The order is worked out by {search.ranking}.
+			Concepts with any of these words in one of their names, best match first in OncoSpec's order, not NCIt's.
 		</p>
-	</details>
+		<details>
+			<summary>How is this ordered?</summary>
+			<p class="quiet">
+				Words are compared as NCIt writes them: “neoplasm” does not find “neoplasms”. The order is worked out by {search.ranking}.
+			</p>
+		</details>
+	{/if}
 {:else if search.reason === 'not built'}
 	<p>
 		The names of this release cannot be searched: it has no search index. The code of a concept, typed above, opens it.
@@ -109,8 +128,12 @@
 			</div>
 			<p class="row">
 				<span class="quiet">
-					{number(hits.length)} of {number(total)}
-					{total === 1 ? 'concept' : 'concepts'} with at least one of the words
+					{#if search.found && search.model}
+						{number(hits.length)} of the {number(total)} best
+					{:else}
+						{number(hits.length)} of {number(total)}
+						{total === 1 ? 'concept' : 'concepts'} with at least one of the words
+					{/if}
 				</span>
 				{#if step > 0}
 					<button

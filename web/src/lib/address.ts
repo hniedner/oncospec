@@ -7,13 +7,20 @@ export interface Release {
 	terminology: string;
 	version: string;
 	current: boolean;
+	/** Whether the service searches it by meaning too. */
+	meaning?: boolean;
 }
 
 /** The terminology releases among the loaded states: the current ones first, then the later version before the earlier. */
 export function releasesOf({ states }: StateList): Release[] {
 	return states
 		.filter(({ kind }) => kind === 'terminology')
-		.map(({ source, version, current }) => ({ terminology: source, version, current }))
+		.map(({ source, version, current, searches = [] }) => ({
+			terminology: source,
+			version,
+			current,
+			meaning: searches.includes('meaning')
+		}))
 		.sort((a, b) => Number(b.current) - Number(a.current) || b.version.localeCompare(a.version, 'en'));
 }
 
@@ -37,18 +44,32 @@ export const elementPath = ({ terminology, version }: Release, item: string) =>
 
 export const isItem = (text: string) => /^[1-9][0-9]{0,9}@[0-9]{1,4}(\.[0-9]{1,4})?$/.test(text);
 
+/** Whether two addresses search one release for one text, whatever their switches say. */
+export const sameSearch = (one: URL, other: URL) =>
+	one.pathname === other.pathname && searchedText(one) !== '' && searchedText(one) === searchedText(other);
+
+/** The two switches of a search, as its address has them. */
+export interface Switches {
+	/** By words and by meaning, as long as the address does not say `off`; else by words alone. */
+	meaning: boolean;
+	/** The concepts around the best results too, once the address says `on`. */
+	nearby: boolean;
+}
+export const SWITCHES: Switches = { meaning: true, nearby: false };
+
 /**
- * The page of a search for a text; the arrangement the reader is in goes along, for the concept they choose there.
- * `nearby` is the switch "Nearby concepts", which stays as it is from one search to the next.
+ * The page of a search for a text; the arrangement the reader is in goes along, for the concept they choose there, and
+ * the switches stay as they are from one search to the next.
  */
 export function searchPath(
 	{ terminology, version }: Release,
 	text: string,
 	view: View = 'side',
-	nearby = false
+	{ meaning, nearby }: Switches = SWITCHES
 ): string {
 	const params = new URLSearchParams({ q: text });
 	if (view !== 'side') params.set('view', view);
+	if (!meaning) params.set('meaning', 'off');
 	if (nearby) params.set('nearby', 'on');
 	return `/${terminology}@${version}/search?${params.toString()}`;
 }
@@ -64,9 +85,18 @@ export function searchedText({
 	return /^\/[^/]+\/search$/.test(pathname) ? spaced(searchParams.get('q') ?? '') : '';
 }
 
-/** Whether an address of a search has the switch "Nearby concepts" on. */
-export const nearbyAsked = ({ searchParams }: { searchParams: Pick<URLSearchParams, 'get'> }) =>
-	searchParams.get('nearby') === 'on';
+/** How the switches stand in the address of a search. */
+export const switchesOf = ({ searchParams }: { searchParams: Pick<URLSearchParams, 'get'> }): Switches => ({
+	meaning: searchParams.get('meaning') !== 'off',
+	nearby: searchParams.get('nearby') === 'on'
+});
+
+/** The parameters of a search's address that the page follows; another value of a switch is not known. */
+export const searchKnows = ({ searchParams }: { searchParams: Pick<URLSearchParams, 'get'> }): string[] => [
+	'q',
+	...(searchParams.get('meaning') === 'off' ? ['meaning'] : []),
+	...(searchParams.get('nearby') === 'on' ? ['nearby'] : [])
+];
 
 export const spaced = (text: string) => text.trim().replace(/\s+/g, ' ');
 

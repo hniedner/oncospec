@@ -35,6 +35,7 @@ from oncospec.connections import Connections
 from oncospec.meaning import OFFERED
 from oncospec.meaning import MeaningIndex
 from oncospec.meaning import Nearest
+from oncospec.meaning import UnfinishedError
 from oncospec.meaning import has_index
 from oncospec.meaning import tables_of
 from oncospec.search import QueryError
@@ -65,6 +66,7 @@ from oncospec.service.tracing import TRACE
 
 if TYPE_CHECKING:
     from terminology_semantic_index.embeddings import EmbeddingProvider
+    from terminology_semantic_index.postgres_store import PostgresStore
 
     from oncospec.service.reads import Store
 
@@ -111,12 +113,22 @@ class Meaning:
         except (OSError, asyncpg.PostgresError) as error:
             reason = f'{type(error).__name__} {error}'.strip()
             raise ServiceError(f'PostgreSQL does not say which states are loaded: {reason}') from error
+        for entry in states:
+            tables = tables_of(entry.state, self._connections, user, limit=TIME_LIMITS['S1'])
+            await self._add(entry, self._model, tables)
+
+    async def _add(self, entry: store.Loaded, model: EmbeddingProvider, tables: PostgresStore) -> None:
+        """Serve the index of `entry`; the release is served without it where it was never finished."""
         try:
-            for entry in states:
-                tables = tables_of(entry.state, self._connections, user, limit=TIME_LIMITS['S1'])
-                self._indexes[entry.state] = await asyncio.to_thread(MeaningIndex, entry, self._model, tables)
+            self._indexes[entry.state] = await asyncio.to_thread(MeaningIndex, entry, model, tables)
+        except UnfinishedError as error:
+            LOG.warning('%s: that release is not searched by meaning', error)
         except SearchError as error:
             raise ServiceError(str(error)) from error
+
+    def holds(self, entry: store.Loaded) -> bool:
+        """Whether the loaded state can be searched by meaning."""
+        return entry.state in self._indexes
 
     async def close(self) -> None:
         """Wait for the searches that still run, a few seconds at most, and close the connections."""

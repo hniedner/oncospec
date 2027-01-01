@@ -6,6 +6,7 @@ damaged file or another model is refused at the start. Nothing is downloaded: wh
 into a folder (README). The conversion was compared with the original once (docs/DECISIONS.md, D44).
 """
 
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 from itertools import batched
 from typing import TYPE_CHECKING
@@ -41,9 +42,10 @@ _TOGETHER: Final = 8
 
 @final
 class Model(EmbeddingProvider):
-    """The model from the files in `directory`, computing on `threads` cores; SearchError where they are not its own."""
+    """The model from the files in `directory`, on one processor core, or on `cores` for the many
+    texts of a build; SearchError where they are not its own."""
 
-    def __init__(self, directory: Path, *, threads: int = 1) -> None:
+    def __init__(self, directory: Path, *, cores: int = 1) -> None:
         self.name: str = 'onnxruntime'
         self.model: str = 'cambridgeltl/SapBERT-from-PubMedBERT-fulltext'
         self.revision: str | None = f'090663c3, ONNX {_WEIGHTS[:8]}, mean of the tokens, length 1'
@@ -51,7 +53,7 @@ class Model(EmbeddingProvider):
         for name, digest in FILES.items():
             _check(directory / name, digest)
         options = onnxruntime.SessionOptions()
-        options.intra_op_num_threads = threads
+        options.intra_op_num_threads = 1  # many small groups side by side are faster than one shared by all cores
         options.inter_op_num_threads = 1
         self._session: Final = onnxruntime.InferenceSession(
             directory / 'model.onnx', options, providers=['CPUExecutionProvider']
@@ -60,15 +62,18 @@ class Model(EmbeddingProvider):
         tokenizer.truncation = Truncation(_LONGEST)
         tokenizer.padding = Padding()
         self._tokenizer: Final = tokenizer.compile()
+        self._cores: Final = ThreadPoolExecutor(cores, thread_name_prefix='model') if cores > 1 else None
 
     @override
     def embed(self, texts: Iterable[str]) -> Sequence[Sequence[float]]:
         """One vector of length 1 for each text. Texts of a like length go together, so that few tokens are padding."""
         given = list(texts)
         order = sorted(range(len(given)), key=lambda place: len(given[place]))
+        groups = list(batched(order, _TOGETHER, strict=False))
+        asked = [[given[place] for place in places] for places in groups]
+        answered = map(self._vectors, asked) if self._cores is None else self._cores.map(self._vectors, asked)
         found: dict[int, Sequence[float]] = {}
-        for places in batched(order, _TOGETHER, strict=False):
-            vectors = self._vectors([given[place] for place in places])
+        for places, vectors in zip(groups, answered, strict=True):
             found |= zip(places, vectors, strict=True)
         return [found[place] for place in range(len(given))]
 

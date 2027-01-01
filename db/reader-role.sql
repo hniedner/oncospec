@@ -6,7 +6,7 @@
 -- reader's credentials. temp_file_limit counts per process, and a session may start parallel workers, which the
 -- connection limit does not count; the role may raise its own share of them, but not past the server's
 -- max_worker_processes (8 by default, shared with the server's other background workers; set only at start): at
--- worst (16 + 8) x 256 MB = 6 GB of temporary files. Temporary tables are not counted at all; the
+-- worst (16 + 8) x 256 MB = 6 GB of temporary files, and 9 GB with the 20 of compose.meaning.yaml. Temporary tables are not counted at all; the
 -- reader may make none where db/reader.sql ran. The read-only default guards the service's own sessions and slips,
 -- and the service asks for read-only sessions itself (oncospec.service.reads).
 alter role :"reader" set default_transaction_read_only = on;
