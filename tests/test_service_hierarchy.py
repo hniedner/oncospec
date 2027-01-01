@@ -36,6 +36,7 @@ from tests.hierarchy_support import BOTH
 from tests.hierarchy_support import CHILDREN
 from tests.hierarchy_support import EVEN
 from tests.hierarchy_support import EVEN_PATHS
+from tests.hierarchy_support import EVEN_STEPS
 from tests.hierarchy_support import FEW
 from tests.hierarchy_support import FEW_ANCESTORS
 from tests.hierarchy_support import FEW_PATHS
@@ -46,12 +47,15 @@ from tests.hierarchy_support import MANY
 from tests.hierarchy_support import MANY_ANCESTORS
 from tests.hierarchy_support import MANY_PARENTS
 from tests.hierarchy_support import MANY_PATHS
+from tests.hierarchy_support import MANY_STEPS
 from tests.hierarchy_support import MIDDLE
 from tests.hierarchy_support import SHORTCUT
 from tests.hierarchy_support import STEP
 from tests.hierarchy_support import TOP
 from tests.hierarchy_support import TOP_DESCENDANTS
+from tests.hierarchy_support import build_hierarchy_state
 from tests.hierarchy_support import load_hierarchy
+from tests.hierarchy_support import subclass_of
 from tests.ncit_support import build_document
 from tests.ncit_support import document as release
 from tests.ncit_support import klass
@@ -1063,3 +1067,85 @@ def test_the_deepest_max_depth_accepted_continues_by_its_next_link(tree: TestCli
     rest = answered(tree, first['next'])
 
     assert [item['code'] for item in first['descendants'] + rest['descendants']] == [c for c, _ in HUNDRED_DESCENDANTS]
+
+
+# --- the order of paths (#204): first one path through each direct parent ---
+
+UNDER_EVEN: Final = 'C950000'
+"""Added to the state with `EVEN`: below `EVEN`, whose 200 paths are more than a page, and below two children of `TOP`,
+C1000 and C10000, whose code numbers are higher."""
+UNDER_MANY: Final = 'C950001'
+"""Below `MANY` alone: one parent and 201 paths."""
+
+
+@pytest.fixture
+def crowded(database: Database, reader: Reader, tmp_path: Path) -> Iterator[TestClient]:
+    """The service over the synthetic hierarchy with `EVEN`, `UNDER_EVEN` and `UNDER_MANY`."""
+    del reader
+    added = subclass_of(UNDER_EVEN, EVEN, 'C1000', 'C10000') + subclass_of(UNDER_MANY, MANY)
+    _ = load_current(database, build_hierarchy_state(tmp_path / 'crowded', even=True, extra=added))
+    with TestClient(create_app(), follow_redirects=False) as running:
+        yield running
+
+
+def walked_paths(client: TestClient, code: str, total: int) -> list[tuple[str, ...]]:
+    """The codes of each path of every page of the concept's paths, `next` followed to the end."""
+    return [tuple(found['codes']) for found in walk(client, path(code, 'paths'), 'paths', total)]
+
+
+def test_the_first_paths_go_through_each_direct_parent_once_and_the_others_follow_in_the_old_order(
+    tree: TestClient,
+) -> None:
+    """Given FEW with four direct parents over both kinds of edge (C100 by both, C500 no concept of the state), C100
+    with two paths, when its paths are read, then first one through each parent in the order of their code numbers, of
+    C100 the one that came first step by step, then the one left over: the same five paths, none twice."""
+    parents = answered(tree, path(FEW, 'parents'))['total']
+
+    found = walked_paths(tree, FEW, len(FEW_PATHS))
+
+    assert found == FEW_PATHS
+    assert len({steps[1] for steps in found[:parents]}) == parents == 4
+
+
+def test_a_page_boundary_among_the_paths_through_each_parent_gives_every_path_once(tree: TestClient) -> None:
+    """Given MANY with 101 direct parents and 201 paths, when every page is read, then first one path through each of
+    the 101 parents, across the boundary of the first page, then the second path of C100 to C199."""
+    found = walked_paths(tree, MANY, len(MANY_PATHS))
+
+    assert found == MANY_PATHS
+    assert len({steps[1] for steps in found[:101]}) == 101
+
+
+def test_every_parent_has_a_path_on_the_first_page_also_where_the_first_parent_alone_has_more_than_a_page(
+    crowded: TestClient,
+) -> None:
+    """Given a concept whose parent of the lowest code number has 200 paths and that has two further parents, when its
+    paths are read, then the first page begins with one path through each of the three, and the walk over all pages
+    gives each of the 202 paths once, the others step by step by code number."""
+    old = [(UNDER_EVEN, *steps) for steps in EVEN_STEPS] + [
+        (UNDER_EVEN, 'C1000', TOP),
+        (UNDER_EVEN, 'C10000', TOP),
+    ]
+    firsts = [old[0], old[-2], old[-1]]
+
+    page = answered(crowded, path(UNDER_EVEN, 'paths'))
+    found = walked_paths(crowded, UNDER_EVEN, len(old))
+
+    assert [tuple(one['codes']) for one in page['paths']][:3] == firsts
+    assert found == firsts + old[1:-2]
+
+
+@pytest.mark.parametrize(
+    ('code', 'expected'),
+    [(UNDER_MANY, [(UNDER_MANY, *steps) for steps in MANY_STEPS]), (TOP, [(TOP,)])],
+    ids=['one parent', 'no parent'],
+)
+def test_the_paths_of_a_concept_with_one_parent_or_none_keep_their_order(
+    crowded: TestClient, code: str, expected: list[tuple[str, ...]]
+) -> None:
+    """Given a concept with a single parent and 201 paths, or a top concept, when its paths are read page by page, then
+    they are the paths step by step by code number, a hundred to a page."""
+    first = answered(crowded, path(code, 'paths'))
+
+    assert [tuple(one['codes']) for one in first['paths']] == expected[:100]
+    assert walked_paths(crowded, code, len(expected)) == expected

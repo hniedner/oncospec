@@ -29,13 +29,14 @@ Search by name was not in step 1 (D30) and came after it (#42, D34). Task 5 stay
 children; the choice of the release.
 
 **Concept,** from top to bottom:
-1. Name, code, semantic type, and whether it is in use or retired: A4's `active` (D23). The release's own status words
-   stand in place of "In use"; where `active` is false the word is "Retired" alone. 3,180 concepts are not retired and
-   have the status Obsolete_Concept; the page then says "Obsolete" and not "In use". For a retired code a notice says
-   when and into what.
+1. Name, code, semantic type, and its stage (D45): "Active", "Deprecated", "Obsolete" or "Retired", with a mark for all but
+   the first, and a second mark for a header and for a provisional or pending concept. For a retired code a notice says
+   when and into what. Under the name stand links to the parents, the first five and the rest on request, and the same
+   at the top of a part that fills the window (D46).
 2. The definition of NCI first, other sources' definitions folded. Synonyms. History, folded.
-3. Hierarchy: one tree (#138), open from the top to the concept along its first three paths, with the exact number of
-   paths and of those shown: each is one marked place of the concept in the tree. More than half of all concepts have
+3. Hierarchy: one tree (#138), open from the top to the concept along its first paths, one through each parent and at
+   least three (D46), with the exact number of paths and of those shown: each is one marked place of the concept in the
+   tree. Above it a link leads to all top concepts. More than half of all concepts have
    one path, 2,189 have more than 100, and one has 2,061; they are added by 3, then to 100, then by 100, as the API gives
    them. Beside the paths a tree says only how many children it leaves out ("+14 more"), and reads them, 100 at a time,
    when asked. An arrow opens and closes a row; a name is a link. What was opened is not in the address. The arrows are
@@ -70,6 +71,24 @@ because it is no number of useful results. Back from a concept finds the rows as
   concept: "C225" (Cetuximab) opens Recombinant Interferon Alfa and "C77032" opens Calcium Hydroxide. A second word, as
   in "C225 antibody", searches them.
 - A release without an index says that it cannot be searched.
+
+**Stages in the search** (#203, D45; the owner agreed to it from a picture on 2027-01-01). A concept is active, deprecated,
+obsolete or retired, and only an active one is for new work.
+- **A search starts with active concepts only.** One group of buttons under the heading, "Show concepts", has the steps
+  "Active", "+ deprecated", "+ obsolete" and "+ retired". Each step shows the ones before it too. The step stands in the
+  address (`&upto=retired`; nothing for active alone) and stays from one search to the next. "+ deprecated" is there only
+  where this search has such a concept, or the address asks for that step: no concept of 26.09d has reached it.
+- **A line says what is left out,** by words: "Left out: 7 obsolete and 119 retired concepts with at least one of the
+  words", or "Nothing is left out." The numbers are `total` of the search by words, one request for each stage left out,
+  which the results do not wait for. Where that search is not built, the line names the stages without numbers.
+- **A concept whose preferred name is exactly the text typed,** letter case aside, stands above the results also where its
+  stage is left out, marked and with "shown because its name is what you typed". Typing its code opens its page, as before.
+  The requests of the line bring it: a name equal to the text comes first in each.
+- **What is not active carries a mark** wherever a concept stands with its status: "Deprecated", "Obsolete", "Retired". The
+  word for the others is "Active", in place of "In use". A header has the mark "Header, not for coding" beside it, a
+  provisional or pending concept "Provisional" or "Pending Approval".
+- "What do these words mean?" gives NCIt's own definitions of the statuses (C43634 to C43637), named as NCIt's, and says that
+  the stages are OncoSpec's reading of them.
 
 Hierarchy, table and graph can each take the whole window (#140), by a button in the tile's upper right corner; the same
 button, or Escape, brings the page back as it was, where it was. The tile stays where it is in the page and lies over
@@ -107,7 +126,7 @@ A page's address is the API's address of the same thing, without `/terminology`:
 | --- | --- |
 | Start | `/` for the current release, `/ncit@26.09d` for a chosen one |
 | A concept | `/ncit@26.09d/concepts/C4817` |
-| A search | `/ncit@26.09d/search?q=herceptin`; with the switch "Nearby concepts" on, `&nearby=on` (D43) |
+| A search | `/ncit@26.09d/search?q=herceptin`; with the switch "Nearby concepts" on, `&nearby=on` (D43); with obsolete concepts too, `&upto=obsolete` (D45) |
 | A data element | `/ncit@26.09d/data-elements/2181650@1`: read from the caDSR export that is current, its concepts with this NCIt release |
 
 - **The release is always in it,** but for the start page of the current one. `/ncit@current/concepts/C4817` is accepted
