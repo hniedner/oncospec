@@ -1,7 +1,7 @@
 import type { components } from './api-types';
 import type { Release } from './address';
 import { ProblemError, type Api } from './api.svelte';
-import type { ListPage } from './growing.svelte';
+import { Growing, type ListPage } from './growing.svelte';
 import { childrenOf } from './page';
 
 type Schemas = components['schemas'];
@@ -88,6 +88,14 @@ function rowsOf(places: readonly Place[], above?: Place): TreeRow[] {
 	return rows;
 }
 
+/** What the view of a tree does for the page around it. */
+export interface TreeStand {
+	/** Puts the focus on a row. */
+	focus: (row: Pick<TreeRow, 'place' | 'rest'>) => Promise<void>;
+	/** Whether the focus may be moved: it is in the tree, or nowhere. */
+	free: () => boolean;
+}
+
 /** The rows the keys go to from the row `at`, by the tree view pattern. */
 const TARGETS: Record<string, (rows: readonly TreeRow[], at: number) => TreeRow | undefined> = {
 	ArrowDown: (rows, at) => rows[at + 1],
@@ -112,13 +120,30 @@ export function target(rows: readonly TreeRow[], at: number, key: string): TreeR
 	return [...rows.slice(at + 1), ...rows.slice(0, at)].find(begins);
 }
 
+/** Reads a page of a concept's children: the first, or the one at `next`. */
+type Children = (code: string, next?: string) => Promise<ListPage<Shown>>;
+
 /** The first page of a concept's children, or the one at `next`. */
 export const childrenFrom =
-	(api: Api, { terminology, version }: Release) =>
-	async (code: string, next?: string) =>
+	(api: Api, { terminology, version }: Release): Children =>
+	async (code, next) =>
 		childrenOf(
 			await api.read<Schemas['ChildList']>(next ?? `/terminology/${terminology}@${version}/concepts/${code}/children`)
 		);
+
+/** The same children in portions of `size`, whatever the length of the API's pages. Each first read has its own list. */
+export function inPortions(size: number, children: Children): Children {
+	const lists: (Growing<Shown> | undefined)[] = [];
+	return async (code, next) => {
+		const at = next === undefined ? lists.push(undefined) - 1 : Number(next);
+		const list = lists[at] ?? new Growing(await children(code), 0, (path) => children(code, path));
+		lists[at] = list;
+		const before = list.shown.length;
+		await list.more(size);
+		const items = list.shown.slice(before);
+		return { items, total: list.total, next: items.length > 0 && list.shown.length < list.total ? String(at) : null };
+	};
+}
 
 /** The hierarchy around one concept: its paths merged from the top down, and what the reader opens in it. */
 export class Tree {
@@ -129,7 +154,7 @@ export class Tree {
 	said = $state('');
 	#left = false;
 	readonly #code: string;
-	readonly #children: (code: string, next?: string) => Promise<ListPage<Shown>>;
+	readonly #children: Children;
 
 	readonly rows = $derived(rowsOf(this.#roots));
 	/** The concept's own places in sight; each is one path. */
@@ -146,7 +171,7 @@ export class Tree {
 		return row;
 	});
 
-	constructor(code: string, children: (code: string, next?: string) => Promise<ListPage<Shown>>) {
+	constructor(code: string, children: Children) {
 		this.#code = code;
 		this.#children = children;
 	}

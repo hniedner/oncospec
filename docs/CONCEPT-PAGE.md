@@ -25,8 +25,11 @@ Search by name was not in step 1 (D30) and came after it (#42, D34). Task 5 stay
 
 ## The three pages
 
-**Start.** The field that every page has at its top, for a name or a code; the top concepts with their numbers of
-children; the choice of the release.
+**Start.** The field that every page has at its top, for a name or a code; the choice of the release; and under "Browse all
+concepts" the same tree as on a concept's page (D48), which begins with the top concepts, all closed, each with its code
+and the number of its children. Children open in place, 30 at a time. The page keeps the tree of each release until it is
+loaded anew, so that Back finds the same rows open at the same place, and nothing is read twice. "Retired Concept" stands
+apart below the tree, found by that name.
 
 **Concept,** from top to bottom:
 1. Name, code, semantic type, and whether it is in use or retired: A4's `active` (D23). The release's own status words
