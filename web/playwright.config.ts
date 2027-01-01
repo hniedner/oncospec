@@ -12,7 +12,12 @@ export default defineConfig({
 	use: { baseURL: `http://127.0.0.1:${port}`, trace: 'retain-on-failure' },
 	projects: [
 		{ name: 'chromium', use: devices['Desktop Chrome'] },
-		{ name: 'firefox', use: devices['Desktop Firefox'] },
+		{
+			name: 'firefox',
+			// At its start Firefox asks a helper what the graphics can do. On GitHub's machine that sometimes goes wrong, and
+			// the whole browser then refuses WebGL2, so no graph is drawn. This skips that question, not the drawing.
+			use: { ...devices['Desktop Firefox'], launchOptions: { firefoxUserPrefs: { 'webgl.force-enabled': true } } }
+		},
 		{ name: 'webkit', use: devices['Desktop Safari'] }
 	],
 	webServer: {
