@@ -15,6 +15,7 @@ import {
 	elementAnswer,
 	EXPORT,
 	freeDomain,
+	GROUPS,
 	ITEM,
 	objectClassAnswer,
 	propertyAnswer,
@@ -1084,4 +1085,338 @@ test('"Show more" that fails leaves the focus on the button', async () => {
 
 	expect(document.activeElement).toBe(button);
 	expect(button.getAttribute('aria-disabled')).toBeNull();
+});
+
+// The groups of the related data elements (#173). The picture is met here as buttons under headings.
+
+const GROUPED = `${ELEMENT}/related-groups`;
+/** A service whose list, filtered in any way, holds 3 of the 26. */
+const grouped = (changed: Record<string, Answer> = {}, groups = GROUPS, list: List = listed) => ({
+	[GROUPED]: () => Response.json(groups),
+	[`${ELEMENT}/related`]: (url: URL) =>
+		Response.json(
+			['component', 'objectClass', 'property', 'valueDomain'].some((name) => url.searchParams.has(name))
+				? { ...relatedAnswer(list, new URLSearchParams()), total: 3, related: [ROWS[1]] }
+				: relatedAnswer(list, url.searchParams)
+		),
+	...changed
+});
+const switchGroup = () => screen.getByRole('group', { name: 'Related data elements by' });
+const by = (name: 'All' | 'Object class' | 'Property' | 'Value domain') =>
+	within(switchGroup()).getByRole('button', { name });
+const headed = (name: string) => screen.getByRole('heading', { name });
+const BY_CLASS = '26 related data elements, grouped by object class';
+const BY_PROPERTY = '26 related data elements, grouped by property';
+const BY_DOMAIN = '26 related data elements, grouped by value domain';
+/** The page with the related elements there and one picture opened. */
+async function pictured(name: 'Object class' | 'Property' | 'Value domain', changed: Record<string, Answer> = {}) {
+	const held = await open(listed, grouped(changed));
+	await rowsStand();
+	await fireEvent.click(by(name));
+	return held;
+}
+/** A group of the picture, by the start of its name. */
+const groupButton = (start: string) => screen.findByRole('button', { name: new RegExp(`^${start}\\b`) });
+const listedFor = (asked: URL[]) =>
+	Object.fromEntries([...(asked.at(-1)?.searchParams ?? [])].filter(([name]) => name !== 'terminology'));
+const onlyRow = () =>
+	waitFor(() => {
+		expect(names()).toEqual(['Widget Tint Code']);
+	});
+const everyRow = () =>
+	waitFor(() => {
+		expect(names()).toEqual(ROWS.map((row) => row.longName));
+	});
+
+test('a switch above the related data elements stands on "All", and the groups are not asked for', async () => {
+	const held = await open(listed, grouped());
+	await rowsStand();
+
+	const buttons = within(switchGroup()).getAllByRole('button');
+
+	expect(buttons.map((button) => [words(button.textContent), pressed(button)])).toEqual([
+		['All', 'true'],
+		['Object class', 'false'],
+		['Property', 'false'],
+		['Value domain', 'false']
+	]);
+	await fireEvent.click(field('same', 'same'));
+	await onlyRow();
+	expect(held.askedFor('/related-groups')).toEqual([]);
+});
+
+test("a picture takes the grid's place beside the table, and the groups are read once for all of them", async () => {
+	const held = await pictured('Object class');
+	await screen.findByRole('heading', { name: BY_CLASS });
+
+	expect(screen.getAllByRole('table')).toEqual([table()]);
+	expect(pressed(by('Object class'))).toBe('true');
+	expect(pressed(by('All'))).toBe('false');
+	await fireEvent.click(by('Property'));
+	await screen.findByRole('heading', { name: BY_PROPERTY });
+	expect(screen.queryByRole('heading', { name: BY_CLASS })).toBeNull();
+	await fireEvent.click(by('All'));
+	await rowsStand();
+	expect(screen.queryByRole('heading', { name: BY_PROPERTY })).toBeNull();
+	await fireEvent.click(by('Value domain'));
+	await screen.findByRole('heading', { name: BY_DOMAIN });
+
+	expect(held.askedFor('/related-groups').map(({ search }) => decodeURIComponent(search))).toEqual([
+		'?terminology=ncit@26.09d'
+	]);
+});
+
+test('a picture shows each group with its number, and says how many of the related stand in one', async () => {
+	await pictured('Object class');
+
+	for (const [start, number] of [
+		['Same concepts', '10'],
+		['Appliance', '3'],
+		['and 34 more', '5'],
+		['Miniature Widget', '2'],
+		['Widget alone', '2'],
+		['with Glossy', '1']
+	] as const) {
+		const button = await groupButton(start);
+		expect(text(button.closest('li') ?? button)).toContain(number);
+	}
+	expect(shown()).toContain(
+		'23 of the 26 related data elements are in the groups shown here; 3 have an unrelated object class.'
+	);
+	expect(shown()).toContain('Worked out by OncoSpec from the concepts (rule 1), not stated by caDSR.');
+});
+
+test('a concept of a group has a link to its page', async () => {
+	await pictured('Object class');
+	await groupButton('Appliance');
+
+	for (const [name, code] of [
+		['Appliance', 'C900'],
+		['Miniature Widget', 'C901']
+	] as const)
+		expect(screen.getByRole('link', { name: new RegExp(name) }).getAttribute('href')).toBe(concepts(code));
+});
+
+test.each([
+	[
+		'Object class',
+		'Appliance',
+		{ component: 'object-class', primary: 'C900' },
+		'object class Appliance, broader',
+		{ by: 'object-class', primary: 'C900' }
+	],
+	[
+		'Object class',
+		'Widget alone',
+		{ component: 'object-class', concepts: 'C1001' },
+		'object class Widget alone',
+		{ by: 'object-class', concepts: 'C1001' }
+	],
+	[
+		'Object class',
+		'with Glossy',
+		{ component: 'object-class', concepts: 'C1001|C1005' },
+		'object class with Glossy',
+		{ by: 'object-class', concepts: 'C1001|C1005' }
+	],
+	[
+		'Object class',
+		'and 34 more',
+		{ objectClass: 'broader' },
+		'object class broader',
+		{ by: 'object-class', side: 'broader' }
+	],
+	[
+		'Object class',
+		'Same concepts',
+		{ objectClass: 'same-concepts' },
+		'object class',
+		{ by: 'object-class', side: 'same' }
+	],
+	[
+		'Value domain',
+		'Shade List',
+		{ component: 'value-domain', domain: '830002@1' },
+		'value domain',
+		{ by: 'value-domain', in: '830002@1' }
+	],
+	[
+		'Value domain',
+		'Same value domain',
+		{ valueDomain: 'same-value-domain' },
+		'',
+		{ by: 'value-domain', side: 'same-domain' }
+	]
+] as const)('%s: a press on "%s" filters the table to its elements', async (name, start, asked, said, address) => {
+	const held = await pictured(name);
+
+	await fireEvent.click(await groupButton(start));
+
+	await onlyRow();
+	expect(listedFor(held.askedFor('/related'))).toEqual(asked);
+	await waitFor(() => {
+		expect(screen.getAllByRole('status').map((status) => words(status.textContent))).toContainEqual(
+			expect.stringContaining(`3 of 26 shown: ${said}`)
+		);
+	});
+	await waitFor(() => {
+		expect(written()).toEqual(address);
+	});
+});
+
+test.each([['the group again'], ['"Show all"']])(
+	'a press on %s takes the choice away and leaves the picture',
+	async (way) => {
+		await pictured('Object class');
+		await fireEvent.click(await groupButton('Appliance'));
+		await onlyRow();
+
+		await fireEvent.click(
+			way === '"Show all"' ? await screen.findByRole('button', { name: 'Show all' }) : await groupButton('Appliance')
+		);
+
+		await everyRow();
+		await waitFor(() => {
+			expect(written()).toEqual({ by: 'object-class' });
+		});
+		expect(screen.queryByRole('button', { name: 'Show all' })).toBeNull();
+		expect(headed(BY_CLASS)).toBeTruthy();
+	}
+);
+
+test('a picture takes the choice of the grid away, and "All" that of the picture', async () => {
+	await open(listed, grouped());
+	await rowsStand();
+	await fireEvent.click(field('same', 'same'));
+	await onlyRow();
+
+	await fireEvent.click(by('Object class'));
+
+	await everyRow();
+	await waitFor(() => {
+		expect(written()).toEqual({ by: 'object-class' });
+	});
+	await fireEvent.click(await groupButton('Appliance'));
+	await onlyRow();
+	await fireEvent.click(by('All'));
+	await everyRow();
+	await waitFor(() => {
+		expect(written()).toEqual({});
+	});
+	expect(pressed(field('same', 'same'))).toBe('false');
+});
+
+test('while the groups are read the page says so; a failure leaves the table, and they can be read again', async () => {
+	const reads = [later(), later()];
+	const waiting = reads.values();
+	const held = await pictured('Object class', { [GROUPED]: () => waiting.next().value?.promise ?? never() });
+	await waitFor(() => {
+		expect(shown()).toContain('Loading the groups…');
+	});
+
+	reads[0]?.resolve(problem('store-unavailable', 503));
+
+	await waitFor(() => {
+		expect(screen.getByRole('alert').textContent).toContain('The groups did not come.');
+	});
+	expect(names()).toEqual(ROWS.map((row) => row.longName));
+	await press('Try again');
+	reads[1]?.resolve(Response.json(GROUPS));
+	await screen.findByRole('heading', { name: BY_CLASS });
+	expect(screen.queryByRole('alert')).toBeNull();
+	expect(held.askedFor('/related-groups')).toHaveLength(2);
+});
+
+test.each([
+	['All', undefined],
+	['Property', BY_PROPERTY]
+] as const)('groups that come late are shown for the choice made since, "%s"', async (name, heading) => {
+	const read = later();
+	await pictured('Object class', { [GROUPED]: () => read.promise });
+	await fireEvent.click(by(name));
+
+	read.resolve(Response.json(GROUPS));
+	await settled();
+	await settled();
+
+	expect(pressed(by(name))).toBe('true');
+	expect(screen.queryByRole('heading', { name: BY_CLASS })).toBeNull();
+	if (heading) expect(headed(heading)).toBeTruthy();
+	else expect(screen.getAllByRole('table')).toHaveLength(2);
+});
+
+test('without an NCIt release the groups stand without broader and narrower, and the page says so', async () => {
+	const none = { groups: [], more: { groups: 0, elements: 0 } };
+	const { hierarchyOf, ...held } = GROUPS;
+	expect(hierarchyOf).toBeDefined();
+	const groups = {
+		...held,
+		noHierarchy: 'no NCIt release is there',
+		objectClass: { ...GROUPS.objectClass, broader: none, narrower: none, otherwise: 13 }
+	};
+	await open({ ...listed, noHierarchy: true }, grouped({}, groups, { ...listed, noHierarchy: true }));
+	await rowsStand();
+
+	await fireEvent.click(by('Object class'));
+
+	await groupButton('with Glossy');
+	expect(screen.queryByRole('button', { name: /^(Appliance|Miniature Widget|and \d+ more)/ })).toBeNull();
+	expect(shown()).toContain('Without an NCIt release nothing is told narrower or broader.');
+});
+
+test('a component with every place empty has no picture, and says why', async () => {
+	const groups = { ...GROUPS, property: { ...GROUPS.property, sameConcepts: 0, otherwise: 26 } };
+	await open(listed, grouped({}, groups));
+	await rowsStand();
+
+	await fireEvent.click(by('Property'));
+
+	await waitFor(() => {
+		expect(shown()).toContain('No related data element shares a concept of the property.');
+	});
+	expect(screen.queryByRole('button', { name: /^(Same concepts|Colour)/ })).toBeNull();
+	expect(names()).toEqual(ROWS.map((row) => row.longName));
+});
+
+test('a free entry has no picture for the value domain, and says why', async () => {
+	const free = { ...valueDomain, type: 'Non-enumerated', valueCount: 0 };
+
+	await pictured('Value domain', {
+		'/registry/value-domains/830001@1': () => Response.json({ ...valueDomainAnswer, valueDomain: free })
+	});
+
+	await waitFor(() => {
+		expect(shown()).toContain('The value domain is a free entry, so there is no picture. Of the ');
+	});
+	expect(screen.queryByRole('button', { name: /^Shade List/ })).toBeNull();
+	await fireEvent.click(screen.getByRole('button', { name: 'Same value domain' }));
+	expect(screen.getByRole('button', { name: 'Same value domain' }).getAttribute('aria-pressed')).toBe('true');
+});
+
+test('the page opens with the picture and the choice the address holds', async () => {
+	kit.page.url = new URL(`${PAGE}?by=object-class&primary=C900`, 'http://localhost');
+	const held = await open(listed, grouped());
+
+	await groupButton('Appliance');
+
+	await onlyRow();
+	expect(listedFor(held.askedFor('/related'))).toEqual({ component: 'object-class', primary: 'C900' });
+	expect(pressed(by('Object class'))).toBe('true');
+	expect(shown()).toContain('3 of 26 shown: object class Appliance, broader');
+	expect(held.askedFor('/related-groups')).toHaveLength(1);
+	frame(held.data);
+	expect(shown()).not.toContain('does not know');
+});
+
+test.each([
+	['by=colour', 'by'],
+	['by=object-class&side=sideways', 'side']
+])('an address with "%s" is not followed there, and the page says so', async (query, name) => {
+	kit.page.url = new URL(`${PAGE}?${query}`, 'http://localhost');
+	const held = await open(listed, grouped());
+	await everyRow();
+	frame(held.data);
+
+	expect(shown()).toMatch(new RegExp(`(does not know|not followed)[^.]*: ${name}\\.`));
+	expect(pressed(by(name === 'by' ? 'All' : 'Object class'))).toBe('true');
 });

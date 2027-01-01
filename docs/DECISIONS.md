@@ -1891,7 +1891,9 @@ coordinator, read by the advisor.
   shown. Broader concepts stay in the order of nearness.
 - **What the page must therefore do (#173):** the word "related" stays visible beside the picture, so that a number is not
   read as the use in the whole registry; the read is marked as our own addition; and the concepts behind "and 53 more"
-  can be reached from there. Whether a concept is drawn as a dot or a box is still open.
+  can be reached from there. Each group is drawn as a box with its name
+  and number inside (the owner, 30 December 2026, on the trial pictures). Our own choice: in a window under 1,100 px the
+  groups are a list, since a line that runs behind other boxes looks as if it came from one of them.
 
 ## D40 · Every answer is asked for again (advisor's ruling, 2026-12-30)
 

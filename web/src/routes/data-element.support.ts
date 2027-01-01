@@ -222,3 +222,57 @@ export function relatedAnswer(list: List, asked: URLSearchParams): Schemas['Rela
 		nextCursor: null
 	};
 }
+
+const nothingLeft = { groups: 0, elements: 0 };
+
+/** The groups of the 26 counted elements: each component's numbers add up to them. */
+export const GROUPS: Schemas['RelatedElementGroups'] = {
+	...head,
+	hierarchyOf: release,
+	total: 26,
+	objectClass: {
+		sameConcepts: 10,
+		broader: {
+			groups: [{ concept: { code: 'C900', name: 'Appliance' }, steps: 1, count: 3 }],
+			more: { groups: 34, elements: 5 }
+		},
+		narrower: {
+			groups: [{ concept: { code: 'C901', name: 'Miniature Widget' }, steps: 1, count: 2 }],
+			more: nothingLeft
+		},
+		samePrimary: {
+			groups: [
+				{ concepts: [{ code: 'C1001', name: 'Widget' }], count: 2 },
+				{
+					concepts: [
+						{ code: 'C1001', name: 'Widget' },
+						{ code: 'C1005', name: 'Glossy' }
+					],
+					count: 1
+				}
+			],
+			more: nothingLeft
+		},
+		otherwise: 3
+	},
+	property: {
+		sameConcepts: 20,
+		broader: { groups: [], more: nothingLeft },
+		narrower: { groups: [], more: nothingLeft },
+		samePrimary: { groups: [], more: nothingLeft },
+		otherwise: 6
+	},
+	valueDomain: {
+		groups: [
+			{
+				valueDomain: { id: '830002', version: '1', longName: 'Shade List' },
+				word: 'part-of-meanings',
+				meanings: { common: 5, together: 7 },
+				count: 4
+			}
+		],
+		more: { groups: 1, elements: 1 },
+		sameValueDomain: 2,
+		otherwise: 19
+	}
+};
