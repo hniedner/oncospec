@@ -2050,6 +2050,8 @@ The owner decided that it belongs into the first version (D43). This entry says 
   served at once. An index holds the checksum of its state and the model's revision. A release whose index does not fit,
   or was never finished, is served by words alone, with a line in the log: an exchange of the model must not stop
   everything else. A damaged index, or one that cannot be read, keeps the service from starting.
+  To the package each of our indexes is a sample, which needs no admission, so its own gate for production is never
+  used: in its place stand `scripts/check_s1.py` and `scripts/check_s1_meaning.py` with their floors, on a whole release.
 - **Model and texts can be exchanged** (the owner, 31 December: it may have to match what caDSR uses). The model and how
   it is used are one block of settings (`oncospec.model`), and which texts of a concept are compared, and how they are
   cut, is one rule with a name and a version (`RECIPE` in `oncospec.meaning`). An index records both and is not served

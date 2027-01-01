@@ -88,6 +88,8 @@ only on a quiet machine; its row counts do not depend on load.
 - **The model's files** come from another publisher than the model. They are held to a SHA-256 written in the code, at
   every start, and the format holds no program that runs when it is read. What a model finds near is no statement of
   NCI's: an answer says who computed it, and which text matched.
+- **The database's image** in `compose.yaml` is pgvector's, not the official one of PostgreSQL, also for who never
+  searches by meaning: its publisher is one more party that is trusted. The image is named by its digest.
 - **A cursor names the version of the caDSR export, not its build.** Where an operator replaces the build of a version
   in the database, which `oncospec load` refuses, a reader in the middle of a list can miss rows or see some twice.
 - **The testers saw A1, A2, A4, A5, P1 and P5**, and later, one for each row, the registry routes (B2, B3, B4, B7, B14;
