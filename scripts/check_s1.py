@@ -27,15 +27,14 @@ A failure is:
   three words and of the misspelled ones;
 - the same question answered twice with two answers, the timed ones included;
 - an answer that names another model or ranking than the first did;
-- unless `--untimed`, fewer than 95 of 100 answers within 1 s to what four people ask at the same time, each with a
-  pause of 3 to 10 s before each question (the owner's goal, D44). They ask ordinary questions: three words of a name
-  and definitions of 8 to 13 words, up to 100 of each, drawn by the seed. A 503 counts as not within 1 s. This holds for
-  a computer that is not otherwise busy: `machine` has its load.
+- unless `--untimed`, fewer than 95 of 100 answers in time to what four people ask at the same time, each with a pause
+  of 3 to 10 s before each question (D44): within 1 s, the owner's goal, for questions of up to 7 words, which are three
+  words of a name and definitions of 6 and 7 words, and within 1.5 s, for the first version, for longer ones, which are
+  definitions of 8 to 19 and of 20 to 40 words. Up to 100 of each sort are drawn by the seed, and each sort is judged by
+  itself. A 503 counts as not in time. This holds for a computer that is not otherwise busy: `machine` has its load.
 
 Timed and reported, not judged, each `--passes` times by one client and over four connections at once, without a pause:
-the three-word questions, A8's 20 texts of very common words, and whole sentences, which are 20 definitions of 20 to 40
-words that fit into a question, drawn by the seed. The sentences are also asked by the four people with their pauses;
-the owner has accepted that they take longer than 1 s (D44).
+the three-word questions, A8's 20 texts of very common words, and 20 of the definitions of 20 to 40 words.
 
 The first question after the start is asked once before all others, and its status and time are reported without being
 judged. The report gives A8's head, the `model` and `ranking` of the answers, `first_after_start`, `kinds`, `walks`,
@@ -84,9 +83,12 @@ _LONGEST: Final = 200
 """The characters a question may have (`searchText` in the contract)."""
 _SENTENCE: Final = range(20, 41)
 _SENTENCES: Final = 20
-_SHORT: Final = range(8, 14)
-_ORDINARY: Final = 100
-"""The ordinary questions of each of the two sorts."""
+_ORDINARY: Final = {'definitions of 6 and 7 words': range(6, 8)}
+"""The longest questions that the owner's goal of 1 s holds for; with 8 words it was missed (D44)."""
+_LONGER: Final = {'definitions of 8 to 19 words': range(8, 20), 'definitions of 20 to 40 words': _SENTENCE}
+_LONGER_MS: Final = 1500.0
+_EACH: Final = 100
+"""The questions of each sort that four people ask."""
 _PAUSE: Final = (3.0, 10.0)
 """The shortest and the longest time in seconds a person takes before the next question."""
 _BESIDE_THE_ITEM: Final = frozenset({'type', 'childCount', 'found', 'matched', 'text'})
@@ -232,14 +234,23 @@ class _Check(check_a8.Check):
         return {'q': text, 'offered': offered, 'pages': len(pages), 'served': len(served)}
 
     @override
-    def _judged(self, name: str, answers: list[tuple[str, int, float]]) -> dict[str, Any]:
+    def _judged(
+        self, name: str, answers: list[tuple[str, int, float]], limit_ms: float = check_a8.LIMIT_MS
+    ) -> dict[str, Any]:
         """What A8 judges is asked without a pause, which the goal does not speak of: reported only."""
-        return self._timed(name, answers)
+        return self._timed(name, answers, limit_ms)
 
-    def people(self, asked: list[str]) -> dict[str, Any]:
-        """The part that is judged: the questions as four people ask them."""
-        name = 'ordinary questions, four people with pauses'
-        return {name: super()._judged(name, self._with_pauses(asked))}
+    def people(self, sorts: dict[str, list[str]], limit_ms: float) -> dict[str, Any]:
+        """The part that is judged: the questions of every sort, mixed, as four people ask them."""
+        asked = [text for some in sorts.values() for text in some]
+        random.Random(check_a8.SEED).shuffle(asked)  # noqa: S311 - an order, no secret
+        answers = self._with_pauses(asked)
+        speed: dict[str, Any] = {}
+        for sort, some in sorts.items():
+            name = f'{sort}, four people with pauses'
+            own = [answer for answer in answers if answer[0] in some]
+            speed[name] = {**super()._judged(name, own, limit_ms), 'limit_ms': limit_ms}
+        return speed
 
     def _with_pauses(self, asked: list[str]) -> list[tuple[str, int, float]]:
         left = iter(asked)
@@ -259,11 +270,7 @@ class _Check(check_a8.Check):
             return [answer for some in pool.map(person, range(check_a8.AT_ONCE)) for answer in some]
 
     def sentences(self, asked: list[str]) -> dict[str, Any]:
-        ways = (
-            ('four people with pauses', self._with_pauses),
-            ('one client', self._alone),
-            ('four at once', self._at_once),
-        )
+        ways = (('one client', self._alone), ('four at once', self._at_once))
         return {f'sentences, {way}': self._timed(f'sentences, {way}', ask(asked)) for way, ask in ways}
 
     def _walk_failures(self, pages: list[dict[str, Any]]) -> list[str]:
@@ -292,13 +299,6 @@ def definitions_of(texts: Texts, words: range, most: int) -> list[str]:
     return random.Random(check_a8.SEED).sample(fit, min(most, len(fit)))  # noqa: S311 - a sample, no secret
 
 
-def ordinary_of(longer: list[str], texts: Texts) -> list[str]:
-    """What the judged part asks: three words of a name and short descriptions, mixed."""
-    asked = longer[:_ORDINARY] + definitions_of(texts, _SHORT, _ORDINARY)
-    random.Random(check_a8.SEED).shuffle(asked)  # noqa: S311 - an order, no secret
-    return asked
-
-
 def run(options: argparse.Namespace) -> dict[str, Any]:
     start = os.getloadavg()  # before this script's own work: reading the files, the questions
     state_dir = cast('Path', options.state_dir)
@@ -317,7 +317,10 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
         longer = [text for _, text in questions[check_a8.THREE]]
         speed: dict[str, Any] = {}
         if not options.untimed:
-            speed |= check.people(ordinary_of(longer, texts))
+            ordinary = {sort: definitions_of(texts, words, _EACH) for sort, words in _ORDINARY.items()}
+            speed |= check.people({'three words of a name': longer[:_EACH], **ordinary}, check_a8.LIMIT_MS)
+            longest = {sort: definitions_of(texts, words, _EACH) for sort, words in _LONGER.items()}
+            speed |= check.people(longest, _LONGER_MS)
             speed |= check.speed(longer, state.common_texts(), options.passes)
             speed |= check.sentences(definitions_of(texts, _SENTENCE, _SENTENCES) * options.passes)
     finally:

@@ -416,23 +416,22 @@ class Check:
             for client in clients:
                 client.connection.close()
 
-    def _timed(self, name: str, answers: list[tuple[str, int, float]]) -> dict[str, Any]:
+    def _timed(self, name: str, answers: list[tuple[str, int, float]], limit_ms: float = LIMIT_MS) -> dict[str, Any]:
         refused = sum(status == http.HTTPStatus.SERVICE_UNAVAILABLE for _, status, _ in answers)
         self.failures.extend(
             f'{name}: {text!r}: HTTP {status}'
             for text, status, _ in answers
             if status not in {http.HTTPStatus.OK, http.HTTPStatus.SERVICE_UNAVAILABLE}
         )
-        within = sum(status == http.HTTPStatus.OK and seconds * 1000 <= LIMIT_MS for _, status, seconds in answers)
+        within = sum(status == http.HTTPStatus.OK and seconds * 1000 <= limit_ms for _, status, seconds in answers)
         times = [seconds for _, _, seconds in answers]
         return {**timed_summary(times), 'within': within, 'refused': refused}
 
-    def _judged(self, name: str, answers: list[tuple[str, int, float]]) -> dict[str, Any]:
-        part = self._timed(name, answers)
+    def _judged(self, name: str, answers: list[tuple[str, int, float]], limit_ms: float = LIMIT_MS) -> dict[str, Any]:
+        part = self._timed(name, answers, limit_ms)
         if part['within'] * 100 < _WITHIN * len(answers):
-            self.failures.append(
-                f'{name}: {part["within"]} of {len(answers)} answered within 1 s, under {_WITHIN} of 100'
-            )
+            within = f'{part["within"]} of {len(answers)} answered within {limit_ms / 1000:g} s'
+            self.failures.append(f'{name}: {within}, under {_WITHIN} of 100')
         return part
 
     def speed(self, questions: list[str], common: list[str], passes: int) -> dict[str, Any]:

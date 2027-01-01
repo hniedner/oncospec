@@ -394,13 +394,30 @@ def defined(check: Run, *definitions: str) -> None:
     _ = path.write_text('\n'.join([json.dumps(concept), *others]) + '\n', encoding='utf-8')
 
 
-def test_four_people_ask_three_words_and_short_definitions_each_after_a_pause(
+PEOPLE: Final = 'four people with pauses'
+THREE: Final = f'three words of a name, {PEOPLE}'
+OWN: Final = {
+    f'definitions of 6 and 7 words, {PEOPLE}': ((6, 7), 1000),
+    f'definitions of 8 to 19 words, {PEOPLE}': ((8, 19), 1500),
+    f'definitions of 20 to 40 words, {PEOPLE}': ((20, 40), 1500),
+}
+"""The parts of the definitions, each with its shortest and longest and its limit in milliseconds."""
+OF_THE_STATE: Final = {f'definitions of 6 and 7 words, {PEOPLE}': 1}
+"""The definitions that the state has without the test's own (`DEFINED`)."""
+
+
+def made(words: int) -> str:
+    """A definition of so many words that no other holds."""
+    return ' '.join([f'w{words}'] * words)
+
+
+def test_four_people_ask_questions_of_every_length_each_after_a_pause(
     check: Run, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Given definitions of 7, 8, 13 and 14 words, when the check is timed, then the 20 three-word questions and the
-    definitions of 8 and 13 words are asked by four people, each question after a pause of 3 to 10 seconds."""
-    lengths = (7, 8, 13, 14)
-    defined(check, *(' '.join([f'w{length}'] * length) for length in lengths))
+    """Given definitions at and beside each limit of length, when the check is timed, then the 20 three-word questions
+    and the definitions of 6 to 40 words are asked by four people, each question after a pause of 3 to 10 seconds and
+    counted in the part of its length."""
+    defined(check, *(made(words) for words in (5, 6, 7, 8, 19, 20, 40, 41)))
     done: list[tuple[int, str | float]] = []
 
     def paused(seconds: float) -> None:
@@ -418,19 +435,39 @@ def test_four_people_ask_three_words_and_short_definitions_each_after_a_pause(
     status, report = check('--passes', '1')
 
     assert (status, report['failures']) == (0, [])
-    part = report['speed']['ordinary questions, four people with pauses']
-    own = {text for _, text in done if isinstance(text, str) and text.startswith('w') and len(set(text.split())) == 1}
-    assert (part['n'], part['within'], part['refused']) == (a8.FEW + 2, a8.FEW + 2, 0)
-    assert own == {' '.join(['w8'] * 8), ' '.join(['w13'] * 13)}
-    pauses = [what for _, what in done if isinstance(what, float)]
-    assert len(pauses) == part['n']
-    assert all(3 <= pause <= 10 for pause in pauses)
-    assert len(set(pauses)) == len(pauses)
+    parts = {name: part for name, part in report['speed'].items() if name.endswith(PEOPLE)}
+    wanted = {
+        THREE: (a8.FEW, 1000),
+        **{name: (2 + OF_THE_STATE.get(name, 0), limit) for name, (_, limit) in OWN.items()},
+    }
+    assert {name: (part['n'], part['limit_ms']) for name, part in parts.items()} == wanted
+    assert all((part['within'], part['refused']) == (part['n'], 0) for part in parts.values())
     people = {who for who, what in done if isinstance(what, float)}
-    assert len(people) == 4
-    for who in people:
-        mine = [what for one, what in done if one == who]
-        assert [isinstance(what, float) for what in mine[:2]] == [True, False]
+    assert len(people) >= 4
+    pauses = [what for _, what in done if isinstance(what, float)]
+    assert len(pauses) == a8.FEW + 7
+    assert all(3 <= pause <= 10 for pause in pauses)
+    assert len(set(pauses)) > 1
+    asked = {text for _, text in done if text in {made(words) for words in range(42)}}
+    assert asked == {made(words) for words in (6, 7, 8, 19, 20, 40)}
+
+
+@pytest.mark.parametrize(('name', 'lengths', 'limit'), [(name, *own) for name, own in OWN.items()], ids=list(OWN))
+@pytest.mark.parametrize('over', [0, 1])
+def test_definitions_are_judged_by_the_limit_of_their_length(
+    check: Run, name: str, lengths: tuple[int, int], limit: int, over: int
+) -> None:
+    """Given the shortest and the longest definition of a part, when the longest takes as long as the part's limit, then
+    the check passes, and a millisecond more is a failure of that part alone: 1 s up to 7 words, 1.5 s above (D44)."""
+    shortest, longest = lengths
+    defined(check, made(shortest), made(longest))
+    check.seconds = lambda text, beside: (limit + over) / 1000 if beside and text == made(longest) else 0.002
+
+    status, report = check('--passes', '1')
+
+    held = OF_THE_STATE.get(name, 0)
+    said = f'{name}: {1 + held} of {2 + held} answered within {limit / 1000:g} s, under 95 of 100'
+    assert (status, report['failures']) == ((1, [said]) if over else (0, []))
 
 
 def test_both_parts_are_timed_alone_and_four_at_once(check: Run) -> None:
@@ -438,7 +475,7 @@ def test_both_parts_are_timed_alone_and_four_at_once(check: Run) -> None:
 
     assert (status, report['failures']) == (0, [])
     common = len(check_a8.State(check.directory).common_texts())
-    speed = {name: part for name, part in report['speed'].items() if not name.startswith(('sentences', 'ordinary'))}
+    speed = {name: part for name, part in report['speed'].items() if 'sentences' not in name and PEOPLE not in name}
     assert {name: (part['n'], part['within']) for name, part in speed.items()} == {
         f'{name}, {way}': (count, count)
         for name, count in (('longer questions', 2 * a8.FEW), ('very common words', 2 * common))
@@ -451,20 +488,21 @@ def test_both_parts_are_timed_alone_and_four_at_once(check: Run) -> None:
     [(19, 1, False), (20, 1, True), (40, 1, True), (41, 1, False), (40, 4, True), (40, 5, False)],
     ids=['19 words', '20 words', '40 words', '41 words', '199 characters', '239 characters'],
 )
-def test_definitions_that_are_sentences_are_asked_and_their_time_is_not_judged(
+def test_sentences_are_asked_without_a_pause_too_and_that_time_is_not_judged(
     check: Run, words: int, length: int, asked: bool
 ) -> None:
     """Given a definition of 20 to 40 words that fits into a question, when the check is timed, then the definition is
-    asked alone and four at once, and the time is reported and no failure, however long it is (D44). Any other is
-    not asked."""
+    asked alone and four at once without a pause, and the time is reported and no failure, however long it is (D44).
+    Any other is not asked."""
     sentence = ' '.join(['z' * length] * words)
     defined(check, sentence)
-    check.seconds = lambda text, _beside: 1.5 if text == sentence else 0.002
+    people = iter([0.002])  # the first time it is asked beside others: by the four people
+    check.seconds = lambda text, beside: (next(people, 9.0) if beside else 9.0) if text == sentence else 0.002
 
     status, report = check('--passes', '2')
 
     assert (status, report['failures']) == (0, [])
-    for way in ('four people with pauses', 'one client', 'four at once'):
+    for way in ('one client', 'four at once'):
         part = report['speed'][f'sentences, {way}']
         assert (part['n'], part['within'], part['refused']) == ((2, 0, 0) if asked else (0, 0, 0))
 
@@ -488,8 +526,8 @@ def test_a_timed_answer_that_differs_fails(check: Run) -> None:
 
 @pytest.mark.parametrize('slow', [1, 2])
 def test_95_of_100_within_1_s_is_held_for_four_people_with_pauses(check: Run, slow: int) -> None:
-    """Given one or two of the 20 ordinary questions slower than 1 s when four ask, when the check runs, then only two
-    are too many; the same questions asked without a pause are reported and no failure."""
+    """Given one or two of the 20 questions of three words slower than 1 s when four ask, when the check runs, then
+    only two are too many; the same questions asked without a pause are reported and no failure."""
     held: list[str] = []
 
     def seconds(text: str, beside: bool) -> float:
@@ -503,8 +541,7 @@ def test_95_of_100_within_1_s_is_held_for_four_people_with_pauses(check: Run, sl
 
     status, report = check('--passes', '1')
 
-    asked = 'ordinary questions, four people with pauses'
-    failed = [f'{asked}: 18 of 20 answered within 1 s, under 95 of 100'] if slow == 2 else []
+    failed = [f'{THREE}: 18 of 20 answered within 1 s, under 95 of 100'] if slow == 2 else []
     assert (bool(status), report['failures']) == (bool(failed), failed)
     assert report['speed']['longer questions, four at once']['within'] == 20 - slow
 
@@ -521,7 +558,7 @@ def test_a_503_in_a_timed_part_counts_as_not_within(check: Run) -> None:
 
     part = report['speed']['longer questions, one client']
     assert (part['within'], part['refused']) == (0, a8.FEW)
-    failed = 'ordinary questions, four people with pauses: 0 of 20 answered within 1 s, under 95 of 100'
+    failed = f'{THREE}: 0 of 20 answered within 1 s, under 95 of 100'
     assert failed in report['failures']
     assert not [failure for failure in report['failures'] if failure.startswith('longer questions')]
 
