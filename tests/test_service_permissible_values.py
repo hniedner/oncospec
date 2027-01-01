@@ -187,8 +187,9 @@ ABSENT: Final = {'stage': 'absent'}
 def expected_checked(*, history: bool = True) -> list[dict[str, Any]]:
     """The values of `CHECKED` against the current release, with or without its history file."""
 
-    def retired(name: str, replacements: list[dict[str, Any]]) -> dict[str, Any]:
-        return {'name': name, 'stage': 'retired'} | ({'replacements': replacements} if history else {})
+    def retired(name: str | None, replacements: list[dict[str, Any]]) -> dict[str, Any]:
+        named = {} if name is None else {'name': name}
+        return named | {'stage': 'retired'} | ({'replacements': replacements} if history else {})
 
     unequal: dict[str, object] = {'limits': ['no-origin']}
     meanings = [
@@ -197,7 +198,7 @@ def expected_checked(*, history: bool = True) -> list[dict[str, Any]]:
         meant(3, spoken('C900003', check=retired('Alone', []))),
         meant(4, spoken('C900009', check=ABSENT)),
         meant(5, spoken('C900010', check=ABSENT)),
-        meant(6, spoken('C900005', check=retired('Status', []))),
+        meant(6, spoken('C900005', check=retired(None, []))),
         meant(
             7,
             spoken('C1000093', order='4', check=ABSENT),
@@ -230,19 +231,19 @@ STATUSES: Final = {'C900005': 'Retired_Concept'}
 
 
 def release(version: str, retired: tuple[str, ...], filler: int = 0, statuses: dict[str, str] = STATUSES) -> str:
-    """A release holding Alpha, Merged, Alone, Status and Gamma, those in `retired` deprecated, and `filler` more
-    concepts no value domain names; `statuses` of some of them."""
+    """A release holding Alpha, Merged, Alone, Gamma and a concept without a name, those in `retired` deprecated, and
+    `filler` more concepts no value domain names; `statuses` of some of them."""
     declarations = (
         declaration('owl:AnnotationProperty', 'P108', 'Preferred_Name')
         + declaration('owl:AnnotationProperty', 'P310', 'Concept_Status')
         + closed_list('Concept_Status-enum', *sorted({*STATUSES.values(), *statuses.values()}))
     )
-    names = {'C900001': 'Alpha', 'C900002': 'Merged', 'C900003': 'Alone', 'C900005': 'Status', 'C900007': 'Gamma'}
+    names = {'C900001': 'Alpha', 'C900002': 'Merged', 'C900003': 'Alone', 'C900005': '', 'C900007': 'Gamma'}
     names |= {f'C{800_000 + number}': f'Filler {number}' for number in range(filler)}
     concepts = ''.join(
         klass(
             code,
-            f'<P108>{name}</P108>',
+            f'<P108>{name}</P108>' if name else '',
             f'<P310>{statuses[code]}</P310>' if code in statuses else '',
             DEPRECATED if code in retired else '',
         )
@@ -491,7 +492,7 @@ def test_an_obsolete_reference_says_so_and_names_no_replacement(
     database: Database, reader: Reader, tmp_path: Path
 ) -> None:
     """Given a release in which Merged is obsolete and not retired, and whose history says what Merged was merged into,
-    when the values are read, then the check says `obsolete` and nothing of a replacement, as it does of Status, which
+    when the values are read, then the check says `obsolete` and nothing of a replacement, as it does of C900005, which
     is retired."""
     del reader
     obsolete = release(FIXTURE_VERSION, ('C900003',), statuses={**STATUSES, 'C900002': 'Obsolete_Concept'})
@@ -505,7 +506,7 @@ def test_an_obsolete_reference_says_so_and_names_no_replacement(
 
     first = {value['value']: value['meaning']['concepts'][0]['check'] for value in values[:6]}
     assert first['merged'] == {'name': 'Merged', 'stage': 'obsolete'}
-    assert first['status alone'] == {'name': 'Status', 'stage': 'retired', 'replacements': []}
+    assert first['status alone'] == {'stage': 'retired', 'replacements': []}
 
 
 def test_a_release_built_without_its_history_file_has_stages_and_no_replacements(

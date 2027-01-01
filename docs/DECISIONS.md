@@ -18,12 +18,12 @@ face of the brief, generated from the catalogue.
 Not a goal: deriving atomic concepts automatically. That work stays in the ONTOPRISM
 repository, which is left as it is.
 
-**What the first version does not give the MCP server.** Of its 28 tools, 9 depend on
+**What the first version does not give the MCP server.** Of its 28 tools, 8 depend on
 operations that are not `in`:
 
 | Tool | Depends on | Reason |
 |---|---|---|
-| `get_concept_mappings`, `resolve_stored_value` | A10, B10 | maps not yet confirmed in the release file; no source for code maps |
+| `resolve_stored_value` | B10 | no source for code maps (A10, the maps in the release, is in since D50) |
 | `match_data_elements`, `match_value_meanings`, `harmonize_data_dictionary` | S2, S3 | caDSR's matching models cannot be mirrored |
 | `get_form` | B8 | no source for forms |
 | `get_code_map` | B10 | no source for collections |
@@ -2233,10 +2233,16 @@ let OncoSpec build the walk as in the picture". The plan is on the issues of mil
 - **MedDRA:** "wrt to medra waits, we can show the cde associated values just not the entire terminology". So a value that
   caDSR's export codes in MedDRA is shown like any other, with its code and the word MedDRA (D25); in the export of 1
   July 2026 that concerns 8 data elements. There is no tree, no list and no search of MedDRA, and none of its files.
-- **The first version has the mappings that NCIt itself carries** to GDC and to ICD-O-3 in version 3.2, in one table form
-  for all mappings, and a search by a mapped code. ICD-O-3.2 and ICD-O-4 as terminologies of their own come after it, once
-  their terms of use are clear; none of their files is used before.
-- **After the first version a reader can browse any terminology** and go on from there: "we later want the feature to
-  brows any terminology and then go to NCIt and or caDSR via the NCIt mappings". The common form of the terminologies has
+- **The first version has the mappings that NCIt itself carries** to GDC and to ICD-O-3 in version 3.2, and a search by a
+  mapped code. The picture shows both, and the owner had named the terminologies the same day ("MedDRA will have to wait -
+  ICD-O-3 is fine (should be 3.2)"). So A10 moves from `later` to `in` for the maps carried in the NCIt release. All
+  mappings have one table form.
+- **ICD-O-3.2 and ICD-O-4 as terminologies of their own come after the first version.** At about 15:20 PST the owner
+  wished that "icd-o-4 could also be part of the first oncospec release but only if it is relatively small additional
+  effort". Shown the estimate with the recommendation to begin with the mappings alone, they answered at about 15:35:
+  "okay, but we later want the feature to brows any terminology and then go to NCIt and or caDSR via the NCIt mappings".
+  That their files are used only once the publisher's terms are read, and only from the publisher, is this project's own
+  reading of its rule on published and licensed content.
+- **After the first version a reader can browse any terminology** and go on from there, by the same words. The common form of the terminologies has
   to allow this from the start: the page of a code, its place in a tree or a list, and a mapping work without anything
   that only NCIt has.
