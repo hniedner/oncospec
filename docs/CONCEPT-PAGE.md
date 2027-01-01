@@ -46,7 +46,10 @@ apart below the tree, found by that name.
    1,440 by 900 px and one or two at 1,280 by 720 px, and a large graph leaves some names out: the line between above and
    below, or the button in the pane's corner, gives them their room. The details have no such button, since they are text
    that scrolls. In a smaller window and in print the panes stand one below the other at their own height.
-2. The definition of NCI first, other sources' definitions folded. Synonyms. History, folded.
+2. The definition of NCI first, other sources' definitions folded. Synonyms. Mapped codes and history, folded.
+   **The mapped codes** (#205, D47) are those the release itself states: each value of GDC once, with the fields that have
+   it, and each code of ICD-O-3.2 with its term, the kind of the term and the relation as the release writes it. The line
+   that opens them says how many there are. Entries of ICD-O-3.1 and of other terminologies are counted and not shown.
 3. Hierarchy: one tree (#138), open from the top to the concept along its first paths, one through each parent and at
    least three (D46), with the exact number of paths and of those shown: each is one marked place of the concept in the
    tree. Above it a link leads to all top concepts. More than half of all concepts have

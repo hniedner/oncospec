@@ -2235,7 +2235,7 @@ let OncoSpec build the walk as in the picture". The plan is on the issues of mil
   July 2026 that concerns 8 data elements. There is no tree, no list and no search of MedDRA, and none of its files.
 - **The first version has the mappings that NCIt itself carries** to GDC and to ICD-O-3 in version 3.2, and a search by a
   mapped code. The picture shows both, and the owner had named the terminologies the same day ("MedDRA will have to wait -
-  ICD-O-3 is fine (should be 3.2)"). So A10 moves from `later` to `in` for the maps carried in the NCIt release. All
+  ICD-O-3 is fine (should be 3.2)"). So A10 moves from `later` to `in` for the maps carried in the NCIt release (D32, point 1; D47). All
   mappings have one table form.
 - **ICD-O-3.2 and ICD-O-4 as terminologies of their own come after the first version.** At about 15:20 PST the owner
   wished that "icd-o-4 could also be part of the first oncospec release but only if it is relatively small additional

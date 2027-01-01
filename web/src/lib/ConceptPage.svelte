@@ -20,6 +20,7 @@
 	import HierarchyTree from './HierarchyTree.svelte';
 	import HistoryList from './HistoryList.svelte';
 	import Merges from './Merges.svelte';
+	import MappedCodes from './MappedCodes.svelte';
 	import Marks from './Marks.svelte';
 	import ParentsLine from './ParentsLine.svelte';
 	import type { History, Path } from './page';
@@ -123,6 +124,7 @@
 					<p class="quiet">The release holds no synonym.</p>
 				{/if}
 			</section>
+			<MappedCodes {concept} />
 			{#if history}<HistoryList {release} {code} events={history.events} />{/if}
 		</section>
 		{#if !folded}
