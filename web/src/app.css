@@ -807,7 +807,13 @@ button[aria-disabled='true'] {
 		}
 
 		.pane.table:not(.large) .sdt input[type='search'] {
-			width: min(13rem, 100cqi - 29rem);
+			width: 8rem;
+		}
+	}
+
+	@container (width >= 42rem) {
+		.pane.table:not(.large) .sdt input[type='search'] {
+			width: 13rem;
 		}
 	}
 

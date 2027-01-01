@@ -185,6 +185,23 @@ for (const [width, height, floor] of [
 	});
 }
 
+for (const width of [900, 1100, 1280, 1366, 1440]) {
+	test(`at ${String(width)} px the filter lies over none of the words beside it`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 800 });
+
+		await open(page);
+
+		const count = page.getByText(/^\d+ parents?, \d+ child/);
+		const label = page.getByText('Filter by name or code', { exact: true });
+		await expect
+			.poll(async () => {
+				const [one, other] = [await boxOf(count.first()), await boxOf(label)];
+				return one.x + one.width <= other.x || one.y + one.height <= other.y;
+			})
+			.toBe(true);
+	});
+}
+
 test('printed, the four parts stand one below the other and nothing is cut', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 720 });
 	await open(page);
