@@ -3,7 +3,7 @@ in `SETTINGS` alone: SapBERT, a language model trained on the names of biomedica
 have stands nowhere, since the index takes that from the vectors.
 
 To exchange it: other `SETTINGS` and other files in the folder, then `index-meaning` for each release. An index records
-the model and the revision, in which every setting stands, and is refused with others.
+the model and the revision, in which every setting stands, and is not served with others.
 
 Its two files are one public conversion of the original weights, taken by commit and held to their SHA-256 here, so a
 damaged file or another model is refused at the start. Nothing is downloaded: whoever runs the service puts the files

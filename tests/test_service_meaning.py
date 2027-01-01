@@ -179,6 +179,15 @@ def test_each_hit_says_whether_a_word_of_the_text_stands_in_it(client: TestClien
     assert [code for code, how in found.items() if how == 'words-and-meaning'] == ['C4']
 
 
+def test_also_the_concept_with_the_weakest_match_of_words_is_found_by_words(client: TestClient) -> None:
+    """Given `neoplasm kidney brain nineteen`, each word in a text of another concept, when it is searched, then exactly
+    these four are found by `words-and-meaning`, also the one whose word weighs least."""
+    hits = answered(client, semantic('neoplasm kidney brain nineteen'))['hits']
+
+    by_words = {hit['code'] for hit in hits if hit['found'] == 'words-and-meaning'}
+    assert by_words == {'C1', 'C13', 'C17', 'C19'}
+
+
 @pytest.mark.parametrize(('text', 'code', 'matched', 'held'), PROPERTIES.values(), ids=PROPERTIES.keys())
 def test_a_hit_names_the_property_and_the_text_that_matched_best(
     client: TestClient, text: str, code: str, matched: str, held: str

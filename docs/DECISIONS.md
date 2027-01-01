@@ -2045,14 +2045,17 @@ The owner decided that it belongs into the first version (D43). This entry says 
   same 20 concepts in the same order; in the other ten, concepts with practically equal scores change places. The
   smaller file with 8-bit numbers ranks differently and is not used.
 - **A schema for each loaded release,** since the package serves one index from each schema and several releases are
-  served at once. An index holds the checksum of its state and the model's revision; the service refuses to start with
-  one that does not fit.
+  served at once. An index holds the checksum of its state and the model's revision. A release whose index does not fit,
+  or was never finished, is served by words alone, with a line in the log: an exchange of the model must not stop
+  everything else. A damaged index, or one that cannot be read, keeps the service from starting.
 - **Model and texts can be exchanged** (the owner, 31 December: it may have to match what caDSR uses). The model and how
   it is used are one block of settings (`oncospec.model`), and which texts of a concept are compared, and how they are
-  cut, is one rule with a name and a version (`RECIPE` in `oncospec.meaning`). An index records both and is refused with
-  others, so another model or rule is another index, never a mix; the answer names both. A change costs the whole index
-  again, a new look at the quality of the answers, and memory that grows with the numbers of a vector. One service runs
-  one model and one rule for all its releases.
+  cut, is one rule with a name and a version (`RECIPE` in `oncospec.meaning`). An index records both and is not served
+  with others, so another model or rule is another index, never a mix; the answer names both. A change costs the whole
+  index again, a new look at the quality of the answers, and memory that grows with the numbers of a vector. Still
+  fixed: one service runs one model and one rule for all its releases; the code runs models with BERT's inputs and takes
+  the mean of the tokens; and the contract lists four kinds of matched text. For wider vectors the known remedy is
+  pgvector's type of half precision, not tried here.
 - **Not in this version:** the filters `property` and `valueSet` (refused by name; status and value sets are in the
   index already), `semantic` alone, data elements, and access from other origins (D19's list stays as the owner set it).
 - **How fast:** the goal of four people at once, 95 of 100 answers within one second, is not met yet. With the whole

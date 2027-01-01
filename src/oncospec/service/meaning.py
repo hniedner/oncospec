@@ -36,7 +36,7 @@ from oncospec.connections import Lent
 from oncospec.meaning import OFFERED
 from oncospec.meaning import MeaningIndex
 from oncospec.meaning import Nearest
-from oncospec.meaning import UnfinishedError
+from oncospec.meaning import UnfitError
 from oncospec.meaning import has_index
 from oncospec.meaning import tables_of
 from oncospec.search import QueryError
@@ -126,10 +126,11 @@ class Meaning:
         return cast('Connections', self._connections)()
 
     async def _add(self, entry: store.Loaded, model: EmbeddingProvider, tables: PostgresStore) -> None:
-        """Serve the index of `entry`; the release is served without it where it was never finished."""
+        """Serve the index of `entry`; the release is served without it where it does not fit: an exchange of the
+        model must not stop everything else."""
         try:
             self._indexes[entry.state] = await asyncio.to_thread(MeaningIndex, entry, model, tables)
-        except UnfinishedError as error:
+        except UnfitError as error:
             LOG.warning('%s: that release is not searched by meaning', error)
         except SearchError as error:
             raise ServiceError(str(error)) from error
@@ -193,7 +194,7 @@ class Meaning:
                     'type': 'concept',
                     **item_summary(it.code, it.document),
                     'childCount': it.children,
-                    'found': 'words-and-meaning' if hit.by_words else 'meaning',
+                    'found': 'words-and-meaning' if index.holds_a_word(it.document, text) else 'meaning',
                     'matched': hit.kind,
                     'text': hit.text,
                 }

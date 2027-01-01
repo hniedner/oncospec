@@ -17,6 +17,7 @@ from typing import final
 import asyncpg
 from terminology_semantic_index.catalog import Pin
 from terminology_semantic_index.engine import SemanticIndex
+from terminology_semantic_index.errors import IndexCompatibilityError
 from terminology_semantic_index.errors import IndexQueryError
 from terminology_semantic_index.errors import NoActiveIndexError
 from terminology_semantic_index.errors import SemanticIndexError
@@ -26,6 +27,7 @@ from terminology_semantic_index.postgres_store import PostgresStore
 from terminology_semantic_index.profile import Profile
 from terminology_semantic_index.profile import TextKind
 from terminology_semantic_index.profile import TextPolicy
+from terminology_semantic_index.words import split_words
 
 from oncospec import store
 from oncospec.search import QueryError
@@ -40,6 +42,7 @@ if TYPE_CHECKING:
     from terminology_semantic_index.catalog import Manifest
     from terminology_semantic_index.embeddings import EmbeddingProvider
     from terminology_semantic_index.postgres_connection import Connect
+    from terminology_semantic_index.results import Readiness
 
 _PACKAGE: Final = 'terminology-semantic-index'
 type Stated = list[tuple[str, str]]
@@ -81,19 +84,18 @@ OFFERED: Final = 100
 """The most concepts a search offers: every concept is near to every text in some degree, so there is no last one."""
 
 
-class UnfinishedError(SearchError):
-    """The index was begun and never finished: its command was stopped, or still runs."""
+class UnfitError(SearchError):
+    """The release's index is no fault and no use here: it was never finished, or it was made by another model, by
+    another recipe, or of another build of the release. It has to be made again."""
 
 
 @dataclass(frozen=True)
 class Near:
-    """A concept found: the property and the text that matched best, and whether a word of the question stands in any
-    of its texts."""
+    """A concept found: the property and the text that matched best."""
 
     code: str
     kind: str
     text: str
-    by_words: bool
 
 
 @dataclass(frozen=True)
@@ -108,39 +110,45 @@ class Nearest:
 
 @final
 class MeaningIndex:
-    """The index by meaning of the loaded state `state`, in `tables`. SearchError where it is damaged, made of
-    another state or by another model, or not finished (`UnfinishedError`)."""
+    """The index by meaning of the loaded state `state`, in `tables`. SearchError where it is damaged or
+    cannot be read, UnfitError where it has to be made again."""
 
     def __init__(
         self, state: store.Loaded, model: EmbeddingProvider, tables: PostgresStore, recipe: Recipe = RECIPE
     ) -> None:
         self.state: Final = state.state
         self.texts: Final = recipe.name
+        self._recipe: Final = recipe
         self._index: Final = SemanticIndex(tables, model)
-        manifest = self._checked(state, recipe)
+        manifest = self._checked(state)
         self.build_id: Final = manifest.build_id
         self.model: Final = {'name': model.model, 'revision': model.revision or ''}
         self.ranking: Final = (
             f'{_PACKAGE} {version(_PACKAGE)}, words and meaning, {self._index.store.ranking}, {manifest.words}'
         )
 
-    def _checked(self, state: store.Loaded, recipe: Recipe) -> Manifest:
+    def _checked(self, state: store.Loaded) -> Manifest:
         named = f'the index by meaning of {self.state.source}@{self.state.version}'
-        try:
-            ready = self._index.verify_active()
-        except NoActiveIndexError as error:
-            raise UnfinishedError(f'{named} is not finished') from error
-        except SemanticIndexError as error:
-            raise SearchError(f'{named}: {error}') from error
+        ready = self._ready(named)
         if 'hybrid' not in ready.modes:
             raise SearchError(
                 f'{named} cannot be read: the reader does not find the type vector of pgvector in the schema public'
             )
-        if ready.manifest.profile != _profile(self.state.source, state.manifest_sha256, recipe):
-            raise SearchError(
-                f'{named} holds the texts of another build of that release, or not {recipe.name}: make it again'
+        if ready.manifest.profile != _profile(self.state.source, state.manifest_sha256, self._recipe):
+            raise UnfitError(
+                f'{named} holds the texts of another build of that release, or not {self.texts}: make it again'
             )
         return ready.manifest
+
+    def _ready(self, named: str) -> Readiness:
+        try:
+            return self._index.verify_active()
+        except NoActiveIndexError as error:
+            raise UnfitError(f'{named} is not finished') from error
+        except IndexCompatibilityError as error:
+            raise UnfitError(f'{named} was made by another model: make it again ({error})') from error
+        except SemanticIndexError as error:
+            raise SearchError(f'{named}: {error}') from error
 
     def search(self, text: str, *, limit: int, offset: int) -> Nearest:
         """The concepts nearest to `text`. SearchError where the index gives no answer, QueryError where the text is
@@ -157,10 +165,14 @@ class MeaningIndex:
             raise QueryError(str(error)) from error
         except SemanticIndexError as error:
             raise SearchError(f'{self.state.source}@{self.state.version}: {error}') from error
-        hits = tuple(
-            Near(hit.record.key, hit.matched_on, cast('str', hit.matched_text), hit.lexical > 0) for hit in page.hits
-        )
+        hits = tuple(Near(hit.record.key, hit.matched_on, cast('str', hit.matched_text)) for hit in page.hits)
         return Nearest(min(page.total, OFFERED), hits, page.words_not_searched)
+
+    def holds_a_word(self, concept: dict[str, object], text: str) -> bool:
+        """Whether a word of `text` stands in any of the concept's texts, by the package's rule for words. Its own score
+        for the words does not say that: it is 0 for the weakest match of all, and that of one text alone."""
+        asked = set(split_words(text))
+        return any(not asked.isdisjoint(split_words(held)) for _, held in self._recipe.texts(_stated(concept)))
 
 
 def tables_of(state: store.State, connect: Connect, role: str) -> PostgresStore:
@@ -240,13 +252,17 @@ def _value_sets(associations: Iterable[dict[str, object]]) -> dict[str, list[str
     return found
 
 
+def _stated(concept: dict[str, object]) -> Stated:
+    return [(one['code'], one['value']) for one in cast('list[dict[str, str]]', concept['annotations'])]
+
+
 def _records(
     concepts: Iterable[dict[str, object]], value_sets: dict[str, list[str]], recipe: Recipe
 ) -> Iterator[SourceRecord]:
     """One record for each concept that has a text by the recipe."""
     for concept in concepts:
         code = cast('str', concept['code'])
-        stated = [(one['code'], one['value']) for one in cast('list[dict[str, str]]', concept['annotations'])]
+        stated = _stated(concept)
         texts = tuple(recipe.texts(stated))
         if texts:
             statuses = tuple(dict.fromkeys(value for kind, value in stated if kind == 'P310'))

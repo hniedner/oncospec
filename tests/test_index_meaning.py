@@ -2,7 +2,8 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
 # (the answers are JSON)
 """Behaviour of `oncospec index-meaning` and `oncospec serve --meaning` (S1, #42): what the command makes of a loaded
-state, what it refuses, what a stopped build leaves, and which indexes the service refuses to start with.
+state, what it refuses, what a stopped build leaves, which indexes do not fit, and with which ones
+the service does not start.
 
 The commands run through `oncospec.cli.main`. The model is the tests' own (tests/meaning_support.py), put in the place
 of `oncospec.model.Model`, whose files are not in this repository; `serve` is run up to the start of uvicorn, which is
@@ -333,15 +334,22 @@ def test_an_index_made_again_is_taken_by_the_next_service_while_the_running_one_
             assert next_one.get(URL).status_code == 200
 
 
-# --- refusals to start ---
+# --- an index that does not fit ---
 
 
-def _refused(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], model: WordModel, folder: Path
+def _served_by_words_alone(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, model: WordModel, folder: Path
 ) -> str:
+    """`serve --meaning` starts, its release is not offered for the search by meaning and a search by it says that none
+    is built; what the log says of it."""
     status, apps = served(monkeypatch, model, folder)
-    assert (status, apps) == (1, []), 'the service started'
-    return capsys.readouterr().err
+    assert status == 0
+    [app] = apps
+    with TestClient(app, follow_redirects=False) as running:
+        _ = assert_problem(running.get(URL), '/problems/search-not-built')
+        [release] = answered(running, '/platform/states')['states']
+    assert 'meaning' not in release['searches']
+    return caplog.text
 
 
 @pytest.mark.parametrize(
@@ -349,32 +357,37 @@ def _refused(
     [WordModel(revision='r2'), WordModel(name='other words')],
     ids=['another revision', 'another model'],
 )
-def test_serve_refuses_an_index_made_by_another_model(  # noqa: PLR0913, PLR0917 - fixtures and the case
+def test_a_release_with_an_index_by_another_model_is_served_without_it(  # noqa: PLR0913, PLR0917 - fixtures, the case
     loaded_release: State,
     release: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
     other: WordModel,
 ) -> None:
+    """Given an index, when the service is started with another model, then it starts, says in the log that the index
+    was made by another one, and searches by meaning again once the index is made by the model it has."""
     del loaded_release
     assert index_command(release, tmp_path) == 0
 
-    said = _refused(monkeypatch, capsys, other, tmp_path)
+    said = _served_by_words_alone(monkeypatch, caplog, other, tmp_path)
 
-    assert f'the index by meaning of ncit@{FIXTURE_VERSION}' in said
+    assert f'ncit@{FIXTURE_VERSION} was made by another model: make it again' in said
+    assert index_command(release, tmp_path, other) == 0
+    with TestClient(create_app(model=other), follow_redirects=False) as running:
+        assert running.get(URL).status_code == 200
 
 
-def test_serve_refuses_an_index_of_another_build_of_the_release(  # noqa: PLR0913, PLR0917 - fixtures
+def test_a_release_with_an_index_of_another_build_is_served_without_it(  # noqa: PLR0913, PLR0917 - fixtures
     database: Database,
     loaded_release: State,
     release: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Given an index, when the store is made anew with a corrected build of the same release, which gets the same
-    schema names, then `serve --meaning` refuses to start and says to make the index again."""
+    schema names, then `serve --meaning` starts without that index and says to make it again."""
     del loaded_release
     assert index_command(release, tmp_path) == 0
     schemas = meaning_schemas(database)
@@ -384,9 +397,20 @@ def test_serve_refuses_an_index_of_another_build_of_the_release(  # noqa: PLR091
     state = load_current(database, corrected)
     assert meaning_schemas(database) == schemas, state
 
-    said = _refused(monkeypatch, capsys, WordModel(), tmp_path)
+    said = _served_by_words_alone(monkeypatch, caplog, WordModel(), tmp_path)
 
     assert 'another build of that release' in said
+
+
+# --- refusals to start ---
+
+
+def _refused(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], model: WordModel, folder: Path
+) -> str:
+    status, apps = served(monkeypatch, model, folder)
+    assert (status, apps) == (1, []), 'the service started'
+    return capsys.readouterr().err
 
 
 def test_serve_refuses_an_index_that_is_damaged(  # noqa: PLR0913, PLR0917 - fixtures
