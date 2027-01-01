@@ -766,7 +766,7 @@ button[aria-disabled='true'] {
 	display: none;
 }
 
-@media (width >= 900px) and (height >= 600px) {
+@media screen and (width >= 900px) and (height >= 600px) {
 	/* What the window leaves below the header and a title of the usual three lines. In a low window the page scrolls. */
 	.panes {
 		height: max(34rem, 100dvh - 12.5rem);
@@ -839,6 +839,7 @@ button[aria-disabled='true'] {
 		}
 	}
 
+	/* Each grip writes its share on its parent (Grip.svelte): `--above` on `.panes`, `--left` on its `.pair`. */
 	.pair {
 		flex: calc(1 - var(--above)) 1 0;
 		flex-direction: row;
@@ -1009,25 +1010,12 @@ button[aria-disabled='true'] {
 	}
 }
 
-/* Printed, nothing is cut: the panes stand below each other at their own height. */
+/* Printed, nothing is cut. */
 @media print {
-	.panes {
-		height: auto;
-	}
-
-	.pair {
-		display: block;
-	}
-
-	.pane,
 	.pane .tree,
 	.pane .sdt-region {
 		overflow: visible;
 		max-height: none;
-	}
-
-	.grip {
-		display: none;
 	}
 }
 

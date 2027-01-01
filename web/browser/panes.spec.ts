@@ -185,6 +185,28 @@ for (const [width, height, floor] of [
 	});
 }
 
+test('printed, the four parts stand one below the other and nothing is cut', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await open(page);
+
+	await page.emulateMedia({ media: 'print' });
+
+	await expect
+		.poll(() =>
+			page.evaluate(() => {
+				const box = (element: Element | null | undefined) => element?.getBoundingClientRect() ?? new DOMRect();
+				const panes = [...document.querySelectorAll('.pane')].map(box);
+				const table = document.querySelector('.pane.table');
+				return {
+					panes: panes.length,
+					apart: panes.every((pane, at) => at === 0 || pane.top >= (panes[at - 1]?.bottom ?? 0)),
+					whole: box(table?.querySelector('tbody tr:last-child')).bottom <= box(table).bottom
+				};
+			})
+		)
+		.toEqual({ panes: 4, apart: true, whole: true });
+});
+
 test('the details scroll in their pane, by keyboard too, and the page stays', async ({ page }) => {
 	await page.setViewportSize({ width: 900, height: 700 });
 	await open(page, 'C15');
@@ -444,7 +466,9 @@ for (const { name, orientation, start, stops, keys, others, first, size, thin, c
 
 		await expect.poll(value).toBeGreaterThanOrEqual(31);
 		await expect.poll(value).toBeLessThanOrEqual(39);
-		await page.mouse.move(...to(1.2), { steps: 8 });
+		// Beyond the panes, but in the window: Firefox under test gives no place outside it.
+		const [right, low] = to(1.2);
+		await page.mouse.move(Math.min(right, 1275), Math.min(low, 715), { steps: 8 });
 		await expect(separator).toHaveAttribute(...valued(75));
 		await page.mouse.move(2, 2, { steps: 8 });
 		await expect(separator).toHaveAttribute(...valued(25));

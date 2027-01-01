@@ -2135,7 +2135,6 @@ progressively hide/exclude them". The names and the form of the contract are the
   a stage or a value that no concept has is an empty answer.
   Both searches have them, by words and by meaning. By meaning, the answer offers the nearest 100 of the concepts that
   pass, and not those of the nearest 100 that happen to pass.
-||||||| a782321
 
 ## D46 · Every parent is in reach on a concept's page (owner, 2027-01-01)
 
