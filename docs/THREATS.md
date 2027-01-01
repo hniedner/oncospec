@@ -88,6 +88,11 @@ only on a quiet machine; its row counts do not depend on load.
 - **The model's files** come from another publisher than the model. They are held to a SHA-256 written in the code, at
   every start, and the format holds no program that runs when it is read. What a model finds near is no statement of
   NCI's: an answer says who computed it, and which text matched.
+- **An index by meaning is checked for what is missing, not for what was changed.** Lost rows or tables stop the start.
+  Changed numbers of a vector are not noticed and rank wrongly; a changed code of a concept is refused when it is found
+  (503). Only the loader's role can write there.
+- **The texts that are searched stand in the access log,** of A8 and of S1, since they are part of the address. People
+  may type a description of a patient. Whoever runs the service for others decides how long that log is kept.
 - **The database's image** in `compose.yaml` is pgvector's, not the official one of PostgreSQL, also for who never
   searches by meaning: its publisher is one more party that is trusted. The image is named by its digest.
 - **A cursor names the version of the caDSR export, not its build.** Where an operator replaces the build of a version

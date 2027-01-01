@@ -150,4 +150,6 @@ def _check(path: Path, digest: str) -> None:
     except OSError as error:
         raise SearchError(f'the model cannot be read: {path}: {error.strerror}') from error
     if found != digest:
-        raise SearchError(f'{path} is not the file of the model this version uses: its SHA-256 is another one')
+        raise SearchError(
+            f'{path} is not the file of the model this version uses: its SHA-256 is another one; download it again'
+        )

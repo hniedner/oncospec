@@ -231,7 +231,8 @@ def _index_meaning(state_dir: Path, model_dir: Path) -> None:
             _ = sys.stderr.write(f'{done} concepts done\n')
 
     try:
-        meaning.build(state_dir, state, model, meaning.tables_of(state.state, connections, user), tell)
+        with meaning.alone(connections, state.state):
+            meaning.build(state_dir, state, model, meaning.tables_of(state.state, connections, user), tell)
     finally:
         connections.close()
 
@@ -240,6 +241,8 @@ async def _prepared(state_dir: Path) -> store.Loaded:
     connection = await _connect()
     try:
         return await meaning.prepared(connection, state_dir)
+    except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) as error:
+        raise _refused(str(state_dir), error) from error
     finally:
         await connection.close()
 
@@ -253,9 +256,13 @@ async def _store(args: _Arguments) -> None:
         else:
             await store.activate(connection, *args.state)
     except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) as error:  # the server's, or a read cut short
-        raise store.StoreError(f'{target}: {type(error).__name__}: {" ".join(str(error).split())}') from error
+        raise _refused(target, error) from error
     finally:
         await connection.close()
+
+
+def _refused(target: str, error: Exception) -> store.StoreError:
+    return store.StoreError(f'{target}: {type(error).__name__}: {" ".join(str(error).split())}')
 
 
 async def _connect() -> asyncpg.Connection:

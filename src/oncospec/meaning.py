@@ -7,6 +7,7 @@ same question gives the same pages.
 """
 
 from collections.abc import Callable  # noqa: TC003
+from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib.metadata import version
 from typing import TYPE_CHECKING
@@ -18,7 +19,9 @@ import asyncpg
 from terminology_semantic_index.catalog import Pin
 from terminology_semantic_index.engine import SemanticIndex
 from terminology_semantic_index.errors import IndexCompatibilityError
+from terminology_semantic_index.errors import IndexCursorError
 from terminology_semantic_index.errors import IndexQueryError
+from terminology_semantic_index.errors import IndexStorageError
 from terminology_semantic_index.errors import NoActiveIndexError
 from terminology_semantic_index.errors import SemanticIndexError
 from terminology_semantic_index.ingest import SourceRecord
@@ -34,6 +37,7 @@ from oncospec.search import QueryError
 from oncospec.search import SearchError
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from collections.abc import Iterable
     from collections.abc import Iterator
     from pathlib import Path
@@ -43,6 +47,8 @@ if TYPE_CHECKING:
     from terminology_semantic_index.embeddings import EmbeddingProvider
     from terminology_semantic_index.postgres_connection import Connect
     from terminology_semantic_index.results import Readiness
+
+    from oncospec.connections import Connections
 
 _PACKAGE: Final = 'terminology-semantic-index'
 type Stated = list[tuple[str, str]]
@@ -80,6 +86,8 @@ counts as the first."""
 _ATTRIBUTES: Final = ('status', 'valueSet')
 """What a later filter will ask for, kept from the start, so that it needs no new index: a concept's statuses (`P310`)
 and the value sets that list it (its `A8` associations)."""
+_LOCK: Final = 0x6D65616E
+"""The advisory locks of those who make an index, one for each schema."""
 OFFERED: Final = 100
 """The most concepts a search offers: every concept is near to every text in some degree, so there is no last one."""
 
@@ -128,7 +136,7 @@ class MeaningIndex:
         )
 
     def _checked(self, state: store.Loaded) -> Manifest:
-        named = f'the index by meaning of {self.state.source}@{self.state.version}'
+        named = _named(self.state)
         ready = self._ready(named)
         if 'hybrid' not in ready.modes:
             raise SearchError(
@@ -148,7 +156,8 @@ class MeaningIndex:
         except IndexCompatibilityError as error:
             raise UnfitError(f'{named} was made by another model: make it again ({error})') from error
         except SemanticIndexError as error:
-            raise SearchError(f'{named}: {error}') from error
+            reason = f'{named}: {error}. If it is damaged, make it again; where that is refused too, README has the way'
+            raise SearchError(reason) from error
 
     def search(self, text: str, *, limit: int, offset: int) -> Nearest:
         """The concepts nearest to `text`. SearchError where the index gives no answer, QueryError where the text is
@@ -163,6 +172,8 @@ class MeaningIndex:
             )
         except IndexQueryError as error:
             raise QueryError(str(error)) from error
+        except IndexCursorError as error:
+            raise SearchError(f'{_named(self.state)} was made again: start the service again') from error
         except SemanticIndexError as error:
             raise SearchError(f'{self.state.source}@{self.state.version}: {error}') from error
         hits = tuple(Near(hit.record.key, hit.matched_on, cast('str', hit.matched_text)) for hit in page.hits)
@@ -202,6 +213,23 @@ async def prepared(connection: asyncpg.Connection, state_dir: Path) -> store.Loa
     return loaded[0]
 
 
+@contextmanager
+def alone(connect: Connections, state: store.State) -> Generator[None]:
+    """Keep every other run from making the index of `state` until the block ends, or this process or its connection
+    does; SearchError where another one is at it."""
+    held = connect()
+    try:
+        cursor = held.cursor()
+        _ = cursor.execute('select pg_try_advisory_lock(%s::int, hashtext(%s))', [_LOCK, _schema(state)])
+        if not all(cursor.fetchone() or [False]):
+            raise SearchError(f'{_named(state)} is being made by another run of this command')
+        held.commit()
+        yield
+    finally:
+        held.fail()  # closed for good, which frees the lock
+        held.close()
+
+
 def build(  # noqa: PLR0913, PLR0917 - the state's folder and its place, the two that can be exchanged, and the report
     state_dir: Path,
     state: store.Loaded,
@@ -212,7 +240,7 @@ def build(  # noqa: PLR0913, PLR0917 - the state's folder and its place, the two
 ) -> None:
     """Make the index of the state built in `state_dir` and loaded as `state`, in place of one it has. `tell` gets the
     number of concepts done so far. The index before is kept, since a service that runs goes on
-    with it; the one before that goes."""
+    with it; the one before that goes. What a killed run left unfinished goes too, so the caller is `alone`."""
 
     def told(event: str, details: dict[str, object]) -> None:
         if event == 'index_embedding_progress':
@@ -221,6 +249,7 @@ def build(  # noqa: PLR0913, PLR0917 - the state's folder and its place, the two
     source = state.state.source
     index = SemanticIndex(tables, model, on_event=told)
     try:
+        _clear(index)
         _, associations = store.built(state_dir, 'associations.jsonl')
         _, concepts = store.built(state_dir, 'concepts.jsonl')
         manifest = index.build(
@@ -232,6 +261,23 @@ def build(  # noqa: PLR0913, PLR0917 - the state's folder and its place, the two
         _ = index.activate(manifest.build_id)
     except (store.StoreError, SemanticIndexError) as error:
         raise SearchError(f'{state_dir}: {error}') from error
+
+
+def _clear(index: SemanticIndex) -> None:
+    """Remove what a killed run left unfinished."""
+    try:
+        known = index.list_builds()
+    except IndexStorageError as error:
+        if error.code != 'no_collection':  # none at all is there before the first one
+            raise
+        return
+    for left in known:
+        if left.state == 'building':
+            index.discard_build(left.manifest.build_id)
+
+
+def _named(state: store.State) -> str:
+    return f'the index by meaning of {state.source}@{state.version}'
 
 
 def _schema(state: store.State) -> str:

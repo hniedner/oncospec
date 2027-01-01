@@ -88,6 +88,9 @@ _OPENING: Final = 120.0
 release 1.5 s, and many times that when the server has just started and reads all from the disk (D44)."""
 
 
+_WITHOUT: Final = 'that release is not searched by meaning'
+
+
 @final
 class Meaning:
     """The route over the reader's store, with `model`; without one nothing is searched by meaning."""
@@ -107,20 +110,25 @@ class Meaning:
             return
         user, password = reader_credentials()
         self._connections = _limited(user, password, _OPENING)
-        try:
-            async with cast('asyncpg.Pool', self._reads.pool).acquire() as connection:
-                states = [
-                    entry
-                    for entry in await store.loaded(connection)
-                    if entry.state.kind == TERMINOLOGY and await has_index(connection, entry.state)
-                ]
-        except (OSError, asyncpg.PostgresError) as error:
-            reason = f'{type(error).__name__} {error}'.strip()
-            raise ServiceError(f'PostgreSQL does not say which states are loaded: {reason}') from error
+        states = await self._indexed()
         for entry in states:
             await self._add(entry, self._model, tables_of(entry.state, self._lend, user))
         self._connections.close()
         self._connections = _limited(user, password, TIME_LIMITS['S1'])
+
+    async def _indexed(self) -> list[store.Loaded]:
+        """The loaded terminology states that have an index by meaning; the log names the others."""
+        try:
+            async with cast('asyncpg.Pool', self._reads.pool).acquire() as connection:
+                loaded = [entry for entry in await store.loaded(connection) if entry.state.kind == TERMINOLOGY]
+                states = [entry for entry in loaded if await has_index(connection, entry.state)]
+        except (OSError, asyncpg.PostgresError) as error:
+            reason = f'{type(error).__name__} {error}'.strip()
+            raise ServiceError(f'PostgreSQL does not say which states are loaded: {reason}') from error
+        for entry in loaded:
+            if entry not in states:
+                LOG.warning('%s@%s has no index by meaning: %s', entry.state.source, entry.state.version, _WITHOUT)
+        return states
 
     def _lend(self) -> Lent:
         return cast('Connections', self._connections)()
@@ -131,7 +139,7 @@ class Meaning:
         try:
             self._indexes[entry.state] = await asyncio.to_thread(MeaningIndex, entry, model, tables)
         except UnfitError as error:
-            LOG.warning('%s: that release is not searched by meaning', error)
+            LOG.warning('%s: %s', error, _WITHOUT)
         except SearchError as error:
             raise ServiceError(str(error)) from error
 
@@ -175,6 +183,9 @@ class Meaning:
             raise ProblemError('invalid-request', NOT_ISSUED, answer)
         async with within(self._reads, 'S1', until=until, state=answer) as read:
             items = await hierarchy.counted(read.connection, state, [hit.code for hit in found.hits])
+        if len(items) != len(found.hits):
+            reason = f'the index by meaning of {state.source}@{state.version} names a concept that the release does not'
+            raise _no_answer(f'{reason}: make it again', answer)
         served = offset + PAGE
         next_cursor = (
             cursor_text(['near', state.source, state.version, search, served]) if served < found.offered else None
@@ -219,9 +230,7 @@ class Meaning:
         except QueryError as error:
             raise ProblemError('invalid-request', f"the query's q cannot be searched: {error}", answer) from error
         except (TimeoutError, SearchError) as error:
-            LOG.warning('no search (%s): %s', TRACE.get(), str(error) or f'no answer within {TIME_LIMITS["S1"]} s')
-            detail = 'the search has no answer now; try again later'
-            raise ProblemError('search-unavailable', detail, answer, {'Retry-After': RETRY_AFTER}) from error
+            raise _no_answer(str(error) or f'no answer within {TIME_LIMITS["S1"]} s', answer) from error
         if found.words_not_searched:
             raise ProblemError('invalid-request', "the query's q holds more than 64 words", answer)
         return found
@@ -229,6 +238,13 @@ class Meaning:
     def _ended(self, searching: asyncio.Future[Nearest]) -> None:
         self._free.release()
         _ = searching.cancelled() or searching.exception()  # taken here: its request may be gone
+
+
+def _no_answer(reason: str, answer: dict[str, str]) -> ProblemError:
+    """The problem for the caller; `reason` is for the log alone."""
+    LOG.warning('no search (%s): %s', TRACE.get(), reason)
+    detail = 'the search has no answer now; try again later'
+    return ProblemError('search-unavailable', detail, answer, {'Retry-After': RETRY_AFTER})
 
 
 def _limited(user: str, password: str, limit: float) -> Connections:

@@ -110,9 +110,14 @@ base=https://huggingface.co/Xenova/SapBERT-from-PubMedBERT-fulltext/resolve/84f1
 mkdir -p data/model && curl -L "$base/onnx/model.onnx" -o data/model/model.onnx \
   && curl -L "$base/tokenizer.json" -o data/model/tokenizer.json
 docker compose -f compose.yaml -f compose.meaning.yaml up --detach --wait   # a server with memory for it, 2 GB at least
-uv run --env-file .env oncospec index-meaning data/states/ncit-26.09d data/model   # a whole release: about 50 minutes
-uv run --env-file .env oncospec serve --meaning data/model
+uv run --env-file .env oncospec index-meaning data/states/ncit-26.09d-fixture data/model
+uv run --env-file .env oncospec serve --search data/search --meaning data/model
 ```
+
+Then `http://127.0.0.1:8000/semantic/search?q=yellow%20skin%20and%20eyes&types=concept&mode=hybrid` answers, and the
+search page (`--pages web/build`) has the switch "By meaning". `types` and `mode` must be given. The fixture's 31 concepts
+take seconds; the whole release of 26.09d, in its own database (below: `PGDATABASE=oncospec_full` before the commands),
+about 50 minutes.
 
 **What the server needs for it.** At least 2 GB of memory of its own (`ONCOSPEC_SHARED_BUFFERS` in `.env` gives more),
 and as much again and more that the machine can keep files in: the vectors of a release are 3.6 GB. 256 MB of shared
@@ -120,11 +125,15 @@ memory for the container, which `compose.yaml` sets; with the usual 64 MB the se
 searches get slower. About 5 GB of disk for each release that has an index, and as much again while one is made anew,
 because the old one stays until the next but one is made.
 
-Each loaded release needs its own index, and a release without one is searched by words alone. So is one whose index was
-made by another model or for another build of the release: the log of the service says so at the start, and
-`index-meaning` makes it again. A service that runs goes on with the index it found at its start, so start it again
-after a new one. After a restart of the database the start takes some seconds longer, as the index is counted then. A
-volume made before pgvector came with `compose.yaml` opens unchanged.
+Each loaded release needs its own index. One without it can only be searched by words (with `--search`), and so can one
+whose index was made by another model or for another build of the release: the log of the service says so at the start,
+and `index-meaning` makes it again. A service that runs goes on with the index it found at its start, so start it again
+after a new one; after the second new one its own is gone, and it answers 503 until then. A run that was killed (`kill
+-9`, a lost machine) can leave its unfinished index in the database; the next run for that release removes it. A
+damaged index keeps the service from starting. Make it again; if `index-meaning` refuses that too, remove its schema
+first, which holds nothing else: `drop schema meaning_<n> cascade`, with the `<n>` that the message names. After a
+restart of the database the start takes some seconds longer, as the index is counted then. A volume made before
+pgvector came with `compose.yaml` opens unchanged.
 
 The read-only role is made when the server's volume is first created (`db/init/10-reader.sh`). A volume made before
 the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then recreate the volume with

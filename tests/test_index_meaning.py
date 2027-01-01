@@ -10,7 +10,9 @@ of `oncospec.model.Model`, whose files are not in this repository; `serve` is ru
 replaced, and the app it would have served is asked.
 """
 
+from contextlib import AbstractContextManager
 from contextlib import contextmanager
+from contextlib import nullcontext
 import json
 import signal
 import sys
@@ -20,6 +22,7 @@ from typing import Final
 import asyncpg
 from fastapi.testclient import TestClient
 import pytest
+from terminology_semantic_index.collection import Collection
 import uvicorn
 
 from oncospec import cli
@@ -228,6 +231,28 @@ def test_index_meaning_without_the_right_to_add_pgvector_ends_with_the_reason(  
     assert 'vector' in capsys.readouterr().err
 
 
+def test_index_meaning_as_the_reader_ends_with_the_reason(  # noqa: PLR0913, PLR0917 - fixtures
+    loaded_release: State,
+    reader: Reader,
+    release: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Given the service's role in place of the loader's, when `index-meaning` is run, then it ends with 1 and one
+    line, as `load` does."""
+    del loaded_release
+    with monkeypatch.context() as as_reader:
+        as_reader.setenv('PGUSER', reader.user)
+        as_reader.setenv('PGPASSWORD', reader.password)
+
+        assert index_command(release, tmp_path) == 1
+
+    said = capsys.readouterr().err
+    assert said.startswith(f'{release}: ReadOnlySQLTransactionError: ')
+    assert said.count('\n') == 1
+
+
 def test_index_meaning_with_a_missing_folder_of_the_model_ends_with_the_reason(
     loaded_release: State, database: Database, release: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -334,6 +359,124 @@ def test_an_index_made_again_is_taken_by_the_next_service_while_the_running_one_
             assert next_one.get(URL).status_code == 200
 
 
+def _records(database: Database) -> str:
+    """The table of the concepts in the one index by meaning of the database."""
+    [schema] = meaning_schemas(database)
+    [row] = database.run(
+        lambda connection: connection.fetch(
+            "select tablename from pg_tables where schemaname = $1 and tablename like 'records%'", schema
+        )
+    )
+    return f'"{schema}"."{row["tablename"]}"'
+
+
+def _builds(database: Database) -> list[str]:
+    """The states of all builds that the one index by meaning in the database knows of, in alphabetical order."""
+    [schema] = meaning_schemas(database)
+    [row] = database.run(lambda connection: connection.fetch(f'select document from "{schema}".catalog'))  # noqa: S608
+    return sorted(build['state'] for build in json.loads(row['document'])['builds'].values())
+
+
+def _as_it_is(*_: object) -> AbstractContextManager[None]:
+    return nullcontext()
+
+
+def _killed(model: WordModel) -> WordModel:
+    """The model, with the command ending while the texts that hold `n50` are computed."""
+    computed = model.embed
+
+    def embed(texts: Iterable[str]) -> Sequence[Sequence[float]]:
+        given = list(texts)
+        if 'step n50' in given:
+            raise SystemExit(9)
+        return computed(given)
+
+    model.embed = embed
+    return model
+
+
+def test_what_a_killed_build_left_is_removed_by_the_next_one(
+    database: Database, loaded_release: State, release: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a build that was killed and so left an unfinished index (5 GB for a whole release), when `index-meaning`
+    is run to its end, then only the new index is there."""
+    del loaded_release
+    with monkeypatch.context() as killed, pytest.raises(SystemExit):
+        killed.setattr(Collection, 'giving_up', _as_it_is)
+        _ = index_command(release, tmp_path, _killed(WordModel()))
+    assert _builds(database) == ['building']
+
+    assert index_command(release, tmp_path) == 0
+
+    assert _builds(database) == ['complete']
+
+
+def test_a_second_index_meaning_of_the_same_release_is_refused_while_the_first_runs(
+    database: Database, loaded_release: State, release: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given a build that runs, when `index-meaning` is run for the same release, then it ends with 1 and says so, and
+    the first comes to its end: two of them would also take the index from a service that runs."""
+    del loaded_release
+    model = WordModel()
+    computed = model.embed
+    second: list[int] = []
+
+    def embed(texts: Iterable[str]) -> Sequence[Sequence[float]]:
+        if not second:
+            second.append(0)
+            second[0] = index_command(release, tmp_path)
+        return computed(texts)
+
+    model.embed = embed
+
+    assert index_command(release, tmp_path, model) == 0
+
+    assert second == [1]
+    assert f'the index by meaning of ncit@{FIXTURE_VERSION} is being made' in capsys.readouterr().err
+    assert _builds(database) == ['complete']
+
+
+def test_a_service_whose_index_is_gone_says_in_the_log_to_start_it_again(
+    loaded_release: State, release: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Given a service over an index, when the index is made again twice, which removes the one it serves, then a search
+    is unavailable and the log says what the operator has to do."""
+    del loaded_release
+    assert index_command(release, tmp_path) == 0
+    with TestClient(create_app(model=WordModel()), follow_redirects=False) as running:
+        assert index_command(release, tmp_path) == 0
+        assert index_command(release, tmp_path) == 0
+
+        _ = assert_problem(running.get(URL), '/problems/search-unavailable')
+
+    assert f'the index by meaning of ncit@{FIXTURE_VERSION} was made again: start the service again' in caplog.text
+
+
+def test_a_search_over_an_index_that_names_other_concepts_than_the_release_is_unavailable(
+    database: Database, loaded_release: State, release: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Given an index in which a concept's code was changed, which the start does not notice, when that concept is
+    found, then the search is unavailable, no wrong concept is given, and the log says to make the index again."""
+    del loaded_release
+    assert index_command(release, tmp_path) == 0
+    sql(database, f"update {_records(database)} set key = 'C99999999' where key = '{NEAREST_STEPS[0]}'")  # noqa: S608
+
+    with TestClient(create_app(model=WordModel()), follow_redirects=False) as running:
+        _ = assert_problem(running.get(URL), '/problems/search-unavailable')
+
+    assert f'the index by meaning of ncit@{FIXTURE_VERSION} names a concept that the release does not' in caplog.text
+
+
+def test_a_loaded_release_without_an_index_is_named_in_the_log(
+    loaded_release: State, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    del loaded_release
+
+    said = _served_by_words_alone(monkeypatch, caplog, WordModel(), tmp_path)
+
+    assert f'ncit@{FIXTURE_VERSION} has no index by meaning' in said
+
+
 # --- an index that does not fit ---
 
 
@@ -423,18 +566,13 @@ def test_serve_refuses_an_index_that_is_damaged(  # noqa: PLR0913, PLR0917 - fix
 ) -> None:
     del loaded_release
     assert index_command(release, tmp_path) == 0
-    [schema] = meaning_schemas(database)
-    [row] = database.run(
-        lambda connection: connection.fetch(
-            "select tablename from pg_tables where schemaname = $1 and tablename like 'records%'", schema
-        )
-    )
-    table = f'"{schema}"."{row["tablename"]}"'
+    table = _records(database)
     sql(database, f'delete from {table} where ctid = (select min(ctid) from {table})')  # noqa: S608
 
     said = _refused(monkeypatch, capsys, WordModel(), tmp_path)
 
     assert f'the index by meaning of ncit@{FIXTURE_VERSION}' in said
+    assert 'make it again' in said
 
 
 def test_serve_refuses_where_the_reader_cannot_use_pgvector(  # noqa: PLR0913, PLR0917 - fixtures
