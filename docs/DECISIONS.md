@@ -2063,14 +2063,17 @@ The owner decided that it belongs into the first version (D43). This entry says 
   pgvector's type of half precision, not tried here.
 - **Not in this version:** the filters `property` and `valueSet` (refused by name; status and value sets are in the
   index already), `semantic` alone, data elements, and access from other origins (D19's list stays as the owner set it).
-- **How fast** (31 December 2026, the owner's Mac, NCIt 26.09d, 2 GB of `shared_buffers`): four people who pause 3 to 10
-  seconds between questions, half of them descriptions of 8 to 13 words, asked 172 searches through the whole service, and every one
-  was answered within one second; the middle one took 0.43 s, 95 of 100 at most 0.87 s, the slowest 0.92 s. So the goal
-  is met. This was measured with a trial version of the package; its published version has to confirm it. Four programs
-  that ask without any pause are more than four people, and there some long descriptions take over a second.
-  **Whole sentences are slower:** one of 21 to 37 words takes 1.05 to 1.2 s even alone, and 40 very common words nearly
-  the limit of 2 s. The small words cost that ("of", "the", "a", "in", "and" stand in very many texts): the same
-  sentence of 28 words takes 1.15 s with them and 0.39 s without. That is work for the package.
+- **How fast** (31 December 2026, the owner's Mac, NCIt 26.09d, 2 GB of `shared_buffers`, the package's version 1.1.0):
+  four people who pause 3 to 10 seconds between questions, half of them descriptions of 8 to 13 words, asked 172
+  searches through the whole service, and every one was answered within one second; the middle one took 0.42 s, 95 of
+  100 at most 0.82 s, the slowest 0.94 s. So the goal is met. Four programs that ask without any pause are more than four
+  people: there 94 of 100 searches by meaning took at most one second, the slowest 1.24 s.
+  `scripts/check_s1.py` also times without pauses, so its rule of 95 in 100 is not met there: of questions of three
+  words 1,000 of 1,000 in turn, and 864 of 1,000 at four at once.
+  **Whole sentences are slower:** of 164 definitions of 20 to 40 words that four people asked with the same pauses, 46
+  of 100 were answered within one second; the middle one took 1.02 s, 95 of 100 at most 1.25 s, the slowest 1.46 s. 40
+  very common words take nearly the limit of 2 s. The small words cost that ("of", "the", "a", "in", "and" stand in very
+  many texts): the same sentence of 28 words takes 1.15 s with them and 0.39 s without. That is work for the package.
 - **How well it finds** (`scripts/check_s1.py`, 1,345 questions on 26.09d; among the first ten, by words alone and by
   words and meaning): a name or a short form 100 and 100 of 100; a name in the plural 84 and 99; a name with one word
   misspelled 50 and 59; the last word only begun 53 and 55; three words of a name in any order 79 and 71. So one kind is
@@ -2085,9 +2088,9 @@ The owner decided that it belongs into the first version (D43). This entry says 
 - **After a restart of the database** the service counts every row of the index before it starts, which also brings the
   vectors into memory: ready after 6 s with an emptied disk cache, and the first search took 0.5 s. That count has a
   limit of its own, two minutes.
-- **On the disk** the index of 26.09d takes 4.5 GB, and making it took 53 minutes.
+- **On the disk** the index of 26.09d takes 4.5 GB, and making it took 39 to 53 minutes.
 - **Shared memory of the container:** at the usual 64 MB the server refuses helpers when dozens of searches run at once;
-  256 MB held 90 at once.
+  the package then asks again without them, and none of 1,219 searches failed. 256 MB held 90 at once.
 - **For the cloud (D33)** this is the part to choose the machine for: many cores and the vectors in memory at the same
   time. A managed PostgreSQL chooses its version of pgvector and has no such setting for shared memory. The index can be
   made again elsewhere in under an hour; the contract, which names the model only as a value, stays.

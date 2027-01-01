@@ -26,14 +26,9 @@ SEARCHING: Final = {
     'max_parallel_workers_per_gather': '2',
     'work_mem': '4MB',
     'jit': 'off',
-    'enable_parallel_hash': 'off',
 }
 """The settings of a connection that searches (D44): two helpers beside each search, the fastest for four at once; and
-without compiling the query, which takes 0.3 s of a search that takes 0.35.
-
-`enable_parallel_hash` stands here for a time only, until the package compares before it joins: for one word that 10,000
-to 20,000 texts hold, such as "disease", PostgreSQL would else write all vectors to the disk, 3 GB, and the reader may
-not (`temp_file_limit`)."""
+without compiling the query, which takes 0.3 s of a search that takes 0.35."""
 
 
 @final
