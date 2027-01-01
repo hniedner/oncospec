@@ -2039,19 +2039,26 @@ The owner decided that it belongs into the first version (D43). This entry says 
   shown: a number would look like a probability. It is no mapping, and no approval by a curator.
 - **The model** is SapBERT, trained on the names of biomedical concepts, run by ONNX Runtime on the processor instead of
   PyTorch: 130 MB of libraries instead of about 720 MB, 6.6 ms for a question instead of 9.9 ms. Its converted file is
-  another publisher's (Apache-2.0, as the original), so it is taken by commit and SHA-256 and was compared: no number of
-  a vector differs by more than 0.0000008, and of 208 questions 198 have the same 20 concepts in the same order; in the
-  other ten, concepts with practically equal scores change places. The smaller file with 8-bit numbers ranks differently
+  another publisher's (Apache-2.0, as the original), so it is taken by commit and SHA-256 and was compared
+  (`scripts/compare_model.py`, 2,000 texts of 26.09d): no number of a vector differs by more than 0.0000013, and for each
+  of 200 texts the 20 nearest are the same, in the same order. In a whole release 198 of 208 questions found the same 20
+  concepts in the same order; in the other ten, concepts with practically equal scores change places. The smaller file with 8-bit numbers ranks differently
   and is not used.
 - **A schema for each loaded release,** since the package serves one index from each schema and several releases are
   served at once. An index holds the checksum of its state and the model's revision; the service refuses to start with
   one that does not fit.
 - **Not in this version:** the filters `property` and `valueSet` (refused by name; status and value sets are in the
   index already), `semantic` alone, data elements, and access from other origins (D19's list stays as the owner set it).
-- **What it needs,** measured with four people who pause between questions, model included: with 2 GB of `shared_buffers`
-  99.4 of 100 answers within one second; with 1 GB 97.7, and only 90.7 for the longer questions. So 2 GB is the smallest
+- **What it needs,** measured with four people who pause between questions, model included, for pages of 10 without the
+  text that matched: with 2 GB of `shared_buffers` 99.4 of 100 answers within one second; with 1 GB 97.7, and only 90.7
+  for the longer questions. Through the whole service, with pages of 20 and that text, 91 of 100 with 2 GB, half of the
+  questions being long descriptions: the package reads the text of a page too slowly, and is asked to change that. So 2 GB is the smallest
   that is supported, beside about 2.7 GB that the machine keeps in memory for the vectors, and the service itself. Four
   searches at once keep twelve processes busy: about 8 cores and 16 GB for four people.
+- **After a restart of the database** the service counts every row of the index before it starts, which also brings the
+  vectors into memory: ready after 6 s with an emptied disk cache, and the first search took 0.5 s. That count has a
+  limit of its own, two minutes.
+- **On the disk** the index of 26.09d takes 4.5 GB, and making it took 53 minutes.
 - **Shared memory of the container:** at the usual 64 MB the server refuses helpers when dozens of searches run at once;
   256 MB held 90 at once.
 - **For the cloud (D33)** this is the part to choose the machine for: many cores and the vectors in memory at the same
