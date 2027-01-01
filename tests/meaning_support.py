@@ -23,21 +23,28 @@ from typing import override
 from urllib.parse import quote
 
 from terminology_semantic_index.embeddings import EmbeddingProvider
+from terminology_semantic_index.engine import SemanticIndex
+from terminology_semantic_index.ingest import SourceRecord
+from terminology_semantic_index.ingest import SourceRelease
+from terminology_semantic_index.profile import Profile
+from terminology_semantic_index.profile import TextPolicy
 
 from oncospec import meaning
 from oncospec.connections import Connections
 from tests.ncit_support import DEPRECATED
-from tests.ncit_support import STATUS_LIST
 from tests.ncit_support import association
 from tests.ncit_support import build_document
+from tests.ncit_support import closed_list
 from tests.ncit_support import document
 from tests.ncit_support import klass
+from tests.ncit_support import link
 from tests.ncit_support import parent
 from tests.service_support import Proxy
 from tests.store_support import FIXTURE_VERSION
 from tests.store_support import SYNTHETIC_VERSION
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from collections.abc import Generator
     from collections.abc import Iterable
     from collections.abc import Sequence
@@ -162,8 +169,27 @@ SMALL_NEAREST: Final = NEAREST_STEPS[:SMALL_STEPS]
 """The same in `SMALL`, which holds them and one more concept: 40 in all, two full pages."""
 
 
-def _steps(number: int) -> list[str]:
-    return [_concept(f'C{600 - step}', f'step n{step}') for step in range(1, number + 1)]
+LISTED_STATUSES: Final = ('Header_Concept', 'Obsolete_Concept', 'Provisional_Concept', 'Retired_Concept')
+"""The status list of these releases. `Deprecated_Concept` is not in it, so no concept has the stage `deprecated`."""
+
+
+def _step_facts(step: int) -> str:
+    """What the filters read of the step `step` of `MAIN`; none of it is a text, so no step moves. Steps 101 to 103 are
+    farther from `pole` than the nearest 100: 101 and 103 are provisional and in the value set C3000, 102 and 103 are
+    obsolete, 101 and 102 have `P363:Malignant`. Step 4 has `P363:Benign`, step 5 is retired, and the even steps up to
+    100 are in the value set C3001."""
+    held = {5: ['Retired'], 101: ['Provisional'], 102: ['Obsolete'], 103: ['Provisional', 'Obsolete']}.get(step, [])
+    facts = [f'<P310>{word}_Concept</P310>' for word in held]
+    facts += {4: ['<P363>Benign</P363>'], 101: ['<P363>Malignant</P363>'], 102: ['<P363>Malignant</P363>']}.get(
+        step, []
+    )
+    facts += [link('A8', 'C3000')] if step in {101, 103} else []
+    facts += [link('A8', 'C3001')] if step <= 100 and step % 2 == 0 else []
+    return ''.join(facts)
+
+
+def _steps(number: int, facts: Callable[[int], str] = lambda _step: '') -> list[str]:
+    return [_concept(f'C{600 - step}', f'step n{step}', facts(step)) for step in range(1, number + 1)]
 
 
 def _main() -> str:
@@ -182,7 +208,9 @@ def _main() -> str:
             _concept('C18', 'eye', '<P310>Retired_Concept</P310>', DEPRECATED),
             _concept('C19', 'plain nineteen', P97=LONG_DEFINITION.replace('<b>', '')),
             klass('C20'),  # no name and no definition: nothing of it can be searched
-            *_steps(STEPS),
+            *_steps(STEPS, _step_facts),
+            klass('C3000'),  # the two value sets, without a name
+            klass('C3001'),
         ]
     )
 
@@ -195,8 +223,10 @@ def build_release(directory: Path, body: str, version: str) -> Path:
     """Build a release of `version` holding the classes `body` into a state directory below `directory`."""
     directory.mkdir(parents=True)
     names = (('P108', 'Preferred_Name'), ('P90', 'FULL_SYN'), ('P97', 'DEFINITION'), ('P325', 'ALT_DEFINITION'))
-    declared = STATUS_LIST + ''.join(association(code, label) for code, label in names)
+    declared = closed_list('Concept_Status-enum', *LISTED_STATUSES)
+    declared += ''.join(association(code, label) for code, label in names)
     declared += association('P310', 'Concept_Status') + association('P106', 'Semantic_Type')
+    declared += association('P363', 'Neoplastic_Status') + association('A8', 'Concept_In_Subset')
     return build_document(directory, document(declared + body, version=version))
 
 
@@ -215,6 +245,26 @@ def make_index(database: Database, state_dir: Path, model: EmbeddingProvider) ->
     connections = Connections(user, os.environ.get('PGPASSWORD'), {})
     try:
         meaning.build(state_dir, state, model, meaning.tables_of(state.state, connections, user), lambda _done: None)
+    finally:
+        connections.close()
+
+
+def make_index_without_filter_attributes(database: Database, state_dir: Path, model: EmbeddingProvider) -> None:
+    """The index by meaning as `index-meaning` made it before the filters `stage` and `property`: of the same build and
+    recipe, keeping `status` and `valueSet` alone. Its one record is enough: such an index is never to be searched."""
+    state = database.run(lambda connection: meaning.prepared(connection, state_dir))
+    user = os.environ['PGUSER']
+    connections = Connections(user, os.environ.get('PGPASSWORD'), {})
+    try:
+        index = SemanticIndex(meaning.tables_of(state.state, connections, user), model)
+        record = SourceRecord('C1', (('P108', 'neoplasm'),), attributes={'status': (), 'valueSet': ()})
+        policy = TextPolicy(name=meaning.RECIPE.name, digest=state.manifest_sha256)
+        profile = Profile(
+            kinds=meaning.RECIPE.kinds, policies={state.state.source: policy}, attributes=('status', 'valueSet')
+        )
+        release = SourceRelease(state.state.source, state.state.version)
+        manifest = index.build([record], [release], profile, kind='sample')
+        _ = index.activate(manifest.build_id)
     finally:
         connections.close()
 

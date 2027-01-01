@@ -2,7 +2,7 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
 # (the answers are JSON)
 """Behaviour of `GET /semantic/search` (S1, #42), through the service: the answer, the pages, the cursor, the request,
-and a release without an index.
+the filters (#203), and a release without an index.
 
 The model and the releases are the tests' own (tests/meaning_support.py), so which concepts are near a text is worked
 out from what is written there. How the search behaves when it is slow, many, or the server fails under it is in
@@ -16,7 +16,9 @@ import hashlib
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
+from urllib.parse import parse_qs
 from urllib.parse import urlencode
+from urllib.parse import urlsplit
 
 from fastapi.testclient import TestClient
 import pytest
@@ -469,7 +471,7 @@ REFUSED: Final = {
     'cursor twice': f'{_asked()}&cursor=a&cursor=a',
     'an unknown parameter': _asked(color='blue'),
     "A8's match": _asked(match='any'),
-    'status': _asked(status='Retired_Concept'),
+    'a status twice': f'{_asked(status="Retired_Concept")}&status=Retired_Concept',
     'another mode': _asked(mode='fuzzy'),
     'another type': _asked(types='valueSet'),
     'two types in one': _asked(types='concept,concept'),
@@ -496,13 +498,6 @@ def test_a_mode_of_the_catalogue_that_is_not_built_is_refused_with_where_to_go(
     client: TestClient, mode: str, said: str
 ) -> None:
     _ = _refused(client.get(_asked(mode=mode)), said)
-
-
-@pytest.mark.parametrize('name', ['property', 'valueSet'])
-def test_a_filter_of_the_catalogue_is_refused_by_name(client: TestClient, name: str) -> None:
-    body = assert_problem(client.get(_asked(**{name: 'C1'})), '/problems/filter-not-built')
-
-    assert name in body['detail']
 
 
 def _words(number: int) -> str:
@@ -583,6 +578,176 @@ def test_a_release_that_is_not_loaded_is_an_unknown_state(client: TestClient, re
     body = assert_problem(client.get(_asked(terminology=release)), '/problems/unknown-state')
 
     assert 'state' not in body
+
+
+# --- the filters ---
+
+
+def _steps(*steps: int) -> list[str]:
+    """The codes of these steps of `MAIN` from `pole` (tests/meaning_support.py says what each holds)."""
+    return [NEAREST_STEPS[step - 1] for step in steps]
+
+
+def _filtered(filters: dict[str, Any], release: str | None = MAIN, cursor: str | None = None) -> str:
+    url = semantic('pole', release) + (f'&{urlencode(filters, doseq=True)}' if filters else '')
+    return url if cursor is None else f'{url}&cursor={cursor}'
+
+
+RETIRED_EYE: Final = 'C18'
+"""The one concept of `MAIN` that is retired and no step: it has nothing in common with `pole`, so it comes last."""
+
+FARTHER: Final[dict[str, tuple[dict[str, Any], list[str]]]] = {
+    'stage': ({'stage': ['obsolete']}, _steps(102, 103)),
+    'status': ({'status': 'Provisional_Concept'}, _steps(101, 103)),
+    'property': ({'property': 'P363:Malignant'}, _steps(101, 102)),
+    'value set': ({'valueSet': 'C3000'}, _steps(101, 103)),
+}
+
+
+@pytest.mark.parametrize(('filters', 'kept'), FARTHER.values(), ids=FARTHER.keys())
+def test_a_filter_offers_the_concepts_that_pass_however_far_they_are(
+    client: TestClient, filters: dict[str, Any], kept: list[str]
+) -> None:
+    """Given a filter that two concepts pass, both farther from the text than the nearest 100, when it is searched, then
+    both are offered, nearer first, and `offered` is 2."""
+    unfiltered = [code for page in _walk(client, semantic('pole', MAIN)) for code in _codes(page)]
+    assert len(unfiltered) == 100
+    assert not set(kept) & set(unfiltered)
+
+    body = answered(client, _filtered(filters))
+
+    assert (_codes(body), body['offered'], body['next']) == (kept, 2, None)
+
+
+def test_a_filter_that_many_pass_offers_the_nearest_hundred_of_those(client: TestClient) -> None:
+    """Given the stage `active`, which the 5th, 102nd and 103rd step do not have, when every page is read, then the
+    nearest 100 active concepts are offered: the 101st step takes the place of the 5th."""
+    pages = _walk(client, _filtered({'stage': ['active']}))
+
+    assert [code for page in pages for code in _codes(page)] == _steps(*range(1, 5), *range(6, 102))
+    assert {page['offered'] for page in pages} == {100}
+
+
+NARROWED: Final[dict[str, tuple[dict[str, Any], list[str]]]] = {
+    'the stage retired': ({'stage': ['retired']}, [*_steps(5), RETIRED_EYE]),
+    'either of two stages': ({'stage': ['obsolete', 'retired']}, [*_steps(5, 102, 103), RETIRED_EYE]),
+    'a status': ({'status': 'Retired_Concept'}, [*_steps(5), RETIRED_EYE]),
+    'a property': ({'property': 'P363'}, _steps(4, 101, 102)),
+    'one value of a property': ({'property': 'P363:Benign'}, _steps(4)),
+    'one value set, over several pages': ({'valueSet': 'C3001'}, _steps(*range(2, 101, 2))),
+    'any value set': ({'valueSet': '*'}, _steps(*range(2, 101, 2), 101, 103)),
+    'a property and a status': ({'property': 'P363:Malignant', 'status': 'Provisional_Concept'}, _steps(101)),
+    'a value set and a stage': ({'stage': ['obsolete'], 'valueSet': '*'}, _steps(103)),
+    'a stage nobody has': ({'stage': ['deprecated']}, []),
+    'a value nobody has': ({'property': 'P363:Unknown'}, []),
+}
+
+
+@pytest.mark.parametrize(('filters', 'kept'), NARROWED.values(), ids=NARROWED.keys())
+def test_a_filtered_search_gives_each_concept_that_passes_once_and_repeats_the_filters(
+    client: TestClient, filters: dict[str, Any], kept: list[str]
+) -> None:
+    """Given filters, stages given in reverse order, when `next` is followed, then the pages give exactly the concepts
+    that pass all of them, each once, nearest first; each page offers their number and repeats the filters, the stages
+    in the order active, deprecated, obsolete, retired; `next` carries them; and the answer is what the contract
+    allows."""
+    url = _filtered({name: value[::-1] if name == 'stage' else value for name, value in filters.items()})
+
+    response = client.get(url)
+    assert response.status_code == 200, response.text
+    _ = schemathesis.openapi.from_path(CONTRACT)['/semantic/search']['GET'].validate_response(response)
+    pages = _walk(client, url)
+
+    assert [code for page in pages for code in _codes(page)] == kept
+    assert [page['filters'] for page in pages] == [filters] * len(pages)
+    assert {page['offered'] for page in pages} == {len(kept)}
+    as_lists = {name: value if isinstance(value, list) else [value] for name, value in filters.items()}
+    for page in pages[:-1]:
+        carried = parse_qs(urlsplit(page['next']).query)
+        assert {name: carried.get(name) for name in filters} == as_lists
+
+
+def test_an_unfiltered_search_says_that_it_has_no_filter(client: TestClient) -> None:
+    assert answered(client, semantic('pole', MAIN))['filters'] == {}
+
+
+def test_content_location_of_a_filtered_search_of_current_carries_its_filters(client: TestClient) -> None:
+    """Given a filtered search without `terminology`, then `Content-Location` names the release and answers the same."""
+    response = client.get(_filtered({'stage': ['obsolete', 'retired'], 'valueSet': '*'}, release=None))
+
+    assert response.status_code == 200, response.text
+    located = response.headers['content-location']
+    assert parse_qs(urlsplit(located).query)['terminology'] == [MAIN]
+    assert client.get(located).json() == response.json()
+
+
+def test_head_answers_a_filtered_search_like_get(client: TestClient) -> None:
+    url = _filtered({'stage': ['active'], 'valueSet': 'C3001'}, release=None)
+    got = client.get(url)
+    assert got.status_code == 200, got.text
+
+    head = client.head(url)
+
+    assert (head.status_code, head.content) == (200, b'')
+    for name in ('etag', 'content-length', 'content-type', 'content-location'):
+        assert head.headers[name] == got.headers[name], name
+
+
+OTHER_FILTERS: Final[dict[str, tuple[dict[str, Any], dict[str, Any]]]] = {
+    'filtered, then not': ({'valueSet': '*'}, {}),
+    'not filtered, then filtered': ({}, {'valueSet': '*'}),
+    'one value set, then any': ({'valueSet': 'C3001'}, {'valueSet': '*'}),
+    'a stage, then a value set': ({'stage': ['active']}, {'valueSet': '*'}),
+}
+"""Each search keeps more than a page, so that no refusal is for an offset past its end."""
+
+
+@pytest.mark.parametrize(('issued', 'sent'), OTHER_FILTERS.values(), ids=OTHER_FILTERS.keys())
+def test_a_cursor_continues_only_the_search_with_its_own_filters(
+    client: TestClient, issued: dict[str, Any], sent: dict[str, Any]
+) -> None:
+    cursor = cursor_of(client, _filtered(issued))
+    assert answered(client, _filtered(sent))['offered'] > PAGE
+
+    _ = _refused(client.get(_filtered(sent, cursor=cursor)), 'cursor')
+
+    assert client.get(_filtered(issued, cursor=cursor)).status_code == 200
+
+
+def test_a_cursor_of_the_same_stages_in_another_order_is_followed(client: TestClient) -> None:
+    cursor = cursor_of(client, _filtered({'stage': ['active', 'obsolete']}))
+
+    followed = answered(client, _filtered({'stage': ['obsolete', 'active']}, cursor=cursor))
+
+    assert followed == answered(client, _filtered({'stage': ['active', 'obsolete']}, cursor=cursor))
+    assert len(followed['hits']) == PAGE
+
+
+UNANSWERABLE: Final[dict[str, tuple[str, str | list[str], str]]] = {
+    'an unknown stage': ('stage', 'header', 'stage'),
+    'a stage twice': ('stage', ['retired', 'retired'], 'stage'),
+    'a status outside the list': ('status', 'Closed_Concept', 'status'),
+    'a status the release lacks': ('status', 'Deprecated_Concept', 'status'),
+    'a property the release lacks': ('property', 'P999', 'property'),
+    'a malformed property': ('property', ':Malignant', 'property'),
+    'a value of 201 characters': ('property', 'P363:' + 'e' * 201, '200'),
+    'a value set the release lacks': ('valueSet', 'C999999', 'valueSet'),
+    'a concept that is no value set': ('valueSet', 'C1', 'valueSet'),
+    'a malformed value set': ('valueSet', 'lumps', 'valueSet'),
+}
+
+
+@pytest.mark.parametrize(('name', 'value', 'said'), UNANSWERABLE.values(), ids=UNANSWERABLE.keys())
+def test_a_filter_the_release_cannot_answer_is_an_invalid_request_naming_the_state(
+    client: TestClient, name: str, value: str | list[str], said: str
+) -> None:
+    known = answered(client, semantic('pole', MAIN))['state']
+
+    response = client.get(_filtered({name: value}))
+
+    body = assert_problem(response, '/problems/invalid-request')
+    assert said in body['detail']
+    assert body.get('state') == known
 
 
 # --- no index ---

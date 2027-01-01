@@ -32,8 +32,10 @@ from tests.meaning_support import NEAREST_STEPS
 from tests.meaning_support import WordModel
 from tests.meaning_support import build_release
 from tests.meaning_support import main_release
+from tests.meaning_support import make_index_without_filter_attributes
 from tests.meaning_support import meaning_schemas
 from tests.meaning_support import semantic
+from tests.ncit_support import DEPRECATED
 from tests.ncit_support import association
 from tests.ncit_support import klass
 from tests.ncit_support import link
@@ -129,29 +131,44 @@ def test_index_meaning_makes_the_index_that_serve_then_searches(
     assert [hit['code'] for hit in body['hits']] == NEAREST_STEPS[:20]
 
 
-def test_the_index_keeps_each_concepts_statuses_and_value_sets(
+def test_the_index_keeps_what_the_filters_read_of_each_concept(
     database: Database, reader: Reader, tmp_path: Path
 ) -> None:
-    """Given a retired concept that a value set lists, when the index is made, then its record holds the status and the
-    value set, so a later filter needs no new index."""
+    """Given a retired concept that a value set lists, with a property value of 200 characters and one of 201, a concept
+    only marked deprecated and one with nothing of the kind, when the index is made, then each record holds the stage,
+    the statuses, the property codes with each `CODE:value` of at most 200 characters, and the value sets with `*`."""
     del reader
-    body = klass('C1', '<P108>set</P108>') + klass(
-        'C2', '<P108>eye</P108>', '<P310>Retired_Concept</P310>', link('A8', 'C1')
+    short, long = 'd' * 200, 'e' * 201
+    properties = f'<P363>Malignant</P363><P363>{short}</P363><P364>{long}</P364>'
+    body = (
+        klass('C1', '<P108>set</P108>')
+        + klass('C2', '<P108>eye</P108>', '<P310>Retired_Concept</P310>', properties, link('A8', 'C1'))
+        + klass('C3', '<P108>ear</P108>', DEPRECATED)
     )
-    built = build_release(tmp_path / 'sets', association('A8', 'Concept_In_Subset') + body, FIXTURE_VERSION)
+    declared = association('P364', 'Long_Value')
+    built = build_release(tmp_path / 'sets', declared + body, FIXTURE_VERSION)
     _ = load_current(database, built)
     assert index_command(built, tmp_path) == 0
 
-    [schema] = meaning_schemas(database)
-    [table] = database.run(
-        lambda connection: connection.fetch(
-            "select tablename from pg_tables where schemaname = $1 and tablename like 'records%'", schema
-        )
-    )
-    query = f'select attributes from "{schema}"."{table["tablename"]}" where key = $1'  # noqa: S608
-    attributes = database.run(lambda connection: connection.fetchval(query, 'C2'))
+    query = f'select attributes from {_records(database)} where key = $1'  # noqa: S608
+    kept: dict[str, dict[str, list[str]]] = {}
+    for code in ('C1', 'C2', 'C3'):
+        stored = json.loads(database.run(lambda connection, code=code: connection.fetchval(query, code)))
+        kept[code] = {name: sorted(values) for name, values in stored.items() if values}
 
-    assert json.loads(attributes) == {'status': ['Retired_Concept'], 'valueSet': ['C1']}
+    assert kept['C2'] == {
+        'stage': ['retired'],
+        'status': ['Retired_Concept'],
+        'property': sorted(
+            [
+                *('NHC0', 'NHC0:C2', 'P108', 'P108:eye', 'P310', 'P310:Retired_Concept'),
+                *('P363', 'P363:Malignant', f'P363:{short}', 'P364'),
+            ]
+        ),
+        'valueSet': ['*', 'C1'],
+    }
+    assert kept['C1'] == {'stage': ['active'], 'property': ['NHC0', 'NHC0:C1', 'P108', 'P108:set']}
+    assert kept['C3']['stage'] == ['retired']
 
 
 @pytest.mark.parametrize('other', ['never loaded', 'another build'])
@@ -544,6 +561,28 @@ def test_a_release_with_an_index_of_another_build_is_served_without_it(  # noqa:
     said = _served_by_words_alone(monkeypatch, caplog, WordModel(), tmp_path)
 
     assert 'another build of that release' in said
+
+
+def test_a_release_with_an_index_made_before_the_filters_is_served_without_it(  # noqa: PLR0913, PLR0917 - fixtures
+    database: Database,
+    loaded_release: State,
+    release: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Given an index by meaning that keeps only `status` and `valueSet`, when `serve --meaning` starts, then it serves
+    the release without that search and logs that the index must be made again; once made again, it is searched."""
+    del loaded_release
+    make_index_without_filter_attributes(database, release, WordModel())
+
+    said = _served_by_words_alone(monkeypatch, caplog, WordModel(), tmp_path)
+
+    assert f'ncit@{FIXTURE_VERSION}' in said
+    assert 'make it again' in said
+    assert index_command(release, tmp_path) == 0
+    with TestClient(create_app(model=WordModel()), follow_redirects=False) as running:
+        assert running.get(URL).status_code == 200
 
 
 # --- refusals to start ---
