@@ -81,7 +81,7 @@ test('parents and then children stand in one captioned table, with their numbers
 	await expect(cells(page, 'C14')).toHaveText([
 		'Parent',
 		holding('Sarcoma', 'C14'),
-		'In use',
+		'Active',
 		'Neoplastic Process',
 		'1 child'
 	]);
@@ -94,7 +94,7 @@ test('each row says its status, all its semantic types and what is lacking, in w
 
 	await expect(cells(page, 'C4003').nth(2)).toHaveText('Obsolete');
 	await expect(cells(page, 'C4004').nth(2)).toHaveText('Retired');
-	await expect(cells(page, 'C4005').nth(2)).toHaveText('In use');
+	await expect(cells(page, 'C4005').nth(2)).toHaveText('Active');
 	await expect(cells(page, 'C4005').nth(3)).toHaveText('Finding, Neoplastic Process');
 	await expect(cells(page, 'C4002').nth(3)).toHaveText('none');
 	await expect(table(page).getByRole('link', { name: 'C4001', exact: true })).toHaveAttribute('href', at('C4001'));

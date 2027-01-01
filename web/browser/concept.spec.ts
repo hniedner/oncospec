@@ -9,7 +9,7 @@ test('a concept is shown with its name, code, type, state, definitions, synonyms
 	await expect(heading(page)).toHaveText('Ewing Sarcoma');
 	await expect(word(page, 'C15').first()).toBeVisible();
 	await expect(page).toHaveTitle('Ewing Sarcoma C15 · OncoSpec');
-	await expect(word(page, 'In use')).toHaveCount(1);
+	await expect(word(page, 'Active')).toHaveCount(1);
 	await expect(word(page, 'Neoplastic Process')).toHaveCount(1);
 	await expect(page.getByRole('note')).toHaveCount(0);
 	const definition = region(page, 'Definition');
@@ -44,11 +44,12 @@ test('what the release does not hold is said to be absent, and a concept without
 	await expect(region(page, 'Synonyms')).toContainText('The release holds no synonym.');
 });
 
-test('the release\'s own words stand in place of "In use", each by itself', async ({ page }) => {
+test('a header and a provisional concept are "Active", with each second mark by itself', async ({ page }) => {
 	await page.goto(at('C27'));
 
-	for (const shown of ['Header', 'Provisional']) await expect(word(page, shown)).toHaveCount(1);
-	await expect(word(page, 'In use')).toHaveCount(0);
+	for (const shown of ['Active', 'Header, not for coding', 'Provisional']) {
+		await expect(word(page, shown)).toHaveCount(1);
+	}
 });
 
 test('a code merged twice into the same concept names each merge', async ({ page }) => {
@@ -64,7 +65,7 @@ test('what took the place of a code is described by the words of its own page', 
 
 	const note = page.getByRole('note');
 	await expect(note).toContainText(holding('Obsolete Tumor', 'marked Obsolete'));
-	await expect(note).not.toContainText('in use');
+	await expect(note).not.toContainText('which is active');
 });
 
 test('a code retired by a split names what it was split into', async ({ page }) => {
@@ -113,11 +114,11 @@ test('a retired code names the concept it was merged into, and never its old sup
 	await expect(note).toContainText('On 2026-08-31 it was merged into');
 	await expect(note.getByRole('link')).toHaveText([/Sarcoma/]);
 	await expect(note.getByRole('link')).toHaveAttribute('href', at('C14'));
-	await expect(note).toContainText(holding('C14', 'in use'));
+	await expect(note).toContainText(holding('C14', 'which is active'));
 	await expect(note).not.toContainText('Malignant Neoplasm');
 	await expect(note).not.toContainText('names no concept');
 	await expect(word(page, 'Retired')).toHaveCount(2); // under the heading, and in the tree
-	await expect(word(page, 'In use')).toHaveCount(0);
+	await expect(word(page, 'Active')).toHaveCount(0);
 });
 
 test('a retired code without a merge says that the release names no concept in its place', async ({ page }) => {

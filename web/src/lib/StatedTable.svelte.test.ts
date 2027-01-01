@@ -107,33 +107,37 @@ test('numbers are told from the first page where it shows them, and left out whe
 	});
 });
 
-test('roles are told in words; what is excluded, an alternative, retired or not held is said', async () => {
+test('roles are told in words; what is excluded, an alternative, no longer active or not held is said', async () => {
 	const relations = [
 		stated('R1', held('C1', 'Pain'), UNION),
 		stated('R1', held('C2', 'Cough'), UNION),
 		stated('R1', held('C2', 'Cough')),
 		stated('R2', { ...held('C3', 'Fever'), deprecated: true }),
 		stated('R3', { code: 'C4' }),
+		stated('R4', { ...held('C6', 'Ache'), stage: 'obsolete' }),
+		stated('R5', { ...held('C7', 'Itch'), stage: 'deprecated' }),
 		stated('A1', held('C5', 'Set'))
 	];
 	const { onview } = section({ [own]: page(relations), [others]: page([]), [KINDS]: kinds });
 	await waitFor(() => {
-		expect(groupNames()).toContain('Roles (4)');
+		expect(groupNames()).toContain('Roles (6)');
 	});
 
-	await fireEvent.click(screen.getByRole('button', { name: 'Roles (4)' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Roles (6)' }));
 
 	await waitFor(() => {
 		expect(rows()).toEqual([
 			'has finding one of several alternatives Pain C1',
 			'has finding Cough C2',
 			'Excludes finding Fever C3 Retired',
-			'R3 C4 not in this release'
+			'R3 C4 not in this release',
+			'R4 Ache C6 Obsolete',
+			'R5 Itch C7 Deprecated'
 		]);
 	});
 	expect(screen.getAllByTitle('Disease_Has_Finding')).toHaveLength(2);
 	await waitFor(() => {
-		expect(document.querySelector('[aria-live="polite"]')?.textContent).toMatch(/of 4 rows$/); // for a screen reader
+		expect(document.querySelector('[aria-live="polite"]')?.textContent).toMatch(/of 6 rows$/); // for a screen reader
 	});
 	expect(onview).toHaveBeenLastCalledWith(expect.objectContaining({ group: 'roles' }));
 });

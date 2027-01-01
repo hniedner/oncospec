@@ -70,7 +70,7 @@ test('under the title the page names its two parents as links that keep the arra
 		'href',
 		`${at('C17')}?view=graph-table`
 	);
-	const status = page.getByRole('main').getByText('In use', { exact: true }).first();
+	const status = page.getByRole('main').getByText('Active', { exact: true }).first();
 	await expect.poll(async () => (await top(nav)) - (await bottom(heading(page)))).toBeGreaterThanOrEqual(0);
 	await expect.poll(async () => (await top(status)) - (await bottom(nav))).toBeGreaterThanOrEqual(0);
 });

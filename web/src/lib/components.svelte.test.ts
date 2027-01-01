@@ -81,7 +81,7 @@ test('a retired concept has a note that says where it went', () => {
 	concept({ deprecated: true }, [merge]);
 
 	expect(screen.getByRole('note').textContent).toContain('This code is retired.');
-	expect(screen.getByRole('note').textContent).toContain('which is in use');
+	expect(screen.getByRole('note').textContent).toContain('which is active');
 });
 
 test('a retired concept that no other replaces says when it was retired', () => {
@@ -100,7 +100,7 @@ test('a retired concept that no other replaces says when it was retired', () => 
 });
 
 test.each([
-	[[merge], 'On 2026-08-31 it was merged into Sarcoma C14, which is in use.'],
+	[[merge], 'On 2026-08-31 it was merged into Sarcoma C14, which is active.'],
 	[[], 'The release names no concept in its place.'],
 	[[{ action: 'create', date: '2003-08-12' } as const], 'The release names no concept in its place.'],
 	[undefined, 'The history of this release is not published, so it does not say what took its place.']

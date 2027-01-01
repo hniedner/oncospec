@@ -15,7 +15,7 @@ interface Answer {
 	hits: { code: string; name?: string; found: string; matched: string; text: string }[];
 }
 const answer = async (page: Page, text: string) => {
-	const path = `/semantic/search?q=${text}&types=concept&mode=hybrid&terminology=ncit@99.01a`;
+	const path = `/semantic/search?q=${text}&types=concept&mode=hybrid&terminology=ncit@99.01a&stage=active`;
 	return (await (await page.request.get(path)).json()) as Answer;
 };
 
