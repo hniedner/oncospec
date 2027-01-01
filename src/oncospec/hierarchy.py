@@ -235,9 +235,10 @@ async def ancestors(
 
 async def paths(connection: Connection, state: State, code: str, *, offset: int = 0, limit: int) -> PathPage:
     """A4: the paths from `code` up to a root, over both kinds of parent edge (a pair held by both is one step),
-    ordered step by step by code number from `code` up; `offset` paths are skipped. A path ends at a concept without
-    parents or at a parent the state holds no concept of. A code the state has no concept for is refused
-    (`QueryError`); an offset at or past the total gives a page without paths."""
+    ordered step by step by code number from `code` up, but the first path through each direct parent before all others
+    (D46); `offset` paths are skipped. A path ends at a concept without parents or at a parent the state holds no
+    concept of. A code the state has no concept for is refused (`QueryError`); an offset at or past the total gives a
+    page without paths."""
     readable(state, limit)
     rows = await connection.fetch(_PATHS.format(schema=quoted(state)), code, offset, limit)
     total, known, listed, documents, counts = cast('tuple[int, bool, str, str, str]', tuple(rows[0]))
@@ -288,14 +289,17 @@ with recursive walk (head, codes, numbers) as (
 ended as (
     select codes, numbers from walk where not exists (select from {schema}.parents where code = walk.head)
 ),
+ranked as (
+    select codes, numbers, row_number() over (partition by codes[2] order by numbers) > 1 as further from ended
+),
 page as (
-    select codes, numbers from ended order by numbers offset $2 limit $3
+    select codes, numbers, further from ranked order by further, numbers offset $2 limit $3
 ),
 listed as (
     select distinct unnest(codes) as code from page
 )
 select (select count(*) from ended) as total, exists (select from {schema}.concepts where code = $1) as known,
-    (select coalesce(jsonb_agg(to_jsonb(codes) order by numbers), '[]') from page)::text as paths,
+    (select coalesce(jsonb_agg(to_jsonb(codes) order by further, numbers), '[]') from page)::text as paths,
     (select coalesce(jsonb_object_agg(listed.code, concept.document), '{{}}')
         from listed left join {schema}.concepts concept on concept.code = listed.code)::text as documents,
     (select coalesce(jsonb_object_agg(listed.code, (
@@ -303,9 +307,9 @@ select (select count(*) from ended) as total, exists (select from {schema}.conce
         )), '{{}}') from listed join {schema}.concepts concept on concept.code = listed.code)::text as below
 """
 # The paths up from the code $1 over the distinct (code, parent) pairs, a path ending where its head has no parent
-# row; ordered by the numbers of its parents in turn (every path starts at $1, which need not be a code at all);
-# offset $2, the page size $3. The builder refuses a cycle, so the walk ends. `below` counts the children of the page's
-# concepts alone, by an index of the edges.
+# row; ordered by the numbers of its parents in turn (every path starts at $1, which need not be a code at all), but
+# the first path through each direct parent before all others (D46); offset $2, the page size $3. The builder refuses a
+# cycle, so the walk ends. `below` counts the children of the page's concepts alone, by an index of the edges.
 
 
 _RELATED = """

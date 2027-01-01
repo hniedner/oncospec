@@ -10,7 +10,7 @@
 		type DataTableSortEntry
 	} from '@coding_doc/sveltedt';
 	import { createLocalSource } from '@coding_doc/sveltedt/local';
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
 	import { partsTold, type Group, type TableAddress, type Release } from './address';
 	import type { Api } from './api.svelte';
 	import Arrangements from './Arrangements.svelte';
@@ -33,10 +33,23 @@
 		api: Api;
 		view: TableAddress & { unknown: string[] };
 		onview: (view: TableAddress) => void;
+		/** What stands over the table or the graph that fills the window. */
+		above?: Snippet;
 		/** The codes chosen in the table and the graph, for the page. */
 		chosen?: readonly string[];
 	}
-	let { release, concept: of, named, parents, children, api, view, onview, chosen = $bindable() }: Props = $props();
+	let {
+		release,
+		concept: of,
+		named,
+		parents,
+		children,
+		api,
+		view,
+		onview,
+		above,
+		chosen = $bindable()
+	}: Props = $props();
 
 	const LIMIT = 50;
 	// The page is made anew for another concept, so what it was given is read once.
@@ -213,7 +226,7 @@
 			{/await}
 		{/key}
 	{:else if total > 0}
-		<Panes view={arrangement}>
+		<Panes view={arrangement} {above}>
 			{#snippet table()}
 				<DataTable
 					{...source.table}

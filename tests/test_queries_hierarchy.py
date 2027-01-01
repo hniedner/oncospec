@@ -303,8 +303,8 @@ FIXTURE_ANCESTORS: Final[dict[str, Depths]] = {
     'C3810': [('C3263', 1), ('C27574', 1), ('C3262', 2)],
     'C12578': [('C12508', 1)],
 }
-"""Read off the fixture's OWL: codes of one depth that order differently as text, and codes of depth 2 whose number is
-below one of depth 1."""
+"""Read off the fixture's OWL: the first path through each parent, then the others. At C6621's third step C35871 is
+before C4817 as text and after it as a number; C3810's paths end at parents that are no concepts, at two depths."""
 
 
 @pytest.mark.parametrize(('code', 'expected'), FIXTURE_ANCESTORS.items(), ids=FIXTURE_ANCESTORS.keys())
@@ -648,7 +648,8 @@ def test_a_concepts_paths_run_up_to_each_root_once_step_by_step_by_code_number(
     database: Database, tree: State, code: str, expected: list[tuple[str, ...]]
 ) -> None:
     """Given the synthetic hierarchy, when a concept's paths are asked for, then every route up to a concept without
-    parents (or to a parent that is no concept) once, over both kinds of edge, ordered step by step by code number,
+    parents (or to a parent that is no concept) once, over both kinds of edge, the first through each parent and then
+    the others, both step by step by code number,
     `total` their number, no `after`, and `documents` the stored document of every code on them, each once, None for
     a code without a concept; `below` the number of children of each concept."""
     stored = stored_documents(database, tree)
@@ -664,23 +665,23 @@ def test_a_concepts_paths_run_up_to_each_root_once_step_by_step_by_code_number(
 FIXTURE_PATHS: Final[dict[str, list[tuple[str, ...]]]] = {
     'C6621': [
         ('C6621', 'C4835', 'C4817'),
-        ('C6621', 'C4835', 'C9312'),
-        ('C6621', 'C4835', 'C35871'),
         ('C6621', 'C7807'),
         ('C6621', 'C153073'),
+        ('C6621', 'C4835', 'C9312'),
+        ('C6621', 'C4835', 'C35871'),
     ],
     'C3810': [('C3810', 'C3263', 'C3262'), ('C3810', 'C27574')],
 }
-"""Read off the fixture's OWL. At C6621's third step C35871 is before C4817 as text and after it as a number; C3810's
-paths end at parents that are no concepts, at two depths."""
+"""Read off the fixture's OWL: the first path through each parent, then the others. At C6621's third step C35871 is
+before C4817 as text and after it as a number; C3810's paths end at parents that are no concepts, at two depths."""
 
 
 @pytest.mark.parametrize(('code', 'expected'), FIXTURE_PATHS.items(), ids=FIXTURE_PATHS.keys())
 def test_a_fixture_concepts_paths_are_ordered_by_code_number_at_every_step(
     database: Database, fixture_state: State, code: str, expected: list[tuple[str, ...]]
 ) -> None:
-    """Given the fixture, when a concept's paths are asked for, then those its parent links give, compared step by
-    step by code number."""
+    """Given the fixture, when a concept's paths are asked for, then those its parent links give, the first through
+    each parent before the others, compared step by step by code number."""
     page = asked_paths(database, fixture_state, code)
 
     assert page.paths == expected
@@ -695,7 +696,7 @@ def test_a_fixture_concepts_paths_are_ordered_by_code_number_at_every_step(
 def test_a_page_of_paths_is_the_limit_after_the_offset_with_the_whole_total_and_its_own_documents(
     database: Database, tree: State, offset: int, after: int | None
 ) -> None:
-    """Given `MANY`'s 201 paths, whose pages of 100 break between the two paths through one parent, when a page is read
+    """Given `MANY`'s 201 paths, whose first page ends among the first paths through each parent, when a page is read
     at an offset, then those paths in order (none at or past the total), `total` 201, `after` the number served while
     more follow, and `documents` for exactly the codes on the page."""
     stored = stored_documents(database, tree)
