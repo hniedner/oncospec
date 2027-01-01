@@ -90,8 +90,10 @@ only on a quiet machine; its row counts do not depend on load.
   NCI's: an answer says who computed it, and which text matched.
 - **ONNX Runtime reports to its publisher** unless it is told not to: version 1.32 sends Microsoft an identifier of
   the installation, the kind of computer and events of its use, from its import on. The service switches that off
-  before the import (`ORT_DISABLE_TELEMETRY`), and a test holds that nothing is prepared for sending. Each new version
-  of it is looked at again.
+  before the import (`ORT_DISABLE_TELEMETRY`), and a test holds that nothing is prepared for sending. Another test
+  (`test_nothing_goes_out.py`) watches a whole service while it starts, loads a model and answers: Python asks for no
+  address but this machine's, and no library leaves a file to be sent. What a library would send by itself, and
+  without a file, it cannot see, so each new version of ONNX Runtime is looked at again.
 - **An index by meaning is checked for what is missing, not for what was changed.** Lost rows or tables stop the start.
   Changed numbers of a vector are not noticed and rank wrongly; a changed code of a concept is refused when it is found
   (503). Only the loader's role can write there.

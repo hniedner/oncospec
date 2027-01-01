@@ -119,6 +119,10 @@ search page (`--pages web/build`) has the switch "By meaning". `types` and `mode
 take seconds; the whole release of 26.09d, in its own database (below: `PGDATABASE=oncospec_full` before the commands),
 about 50 minutes.
 
+**OncoSpec sends nothing out.** The service connects to its own database and to nothing else; what people search for
+stays in its access log. The library that runs the model, ONNX Runtime, would report its use to its publisher, and the
+service switches that off before loading it.
+
 **What the server needs for it.** At least 2 GB of memory of its own (`ONCOSPEC_SHARED_BUFFERS` in `.env` gives more),
 and as much again and more that the machine can keep files in: the vectors of a release are 3.6 GB. 256 MB of shared
 memory for the container, which `compose.yaml` sets; with the usual 64 MB the server can refuse its helpers, and
