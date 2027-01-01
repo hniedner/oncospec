@@ -652,6 +652,7 @@ summary h2 {
 /* The picture of the groups. Its text version is the page's own list, which also leads to the concepts. Its rules stand here
    and not with its script: a style sheet that comes with the script would delay the concept page's graph too. */
 .groups-drawing {
+	margin-top: 0.5rem;
 	font-size: 0.875rem;
 }
 

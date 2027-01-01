@@ -73,6 +73,11 @@
 	{:else}
 		{#if wide.current}
 			<p class="quiet">{where}</p>
+			<!-- Before the picture, which comes later and then grows: a click on the list would meet what moved there. -->
+			<details>
+				<summary>The groups as a list, with the pages of their concepts</summary>
+				{@render list(entries)}
+			</details>
 			{#await drawing()}
 				<p class="quiet">Loading the picture…</p>
 			{:then { GraphView }}
@@ -80,10 +85,6 @@
 			{:catch}
 				<p role="status">The picture did not load. The list has the same groups.</p>
 			{/await}
-			<details>
-				<summary>The groups as a list, with the pages of their concepts</summary>
-				{@render list(entries)}
-			</details>
 		{:else}
 			{@render list(entries)}
 		{/if}

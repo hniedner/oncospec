@@ -29,7 +29,7 @@
 	const framed = (frame: HTMLElement) => {
 		frame.style.setProperty('--skg-height', `${String(height)}px`);
 	};
-	const instead = 'The list below has the same groups.';
+	const instead = 'The list above has the same groups.';
 	const messages = {
 		// The kinds are told by where a group stands; the list has them as headings.
 		node: (name: string) => name,

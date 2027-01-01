@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { complaints, findings, heading, region, tabTo } from './support';
+import { complaints, findings, heading, hold, region, tabTo } from './support';
 
 // The groups of a data element's related ones (#173), over the fixture of data-element.spec.ts: of the three related
 // elements of 2006895@1 two have its object class and one has its property; its value domain is a free entry.
@@ -212,4 +212,21 @@ test('at 320 px the groups do not make the page scroll sideways', async ({ page 
 	await expect
 		.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
 		.toBe(0);
+});
+
+test('the list stays under the pointer when the picture comes late', async ({ page }) => {
+	// A click whose press and release meet different things opens nothing: on a slow computer the list stayed closed.
+	await page.goto(ADDRESS);
+	await expect(names(page)).toHaveCount(3);
+	const scripts = await hold(page, /\.js$/);
+	await by(page, 'Object class').click();
+	await expect(region(page, /grouped by/)).toContainText('Loading the picture');
+
+	await page.getByText('The groups as a list').hover();
+	await page.mouse.down();
+	await scripts.release();
+	await expect(drawn(page)).toBeVisible();
+	await page.mouse.up();
+
+	await expect(same(page)).toBeVisible();
 });
