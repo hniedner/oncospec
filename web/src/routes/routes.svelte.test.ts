@@ -467,6 +467,20 @@ describe('a search by meaning', () => {
 			url: at(`/ncit@26.09d/search?q=kin${more}`)
 		});
 
+	test('shows a concept that the release lacks by its code, and the others as they are', async () => {
+		const lost = { type: 'concept', code: 'C9', found: 'meaning', matched: 'P108', text: 'Kin' };
+		const data = await byMeaning(
+			answers({ '/semantic/search': () => Response.json({ ...page, hits: [lost, near], next: null }) })
+		);
+		render(SearchRoute, { props: { data: data as never, params: {} as never } });
+
+		expect([...screen.getByRole('table').querySelectorAll('tbody td')].map((cell) => cell.textContent.trim())).toEqual([
+			...['', 'not in this release', ''],
+			...['In use', 'none', 'no children']
+		]);
+		expect(screen.getByRole('link', { name: 'C9' })).toBeTruthy();
+	});
+
 	test('says how each concept was found, names the model, and offers the best without a number of matches', async () => {
 		const words = { ...near, code: 'C2', found: 'words-and-meaning', matched: 'P90', text: 'Kin' };
 		const fetch = answers({

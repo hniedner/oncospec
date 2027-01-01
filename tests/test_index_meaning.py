@@ -22,6 +22,7 @@ from typing import Final
 import asyncpg
 from fastapi.testclient import TestClient
 import pytest
+import schemathesis
 from terminology_semantic_index.collection import Collection
 import uvicorn
 
@@ -39,6 +40,7 @@ from tests.ncit_support import DEPRECATED
 from tests.ncit_support import association
 from tests.ncit_support import klass
 from tests.ncit_support import link
+from tests.service_support import CONTRACT
 from tests.service_support import answered
 from tests.service_support import assert_problem
 from tests.service_support import cursor_of
@@ -469,20 +471,28 @@ def test_a_service_whose_index_is_gone_says_in_the_log_to_start_it_again(
     assert f'the index by meaning of ncit@{FIXTURE_VERSION} was made again: start the service again' in caplog.text
 
 
-def test_a_search_over_an_index_that_names_other_concepts_than_the_release_is_unavailable(
+def test_a_found_concept_that_the_release_lacks_stands_with_its_code_alone_among_the_others(
     database: Database, loaded_release: State, release: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Given an index in which a concept's code was changed, which the start does not notice, when that concept is
-    found, then the search is unavailable, no wrong concept is given, and the log says to make the index again."""
+    found, then it stands at its place with its code and what was found, the other hits are as before, and the log says
+    to make the index again."""
     del loaded_release
     assert index_command(release, tmp_path) == 0
-    sql(database, f"update {_records(database)} set key = 'C99999999' where key = '{NEAREST_STEPS[0]}'")  # noqa: S608
+    with TestClient(create_app(model=WordModel()), follow_redirects=False) as running:
+        before = answered(running, URL)['hits']
+    lost = before[1]
+    sql(database, f"update {_records(database)} set key = 'C99999999' where key = '{lost['code']}'")  # noqa: S608
 
     with TestClient(create_app(model=WordModel()), follow_redirects=False) as running:
-        body = assert_problem(running.get(URL), '/problems/search-unavailable')
+        response = running.get(URL)
 
-    assert body['state']['version'] == FIXTURE_VERSION
-    assert f'the index by meaning of ncit@{FIXTURE_VERSION} names a concept that the release does not' in caplog.text
+    assert response.status_code == 200, response.text
+    _ = schemathesis.openapi.from_path(CONTRACT)['/semantic/search']['GET'].validate_response(response)
+    hits = response.json()['hits']
+    alone = {'code': 'C99999999', **{name: lost[name] for name in ('type', 'found', 'matched', 'text')}}
+    assert hits == [before[0], alone, *before[2:]]
+    assert f'the index by meaning of ncit@{FIXTURE_VERSION} names C99999999, which the release does not' in caplog.text
 
 
 def test_a_loaded_release_without_an_index_is_named_in_the_log(

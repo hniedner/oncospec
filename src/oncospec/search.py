@@ -51,7 +51,7 @@ if TYPE_CHECKING:
 _PACKAGE: Final = 'terminology-semantic-index'
 _KINDS: Final = (TextKind(name='P108', exact=True), TextKind(name='P90', exact=True))
 """The preferred name before the synonyms: the kind that a hit names where a text stands as both."""
-_ATTRIBUTES: Final = ('stage', 'status', 'property', 'valueSet')
+ATTRIBUTES: Final = ('stage', 'status', 'property', 'valueSet')
 """What a search can be narrowed by (#203), under the names of the route's filters."""
 LONGEST_VALUE: Final = 200
 """The most characters of a property's value that can be asked for: longer ones, mostly definitions, are left out."""
@@ -213,7 +213,7 @@ def _sha256(path: Path) -> str:
 
 def _profile(source: str, digest: str) -> Profile:
     policies = {source: TextPolicy(name='names', digest=digest)}
-    return Profile(kinds=_KINDS, policies=policies, attributes=_ATTRIBUTES)
+    return Profile(kinds=_KINDS, policies=policies, attributes=ATTRIBUTES)
 
 
 def _built(path: Path, state: store.Built, records: Iterable[SourceRecord]) -> Path:
@@ -250,12 +250,12 @@ def _records(
             reason = f'names.jsonl names {code}, which concepts.jsonl does not hold at its place'
             raise store.StoreError(f'{state.source}@{state.version}: {reason}')
         texts = tuple((cast('str', row['kind']), cast('str', row['text'])) for row in rows)
-        yield SourceRecord(code, texts, attributes=_attributes(concept, value_sets.get(code, [])))
+        yield SourceRecord(code, texts, attributes=attributes_of(concept, value_sets.get(code, [])))
     for _ in concepts:  # a file is held to its SHA-256 at its end
         pass
 
 
-def _attributes(concept: dict[str, object], value_sets: list[str]) -> dict[str, tuple[str, ...]]:
+def attributes_of(concept: dict[str, object], value_sets: list[str]) -> dict[str, tuple[str, ...]]:
     """What the filters read of a concept. A filter keeps the concepts with a value asked, so `*` stands here too, for
     being in any value set."""
     stated = [(one['code'], one['value']) for one in cast('list[dict[str, str]]', concept['annotations'])]

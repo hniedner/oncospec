@@ -4922,10 +4922,11 @@ components:
     SearchHit:
       description: >-
         A concept found: its summary as A2 projects it (absent fields as there), its stage, the number of
-        its children, and the kind of its name that matched best.
+        its children, and the kind of its name that matched best. A concept that the index names and the release lacks,
+        which only a fault in the index can bring about, stands at its place without `stage` and `childCount`.
       type: 'object'
       additionalProperties: false
-      required: ['code', 'stage', 'childCount', 'matched']
+      required: ['code', 'matched']
       properties:
         code:
           type: 'string'
@@ -5087,10 +5088,11 @@ components:
     MeaningHit:
       description: >-
         A concept found: its summary as A2 projects it (absent fields as there), its stage, the number of
-        its children, and the text that brought it here.
+        its children, and the text that brought it here. A concept that the index names and the release lacks, which only
+        a fault in the index can bring about, stands at its place without `stage` and `childCount`.
       type: 'object'
       additionalProperties: false
-      required: ['type', 'code', 'stage', 'childCount', 'found', 'matched', 'text']
+      required: ['type', 'code', 'found', 'matched', 'text']
       properties:
         type:
           type: 'string'

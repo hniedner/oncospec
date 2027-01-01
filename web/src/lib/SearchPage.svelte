@@ -56,11 +56,16 @@
 	/** A definition can be a page long; its beginning says what it is about. */
 	const brief = (all: string) => (all.length > 160 ? `${all.slice(0, 160).trimEnd()} …` : all);
 
+	/** One that the release lacks, after a fault in the index, is told by its semantic type: "not in this release". */
+	const isHeld = (hit: Hit) => hit.stage !== undefined;
+	const childrenOf = ({ row }: { row: Hit }) =>
+		row.childCount === undefined ? '' : counted(row.childCount, 'child', 'children');
+
 	const columns: DataTableColumn<Hit>[] = [
 		{ id: 'name', label: 'Concept', cell: concept, rowHeader: true },
-		{ id: 'status', label: 'Status', value: ({ row }) => statusWords(row).join(', ') },
+		{ id: 'status', label: 'Status', value: ({ row }) => (isHeld(row) ? statusWords(row).join(', ') : '') },
 		{ id: 'type', label: 'Semantic type', value: ({ row }) => typeWords(row) },
-		{ id: 'children', label: 'Children', value: ({ row }) => counted(row.childCount ?? 0, 'child', 'children') }
+		{ id: 'children', label: 'Children', value: childrenOf }
 	];
 </script>
 

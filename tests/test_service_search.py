@@ -308,6 +308,26 @@ def _codes(body: dict[str, Any]) -> list[str]:
 # --- the answer ---
 
 
+def test_a_found_concept_that_the_release_lacks_stands_with_its_code_alone_among_the_others(
+    database: Database, loaded_release: State, release: Release, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Given a release that lost a concept its index still has, when that concept is found, then it stands at its place
+    with its code and the name that matched, the other hits are as before, and the log names it."""
+    with TestClient(create_app(search=release.index, search_processes=1), follow_redirects=False) as running:
+        url = searching('lump')
+        before = answered(running, url)['hits']
+        lost = before[1]
+        sql(database, f"delete from {loaded_release.schema}.concepts where code = '{lost['code']}'")  # noqa: S608
+
+        response = running.get(url)
+
+    assert response.status_code == 200, response.text
+    assert_conforms(response)
+    alone = {'code': lost['code'], 'matched': lost['matched']}
+    assert response.json()['hits'] == [before[0], alone, *before[2:]]
+    assert f'the index of ncit@{FIXTURE_VERSION} names {lost["code"]}, which the release does not' in caplog.text
+
+
 @pytest.mark.parametrize('version', [FIXTURE_VERSION, 'current'])
 def test_a_search_answers_the_concepts_found_in_the_indexs_order_each_as_a_list_holds_it(
     client: TestClient, shared_database: Database, release: Release, version: str

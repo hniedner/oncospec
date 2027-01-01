@@ -55,6 +55,7 @@ from oncospec.service.reads import within
 from oncospec.service.terminology import TERMINOLOGY
 from oncospec.service.terminology import concept_view
 from oncospec.service.terminology import license_of
+from oncospec.service.tracing import LOG
 
 if TYPE_CHECKING:
     from asyncpg.pool import PoolConnectionProxy
@@ -112,6 +113,20 @@ def item_summary(code: str, document: dict[str, object] | None) -> dict[str, obj
 def _counted(children: int | None) -> dict[str, object]:
     """An item's `childCount`, absent where the state holds no concept of its code."""
     return {} if children is None else {'childCount': children}
+
+
+def counted_item(concept: hierarchy.Top) -> dict[str, object]:
+    """A concept as an item with its `childCount`; its code alone where the state does not hold it."""
+    return {**item_summary(concept.code, concept.document), **_counted(concept.children)}
+
+
+def found_items(found: list[hierarchy.Top], index: str) -> list[dict[str, object]]:
+    """The items of the concepts a search found in `index`. One the release lacks, as after a fault in the index, stands
+    at its place with its code alone, so that the others are still shown; the log says what to do."""
+    for concept in found:
+        if concept.document is None:
+            LOG.warning('%s names %s, which the release does not: make it again', index, concept.code)
+    return [counted_item(concept) for concept in found]
 
 
 async def _page(
@@ -318,7 +333,7 @@ class Hierarchy:
         body = {
             'state': answer,
             'license': license_of(answer),
-            'topConcepts': [{**item_summary(it.code, it.document), **_counted(it.children)} for it in found],
+            'topConcepts': [counted_item(it) for it in found],
             'total': len(codes),
             'next': None if next_cursor is None else f'{pinned}?cursor={next_cursor}',
             'nextCursor': next_cursor,
