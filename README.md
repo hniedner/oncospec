@@ -345,6 +345,9 @@ state's search index (`--search <directory>`, above):
 uv run python -m scripts.check_a8 data/states/ncit-26.09d a8.json --base-url http://127.0.0.1:8000
 ```
 
+`scripts.check_a8_filters`, called the same way, holds the narrowed searches to the files: by stage, status, property and
+value set.
+
 ## Sources of the specification
 
 - "EVS and caDSR APIs: target state, gaps and serving architecture", NCI Semantic

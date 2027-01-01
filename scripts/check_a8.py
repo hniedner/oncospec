@@ -49,6 +49,7 @@ with `n`, `first` and `in_ten` (counts), their percents and floors; `reported`, 
 
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from functools import cached_property
 import http
 import json
 import math
@@ -89,8 +90,8 @@ _COMMON: Final = 20
 PAGE: Final = 20
 """The hits of a page."""
 _TEN: Final = 10
-_WALKS: Final = 3
-_WALK_MOST: Final = 1000
+WALKS: Final = 3
+WALK_MOST: Final = 1000
 _RETIRED_ROOT: Final = 'C28428'
 
 NAME: Final = 'its preferred name'
@@ -175,7 +176,16 @@ class State:
 
     def having(self, asked: set[str]) -> set[str]:
         """The concepts with one of the words `asked` in a name."""
-        return {code for code, rows in self.names.items() if any(words_of(row['text']) & asked for row in rows)}
+        return {code for word in asked for code in self._by_word.get(word, ())}
+
+    @cached_property
+    def _by_word(self) -> dict[str, set[str]]:
+        """The concepts of each word of a name."""
+        found: dict[str, set[str]] = {}
+        for code, rows in self.names.items():
+            for word in {word for row in rows for word in words_of(row['text'])}:
+                found.setdefault(word, set()).add(code)
+        return found
 
     def common_texts(self) -> list[str]:
         """The 1 to 20 words that stand in the most names, joined; equals in the order of the words."""
@@ -276,7 +286,7 @@ def _page_failures(state: State, body: dict[str, Any], text: str) -> list[str]:
     return [f'{text!r}: {failure}' for failure in failures]
 
 
-def _walk_failures(pages: list[dict[str, Any]], expected: set[str]) -> list[str]:
+def walk_failures(pages: list[dict[str, Any]], expected: set[str]) -> list[str]:
     """Failures of a walked list in its total and in what it serves; `expected`, the concepts it should."""
     total = pages[0]['total']
     failures = [
@@ -290,12 +300,22 @@ def _walk_failures(pages: list[dict[str, Any]], expected: set[str]) -> list[str]
     if len(served) != total:
         failures.append(f'{len(served)} served, total {total}')
     for codes, what in (
-        (expected - set(served), 'concepts with a word of the question not served'),
-        (set(served) - expected, 'served without a word of the question'),
+        (expected - set(served), 'concepts not served that the files give'),
+        (set(served) - expected, 'served that the files do not give'),
     ):
         if codes:
             failures.append(f'{len(codes)} {what}, among them {", ".join(sorted(codes)[:3])}')
     return failures
+
+
+def figures(text: str, pages: list[dict[str, Any]]) -> dict[str, Any]:
+    """What the report gives of a walk."""
+    return {
+        'q': text,
+        'total': pages[0]['total'] if pages else None,
+        'pages': len(pages),
+        'served': sum(len(page['hits']) for page in pages),
+    }
 
 
 class Check:
@@ -352,37 +372,38 @@ class Check:
 
     def walks(self, questions: _Questions) -> list[dict[str, Any]]:
         drawn = dict.fromkeys(text for some in questions.values() for _, text in some)
-        long = [text for text in drawn if PAGE < self.totals.get(text, 0) <= _WALK_MOST]
-        if len(long) < _WALKS:
-            self.failures.append(f'walks: {len(long)} questions have a list of more than one page, {_WALKS} are walked')
-        return [self._walk(text) for text in sorted(long, key=lambda text: -self.totals[text])[:_WALKS]]
+        long = [text for text in drawn if PAGE < self.totals.get(text, 0) <= WALK_MOST]
+        if len(long) < WALKS:
+            self.failures.append(f'walks: {len(long)} questions have a list of more than one page, {WALKS} are walked')
+        return [self._walk(text) for text in sorted(long, key=lambda text: -self.totals[text])[:WALKS]]
 
     def _walk(self, text: str) -> dict[str, Any]:
-        """Every page of one question's list, by `next`."""
+        """Every page of one question's list, held to the files."""
         name = f'walk of {text!r}'
+        pages, ended = self.pages(name, text)
+        if ended:
+            expected = self.state.having(words_of(text))
+            self.failures.extend(f'{name}: {failure}' for failure in walk_failures(pages, expected))
+        return figures(text, pages)
+
+    def pages(self, name: str, text: str) -> tuple[list[dict[str, Any]], bool]:
+        """The pages of one question's list, by `next`, and whether they came to an end; `name` names it in a
+        failure."""
         pages: list[dict[str, Any]] = []
         path: str | None = self.path(text)
         needed = 1
         while path is not None:
             if len(pages) >= needed:
                 self.failures.append(f'{name}: next goes on past the {needed} pages of its total')
-                break
+                return pages, False
             status, body, _ = self.client.get(path)
             if status != http.HTTPStatus.OK:
                 self.failures.append(f'{name}: HTTP {status} for {path}')
-                break
+                return pages, False
             pages.append(body)
             needed = max(1, math.ceil(pages[0]['total'] / PAGE))
             path = body['next']
-        else:
-            expected = self.state.having(words_of(text))
-            self.failures.extend(f'{name}: {failure}' for failure in _walk_failures(pages, expected))
-        return {
-            'q': text,
-            'total': pages[0]['total'] if pages else None,
-            'pages': len(pages),
-            'served': sum(len(page['hits']) for page in pages),
-        }
+        return pages, True
 
     def _ask(self, client: Client, texts: Iterable[str]) -> list[tuple[str, int, float]]:
         answers: list[tuple[str, int, float]] = []
@@ -448,13 +469,21 @@ class Check:
         }
 
 
+def manifest_of(state_dir: Path) -> dict[str, Any]:
+    return json.loads((state_dir / 'manifest.json').read_text(encoding='utf-8'))
+
+
+def root_of(manifest: dict[str, Any]) -> str:
+    return f'/terminology/{manifest["terminology"]}@{manifest["version"]}'
+
+
 def run(options: argparse.Namespace) -> dict[str, Any]:
     start = os.getloadavg()  # before this script's own work: reading the files, the questions
     state_dir = cast('Path', options.state_dir)
-    manifest = json.loads((state_dir / 'manifest.json').read_text(encoding='utf-8'))
+    manifest = manifest_of(state_dir)
     state = State(state_dir)
     questions = questions_of(state)
-    check = Check(cast('str', options.base_url), f'/terminology/{manifest["terminology"]}@{manifest["version"]}', state)
+    check = Check(cast('str', options.base_url), root_of(manifest), state)
     try:
         kinds = {kind: check.kind(kind, some) for kind, some in questions.items()}
         reported = [check.reported(text, code) for text, code in REPORTED]

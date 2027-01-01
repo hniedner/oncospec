@@ -155,10 +155,20 @@ class Fake:
             **({'status': values['P310']} if values['P310'] else {}),
             **({'semanticTypes': values['P106']} if values['P106'] else {}),
             **({'deprecated': True} if values['owl:deprecated'] else {}),
-            'stage': 'retired' if values['owl:deprecated'] or 'Retired_Concept' in values['P310'] else 'active',
+            'stage': self.stage(code),
             'childCount': self.below.get(code, 0),
             'matched': 'P108' if named else 'P90',
         }
+
+    def stage(self, code: str) -> str:
+        held = {(entry['code'], entry['value']) for entry in self.lines[code]['annotations']}
+        if {('owl:deprecated', 'true'), ('P310', 'Retired_Concept')} & held:
+            return 'retired'
+        return 'obsolete' if ('P310', 'Obsolete_Concept') in held else 'active'
+
+    def filtered(self, codes: list[str], _query: dict[str, list[str]]) -> tuple[list[str], Body]:
+        """The codes that pass the filters of the query, and the filters as the answer repeats them."""
+        return codes, {}
 
     def found(self, text: str) -> list[str]:
         counts: dict[str, int] = {}
@@ -172,12 +182,13 @@ class Fake:
             return
         query = parse_qs(scope['query_string'].decode())
         text, offset = query['q'][0], int(query.get('cursor', ['0'])[0])
-        codes = self.found(text)
+        codes, filters = self.filtered(self.found(text), query)
         more = offset + 20 < len(codes)
         following = f'{scope["path"]}?{scope["query_string"].decode().split("&cursor=")[0]}&cursor={offset + 20}'
         body = {
             'hits': [self.hit(code, split(text)) for code in codes[offset : offset + 20]],
             'total': len(codes),
+            'filters': filters,
             'next': following if more else None,
             'nextCursor': str(offset + 20) if more else None,
         }
@@ -570,9 +581,7 @@ def test_a_concept_no_page_of_a_walk_serves_is_named(check: Run) -> None:
     status, report = check('--untimed')
 
     assert status == 1
-    missing = [
-        failure for failure in report['failures'] if '1 concepts with a word of the question not served' in failure
-    ]
+    missing = [failure for failure in report['failures'] if '1 concepts not served that the files give' in failure]
     assert len(missing) == 3
     assert all('C59' in failure for failure in missing)
 
@@ -585,7 +594,7 @@ def test_a_concept_a_walk_serves_without_a_word_of_the_question_is_named(check: 
     status, report = check('--untimed')
 
     assert status == 1
-    beyond = [failure for failure in report['failures'] if '1 served without a word of the question' in failure]
+    beyond = [failure for failure in report['failures'] if '1 served that the files do not give' in failure]
     assert len(beyond) == 3
     assert all(EWING in failure for failure in beyond)
 
