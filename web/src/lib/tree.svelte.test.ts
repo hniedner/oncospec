@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { ProblemError } from './api.svelte';
 import type { ListPage } from './growing.svelte';
-import { target, Tree, type Place, type Shown } from './tree.svelte';
+import { inPortions, target, Tree, type Place, type Shown } from './tree.svelte';
 
 const concept = (code: string, childCount?: number): Shown => ({ code, name: `N${code}`, childCount });
 const top = concept('C1', 5);
@@ -150,4 +150,34 @@ test('a tree without paths is empty', () => {
 	const { tree } = made([[]]);
 
 	expect([tree.rows, tree.current]).toEqual([[], undefined]);
+});
+
+test('portions of 30 go on over pages of 100, each list by itself where two are read at the same time', async () => {
+	const all = (code: string) => Array.from({ length: 250 }, (_, at) => ({ code: `${code}-${String(at)}` }));
+	const reads: string[] = [];
+	const children = inPortions(30, (code, path) => {
+		reads.push(path ?? code);
+		const from = Number(path ?? 0);
+		const next = from + 100 < 250 ? String(from + 100) : null;
+		return Promise.resolve({ items: all(code).slice(from, from + 100), total: 250, next });
+	});
+	const walk = async (code: string) => {
+		const sizes: number[] = [];
+		const codes: string[] = [];
+		let next: string | null | undefined;
+		do {
+			const page = await children(code, next ?? undefined);
+			sizes.push(page.items.length);
+			codes.push(...page.items.map((item) => item.code));
+			next = page.next;
+		} while (next !== null);
+		return { sizes, codes };
+	};
+
+	const [one, two] = await Promise.all([walk('C1'), walk('C2')]);
+
+	expect(one.sizes).toEqual([30, 30, 30, 30, 30, 30, 30, 30, 10]);
+	expect(one.codes).toEqual(all('C1').map(({ code }) => code));
+	expect(two.codes).toEqual(all('C2').map(({ code }) => code));
+	expect(reads).toHaveLength(6);
 });

@@ -107,13 +107,42 @@ test('a release that is not loaded and a text that is no code are no pages', asy
 	expect(await run(loadConcept, { ...inside, params: { code: 'C9' } })).toMatchObject({ kind: 'absent' });
 });
 
+test('a start page that is loaded again is the one left, and a read that failed is not kept', async () => {
+	const release = { ...now, version: '26.10a' };
+	const event = { parent: parent({ release }) };
+	await expect(run(loadReleaseStart, event)).rejects.toBeInstanceOf(ProblemError);
+
+	const fetch = vi.fn(() => Promise.resolve(Response.json({ license, topConcepts: [] })));
+	const first = await run(loadReleaseStart, { ...event, fetch });
+	expect(await run(loadReleaseStart, { ...event, fetch })).toEqual(first);
+	expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+	['Retired Concept', ['Anatomy'], '1 top concept'],
+	['Withdrawn', ['Anatomy', 'Withdrawn'], '2 top concepts']
+])('of the top concepts, the one named "Retired Concept" alone stands apart: %s', async (name, rows, told) => {
+	const release = { ...now, version: name };
+	const topConcepts = [
+		{ code: 'C9', name: 'Anatomy', childCount: 0 },
+		{ code: 'C20', name, childCount: 2 }
+	];
+	const fetch = () => Promise.resolve(Response.json({ license, topConcepts }));
+	const data = await run(loadReleaseStart, { parent: parent({ release }), fetch });
+	render(ReleaseStart, { props: { data: data as never, params: {} as never } });
+
+	expect(screen.getAllByRole('treeitem').map((row) => row.querySelector('.name')?.textContent)).toEqual(rows);
+	expect(screen.getByText(told)).toBeTruthy();
+	expect(screen.queryAllByRole('link', { name })).toHaveLength(2 - rows.length); // a row's link is a treeitem
+});
+
 test('the routes show what they loaded', async () => {
 	const start = await run(loadStart, { parent: parent({ releases: [now] }) });
 	for (const route of [StartRoute, ReleaseStart]) {
 		const { unmount } = render(route, {
 			props: { data: start as never, params: {} as never }
 		});
-		expect(screen.getByRole('heading', { name: 'Top concepts' })).toBeTruthy();
+		expect(screen.getByRole('heading', { name: 'Browse all concepts' })).toBeTruthy();
 		unmount();
 	}
 	const data = await run(loadConcept, { parent: parent({ release: now }), params: { code: 'C9' } });

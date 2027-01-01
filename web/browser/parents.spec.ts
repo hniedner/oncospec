@@ -253,7 +253,7 @@ const FROM_LESION: Step[] = [
 	...FROM_BONE.slice(-2)
 ];
 
-/** From the page of the first step to the list of the top concepts; each page keeps the arrangement. */
+/** From the page of the first step to the tree of the top concepts; each page keeps the arrangement. */
 async function climb(page: Page, steps: Step[], view = ''): Promise<void> {
 	for (const [place, { name, above }] of steps.entries()) {
 		await expect(heading(page)).toHaveText(name);
@@ -269,7 +269,7 @@ async function climb(page: Page, steps: Step[], view = ''): Promise<void> {
 	await expect(topsLink(parents(page))).toBeInViewport({ ratio: 0.99 });
 	await topsLink(parents(page)).click();
 	await expect(page).toHaveURL('/');
-	await expect(region(page, 'Top concepts').getByRole('link', { name: /Disorder/ })).toBeVisible();
+	await expect(region(page, 'Browse all concepts').getByRole('treeitem', { name: /Disorder/ })).toBeVisible();
 }
 
 const WAYS: Record<string, { view: string; reach: (page: Page, info: TestInfo) => Promise<void> }> = {

@@ -7,9 +7,7 @@ import ConceptPage from './ConceptPage.svelte';
 import CopyButtons from './CopyButtons.svelte';
 import { Growing } from './growing.svelte';
 import HistoryList from './HistoryList.svelte';
-import ItemList from './ItemList.svelte';
 import Merges from './Merges.svelte';
-import Start from './Start.svelte';
 
 const release = { terminology: 'ncit', version: '26.09d', current: true };
 const all = <T>(items: T[]) =>
@@ -121,26 +119,6 @@ test.each([
 
 	expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading);
 	expect(shown()).toContain(told);
-});
-
-test('a neighbour is told by its name or code, its children, and whether it is retired', () => {
-	const items = [
-		{ code: 'C1', name: 'One', active: false, childCount: 0 },
-		{ code: 'C2', edges: [] }
-	];
-	render(ItemList, { release, items });
-
-	expect(screen.getAllByRole('listitem').map(({ textContent }) => textContent.replace(/\s+/g, ' ').trim())).toEqual([
-		'One C1 Retired no children',
-		'C2 C2'
-	]);
-});
-
-test('the start page lists the top concepts', () => {
-	const answer = { topConcepts: [{ code: 'C9', name: 'Anatomy', active: true, childCount: 1 }] };
-	render(Start, { release, answer: answer as never, asked: [] });
-
-	expect(screen.getByRole('link', { name: 'Anatomy' }).getAttribute('href')).toBe('/ncit@26.09d/concepts/C9');
 });
 
 test.each([
