@@ -1991,8 +1991,9 @@ paths:
 
         The filters `stage`, `status`, `property` and `valueSet` must all hold where they are given, and `filters` in the
         answer repeats them. They narrow the search before its order is made: the answer offers the nearest 100 of the
-        concepts that pass, not those of the nearest 100 that happen to pass. A status, property or value set that the
-        release does not have is `/problems/invalid-request`, never an empty answer.
+        concepts that pass, not those of the nearest 100 that happen to pass. So two concepts may stand in another order
+        under a filter than without one. A status, property or value set that the release does not have is
+        `/problems/invalid-request`, never an empty answer.
 
         Four searches run at once. One that finds no free place, and still has none when a quarter of the operation's
         time limit has passed since the request began, or that has no answer within the whole, is
