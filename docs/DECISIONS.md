@@ -2171,7 +2171,7 @@ and back or even from an NCIt mapped terminology to NCIt and or to caDSR and bac
 - **A data element's record leaves no concept out** (the owner, the same day: "for a CDE record we always have to show all
   associated concept and cannot hide anything but we can highlight the retired, obsolete, deprecated concepts"). Every
   concept of its object class, property, representation and value meanings stands there in the source's order, also a code
-  that the release does not hold. What a reader shows or hides by stage (D45, in #203) are the rows of a result list, never the
+  that the release does not hold. What a reader shows or hides by stage (D45) are the rows of a result list, never the
   content of a record, in the API and in an export as on a page (#205).
 - **Mapped codes: first those in the NCIt release itself** (`Maps_To`, P375), and of these GDC and ICD-O-3 in version 3.2
   (the owner: "MedDRA will have to wait - ICD-O-3 is fine (should be 3.2)"). A mapped code that is searched for leads to
@@ -2195,3 +2195,27 @@ are great"). Built with #206, after the stage buttons.
   above the line, so that the table and the graph have more room; "Reset the panes" brings that back.
 - **The five arrangement buttons of D31 go.** A pane fills the window by the button in its corner, and links with an old
   arrangement still work.
+
+## D49 · A fault in a single record is shown at that record (owner, 2027-01-01)
+
+The owner's rule for all their projects, 1 January 2027, by way of the executive project supervisor: "a fault in a single
+record is shown at that record; it never turns a whole answer, page or list into an error". In OncoSpec such a fault is
+mostly a code that something names and the release holds no concept of. The code then stands at its place alone, without
+a name, a stage or a number of children, and everything beside it is as usual.
+
+| Place | The test that holds it |
+| --- | --- |
+| Search by words, search by meaning | `test_a_found_concept_that_the_release_lacks_stands_with_its_code_alone_among_the_others` in `test_service_search.py` and `test_index_meaning.py` |
+| Parents and children | `test_each_parent_and_child_states_how_many_children_its_own_list_has` |
+| Ancestors and descendants | `test_following_next_walks_the_reached_concepts_by_depth_keeping_max_depth` |
+| Paths | `test_a_page_of_paths_lists_the_code_lists_and_each_concept_on_them_once` |
+| Nearby concepts | `test_a_parent_code_without_a_concept_is_listed_with_its_code_alone` |
+| Relations | `test_the_other_concept_says_its_stage_and_only_its_code_where_there_is_none` |
+| Members of a value set | `test_a_deprecated_member_is_retired_and_a_member_without_a_concept_is_its_code_alone` |
+| History, replacements | `test_a_codes_rows_are_served_once_each_in_the_files_order_with_their_references_as_the_release_holds_them`, `test_every_key_has_one_result_at_its_position_with_the_members_of_its_outcome` |
+
+- **Until now both searches answered 500** for a whole page where one hit was missing in the release. This can only
+  follow a fault in the index, so the log names the code and says to make the index again.
+- **A build may still refuse.** A concept status that the contract does not know stops the build of a release, and the
+  message names the release and the status.
+- **Not checked yet:** the lists and pages of data elements. This is part of #205.
