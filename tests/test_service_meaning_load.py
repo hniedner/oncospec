@@ -108,7 +108,9 @@ def test_a_fifth_search_is_refused_after_a_quarter_of_the_limit_without_having_r
     with ThreadPoolExecutor(PLACES) as pool, model.holding():
         held = [pool.submit(client.get, URL) for _ in range(PLACES)]
         assert model.wait_began(PLACES)
+        asked = time.monotonic()
         fifth = client.get(URL)
+        refused_after = time.monotonic() - asked
         still_waiting = sum(not future.done() for future in held)
         other = client.get(concept_path('C1')).status_code
         model.release()
@@ -118,6 +120,7 @@ def test_a_fifth_search_is_refused_after_a_quarter_of_the_limit_without_having_r
     assert int(fifth.headers['retry-after']) > 0
     assert body['state']['version'] == '26.09d'
     assert (still_waiting, other) == (PLACES, 200)
+    assert 1.5 < refused_after < 6.0  # a quarter of the limit is 2 seconds
     assert model.began == PLACES
 
 
@@ -160,9 +163,11 @@ def test_a_search_past_the_limit_is_unavailable_and_keeps_its_place_until_it_end
         model.release()
         assert model.wait_idle()
 
-    said = [assert_problem(response, '/problems/search-unavailable')['detail'] for response in (*late, further)]
+    bodies = [assert_problem(response, '/problems/search-unavailable') for response in (*late, further)]
+    said = [body['detail'] for body in bodies]
     too_long = 'the search took too long; try fewer or rarer words, or again later'
     assert said == [too_long] * PLACES + ['the search has no answer now; try again later']
+    assert [body['state']['version'] for body in bodies] == ['26.09d'] * (PLACES + 1)
     assert began == PLACES
     monkeypatch.setitem(service.TIME_LIMITS, 'S1', LONG)
     _all_places_are_free(client, model)
@@ -204,7 +209,7 @@ def test_one_limit_covers_the_reads_before_and_after_the_search(
         with locked_table(database, f'"{indexed.schema}".concepts'):
             response = running.get(URL)
 
-    _ = assert_problem(response, '/problems/store-unavailable')
+    assert assert_problem(response, '/problems/store-unavailable')['state']['version'] == '26.09d'
 
 
 def test_the_server_stops_a_searchs_statement_at_the_limit(

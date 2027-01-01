@@ -539,6 +539,45 @@ def test_a_text_that_cannot_be_searched_is_refused_before_anything_is_searched(
     assert searched == []
 
 
+REFUSALS: Final[dict[str, tuple[str, str]]] = {
+    'a forged cursor': ('invalid-request', 'cursor'),
+    'a cursor past the end': ('invalid-request', 'cursor'),
+    'a text that shows nothing': ('invalid-request', 'shows no character'),
+    'a text the package refuses': ('invalid-request', 'too many'),
+    'an index that gives no answer': ('search-unavailable', 'try again later'),
+}
+
+
+@pytest.mark.parametrize('case', REFUSALS)
+def test_a_refusal_once_the_release_is_known_names_its_state(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    """Given a search refused after its release was found, by the cursor, the text or the index, then the problem names
+    that release's state, as the contract's `Problem` says."""
+    raised = {
+        'a text the package refuses': search.QueryError('too many'),
+        'an index that gives no answer': search.SearchError('damaged'),
+    }
+    urls = {
+        'a forged cursor': semantic('pole', SMALL, _forged(client, SMALL, 4, 7)),
+        'a cursor past the end': semantic('pole', SMALL, _forged(client, SMALL, 4, 60)),
+        'a text that shows nothing': semantic('\u200b', SMALL),
+    }
+    known = answered(client, semantic('pole', SMALL))['state']
+
+    def nearest(_index: MeaningIndex, _text: str, **_page: int) -> None:
+        raise raised[case]
+
+    if case in raised:
+        monkeypatch.setattr(MeaningIndex, 'search', nearest)
+    name, said = REFUSALS[case]
+
+    body = assert_problem(client.get(urls.get(case, semantic('pole', SMALL))), f'/problems/{name}')
+
+    assert body['state'] == known
+    assert said in body['detail']
+
+
 @pytest.mark.parametrize('release', ['ncit@99.99z', 'other@current', 'cadsr@current'])
 def test_a_release_that_is_not_loaded_is_an_unknown_state(client: TestClient, release: str) -> None:
     body = assert_problem(client.get(_asked(terminology=release)), '/problems/unknown-state')

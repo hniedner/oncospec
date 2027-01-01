@@ -462,8 +462,9 @@ def test_a_search_over_an_index_that_names_other_concepts_than_the_release_is_un
     sql(database, f"update {_records(database)} set key = 'C99999999' where key = '{NEAREST_STEPS[0]}'")  # noqa: S608
 
     with TestClient(create_app(model=WordModel()), follow_redirects=False) as running:
-        _ = assert_problem(running.get(URL), '/problems/search-unavailable')
+        body = assert_problem(running.get(URL), '/problems/search-unavailable')
 
+    assert body['state']['version'] == FIXTURE_VERSION
     assert f'the index by meaning of ncit@{FIXTURE_VERSION} names a concept that the release does not' in caplog.text
 
 
