@@ -2132,3 +2132,5 @@ progressively hide/exclude them". The names and the form of the contract are the
   one of the release's own words; `property`, a code alone or with an exact value of at most 200 characters, since longer
   ones are not in the index; `valueSet`. They narrow before the order is made. What the release does not have is refused;
   a stage or a value that no concept has is an empty answer.
+  Both searches have them, by words and by meaning. By meaning, the answer offers the nearest 100 of the concepts that
+  pass, and not those of the nearest 100 that happen to pass.

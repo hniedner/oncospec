@@ -1986,9 +1986,13 @@ paths:
         in common with `q`.
 
         `terminology` names the release searched; without it, the current one of NCIt, which `Content-Location` then
-        names. A release without an index by meaning is `/problems/search-not-built`. The catalogue's `property` and
-        `valueSet` are not built: each is `/problems/filter-not-built`, never ignored. A text of more than 64 words,
+        names. A release without an index by meaning is `/problems/search-not-built`. A text of more than 64 words,
         or one that shows no character, such as a zero-width space alone, is `/problems/invalid-request`.
+
+        The filters `stage`, `status`, `property` and `valueSet` must all hold where they are given, and `filters` in the
+        answer repeats them. They narrow the search before its order is made: the answer offers the nearest 100 of the
+        concepts that pass, not those of the nearest 100 that happen to pass. A status, property or value set that the
+        release does not have is `/problems/invalid-request`, never an empty answer.
 
         Four searches run at once. One that finds no free place, and still has none when a quarter of the operation's
         time limit has passed since the request began, or that has no answer within the whole, is
@@ -2000,6 +2004,10 @@ paths:
         - $ref: '#/components/parameters/searchedTypes'
         - $ref: '#/components/parameters/searchMode'
         - $ref: '#/components/parameters/searchedRelease'
+        - $ref: '#/components/parameters/stage'
+        - $ref: '#/components/parameters/status'
+        - $ref: '#/components/parameters/property'
+        - $ref: '#/components/parameters/searchedValueSet'
         - $ref: '#/components/parameters/cursor'
         - $ref: '#/components/parameters/ifNoneMatch'
         - $ref: '#/components/parameters/traceparent'
@@ -2042,6 +2050,10 @@ paths:
         - $ref: '#/components/parameters/searchedTypes'
         - $ref: '#/components/parameters/searchMode'
         - $ref: '#/components/parameters/searchedRelease'
+        - $ref: '#/components/parameters/stage'
+        - $ref: '#/components/parameters/status'
+        - $ref: '#/components/parameters/property'
+        - $ref: '#/components/parameters/searchedValueSet'
         - $ref: '#/components/parameters/cursor'
         - $ref: '#/components/parameters/ifNoneMatch'
         - $ref: '#/components/parameters/traceparent'
@@ -4563,7 +4575,6 @@ components:
         - '/problems/method-not-allowed'
         - '/problems/internal'
         - '/problems/unreadable-layout'
-        - '/problems/filter-not-built'
         - '/problems/store-unavailable'
         - '/problems/search-unavailable'
         - '/problems/payload-too-large'
@@ -5116,11 +5127,11 @@ components:
     MeaningPage:
       description: >-
         A page of the nearest concepts, best first, by a fixed size of 20. The route takes only `q`, `types`, `mode`,
-        `terminology` and `cursor`; any other query parameter but the filters it names, or one given twice, is
-        `/problems/invalid-request`.
+        `terminology`, `cursor` and the four filters; any other query parameter, or one given twice (`stage`: the same
+        one twice), is `/problems/invalid-request`.
       type: 'object'
       additionalProperties: false
-      required: ['state', 'license', 'q', 'types', 'mode', 'ranking', 'model', 'texts', 'hits', 'offered', 'next', 'nextCursor']
+      required: ['state', 'license', 'q', 'types', 'mode', 'filters', 'ranking', 'model', 'texts', 'hits', 'offered', 'next', 'nextCursor']
       properties:
         state:
           $ref: '#/components/schemas/State'
@@ -5139,6 +5150,8 @@ components:
         mode:
           type: 'string'
           enum: ['hybrid']
+        filters:
+          $ref: '#/components/schemas/SearchFilters'
         ranking:
           description: >-
             What computed the order, in words: the package, its version, its ranking and its rule for words. A text to
@@ -5170,9 +5183,8 @@ components:
             $ref: '#/components/schemas/MeaningHit'
         offered:
           description: >-
-            The number of hits that all pages hold together: 100, or every concept that has a name or a definition, where
-            a release has fewer. It says
-            nothing about how many are of use.
+            The number of hits that all pages hold together: 100, or every concept that passes the filters and has a name
+            or a definition, where there are fewer. It says nothing about how many are of use.
           type: 'integer'
           minimum: 0
           maximum: 100
@@ -5182,8 +5194,8 @@ components:
           type: ['string', 'null']
         nextCursor:
           description: >-
-            The next page's cursor; null on the last page. It continues only the same text on the same release, index,
-            ranking and model.
+            The next page's cursor; null on the last page. It continues only the same text with the same filters on the
+            same release, index, ranking and model.
           type: ['string', 'null']
     TopConceptList:
       description: >-
