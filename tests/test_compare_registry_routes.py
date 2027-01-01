@@ -853,7 +853,8 @@ def test_the_replacements_of_a_retired_code_are_asked_of_the_service_itself(serv
 
     check = release.check('C15368')
 
-    assert check == {'stage': 'retired', 'replacements': [{'code': 'C49236', 'action': 'merge', 'date': '2006-02-24'}]}
+    merged = {'code': 'C49236', 'action': 'merge', 'date': '2006-02-24'}
+    assert check == {'name': 'Treatment', 'stage': 'retired', 'replacements': [merged]}
     assert release.against(check)['license'] == release.history_license != release.license
 
 

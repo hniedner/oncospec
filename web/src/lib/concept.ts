@@ -6,7 +6,7 @@ export type Entry = NonNullable<Concept['definitions']>[number];
 export type Event = Schemas['HistoryEvent'];
 export type Item = Schemas['Related'] | Schemas['TopConcept'];
 
-const STAGE_WORDS = { active: 'Active', deprecated: 'Deprecated', obsolete: 'Obsolete', retired: 'Retired' };
+export const STAGE_WORDS = { active: 'Active', deprecated: 'Deprecated', obsolete: 'Obsolete', retired: 'Retired' };
 /** The release's own words that say more than a stage does. */
 const MARKS: Partial<Record<Schemas['ConceptStatus'], string>> = {
 	Header_Concept: 'Header, not for coding',

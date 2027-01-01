@@ -2219,3 +2219,24 @@ a name, a stage or a number of children, and everything beside it is as usual.
 - **A build may still refuse.** A concept status that the contract does not know stops the build of a release, and the
   message names the release and the status.
 - **Not checked yet:** the lists and pages of data elements. This is part of #205.
+
+## D50 · The walk as in the picture, and which terminologies take part in the first version (owner, 2027-01-01)
+
+The owner approved a picture of the whole walk of D47, 1 January 2027, by way of the executive project supervisor: "yes
+let OncoSpec build the walk as in the picture". The plan is on the issues of milestone M3.1.
+
+- **A concept that is no longer for new use is set apart** in the record of a data element: its stage as a word, an
+  outline and a tint, and the concept that took its place as a link. The other way in the picture, a tag beside the
+  name, is not used. A replacement in turn names what it took the place of.
+- **The check of a reference names the concept** (`ReferenceCheck.name`), since a value's meaning holds codes alone, and
+  since the registry can use another name than the release does: caDSR calls C15368 "Therapy" and NCIt "Treatment".
+- **MedDRA:** "wrt to medra waits, we can show the cde associated values just not the entire terminology". So a value that
+  caDSR's export codes in MedDRA is shown like any other, with its code and the word MedDRA (D25); in the export of 1
+  July 2026 that concerns 8 data elements. There is no tree, no list and no search of MedDRA, and none of its files.
+- **The first version has the mappings that NCIt itself carries** to GDC and to ICD-O-3 in version 3.2, in one table form
+  for all mappings, and a search by a mapped code. ICD-O-3.2 and ICD-O-4 as terminologies of their own come after it, once
+  their terms of use are clear; none of their files is used before.
+- **After the first version a reader can browse any terminology** and go on from there: "we later want the feature to
+  brows any terminology and then go to NCIt and or caDSR via the NCIt mappings". The common form of the terminologies has
+  to allow this from the start: the page of a code, its place in a tree or a list, and a mapping work without anything
+  that only NCIt has.

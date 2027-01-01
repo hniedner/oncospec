@@ -1,10 +1,15 @@
 import type { components } from './api-types';
 import type { Release } from './address';
 import { Api, ProblemError } from './api.svelte';
+import { Growing } from './growing.svelte';
 
 type Schemas = components['schemas'];
 export type DataElement = Schemas['DataElement'];
 export type StructuredConcept = Schemas['StructuredConcept'];
+export type PermissibleValue = Schemas['PermissibleValue'];
+/** A concept as a component of a data element or the meaning of a value names it. The latter gives codes alone. */
+export type ReferredConcept = Pick<StructuredConcept, 'code' | 'system' | 'check'> &
+	Partial<Pick<StructuredConcept, 'name' | 'primary'>>;
 
 /** The groups an object class or a property is put in for the grid, the closest first, and the words of each. */
 export const NEARNESS = {
@@ -163,4 +168,15 @@ async function loadParts(api: Api, release: Release, element: DataElement) {
 	};
 	const against = [objectClass, property, domain].find((answer) => answer?.checkedAgainst)?.checkedAgainst;
 	return { parts, attribution: against?.license.attribution };
+}
+
+/** The first values of a value domain, 20 of them shown; the list grows by the API's pages of 100. */
+export async function loadValues(api: Api, release: Release, domain: Schemas['ItemReference']) {
+	const page = async (path: string) => {
+		const { values: items, total, next } = await api.read<Schemas['PermissibleValuesPage']>(path);
+		return { items, total, next };
+	};
+	const against = `terminology=${release.terminology}@${release.version}`;
+	const first = await page(`/registry/value-domains/${itemOf(domain)}/permissible-values?${against}`);
+	return new Growing(first, 20, page);
 }

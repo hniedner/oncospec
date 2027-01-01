@@ -104,7 +104,7 @@ async def continued(
 
 
 async def checked(connection: PoolConnectionProxy, release: store.State, codes: Iterable[str]) -> Checked:
-    """What `release` says of `codes`: the concept's stage, a retired one with what replaced it, or absent."""
+    """What `release` says of `codes`: the concept's name and stage, a retired one with what replaced it, or absent."""
     held, date = await documents(connection, release, sorted(codes))
     summaries = {code: item_summary(code, document) for code, document in held.items()}
     retired = [code for code, summary in summaries.items() if summary['stage'] == STAGES[-1]]
@@ -116,7 +116,8 @@ async def checked(connection: PoolConnectionProxy, release: store.State, codes: 
         except history.NoHistoryFileError:
             pass  # the release was built without the file that names them, so the answer has no `replacements`
     checks: dict[str, dict[str, object]] = {
-        code: {'stage': summary['stage'], **replaced.get(code, {})} for code, summary in summaries.items()
+        code: {name: summary[name] for name in ('name', 'stage') if name in summary} | replaced.get(code, {})
+        for code, summary in summaries.items()
     }
     answer = state_answer(release, date)
     return Checked(answer, (history_license if replaced else license_of)(answer), checks)

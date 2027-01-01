@@ -87,7 +87,7 @@ export const valueDomain: Schemas['ValueDomain'] = {
 	longName: 'Colour List',
 	type: 'Enumerated',
 	datatype: 'CHARACTER',
-	valueCount: 7,
+	valueCount: 23,
 	representation: {
 		id: '840001',
 		version: '1',
@@ -101,6 +101,39 @@ export const propertyAnswer: Schemas['PropertyAnswer'] = { ...checked, property 
 export const valueDomainAnswer: Schemas['ValueDomainAnswer'] = { ...checked, valueDomain };
 export const elementAnswer: Schemas['DataElementAnswer'] = { state, license, dataElement: element };
 export const conceptAnswer: Schemas['DataElementConceptAnswer'] = { state, license, dataElementConcept };
+
+const meaning = (code: string, stage: 'active' | 'retired' | 'obsolete' | 'absent', after?: string) => ({
+	system: 'NCI Thesaurus',
+	code,
+	role: 'value meaning' as const,
+	check: {
+		stage,
+		...(stage !== 'absent' && { name: `Name of ${code}` }),
+		...(stage === 'retired' && {
+			replacements: after ? [{ code: after, name: 'Modern Shade', action: 'merge' as const, date: '2020-01-31' }] : []
+		})
+	}
+});
+const value = (id: number, text: string, concepts?: Schemas['MeaningConcept'][]): Schemas['PermissibleValue'] => ({
+	value: text,
+	meaning: { id: String(id), version: '1', name: `Meaning of ${text}`, ...(concepts && { concepts }) }
+});
+/** 23 values: more than the 20 that the page shows at first. */
+export const VALUES: Schemas['PermissibleValue'][] = [
+	value(1, 'red', [meaning('C4001', 'active'), meaning('C4002', 'retired', 'C4003')]),
+	value(2, 'mauve', [meaning('C4004', 'obsolete'), meaning('C4005', 'retired'), meaning('C4006', 'absent')]),
+	{ ...value(3, 'foreign', [{ system: 'MedDRA', code: '10000002', role: 'value meaning' }]), endDate: '2009-05-31' },
+	value(4, 'plain'),
+	...Array.from({ length: 19 }, (_, at) => value(at + 5, `shade ${String(at + 5)}`, [meaning('C4001', 'active')]))
+];
+export const valuesAnswer: Schemas['PermissibleValuesPage'] = {
+	...checked,
+	valueDomain: { id: '830001', version: '1', longName: 'Colour List' },
+	total: VALUES.length,
+	values: VALUES,
+	next: null,
+	nextCursor: null
+};
 
 /** An element of the list: two lists, object class and property of the same concepts, unless changed. */
 export const related = (id: string, longName: string, changed: Partial<Related> = {}): Related => ({

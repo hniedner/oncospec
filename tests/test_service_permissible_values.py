@@ -180,24 +180,24 @@ HISTORY: Final = [
     'C900003|retire|30-Nov-20|C900001',  # no merge: no replacement
     'C900010|merge|01-Feb-15|C900001',
 ]
-ACTIVE: Final = {'stage': 'active'}
+ACTIVE: Final = {'name': 'Alpha', 'stage': 'active'}
 ABSENT: Final = {'stage': 'absent'}
 
 
 def expected_checked(*, history: bool = True) -> list[dict[str, Any]]:
     """The values of `CHECKED` against the current release, with or without its history file."""
 
-    def retired(replacements: list[dict[str, Any]]) -> dict[str, Any]:
-        return {'stage': 'retired'} | ({'replacements': replacements} if history else {})
+    def retired(name: str, replacements: list[dict[str, Any]]) -> dict[str, Any]:
+        return {'name': name, 'stage': 'retired'} | ({'replacements': replacements} if history else {})
 
     unequal: dict[str, object] = {'limits': ['no-origin']}
     meanings = [
         meant(1, spoken('C900001', check=ACTIVE)),
-        meant(2, spoken('C900002', check=retired(MERGED_INTO))),
-        meant(3, spoken('C900003', check=retired([]))),
+        meant(2, spoken('C900002', check=retired('Merged', MERGED_INTO))),
+        meant(3, spoken('C900003', check=retired('Alone', []))),
         meant(4, spoken('C900009', check=ABSENT)),
         meant(5, spoken('C900010', check=ABSENT)),
-        meant(6, spoken('C900005', check=retired([]))),
+        meant(6, spoken('C900005', check=retired('Status', []))),
         meant(
             7,
             spoken('C1000093', order='4', check=ABSENT),
@@ -504,8 +504,8 @@ def test_an_obsolete_reference_says_so_and_names_no_replacement(
         values = answered(client, values_path('700@1'))['values']
 
     first = {value['value']: value['meaning']['concepts'][0]['check'] for value in values[:6]}
-    assert first['merged'] == {'stage': 'obsolete'}
-    assert first['status alone'] == {'stage': 'retired', 'replacements': []}
+    assert first['merged'] == {'name': 'Merged', 'stage': 'obsolete'}
+    assert first['status alone'] == {'name': 'Status', 'stage': 'retired', 'replacements': []}
 
 
 def test_a_release_built_without_its_history_file_has_stages_and_no_replacements(

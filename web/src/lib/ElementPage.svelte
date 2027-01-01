@@ -5,6 +5,7 @@
 	import CopyButtons from './CopyButtons.svelte';
 	import { itemOf, questionsOf, type Choice, type DataElement, type Parts } from './element';
 	import ElementPart from './ElementPart.svelte';
+	import PermissibleValues from './PermissibleValues.svelte';
 	import Requests from './Requests.svelte';
 
 	interface Props {
@@ -68,6 +69,10 @@
 		<p class="quiet">{entered}</p>
 	</ElementPart>
 </div>
+
+{#if element.valueDomain && valueDomain?.valueCount}
+	<PermissibleValues {release} domain={element.valueDomain} {api} />
+{/if}
 
 <section aria-labelledby="related">
 	<h2 id="related" tabindex="-1" bind:this={heading}>Related data elements</h2>

@@ -187,10 +187,9 @@ class Release:
             return {'stage': 'absent'}
         if status != 200:  # noqa: PLR2004 - HTTP OK
             raise SystemExit(f'{path} answered {status}')
-        stage = cast('Json', answer['concept'])['stage']
-        if stage != 'retired':
-            return {'stage': stage}
-        return {'stage': stage, **self._replacements(code)}
+        concept = cast('Json', answer['concept'])
+        known = {name: concept[name] for name in ('name', 'stage') if name in concept}
+        return known if concept['stage'] != 'retired' else known | self._replacements(code)
 
     def _replacements(self, code: str) -> Json:
         status, body = self.service.post(f'/terminology/{self.name}/concepts:replacements', {'codes': [code]})

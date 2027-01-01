@@ -1,9 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { Release } from './address';
-	import ConceptLink from './ConceptLink.svelte';
-	import { primaryFirst, type StructuredConcept } from './element';
-	import { releaseName } from './address';
+	import ConceptEntries from './ConceptEntries.svelte';
+	import type { StructuredConcept } from './element';
 
 	interface Props {
 		release: Release;
@@ -24,26 +23,7 @@
 		<p class="text"><strong>{part.longName ?? part.preferredName ?? 'without a name'}</strong></p>
 		{@render children?.()}
 		{#if concepts?.length}
-			<ul class="items">
-				{#each primaryFirst(concepts) as concept, at (at)}
-					{const { code, name, check, primary, system } = $derived(concept)}
-					<li>
-						{#if check && check.stage !== 'absent'}
-							<ConceptLink {release} concept={{ code: code.trim(), name }} />
-						{:else}
-							{name ?? code}
-						{/if}
-						{#if name}<code>{code}</code>{/if}
-						{#if primary}<span class="quiet">primary</span>{/if}
-						{#if check?.stage === 'retired'}<span class="tag retired">Retired</span>{/if}
-						{#if check?.stage === 'absent'}
-							<span class="quiet">not in {releaseName(release)}</span>
-						{:else if !check}
-							<span class="quiet">{system === 'unknown' ? 'terminology not stated' : system}</span>
-						{/if}
-					</li>
-				{/each}
-			</ul>
+			<ConceptEntries {release} {concepts} />
 		{:else}
 			<p class="quiet">The export names no concept.</p>
 		{/if}

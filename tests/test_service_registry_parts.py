@@ -653,8 +653,9 @@ def expected_structured(role: str, *, alpha: Mapping[str, object] = ACTIVE) -> l
         named = {} if source is None else {'source': source}
         return {'system': system, 'code': code, 'role': role} | named | rest
 
-    merged = {'stage': 'retired', 'replacements': MERGED_INTO}
-    foreign: dict[str, Any] = {'limits': ['other-source'], 'check': {'stage': 'retired', 'replacements': []}}
+    merged = {'name': 'Merged', 'stage': 'retired', 'replacements': MERGED_INTO}
+    alone: dict[str, Any] = {'name': 'Alone', 'stage': 'retired', 'replacements': []}
+    foreign: dict[str, Any] = {'limits': ['other-source'], 'check': alone}
     first = held('C900001', name=' Alpha ', primary=True, order='0', conceptId='11', definitionSource='NCI')
     return [
         first | {'check': alpha},

@@ -18,6 +18,7 @@ import {
 	GROUPS,
 	ITEM,
 	objectClassAnswer,
+	property,
 	propertyAnswer,
 	related,
 	relatedAnswer,
@@ -25,6 +26,8 @@ import {
 	state,
 	valueDomain,
 	valueDomainAnswer,
+	VALUES,
+	valuesAnswer,
 	type ComponentWord,
 	type DomainWord,
 	type List,
@@ -49,6 +52,7 @@ vi.mock('$app/navigation', () => ({
 
 const now: Release = { terminology: 'ncit', version: '26.09d', current: true };
 const past: Release = { terminology: 'ncit', version: '26.08e', current: false };
+const VALUES_AT = '/registry/value-domains/830001@1/permissible-values';
 const PAGE = `/ncit@26.09d/data-elements/${ITEM}`;
 
 beforeEach(() => {
@@ -84,6 +88,7 @@ function service(list: List = listed, changed: Record<string, Answer> = {}) {
 		'/registry/object-classes/810001@1': () => Response.json(objectClassAnswer),
 		'/registry/properties/820001@1': () => Response.json(propertyAnswer),
 		'/registry/value-domains/830001@1': () => Response.json(valueDomainAnswer),
+		[VALUES_AT]: () => Response.json(valuesAnswer),
 		[`${ELEMENT}/related-counts`]: () => Response.json(countsAnswer(list)),
 		[`${ELEMENT}/related`]: (url) => Response.json(relatedAnswer(list, url.searchParams)),
 		...changed
@@ -156,11 +161,13 @@ const names = () =>
 	within(table())
 		.queryAllByRole('link')
 		.map((link) => words(link.textContent));
+/** The tables of the related elements; that of the values is another. */
+const relatedTables = () => within(box('Related data elements')).queryAllByRole('table');
 /** The rows and the grid stand: two answers, and either can come first. */
 const rowsStand = () =>
 	waitFor(() => {
 		expect(names().length).toBeGreaterThan(0);
-		expect(screen.queryAllByRole('table')).toHaveLength(2);
+		expect(relatedTables()).toHaveLength(2);
 	});
 
 /** A field of the grid, by the start of its name. */
@@ -228,19 +235,19 @@ test('the element copies its id with its name, and the address of its page', asy
 	expect(writeText.mock.calls).toEqual([[`${ITEM} Widget Colour Category`], [`http://localhost${PAGE}`]]);
 });
 
-test('the element has a box for the object class, the primary concept first, each with what the release says of it', async () => {
+test('the element has a box for the object class, its concepts in the order of the export, each with what the release says of it', async () => {
 	await open();
 	const oc = await screen.findByRole('region', { name: 'Object class' });
 
 	expect(oc.textContent).toContain('Painted Widget');
 	// A concept the release lacks and a code that is not NCIt's are no links.
 	expect(links('Object class')).toEqual([
-		['Widget', concepts('C1001')],
 		['Painted', concepts('C1002')],
+		['Widget', concepts('C1001')],
 		['Bygone Widget', concepts('C1003')]
 	]);
-	expect(text(oc)).toMatch(/Widget[^]*primary[^]*Painted/);
-	expect(text(oc)).toMatch(/Bygone Widget[^]*Retired[^]*Vanished Widget/);
+	expect(text(oc)).toMatch(/Painted[^]*Widget[^]*primary/);
+	expect(text(oc)).toMatch(/Retired[^]*Bygone Widget[^]*history of this release is not published[^]*Vanished Widget/);
 	expect(text(oc)).toContain('MedDRA');
 	expect(text(oc)).not.toContain('NCI Thesaurus'); // a checked concept needs no system word
 	expect(text(oc)).toContain('10000001');
@@ -254,7 +261,7 @@ test('the element has a box for the property and one for the value domain, with 
 
 	expect(links('Property')).toEqual([['Colour', concepts('C2001')]]);
 	expect(links('Value domain')).toEqual([['Category', concepts('C3001')]]);
-	for (const told of ['Colour List', 'Enumerated', 'CHARACTER', '7 permissible values']) {
+	for (const told of ['Colour List', 'Enumerated', 'CHARACTER', '23 permissible values']) {
 		expect(text(box('Value domain'))).toContain(told);
 	}
 	expect(text(box('Value domain'))).not.toContain('free entry');
@@ -281,6 +288,98 @@ test('a part without a long name has its preferred name, a code is linked withou
 	expect(text(box('Property'))).not.toContain('unknown');
 });
 
+const entries = () =>
+	within(box('Permissible values'))
+		.getAllByRole('row')
+		.slice(1)
+		.map((row) => text(row));
+
+test('a concept that is no longer for new use stands apart, with its stage and what took its place', async () => {
+	await open();
+	await screen.findByText('red');
+
+	const [red = '', mauve = ''] = entries();
+	expect(red).toBe('red Meaning of red Name of C4001 C4001 Retired Name of C4002 C4002 Replaced by Modern Shade C4003');
+	expect(mauve).toBe(
+		'mauve Meaning of mauve Obsolete Name of C4004 C4004 The release names no concept in its place. ' +
+			'Retired Name of C4005 C4005 The release names no concept in its place. C4006 not in NCIt 26.09d'
+	);
+	expect(links('Permissible values').slice(0, 5)).toEqual([
+		['Name of C4001', concepts('C4001')],
+		['Name of C4002', concepts('C4002')],
+		['Modern Shade', concepts('C4003')],
+		['Name of C4004', concepts('C4004')],
+		['Name of C4005', concepts('C4005')]
+	]);
+});
+
+test('a concept that the export names otherwise than the release has both names', async () => {
+	const held = {
+		...property,
+		concepts: [
+			{ ...concept('property', 'C2001', 'Colour'), check: { stage: 'active' as const, name: 'Hue' } },
+			{ ...concept('property', 'C2002', 'Shade '), check: { stage: 'active' as const, name: 'shade' } }
+		]
+	};
+	await open(listed, { '/registry/properties/820001@1': () => Response.json({ ...propertyAnswer, property: held }) });
+	await screen.findByRole('region', { name: 'Property' });
+
+	expect(text(box('Property'))).toContain('Colour C2001 in NCIt 26.09d: Hue');
+	expect(text(box('Property'))).not.toContain(': shade');
+});
+
+test('without a published history a retired concept says that its replacement is not known', async () => {
+	const values = [
+		{
+			value: 'red',
+			meaning: {
+				id: '1',
+				version: '1',
+				concepts: [{ system: 'NCI Thesaurus', code: 'C4002', role: 'value meaning', check: { stage: 'retired' } }]
+			}
+		}
+	];
+	await open(listed, { [VALUES_AT]: () => Response.json({ ...valuesAnswer, total: 1, values }) });
+
+	expect(await screen.findByText(/^The history of this release is not published/)).toBeTruthy();
+});
+
+test('the values stand in the order of the export, 20 at first and the rest on request, each with its codes', async () => {
+	const { askedFor } = await open();
+	await screen.findByText('red');
+	expect(askedFor('/permissible-values').map(({ search }) => search)).toEqual(['?terminology=ncit@26.09d']);
+	expect(entries()).toHaveLength(20);
+	expect(text(box('Permissible values'))).toContain('20 of 23, in the order of the export');
+	expect(entries().slice(2, 4)).toEqual([
+		'foreign until 2009-05-31 Meaning of foreign 10000002 MedDRA',
+		'plain Meaning of plain none named'
+	]);
+
+	await fireEvent.click(within(box('Permissible values')).getByRole('button', { name: 'Show 3 more' }));
+
+	await waitFor(() => {
+		expect(entries().map((row) => row.split(' Meaning')[0])).toEqual(
+			VALUES.map(({ value, endDate }) => (endDate ? `${value} until ${endDate}` : value))
+		);
+	});
+	expect(within(box('Permissible values')).queryByRole('button')).toBeNull();
+});
+
+test('values that do not come are said to have failed, the page stays, and a new try reads them', async () => {
+	let away = true;
+	await open(listed, {
+		[VALUES_AT]: () => (away ? problem('store-unavailable', 503) : Response.json(valuesAnswer))
+	});
+	expect(await screen.findByText('The values did not come.')).toBeTruthy();
+	expect(box('Object class')).toBeTruthy();
+	away = false;
+
+	await fireEvent.click(within(box('Permissible values')).getByRole('button', { name: 'Try again' }));
+
+	expect(await screen.findByText('red')).toBeTruthy();
+	expect(document.activeElement?.textContent).toBe('Permissible values');
+});
+
 test('an element with a value domain of free entries says so, with the unit', async () => {
 	const free = { ...valueDomain, type: 'Non-enumerated', datatype: 'NUMBER', unitOfMeasure: 'mg', valueCount: 0 };
 	await open(listed, {
@@ -290,6 +389,7 @@ test('an element with a value domain of free entries says so, with the unit', as
 
 	for (const told of ['free entry', 'NUMBER', 'mg']) expect(text(box('Value domain'))).toContain(told);
 	expect(text(box('Value domain'))).not.toContain('permissible value');
+	expect(screen.queryByRole('region', { name: 'Permissible values' })).toBeNull();
 });
 
 test('the element reads its concepts with the release of the address', async () => {
@@ -322,7 +422,7 @@ test('the element stands while the related ones are still being read', async () 
 
 	expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Widget Colour Category');
 	expect(await screen.findByRole('region', { name: 'Property' })).toBeTruthy();
-	expect(screen.queryAllByRole('table')).toEqual([]);
+	expect(relatedTables()).toEqual([]);
 });
 
 test('until the first page of the list is there, the table says that it is loading', async () => {
@@ -430,7 +530,7 @@ test('related elements that are none have neither table nor grid', async () => {
 	await waitFor(() => {
 		expect(shown()).toContain('No related data element.');
 	});
-	expect(screen.queryAllByRole('table')).toEqual([]);
+	expect(relatedTables()).toEqual([]);
 	expect(screen.queryByRole('button', { name: /data elements?:/ })).toBeNull();
 });
 
@@ -969,13 +1069,13 @@ test('a page of the list that is asked for twice, with a choice between, is adde
 		}
 	});
 	await rowsStand();
-	await fireEvent.click(screen.getByRole('button', { name: /^Show \d+ more$/ }));
+	await fireEvent.click(within(box('Related data elements')).getByRole('button', { name: /^Show \d+ more$/ }));
 	await fireEvent.click(field('same', 'same'));
 	await waitFor(() => {
 		expect(names()).toEqual(['Widget Colour Type']);
 	});
 	await fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
-	await fireEvent.click(await screen.findByRole('button', { name: /^Show \d+ more$/ }));
+	await fireEvent.click(await within(box('Related data elements')).findByRole('button', { name: /^Show \d+ more$/ }));
 
 	for (const { resolve } of slow) resolve(Response.json(second));
 
@@ -1149,7 +1249,7 @@ test("a picture takes the grid's place beside the table, and the groups are read
 	const held = await pictured('Object class');
 	await screen.findByRole('heading', { name: BY_CLASS });
 
-	expect(screen.getAllByRole('table')).toEqual([table()]);
+	expect(relatedTables()).toEqual([table()]);
 	expect(pressed(by('Object class'))).toBe('true');
 	expect(pressed(by('All'))).toBe('false');
 	await fireEvent.click(by('Property'));
@@ -1342,7 +1442,7 @@ test.each([
 	expect(pressed(by(name))).toBe('true');
 	expect(screen.queryByRole('heading', { name: BY_CLASS })).toBeNull();
 	if (heading) expect(headed(heading)).toBeTruthy();
-	else expect(screen.getAllByRole('table')).toHaveLength(2);
+	else expect(relatedTables()).toHaveLength(2);
 });
 
 test('without an NCIt release the groups stand without broader and narrower, and the page says so', async () => {

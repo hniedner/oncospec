@@ -405,6 +405,69 @@ summary h2 {
 	display: inline;
 }
 
+/* A concept that is no longer for new use, in a record that names it: the word first, then an outline and a colour. */
+.items .past {
+	margin: 0.2rem 0;
+	padding: 0.3rem 0.6rem;
+	border: 2px solid var(--phased);
+	border-radius: 0.4rem;
+	color: inherit;
+	font-weight: 400;
+}
+
+.items .past.retired {
+	border-color: var(--retired);
+	background: var(--retired-soft);
+}
+
+.past > .stage {
+	display: block;
+	color: var(--phased);
+}
+
+.past.retired > .stage {
+	color: var(--retired);
+}
+
+.past > .next {
+	display: block;
+	margin-top: 0.2rem;
+	font-size: 0.9rem;
+}
+
+.values table {
+	width: 100%;
+	border-collapse: collapse;
+	background: var(--surface);
+}
+
+.values :is(th, td) {
+	padding: 0.3rem 0.75rem;
+	border: 1px solid var(--line);
+	text-align: start;
+	vertical-align: top;
+}
+
+.values tbody th {
+	font-weight: 400;
+}
+
+.values th:first-child {
+	width: 22%;
+}
+
+.values th:last-child {
+	width: 36%;
+}
+
+.values .items {
+	margin: 0;
+}
+
+.values .items li:not(.past) {
+	padding: 0;
+}
+
 .inline li:not(:last-child)::after {
 	content: ' · ';
 }

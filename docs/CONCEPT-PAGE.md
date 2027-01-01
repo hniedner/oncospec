@@ -165,6 +165,13 @@ A page's address is the API's address of the same thing, without `/terminology`:
   narrower or broader hang on it. The caDSR export is always the current one (D37), so no address names it; the page does.
   What is chosen in the grid stands in `class` and `property`, only together, and `domain`, by the names of the grid's
   groups: `?class=same&property=same&domain=overlap`.
+  - **Its permissible values** (#205) stand below its three parts, in the order of the export, 20 at first and 100 more
+    on request, each with its meaning and all concepts of the meaning. A code of another terminology that caDSR's export
+    holds, as MedDRA's, stands there with the name of that terminology and is no link (D50).
+  - **Each concept stands in the export's order,** with the name that the export gives it and, where that differs, the
+    name in the NCIt release. One that is deprecated, obsolete or retired is set apart: the word first, then an outline
+    and a colour, and under it what took its place, as a link, or that the release names nothing. None is ever left out
+    (D47).
   - **What it is for:** a curator sees whether there is already a data element like this one, and in which of its three
     parts another differs: "15 of them differ only in the value domain".
   - **The grid says fewer words than the table.** Its "same primary", "narrower" and "broader" are the table's. "Not

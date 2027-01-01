@@ -123,6 +123,53 @@ test('axe finds nothing on the page of a data element, with a choice, light and 
 	expect(await findings(page), 'dark').toEqual([]);
 });
 
+/** Answers the values of a domain as the service does, with its first value's concept retired or obsolete. */
+async function withPast(page: Page, stage: 'retired' | 'obsolete') {
+	await page.route(/\/permissible-values/, async (route) => {
+		const answer = await route.fetch();
+		const body = (await answer.json()) as { values: { meaning: { concepts?: object[] } }[] };
+		const replacements = [{ code: 'C15', name: 'Ewing Sarcoma', action: 'merge', date: '2020-01-31' }];
+		const check = { stage, name: 'Former Contact', ...(stage === 'retired' && { replacements }) };
+		const concept = { system: 'NCI Thesaurus', code: 'C21', role: 'value meaning', check };
+		const [first] = body.values;
+		if (first) first.meaning.concepts = [concept];
+		await route.fulfill({ response: answer, json: body });
+	});
+}
+const values = (page: Page) => region(page, 'Permissible values');
+
+test('the values of a data element lead to their concepts, and a retired one to what took its place', async ({
+	page
+}) => {
+	await withPast(page, 'retired');
+	await page.goto(address('5035838@1'));
+
+	await expect(values(page).getByRole('row')).toHaveCount(4);
+	await expect(values(page).getByRole('link', { name: 'Former Contact' })).toHaveAttribute('href', at('C21'));
+	await values(page).getByRole('link', { name: 'Ewing Sarcoma' }).click();
+
+	await expect(page).toHaveURL(at('C15'));
+	await expect(heading(page)).toHaveText('Ewing Sarcoma');
+});
+
+for (const stage of ['retired', 'obsolete'] as const) {
+	test(`axe finds nothing where a value's concept is ${stage}, light and dark, and at 320 px nothing scrolls sideways`, async ({
+		page
+	}) => {
+		await withPast(page, stage);
+		await page.goto(address('5035838@1'));
+		await expect(values(page)).toContainText(stage === 'retired' ? 'Replaced by' : 'names no concept in its place');
+
+		expect(await findings(page), 'light').toEqual([]);
+		await page.emulateMedia({ colorScheme: 'dark' });
+		expect(await findings(page), 'dark').toEqual([]);
+		await page.setViewportSize({ width: 320, height: 640 });
+		await expect
+			.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
+			.toBe(0);
+	});
+}
+
 test('at 320 px the page does not scroll sideways, and the grid can be reached', async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
 	await page.goto(address());
