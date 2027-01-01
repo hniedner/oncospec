@@ -1229,7 +1229,7 @@ def test_a_stage_that_disagrees_with_the_release_fails_though_the_services_own_s
 # --- paths (#37) ---
 
 PAGE_1: Final = 'C6/C20/C7'
-PAGE_2: Final = 'C6/C149/C9'
+PAGE_2: Final = 'C6/C199/C7'
 PAGE_3: Final = 'C6/C199/C9'
 """The first path of each of C6's three pages."""
 

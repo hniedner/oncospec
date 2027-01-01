@@ -409,6 +409,24 @@ summary h2 {
 	content: ' · ';
 }
 
+.parents {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 0.5rem;
+	align-items: baseline;
+	margin-block: 0.5rem;
+}
+
+.parents ul {
+	margin: 0;
+}
+
+/* Beside it stands the button that makes the part small again. */
+.large > .parents {
+	flex: none;
+	margin-inline-end: 2.5rem;
+}
+
 .cards .items {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));

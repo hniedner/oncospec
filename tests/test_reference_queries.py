@@ -265,13 +265,14 @@ def test_the_reference_pages_ancestors_after_a_depth_and_code_by_number(referenc
 
 C6621_PATHS = [
     ('C6621', 'C4835', 'C4817'),
-    ('C6621', 'C4835', 'C9312'),
-    ('C6621', 'C4835', 'C35871'),
     ('C6621', 'C7807'),
     ('C6621', 'C153073'),
+    ('C6621', 'C4835', 'C9312'),
+    ('C6621', 'C4835', 'C35871'),
 ]
-"""C6621's parents C4835, C7807 and C153073, and C4835's C4817, C9312 and C35871; only C6621 and C4835 are concepts of
-the fixture, so each other parent ends a path. By text C153073 would lead the first step and C35871 the second."""
+"""The first through each parent, then the others. C6621's parents are C4835, C7807 and C153073, and C4835's are C4817,
+C9312 and C35871; only C6621 and C4835 are concepts of the fixture, so each other parent ends a path. By text C153073
+would lead the first step and C35871 the second."""
 
 
 def test_the_reference_paths_go_up_by_code_number_to_a_parent_without_a_concept(
@@ -330,14 +331,19 @@ def test_the_reference_pages_paths_by_offset(reference: Reference, tmp_path: Pat
     assert (middle.paths, middle.after) == (C6621_PATHS[2:4], 4)
     within = reference.paths('C6621', offset=1, limit=1)
     assert (within.paths, within.after) == ([C6621_PATHS[1]], 2)
-    # Past C4835's three paths: the page holds only its own codes' documents, and a full last page has no after.
+    # The last two of C4835's three paths: the page holds only its own codes' documents, and, full, has no after.
     last = reference.paths('C6621', offset=3, limit=2)
     assert last == PathPage(
         5,
         C6621_PATHS[3:],
-        {'C6621': _document(tmp_path / 'state', 'C6621'), 'C7807': None, 'C153073': None},
+        {
+            'C6621': _document(tmp_path / 'state', 'C6621'),
+            'C4835': _document(tmp_path / 'state', 'C4835'),
+            'C9312': None,
+            'C35871': None,
+        },
         None,
-        {'C6621': 0},
+        {'C6621': 0, 'C4835': 2},
     )
     assert reference.paths('C6621', offset=4, limit=2).paths == C6621_PATHS[4:]
     assert reference.paths('C6621', offset=5, limit=2) == PathPage(5, [], {}, None, {})

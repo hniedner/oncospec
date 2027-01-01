@@ -3,6 +3,7 @@ import type { Release } from './address';
 import { Api, ProblemError, unless } from './api.svelte';
 import type { Event, Item } from './concept';
 import { Growing, type ListPage } from './growing.svelte';
+import { readOn } from './relations';
 
 type Schemas = components['schemas'];
 export type Path = Schemas['PathConcept'][];
@@ -43,11 +44,15 @@ export async function loadConcept(fetcher: typeof fetch, release: Release, code:
 	]);
 	const common = { release, code, asked: api.asked, history };
 	if (!held) return { kind: 'absent' as const, ...common, attribution: history?.attribution };
-	const [paths, parents, children] = await Promise.all([
-		pageAt(`${at}/paths`).then((first) => new Growing(first, 3, pageAt)),
-		api.read<Schemas['ParentList']>(`${at}/parents`).then(parentsOf),
+	const parentsAt = async (path: string) => parentsOf(await api.read<Schemas['ParentList']>(path));
+	const [first, parents, children] = await Promise.all([
+		pageAt(`${at}/paths`),
+		parentsAt(`${at}/parents`).then((list) => readOn(list, Infinity, parentsAt, () => true)),
 		api.read<Schemas['ChildList']>(`${at}/children`).then(childrenOf)
 	]);
+	// The first paths are one through each parent, so that the hierarchy shows every parent (D46).
+	const shown = Math.max(3, parents.total);
+	const paths = new Growing(await readOn(first, shown, pageAt, () => true), shown, pageAt);
 	const attribution = history?.attribution ?? held.license.attribution;
 	return { kind: 'concept' as const, ...common, api, concept: held.concept, paths, parents, children, attribution };
 }

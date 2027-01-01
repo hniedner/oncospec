@@ -414,8 +414,8 @@ test('new paths join the tree in their place, sharing their beginnings, and noth
 	await opened(page, at('C100'));
 	await expect(told(page, '128 paths, 3 shown')).toBeVisible();
 	await expect(marked(page)).toHaveCount(3);
-	// Disorder, then 8 rows for the first path, 8 more for the second and 7 more for the third.
-	await expect(rows(page).and(tree(page).getByRole('treeitem', { name: /^(?!\d+ more)/ }))).toHaveCount(24);
+	// Disorder, then 8 rows for the first path, 2 more for the one through the other parent, and 8 more for the third.
+	await expect(rows(page).and(tree(page).getByRole('treeitem', { name: /^(?!\d+ more)/ }))).toHaveCount(19);
 	await expect(row(page, 'Disorder')).toHaveCount(1);
 	await expect(row(page, 'Way 101')).toHaveCount(1);
 	// A row the reader opened herself, off the first paths; the fourth path runs through it.
