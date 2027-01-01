@@ -74,7 +74,8 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     texts = check_s1.texts_of(check_a8.lines_of(state_dir / 'concepts.jsonl'))
     filters = Filters(state_dir, state)
     questions = check_a8.questions_of(state)
-    whole = check_s1.Check(cast('str', options.base_url), check_a8.root_of(manifest), state, texts)
+    release = f'{manifest["terminology"]}@{manifest["version"]}'
+    whole = check_s1.Check(cast('str', options.base_url), release, state, texts)
     whole.client.connection.close()
     words, limit_ms = check_s1.DEFINITIONS[_LONGER]
     sorts = {

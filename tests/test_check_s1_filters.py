@@ -98,6 +98,8 @@ def test_a_service_that_narrows_by_the_files_passes(check: Run) -> None:
     for part in report['filters'].values():
         assert [walk['served'] for walk in part['walks']] == [min(100, part['concepts'])] * 3
     assert report['filters'][RARE]['concepts'] == 1
+    asked = {url.split('&terminology=')[1].split('&cursor=')[0] for url in check.front.urls()}
+    assert asked == {f'ncit@26.09d&{narrowed}' for narrowed in narrowing.EVERY}
 
 
 def _one_too_many(codes: list[str], passing: list[str]) -> list[str]:
