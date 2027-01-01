@@ -381,7 +381,7 @@ for (const [way, leave] of [
 
 		await page.keyboard.type('recurrent');
 		await leave(page);
-		await expect(page.getByRole('main').getByRole('link', { name: /Disorder/ })).toBeVisible();
+		await expect(page.getByRole('tree', { name: 'Browse all concepts' })).toBeVisible();
 
 		// Longer than the pause between two writes
 		await page.evaluate(() => new Promise((done) => setTimeout(done, 400)));
