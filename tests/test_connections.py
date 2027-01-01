@@ -123,3 +123,16 @@ def test_a_host_that_is_a_folder_is_the_socket_in_it(server: _Server, monkeypatc
 
     [asked] = server.asked
     assert (asked['unix_sock'], asked['port'], asked['database']) == ('/run/postgresql/.s.PGSQL.5433', 5433, 'terms')
+
+
+@pytest.mark.parametrize('named', [None, 'oncospec'])
+def test_the_tests_reach_no_database_but_their_own(monkeypatch: pytest.MonkeyPatch, named: str | None) -> None:
+    """Given no name of a database, so that the user's would be taken, or the name of one that the tests did not make,
+    then no connection is opened."""
+    if named is None:
+        monkeypatch.delenv('PGDATABASE', raising=False)
+    else:
+        monkeypatch.setenv('PGDATABASE', named)
+
+    with pytest.raises(RuntimeError, match="may not write to the database 'oncospec'"):
+        _ = Connections('oncospec', None, {})()

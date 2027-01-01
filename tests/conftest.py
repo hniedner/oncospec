@@ -4,6 +4,7 @@ import os
 from typing import TYPE_CHECKING
 
 from fastapi.testclient import TestClient
+from pg8000 import dbapi
 import pytest
 
 from oncospec import store
@@ -12,11 +13,13 @@ from tests.search_support import search_processes
 from tests.service_support import Reader
 from tests.service_support import load_fixture_state
 from tests.service_support import made_role
+from tests.store_support import TEST_DATABASE
 from tests.store_support import Database
 from tests.store_support import build_synthetic_second_version
 from tests.store_support import made_database
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from collections.abc import Iterator
     from pathlib import Path
 
@@ -24,6 +27,24 @@ if TYPE_CHECKING:
 
 
 os.environ['ORT_DISABLE_TELEMETRY'] = '1'  # also where a test imports ONNX Runtime before `oncospec.model` does
+
+
+@pytest.fixture(scope='session', autouse=True)
+def only_databases_of_the_tests() -> Iterator[None]:
+    """The search by meaning writes an index, over connections that the code under test leads to a database by name.
+    They may reach none but the tests' own: with a fault in that code they would reach the one named like `PGUSER`,
+    which may hold a loaded release. (asyncpg, which everything else uses, reads `PGDATABASE` itself.)"""
+    connect: Callable[..., dbapi.Connection] = dbapi.connect
+
+    def held(user: str, **options: object) -> dbapi.Connection:
+        name = options.get('database') or user
+        if not str(name).startswith(TEST_DATABASE):
+            raise RuntimeError(f'the tests may not write to the database {name!r}, which they did not make')
+        return connect(user, **options)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(dbapi, 'connect', held)
+        yield
 
 
 @pytest.fixture

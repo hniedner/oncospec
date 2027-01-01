@@ -65,6 +65,10 @@ create table if not exists oncospec.current (
 """The catalogue as `oncospec.store` declared it up to 338862f: a database made then still has it."""
 
 
+TEST_DATABASE: Final = 'oncospec_test_'
+"""What the name of every database begins with that the tests make."""
+
+
 @dataclass(frozen=True)
 class Database:
     """A PostgreSQL database created for one test; `run` calls the coroutine function on a connection to it."""
@@ -96,7 +100,7 @@ def made_database() -> Generator[Database]:
     encoding and collation), dropped at the end, even after a failure. Without a reachable server this fails; a test is
     never skipped. Leftover `oncospec_test_*` databases are not cleaned up automatically, since that would race with
     parallel workers."""
-    name = f'oncospec_test_{os.getpid()}_{secrets.token_hex(4)}'
+    name = f'{TEST_DATABASE}{os.getpid()}_{secrets.token_hex(4)}'
     # The database to administer from, read before PGDATABASE is pointed at the new one: the drop at the end must never
     # connect to the database it drops.
     admin = os.environ.get('PGDATABASE')
