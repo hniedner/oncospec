@@ -910,7 +910,7 @@ requires-dist = [
     { name = "onnxruntime", marker = "extra == 'meaning'", specifier = ">=1.32.0" },
     { name = "pg8000", specifier = ">=1.31.8" },
     { name = "pyyaml", specifier = ">=6" },
-    { name = "terminology-semantic-index", specifier = "==1.0.0" },
+    { name = "terminology-semantic-index", specifier = "==1.1.0" },
     { name = "tokenizers", marker = "extra == 'meaning'", specifier = ">=1.0.1" },
     { name = "uvicorn", specifier = ">=0.58" },
 ]
@@ -1368,11 +1368,11 @@ wheels = [
 
 [[package]]
 name = "terminology-semantic-index"
-version = "1.0.0"
+version = "1.1.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/6f/e8/09847483d81f16a5aaa50e4af8aff974a8889abf9df09ab68abf3bbe2530/terminology_semantic_index-1.0.0.tar.gz", hash = "sha256:0567ce1d81272e19627244184031afea955d4140cac11fc4c72869c43e8bd7df", size = 673118, upload-time = "2026-12-29T17:07:15.754Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b1/b6/52f7bf31b4c4aeed50c986c4b4eca5e02f6cc29baa3c7efe5bb03b3a1166/terminology_semantic_index-1.1.0.tar.gz", hash = "sha256:daff0ab7d8821baf1ea1a5a51ab13aa6cf99a74987cc119b257d4bc2137d68e3", size = 855971, upload-time = "2027-01-01T16:30:05.908Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6a/ed/1e540f9a30b58b538699a12c01986c6ea2bf886cd9b342bb07f8bf6d4dad/terminology_semantic_index-1.0.0-py3-none-any.whl", hash = "sha256:df503f766e84ee545fbfd9f2280506f0eddc2e22d16b7d138c5f8cfe3cdc6180", size = 181129, upload-time = "2026-12-29T17:07:14.406Z" },
+    { url = "https://files.pythonhosted.org/packages/7f/3a/1003b8a0c4942f5b33eeb5985f1d29a3e1f46ba67f7dc955c8898c4a5dc8/terminology_semantic_index-1.1.0-py3-none-any.whl", hash = "sha256:554362f9e039318892ed219158119a34c3ac7a2052015330bd0fdd3d8081eb38", size = 226822, upload-time = "2027-01-01T16:30:04.538Z" },
 ]
 
 [[package]]
