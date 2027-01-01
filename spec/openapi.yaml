@@ -840,8 +840,9 @@ paths:
         the package's and may change with the package, never within one index.
 
         The index is a file the service opens at its start. A release without one is `/problems/search-not-built`. The
-        filters `status`, `property` and `valueSet` that the catalogue lists are not built: each is
-        `/problems/filter-not-built`, never ignored. A text of more than 64 words is
+        filters `stage`, `status`, `property` and `valueSet` must all hold where they are given; they narrow the search
+        before its order, its total and its pages are made, and `filters` in the answer repeats them. A status, property or
+        value set that the release does not have is `/problems/invalid-request`, never an empty answer. A text of more than 64 words is
         `/problems/invalid-request`.
 
         Few searches run at once. One that finds no free place, and still has none when a quarter of the operation's
@@ -854,6 +855,10 @@ paths:
         - $ref: '#/components/parameters/version'
         - $ref: '#/components/parameters/searchText'
         - $ref: '#/components/parameters/match'
+        - $ref: '#/components/parameters/stage'
+        - $ref: '#/components/parameters/status'
+        - $ref: '#/components/parameters/property'
+        - $ref: '#/components/parameters/searchedValueSet'
         - $ref: '#/components/parameters/cursor'
         - $ref: '#/components/parameters/ifNoneMatch'
         - $ref: '#/components/parameters/traceparent'
@@ -902,6 +907,10 @@ paths:
         - $ref: '#/components/parameters/version'
         - $ref: '#/components/parameters/searchText'
         - $ref: '#/components/parameters/match'
+        - $ref: '#/components/parameters/stage'
+        - $ref: '#/components/parameters/status'
+        - $ref: '#/components/parameters/property'
+        - $ref: '#/components/parameters/searchedValueSet'
         - $ref: '#/components/parameters/cursor'
         - $ref: '#/components/parameters/ifNoneMatch'
         - $ref: '#/components/parameters/traceparent'
@@ -1242,14 +1251,14 @@ paths:
 
         `replacements` are the code's `merge` rows that name another code, in the file's order, each with the concept
         that remains, as this release holds it now. Only that direct one is served: where it was itself merged later,
-        its `active` is false, and asking for it gives the next. A `split` and the old superconcept of a `retire` are no
+        its `stage` is `retired`, and asking for it gives the next. A `split` and the old superconcept of a `retire` are no
         replacements; they are in the code's history. Where the file names none, the list is empty. A row written again
         is served once, but the same concept stands twice where the file names it on two dates: more than one replacement
         does not mean more than one concept. The file and the release can disagree, and neither is corrected: a code can
-        be `active` and have replacements.
+        be at the stage `active` and have replacements.
 
 
-        `active` is the release's word on the code. It is absent where the release holds no concept of the code, only
+        `stage` says how far the code has gone from use. It is absent where the release holds no concept of the code, only
         rows of its history, and that is the only sign of it: absent does not mean retired. Where the content state was
         built without the history file, the whole request is `/problems/history-not-published`, whatever its keys. A
         POST answer carries no `ETag` and no `Content-Location`, and is never stored.
@@ -1592,7 +1601,7 @@ paths:
       description: >-
         The values a concept's `status` (A2) can have, as the release lists them (NCIt: the datatype
         Concept_Status-enum), in its order, whether or not a concept holds them. The list is whole: it takes no filter
-        and is not paged. A release that declares no such list has no concept with a status, and the answer then has no
+        and is not paged. The stage of a concept (`Stage`) is this project's reading and not in the list. A release that declares no such list has no concept with a status, and the answer then has no
         `conceptStatuses`.
       parameters:
         - $ref: '#/components/parameters/terminology'
@@ -4091,6 +4100,41 @@ components:
       schema:
         type: 'string'
         enum: ['any']
+    stage:
+      name: 'stage'
+      in: 'query'
+      description: >-
+        Keeps the concepts at one of these stages (`Stage`); given once for each. `stage=active` leaves out everything that
+        should not be used for new work.
+      explode: true
+      schema:
+        type: 'array'
+        minItems: 1
+        maxItems: 4
+        uniqueItems: true
+        items:
+          $ref: '#/components/schemas/Stage'
+    status:
+      name: 'status'
+      in: 'query'
+      description: 'Keeps the concepts with this status, one of the release''s own (`/concept-statuses`).'
+      schema:
+        $ref: '#/components/schemas/ConceptStatus'
+    property:
+      name: 'property'
+      in: 'query'
+      description: >-
+        Keeps the concepts that have this property, as a code of the release (`P363`), or have it with exactly this value,
+        letter case included, after the first colon (`P363:Malignant`). A value has at most 200 characters; longer ones
+        cannot be searched for.
+      schema:
+        $ref: '#/components/schemas/PropertyFilter'
+    searchedValueSet:
+      name: 'valueSet'
+      in: 'query'
+      description: 'Keeps the concepts in this value set, by its code, or with `*` those in any.'
+      schema:
+        $ref: '#/components/schemas/ValueSetFilter'
     searchedTypes:
       name: 'types'
       in: 'query'
@@ -4476,6 +4520,17 @@ components:
       type: 'string'
       enum: ['summary', 'full']
       default: 'summary'
+    Stage:
+      description: >-
+        How far a concept has gone from use, the furthest stage it has reached (D45): `retired`, where the release marks
+        it `owl:deprecated` or gives it the status `Retired_Concept`; else `obsolete`, with the status `Obsolete_Concept`;
+        else `deprecated`, with the status `Deprecated_Concept`, which means being phased out and is not the mark
+        `owl:deprecated` (the member `deprecated`); else `active`. Headers, provisional and pending concepts and those
+        without a status are active by this rule, though a header is not meant for coding. Nothing below `active` should be
+        used for new work. This project's reading of the release, not a field of it; absent, where a list names a concept,
+        if the release holds none of that code.
+      type: 'string'
+      enum: ['active', 'deprecated', 'obsolete', 'retired']
     ConceptStatus:
       description: >-
         The values of the release's own list (NCIt: the datatype Concept_Status-enum), as the release spells them. A
@@ -4584,7 +4639,7 @@ components:
     Concept:
       type: 'object'
       additionalProperties: false
-      required: ['code']
+      required: ['code', 'stage']
       properties:
         code:
           type: 'string'
@@ -4592,11 +4647,15 @@ components:
           description: 'The preferred name (NCIt: P108); absent where the release has none.'
           type: 'string'
         status:
-          description: 'The status values (NCIt: P310) in the release''s order; absent where it has none.'
+          description: >-
+            The status values (NCIt: P310) in the release's order; absent where it has none, as most concepts of NCIt (EVS
+            answers `DEFAULT` for these). What they come to is in `stage`.
           type: 'array'
           minItems: 1
           items:
             $ref: '#/components/schemas/ConceptStatus'
+        stage:
+          $ref: '#/components/schemas/Stage'
         semanticTypes:
           description: >-
             The semantic types (NCIt: P106), as the release writes them and in its order, one it repeats as often as it does;
@@ -4606,7 +4665,9 @@ components:
           items:
             type: 'string'
         deprecated:
-          description: 'Present, and true, where the release marks the concept `owl:deprecated` true.'
+          description: >-
+            Present, and true, where the release marks the concept `owl:deprecated` true. That mark means retired (`stage`);
+            a concept that is only being phased out has the status `Deprecated_Concept` and not this mark.
           type: 'boolean'
           const: true
         synonyms:
@@ -4810,8 +4871,8 @@ components:
           $ref: '#/components/schemas/Concept/properties/semanticTypes'
         deprecated:
           $ref: '#/components/schemas/Concept/properties/deprecated'
-        active:
-          $ref: '#/components/schemas/Reached/properties/active'
+        stage:
+          $ref: '#/components/schemas/Concept/properties/stage'
         childCount:
           description: >-
             The number of the concept's children: the `total` of its own children list, 0 for a leaf. Absent where the
@@ -4827,11 +4888,11 @@ components:
             $ref: '#/components/schemas/Edge'
     TopConcept:
       description: >-
-        A concept without a parent: its summary as A2 projects it (absent fields as there), whether it is active, and
+        A concept without a parent: its summary as A2 projects it (absent fields as there), its stage, and
         the number of its children.
       type: 'object'
       additionalProperties: false
-      required: ['code', 'active', 'childCount']
+      required: ['code', 'stage', 'childCount']
       properties:
         code:
           type: 'string'
@@ -4843,17 +4904,17 @@ components:
           $ref: '#/components/schemas/Concept/properties/semanticTypes'
         deprecated:
           $ref: '#/components/schemas/Concept/properties/deprecated'
-        active:
-          $ref: '#/components/schemas/Reached/properties/active'
+        stage:
+          $ref: '#/components/schemas/Concept/properties/stage'
         childCount:
           $ref: '#/components/schemas/Related/properties/childCount'
     SearchHit:
       description: >-
-        A concept found: its summary as A2 projects it (absent fields as there), whether it is active, the number of
+        A concept found: its summary as A2 projects it (absent fields as there), its stage, the number of
         its children, and the kind of its name that matched best.
       type: 'object'
       additionalProperties: false
-      required: ['code', 'active', 'childCount', 'matched']
+      required: ['code', 'stage', 'childCount', 'matched']
       properties:
         code:
           type: 'string'
@@ -4865,8 +4926,8 @@ components:
           $ref: '#/components/schemas/Concept/properties/semanticTypes'
         deprecated:
           $ref: '#/components/schemas/Concept/properties/deprecated'
-        active:
-          $ref: '#/components/schemas/Reached/properties/active'
+        stage:
+          $ref: '#/components/schemas/Concept/properties/stage'
         childCount:
           $ref: '#/components/schemas/Related/properties/childCount'
         matched:
@@ -4878,11 +4939,11 @@ components:
     SearchPage:
       description: >-
         A page of the concepts found, best first, by a fixed size of 20. Nothing found is `[]` with `total` 0. The
-        route takes only `q`, `match` and `cursor`; any other query parameter but the filters it names, or one given
-        twice, is `/problems/invalid-request`.
+        route takes only `q`, `match`, `cursor` and the four filters; any other query parameter, or one given twice
+        (`stage`: the same one twice), is `/problems/invalid-request`.
       type: 'object'
       additionalProperties: false
-      required: ['state', 'license', 'q', 'match', 'ranking', 'hits', 'total', 'next', 'nextCursor']
+      required: ['state', 'license', 'q', 'match', 'filters', 'ranking', 'hits', 'total', 'next', 'nextCursor']
       properties:
         state:
           $ref: '#/components/schemas/State'
@@ -4894,6 +4955,8 @@ components:
         match:
           type: 'string'
           enum: ['any']
+        filters:
+          $ref: '#/components/schemas/SearchFilters'
         ranking:
           description: >-
             What computed the match and the order, in words: the package, its version, the way of matching, its
@@ -4912,13 +4975,40 @@ components:
           minimum: 0
         next:
           description: >-
-            The path of the next page, pinned to the release read, with the text and the match; null on the last page.
+            The path of the next page, pinned to the release read, with the text, the match and the filters; null on the last page.
           type: ['string', 'null']
         nextCursor:
           description: >-
-            The next page's cursor; null on the last page. It continues only the same text and match on the same
+            The next page's cursor; null on the last page. It continues only the same text, match and filters on the same
             release, index and ranking.
           type: ['string', 'null']
+    PropertyFilter:
+      type: 'string'
+      pattern: '^[A-Za-z][A-Za-z0-9]*(:[^\x00-\x1f\x7f-\x9f]+)?$'
+      maxLength: 240
+    ValueSetFilter:
+      type: 'string'
+      pattern: '^(\*|C[1-9][0-9]*)$'
+      maxLength: 12
+    SearchFilters:
+      description: 'The filters of the request, each only where it was given.'
+      type: 'object'
+      additionalProperties: false
+      properties:
+        stage:
+          description: 'In the order of `Stage`, whatever the order asked.'
+          type: 'array'
+          minItems: 1
+          maxItems: 4
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Stage'
+        status:
+          $ref: '#/components/schemas/ConceptStatus'
+        property:
+          $ref: '#/components/schemas/PropertyFilter'
+        valueSet:
+          $ref: '#/components/schemas/ValueSetFilter'
     NearbyConcepts:
       description: 'The concepts one step away from those asked for, in three groups.'
       type: 'object'
@@ -4960,7 +5050,7 @@ components:
     NearbyConcept:
       description: >-
         A concept one step away: its summary as A2 projects it (absent fields as there, and only `code` and `of` where
-        the release holds no concept of that code), whether it is active, the number of its children, and the concept
+        the release holds no concept of that code), its stage, the number of its children, and the concept
         it is reached from.
       type: 'object'
       additionalProperties: false
@@ -4976,8 +5066,8 @@ components:
           $ref: '#/components/schemas/Concept/properties/semanticTypes'
         deprecated:
           $ref: '#/components/schemas/Concept/properties/deprecated'
-        active:
-          $ref: '#/components/schemas/Reached/properties/active'
+        stage:
+          $ref: '#/components/schemas/Concept/properties/stage'
         childCount:
           $ref: '#/components/schemas/Related/properties/childCount'
         of:
@@ -4985,11 +5075,11 @@ components:
           type: 'string'
     MeaningHit:
       description: >-
-        A concept found: its summary as A2 projects it (absent fields as there), whether it is active, the number of
+        A concept found: its summary as A2 projects it (absent fields as there), its stage, the number of
         its children, and the text that brought it here.
       type: 'object'
       additionalProperties: false
-      required: ['type', 'code', 'active', 'childCount', 'found', 'matched', 'text']
+      required: ['type', 'code', 'stage', 'childCount', 'found', 'matched', 'text']
       properties:
         type:
           type: 'string'
@@ -5004,8 +5094,8 @@ components:
           $ref: '#/components/schemas/Concept/properties/semanticTypes'
         deprecated:
           $ref: '#/components/schemas/Concept/properties/deprecated'
-        active:
-          $ref: '#/components/schemas/Reached/properties/active'
+        stage:
+          $ref: '#/components/schemas/Concept/properties/stage'
         childCount:
           $ref: '#/components/schemas/Related/properties/childCount'
         found:
@@ -5180,7 +5270,7 @@ components:
     Reached:
       description: >-
         A concept an ancestors or descendants list reaches, once however many paths lead to it: its summary as A2
-        projects it, whether it is active, and its depth. Only `code` and `depth` where the release holds no concept
+        projects it, its stage, and its depth. Only `code` and `depth` where the release holds no concept
         of that code.
       type: 'object'
       additionalProperties: false
@@ -5196,12 +5286,8 @@ components:
           $ref: '#/components/schemas/Concept/properties/semanticTypes'
         deprecated:
           $ref: '#/components/schemas/Concept/properties/deprecated'
-        active:
-          description: >-
-            True exactly when the release does not mark the concept `owl:deprecated` true (D23), so `deprecated` and
-            `active` never both hold. A projection of that one entry, not of a status or a name. Absent where the
-            release holds no concept of the code, as `deprecated` is.
-          type: 'boolean'
+        stage:
+          $ref: '#/components/schemas/Concept/properties/stage'
         depth:
           description: >-
             The fewest parent edges between the two concepts, over both kinds of `Edge`; a concept reached by paths
@@ -5316,7 +5402,7 @@ components:
           enum: ['not-found', 'malformed']
     PathConcept:
       description: >-
-        A concept as a list or answer names it: its summary as A2 projects it and whether it is active. Only `code`
+        A concept as a list or answer names it: its summary as A2 projects it and its stage. Only `code`
         where the release holds no concept of that code.
       type: 'object'
       additionalProperties: false
@@ -5332,12 +5418,12 @@ components:
           $ref: '#/components/schemas/Concept/properties/semanticTypes'
         deprecated:
           $ref: '#/components/schemas/Concept/properties/deprecated'
-        active:
-          $ref: '#/components/schemas/Reached/properties/active'
+        stage:
+          $ref: '#/components/schemas/Concept/properties/stage'
     ConceptOnPath:
       description: >-
         A concept that a page of paths holds, once however many of the paths hold it: its summary as A2 projects it,
-        whether it is active, and the number of its children. Only `code` where the release holds no concept of that
+        its stage, and the number of its children. Only `code` where the release holds no concept of that
         code.
       type: 'object'
       additionalProperties: false
@@ -5353,8 +5439,8 @@ components:
           $ref: '#/components/schemas/Concept/properties/semanticTypes'
         deprecated:
           $ref: '#/components/schemas/Concept/properties/deprecated'
-        active:
-          $ref: '#/components/schemas/Reached/properties/active'
+        stage:
+          $ref: '#/components/schemas/Concept/properties/stage'
         childCount:
           $ref: '#/components/schemas/Related/properties/childCount'
     Path:
@@ -5432,7 +5518,7 @@ components:
               enum: ['role', 'association']
         concept:
           description: >-
-            The concept at the other end, as an A4 item holds it: A2's summary with `active`, or only `code` where the
+            The concept at the other end, as an A4 item holds it: A2's summary, or only `code` where the
             release holds no concept of that code.
           type: 'object'
           additionalProperties: false
@@ -5448,8 +5534,8 @@ components:
               $ref: '#/components/schemas/Concept/properties/semanticTypes'
             deprecated:
               $ref: '#/components/schemas/Concept/properties/deprecated'
-            active:
-              $ref: '#/components/schemas/Reached/properties/active'
+            stage:
+              $ref: '#/components/schemas/Concept/properties/stage'
         in:
           description: 'A role: the top element it stands in.'
           type: 'string'
@@ -5582,11 +5668,8 @@ components:
               type: 'string'
             outcome:
               const: 'found'
-            active:
-              description: >-
-                Whether the release holds the code as active. Absent where it holds no concept of the code, only rows of
-                its history.
-              $ref: '#/components/schemas/Reached/properties/active'
+            stage:
+              $ref: '#/components/schemas/Concept/properties/stage'
             replacements:
               description: >-
                 One per merge the history file records of the code into another, never cut: a release with more than 100
@@ -5614,8 +5697,8 @@ components:
           $ref: '#/components/schemas/Concept/properties/semanticTypes'
         deprecated:
           $ref: '#/components/schemas/Concept/properties/deprecated'
-        active:
-          $ref: '#/components/schemas/Reached/properties/active'
+        stage:
+          $ref: '#/components/schemas/Concept/properties/stage'
         action:
           const: 'merge'
         date:
@@ -6220,8 +6303,7 @@ components:
           $ref: '#/components/schemas/WithoutCount'
     ReferenceCheck:
       description: >-
-        What the release named in `checkedAgainst` says of a code: `active`; `retired`, where it marks the concept
-        `owl:deprecated`; `absent`, where it holds no concept of the code, whatever label the export gave it.
+        What the release named in `checkedAgainst` says of a code: the concept's `Stage`, or `absent`, where it holds no concept of the code, whatever label the export gave it.
         For an absent code the release's history is not asked; `concepts:replacements` answers whether it knows the code.
       type: 'object'
       additionalProperties: false
@@ -6229,7 +6311,7 @@ components:
       properties:
         status:
           type: 'string'
-          enum: ['active', 'retired', 'absent']
+          enum: ['active', 'deprecated', 'obsolete', 'retired', 'absent']
         replacements:
           description: >-
             Of a retired code: what it was merged into, as `concepts:replacements` answers it; empty where the history

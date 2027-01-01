@@ -31,6 +31,7 @@ from oncospec.service.registry import Shape
 from oncospec.service.registry import shaped
 from oncospec.service.terminology import TERMINOLOGY
 from oncospec.service.terminology import license_of
+from oncospec.stages import STAGES
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -103,10 +104,10 @@ async def continued(
 
 
 async def checked(connection: PoolConnectionProxy, release: store.State, codes: Iterable[str]) -> Checked:
-    """What `release` says of `codes`: active, retired with what replaced it, or absent."""
+    """What `release` says of `codes`: the concept's stage, a retired one with what replaced it, or absent."""
     held, date = await documents(connection, release, sorted(codes))
     summaries = {code: item_summary(code, document) for code, document in held.items()}
-    retired = [code for code, summary in summaries.items() if not summary['active']]
+    retired = [code for code, summary in summaries.items() if summary['stage'] == STAGES[-1]]
     replaced: dict[str, dict[str, object]] = {}
     if retired:
         try:
@@ -114,8 +115,9 @@ async def checked(connection: PoolConnectionProxy, release: store.State, codes: 
             replaced = {code: {'replacements': merges(found[code])} for code in retired}
         except history.NoHistoryFileError:
             pass  # the release was built without the file that names them, so the answer has no `replacements`
-    checks: dict[str, dict[str, object]] = {code: {'status': 'active'} for code in held}
-    checks |= {code: {'status': 'retired', **replaced.get(code, {})} for code in retired}
+    checks: dict[str, dict[str, object]] = {
+        code: {'status': summary['stage'], **replaced.get(code, {})} for code, summary in summaries.items()
+    }
     answer = state_answer(release, date)
     return Checked(answer, (history_license if replaced else license_of)(answer), checks)
 

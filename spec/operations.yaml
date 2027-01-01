@@ -138,7 +138,7 @@ terminology:
   - id: A8
     title: Search with defined match types and checked filters
     form:
-      - GET /terminology/{t}@{v}/concepts:search?q=&match=&status=&property=&valueSet=&cursor=
+      - GET /terminology/{t}@{v}/concepts:search?q=&match=&stage=&status=&property=&valueSet=&cursor=
     requests: [CRh-EVS-15, CRh-EVS-17, CRh-EVS-18]
     mcp_tools: [search_concepts]
     scope: in

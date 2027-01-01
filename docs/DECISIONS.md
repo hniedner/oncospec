@@ -1323,6 +1323,8 @@ so it is set by the owner here, keyed by stable code (#39). The owner chose on 2
 
 ## D23 · A4 states whether a concept is active, by one rule (advisor's ruling, 2026-12-23; the owner may overrule)
 
+**Replaced on 1 January 2027 by D45:** `stage` stands in place of `active`.
+
 D16 said: "`deprecated` is served as the file writes `owl:deprecated`, and whether a concept is active is the
 reader's conclusion from it". This entry replaces the part after "and" for A4's lists. Catalogue A4 asks for an
 active flag on each descendant (CRh-EVS-13, "Out of scope: guessing activity from names, treating active as
@@ -2102,3 +2104,31 @@ The owner decided that it belongs into the first version (D43). This entry says 
 - **For the cloud (D33)** this is the part to choose the machine for: many cores and the vectors in memory at the same
   time. A managed PostgreSQL chooses its version of pgvector and has no such setting for shared memory. The index can be
   made again elsewhere in under an hour; the contract, which names the model only as a value, stays.
+
+## D45 · Every concept has a stage, and a search can leave the later ones out (owner, 2027-01-01)
+
+The owner's words, 1 January 2027, to the executive project supervisor, who relayed them: "both obsolete and deprecated
+concepts should be recognizable by the user (filter). In my understanding the sequence is likely: active -> deprecated ->
+obsolete -> retired. anything below active should not be used for new applications", and "so we should be able to
+progressively hide/exclude them". The names and the form of the contract are the advisor's ruling of the same day.
+
+- **The stage** is the furthest that a concept has reached: `retired`, where the release marks it `owl:deprecated` or gives
+  it the status `Retired_Concept`; else `obsolete` (`Obsolete_Concept`); else `deprecated` (`Deprecated_Concept`); else
+  `active`. In 26.09d these are 5,638, 3,180, 0 and 204,706 of 213,524 concepts. One function decides it, for the
+  answers and for the indexes of the searches.
+- **The order is NCIt's own.** Its concepts C43634 to C43637 describe the statuses: a deprecated concept "is being phased
+  out, but is still used", an obsolete one "should not be used except as encountered in mappings and old data", a
+  provisional one asks for "caution in its use", and a header "is not intended for coding". Headers, provisional and
+  pending concepts are active by this rule and keep their own status beside it.
+- **Two things are called deprecated.** The mark `owl:deprecated` stands on the retired concepts of 26.09d and on the 15
+  folders under which NCIt files them (C83479 "Retired Concept 2003" and its like), which have no status. The status
+  `Deprecated_Concept` means being phased out; no concept of 26.09d has it.
+- **It is this project's reading,** an exception to serving only what the source holds: 96 of 100 concepts have no status,
+  and the answer says `active` for them. `status` stays what the release gives, absent where it gives none.
+- **The member `active` is gone,** which D23 had defined as "not marked `owl:deprecated`". It was true for obsolete
+  concepts and would contradict the stage. This breaks the contract; no version was released. The check of a data
+  element's codes against a release (`ReferenceCheck`) names the stage as well, where it said `active` for an obsolete one.
+- **The filters of a search** (#203): `stage`, which may be repeated and is an addition to the catalogue's form; `status`,
+  one of the release's own words; `property`, a code alone or with an exact value of at most 200 characters, since longer
+  ones are not in the index; `valueSet`. They narrow before the order is made. What the release does not have is refused;
+  a stage or a value that no concept has is an empty answer.

@@ -103,11 +103,10 @@ class _Asked:
 
 
 def item_summary(code: str, document: dict[str, object] | None) -> dict[str, object]:
-    """An A4 item's concept: A2's summary with `active`, or its code alone where the state holds no concept of it."""
+    """An A4 item's concept: A2's summary or its code alone where the state holds no concept of it."""
     if document is None:
         return {'code': code}
-    view = concept_view(document, 'summary')
-    return {**view, 'active': 'deprecated' not in view}
+    return concept_view(document, 'summary')
 
 
 def _counted(children: int | None) -> dict[str, object]:
