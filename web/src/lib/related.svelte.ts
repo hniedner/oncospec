@@ -5,11 +5,14 @@ import type { RelatedElement } from './related';
 
 type Schemas = components['schemas'];
 type Counts = Schemas['RelatedElementCounts'];
+type Groups = Schemas['RelatedElementGroups'];
 
 /** The data elements related to one: their counts once, and the list for what is chosen, page by page. */
 export class Related {
 	counts = $state.raw<Counts>();
 	countsFailed = $state(false);
+	groups = $state.raw<Groups>();
+	groupsFailed = $state(false);
 	entries = $state.raw<RelatedElement[]>([]);
 	/** How many the list holds for the choice; nothing until its first page came. */
 	total = $state<number>();
@@ -23,6 +26,8 @@ export class Related {
 	readonly #release: string;
 	/** Which read is the last; the answer of an earlier one is let go. */
 	#last = 0;
+	/** Whether the groups are being read or are there. */
+	#grouping = false;
 
 	constructor(api: Api, release: Release, item: string) {
 		this.#api = api;
@@ -37,6 +42,20 @@ export class Related {
 		} catch (error) {
 			if (!(error instanceof ProblemError)) throw error;
 			this.countsFailed = true;
+		}
+	}
+
+	/** The groups of all three pictures: read as the first one opens, and once. */
+	async group(): Promise<void> {
+		if (this.#grouping) return;
+		this.#grouping = true;
+		this.groupsFailed = false;
+		try {
+			this.groups = await this.#api.read<Groups>(`${this.#at}/related-groups${this.#release}`);
+		} catch (error) {
+			if (!(error instanceof ProblemError)) throw error;
+			this.groupsFailed = true;
+			this.#grouping = false;
 		}
 	}
 

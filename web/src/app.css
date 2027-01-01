@@ -649,6 +649,16 @@ summary h2 {
 	margin: 0.3rem 0 0;
 }
 
+/* The picture of the groups. Its text version is the page's own list, which also leads to the concepts. Its rules stand here
+   and not with its script: a style sheet that comes with the script would delay the concept page's graph too. */
+.groups-drawing {
+	font-size: 0.875rem;
+}
+
+.groups-drawing details {
+	display: none;
+}
+
 /* The package's button over the current node has the node's size; the page's height for buttons would move its middle. */
 .skg-current {
 	min-height: 0;

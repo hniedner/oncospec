@@ -26,17 +26,63 @@ export const SHARING = {
 } as const satisfies Record<string, readonly Schemas['DomainWord'][]>;
 export type Sharing = keyof typeof SHARING;
 
-/** What the reader has chosen in the grid: a field, a group of value domains, both or nothing. */
+/** What the related data elements can be grouped by, and the sides of each picture that can be chosen whole. */
+export const SIDES = {
+	'object-class': ['same', 'same-primary', 'narrower', 'broader'],
+	property: ['same', 'same-primary', 'narrower', 'broader'],
+	'value-domain': ['same-domain', 'domains']
+} as const;
+export type Component = keyof typeof SIDES;
+export type Side = (typeof SIDES)[Component][number];
+
+/** The picture that is open, and what is chosen in it: at most one of the four. */
+export interface GroupChoice {
+	by: Component;
+	/** The code of a group's one concept, narrower or broader. */
+	primary?: string;
+	/** The codes of a group with the same primary concept, joined by "|". */
+	concepts?: string;
+	/** The id and version of a value domain. */
+	in?: string;
+	side?: Side;
+}
+
+/** What the reader has chosen: in the grid a field, a group of value domains, both or nothing; or a picture. */
 export interface Choice {
 	field?: { objectClass: Nearness; property: Nearness };
 	domain?: Sharing;
+	picture?: GroupChoice;
 }
 
 const has = <K extends string>(groups: Record<K, unknown>, name: string | null): name is K =>
 	name !== null && Object.hasOwn(groups, name);
 
+const CODE = '[^|]+';
+/** Whether a group's parameter can be meant with this picture. */
+const FORMS: Record<'primary' | 'concepts' | 'in' | 'side', (value: string, by: Component) => boolean> = {
+	primary: (value, by) => by !== 'value-domain' && new RegExp(`^${CODE}$`).test(value),
+	concepts: (value, by) => by !== 'value-domain' && new RegExp(`^${CODE}([|]${CODE})*$`).test(value),
+	in: (value, by) => by === 'value-domain' && /^\d+@\d+([.]\d+)?$/.test(value),
+	side: (value, by) => (SIDES[by] as readonly string[]).includes(value)
+};
+const PRESSED = Object.keys(FORMS) as (keyof typeof FORMS)[];
+
+/** The picture an address holds, with the group chosen in it where it names exactly one. */
+function readPicture(params: Pick<URLSearchParams, 'get'>): GroupChoice | undefined {
+	const by = params.get('by');
+	if (!has(SIDES, by)) return undefined;
+	const [name, ...more] = PRESSED.filter((one) => params.get(one) !== null);
+	const value = name && params.get(name);
+	return name && value && !more.length && FORMS[name](value, by) ? { by, [name]: value } : { by };
+}
+
 /** The choice an address holds, and the names of the parameters that are not followed. */
 export function readChoice(params: Pick<URLSearchParams, 'get' | 'keys'>): Choice & { unknown: string[] } {
+	const picture = readPicture(params);
+	if (picture) {
+		const unknown = [...new Set(params.keys())].filter((name) => !Object.hasOwn(picture, name));
+		return { picture, unknown };
+	}
 	const [objectClass, property, domain] = ['class', 'property', 'domain'].map((name) => params.get(name)) as [
 		string | null,
 		string | null,
@@ -50,8 +96,8 @@ export function readChoice(params: Pick<URLSearchParams, 'get' | 'keys'>): Choic
 }
 
 /** The end of an address, or of a request, for a choice. */
-export function choiceSearch({ field, domain }: Choice): string {
-	const params = new URLSearchParams();
+export function choiceSearch({ field, domain, picture }: Choice): string {
+	const params = new URLSearchParams(picture && { ...picture });
 	if (field) {
 		params.set('class', field.objectClass);
 		params.set('property', field.property);
