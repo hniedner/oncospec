@@ -49,9 +49,6 @@ const showInTable = (page: Page) => graph(page).getByRole('button', { name: 'Sho
 
 const press = (page: Page, name: string) => graph(page).getByRole('button', { name, exact: true }).click();
 
-const arrange = (page: Page, name: string) =>
-	page.getByRole('group', { name: 'Arrangement' }).getByRole('button', { name, exact: true }).click();
-
 /** The table's row of a code. The package marks the row the application says is pointed at by `sdt-pointed`. */
 const row = (page: Page, code: string) => bodyRows(page).filter({ has: page.getByText(code, { exact: true }) });
 
@@ -71,6 +68,8 @@ async function asText(page: Page): Promise<void> {
 }
 
 const divider = (page: Page) => page.getByRole('separator', { name: 'Divide table and graph' });
+
+const reset = (page: Page) => page.getByRole('button', { name: 'Reset the panes', exact: true });
 
 /** Chooses the concept in the table and opens it by the button under the graph. */
 async function openConcept(page: Page, name: string): Promise<void> {
@@ -141,24 +140,22 @@ test('of more than 40 children the first 40 in the order of the API are drawn, a
 	await expect(entry(page, 'Member 041, No children')).toHaveCount(0);
 });
 
-for (const [name, view] of [
-	['Side by side', 'side'],
-	['Graph only', 'graph']
-] as const) {
-	test(`in "${name}" the name of each of 40 children is written on the first picture`, async ({ page }) => {
-		const names = await writtenNames(page);
-		await page.setViewportSize({ width: 1280, height: 900 });
-		await drawn(page, `${at('C400')}?view=${view}`, 43, 42);
-		const members = Array.from({ length: 36 }, (_, index) => `Member ${String(index + 5).padStart(3, '0')}`);
-		const children = ['C4001', 'Typeless Case', 'Obsolete Case', 'Retired Case (Retired)', ...members];
-		const missing = async () => {
-			const held = (await names()).join('\n');
-			return children.filter((child) => !held.includes(child));
-		};
-
-		await expect.poll(missing).toEqual([]);
+test('where the graph has most of the height, the name of each of 40 children is written', async ({ page }) => {
+	await page.addInitScript(() => {
+		localStorage.setItem('oncospec.divider', '{"above":25}');
 	});
-}
+	const names = await writtenNames(page);
+	await page.setViewportSize({ width: 1280, height: 1000 });
+	await drawn(page, at('C400'), 43, 42);
+	const members = Array.from({ length: 36 }, (_, index) => `Member ${String(index + 5).padStart(3, '0')}`);
+	const children = ['C4001', 'Typeless Case', 'Obsolete Case', 'Retired Case (Retired)', ...members];
+	const missing = async () => {
+		const held = (await names()).join('\n');
+		return children.filter((child) => !held.includes(child));
+	};
+
+	await expect.poll(missing).toEqual([]);
+});
 
 test('where no child is left out, the pane says nothing of it', async ({ page }) => {
 	await ewing(page);
@@ -211,9 +208,12 @@ test('over the drawing the wheel scrolls the page', async ({ page }) => {
 	await drawing(page).hover();
 	const before = await page.evaluate(() => window.scrollY);
 
-	await page.mouse.wheel(0, 200);
-
-	await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
+	await expect
+		.poll(async () => {
+			await page.mouse.wheel(0, 200); // the pane first, where it has more than fits
+			return page.evaluate(() => window.scrollY);
+		})
+		.toBeGreaterThan(before);
 });
 
 // The script
@@ -238,15 +238,15 @@ function askedGraphScripts(page: Page): () => string[] {
 	return () => asked;
 }
 
-test('"view=table" loads no graph script, and a change to an arrangement with a graph does', async ({ page }) => {
+test('another group loads no graph script, and the parents and children do', async ({ page }) => {
 	const asked = askedGraphScripts(page);
-	await page.goto(`${at('C15')}?view=table`, { waitUntil: 'networkidle' });
-	await expect(bodyRows(page)).toHaveCount(4);
+	await page.goto(`${at('C620')}?group=roles`, { waitUntil: 'networkidle' });
+	await expect(bodyRows(page)).toHaveCount(8);
 	await expect.poll(asked).toEqual([]);
 
-	await arrange(page, 'Side by side');
+	await page.getByRole('button', { name: /^Parents and children/ }).click();
 
-	await counts(page, 5, 4);
+	await expect(drawing(page)).toHaveAttribute('aria-busy', 'false');
 	await expect.poll(() => asked().length).toBeGreaterThan(0);
 });
 
@@ -310,6 +310,10 @@ test('a node that has the keyboard focus marks its row', async ({ page, browserN
 test("a node whose row is on another page of the table marks no row and does not turn the table's page", async ({
 	page
 }) => {
+	await page.addInitScript(() => {
+		localStorage.setItem('oncospec.divider', '{"above":25}');
+	});
+	await page.setViewportSize({ width: 1280, height: 1000 }); // 40 nodes, each with a place to point at
 	await drawn(page, at('C400'), 43, 42);
 	const place = await placeOf(page, 'C4001', 'No children');
 	await pointAt(page, place);
@@ -463,18 +467,6 @@ test('a choice in the graph as text is the choice of the table', async ({ page }
 	await expect(table(page).getByRole('checkbox', { checked: true })).toHaveCount(1);
 });
 
-test('the choice stays through every change of arrangement', async ({ page }) => {
-	await ewing(page);
-	await box(page, 'Sarcoma').check();
-
-	for (const name of ['Graph above table', 'Table above graph', 'Table only', 'Graph only', 'Side by side']) {
-		await arrange(page, name);
-	}
-
-	await expect(box(page, 'Sarcoma')).toBeChecked();
-	await expect(graph(page).getByRole('link', { name: 'Sarcoma', exact: true })).toBeVisible();
-});
-
 test('checking a box of a concept that is not drawn brings it into the graph', async ({ page }) => {
 	await drawn(page, at('C400'), 43, 42);
 	await filterField(page).fill('C4105');
@@ -530,10 +522,11 @@ test('"Show in the table" is not offered where the table is not in sight', async
 	await entry(page, 'Sarcoma, Parent').click();
 	await expect(showInTable(page)).toBeVisible();
 
-	await arrange(page, 'Graph only');
+	await page.getByRole('button', { name: 'Graph in the whole window', exact: true }).click();
 
-	await expect(openButton(page)).toBeVisible();
-	await expect(showInTable(page)).toHaveCount(0);
+	const large = page.getByRole('dialog', { name: 'Graph' });
+	await expect(large.getByRole('button', { name: 'Open its parents and children' })).toBeVisible();
+	await expect(large.getByRole('button', { name: 'Show in the table' })).toHaveCount(0);
 });
 
 // Opening
@@ -782,7 +775,7 @@ test('another release starts anew: nothing chosen, nothing opened', async ({ pag
 	await expect(graph(page)).not.toContainText('What is opened here');
 });
 
-// The filter and the arrangements
+// The filter and the room of the pane
 
 test('while a filter is set the pane says that the graph is not narrowed, and it is not', async ({ page }) => {
 	const said = 'The filter narrows the table, not the graph.';
@@ -798,33 +791,18 @@ test('while a filter is set the pane says that the graph is not narrowed, and it
 	await expect(graph(page)).not.toContainText(said);
 });
 
-test('hiding and showing the graph keeps the choice and what was opened', async ({ page }) => {
-	await ewing(page);
-	await openConcept(page, 'Sarcoma');
-	await counts(page, 7, 6);
-	await asText(page);
-
-	await arrange(page, 'Table only');
-	await expect(graph(page)).toHaveCount(0);
-	await arrange(page, 'Side by side');
-
-	await counts(page, 7, 6);
-	await expect(entry(page, 'Sarcoma, Parent')).toHaveAttribute('aria-pressed', 'true');
-});
-
-test('the drawing fills its pane: it grows as the divider gives the pane more', async ({ page }) => {
+test('the drawing fills its pane: it grows as the separator gives the pane more', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await ewing(page);
-	await arrange(page, 'Graph above table');
-	const height = async () => (await drawing(page).boundingBox())?.height ?? 0;
-	await divider(page).press('Home'); // the graph's pane at its smallest
-	await expect(divider(page)).toHaveAttribute('aria-valuenow', '30');
+	const width = async () => (await drawing(page).boundingBox())?.width ?? 0;
+	await divider(page).press('End'); // the graph's pane at its narrowest
+	await expect(divider(page)).toHaveAttribute('aria-valuenow', '75');
 	await twoFrames(page);
-	const small = await height();
+	const small = await width();
 
-	await divider(page).press('End');
+	await divider(page).press('Home');
 
-	await expect.poll(height).toBeGreaterThan(small + 100);
+	await expect.poll(width).toBeGreaterThan(small + 300);
 });
 
 /** A concept with a long-named parent, as NCIt's Ewing Sarcoma has one: in a low drawing its name finds no room. */
@@ -858,10 +836,10 @@ function longNamed(): World {
 for (const [what, smaller, larger] of [
 	['the graph as text was open', (page: Page) => summary(page).click(), (page: Page) => summary(page).click()],
 	[
-		'the divider gave it less room',
+		'the separator gave it less room',
 		(page: Page) => divider(page).press('End'),
 		async (page: Page) => {
-			for (let press = 0; press < 10; press += 1) await divider(page).press('ArrowLeft');
+			await reset(page).click();
 			await expect(divider(page)).toHaveAttribute('aria-valuenow', '50');
 		}
 	]
@@ -869,7 +847,7 @@ for (const [what, smaller, larger] of [
 	test(`after ${what}, every name is written again that was written before`, async ({ page, request }) => {
 		const names = await writtenNames(page);
 		await invent(page, request, longNamed());
-		await page.setViewportSize({ width: 1280, height: 720 });
+		await page.setViewportSize({ width: 1280, height: 900 });
 		await drawn(page, at('C90010'), 13, 12);
 		// Its words, since a name can stand on one line or on two
 		const written = async () => (await names()).join(' ').split(/\s+/).toSorted().join(' ');
@@ -895,7 +873,7 @@ test('what a reader zoomed by a double click stays when the drawing was smaller 
 }) => {
 	const names = await writtenNames(page);
 	await invent(page, request, longNamed());
-	await page.setViewportSize({ width: 1280, height: 720 });
+	await page.setViewportSize({ width: 1280, height: 900 });
 	await drawn(page, at('C90010'), 13, 12);
 	const written = async () => (await names()).toSorted().join('\n');
 	await expect.poll(written).toContain('Neuroectodermal');
@@ -907,7 +885,7 @@ test('what a reader zoomed by a double click stays when the drawing was smaller 
 	await expect.poll(written).not.toBe(whole);
 	await divider(page).press('End');
 	await page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
-	for (let press = 0; press < 10; press += 1) await divider(page).press('ArrowLeft');
+	await reset(page).click();
 	await page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
 
 	expect((await names()).length).toBeLessThan(whole.split('\n').length);

@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { getContext, tick } from 'svelte';
+	import { tick } from 'svelte';
 	import { conceptPath, startPath, type Release } from './address';
-	import { ARRANGEMENT, type Arrangement } from './arrangement';
 	import type { Concept, Item } from './concept';
 
 	interface Props {
@@ -13,7 +12,6 @@
 	let { release, concept, parents }: Props = $props();
 
 	const FEW = 5;
-	const arrangement = getContext<Arrangement | undefined>(ARRANGEMENT);
 	let all = $state(false);
 	// One more than the few stands there too: the button would take its place.
 	let shown = $derived(all || parents.length <= FEW + 1 ? parents : parents.slice(0, FEW));
@@ -33,7 +31,7 @@
 		<ul class="inline" bind:this={list}>
 			{#each shown as parent (parent.code)}
 				<li>
-					<a href={conceptPath(release, parent.code, arrangement?.())}>{parent.name ?? parent.code}</a>
+					<a href={conceptPath(release, parent.code)}>{parent.name ?? parent.code}</a>
 					{#if parent.name}<code>{parent.code}</code>{/if}
 				</li>
 			{/each}

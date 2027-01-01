@@ -92,6 +92,8 @@ function rowsOf(places: readonly Place[], above?: Place): TreeRow[] {
 export interface TreeStand {
 	/** Puts the focus on a row. */
 	focus: (row: Pick<TreeRow, 'place' | 'rest'>) => Promise<void>;
+	/** Brings the concept's own line into sight within the tree's box. */
+	reveal: () => void;
 	/** Whether the focus may be moved: it is in the tree, or nowhere. */
 	free: () => boolean;
 }

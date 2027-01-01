@@ -13,9 +13,9 @@
 	import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
 	import { partsTold, type Group, type TableAddress, type Release } from './address';
 	import type { Api } from './api.svelte';
-	import Arrangements from './Arrangements.svelte';
 	import { counted, statusWords, typesOf, typeWords, type Concept, type Item } from './concept';
 	import ConceptLink from './ConceptLink.svelte';
+	import type { Divided } from './divided.svelte';
 	import GraphPane from './GraphPane.svelte';
 	import { GraphState, neighboursFrom } from './graph.svelte';
 	import type { ListPage } from './growing.svelte';
@@ -31,6 +31,7 @@
 		parents: ListPage<Item>;
 		children: ListPage<Item>;
 		api: Api;
+		divided: Divided;
 		view: TableAddress & { unknown: string[] };
 		onview: (view: TableAddress) => void;
 		/** What stands over the table or the graph that fills the window. */
@@ -45,6 +46,7 @@
 		parents,
 		children,
 		api,
+		divided,
 		view,
 		onview,
 		above,
@@ -55,7 +57,6 @@
 	// The page is made anew for another concept, so what it was given is read once.
 	const initial = untrack(() => ({ view, relations: new Relations(api, parents, children) }));
 	const relations = initial.relations;
-	let arrangement = $state(initial.view.view);
 	let group = $state(initial.view.group);
 	const stated = untrack(() => new Stated(api, release, of.code));
 	onMount(() => void stated.count());
@@ -115,7 +116,6 @@
 	$effect(() => {
 		const { search: filter, sort: sorted, offset } = source.query;
 		const shown = {
-			view: arrangement,
 			group,
 			filter,
 			order: orderOf(sorted),
@@ -127,10 +127,8 @@
 	});
 
 	let heading = $state<HTMLHeadingElement>();
-	async function retry({ currentTarget }: { currentTarget: HTMLElement }) {
-		// The button goes. The heading is shut off while the table takes the whole window.
-		const tile = currentTarget.closest('[role="dialog"]');
-		(tile?.querySelector<HTMLElement>('.enlarge') ?? heading)?.focus();
+	async function retry() {
+		heading?.focus(); // the button goes
 		await relations.read();
 	}
 
@@ -186,9 +184,14 @@
 		</button>{/if}
 {/snippet}
 
-<section aria-labelledby="relations" class="relations">
+{#snippet table()}
 	<div class="row">
 		<h2 id="relations" tabindex="-1" bind:this={heading}>Relations</h2>
+		{#if !group}
+			<span class="quiet">
+				{counted(parents.total, 'parent', 'parents')}, {counted(children.total, 'child', 'children')}
+			</span>
+		{/if}
 		<div role="group" aria-label="Relations shown" class="row groups">
 			{#each groups as one (one.name)}
 				{const number = $derived(numberOf(one.of))}
@@ -205,12 +208,6 @@
 				</button>
 			{/each}
 		</div>
-		{#if !group}
-			<span class="quiet">
-				{counted(parents.total, 'parent', 'parents')}, {counted(children.total, 'child', 'children')}
-			</span>
-			{#if total > 0}<Arrangements bind:chosen={arrangement} />{/if}
-		{/if}
 	</div>
 	{#if view.unknown.length}
 		<p class="quiet">The address holds a part this page does not know: {partsTold(view.unknown)}.</p>
@@ -226,49 +223,47 @@
 			{/await}
 		{/key}
 	{:else if total > 0}
-		<Panes view={arrangement} {above}>
-			{#snippet table()}
-				<DataTable
-					{...source.table}
-					{columns}
-					getRowId={({ row }) => rowKey(row)}
-					caption="Parents and children of {named}"
-					regionLabel="Table of parents and children"
-					messages={words}
-					maxLength={200}
-					status={relations.reading ? 'loading' : source.table.status}
-					onsort={sort}
-					onreset={undefined}
-					actions={notes}
-					{selection}
-					onselectrow={({ rowId, selected }) => {
-						const row = rowOfId(rowId);
-						if (row) linked.mark([row], selected);
-					}}
-					onselectpage={(selected) => {
-						linked.mark(source.table.rows, selected);
-					}}
-					onpointrow={(id) => (linked.rowPointed = id === null ? undefined : rowOfId(id)?.code)}
-					{pointedRow}
-				/>
-				{#if !relations.reading && source.pager}
-					<Pagination {...source.pager} label="Pages of parents and children" />
-				{/if}
-			{/snippet}
-			{#snippet graph(large)}
-				<GraphPane
-					wanted={arrangement !== 'table' && relations.rows.length > 0}
-					graph={linked}
-					{release}
-					{named}
-					view={arrangement}
-					total={children.total}
-					filtered={source.query.search !== ''}
-					rows={relations.rows}
-					{large}
-					onfind={source.table.onsearch}
-				/>
-			{/snippet}
-		</Panes>
+		<DataTable
+			{...source.table}
+			{columns}
+			getRowId={({ row }) => rowKey(row)}
+			caption="Parents and children of {named}"
+			regionLabel="Table of parents and children"
+			messages={words}
+			maxLength={200}
+			status={relations.reading ? 'loading' : source.table.status}
+			onsort={sort}
+			onreset={undefined}
+			actions={notes}
+			{selection}
+			onselectrow={({ rowId, selected }) => {
+				const row = rowOfId(rowId);
+				if (row) linked.mark([row], selected);
+			}}
+			onselectpage={(selected) => {
+				linked.mark(source.table.rows, selected);
+			}}
+			onpointrow={(id) => (linked.rowPointed = id === null ? undefined : rowOfId(id)?.code)}
+			{pointedRow}
+		/>
+		{#if !relations.reading && source.pager}
+			<Pagination {...source.pager} label="Pages of parents and children" />
+		{/if}
 	{/if}
-</section>
+{/snippet}
+
+{#snippet graph(large: boolean)}
+	<GraphPane
+		wanted={relations.rows.length > 0}
+		graph={linked}
+		{release}
+		{named}
+		total={children.total}
+		filtered={source.query.search !== ''}
+		rows={relations.rows}
+		{large}
+		onfind={source.table.onsearch}
+	/>
+{/snippet}
+
+<Panes {divided} heading="relations" {table} graph={!group && total > 0 ? graph : undefined} {above} />

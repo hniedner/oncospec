@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { searchPath, STAGES, type Release, type Stage, type Switches, type View } from './address';
+	import { searchPath, STAGES, type Release, type Stage, type Switches } from './address';
 	import ConceptLink from './ConceptLink.svelte';
 	import Marks from './Marks.svelte';
 	import type { Hit, LeftOut } from './search.svelte';
@@ -9,13 +9,12 @@
 	interface Props {
 		release: Release;
 		text: string;
-		view: View;
 		switches: Switches;
 		left: LeftOut;
 		/** The concepts shown. */
 		hits: readonly Hit[];
 	}
-	let { release, text, view, switches, left, hits }: Props = $props();
+	let { release, text, switches, left, hits }: Props = $props();
 
 	/** The release's concepts that say what its statuses mean. */
 	const STATUSES = [
@@ -51,7 +50,7 @@
 
 	/** Searches the same text again, in the place of this search. */
 	async function show(upto: Stage) {
-		await goto(searchPath(release, text, view, { ...switches, upto }), { replace: true, reset: false });
+		await goto(searchPath(release, text, { ...switches, upto }), { replace: true, reset: false });
 		await tick();
 		// The page was made anew, and its buttons with it.
 		if (document.activeElement === document.body) document.getElementById(`upto-${upto}`)?.focus();

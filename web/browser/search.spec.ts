@@ -192,7 +192,7 @@ for (const [called, query, target] of [
 	['a code of the release', 'q=C15', at('C15')],
 	['a code with its name', 'q=c15%20Ewing%20Sarcoma', at('C15')],
 	['a code that only the history knows', 'q=C22', at('C22')],
-	['a code, in an arrangement', 'q=C15&view=table', `${at('C15')}?view=table`]
+	['a code, from an old address with an arrangement', 'q=C15&view=table', at('C15')]
 ] as const) {
 	test(`a search's address with ${called} ends at the concept, and Back leaves it`, async ({ page }) => {
 		await page.goto('/');
@@ -230,19 +230,6 @@ test('a tab in a pasted text is a blank', async ({ page }) => {
 
 	await expect(page).toHaveURL(searched('shelf item'));
 	await expect(bodyRows(page)).toHaveCount(20);
-});
-
-// The arrangement
-
-test('the arrangement goes along from a concept, through a search, to the concept found', async ({ page }) => {
-	await page.goto(`${at('C15')}?view=table`);
-
-	await find(page, 'shelf');
-	await expect(heading(page)).toHaveText('Search for “shelf”');
-	await links(page).first().click();
-
-	await expect(heading(page)).toHaveText(/^Shelf Item \d\d$/);
-	await expect(page).toHaveURL(/\/concepts\/C9\d\d\?view=table$/);
 });
 
 // The page

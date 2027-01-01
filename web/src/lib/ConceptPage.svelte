@@ -12,9 +12,11 @@
 		type Item
 	} from './concept';
 	import CopyButtons from './CopyButtons.svelte';
+	import { Divided } from './divided.svelte';
 	import type { Growing, ListPage } from './growing.svelte';
 	import Enlarge from './Enlarge.svelte';
 	import { storedFold, storeFold } from './fold';
+	import Grip from './Grip.svelte';
 	import HierarchyTree from './HierarchyTree.svelte';
 	import HistoryList from './HistoryList.svelte';
 	import Merges from './Merges.svelte';
@@ -45,7 +47,9 @@
 	let named = $derived(concept.name ? `${code} ${concept.name}` : code);
 	let definitions = $derived(definitionsOf(concept));
 	let synonyms = $derived(synonymsOf(concept));
+	const id = $props.id();
 	const tile = new Tile();
+	const divided = new Divided();
 	let folded = $state(storedFold());
 	let chosen = $state.raw<readonly string[]>([]);
 </script>
@@ -66,6 +70,15 @@
 	<h1 tabindex="-1">{name}</h1>
 	{#if concept.name}<code>{code}</code>{/if}
 	<CopyButtons {named} {address} />
+	<button
+		type="button"
+		class="plain reset"
+		onclick={() => {
+			divided.reset();
+		}}
+	>
+		Reset the panes
+	</button>
 </div>
 {@render above()}
 <p class="row">
@@ -81,63 +94,82 @@
 	</div>
 {/if}
 
-<div class={['halves', folded && 'folded']}>
-	<div>
-		<section aria-labelledby="definition">
-			<h2 id="definition">Definition</h2>
-			{#each definitions.own as entry, at (at)}
-				{@render definition(entry)}
-			{:else}
-				<p class="quiet">The release holds no definition{definitions.others.length ? ' of NCI' : ''}.</p>
-			{/each}
-			{#if definitions.others.length}
-				<details>
-					<summary>{counted(definitions.others.length, 'other definition', 'other definitions')}</summary>
-					{#each definitions.others as entry, at (at)}{@render definition(entry)}{/each}
-				</details>
-			{/if}
+<div class="panes">
+	<div id="{id}-above" class={['pair', folded && 'folded']}>
+		<!-- It scrolls: by keyboard too. -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<section id="{id}-details" class={['pane', 'details', !folded && 'first']} tabindex="0" aria-label="Details">
+			<section aria-labelledby="definition">
+				<h2 id="definition">Definition</h2>
+				{#each definitions.own as entry, at (at)}
+					{@render definition(entry)}
+				{:else}
+					<p class="quiet">The release holds no definition{definitions.others.length ? ' of NCI' : ''}.</p>
+				{/each}
+				{#if definitions.others.length}
+					<details>
+						<summary>{counted(definitions.others.length, 'other definition', 'other definitions')}</summary>
+						{#each definitions.others as entry, at (at)}{@render definition(entry)}{/each}
+					</details>
+				{/if}
+			</section>
+			<section aria-labelledby="synonyms">
+				<h2 id="synonyms">Synonyms</h2>
+				{#if synonyms.length}
+					<ul class="inline">
+						{#each synonyms as synonym (synonym)}<li>{synonym}</li>{/each}
+					</ul>
+				{:else}
+					<p class="quiet">The release holds no synonym.</p>
+				{/if}
+			</section>
+			{#if history}<HistoryList {release} {code} events={history.events} />{/if}
 		</section>
-		<section aria-labelledby="synonyms">
-			<h2 id="synonyms">Synonyms</h2>
-			{#if synonyms.length}
-				<ul class="inline">
-					{#each synonyms as synonym (synonym)}<li>{synonym}</li>{/each}
-				</ul>
-			{:else}
-				<p class="quiet">The release holds no synonym.</p>
-			{/if}
+		{#if !folded}
+			<Grip {divided} edge="upper" label="Divide details and hierarchy" controls="{id}-details" />
+		{/if}
+		<section
+			{@attach tile.attach}
+			class={['pane', 'tile', 'hierarchy', tile.large && 'large']}
+			role={tile.large ? 'dialog' : undefined}
+			aria-modal={tile.large || undefined}
+			aria-labelledby="hierarchy"
+		>
+			<h2 id="hierarchy">
+				{#if tile.large}
+					Hierarchy
+				{:else}
+					<button
+						type="button"
+						class="fold"
+						aria-expanded={!folded}
+						onclick={() => {
+							folded = !folded;
+							storeFold(folded);
+						}}
+					>
+						Hierarchy{folded ? ` (${counted(paths.total, 'path', 'paths')})` : ''}
+					</button>
+				{/if}
+			</h2>
+			<Enlarge {tile} name="Hierarchy" />
+			{#if tile.large}{@render above()}{/if}
+			<HierarchyTree {release} {code} {paths} {api} {chosen} />
 		</section>
-		{#if history}<HistoryList {release} {code} events={history.events} />{/if}
 	</div>
-	<section
-		{@attach tile.attach}
-		class={['tile', 'hierarchy', tile.large && 'large']}
-		role={tile.large ? 'dialog' : undefined}
-		aria-modal={tile.large || undefined}
-		aria-labelledby="hierarchy"
-	>
-		<h2 id="hierarchy">
-			{#if tile.large}
-				Hierarchy
-			{:else}
-				<button
-					type="button"
-					class="fold"
-					aria-expanded={!folded}
-					onclick={() => {
-						folded = !folded;
-						storeFold(folded);
-					}}
-				>
-					Hierarchy{folded ? ` (${counted(paths.total, 'path', 'paths')})` : ''}
-				</button>
-			{/if}
-		</h2>
-		<Enlarge {tile} name="Hierarchy" />
-		{#if tile.large}{@render above()}{/if}
-		<HierarchyTree {release} {code} {paths} {api} {chosen} />
-	</section>
+	<Grip {divided} edge="above" label="Divide above and below" controls="{id}-above" />
+	<RelationsSection
+		{release}
+		{concept}
+		{named}
+		{parents}
+		{children}
+		{api}
+		{divided}
+		{view}
+		{onview}
+		{above}
+		bind:chosen
+	/>
 </div>
-
-<RelationsSection {release} {concept} {named} {parents} {children} {api} {view} {onview} {above} bind:chosen />
 <Requests {asked} />

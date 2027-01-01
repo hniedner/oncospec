@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { GraphLegend, GraphView } from '@coding_doc/sveltekg';
 	import { tick, untrack } from 'svelte';
-	import { conceptPath, type Release, type View } from './address';
+	import { conceptPath, type Release } from './address';
 	import { counted } from './concept';
 	import ConceptLink from './ConceptLink.svelte';
 	import { childrenDrawn, MOST, type Edge, type Node } from './graph';
@@ -13,7 +13,6 @@
 		graph: GraphState;
 		release: Release;
 		named: string;
-		view: View;
 		/** How many children the page's concept has. */
 		total: number;
 		filtered: boolean;
@@ -23,7 +22,7 @@
 		large: boolean;
 		onfind: (code: string) => void;
 	}
-	let { graph, release, named, view, total, filtered, rows, large, onfind }: Props = $props();
+	let { graph, release, named, total, filtered, rows, large, onfind }: Props = $props();
 
 	let drawing = $state<GraphView<Node, Edge>>();
 	let root = $state<HTMLDivElement>();
@@ -33,7 +32,7 @@
 	let nodes = $derived(new Map(graph.picture.nodes.map((node) => [node.id, node])));
 	let chosen = $derived(graph.chosen.length === 1 ? nodes.get(graph.chosen[0] ?? '') : undefined);
 	let reading = $derived(chosen !== undefined && graph.reading === chosen.id);
-	let inTable = $derived(view !== 'graph' && !large && rows.some(({ code }) => code === chosen?.id));
+	let inTable = $derived(!large && rows.some(({ code }) => code === chosen?.id));
 	let drawn = $derived(childrenDrawn(graph.picture, page?.id ?? ''));
 	/** An opened concept of which not all children are drawn, with how many there are. */
 	let partly = $derived.by(() => {
@@ -55,19 +54,18 @@
 		act();
 	}
 
-	// The graph is laid out anew for the shape its pane has in another arrangement, or as the whole window, whatever the
-	// reader has moved in it.
-	let shape = $derived(large ? 'window' : view);
-	let laid = untrack(() => shape);
+	// The graph is laid out anew as the whole window and back in its pane, whatever the reader has moved in it. While a
+	// grip moves the pane's edge it keeps its view.
+	let laid = untrack(() => large);
 	$effect(() => {
-		if (shape === laid) return;
-		laid = shape;
-		if (view !== 'table') void tick().then(() => drawing?.relayout());
+		if (large === laid) return;
+		laid = large;
+		void tick().then(() => drawing?.relayout());
 	});
 </script>
 
 {#snippet pageOf(code: string)}
-	<a href={conceptPath(release, code, view)}>Open the page of {nameOf(code)}</a>
+	<a href={conceptPath(release, code)}>Open the page of {nameOf(code)}</a>
 {/snippet}
 
 <div bind:this={root} class="concept-graph" tabindex="-1">

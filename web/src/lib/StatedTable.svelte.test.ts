@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { expect, test, vi } from 'vitest';
 import { Api } from './api.svelte';
+import { Divided } from './divided.svelte';
 import RelationsSection from './RelationsSection.svelte';
 
 // The groups of relations beside a concept's parents and children, over a service whose answers a test can change.
@@ -56,7 +57,8 @@ function section(answers: Record<string, object | Promise<object>>, group?: 'rol
 		parents: { items: [], total: 0, next: null },
 		children: { items: [], total: 0, next: null },
 		api: new Api(fetcher as unknown as typeof fetch),
-		view: { view: 'side', group, filter: '', order: '', page: 1, unknown: [] },
+		divided: new Divided(),
+		view: { group, filter: '', order: '', page: 1, unknown: [] },
 		onview
 	});
 	return { onview, unmount, asked: () => fetcher.mock.calls.map(([path]) => path) };

@@ -37,6 +37,15 @@ apart below the tree, found by that name.
    the first, and a second mark for a header and for a provisional or pending concept. For a retired code a notice says
    when and into what. Under the name stand links to the parents, the first five and the rest on request, and the same
    at the top of a part that fills the window (D46).
+   **Below it stand four panes (#206, D48):** the details (point 2), the hierarchy (3), the relations (4) and their graph.
+   In a window of 900 by 600 px or more each scrolls by itself. The reader divides them with three grips, by mouse, finger
+   or arrow keys: one between details and hierarchy, one between table and graph, and one line between above and below. No
+   pane becomes smaller than a quarter. At the start 40 % of the height is above the line, and "Reset the panes" brings
+   that back. The panes fill what the window leaves under the name, but are never lower than 34rem, or 44rem in a window
+   under 1,100 px, where the lines wrap more; then the page scrolls. At the start the table shows four or more rows at
+   1,440 by 900 px and one or two at 1,280 by 720 px, and a large graph leaves some names out: the line between above and
+   below, or the button in the pane's corner, gives them their room. The details have no such button, since they are text
+   that scrolls. In a smaller window and in print the panes stand one below the other at their own height.
 2. The definition of NCI first, other sources' definitions folded. Synonyms. History, folded.
 3. Hierarchy: one tree (#138), open from the top to the concept along its first paths, one through each parent and at
    least three (D46), with the exact number of paths and of those shown: each is one marked place of the concept in the
@@ -47,7 +56,7 @@ apart below the tree, found by that name.
    not offered to a screen reader, which opens rows with the tree's keys; where it has none (a double tap on a phone
    follows a link), whatever the tree shows can be reached by its links. What is chosen in the table or the graph is
    marked in the tree too, where it is in sight.
-4. Parents and children: table and graph, linked, in one of five arrangements. A neighbour without children is said to
+4. Parents and children: table and graph, linked. A neighbour without children is said to
    have none, in words, and looks like an end in the graph: a bare 0 reads as unknown.
    **Other relations** (#154; the owner agreed to them from two pictures on 2026-12-29) stand in the same section, in
    three groups beside "Parents and children": roles, associations, and what other concepts state of this one. Each is a
@@ -60,7 +69,7 @@ apart below the tree, found by that name.
    26.09d). Only what the release states of the concept itself is shown, not what holds for it through its parents, and
    the page says so.
    "Every member" is every member that has a role: the API numbers the members and does not say how many there are.
-   A change of group takes the graph out of the page, unlike a change of arrangement: the rows chosen, the filter, the
+   A change of group takes the graph out of the page: the rows chosen, the filter, the
    order and the page come back, the drawing's zoom and moved nodes do not.
 5. The API requests behind the page, folded.
 
@@ -122,7 +131,7 @@ Pointing and choosing go both ways between graph and table. Opening a neighbour 
 children and puts it in the middle, up to 500 concepts in all; then the page says that the graph is full and offers to
 open the neighbour as a page. What is opened is not in the address, and the page says so.
 
-**When the arrangement changes,** both views stay in the page and are hidden, never removed (D31).
+**While a grip moves,** the graph keeps its view. It is laid out anew when it fills the window and when it is back.
 
 ## Addresses
 
@@ -142,7 +151,6 @@ A page's address is the API's address of the same thing, without `/terminology`:
 
   | Name     | Values                                                                    | Default              |
   | -------- | ------------------------------------------------------------------------- | -------------------- |
-  | `view`   | `side`, `graph-table`, `table-graph`, `table`, `graph`                    | `side`               |
   | `group`  | `roles`, `associations`, `others`                                         | parents and children |
   | `filter` | text, at most 200 characters                                              | none                 |
   | `order`  | `relation`, `name`, `type`, `children`, with `-` before it for descending | the API's order      |
@@ -151,6 +159,8 @@ A page's address is the API's address of the same thing, without `/terminology`:
   An unknown parameter or value is not followed: the default is shown, and the page says so. A name that is no short word
   is not quoted, since it could say anything.
 
+- **An old `view`** (`side`, `graph-table`, `table-graph`, `table`, `graph`) chose one of five arrangements until D48. Its
+  links open the four panes, and it is taken out of the address.
 - **A data element** (#172) has the release of NCIt in its address, since its concepts, the links to them and what is
   narrower or broader hang on it. The caDSR export is always the current one (D37), so no address names it; the page does.
   What is chosen in the grid stands in `class` and `property`, only together, and `domain`, by the names of the grid's
@@ -163,11 +173,10 @@ A page's address is the API's address of the same thing, without `/terminology`:
     kind of entry".
   - **Not asked for:** data elements that are retired and archived are not listed; the API has them with `retired=include`.
     A change of the release keeps the data element and drops the choice, since the words can differ in another release.
-- **The arrangement goes along** to the next concept, through a search, and to another release; group, filter, order and page do
-  not. Filter, order and page are those of the parents and children; the other groups' own are not in the address.
+- **Group, filter, order and page do not go along** to the next concept, through a search, or to another release. Filter, order and page are those of the parents and children; the other groups' own are not in the address.
 - **The switch of a search goes along** to the next search and to another release, and not to a concept's page. Turning it
   writes the address without a step in the browser's history; the results stay as they are.
-- **Not in it:** the divider's place, and what was opened or moved in the graph.
+- **Not in it:** the places of the grips, and what was opened or moved in the graph.
 - **While the reader types a filter** the address is written at most four times a second: WebKit refuses more than 100
   writes in 10 seconds, and then follows no link (#119).
 - **What the server answers.** A page is one built shell. The server gives it for `/` and for a GET whose first part has
@@ -266,12 +275,12 @@ WCAG 2.2, level AA.
 
 - Whatever the graph can do can also be done from the table or the graph as text.
 - No meaning rests on colour alone: "Retired" is a word, a parent is called a parent.
-- After a move to another concept the focus is on its heading. A change of arrangement keeps focus and scroll places.
-- With the graph above the table, Tab reaches the table first. This is a known departure from WCAG 2.4.3: moving the
-  elements would lose what the user has set in them (D31).
+- After a move to another concept the focus is on its heading. Moving a grip keeps focus and scroll places.
+- Tab goes through the panes as they are read: details, hierarchy, table, graph.
 - "Skip the table", the first Tab stop of the table, leads to the graph: a page of the table has a hundred stops.
-- The divider moves by arrow keys. Each arrangement has a name for a screen reader and a tooltip.
-- At 400 % zoom, or in a window under 900 px, the views stand one below the other and the page scrolls.
+- Each grip has a name for a screen reader and a tooltip. It moves by arrow keys, Home and End, and a press without a
+  drag takes it on to the next of three places.
+- At 400 % zoom, or in a window under 900 by 600 px, the views stand one below the other and the page scrolls.
 - Reduced motion and the system's light or dark setting are followed.
 - **Open:** a test by a person with a screen reader on Windows. Nobody has been found for it yet.
 
@@ -287,13 +296,13 @@ WCAG 2.2, level AA.
 - **The browser's console** holds no error and no refusal of the policy; a browser test holds that. The browsers' own
   warnings about the drawing are not covered: Firefox tells of a WebGL context that is given back and of slower drawing,
   headless Chromium of a wait for the graphics card. None has an effect that was seen (#118, told to SvelteKG).
-- The pages use only the public API (D31), read only, with no account and no cookie. The browser keeps the divider's
-  place for each arrangement and whether the hierarchy is folded, and nothing else.
+- The pages use only the public API (D31), read only, with no account and no cookie. The browser keeps the places
+  of the three grips and whether the hierarchy is folded, and nothing else.
 
 ## Built with
 
 SvelteKit with TypeScript, built to static files (`adapter-static`), served by `oncospec serve` when asked for (#114).
 SvelteKit, because ONTOPRISM's pages, the model for these (D7), use it, and because it brings addresses, history and
 the announcement of a new page to screen readers, which plain Svelte would leave to us. If its weight breaks the first
-limit, that choice is looked at again before a page is built on it. Look and colours follow ONTOPRISM; the arrangement
-follows the mockup the owner approved.
+limit, that choice is looked at again before a page is built on it. Look and colours follow ONTOPRISM; the panes
+follow the picture the owner approved (D48).

@@ -1,10 +1,9 @@
 <script lang="ts">
 	import '@coding_doc/sveltedt/styles.css';
 	import { DataTable, type DataTableColumn } from '@coding_doc/sveltedt';
-	import { setContext, tick } from 'svelte';
-	import { releaseName, STAGES, type Release, type Switches, type View } from './address';
+	import { tick } from 'svelte';
+	import { releaseName, STAGES, type Release, type Switches } from './address';
 	import { ProblemError } from './api.svelte';
-	import { ARRANGEMENT, type Arrangement } from './arrangement';
 	import { counted, typeWords } from './concept';
 	import ConceptLink from './ConceptLink.svelte';
 	import Marks from './Marks.svelte';
@@ -17,12 +16,10 @@
 		release: Release;
 		text: string;
 		search: Search;
-		view: View;
 		switches: Switches;
 	}
-	let { release, text, search, view, switches }: Props = $props();
+	let { release, text, search, switches }: Props = $props();
 	let nearby = $derived(switches.nearby);
-	setContext<Arrangement>(ARRANGEMENT, () => view);
 
 	let found = $derived(search.found);
 	let hits = $derived(found?.hits.shown ?? []);
@@ -93,7 +90,7 @@
 
 <h1 tabindex="-1">{heading}</h1>
 {#if search.found}
-	<Stages {release} {text} {view} {switches} left={search.left} {hits} />
+	<Stages {release} {text} {switches} left={search.left} {hits} />
 	{#if search.meaning}
 		<p class="quiet">Best match first, by words and meaning together, in OncoSpec's order, not NCIt's.</p>
 		<details>

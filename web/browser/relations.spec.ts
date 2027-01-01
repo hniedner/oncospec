@@ -223,13 +223,13 @@ test('where the relations do not come, the page stands without numbers and "Try 
 	await expect(bodyRows(page)).toHaveCount(8);
 });
 
-test('another group shows its table alone over the whole width, without the arrangement buttons', async ({ page }) => {
+test('another group shows its table alone over the whole width, without a graph', async ({ page }) => {
 	await openGroup(page, 'C620', 'Roles');
 
 	await expect(bodyRows(page)).toHaveCount(8);
 	await expect(table(page)).toHaveCount(1);
-	await expect(page.getByRole('group', { name: 'Arrangement' })).toHaveCount(0);
 	await expect(region(page, 'Graph')).toHaveCount(0);
+	await expect(page.getByRole('separator', { name: 'Divide table and graph' })).toHaveCount(0);
 	await expect
 		.poll(async () => {
 			const all = await page.getByRole('main').boundingBox();
@@ -238,7 +238,7 @@ test('another group shows its table alone over the whole width, without the arra
 		})
 		.toBeGreaterThan(0.9);
 	await button(page, 'Parents and children').click();
-	await expect(page.getByRole('group', { name: 'Arrangement' })).toBeVisible();
+	await expect(page.getByRole('separator', { name: 'Divide table and graph' })).toBeVisible();
 });
 
 // The address
@@ -278,22 +278,18 @@ test('an unknown group in the address is named, and the parents and children are
 	await expect(rowOf(page, 'C6000')).toBeVisible();
 });
 
-for (const view of ['', '?view=table']) {
-	test(`the next concept opens with its parents and children, ${view || 'in the usual arrangement'}`, async ({
-		page
-	}) => {
-		await page.goto(`${at('C620')}${view}`);
-		await button(page, 'Roles').click();
-		const next = table(page).getByRole('link', { name: 'Unwanted Finding' });
-		await expect(next).toHaveAttribute('href', `${at('C622')}${view}`);
+test('the next concept opens with its parents and children', async ({ page }) => {
+	await page.goto(at('C620'));
+	await button(page, 'Roles').click();
+	const next = table(page).getByRole('link', { name: 'Unwanted Finding' });
+	await expect(next).toHaveAttribute('href', at('C622'));
 
-		await next.click();
+	await next.click();
 
-		await expect(heading(page)).toHaveText('Unwanted Finding');
-		await pressed(page, 'Parents and children');
-		await expect(page).toHaveURL(`${at('C622')}${view}`);
-	});
-}
+	await expect(heading(page)).toHaveText('Unwanted Finding');
+	await pressed(page, 'Parents and children');
+	await expect(page).toHaveURL(at('C622'));
+});
 
 test('the group does not go along to another release', async ({ page }) => {
 	await openGroup(page, 'C620', 'Stated by other concepts');

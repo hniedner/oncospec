@@ -99,14 +99,12 @@ test('folded, definition, synonyms and history take the whole width, and the lin
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await folded(page);
 
-	for (const name of ['Definition', 'Synonyms', 'History']) {
-		await expect.poll(margins(page, name)).toEqual([0, 0]);
-		await expect.poll(below(page, name)).toBeGreaterThanOrEqual(0);
-	}
+	await expect.poll(margins(page, 'Details')).toEqual([0, 0]);
+	await expect.poll(below(page, 'Details')).toBeGreaterThanOrEqual(0);
 	await fold(page).click();
 	await isOpen(page);
-	// Unfolded they are two halves again, as before.
-	await expect.poll(async () => (await margins(page, 'Definition')())[1]).toBeGreaterThan(500);
+	// Unfolded the two stand side by side again.
+	await expect.poll(async () => (await margins(page, 'Details')())[1]).toBeGreaterThan(500);
 });
 
 test('the line of a concept with one path says "(1 path)"', async ({ page }) => {

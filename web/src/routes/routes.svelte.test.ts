@@ -345,7 +345,7 @@ test('on the page of a search another release searches the same text, and the fi
 	await fireEvent.change(screen.getByRole('combobox', { name: 'Release' }), { target: { value: '1' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
 
-	expect(kit.goto.mock.calls).toEqual([['/ncit@26.08e/search?q=kin&view=table']]);
+	expect(kit.goto.mock.calls).toEqual([['/ncit@26.08e/search?q=kin']]);
 });
 
 test('the switch of a search writes the address alone, and goes along to another release', async () => {
@@ -400,8 +400,8 @@ describe('a search', () => {
 		const fetch = answers({ [`${concepts}:search`]: () => Response.json({ ...first, total: 1 }), ...known });
 		const found = await searched(`${text}&view=graph`, fetch).catch((thrown: unknown) => thrown);
 
-		if (opens) expect(isRedirect(found) && found.location).toBe('/ncit@26.09d/concepts/C9?view=graph');
-		else expect(found).toMatchObject({ kind: 'search', text, view: 'graph', attribution: 'NCIt' });
+		if (opens) expect(isRedirect(found) && found.location).toBe('/ncit@26.09d/concepts/C9');
+		else expect(found).toMatchObject({ kind: 'search', text, attribution: 'NCIt' });
 	});
 
 	test.each([
@@ -670,7 +670,7 @@ test.each([
 	expect(kit.goto).not.toHaveBeenCalled();
 });
 
-test('the code of the open concept goes nowhere; another takes the arrangement of the address along', async () => {
+test('the code of the open concept goes nowhere; another is searched, without the old `view`', async () => {
 	layout({ release: 'ncit@26.09d', code: 'C15' }, '?view=table', { kind: 'concept' });
 	const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Find a name or a code' });
 
@@ -680,7 +680,7 @@ test('the code of the open concept goes nowhere; another takes the arrangement o
 	await fireEvent.input(field, { target: { value: 'C9' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
 
-	expect(kit.goto.mock.calls).toEqual([['/ncit@26.09d/search?q=C9&view=table']]);
+	expect(kit.goto.mock.calls).toEqual([['/ncit@26.09d/search?q=C9']]);
 });
 
 test.each([

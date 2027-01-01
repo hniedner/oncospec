@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { beforeEach, expect, test, vi } from 'vitest';
-import type { View } from './address';
 import { ProblemError } from './api.svelte';
 import ConceptGraph from './ConceptGraph.svelte';
 import { GraphState, type Neighbours } from './graph.svelte';
@@ -27,14 +26,13 @@ const release = { terminology: 'ncit', version: '26.09d', current: true };
 const item = (code: string, name: string) => ({ code, name, stage: 'active' as const, childCount: 0, edges: [] });
 const around: Neighbours = { parents: [item('C7', 'Above')], children: [] };
 
-function shown(view: View = 'side', read = () => Promise.resolve(around), total = 1) {
+function shown(read = () => Promise.resolve(around), total = 1) {
 	const rows = rowsOf([item('C1', 'Parent one')], [item('C2', 'Child one')]);
 	const graph = new GraphState({ code: 'C9', name: 'Middle', childCount: total }, () => rows, read);
 	const props = {
 		graph,
 		release,
 		named: 'C9 Middle',
-		view,
 		total,
 		filtered: false,
 		large: false,
@@ -80,26 +78,22 @@ test('what is pointed at and chosen in the table reaches the graph, as the same 
 	expect(given('nodes')).toBe(nodes);
 });
 
-test('the graph is laid out anew at each change of arrangement, once it is in sight', async () => {
+test('the graph is laid out anew when it fills the window and when it is back, and at nothing else', async () => {
 	const { rerender, props } = shown();
 	await tick();
 	expect(drawing.relayout).not.toHaveBeenCalled();
 
-	await rerender({ ...props, view: 'graph' });
+	await rerender({ ...props, large: true });
 	await vi.waitFor(() => {
 		expect(drawing.relayout).toHaveBeenCalledTimes(1);
 	});
-	await rerender({ ...props, view: 'table' });
+	await rerender({ ...props, large: true, filtered: true });
 	await tick();
 	expect(drawing.relayout).toHaveBeenCalledTimes(1);
-	await rerender({ ...props, view: 'table-graph' });
+	await rerender({ ...props, large: false });
 	await vi.waitFor(() => {
 		expect(drawing.relayout).toHaveBeenCalledTimes(2);
 	});
-	// The same again, as when something else of the page changes, is no change
-	await rerender({ ...props, view: 'table-graph', filtered: true });
-	await tick();
-	expect(drawing.relayout).toHaveBeenCalledTimes(2);
 });
 
 test('the graph chooses, points, opens and lets go by what the drawing tells', async () => {
@@ -142,7 +136,7 @@ const link = (name: string) => screen.queryByRole('link', { name })?.getAttribut
 
 test('a failed read is said, and "Try again" reads once more', async () => {
 	let answers = false;
-	const { graph } = shown('side', () => (answers ? Promise.resolve(around) : Promise.reject(new ProblemError('away'))));
+	const { graph } = shown(() => (answers ? Promise.resolve(around) : Promise.reject(new ProblemError('away'))));
 
 	void graph.open('C1');
 	await vi.waitFor(() => {
@@ -158,7 +152,7 @@ test('a failed read is said, and "Try again" reads once more', async () => {
 });
 
 test('a graph without room says so and offers the page of the concept', async () => {
-	const { graph } = shown('side', () => Promise.resolve({ parents: many(600), children: [] }));
+	const { graph } = shown(() => Promise.resolve({ parents: many(600), children: [] }));
 
 	await graph.open('C1');
 	await tick();
@@ -175,7 +169,7 @@ test('the lines say what is left out, of the page and of an opened concept', asy
 		() => rows,
 		() => Promise.resolve({ parents: [], children: many(40) })
 	);
-	const props = { graph, release, named: 'C9', view: 'side' as const, total: 41, filtered: true, rows };
+	const props = { graph, release, named: 'C9', total: 41, filtered: true, rows };
 	render(ConceptGraph, { ...props, large: false, onfind: vi.fn() });
 	expect(screen.getByText('40 of 41 children drawn; choose others in the table')).toBeTruthy();
 	expect(screen.getByText('The filter narrows the table, not the graph.')).toBeTruthy();
@@ -225,7 +219,6 @@ test('where the release does not say whether a concept has children, the graph d
 		release,
 		named: 'C9 Middle',
 		large: false,
-		view: 'side',
 		total: 1,
 		filtered: false,
 		rows,

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { expect, test, vi } from 'vitest';
 import { Api } from './api.svelte';
+import { Divided } from './divided.svelte';
 import RelationsSection from './RelationsSection.svelte';
 
 // The table and the graph together. A stand-in for the drawing records what it is given.
@@ -32,7 +33,8 @@ async function section() {
 				)
 			)
 		),
-		view: { view: 'side', filter: '', order: '', page: 1, unknown: [] },
+		divided: new Divided(),
+		view: { filter: '', order: '', page: 1, unknown: [] },
 		onview: vi.fn()
 	});
 	await waitFor(() => {
@@ -118,7 +120,8 @@ async function withMissingParent() {
 			asked.push(path as string);
 			return Promise.resolve(Response.json(answer(path as string)));
 		}),
-		view: { view: 'side', filter: '', order: '', page: 1, unknown: [] },
+		divided: new Divided(),
+		view: { filter: '', order: '', page: 1, unknown: [] },
 		onview: vi.fn()
 	});
 	await waitFor(() => {

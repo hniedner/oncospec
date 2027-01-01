@@ -2193,8 +2193,9 @@ are great"). Built with #206: the tree first, by the owner's wish, and the panes
 - **Each of the four inner edges has a grip.** The upper and the lower pair divide on their own, and the line between
   above and below moves as one: with two heights the panes would overlap or leave gaps. At the start 40 % of the height is
   above the line, so that the table and the graph have more room; "Reset the panes" brings that back.
-- **The five arrangement buttons of D31 go.** A pane fills the window by the button in its corner, and links with an old
-  arrangement still work.
+- **The five arrangement buttons of D31 go.** A pane fills the window by the button in its corner. Links with an old
+  arrangement still work: they open the four panes, also where they asked for the table or the graph alone, and `view`
+  leaves the address.
 
 ## D49 · A fault in a single record is shown at that record (owner, 2027-01-01)
 

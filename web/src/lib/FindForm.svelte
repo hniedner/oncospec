@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
-	import { sameSearch, searchPath, spaced, type Release, type Switches, type View } from './address';
+	import { sameSearch, searchPath, spaced, type Release, type Switches } from './address';
 
 	interface Props {
 		release: Release;
@@ -9,11 +9,10 @@
 		open: string | undefined;
 		/** What the open page has searched for, where it is that of a search. */
 		searched: string;
-		arrangement: View;
 		/** How the switches of the open search stand. */
 		switches: Switches;
 	}
-	let { release, open, searched, arrangement, switches }: Props = $props();
+	let { release, open, searched, switches }: Props = $props();
 	let without = $derived(!release.meaning);
 	let text = $state('');
 	let refusal = $state('');
@@ -38,11 +37,11 @@
 			document.querySelector<HTMLElement>('main h1')?.focus();
 		} else {
 			// The page of the search leads on to a concept where the text is the code of one.
-			await goto(searchPath(release, wanted, arrangement, switches));
+			await goto(searchPath(release, wanted, switches));
 		}
 	}
 
-	const turned = (change: Partial<Switches>) => searchPath(release, searched, arrangement, { ...switches, ...change });
+	const turned = (change: Partial<Switches>) => searchPath(release, searched, { ...switches, ...change });
 
 	/** Writes the switch into the address; what is searched stays, and so does what is being typed. */
 	async function turnNearby() {

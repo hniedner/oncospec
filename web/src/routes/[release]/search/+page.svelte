@@ -10,5 +10,5 @@
 </script>
 
 {#key data.search}
-	<SearchPage release={data.release} text={data.text} search={data.search} view={data.view} {switches} />
+	<SearchPage release={data.release} text={data.text} search={data.search} {switches} />
 {/key}
