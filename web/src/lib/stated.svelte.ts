@@ -66,7 +66,7 @@ export class Stated {
 		if (group === 'others') return total;
 		const first = items.findIndex(({ kind }) => kind.type === 'association');
 		if (first === -1) return undefined;
-		return group === 'roles' ? first : total - first;
+		return group === 'roles' ? distinct(items.slice(0, first)).length : total - first;
 	}
 
 	/** Reads what the table of a group needs: all of its list, and the kinds. A second call reads what did not come. */
