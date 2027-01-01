@@ -28,15 +28,15 @@
 				{#each primaryFirst(concepts) as concept, at (at)}
 					{const { code, name, check, primary, system } = $derived(concept)}
 					<li>
-						{#if check && check.status !== 'absent'}
+						{#if check && check.stage !== 'absent'}
 							<ConceptLink {release} concept={{ code: code.trim(), name }} />
 						{:else}
 							{name ?? code}
 						{/if}
 						{#if name}<code>{code}</code>{/if}
 						{#if primary}<span class="quiet">primary</span>{/if}
-						{#if check?.status === 'retired'}<span class="tag retired">Retired</span>{/if}
-						{#if check?.status === 'absent'}
+						{#if check?.stage === 'retired'}<span class="tag retired">Retired</span>{/if}
+						{#if check?.stage === 'absent'}
 							<span class="quiet">not in {releaseName(release)}</span>
 						{:else if !check}
 							<span class="quiet">{system === 'unknown' ? 'terminology not stated' : system}</span>
