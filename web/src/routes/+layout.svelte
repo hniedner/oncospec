@@ -2,7 +2,7 @@
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import '../app.css';
-	import { namedRelease, partsTold, readTableAddress, searchedText } from '#lib/address.ts';
+	import { namedRelease, nearbyAsked, partsTold, readTableAddress, searchedText } from '#lib/address.ts';
 	import FindForm from '#lib/FindForm.svelte';
 	import ReleaseChoice from '#lib/ReleaseChoice.svelte';
 	import { way } from '#lib/way.ts';
@@ -27,13 +27,16 @@
 	let arrangement = $derived(
 		page.params.code || searched ? readTableAddress((page.shallow?.url ?? page.url).searchParams).view : 'side'
 	);
+	// The switch of the page of a search, as it stands in the address now.
+	let nearby = $derived(searched !== '' && nearbyAsked(page.shallow?.url ?? page.url));
 	// The pages of a concept and of a data element read their parameters themselves and say which they do not know. The page of a code that the release
 	// does not hold and the page of a search keep a known `view`, to carry it on.
 	let unknown = $derived.by(() => {
 		const { kind } = page.data as { kind?: string };
 		if (kind === 'concept' || page.params.item) return [];
 		const searches = page.url.pathname.endsWith('/search');
-		const names = [...new Set(page.url.searchParams.keys())].filter((name) => !searches || name !== 'q');
+		const known = searches ? ['q', ...(nearbyAsked(page.url) ? ['nearby'] : [])] : [];
+		const names = [...new Set(page.url.searchParams.keys())].filter((name) => !known.includes(name));
 		if ((kind !== 'absent' && !searches) || readTableAddress(page.url.searchParams).unknown.includes('view'))
 			return names;
 		return names.filter((name) => name !== 'view');
@@ -53,7 +56,7 @@
 
 <header>
 	<a class="home" href="/" data-sveltekit-reload={data.away ? '' : 'off'}>OncoSpec</a>
-	{#if release}<FindForm {release} {open} {searched} {arrangement} />{/if}
+	{#if release}<FindForm {release} {open} {searched} {arrangement} {nearby} />{/if}
 	{#if data.releases.length}<ReleaseChoice
 			releases={data.releases}
 			{release}
@@ -61,6 +64,7 @@
 			item={page.params.item}
 			{searched}
 			{arrangement}
+			{nearby}
 		/>{/if}
 </header>
 

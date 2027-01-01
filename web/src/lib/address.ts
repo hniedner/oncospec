@@ -37,10 +37,19 @@ export const elementPath = ({ terminology, version }: Release, item: string) =>
 
 export const isItem = (text: string) => /^[1-9][0-9]{0,9}@[0-9]{1,4}(\.[0-9]{1,4})?$/.test(text);
 
-/** The page of a search for a text; the arrangement the reader is in goes along, for the concept they choose there. */
-export function searchPath({ terminology, version }: Release, text: string, view: View = 'side'): string {
+/**
+ * The page of a search for a text; the arrangement the reader is in goes along, for the concept they choose there.
+ * `nearby` is the switch "Nearby concepts", which stays as it is from one search to the next.
+ */
+export function searchPath(
+	{ terminology, version }: Release,
+	text: string,
+	view: View = 'side',
+	nearby = false
+): string {
 	const params = new URLSearchParams({ q: text });
 	if (view !== 'side') params.set('view', view);
+	if (nearby) params.set('nearby', 'on');
 	return `/${terminology}@${version}/search?${params.toString()}`;
 }
 
@@ -54,6 +63,10 @@ export function searchedText({
 }): string {
 	return /^\/[^/]+\/search$/.test(pathname) ? spaced(searchParams.get('q') ?? '') : '';
 }
+
+/** Whether an address of a search has the switch "Nearby concepts" on. */
+export const nearbyAsked = ({ searchParams }: { searchParams: Pick<URLSearchParams, 'get'> }) =>
+	searchParams.get('nearby') === 'on';
 
 export const spaced = (text: string) => text.trim().replace(/\s+/g, ' ');
 

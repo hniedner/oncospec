@@ -2005,3 +2005,26 @@ statuses and schemes (B7), and related data elements (B14). Its rules are D36, D
   list of related elements is symmetric, which words are equally close, how a code is written) and in the sentence for
   a walk that began without an NCIt release, or stands as a gap on the threat page.
 - **Not checked:** cost by somebody independent (D28, #107).
+
+## D43 · Search gets two switches: by meaning, and nearby concepts of the hierarchy (owner, 2026-12-31)
+
+The owner's words, 31 December 2026, about 14:45 PST, to the executive project supervisor, who relayed them, on whether
+the search by words and meaning together (S1, `hybrid`) moves from "later" into the first version: "it should be in the
+first version ... we should have an option for the user to select semantic search on and off, and we should also enable
+graph expansion with the option to toggle it on or off". Both can be combined. To the proposal below: "proceed as proposed".
+
+- **Two independent switches** on the page of a search, kept in its address, so a link gives the same page. Each of
+  the four combinations answers within one second for four people at once.
+- **By meaning** is on where it is installed. Off, the search is by words as before (A8). Its route is S1 with
+  `mode=hybrid`, built after this; until then `mode=lexical` is not built there either and A8 is the search by words. That
+  is an order of building (the advisor's ruling, the same day), not a change of scope.
+- **Nearby concepts** is off at first, since it shows what nobody asked for in words. It takes one step in the
+  hierarchy from the best results: parents, children and siblings. They stand in a section of their own, never in
+  the ranking. Each result, and each nearby concept, says how it was found.
+- **Other relations** (roles, associations) are a question for later.
+- **A read of its own, A18,** and not a parameter of the searches (the advisor's ruling, the same day): A8 searches in
+  processes that hold no connection of the store (D41), which this read needs; and where it fails or is slow, the
+  results still come. It takes one to three codes and gives at most 10 concepts for each group, with the group's total.
+  Leaving out a nearby concept that is among the results shown is the page's part.
+- **The idea is old:** a thesaurus that widens a search by broader and narrower terms has long been used in searching the
+  medical literature. What differs here is that the widened part never mixes with what the text itself found.

@@ -107,7 +107,7 @@ A page's address is the API's address of the same thing, without `/terminology`:
 | --- | --- |
 | Start | `/` for the current release, `/ncit@26.09d` for a chosen one |
 | A concept | `/ncit@26.09d/concepts/C4817` |
-| A search | `/ncit@26.09d/search?q=herceptin` |
+| A search | `/ncit@26.09d/search?q=herceptin`; with the switch "Nearby concepts" on, `&nearby=on` (D43) |
 | A data element | `/ncit@26.09d/data-elements/2181650@1`: read from the caDSR export that is current, its concepts with this NCIt release |
 
 - **The release is always in it,** but for the start page of the current one. `/ncit@current/concepts/C4817` is accepted
@@ -139,6 +139,8 @@ A page's address is the API's address of the same thing, without `/terminology`:
     A change of the release keeps the data element and drops the choice, since the words can differ in another release.
 - **The arrangement goes along** to the next concept, through a search, and to another release; group, filter, order and page do
   not. Filter, order and page are those of the parents and children; the other groups' own are not in the address.
+- **The switch of a search goes along** to the next search and to another release, and not to a concept's page. Turning it
+  writes the address without a step in the browser's history; the results stay as they are.
 - **Not in it:** the divider's place, and what was opened or moved in the graph.
 - **While the reader types a filter** the address is written at most four times a second: WebKit refuses more than 100
   writes in 10 seconds, and then follows no link (#119).

@@ -10,8 +10,10 @@
 		/** What the open page has searched for, where it is that of a search. */
 		searched: string;
 		arrangement: View;
+		/** Whether the search open on the page shows the nearby concepts too. */
+		nearby: boolean;
 	}
-	let { release, open, searched, arrangement }: Props = $props();
+	let { release, open, searched, arrangement, nearby }: Props = $props();
 	let text = $state('');
 	let refusal = $state('');
 
@@ -34,8 +36,13 @@
 			document.querySelector<HTMLElement>('main h1')?.focus();
 		} else {
 			// The page of the search leads on to a concept where the text is the code of one.
-			await goto(searchPath(release, wanted, arrangement));
+			await goto(searchPath(release, wanted, arrangement, nearby));
 		}
+	}
+
+	/** Writes the switch into the address; what is searched stays, and so does what is being typed. */
+	async function turn() {
+		await goto(searchPath(release, searched, arrangement, !nearby), { shallow: true, replace: true });
 	}
 </script>
 
@@ -52,5 +59,11 @@
 		aria-invalid={refusal !== ''}
 	/>
 	<button>Find</button>
+	{#if searched}
+		<label class="switch">
+			<input type="checkbox" role="switch" checked={nearby} onchange={turn} />
+			Nearby concepts <span class="quiet" aria-hidden="true">{nearby ? 'on' : 'off'}</span>
+		</label>
+	{/if}
 	<span id="refusal" role="alert">{refusal}</span>
 </form>

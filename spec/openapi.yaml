@@ -1390,6 +1390,107 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/storeUnavailableHead'
+  '/terminology/{t}@{v}/concepts:nearby':
+    get:
+      operationId: 'getNearbyConcepts'
+      x-operation: 'A18'
+      summary: 'The concepts one step away from up to three others in the terminology''s own hierarchy, in three groups.'
+      description: >-
+        What a page of search results shows beside them: the parents, the children and the siblings of the concepts
+        `codes` names, one step over a parent edge of either kind (`Edge`). A sibling is another child of one of its
+        parents. Each group states its total and holds at most 10 concepts; the rest is read from the lists of the
+        concept itself (A4).
+
+        A concept stands once, in the first group that reaches it (`parents`, `children`, `siblings`), and `of` names
+        the first of `codes` for which that is so: in `parents` it is a parent of `of`. None of `codes` stands in a group. Within a group the concepts of the
+        first code come first, each code's by code number.
+
+        Nothing is searched or ranked here. The groups are derived from the release's own edges; this project adds
+        them (docs/DECISIONS.md, D43).
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/nearbyCodes'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The three groups, in the content state they were read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NearbyConcepts'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headNearbyConcepts'
+      x-operation: 'A18'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/nearbyCodes'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the nearby concepts answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
   '/terminology/{t}@{v}/relationship-kinds':
     get:
       operationId: 'getRelationshipKinds'
@@ -3854,6 +3955,17 @@ components:
         type: 'string'
         pattern: '^[A-Za-z0-9_-]+$'
         maxLength: 512
+    nearbyCodes:
+      name: 'codes'
+      in: 'query'
+      required: true
+      description: >-
+        One to three concept codes, each of the form of `code`, separated by commas, each once. Their order counts: see
+        the operation.
+      schema:
+        type: 'string'
+        pattern: '^C[1-9][0-9]{0,8}(,C[1-9][0-9]{0,8}){0,2}$'
+        maxLength: 32
     searchText:
       name: 'q'
       in: 'query'
@@ -4662,6 +4774,70 @@ components:
             The next page's cursor; null on the last page. It continues only the same text and match on the same
             release, index and ranking.
           type: ['string', 'null']
+    NearbyConcepts:
+      description: 'The concepts one step away from those asked for, in three groups.'
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'codes', 'parents', 'children', 'siblings']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        codes:
+          description: 'The codes asked for, in their order.'
+          type: 'array'
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          items:
+            type: 'string'
+        parents:
+          $ref: '#/components/schemas/NearbyGroup'
+        children:
+          $ref: '#/components/schemas/NearbyGroup'
+        siblings:
+          $ref: '#/components/schemas/NearbyGroup'
+    NearbyGroup:
+      type: 'object'
+      additionalProperties: false
+      required: ['total', 'concepts']
+      properties:
+        total:
+          description: 'The number of concepts in the whole group, of which `concepts` holds the first 10.'
+          type: 'integer'
+          minimum: 0
+        concepts:
+          type: 'array'
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/NearbyConcept'
+    NearbyConcept:
+      description: >-
+        A concept one step away: its summary as A2 projects it (absent fields as there, and only `code` and `of` where
+        the release holds no concept of that code), whether it is active, the number of its children, and the concept
+        it is reached from.
+      type: 'object'
+      additionalProperties: false
+      required: ['code', 'of']
+      properties:
+        code:
+          type: 'string'
+        name:
+          $ref: '#/components/schemas/Concept/properties/name'
+        status:
+          $ref: '#/components/schemas/Concept/properties/status'
+        semanticTypes:
+          $ref: '#/components/schemas/Concept/properties/semanticTypes'
+        deprecated:
+          $ref: '#/components/schemas/Concept/properties/deprecated'
+        active:
+          $ref: '#/components/schemas/Reached/properties/active'
+        childCount:
+          $ref: '#/components/schemas/Related/properties/childCount'
+        of:
+          description: 'The first of the codes asked for to which it stands as its group says: whose parent, child or sibling it is.'
+          type: 'string'
     TopConceptList:
       description: >-
         A page of the concepts without a parent. See `ChildList` for paging; the list is of the release and names no

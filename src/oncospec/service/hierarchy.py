@@ -1,5 +1,6 @@
 """The hierarchy routes: a concept's parents, children, ancestors, descendants and paths to a root in NCIt's own
-hierarchy (A4), and the hierarchy's top concepts (A17), paged by cursor (X4).
+hierarchy (A4), and the hierarchy's top concepts (A17), paged by cursor (X4); and the concepts one step away from
+several (A18), which are not paged.
 
 A list's answer names its content state (X1), carries the licence statement (X8) and its total, and names the next
 page by a path pinned to the release read and by the bare cursor, both null on the last page. An item is A2's summary
@@ -35,6 +36,7 @@ from fastapi.responses import Response  # noqa: TC002 (FastAPI resolves a route'
 from oncospec import hierarchy
 from oncospec import queries
 from oncospec import store
+from oncospec.contract import max_length
 from oncospec.contract import pattern
 from oncospec.service.answers import CodeParam
 from oncospec.service.answers import CursorParam
@@ -59,6 +61,8 @@ if TYPE_CHECKING:
 
 PAGE: Final = 100
 """The fixed page size of every A4 list."""
+NEARBY: Final = 10
+"""The most concepts in a group of A18."""
 
 type _List = Literal['parents', 'children', 'ancestors', 'descendants', 'paths', 'top-concepts']
 type _Key = str | tuple[int, str] | int
@@ -83,6 +87,7 @@ NOT_ISSUED: Final = 'the cursor is not one this service issued'
 # zero (int() would read `1_0` as 10 and ` 01` as 1), at most 20 of them: past any 64-bit integer (2**63 is answered,
 # #36), deeper than any hierarchy, and short enough that every cursor it is part of fits the contract's maxLength.
 _MaxDepth = Annotated[str | None, Query(alias='maxDepth', pattern=r'^[1-9][0-9]{0,19}$')]
+_CodesParam = Annotated[str, Query(alias='codes', pattern=pattern('nearbyCodes'), max_length=max_length('nearbyCodes'))]
 
 
 @dataclass(frozen=True)
@@ -320,6 +325,35 @@ class Hierarchy:
             'nextCursor': next_cursor,
         }
         return tagged(request, body, read_headers(request, v, pinned))
+
+    async def get_nearby(self, request: Request, t: TerminologyParam, v: VersionParam, asked: _CodesParam) -> Response:
+        """A18: the parents, children and siblings of the concepts `asked` for in the state `t@v`."""
+        check_query(request, frozenset({'codes'}))
+        codes = asked.split(',')
+        if len(set(codes)) != len(codes):
+            raise ProblemError('invalid-request', 'codes takes one to three concept codes, each once')
+        async with within(self.reads, 'A18') as read:
+            state, answer = await resolved(read, t, v)
+            try:
+                groups = await hierarchy.nearby(read.connection, state, codes, limit=NEARBY)
+            except hierarchy.UnknownCodeError as error:
+                raise unknown_concept(state, error.code, answer) from error
+        body: dict[str, object] = {
+            'state': answer,
+            'license': license_of(answer),
+            'codes': codes,
+            **{
+                step: {
+                    'total': group.total,
+                    'concepts': [
+                        {**item_summary(it.code, it.document), **_counted(it.children), 'of': it.of}
+                        for it in group.concepts
+                    ],
+                }
+                for step, group in groups.items()
+            },
+        }
+        return tagged(request, body, read_headers(request, v, f'/terminology/{t}@{state.version}/concepts:nearby'))
 
     async def _answer(self, request: Request, asked: _Asked, code: str, cursor: str | None) -> Response:
         check_query(request, frozenset({'cursor', 'maxDepth'} if asked.name == 'descendants' else {'cursor'}))

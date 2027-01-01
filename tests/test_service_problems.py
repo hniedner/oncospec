@@ -64,6 +64,7 @@ MEMBERS: Final = VALUE_SET + '/members'
 KINDS: Final = '/terminology/ncit@26.09d/relationship-kinds'
 HISTORY: Final = C + '/history'
 TOP_CONCEPTS: Final = '/terminology/ncit@26.09d/top-concepts'
+NEARBY: Final = '/terminology/ncit@26.09d/concepts:nearby?codes=C12578'
 STATUSES: Final = '/terminology/ncit@26.09d/concept-statuses'
 TYPES: Final = '/terminology/ncit@26.09d/semantic-types'
 SEARCH: Final = '/terminology/ncit@26.09d/concepts:search?q=neoplasm&match=any'
@@ -111,6 +112,8 @@ INVALID: Final = (
         'top concepts in a version that starts with a hyphen': TOP_CONCEPTS.replace('26.09d', '-x'),
         'top concepts in a terminology in upper case': TOP_CONCEPTS.replace('ncit', 'NCIT'),
         'top concepts with a parameter': f'{TOP_CONCEPTS}?color=blue',
+        'nearby concepts in a version that starts with a hyphen': NEARBY.replace('26.09d', '-x'),
+        'nearby concepts in a terminology in upper case': NEARBY.replace('ncit', 'NCIT'),
         'a search in a version that starts with a hyphen': SEARCH.replace('26.09d', '-x'),
         'a search in a terminology in upper case': SEARCH.replace('ncit', 'NCIT'),
     }
@@ -139,6 +142,8 @@ UNKNOWN_ROUTES: Final = {
     'relationship kinds in an empty version': '/terminology/ncit@/relationship-kinds',
     'top concepts in an empty terminology': '/terminology/@26.09d/top-concepts',
     'top concepts in an empty version': '/terminology/ncit@/top-concepts',
+    'nearby concepts in an empty terminology': '/terminology/@26.09d/concepts:nearby?codes=C1',
+    'nearby concepts in an empty version': '/terminology/ncit@/concepts:nearby?codes=C1',
     'concept statuses in an empty terminology': '/terminology/@26.09d/concept-statuses',
     'concept statuses in an empty version': '/terminology/ncit@/concept-statuses',
     'semantic types in an empty terminology': '/terminology/@26.09d/semantic-types',
@@ -186,6 +191,7 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         (KINDS.replace('26.09d', '99.99z'), 'ncit@99.99z'),
         (HISTORY.replace('26.09d', '99.99z'), 'ncit@99.99z'),
         (TOP_CONCEPTS.replace('26.09d', '99.99z'), 'ncit@99.99z'),
+        (NEARBY.replace('26.09d', '99.99z'), 'ncit@99.99z'),
         (STATUSES.replace('26.09d', '99.99z'), 'ncit@99.99z'),
         (TYPES.replace('26.09d', '99.99z'), 'ncit@99.99z'),
         (SEARCH.replace('26.09d', '99.99z'), 'ncit@99.99z'),
@@ -205,6 +211,7 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         'relationship kinds of a version never loaded',
         'history of a version never loaded',
         'top concepts of a version never loaded',
+        'nearby concepts of a version never loaded',
         'concept statuses of a version never loaded',
         'semantic types of a version never loaded',
         'a search of a version never loaded',
@@ -308,6 +315,7 @@ def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(
         HISTORY,
         STATES,
         TOP_CONCEPTS,
+        NEARBY,
         STATUSES,
         TYPES,
         SEARCH,
@@ -329,6 +337,7 @@ def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(
         'history',
         'P1',
         'top concepts',
+        'nearby concepts',
         'concept statuses',
         'semantic types',
         'search',
@@ -401,6 +410,7 @@ def test_an_unexpected_failure_keeps_the_trace_and_the_origin_grant_and_is_logge
         KINDS,
         HISTORY,
         TOP_CONCEPTS,
+        NEARBY,
         STATUSES,
         TYPES,
     ],
@@ -417,6 +427,7 @@ def test_an_unexpected_failure_keeps_the_trace_and_the_origin_grant_and_is_logge
         'relationship kinds',
         'history',
         'top concepts',
+        'nearby concepts',
         'concept statuses',
         'semantic types',
     ],
@@ -454,6 +465,7 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
         KINDS,
         HISTORY,
         TOP_CONCEPTS,
+        NEARBY,
         STATUSES,
         TYPES,
     ],
@@ -472,6 +484,7 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
         'relationship kinds',
         'history',
         'top concepts',
+        'nearby concepts',
         'concept statuses',
         'semantic types',
     ],
@@ -716,6 +729,7 @@ def locked_concepts(database: Database, state: State) -> Generator[Callable[[], 
         ('A6', KINDS),
         ('A7', HISTORY),
         ('A17', TOP_CONCEPTS),
+        ('A18', NEARBY),
         ('A16', STATUSES),
         ('A16', TYPES),
     ],
@@ -732,6 +746,7 @@ def locked_concepts(database: Database, state: State) -> Generator[Callable[[], 
         'relationship kinds',
         'history',
         'top concepts',
+        'nearby concepts',
         'concept statuses',
         'semantic types',
     ],
@@ -862,6 +877,7 @@ READS: Final = {
     'A6': ('A6', KINDS),
     'A7': ('A7', HISTORY),
     'A17': ('A17', TOP_CONCEPTS),
+    'A18': ('A18', NEARBY),
     'A16 statuses': ('A16', STATUSES),
     'A16 types': ('A16', TYPES),
 }
@@ -876,7 +892,7 @@ def test_a_read_is_held_to_its_own_operations_limit(
     caplog: pytest.LogCaptureFixture,
     read: tuple[str, str],
 ) -> None:
-    """Given the catalogue's table (for A2, A4, A5 and A9 the state's `concepts` table, for A6 its `kinds`, for A7
+    """Given the catalogue's table (for A2, A4, A5, A9 and A18 the state's `concepts` table, for A6 its `kinds`, for A7
     its `history`, for A16 its `release`, for A17 its `parents`) held locked, every limit but this operation's set far
     past the lock's end and this operation's to half a second, when the operation is read, then 503
     `store-unavailable` and the warning names half a second: the read runs under its own limit, not another's (under
@@ -893,6 +909,7 @@ def test_a_read_is_held_to_its_own_operations_limit(
         'A7': f'"{loaded.schema}".history',
         'A16': f'"{loaded.schema}".release',
         'A17': f'"{loaded.schema}".parents',
+        'A18': concepts,
         'P1': 'oncospec.states',
     }
     for other in service.TIME_LIMITS:
@@ -1017,9 +1034,11 @@ def _paths_with(parameter: str, value: str) -> list[str]:
 
 def _asked(client: TestClient, path: str) -> Response:
     """`path` asked by its operation: POST with one key on the routes that read by POST, GET with a text on the search,
-    GET on the others."""
+    GET on the others, A18 with one code."""
     if path.endswith((':batchGet', ':replacements')):
         return client.post(path, json={'codes': ['C12578']})
+    if path.endswith(':nearby'):
+        return client.get(path, params={'codes': 'C12578'})
     if path.endswith(':search'):
         return client.get(path, params={'q': 'neoplasm', 'match': 'any'})
     return client.get(path)
@@ -1060,7 +1079,7 @@ def _assert_retry_after(response: Response) -> None:
 
 @pytest.mark.parametrize(
     'path',
-    [C, VERSIONS, PARENTS, PATHS, RELATIONSHIPS, KINDS, HISTORY, STATES, TOP_CONCEPTS, TYPES],
+    [C, VERSIONS, PARENTS, PATHS, RELATIONSHIPS, KINDS, HISTORY, STATES, TOP_CONCEPTS, NEARBY, TYPES],
     ids=[
         'A2',
         'versions',
@@ -1071,6 +1090,7 @@ def _assert_retry_after(response: Response) -> None:
         'history',
         'P1',
         'top concepts',
+        'nearby concepts',
         'semantic types',
     ],
 )
