@@ -47,8 +47,9 @@ test('what the release does not hold is said to be absent, and a concept without
 test('a header and a provisional concept are "Active", with each second mark by itself', async ({ page }) => {
 	await page.goto(at('C27'));
 
-	for (const shown of ['Active', 'Header, not for coding', 'Provisional']) {
-		await expect(word(page, shown)).toHaveCount(1);
+	await expect(word(page, 'Active')).toHaveCount(1);
+	for (const shown of ['Header, not for coding', 'Provisional']) {
+		await expect(word(page, shown)).toHaveCount(2); // under the heading, and in the tree
 	}
 });
 

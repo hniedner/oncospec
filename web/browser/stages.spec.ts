@@ -115,6 +115,7 @@ test('Back from a concept finds the step as it was left', async ({ page }) => {
 test('the step stays for the next search', async ({ page }) => {
 	await page.goto(address('shelf'));
 	await step(page, '+ retired').click();
+	await expect(step(page, '+ retired')).toHaveAttribute('aria-pressed', 'true');
 
 	await openCode(page, 'lantern');
 
