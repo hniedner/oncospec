@@ -4,19 +4,19 @@
     "cpus": 16,
     "load": {
       "start": [
-        8.2255859375,
-        5.556640625,
-        7.771484375
+        2.6357421875,
+        4.7333984375,
+        6.45849609375
       ],
       "before": [
-        5.57666015625,
-        7.2890625,
-        8.00146484375
+        5.69091796875,
+        5.65380859375,
+        6.16064453125
       ],
       "after": [
-        6.8544921875,
-        7.58056640625,
-        7.8544921875
+        5.16748046875,
+        5.236328125,
+        5.62646484375
       ]
     }
   },
@@ -35,7 +35,7 @@
   "first_after_start": {
     "q": "OTC Monograph Drug",
     "status": 200,
-    "ms": 367.6
+    "ms": 394.0
   },
   "kinds": {
     "its preferred name": {
@@ -123,64 +123,80 @@
     }
   ],
   "speed": {
+    "ordinary questions, four people with pauses": {
+      "n": 200,
+      "p50": 491.15,
+      "p95": 1105.84,
+      "p99": 1188.43,
+      "max": 1190.76,
+      "within": 182,
+      "refused": 0
+    },
     "longer questions, one client": {
       "n": 1000,
-      "p50": 376.42,
-      "p95": 459.07,
-      "p99": 506.46,
-      "max": 694.81,
+      "p50": 370.75,
+      "p95": 439.27,
+      "p99": 497.2,
+      "max": 724.35,
       "within": 1000,
       "refused": 0
     },
     "longer questions, four at once": {
       "n": 1000,
-      "p50": 686.94,
-      "p95": 1084.83,
-      "p99": 1188.35,
-      "max": 1801.07,
-      "within": 864,
+      "p50": 717.88,
+      "p95": 899.29,
+      "p99": 1000.1,
+      "max": 1463.98,
+      "within": 989,
       "refused": 0
     },
     "very common words, one client": {
       "n": 100,
-      "p50": 1021.45,
-      "p95": 1361.86,
-      "p99": 1429.8,
-      "max": 1450.13,
-      "within": 45,
+      "p50": 993.08,
+      "p95": 1330.0,
+      "p99": 1377.82,
+      "max": 1413.13,
+      "within": 52,
       "refused": 0
     },
     "very common words, four at once": {
       "n": 100,
-      "p50": 1320.69,
-      "p95": 1684.04,
-      "p99": 1896.98,
-      "max": 1958.31,
-      "within": 17,
+      "p50": 1185.73,
+      "p95": 1519.01,
+      "p99": 1599.63,
+      "max": 1599.91,
+      "within": 23,
+      "refused": 0
+    },
+    "sentences, four people with pauses": {
+      "n": 100,
+      "p50": 1026.18,
+      "p95": 1337.74,
+      "p99": 1418.14,
+      "max": 1471.7,
+      "within": 47,
       "refused": 0
     },
     "sentences, one client": {
       "n": 100,
-      "p50": 955.4,
-      "p95": 1255.31,
-      "p99": 1399.95,
-      "max": 1406.38,
+      "p50": 942.34,
+      "p95": 1257.2,
+      "p99": 1308.18,
+      "max": 1377.88,
       "within": 55,
       "refused": 0
     },
     "sentences, four at once": {
       "n": 100,
-      "p50": 1147.96,
-      "p95": 1497.91,
-      "p99": 1607.59,
-      "max": 1640.01,
-      "within": 12,
+      "p50": 1132.35,
+      "p95": 1482.74,
+      "p99": 1530.58,
+      "max": 1555.16,
+      "within": 18,
       "refused": 0
     }
   },
   "failures": [
-    "longer questions, four at once: 864 of 1000 answered within 1 s, under 95 of 100",
-    "very common words, one client: 45 of 100 answered within 1 s, under 95 of 100",
-    "very common words, four at once: 17 of 100 answered within 1 s, under 95 of 100"
+    "ordinary questions, four people with pauses: 182 of 200 answered within 1 s, under 95 of 100"
   ]
 }
