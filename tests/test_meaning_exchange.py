@@ -83,7 +83,9 @@ def test_another_model_and_another_choice_of_texts_come_in_and_go_out_again(
     assert _answer(before) == answer  # a service that runs on goes on with the first index
     with pytest.raises(SearchError, match='words'):
         _ = meaning.MeaningIndex(loaded, first, tables, JOINED)
-    with pytest.raises(SearchError, match='or not names and definitions, version 1: make it again'):
+    with pytest.raises(
+        SearchError, match='of other texts than names and definitions, version 1, or without the filters: make it again'
+    ):
         _ = meaning.MeaningIndex(loaded, other, tables)
 
     _ = SemanticIndex(tables, other).rollback(second.build_id)
