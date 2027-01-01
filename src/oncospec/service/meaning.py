@@ -72,7 +72,7 @@ if TYPE_CHECKING:
     from oncospec.service.reads import Store
 
 PLACES: Final = 4
-"""The searches at once: each takes three processes of the server, and four end within a second (D44)."""
+"""The searches at once: each takes three processes of the server (D44)."""
 _ROUTE: Final = '/semantic/search'
 _QUERY: Final = frozenset({'q', 'types', 'mode', 'terminology', 'cursor'})
 _FILTERS: Final = ('property', 'valueSet')
