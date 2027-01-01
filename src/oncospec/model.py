@@ -15,19 +15,23 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import hashlib
 from itertools import batched
+import os
 from typing import TYPE_CHECKING
 from typing import Final
 from typing import final
 from typing import override
 
 import numpy as np
-import onnxruntime
 from terminology_semantic_index.embeddings import EmbeddingProvider
 from tokenizers import Padding
 from tokenizers import Tokenizer
 from tokenizers import Truncation
 
 from oncospec.search import SearchError
+
+os.environ['ORT_DISABLE_TELEMETRY'] = '1'
+# From its import on, ONNX Runtime else tells Microsoft about the computer and its use, which nobody here agreed to.
+import onnxruntime
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

@@ -1,5 +1,6 @@
 """Fixtures for the tests that need PostgreSQL: each gets a database of its own, dropped afterwards."""
 
+import os
 from typing import TYPE_CHECKING
 
 from fastapi.testclient import TestClient
@@ -20,6 +21,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from oncospec.store import State
+
+
+os.environ['ORT_DISABLE_TELEMETRY'] = '1'  # also where a test imports ONNX Runtime before `oncospec.model` does
 
 
 @pytest.fixture

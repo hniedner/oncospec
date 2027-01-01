@@ -88,6 +88,10 @@ only on a quiet machine; its row counts do not depend on load.
 - **The model's files** come from another publisher than the model. They are held to a SHA-256 written in the code, at
   every start, and the format holds no program that runs when it is read. What a model finds near is no statement of
   NCI's: an answer says who computed it, and which text matched.
+- **ONNX Runtime reports to its publisher** unless it is told not to: version 1.32 sends Microsoft an identifier of
+  the installation, the kind of computer and events of its use, from its import on. The service switches that off
+  before the import (`ORT_DISABLE_TELEMETRY`), and a test holds that nothing is prepared for sending. Each new version
+  of it is looked at again.
 - **An index by meaning is checked for what is missing, not for what was changed.** Lost rows or tables stop the start.
   Changed numbers of a vector are not noticed and rank wrongly; a changed code of a concept is refused when it is found
   (503). Only the loader's role can write there.

@@ -11,6 +11,9 @@ computes is not tested, only what is done with its answer.
 
 from dataclasses import replace
 import hashlib
+import os
+import subprocess
+import sys
 import threading
 from typing import TYPE_CHECKING
 from typing import Final
@@ -32,6 +35,17 @@ if TYPE_CHECKING:
     from numpy.typing import NDArray
 
 FILES: Final = ('model.onnx', 'tokenizer.json')
+
+
+def test_the_library_that_runs_the_model_reports_nothing_to_its_publisher(tmp_path: Path) -> None:
+    """Given a process that nobody told anything about it, when `oncospec.model` is imported, then ONNX Runtime makes
+    neither the device's identifier nor the queue of messages that it else sends to Microsoft."""
+    told = {name: value for name, value in os.environ.items() if name != 'ORT_DISABLE_TELEMETRY'}
+    home = {'HOME': str(tmp_path), 'XDG_CACHE_HOME': str(tmp_path), 'TMPDIR': str(tmp_path)}
+
+    _ = subprocess.run([sys.executable, '-B', '-c', 'import oncospec.model'], env=told | home, check=True)
+
+    assert list(tmp_path.rglob('*')) == []
 
 
 def test_padding_does_not_count_and_every_vector_has_length_one() -> None:

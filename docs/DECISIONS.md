@@ -2045,7 +2045,8 @@ The owner decided that it belongs into the first version (D43). This entry says 
   (`scripts/compare_model.py`, 2,000 texts of 26.09d): no number of a vector differs by more than 0.0000013, and for
   each of 200 texts the 20 nearest are the same, in the same order. In a whole release 198 of 208 questions found the
   same 20 concepts in the same order; in the other ten, concepts with practically equal scores change places. The
-  smaller file with 8-bit numbers ranks differently and is not used.
+  smaller file with 8-bit numbers ranks differently and is not used. ONNX Runtime 1.32 reports its use to Microsoft by
+  default; here that is switched off before it is loaded, and a test holds it.
 - **A schema for each loaded release,** since the package serves one index from each schema and several releases are
   served at once. An index holds the checksum of its state and the model's revision. A release whose index does not fit,
   or was never finished, is served by words alone, with a line in the log: an exchange of the model must not stop
