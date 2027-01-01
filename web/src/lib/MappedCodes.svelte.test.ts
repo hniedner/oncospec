@@ -30,8 +30,19 @@ test('the codes stand with their terminology, field, relation and kind of term; 
 		'Widget Related To, fields field_0, field_1, field_2, field_3, field_4, field_5, field_6, field_7 ' +
 			'2 more fields field_8, field_9'
 	);
-	expect(icdo).toBe('0000/2 Widget Related To, synonym');
+	expect(icdo).toBe('0000/2 Widget Related To, SY');
+	expect(words(document.body)).toContain('does not say that the code means the same');
 	expect(words(document.body)).toContain('Not shown: 1 entry of the earlier ICD-O-3.1.');
+});
+
+test('where no code is only related, nothing is said of that', () => {
+	const same = qualifiers('GDC', 'site', '').map((one) =>
+		one.code === 'P393' ? { ...one, value: 'Has Synonym' } : one
+	);
+	render(MappedCodes, { concept: concept(same) });
+
+	expect(words(document.body)).toContain('As the release itself maps the concept.');
+	expect(words(document.body)).not.toContain('Related To');
 });
 
 test('a concept that the release maps to nothing has no such part', () => {

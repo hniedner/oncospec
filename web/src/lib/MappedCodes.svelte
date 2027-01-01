@@ -6,8 +6,8 @@
 
 	/** So many fields of one value are named at once. */
 	const FEW = 8;
-	const TERMS: Record<string, string> = { PT: 'preferred term', SY: 'synonym', HT: 'heading' };
 	let { gdc, icdo, earlier, others } = $derived(mapsOf(concept));
+	let related = $derived([...gdc, ...icdo].some(({ relation }) => relation === 'Related To'));
 	let sums = $derived([
 		...(gdc.length ? [counted(gdc.length, 'GDC value', 'GDC values')] : []),
 		...(icdo.length ? [counted(icdo.length, 'code of ICD-O-3.2', 'codes of ICD-O-3.2')] : [])
@@ -50,13 +50,14 @@
 					{#each icdo as { code, term, relation, termType }, at (at)}
 						<li>
 							<code>{code}</code> <strong>{term}</strong>
-							<span class="quiet">{[relation, TERMS[termType] ?? termType].filter(Boolean).join(', ')}</span>
+							<span class="quiet">{[relation, termType].filter(Boolean).join(', ')}</span>
 						</li>
 					{/each}
 				</ul>
 			{/if}
 			<p class="quiet">
-				As the release itself maps the concept. “Related To” does not mean the same thing.
+				As the release itself maps the concept.
+				{#if related}“Related To” does not say that the code means the same as the concept.{/if}
 				{#if left.length}Not shown: {left.join(' and ')}.{/if}
 			</p>
 		</details>
