@@ -2068,28 +2068,27 @@ The owner decided that it belongs into the first version (D43). This entry says 
   searches through the whole service, and every one was answered within one second; the middle one took 0.42 s, 95 of
   100 at most 0.82 s, the slowest 0.94 s. **The owner's goal** (31 December 2026) is this: four people with pauses
   between their searches, on a computer that is not otherwise busy, get an ordinary question answered within one second.
-  It is met. Four programs that ask without any pause are more than four
-  people: there 94 of 100 searches by meaning took at most one second, the slowest 1.24 s.
-  A busy computer is slower still: with
-  seven test programs beside it, 127 and 108 of 200 searches without pauses took at most one second.
-  `scripts/check_s1.py` judges what four people with pauses get, 95 of 100 within one second, and reports the rest:
-  without pauses, of questions of three words, 1,000 of 1,000 asked in turn and 864 of 1,000 asked four at once.
-  **Whole sentences are slower:** of 164 definitions of 20 to 40 words that four people asked with the same pauses, 46
-  of 100 were answered within one second; the middle one took 1.02 s, 95 of 100 at most 1.25 s, the slowest 1.46 s. 40
-  very common words take nearly the limit of 2 s. Such words cost time in a short question too, one person asking alone:
-  "cancer" 0.37 s, "gene of the cell" 0.85 s, the 12 words that stand in the most names, joined, 1.02 s, 20 of them
-  1.33 s. The small words cost that ("of", "the", "a", "in", "and" stand in very
-  many texts): the same sentence of 28 words takes 1.15 s with them and 0.39 s without. The owner has accepted this speed of whole
-  sentences for the first version (31 December 2026); a faster search for many frequent words is planned in the package's
-  next version.
+  It is met. Four programs that ask without any pause are more than four people: there 94 of 100 searches by meaning
+  took at most one second, the slowest 1.24 s. A busy computer is slower still: with seven test programs beside it, 127
+  and 108 of 200 searches without pauses took at most one second. `scripts/check_s1.py` judges what four people with
+  pauses get, 95 of 100 within one second, and reports the rest: without pauses, of questions of three words, 1,000 of
+  1,000 asked in turn and 864 of 1,000 asked four at once. **Whole sentences are slower:** of 164 definitions of 20 to
+  40 words that four people asked with the same pauses, 46 of 100 were answered within one second; the middle one took
+  1.02 s, 95 of 100 at most 1.25 s, the slowest 1.46 s. 40 very common words take nearly the limit of 2 s. Such words
+  cost time in a short question too, one person asking alone: "cancer" 0.37 s, "gene of the cell" 0.85 s, the 12 words
+  that stand in the most names, joined, 1.02 s, 20 of them 1.33 s. The small words cost that ("of", "the", "a", "in",
+  "and" stand in very many texts): the same sentence of 28 words takes 1.15 s with them and 0.39 s without. The owner
+  has accepted this speed of whole sentences for the first version (31 December 2026); a faster search for many frequent
+  words is planned in the package's next version.
 - **How well it finds** (`scripts/check_s1.py`, 1,345 questions on 26.09d; among the first ten, by words alone and by
   words and meaning): a name or a short form 100 and 100 of 100; a name in the plural 84 and 99; a name with one word
   misspelled 50 and 59; the last word only begun 53 and 55; three words of a name in any order 79 and 71. So one kind is
   found less often, and the switch back to words alone is for it. Synonyms that share no word with any text of their
   concept (`scripts/check_s1_meaning.py`, 200 of them among 30,400 concepts) stand among the first ten in 33 of 100
-  cases, in a second sample of 200 that nothing was set by in 39.5, and by words alone never. Words weigh 0.3 and meaning 0.7, as the package has it: with equal weights the three
-  words rise by 8 points, and those synonyms fall from 33 to 14. The reports are `docs/evidence/s1-26.09d.json`,
-  `s1-meaning-trial-26.09d.json` and `s1-meaning-check-26.09d.json`.
+  cases, in a second sample of 200 that nothing was set by in 39.5, and by words alone never. Words weigh 0.3 and
+  meaning 0.7, as the package has it: with equal weights the three words rise by 8 points, and those synonyms fall from
+  33 to 14. The reports are `docs/evidence/s1-26.09d.json`, `s1-meaning-trial-26.09d.json` and
+  `s1-meaning-check-26.09d.json`.
 - **What it needs:** the sizes of memory were compared without our service, with pages of 10 and without that text, so
   only the order counts: 99.4 of 100 within one second with 2 GB, 97.7 with 1 GB, and with 1 GB only 90.7 of the longer
   questions. So 2 GB is the smallest that is supported, beside what the machine keeps of the vectors (3.6 GB) in memory,
