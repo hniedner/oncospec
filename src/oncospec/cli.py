@@ -1,19 +1,21 @@
 """`oncospec`: `build ncit <source.owl> <state-dir> (--history <zip> | --without-history)`,
 `build cadsr <export.zip> <state-dir>`, `load <state-dir>`, `index <state-dir> <directory>`,
-`activate <source@version>`, `serve`.
+`index-meaning <state-dir> <model-dir>`, `activate <source@version>`, `serve`.
 
 A source is a terminology (`ncit`) or a registry (`cadsr`); `load` and `activate` take a state of either.
 
-`load` and `activate` reach PostgreSQL through the standard libpq variables (`PGHOST`, `PGPORT`, `PGUSER`,
-`PGPASSWORD`, `PGDATABASE`), which asyncpg reads itself.
+`load`, `index-meaning` and `activate` reach PostgreSQL through the standard libpq variables (`PGHOST`, `PGPORT`,
+`PGUSER`, `PGPASSWORD`, `PGDATABASE`).
 """
 
 import argparse
 import asyncio
+import getpass
 import os
 from pathlib import Path
 import signal
 import sys
+import time
 from typing import TYPE_CHECKING
 from typing import Final
 from typing import cast
@@ -21,17 +23,23 @@ from typing import cast
 import asyncpg
 
 from oncospec import cadsr
+from oncospec import meaning
 from oncospec import ncit
 from oncospec import search
 from oncospec import service
 from oncospec import store
+from oncospec.connections import Connections
 from oncospec.states import BuildError
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from terminology_semantic_index.embeddings import EmbeddingProvider
+
 
 _MOST_PROCESSES: Final = 16
+_SAY_EVERY: Final = 60.0
+"""How often a long build says how far it is, in seconds."""
 
 
 class _Arguments(argparse.Namespace):
@@ -48,6 +56,7 @@ class _Arguments(argparse.Namespace):
     pages: Path | None = None
     search: Path | None = None
     search_processes: int = 0
+    model: Path | None = None
 
 
 def _state(text: str) -> tuple[str, str]:
@@ -82,10 +91,20 @@ def _parser() -> argparse.ArgumentParser:
     indexer.set_defaults(command='index')
     _ = indexer.add_argument('state_dir', type=Path)
     _ = indexer.add_argument('directory', type=Path, help='a folder the service may read and not write')
+    nearer = commands.add_parser(
+        'index-meaning', help='make the index of a loaded terminology state to search by meaning'
+    )
+    nearer.set_defaults(command='index-meaning')
+    _ = nearer.add_argument('state_dir', type=Path)
+    _ = nearer.add_argument('model', type=Path, help="the folder of the model's two files (README)")
     activator = commands.add_parser('activate', help='make a loaded content state the current one')
     activator.set_defaults(command='activate')
     _ = activator.add_argument('state', type=_state, metavar='source@version')
-    server = commands.add_parser('serve', help='serve the loaded content states over HTTP')
+    _add_serve(commands.add_parser('serve', help='serve the loaded content states over HTTP'))
+    return parser
+
+
+def _add_serve(server: argparse.ArgumentParser) -> None:
     server.set_defaults(command='serve')
     _ = server.add_argument('--host', default='127.0.0.1')
     _ = server.add_argument('--port', type=int, default=8000)
@@ -97,7 +116,9 @@ def _parser() -> argparse.ArgumentParser:
         default=service.SEARCH_PROCESSES,
         help='with --search: how many searches run at once, each in a process of its own (default: %(default)s)',
     )
-    return parser
+    _ = server.add_argument(
+        '--meaning', type=Path, dest='model', help='also search by meaning, with the model in this folder'
+    )
 
 
 _STOPS: Final = (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
@@ -143,10 +164,13 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _run(args: _Arguments) -> None:
-    if args.command in {'build', 'index'}:
+    if args.command in {'build', 'index', 'index-meaning'}:
         _stoppable(args)
     elif args.command == 'serve':
-        service.serve(args.host, args.port, args.pages, args.search, search_processes=args.search_processes)
+        model = None if args.model is None else _model(args.model, cores=1)
+        service.serve(
+            args.host, args.port, args.pages, args.search, search_processes=args.search_processes, model=model
+        )
     else:
         asyncio.run(_store(args))
 
@@ -157,6 +181,8 @@ def _stoppable(args: _Arguments) -> None:
     try:
         if args.command == 'index':
             _ = sys.stdout.write(f'{search.build(args.state_dir, args.directory)}\n')
+        elif args.command == 'index-meaning':
+            _index_meaning(args.state_dir, cast('Path', args.model))
         else:
             _build(args)
     except _Stopped:  # a further stop is held back until the process ends: the caller's handlers must not take it
@@ -181,6 +207,46 @@ def _build(args: _Arguments) -> None:
         ncit.build(args.source, args.state_dir, history=args.history)
 
 
+def _model(directory: Path, *, cores: int) -> EmbeddingProvider:
+    """The model of the search by meaning, whose libraries are an extra that only this search needs."""
+    try:
+        from oncospec.model import Model  # noqa: PLC0415
+    except ImportError as error:
+        raise search.SearchError(f'the search by meaning needs the extra oncospec[meaning]: {error}') from error
+    return Model(directory, cores=cores)
+
+
+def _index_meaning(state_dir: Path, model_dir: Path) -> None:
+    """Make the index by meaning on all cores but two, and say every minute or so how far it is."""
+    model = _model(model_dir, cores=max(1, (os.cpu_count() or 1) - 2))
+    state = asyncio.run(_prepared(state_dir))
+    user = os.environ.get('PGUSER', getpass.getuser())
+    connections = Connections(user, os.environ.get('PGPASSWORD'), {})
+    told = time.monotonic()
+
+    def tell(done: int) -> None:
+        nonlocal told
+        if time.monotonic() - told > _SAY_EVERY:
+            told = time.monotonic()
+            _ = sys.stderr.write(f'{done} concepts done\n')
+
+    try:
+        with meaning.alone(connections, state.state):
+            meaning.build(state_dir, state, model, meaning.tables_of(state.state, connections, user), tell)
+    finally:
+        connections.close()
+
+
+async def _prepared(state_dir: Path) -> store.Loaded:
+    connection = await _connect()
+    try:
+        return await meaning.prepared(connection, state_dir)
+    except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) as error:
+        raise _refused(str(state_dir), error) from error
+    finally:
+        await connection.close()
+
+
 async def _store(args: _Arguments) -> None:
     connection = await _connect()
     target = str(args.state_dir) if args.command == 'load' else '@'.join(args.state)
@@ -190,9 +256,13 @@ async def _store(args: _Arguments) -> None:
         else:
             await store.activate(connection, *args.state)
     except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) as error:  # the server's, or a read cut short
-        raise store.StoreError(f'{target}: {type(error).__name__}: {" ".join(str(error).split())}') from error
+        raise _refused(target, error) from error
     finally:
         await connection.close()
+
+
+def _refused(target: str, error: Exception) -> store.StoreError:
+    return store.StoreError(f'{target}: {type(error).__name__}: {" ".join(str(error).split())}')
 
 
 async def _connect() -> asyncpg.Connection:

@@ -1,0 +1,222 @@
+{
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpus": 16,
+    "load": {
+      "start": [
+        3.2890625,
+        3.7998046875,
+        4.46533203125
+      ],
+      "before": [
+        5.48681640625,
+        5.3916015625,
+        5.06005859375
+      ],
+      "after": [
+        5.57080078125,
+        6.68115234375,
+        6.30078125
+      ]
+    }
+  },
+  "state": {
+    "terminology": "ncit",
+    "version": "26.09d"
+  },
+  "passes": 5,
+  "timed": true,
+  "limit_ms": 1000.0,
+  "model": {
+    "name": "cambridgeltl/SapBERT-from-PubMedBERT-fulltext",
+    "revision": "090663c3, ONNX 68231378, mean of the tokens, length 1, first 512 tokens"
+  },
+  "ranking": "terminology-semantic-index 1.1.0, words and meaning, postgresql/1 words=bm25 search=exact server=18, words-2",
+  "first_after_start": {
+    "q": "OTC Monograph Drug",
+    "status": 200,
+    "ms": 376.6
+  },
+  "kinds": {
+    "its preferred name": {
+      "n": 200,
+      "first": 196,
+      "in_ten": 200,
+      "first_percent": 98.0,
+      "floor_first_percent": 95,
+      "in_ten_percent": 100.0,
+      "floor_in_ten_percent": 97
+    },
+    "another of its names": {
+      "n": 200,
+      "first": 192,
+      "in_ten": 200,
+      "first_percent": 96.0,
+      "floor_first_percent": 93,
+      "in_ten_percent": 100.0,
+      "floor_in_ten_percent": 97
+    },
+    "a short form in capitals": {
+      "n": 200,
+      "first": 150,
+      "in_ten": 200,
+      "first_percent": 75.0,
+      "floor_first_percent": 72,
+      "in_ten_percent": 100.0,
+      "floor_in_ten_percent": 97
+    },
+    "three words of the name, any order": {
+      "n": 200,
+      "first": 69,
+      "in_ten": 142,
+      "first_percent": 34.5,
+      "floor_first_percent": 29,
+      "in_ten_percent": 71.0,
+      "floor_in_ten_percent": 66
+    },
+    "the same, last word only begun": {
+      "n": 200,
+      "first": 43,
+      "in_ten": 110,
+      "first_percent": 21.5,
+      "floor_first_percent": 10,
+      "in_ten_percent": 55.0,
+      "floor_in_ten_percent": 50
+    },
+    "the same, one word misspelled": {
+      "n": 200,
+      "first": 47,
+      "in_ten": 118,
+      "first_percent": 23.5,
+      "floor_first_percent": 7,
+      "in_ten_percent": 59.0,
+      "floor_in_ten_percent": 47
+    },
+    "a preferred name in the plural": {
+      "n": 145,
+      "first": 136,
+      "in_ten": 144,
+      "first_percent": 93.8,
+      "floor_first_percent": 56,
+      "in_ten_percent": 99.3,
+      "floor_in_ten_percent": 81
+    }
+  },
+  "walks": [
+    {
+      "q": "OTC Monograph Drug",
+      "offered": 100,
+      "pages": 5,
+      "served": 100
+    },
+    {
+      "q": "ajcc cancer bone",
+      "offered": 100,
+      "pages": 5,
+      "served": 100
+    },
+    {
+      "q": "ajcc cacner bone",
+      "offered": 100,
+      "pages": 5,
+      "served": 100
+    }
+  ],
+  "speed": {
+    "three words of a name, four people with pauses": {
+      "n": 100,
+      "p50": 410.98,
+      "p95": 468.12,
+      "p99": 505.69,
+      "max": 523.08,
+      "within": 100,
+      "refused": 0,
+      "limit_ms": 1000.0
+    },
+    "definitions of 6 and 7 words, four people with pauses": {
+      "n": 100,
+      "p50": 681.48,
+      "p95": 900.42,
+      "p99": 995.62,
+      "max": 1042.56,
+      "within": 99,
+      "refused": 0,
+      "limit_ms": 1000.0
+    },
+    "definitions of 8 to 19 words, four people with pauses": {
+      "n": 100,
+      "p50": 942.01,
+      "p95": 1128.74,
+      "p99": 1190.58,
+      "max": 1365.07,
+      "within": 100,
+      "refused": 0,
+      "limit_ms": 1500.0
+    },
+    "definitions of 20 to 40 words, four people with pauses": {
+      "n": 100,
+      "p50": 1097.71,
+      "p95": 1357.11,
+      "p99": 1458.85,
+      "max": 1481.39,
+      "within": 100,
+      "refused": 0,
+      "limit_ms": 1500.0
+    },
+    "longer questions, one client": {
+      "n": 1000,
+      "p50": 367.31,
+      "p95": 440.74,
+      "p99": 497.81,
+      "max": 735.71,
+      "within": 1000,
+      "refused": 0
+    },
+    "longer questions, four at once": {
+      "n": 1000,
+      "p50": 789.78,
+      "p95": 1007.53,
+      "p99": 1104.74,
+      "max": 1559.71,
+      "within": 943,
+      "refused": 0
+    },
+    "very common words, one client": {
+      "n": 100,
+      "p50": 995.29,
+      "p95": 1339.56,
+      "p99": 1428.17,
+      "max": 1429.97,
+      "within": 53,
+      "refused": 0
+    },
+    "very common words, four at once": {
+      "n": 100,
+      "p50": 1238.24,
+      "p95": 1584.03,
+      "p99": 1641.47,
+      "max": 1671.55,
+      "within": 17,
+      "refused": 0
+    },
+    "sentences, one client": {
+      "n": 100,
+      "p50": 949.8,
+      "p95": 1286.43,
+      "p99": 1427.31,
+      "max": 1446.41,
+      "within": 54,
+      "refused": 0
+    },
+    "sentences, four at once": {
+      "n": 100,
+      "p50": 1123.4,
+      "p95": 1460.92,
+      "p99": 1559.12,
+      "max": 1571.26,
+      "within": 15,
+      "refused": 0
+    }
+  },
+  "failures": []
+}

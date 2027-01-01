@@ -17,6 +17,8 @@ import pytest
 
 from oncospec import search
 from oncospec.service import create_app
+from tests.meaning_support import WordModel
+from tests.meaning_support import make_index
 from tests.service_support import REPLACEMENTS_ROUTE
 from tests.service_support import assert_problem
 from tests.service_support import batch_path
@@ -32,6 +34,7 @@ if TYPE_CHECKING:
     from httpx2 import Response
 
     from oncospec.store import State
+    from tests.store_support import Database
 
 C: Final = concept_path('C12578')
 CURRENT: Final = concept_path('C12578', 'current')
@@ -98,12 +101,18 @@ TERMINOLOGY_ROUTES: Final = {
 CROSS_ORIGIN_ROUTES: Final = TERMINOLOGY_ROUTES | PLATFORM
 """The routes with cross-origin access (X14, owner 2026-12-20) and `Vary: Origin`: the terminology routes and three
 exact paths, not `/platform/` as a prefix."""
-ROUTES: Final = TERMINOLOGY_ROUTES | PLATFORM
-READS: Final = ROUTES | {
-    f'current {name}': path.replace('@26.09d/', '@current/')
-    for name, path in ROUTES.items()
-    if '@26.09d/' in path and name != 'pinned'
-}
+MEANING: Final = {'search by meaning': '/semantic/search?q=neoplasm&types=concept&mode=hybrid&terminology=ncit@26.09d'}
+"""S1's pinned read: a route without cross-origin access."""
+ROUTES: Final = TERMINOLOGY_ROUTES | PLATFORM | MEANING
+READS: Final = (
+    ROUTES
+    | {
+        f'current {name}': path.replace('@26.09d/', '@current/')
+        for name, path in ROUTES.items()
+        if '@26.09d/' in path and name != 'pinned'
+    }
+    | {'current search by meaning': MEANING['search by meaning'].replace('@26.09d', '@current')}
+)
 """Every route's read, and each read that names its release also as `current`."""
 
 
@@ -116,15 +125,29 @@ def searched(request: pytest.FixtureRequest, directory: Path) -> Path | None:
     return search.build(directory / 'state', directory / 'index').parent
 
 
-def app_for(index: Path | None) -> FastAPI:
-    return create_app() if index is None else create_app(search=index, search_processes=1)
+def modelled(request: pytest.FixtureRequest, database: Database, directory: Path) -> WordModel | None:
+    """For a case that reads the search by meaning, the model, with the index of the loaded state built into
+    `directory / 'state'`; None for every other case."""
+    callspec = getattr(request.node, 'callspec', None)
+    if '&terminology=ncit@' not in str(getattr(callspec, 'params', '')):
+        return None
+    model = WordModel()
+    make_index(database, directory / 'state', model)
+    return model
+
+
+def app_for(index: Path | None, model: WordModel | None) -> FastAPI:
+    if index is None:
+        return create_app(model=model)
+    return create_app(search=index, search_processes=1, model=model)
 
 
 @pytest.fixture
-def client(request: pytest.FixtureRequest, loaded: State, tmp_path: Path) -> Iterator[TestClient]:
-    """The service over the loaded state, for a case that reads the search with its index too."""
+def client(request: pytest.FixtureRequest, database: Database, loaded: State, tmp_path: Path) -> Iterator[TestClient]:
+    """The service over the loaded state, for a case that reads a search with its index too."""
     del loaded
-    with TestClient(app_for(searched(request, tmp_path)), follow_redirects=False) as running:
+    app = app_for(searched(request, tmp_path), modelled(request, database, tmp_path))
+    with TestClient(app, follow_redirects=False) as running:
         yield running
 
 
@@ -476,15 +499,16 @@ REFUSED_HEADS: Final = {
     **{f'{name} with a parameter': f'{path}?color=blue' for name, path in CLOSED_LISTS.items()},
     'nearby concepts with a parameter': f'{NEARBY["nearby concepts"]}&color=blue',
     'search without a text': '/terminology/ncit@26.09d/concepts:search?match=any',
+    'search by meaning without a text': '/semantic/search?types=concept&mode=hybrid',
 }
-"""A request A1, one of A4's four lists, A6, A7, A8, A16, A17 or A18 refuses."""
+"""A request A1, one of A4's four lists, A6, A7, A8, A16, A17, A18 or S1 refuses."""
 
 
 @pytest.fixture
-def port(request: pytest.FixtureRequest, loaded: State, tmp_path: Path) -> Iterator[int]:
+def port(request: pytest.FixtureRequest, database: Database, loaded: State, tmp_path: Path) -> Iterator[int]:
     """The service in a real uvicorn server on a free port of 127.0.0.1 for the length of the test."""
     del loaded
-    with serving(app_for(searched(request, tmp_path))) as port:
+    with serving(app_for(searched(request, tmp_path), modelled(request, database, tmp_path))) as port:
         yield port
 
 
@@ -706,12 +730,19 @@ def test_an_options_without_preflight_headers_is_not_allowed(client: TestClient)
 
 @pytest.mark.parametrize(
     ('path', 'status'),
-    [('/platform/other', 404), ('/platformX', 404), ('/', 404), ('/terminologyX', 404)],
+    [
+        ('/platform/other', 404),
+        ('/platformX', 404),
+        ('/', 404),
+        ('/terminologyX', 404),
+        ('/semantic/search?q=a&types=concept&mode=hybrid', 404),
+    ],
     ids=[
         'an unknown route below the platform routes',
         'a route that only begins like them',
         'a route outside',
         'a route that only begins like the terminology routes',
+        'the search by meaning, not built here',
     ],
 )
 def test_a_path_outside_the_cross_origin_routes_has_no_cors_and_no_vary_on_origin(
@@ -724,6 +755,16 @@ def test_a_path_outside_the_cross_origin_routes_has_no_cors_and_no_vary_on_origi
 
     assert response.status_code == status
     _ = trace_of(response)
+    assert 'access-control-allow-origin' not in response.headers
+    assert 'origin' not in words(response, 'vary')
+
+
+def test_a_preflight_for_the_search_by_meaning_is_not_allowed_and_grants_nothing(client: TestClient) -> None:
+    """Given a browser's preflight for a GET of the search by meaning, which grants no cross-origin access, when it
+    is answered, then 405 `method-not-allowed` with no `Access-Control-Allow-Origin` and no `Vary: Origin`."""
+    response = preflight(client, path='/semantic/search')
+
+    _ = assert_problem(response, '/problems/method-not-allowed')
     assert 'access-control-allow-origin' not in response.headers
     assert 'origin' not in words(response, 'vary')
 

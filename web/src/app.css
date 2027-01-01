@@ -461,6 +461,13 @@ summary h2 {
 	background: var(--on-accent);
 }
 
+.switch.without,
+.switch.without input {
+	border-style: dashed;
+	color: var(--quiet);
+	cursor: not-allowed;
+}
+
 @media (forced-colors: active) {
 	.switch input::before,
 	.switch input:checked::before {

@@ -406,15 +406,15 @@ bridge:
   - id: S1
     title: Unified search across concepts, data elements and value meanings
     form:
-      - GET /semantic/search?q=&types=&mode=lexical&property=&valueSet=&cursor=
+      - GET /semantic/search?q=&types=&mode=&terminology=&property=&valueSet=&cursor=
     requests: [CRh-SSIS-03, CRh-EVS-19]
     mcp_tools: [search_concepts, ground_value]
     scope: in
     source: own
     note: >-
-      Lexical mode only in the first version. The modes `semantic` and `hybrid` are `later`:
-      they use the search by meaning of terminology-semantic-index (docs/DECISIONS.md, D34,
-      which decides what D12 and D21 left open), and every result then names the model and its revision.
+      The mode `hybrid`, by words and by meaning, over concepts (docs/DECISIONS.md, D43 and D44; owner, 2026-12-31); every
+      answer names the model and its revision. `lexical` is not built here, since A8 is the search by words; `semantic`
+      is `later`.
       Forms are not searched until they have a source (B8).
   - id: S2
     title: Match described entities to data elements

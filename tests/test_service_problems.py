@@ -68,6 +68,7 @@ NEARBY: Final = '/terminology/ncit@26.09d/concepts:nearby?codes=C12578'
 STATUSES: Final = '/terminology/ncit@26.09d/concept-statuses'
 TYPES: Final = '/terminology/ncit@26.09d/semantic-types'
 SEARCH: Final = '/terminology/ncit@26.09d/concepts:search?q=neoplasm&match=any'
+SEMANTIC: Final = '/semantic/search?q=neoplasm&types=concept&mode=hybrid&terminology=ncit@26.09d'
 """A search of the fixture. A service started without `--search` answers it `search-not-built` once nothing else is
 wrong with it."""
 INVALID: Final = (
@@ -195,6 +196,7 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         (STATUSES.replace('26.09d', '99.99z'), 'ncit@99.99z'),
         (TYPES.replace('26.09d', '99.99z'), 'ncit@99.99z'),
         (SEARCH.replace('26.09d', '99.99z'), 'ncit@99.99z'),
+        (SEMANTIC.replace('26.09d', '99.99z'), 'ncit@99.99z'),
     ],
     ids=[
         'a version never loaded',
@@ -215,6 +217,7 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         'concept statuses of a version never loaded',
         'semantic types of a version never loaded',
         'a search of a version never loaded',
+        'a search by meaning of a version never loaded',
     ],
 )
 def test_a_state_that_is_not_loaded_is_an_unknown_state_with_no_state_in_the_body(
@@ -319,6 +322,7 @@ def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(
         STATUSES,
         TYPES,
         SEARCH,
+        SEMANTIC,
     ],
     ids=[
         'terminologies',
@@ -341,6 +345,7 @@ def test_a_code_the_state_does_not_hold_is_an_unknown_concept_in_that_state(
         'concept statuses',
         'semantic types',
         'search',
+        'search by meaning',
     ],
 )
 @pytest.mark.parametrize('method', ['POST', 'PUT', 'DELETE'])
@@ -413,6 +418,7 @@ def test_an_unexpected_failure_keeps_the_trace_and_the_origin_grant_and_is_logge
         NEARBY,
         STATUSES,
         TYPES,
+        SEMANTIC,
     ],
     ids=[
         'A2',
@@ -430,6 +436,7 @@ def test_an_unexpected_failure_keeps_the_trace_and_the_origin_grant_and_is_logge
         'nearby concepts',
         'concept statuses',
         'semantic types',
+        'search by meaning',
     ],
 )
 @pytest.mark.parametrize('layout', [2, 4])
@@ -880,6 +887,7 @@ READS: Final = {
     'A18': ('A18', NEARBY),
     'A16 statuses': ('A16', STATUSES),
     'A16 types': ('A16', TYPES),
+    'S1': ('S1', SEMANTIC),
 }
 """The reads that ask the store, each with its operation id."""
 
@@ -893,8 +901,8 @@ def test_a_read_is_held_to_its_own_operations_limit(
     read: tuple[str, str],
 ) -> None:
     """Given the catalogue's table (for A2, A4, A5, A9 and A18 the state's `concepts` table, for A6 its `kinds`, for A7
-    its `history`, for A16 its `release`, for A17 its `parents`) held locked, every limit but this operation's set far
-    past the lock's end and this operation's to half a second, when the operation is read, then 503
+    its `history`, for A16 and S1 its `release`, for A17 its `parents`) held locked, every limit but this
+    operation's set far past the lock's end and this operation's to half a second, when the operation is read, then 503
     `store-unavailable` and the warning names half a second: the read runs under its own limit, not another's (under
     another's it would wait for the lock to end and be 200)."""
     operation, path = read
@@ -911,6 +919,7 @@ def test_a_read_is_held_to_its_own_operations_limit(
         'A17': f'"{loaded.schema}".parents',
         'A18': concepts,
         'P1': 'oncospec.states',
+        'S1': f'"{loaded.schema}".release',
     }
     for other in service.TIME_LIMITS:
         monkeypatch.setitem(service.TIME_LIMITS, other, BACKSTOP * 6)
@@ -1079,7 +1088,7 @@ def _assert_retry_after(response: Response) -> None:
 
 @pytest.mark.parametrize(
     'path',
-    [C, VERSIONS, PARENTS, PATHS, RELATIONSHIPS, KINDS, HISTORY, STATES, TOP_CONCEPTS, NEARBY, TYPES],
+    [C, VERSIONS, PARENTS, PATHS, RELATIONSHIPS, KINDS, HISTORY, STATES, TOP_CONCEPTS, NEARBY, TYPES, SEMANTIC],
     ids=[
         'A2',
         'versions',
@@ -1092,6 +1101,7 @@ def _assert_retry_after(response: Response) -> None:
         'top concepts',
         'nearby concepts',
         'semantic types',
+        'search by meaning',
     ],
 )
 def test_a_store_that_cannot_be_reached_is_answered_with_when_to_retry(

@@ -1,0 +1,11 @@
+# Beside compose.yaml where the search by meaning (S1) is used:
+# `docker compose -f compose.yaml -f compose.meaning.yaml up`.
+# Each question compares every vector of a release (3.6 GB of them), four questions at once, each by three
+# processes: docs/DECISIONS.md, D44 has the measurements. Without this index the server needs none of it.
+services:
+  postgres:
+    command:
+      - postgres
+      - --shared_buffers=${ONCOSPEC_SHARED_BUFFERS:-2GB}
+      - --max_worker_processes=20
+      - --max_parallel_workers=12

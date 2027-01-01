@@ -9,6 +9,7 @@
 		searchedText,
 		searchPath,
 		startPath,
+		switchesOf,
 		type Release
 	} from '#lib/address.ts';
 
@@ -34,7 +35,7 @@
 		const { code, item } = page.params;
 		const text = searchedText(page.url);
 		if (item && isItem(item)) return elementPath(release, item);
-		if (text) return searchPath(release, text);
+		if (text) return searchPath(release, text, 'side', switchesOf(page.url));
 		return code && isCode(code) ? conceptPath(release, code) : startPath(release);
 	};
 </script>
@@ -44,6 +45,7 @@
 <h1 tabindex="-1">{heading}</h1>
 {#if failure}
 	<p>{FAILURES[failure][1] || page.error?.message}</p>
+	{#if failure === 'away' && searchedText(page.url)}<p>A search for fewer or rarer words takes less time.</p>{/if}
 	<button
 		type="button"
 		onclick={() => {

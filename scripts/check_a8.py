@@ -72,6 +72,7 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Iterable
     from collections.abc import Iterator
+    from collections.abc import Mapping
     from collections.abc import Sequence
     from pathlib import Path
 
@@ -82,28 +83,29 @@ PLURALS: int = 145
 LIMIT_MS: Final = 1000.0
 _WITHIN: Final = 95
 """Of 100 answers, those that must take at most `LIMIT_MS`."""
-_AT_ONCE: Final = 4
+AT_ONCE: Final = 4
 _COMMON: Final = 20
-_PAGE: Final = 20
+PAGE: Final = 20
+"""The hits of a page."""
 _TEN: Final = 10
 _WALKS: Final = 3
 _WALK_MOST: Final = 1000
 _RETIRED_ROOT: Final = 'C28428'
 
-_NAME: Final = 'its preferred name'
+NAME: Final = 'its preferred name'
 _OTHER: Final = 'another of its names'
 _SHORT: Final = 'a short form in capitals'
-_THREE: Final = 'three words of the name, any order'
+THREE: Final = 'three words of the name, any order'
 _BEGUN: Final = 'the same, last word only begun'
-_MISSPELT: Final = 'the same, one word misspelled'
+MISSPELT: Final = 'the same, one word misspelled'
 _PLURAL: Final = 'a preferred name in the plural'
 FLOORS: Final = {
-    _NAME: (95, 97),
+    NAME: (95, 97),
     _OTHER: (93, 97),
     _SHORT: (72, 97),
-    _THREE: (35, 76),
+    THREE: (35, 76),
     _BEGUN: (10, 50),
-    _MISSPELT: (7, 47),
+    MISSPELT: (7, 47),
     _PLURAL: (56, 81),
 }
 """Per kind, the percent of its questions whose concept must be first, and among the first ten."""
@@ -122,12 +124,12 @@ type _Questions = dict[str, list[tuple[str, str]]]
 """Per kind, the questions: the code wanted and the text."""
 
 
-def _words(text: str) -> set[str]:
+def words_of(text: str) -> set[str]:
     unmarked = ''.join(char for char in unicodedata.normalize('NFKD', text) if not unicodedata.combining(char))
     return set(re.findall(r'[^\W_]+', unmarked.casefold()))
 
 
-def _lines(path: Path) -> Iterator[dict[str, Any]]:
+def lines_of(path: Path) -> Iterator[dict[str, Any]]:
     with path.open(encoding='utf-8') as lines:
         for line in lines:
             yield json.loads(line)
@@ -149,16 +151,16 @@ def _item(concept: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-class _State:
+class State:
     """What the state's files hold of its concepts."""
 
     def __init__(self, state_dir: Path) -> None:
-        self.items: Final = {row['code']: _item(row) for row in _lines(state_dir / 'concepts.jsonl')}
+        self.items: Final = {row['code']: _item(row) for row in lines_of(state_dir / 'concepts.jsonl')}
         self.names: Final[_Names] = {}
-        for row in _lines(state_dir / 'names.jsonl'):
+        for row in lines_of(state_dir / 'names.jsonl'):
             self.names.setdefault(row['code'], []).append(row)
         below: dict[str, set[str]] = {}
-        for row in _lines(state_dir / 'parents.jsonl'):
+        for row in lines_of(state_dir / 'parents.jsonl'):
             below.setdefault(row['parent'], set()).add(row['code'])
         self.children: Final = {code: len(codes) for code, codes in below.items()}
 
@@ -172,7 +174,7 @@ class _State:
 
     def having(self, asked: set[str]) -> set[str]:
         """The concepts with one of the words `asked` in a name."""
-        return {code for code, rows in self.names.items() if any(_words(row['text']) & asked for row in rows)}
+        return {code for code, rows in self.names.items() if any(words_of(row['text']) & asked for row in rows)}
 
     def common_texts(self) -> list[str]:
         """The 1 to 20 words that stand in the most names, joined; equals in the order of the words."""
@@ -191,7 +193,7 @@ def _draw_names(questions: _Questions, draw: random.Random, code: str, preferred
     synonyms = [row for row in rows if row['kind'] == 'P90' and row['text'] != preferred]
     longer = [row['text'] for row in synonyms if len(row['words']) > 1]
     short = [row['text'] for row in synonyms if row['text'].isupper() and 3 <= len(row['text']) <= 6]  # noqa: PLR2004
-    _add(questions, _NAME, code, preferred)
+    _add(questions, NAME, code, preferred)
     if longer:
         _add(questions, _OTHER, code, draw.choice(longer))
     if short:
@@ -204,13 +206,13 @@ def _draw_words(questions: _Questions, draw: random.Random, code: str, words: li
     if len(distinct) < 4:  # noqa: PLR2004
         return
     some = draw.sample(distinct, 3)
-    _add(questions, _THREE, code, ' '.join(some))
+    _add(questions, THREE, code, ' '.join(some))
     _add(questions, _BEGUN, code, ' '.join([*some[:2], some[-1][:4]]))
     longest = max(some, key=len)
     at = draw.randrange(1, len(longest) - 2)
     swapped = longest[:at] + longest[at + 1] + longest[at] + longest[at + 2 :]
     if swapped != longest:
-        _add(questions, _MISSPELT, code, ' '.join(swapped if word == longest else word for word in some))
+        _add(questions, MISSPELT, code, ' '.join(swapped if word == longest else word for word in some))
 
 
 def _plural(name: str) -> str | None:
@@ -223,7 +225,7 @@ def _plural(name: str) -> str | None:
     return f'{name.rstrip()}{"es" if last.endswith(("x", "ch", "sh")) else "s"}'
 
 
-def questions_of(state: _State) -> _Questions:
+def questions_of(state: State) -> _Questions:
     """The questions, drawn by the rule."""
     draw = random.Random(SEED)  # noqa: S311 - a fixed order, no secret
     codes = state.in_use()
@@ -236,12 +238,12 @@ def questions_of(state: _State) -> _Questions:
             continue
         _draw_names(questions, draw, code, preferred['text'], rows)
         _draw_words(questions, draw, code, preferred['words'])
-    plurals = [(code, plural) for code, name in questions[_NAME] if (plural := _plural(name)) is not None]
+    plurals = [(code, plural) for code, name in questions[NAME] if (plural := _plural(name)) is not None]
     questions[_PLURAL] = plurals[:PLURALS]
     return questions
 
 
-def _hit_failures(state: _State, hit: dict[str, Any], asked: set[str]) -> list[str]:
+def _hit_failures(state: State, hit: dict[str, Any], asked: set[str]) -> list[str]:
     """Failures of one hit of a question of the words `asked`."""
     code = hit['code']
     if code not in state.items:
@@ -254,20 +256,20 @@ def _hit_failures(state: _State, hit: dict[str, Any], asked: set[str]) -> list[s
     if hit.get('childCount') != children:
         failures.append(f'{code}: childCount {hit.get("childCount")}, expected {children}')
     named = (row['text'] for row in state.names.get(code, ()) if row['kind'] == hit.get('matched'))
-    if not any(_words(name) & asked for name in named):
+    if not any(words_of(name) & asked for name in named):
         failures.append(f'{code}: no {hit.get("matched")} name of it has a word of the question')
     return failures
 
 
-def _page_failures(state: _State, body: dict[str, Any], text: str) -> list[str]:
+def _page_failures(state: State, body: dict[str, Any], text: str) -> list[str]:
     """Failures of the first page of the question `text`."""
     failures: list[str] = []
     hits = body['hits']
-    if len(hits) != min(_PAGE, body['total']):
+    if len(hits) != min(PAGE, body['total']):
         failures.append(f'the first page holds {len(hits)} hits, total {body["total"]}')
     if len({hit['code'] for hit in hits}) != len(hits):
         failures.append('a concept is served twice on the first page')
-    asked = _words(text)
+    asked = words_of(text)
     for hit in hits:
         failures.extend(_hit_failures(state, hit, asked))
     return [f'{text!r}: {failure}' for failure in failures]
@@ -295,10 +297,14 @@ def _walk_failures(pages: list[dict[str, Any]], expected: set[str]) -> list[str]
     return failures
 
 
-class _Check:
-    """The requests of one run and their failures."""
+class Check:
+    """The requests of one run and their failures. S1's check (`check_s1`) asks, judges and times through this too: it
+    says itself what `path` a question has, what `first` holds a first page to, what a timed answer must be, and its
+    `floors`."""
 
-    def __init__(self, base_url: str, root: str, state: _State) -> None:
+    floors: Mapping[str, tuple[int, int]] = FLOORS
+
+    def __init__(self, base_url: str, root: str, state: State) -> None:
         self.base_url: Final = base_url
         self.client: Final = Client(base_url)
         self.root: Final = root
@@ -307,12 +313,12 @@ class _Check:
         self.totals: Final[dict[str, int]] = {}
         """The total of each question answered, in the order asked."""
 
-    def _path(self, text: str) -> str:
+    def path(self, text: str) -> str:
         return f'{self.root}/concepts:search?q={quote(text, safe="")}&match=any'
 
     def first(self, text: str) -> list[str]:
         """The codes of the first page of the question `text`, compared with the state."""
-        status, body, _ = self.client.get(self._path(text))
+        status, body, _ = self.client.get(self.path(text))
         if status != http.HTTPStatus.OK:
             self.failures.append(f'{text!r}: HTTP {status}')
             return []
@@ -331,7 +337,7 @@ class _Check:
             first += codes[:1] == [code]
             in_ten += code in codes[:_TEN]
         entry: dict[str, Any] = {'n': len(questions), 'first': first, 'in_ten': in_ten}
-        for name, count, floor in zip(('first', 'in_ten'), (first, in_ten), FLOORS[kind], strict=True):
+        for name, count, floor in zip(('first', 'in_ten'), (first, in_ten), self.floors[kind], strict=True):
             percent = round(100 * count / len(questions), 1) if questions else 0.0
             entry.update({f'{name}_percent': percent, f'floor_{name}_percent': floor})
             if count * 100 < floor * len(questions):
@@ -345,7 +351,7 @@ class _Check:
 
     def walks(self, questions: _Questions) -> list[dict[str, Any]]:
         drawn = dict.fromkeys(text for some in questions.values() for _, text in some)
-        long = [text for text in drawn if _PAGE < self.totals.get(text, 0) <= _WALK_MOST]
+        long = [text for text in drawn if PAGE < self.totals.get(text, 0) <= _WALK_MOST]
         if len(long) < _WALKS:
             self.failures.append(f'walks: {len(long)} questions have a list of more than one page, {_WALKS} are walked')
         return [self._walk(text) for text in sorted(long, key=lambda text: -self.totals[text])[:_WALKS]]
@@ -354,7 +360,7 @@ class _Check:
         """Every page of one question's list, by `next`."""
         name = f'walk of {text!r}'
         pages: list[dict[str, Any]] = []
-        path: str | None = self._path(text)
+        path: str | None = self.path(text)
         needed = 1
         while path is not None:
             if len(pages) >= needed:
@@ -365,10 +371,10 @@ class _Check:
                 self.failures.append(f'{name}: HTTP {status} for {path}')
                 break
             pages.append(body)
-            needed = max(1, math.ceil(pages[0]['total'] / _PAGE))
+            needed = max(1, math.ceil(pages[0]['total'] / PAGE))
             path = body['next']
         else:
-            expected = self.state.having(_words(text))
+            expected = self.state.having(words_of(text))
             self.failures.extend(f'{name}: {failure}' for failure in _walk_failures(pages, expected))
         return {
             'q': text,
@@ -381,11 +387,16 @@ class _Check:
         answers: list[tuple[str, int, float]] = []
         for text in texts:
             dropped = client.dropped
-            status, _, seconds = client.get(self._path(text))
+            status, body, seconds = client.get(self.path(text))
+            self.answered(text, status, body)
             answers.append((text, status, seconds))
             if client.dropped > dropped:  # asked again, and timed from there
                 self.failures.append(f'{text!r}: the server dropped the connection')
         return answers
+
+    def answered(self, text: str, status: int, body: Any) -> None:  # noqa: ANN401 - an answer's JSON
+        """A timed answer: only its status and time are judged here."""
+        del text, status, body
 
     def _alone(self, texts: list[str]) -> list[tuple[str, int, float]]:
         """The texts asked by one client, on a new connection: the server closes one that lay idle for 5 s, as this
@@ -396,27 +407,32 @@ class _Check:
     def _at_once(self, texts: list[str]) -> list[tuple[str, int, float]]:
         """The texts asked by four clients at the same time, each on a connection of its own; each takes the next one
         left, so that four ask until the end."""
-        clients = [Client(self.base_url) for _ in range(_AT_ONCE)]
+        clients = [Client(self.base_url) for _ in range(AT_ONCE)]
         left = iter(texts)
         try:
-            with ThreadPoolExecutor(_AT_ONCE) as pool:
-                return [answer for some in pool.map(self._ask, clients, [left] * _AT_ONCE) for answer in some]
+            with ThreadPoolExecutor(AT_ONCE) as pool:
+                return [answer for some in pool.map(self._ask, clients, [left] * AT_ONCE) for answer in some]
         finally:
             for client in clients:
                 client.connection.close()
 
-    def _judged(self, name: str, answers: list[tuple[str, int, float]]) -> dict[str, Any]:
+    def _timed(self, name: str, answers: list[tuple[str, int, float]], limit_ms: float = LIMIT_MS) -> dict[str, Any]:
         refused = sum(status == http.HTTPStatus.SERVICE_UNAVAILABLE for _, status, _ in answers)
         self.failures.extend(
             f'{name}: {text!r}: HTTP {status}'
             for text, status, _ in answers
             if status not in {http.HTTPStatus.OK, http.HTTPStatus.SERVICE_UNAVAILABLE}
         )
-        within = sum(status == http.HTTPStatus.OK and seconds * 1000 <= LIMIT_MS for _, status, seconds in answers)
-        if within * 100 < _WITHIN * len(answers):
-            self.failures.append(f'{name}: {within} of {len(answers)} answered within 1 s, under {_WITHIN} of 100')
+        within = sum(status == http.HTTPStatus.OK and seconds * 1000 <= limit_ms for _, status, seconds in answers)
         times = [seconds for _, _, seconds in answers]
         return {**timed_summary(times), 'within': within, 'refused': refused}
+
+    def _judged(self, name: str, answers: list[tuple[str, int, float]], limit_ms: float = LIMIT_MS) -> dict[str, Any]:
+        part = self._timed(name, answers, limit_ms)
+        if part['within'] * 100 < _WITHIN * len(answers):
+            within = f'{part["within"]} of {len(answers)} answered within {limit_ms / 1000:g} s'
+            self.failures.append(f'{name}: {within}, under {_WITHIN} of 100')
+        return part
 
     def speed(self, questions: list[str], common: list[str], passes: int) -> dict[str, Any]:
         """The timed parts. The questions were asked before; the common texts are warmed up and compared here."""
@@ -435,17 +451,15 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     start = os.getloadavg()  # before this script's own work: reading the files, the questions
     state_dir = cast('Path', options.state_dir)
     manifest = json.loads((state_dir / 'manifest.json').read_text(encoding='utf-8'))
-    state = _State(state_dir)
+    state = State(state_dir)
     questions = questions_of(state)
-    check = _Check(
-        cast('str', options.base_url), f'/terminology/{manifest["terminology"]}@{manifest["version"]}', state
-    )
+    check = Check(cast('str', options.base_url), f'/terminology/{manifest["terminology"]}@{manifest["version"]}', state)
     try:
         kinds = {kind: check.kind(kind, some) for kind, some in questions.items()}
         reported = [check.reported(text, code) for text, code in REPORTED]
         walks = check.walks(questions)
         before = os.getloadavg()
-        longer = [text for _, text in questions[_THREE]]
+        longer = [text for _, text in questions[THREE]]
         speed = {} if options.untimed else check.speed(longer, state.common_texts(), options.passes)
     finally:
         check.client.connection.close()

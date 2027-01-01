@@ -1,8 +1,17 @@
 <script lang="ts">
+	import { flushSync } from 'svelte';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import '../app.css';
-	import { namedRelease, nearbyAsked, partsTold, readTableAddress, searchedText } from '#lib/address.ts';
+	import {
+		namedRelease,
+		partsTold,
+		readTableAddress,
+		sameSearch,
+		searchedText,
+		searchKnows,
+		switchesOf
+	} from '#lib/address.ts';
 	import FindForm from '#lib/FindForm.svelte';
 	import ReleaseChoice from '#lib/ReleaseChoice.svelte';
 	import { way } from '#lib/way.ts';
@@ -27,15 +36,31 @@
 	let arrangement = $derived(
 		page.params.code || searched ? readTableAddress((page.shallow?.url ?? page.url).searchParams).view : 'side'
 	);
-	// The switch of the page of a search, as it stands in the address now.
-	let nearby = $derived(searched !== '' && nearbyAsked(page.shallow?.url ?? page.url));
+	// The switches of the page of a search, as they stand in the address now.
+	let switches = $derived(switchesOf(page.shallow?.url ?? page.url));
+	// A search that is on its way for longer than most says so; the page before it stays until then. Not on the way back:
+	// the browser returns to a place on the page, and there is none while the page is hidden.
+	let awaited = $state<{ text: string; meaning: boolean }>();
+	$effect(() => {
+		const to = navigating.to?.url;
+		const text = to ? searchedText(to) : '';
+		if (!to || !text || navigating.type === 'popstate') return;
+		const timer = setTimeout(
+			() => (awaited = { text, meaning: release?.meaning === true && switchesOf(to).meaning }),
+			300
+		);
+		return () => {
+			clearTimeout(timer);
+			awaited = undefined;
+		};
+	});
 	// The pages of a concept and of a data element read their parameters themselves and say which they do not know. The page of a code that the release
 	// does not hold and the page of a search keep a known `view`, to carry it on.
 	let unknown = $derived.by(() => {
 		const { kind } = page.data as { kind?: string };
 		if (kind === 'concept' || page.params.item) return [];
 		const searches = page.url.pathname.endsWith('/search');
-		const known = searches ? ['q', ...(nearbyAsked(page.url) ? ['nearby'] : [])] : [];
+		const known = searches ? searchKnows(page.url) : [];
 		const names = [...new Set(page.url.searchParams.keys())].filter((name) => !known.includes(name));
 		if ((kind !== 'absent' && !searches) || readTableAddress(page.url.searchParams).unknown.includes('view'))
 			return names;
@@ -47,16 +72,20 @@
 	});
 
 	// After a move the reader stands at the new page's heading; Back also returns to the place on the page.
-	afterNavigate(({ type, shallow }) => {
+	afterNavigate(({ type, shallow, from, to }) => {
+		awaited = undefined;
+		flushSync(); // a heading that is still hidden takes no focus
 		// A shallow `goto` moves nowhere: it is a table that writes the address while the reader types.
 		if (type === 'enter' || (type === 'goto' && shallow)) return;
+		// The same text searched the other way: the reader stays at the switch.
+		if (type === 'goto' && from && to && sameSearch(from.url, to.url)) return;
 		document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: type === 'popstate' });
 	});
 </script>
 
 <header>
 	<a class="home" href="/" data-sveltekit-reload={data.away ? '' : 'off'}>OncoSpec</a>
-	{#if release}<FindForm {release} {open} {searched} {arrangement} {nearby} />{/if}
+	{#if release}<FindForm {release} {open} {searched} {arrangement} {switches} />{/if}
 	{#if data.releases.length}<ReleaseChoice
 			releases={data.releases}
 			{release}
@@ -64,11 +93,17 @@
 			item={page.params.item}
 			{searched}
 			{arrangement}
-			{nearby}
+			{switches}
 		/>{/if}
 </header>
 
-<main>
+{#if awaited}
+	<div class="awaited" role="status">
+		<p class="as-heading">Search for “{awaited.text}”</p>
+		<p>{awaited.meaning ? 'Searching by words and meaning …' : 'Searching by words …'}</p>
+	</div>
+{/if}
+<main hidden={awaited !== undefined}>
 	{@render children()}
 	{#if unknown.length}
 		<p class="quiet">

@@ -2028,3 +2028,77 @@ graph expansion with the option to toggle it on or off". Both can be combined. T
   Leaving out a nearby concept that is among the results shown is the page's part.
 - **The idea is old:** a thesaurus that widens a search by broader and narrower terms has long been used in searching the
   medical literature. What differs here is that the widened part never mixes with what the text itself found.
+
+## D44 · The search by words and by meaning: how it is built, and what it needs (coordinator, advisor agreeing, 2026-12-31)
+
+The owner decided that it belongs into the first version (D43). This entry says how.
+
+- **One ranking** by `terminology-semantic-index` over PostgreSQL with pgvector: every vector is compared, none is left
+  out for speed, so the same question on the same index gives the same pages. Names and definitions are searched; A8
+  stays with names.
+- **No number of matches.** Every concept is more or less near to every text. The answer offers the best 100 and says so.
+- **The answer says** how each concept was found, by which of its texts, and by which model and revision. No score is
+  shown: a number would look like a probability. It is no mapping, and no approval by a curator.
+- **The model** is SapBERT, trained on the names of biomedical concepts, run by ONNX Runtime on the processor instead of
+  PyTorch: 130 MB of libraries instead of about 720 MB, 6.6 ms for a question instead of 9.9 ms. Its converted file is
+  another publisher's (Apache-2.0, as the original), so it is taken by commit and SHA-256 and was compared
+  (`scripts/compare_model.py`, 2,000 texts of 26.09d): no number of a vector differs by more than 0.0000013, and for
+  each of 200 texts the 20 nearest are the same, in the same order. In a whole release 198 of 208 questions found the
+  same 20 concepts in the same order; in the other ten, concepts with practically equal scores change places. The
+  smaller file with 8-bit numbers ranks differently and is not used. ONNX Runtime 1.32 reports its use to Microsoft by
+  default; here that is switched off before it is loaded, and a test holds it.
+- **A schema for each loaded release,** since the package serves one index from each schema and several releases are
+  served at once. An index holds the checksum of its state and the model's revision. A release whose index does not fit,
+  or was never finished, is served by words alone, with a line in the log: an exchange of the model must not stop
+  everything else. A damaged index, or one that cannot be read, keeps the service from starting.
+  To the package each of our indexes is a sample, which needs no admission, so its own gate for production is never
+  used: in its place stand `scripts/check_s1.py` and `scripts/check_s1_meaning.py` with their floors, on a whole release.
+- **Model and texts can be exchanged** (the owner, 31 December: it may have to match what caDSR uses). The model and how
+  it is used are one block of settings (`oncospec.model`), and which texts of a concept are compared, and how they are
+  cut, is one rule with a name and a version (`RECIPE` in `oncospec.meaning`). An index records both and is not served
+  with others, so another model or rule is another index, never a mix; the answer names both. A change costs the whole
+  index again, a new look at the quality of the answers, and memory that grows with the numbers of a vector. Still
+  fixed: one service runs one model and one rule for all its releases; the code runs models with BERT's inputs and takes
+  the mean of the tokens; and the contract lists four kinds of matched text. For wider vectors the known remedy is
+  pgvector's type of half precision, not tried here.
+- **Not in this version:** the filters `property` and `valueSet` (refused by name; status and value sets are in the
+  index already), `semantic` alone, data elements, and access from other origins (D19's list stays as the owner set it).
+- **How fast** (1 January 2027, the owner's Mac, NCIt 26.09d, 2 GB of `shared_buffers`, the package's version 1.1.0).
+  **The owner's goal** (31 December 2026) is this: four people with pauses between their searches, on a computer that is
+  not otherwise busy, get an ordinary question answered within one second. An ordinary question has up to 7 words; for
+  the first version a longer one may take 1.5 seconds, each for 95 of 100 (the owner, 1 January 2027). The line was
+  measured: of definitions of 6 and 7 words 100 of 100 were answered within one second, of those of 8 to 13 words 83.
+  `scripts/check_s1.py` demands both limits for four people who pause 3 to 10 seconds and ask short and long questions
+  mixed, each sort judged by itself, and passes (`docs/evidence/s1-26.09d.json`): three words of a name 100 of 100
+  within one second, the slowest 0.52 s; definitions of 6 and 7 words 99 of 100, the slowest 1.04 s; definitions of 8 to
+  19 words 100 of 100 within 1.5 s, the slowest 1.37 s; those of 20 to 40 words 100 of 100, the middle one 1.10 s, the
+  slowest 1.48 s. A backup ran during a part of it; the load of 5 to 7 on 16 cores that the report names is probably for
+  the most part the check's own earlier questions (it began at 3). The margin is small, so the check can fail on a busy
+  computer. Without pauses, all of 1,000 questions of three words asked in turn and 943 of 1,000 asked four at once (984
+  in the run before) took at most one second; with seven test programs beside it, 127 and 108 of 200 did. 40 very common
+  words take nearly the limit of 2 s. Such words cost time in a short question too, one person asking alone: "cancer"
+  0.37 s, "gene of the cell" 0.85 s, the 12 words that stand in the most names, joined, 1.02 s, 20 of them 1.33 s. The
+  small words cost that ("of", "the", "a", "in", "and" stand in very many texts): the same sentence of 28 words takes
+  1.15 s with them and 0.39 s without. The repair belongs into the package (#201).
+- **How well it finds** (`scripts/check_s1.py`, 1,345 questions on 26.09d; among the first ten, by words alone and by
+  words and meaning): a name or a short form 100 and 100 of 100; a name in the plural 84 and 99; a name with one word
+  misspelled 50 and 59; the last word only begun 53 and 55; three words of a name in any order 79 and 71. So one kind is
+  found less often, and the switch back to words alone is for it. Synonyms that share no word with any text of their
+  concept (`scripts/check_s1_meaning.py`, 200 of them among 30,400 concepts) stand among the first ten in 33 of 100
+  cases, in a second sample of 200 that nothing was set by in 39.5, and by words alone never. Words weigh 0.3 and
+  meaning 0.7, as the package has it: with equal weights the three words rise by 8 points, and those synonyms fall from
+  33 to 14. The reports are `docs/evidence/s1-26.09d.json`, `s1-meaning-trial-26.09d.json` and
+  `s1-meaning-check-26.09d.json`.
+- **What it needs:** the sizes of memory were compared without our service, with pages of 10 and without that text, so
+  only the order counts: 99.4 of 100 within one second with 2 GB, 97.7 with 1 GB, and with 1 GB only 90.7 of the longer
+  questions. So 2 GB is the smallest that is supported, beside what the machine keeps of the vectors (3.6 GB) in memory,
+  and the service itself. Four searches at once keep twelve processes busy: about 8 cores and 16 GB for four people.
+- **After a restart of the database** the service counts every row of the index before it starts, which also brings the
+  vectors into memory: ready after 6 s with an emptied disk cache, and the first search took 0.5 s. That count has a
+  limit of its own, two minutes.
+- **On the disk** the index of 26.09d takes 4.5 GB, and making it took 39 to 53 minutes.
+- **Shared memory of the container:** at the usual 64 MB the server refuses helpers when dozens of searches run at once;
+  the package then asks again without them, and none of 1,219 searches failed. 256 MB held 90 at once.
+- **For the cloud (D33)** this is the part to choose the machine for: many cores and the vectors in memory at the same
+  time. A managed PostgreSQL chooses its version of pgvector and has no such setting for shared memory. The index can be
+  made again elsewhere in under an hour; the contract, which names the model only as a value, stays.

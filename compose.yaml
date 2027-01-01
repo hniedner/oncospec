@@ -4,7 +4,10 @@
 # and every database created from template1 (the tests' included) inherits them.
 services:
   postgres:
-    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    # PostgreSQL 18.7 with pgvector, for the search by meaning (S1).
+    image: pgvector/pgvector:1.0.0-pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
+    # Helpers of one search share their work here; at the default 64 MB, many searches at once are refused.
+    shm_size: 256mb
     environment:
       POSTGRES_USER: ${PGUSER:?set PGUSER}
       POSTGRES_PASSWORD: ${PGPASSWORD:?set PGPASSWORD}

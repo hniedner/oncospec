@@ -60,6 +60,7 @@ def test_the_states_list_the_loaded_state_with_its_layout_and_the_checksum_of_it
                 'layout': 5,
                 'manifestSha256': digest(tmp_path / 'state'),
                 'current': True,
+                'searches': [],
             }
         ]
     }
@@ -69,8 +70,8 @@ def test_the_states_list_a_registry_beside_the_terminology_each_by_kind_and_sour
     client: TestClient, database: Database, tmp_path: Path
 ) -> None:
     """Given the NCIt fixture loaded and current, then the caDSR fixture loaded and current, when the states are read,
-    then both are listed, `cadsr` first (by source, not by load), each with exactly its kind, source, version, layout,
-    manifest checksum and `current`, and the answer is one the contract allows."""
+    then both are listed, `cadsr` first (by source, not by load), each with its kind, source, version, layout,
+    manifest checksum and `current` (the terminology with its `searches` too), in a form the contract allows."""
     registry = load_registry_state(database, tmp_path)
 
     response = client.get(STATES)
@@ -93,6 +94,7 @@ def test_the_states_list_a_registry_beside_the_terminology_each_by_kind_and_sour
                 'layout': 5,
                 'manifestSha256': digest(tmp_path / 'state'),
                 'current': True,
+                'searches': [],
             },
         ]
     }
@@ -129,6 +131,7 @@ def test_the_states_are_ordered_by_source_in_byte_order_then_by_load_and_mark_on
             'layout': 5,
             'manifestSha256': sha,
             'current': current,
+            'searches': [],
         }
 
     assert response.status_code == 200

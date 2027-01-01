@@ -47,6 +47,10 @@ Every command of the project with its explanation. Those needed each time are al
   `oncospec_test_role_<hex>`) and drops it; what a killed run left behind (mutmut kills mutants
   on timeout) is dropped, only while no test or mutmut run is in progress, by
   `scripts/drop_test_databases.sh`.
+- A mutation run needs a database server, or at least a role and a database, that holds nothing of value: a planted
+  fault can turn a test away from its own database to the one with the name of `PGUSER`. On 31 December 2026 one
+  wrote over the index by meaning of a whole release that way. The tests now refuse that one way
+  (`only_databases_of_the_tests` in `tests/conftest.py`); a fault may find another.
 - `uv run python scripts/cut_fixture.py <Thesaurus.owl> tests/fixtures/ncit/fixture-codes.txt
   tests/fixtures/ncit/ncit-26.09d-fixture.owl` re-cuts the committed fixture from the 26.09d
   release (the result is byte-identical).

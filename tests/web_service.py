@@ -5,7 +5,8 @@ Usage: python -m tests.web_service <built pages> <port>
 
 It needs the PostgreSQL server and the environment the tests need. The releases hold only what is written here, small
 enough to read, and none of it exists in NCIt: `99.02b`, current, with its history file and a search index, and
-`99.01a`, without either. Both declare the same roles and associations; only `99.02b` states any.
+`99.01a`, without either, which alone is searched by meaning, with the tests' own model (tests/meaning_support.py). Both
+declare the same roles and associations; only `99.02b` states any.
 
 Beside them, as the current registry export, the committed caDSR fixture of 1 July 2026 (tests/store_support.py). Its
 concepts are NCIt's, which the two releases here do not hold: the registry's routes answer them as absent.
@@ -23,6 +24,8 @@ from xml.sax.saxutils import escape
 from oncospec import search
 from oncospec import service
 from oncospec import store
+from tests.meaning_support import WordModel
+from tests.meaning_support import make_index
 from tests.ncit_support import DEPRECATED
 from tests.ncit_support import NS
 from tests.ncit_support import association
@@ -371,7 +374,9 @@ def main(pages: str, port: str) -> None:
             _ = load_registry_state(database, Path(directory))
             indexes = Path(directory) / 'search'
             _ = search.build(states[1], indexes)  # the current release alone: the earlier one has no index
-            service.serve('127.0.0.1', int(port), Path(pages), indexes)
+            model = WordModel()
+            make_index(database, states[0], model)
+            service.serve('127.0.0.1', int(port), Path(pages), indexes, model=model)
 
 
 if __name__ == '__main__':

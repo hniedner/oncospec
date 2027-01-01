@@ -33,8 +33,8 @@ vi.mock('$app/navigation', () => ({
 	afterNavigate: (arrived: (navigation: { type: string; shallow?: boolean }) => void) => kit.arrivals.push(arrived)
 }));
 
-const now: Release = { terminology: 'ncit', version: '26.09d', current: true };
-const past: Release = { terminology: 'ncit', version: '26.08e', current: false };
+const now: Release = { terminology: 'ncit', version: '26.09d', current: true, meaning: false };
+const past: Release = { terminology: 'ncit', version: '26.08e', current: false, meaning: false };
 const license = { attribution: 'NCIt' };
 const ANSWERS: Record<string, object> = {
 	'/platform/states': { states: [{ kind: 'terminology', source: 'ncit', version: '26.09d', current: true }] },
@@ -179,6 +179,21 @@ test.each([
 	expect(document.body.textContent).toContain(told);
 	const links = screen.queryAllByRole('link').map((link) => link.getAttribute('href'));
 	if ('release' in error) expect(links).toEqual(['/ncit@26.09d/concepts/C15', '/ncit@26.08e/concepts/C15']);
+});
+
+test.each([
+	['/ncit@26.09d/search?q=of+the+skin', true],
+	['/ncit@26.09d/concepts/C15', false]
+])('at %s a service that is away says what makes a search faster: %s', (path, told) => {
+	Object.assign(kit.page, {
+		url: new URL(path, 'http://localhost'),
+		error: { failure: 'away', message: 'x' },
+		data: { releases: [now] },
+		params: {}
+	});
+	render(Failure);
+
+	expect(document.body.textContent.includes('fewer or rarer words')).toBe(told);
 });
 
 test('two terminologies with one version are each offered for a release that is not loaded', () => {
@@ -423,6 +438,59 @@ describe('the concepts around the best results of a search', () => {
 		expect(fetch.mock.calls.map(([path]) => path).filter((path) => path.includes('nearby'))).toEqual([
 			`${concepts}:nearby?codes=C1,C2,C3`
 		]);
+	});
+});
+
+describe('a search by meaning', () => {
+	const near = { ...hit(1), found: 'meaning', matched: 'P97', text: `A tumor ${'of bone '.repeat(40)}` };
+	const model = { name: 'some/model', revision: 'r1' };
+	const second = '/semantic/search?page=2';
+	const page = {
+		state,
+		license,
+		ranking: 'a package 1',
+		model,
+		texts: 'some texts, version 3',
+		hits: [near],
+		offered: 2,
+		next: second
+	};
+	const byMeaning = (fetch: ReturnType<typeof answers>, more = '') =>
+		run(loadSearch, {
+			fetch,
+			parent: parent({ release: { ...now, meaning: true } }),
+			url: at(`/ncit@26.09d/search?q=kin${more}`)
+		});
+
+	test('says how each concept was found, names the model, and offers the best without a number of matches', async () => {
+		const words = { ...near, code: 'C2', found: 'words-and-meaning', matched: 'P90', text: 'Kin' };
+		const fetch = answers({
+			[second]: () => Response.json({ ...page, hits: [words], next: null }),
+			'/semantic/search': () => Response.json(page)
+		});
+		const data = await byMeaning(fetch);
+		render(SearchRoute, { props: { data: data as never, params: {} as never } });
+
+		const start = near.text.slice(0, 160).trimEnd();
+		expect(screen.getByRole('table').textContent).toContain(`found by meaning: the definition “${start} …”`);
+		await fireEvent.click(screen.getByRole('button', { name: 'Show 1 more' }));
+		expect(await screen.findByText('found by words and meaning: the name “Kin”')).toBeTruthy();
+		expect(document.body.textContent).toContain('2 of the 2 best');
+		expect(document.body.textContent).toContain("in OncoSpec's order, not NCIt's");
+		expect(document.body.textContent).toContain('some/model (r1)');
+		expect(fetch.mock.calls.map(([path]) => path)).toEqual([
+			'/semantic/search?q=kin&types=concept&mode=hybrid&terminology=ncit@26.09d',
+			second
+		]);
+	});
+
+	test('is by words where the switch is off or the release has no index for it', async () => {
+		const fetch = answers({ [`${concepts}:search`]: () => Response.json({ ...first, total: 1, next: null }) });
+		await byMeaning(fetch, '&meaning=off');
+		await searched('kin', fetch);
+
+		expect(fetch.mock.calls.filter(([path]) => path.startsWith('/semantic'))).toEqual([]);
+		expect(fetch.mock.calls.filter(([path]) => path.startsWith(`${concepts}:search`))).toHaveLength(2);
 	});
 });
 

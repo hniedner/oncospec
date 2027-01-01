@@ -5,7 +5,12 @@ import { Growing, type ListPage } from './growing.svelte';
 import { loadHistory } from './page';
 
 type Schemas = components['schemas'];
-export type Hit = Schemas['SearchHit'];
+type WordHit = Schemas['SearchHit'];
+type MeaningHit = Schemas['MeaningHit'];
+/** A concept found by words, or by words and meaning; the second says how, and by which text. */
+export type Hit = Omit<WordHit, 'matched'> & Pick<MeaningHit, 'matched'> & Partial<Pick<MeaningHit, 'found' | 'text'>>;
+/** The first page of a search, of either kind. */
+type First = Schemas['SearchPage'] | Schemas['MeaningPage'];
 export type Near = Schemas['NearbyConcepts'];
 
 /** What the API gives in one page of a search. */
@@ -24,7 +29,7 @@ export class Found {
 	readonly #nearbyPath: string;
 	#reading: Promise<void> | undefined;
 
-	constructor(api: Api, first: Schemas['SearchPage']) {
+	constructor(api: Api, first: First) {
 		this.#api = api;
 		this.hits = new Growing(pageOf(first), STEP, async (path) => pageOf(await api.read(path)));
 		const best = first.hits.slice(0, BEST).map(({ code }) => code);
@@ -52,11 +57,18 @@ export class Found {
 	}
 }
 
-const pageOf = ({ hits, total, next }: Schemas['SearchPage']): ListPage<Hit> => ({ items: hits, total, next });
+const pageOf = (page: First): ListPage<Hit> => ({
+	items: page.hits,
+	total: 'offered' in page ? page.offered : page.total,
+	next: page.next
+});
+
+/** What compared the meaning, and with which texts. */
+type Meant = Pick<Schemas['MeaningPage'], 'model' | 'texts'>;
 
 /** What stands on the page of a search: what was found, or why nothing was searched. */
 export type Outcome =
-	| { found: Found; ranking: string; attribution: string }
+	| { found: Found; ranking: string; attribution: string; meaning?: Meant | undefined }
 	| { found?: never; reason: 'no text' | 'not built' | 'refused' };
 export type Search = Outcome & { asked: string[] };
 
@@ -66,13 +78,15 @@ export type Search = Outcome & { asked: string[] };
  */
 const made: Record<string, Search | undefined> = {};
 
-const pathOf = ({ terminology, version }: Release, text: string) =>
-	`/terminology/${terminology}@${version}/concepts:search?q=${encodeURIComponent(text)}&match=any`;
+const pathOf = ({ terminology, version }: Release, text: string, meaning: boolean) =>
+	meaning
+		? `/semantic/search?q=${encodeURIComponent(text)}&types=concept&mode=hybrid&terminology=${terminology}@${version}`
+		: `/terminology/${terminology}@${version}/concepts:search?q=${encodeURIComponent(text)}&match=any`;
 
-export const heldSearch = (release: Release, text: string) => made[pathOf(release, text)];
+export const heldSearch = (release: Release, text: string, meaning: boolean) => made[pathOf(release, text, meaning)];
 
-export async function loadSearch(api: Api, release: Release, text: string): Promise<Search> {
-	const path = pathOf(release, text);
+export async function loadSearch(api: Api, release: Release, text: string, meaning: boolean): Promise<Search> {
+	const path = pathOf(release, text, meaning);
 	const search = { ...(await outcome(api, text && path)), asked: api.asked };
 	made[path] = search.found && search;
 	return search;
@@ -81,8 +95,9 @@ export async function loadSearch(api: Api, release: Release, text: string): Prom
 async function outcome(api: Api, path: string): Promise<Outcome> {
 	if (!path) return { reason: 'no text' };
 	try {
-		const first = await api.read<Schemas['SearchPage']>(path);
-		return { found: new Found(api, first), ranking: first.ranking, attribution: first.license.attribution };
+		const first = await api.read<First>(path);
+		const meaning = 'model' in first ? { model: first.model, texts: first.texts } : undefined;
+		return { found: new Found(api, first), ranking: first.ranking, attribution: first.license.attribution, meaning };
 	} catch (error) {
 		const type = error instanceof ProblemError ? error.type : undefined;
 		if (type === '/problems/search-not-built') return { reason: 'not built' };

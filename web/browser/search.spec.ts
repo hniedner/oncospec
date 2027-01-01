@@ -563,7 +563,6 @@ test('more rows of an old search that come late are not added under a new text',
 
 test('another release chosen on the search page searches the same text there', async ({ page }) => {
 	await page.goto(address('shelf', '99.01a'));
-	await expect(main(page)).toContainText(noIndex);
 
 	await page.getByRole('combobox', { name: 'Release' }).selectOption({ label: 'NCIt 99.02b (current)' });
 	await page.getByRole('button', { name: 'Change' }).click();
@@ -583,8 +582,8 @@ test('a text that finds nothing is answered in words, without a table', async ({
 	await expect(anyMore(page)).toHaveCount(0);
 });
 
-test('a release without an index says so, and a code still opens its concept', async ({ page }) => {
-	await page.goto(address('sarcoma', '99.01a'));
+test('a release without an index of its names says so, and a code still opens its concept', async ({ page }) => {
+	await page.goto(`${address('sarcoma', '99.01a')}&meaning=off`);
 	await expect(main(page)).toContainText(noIndex);
 	await expect(table(page)).toHaveCount(0);
 
@@ -695,7 +694,7 @@ test('the requests that asked whether a text is a code are shown too', async ({ 
 for (const [called, text, release, told] of [
 	['with results', 'shelf', '99.02b', '20 of 43 concepts'],
 	['that found nothing', 'zzqx', '99.02b', 'No name holds any of these words.'],
-	['of a release without an index', 'shelf', '99.01a', noIndex]
+	['of a release without an index of its names', 'shelf', '99.01a', noIndex]
 ] as const) {
 	for (const width of [1280, 390]) {
 		test(`a search page ${called}, ${String(width)} px wide, passes the accessibility check, light and dark`, async ({
@@ -703,7 +702,7 @@ for (const [called, text, release, told] of [
 		}) => {
 			await page.setViewportSize({ width, height: 800 });
 			await page.emulateMedia({ colorScheme: 'light' });
-			await page.goto(address(text, release));
+			await page.goto(`${address(text, release)}&meaning=off`);
 			await expect(main(page)).toContainText(told);
 
 			expect(await findings(page), 'light').toEqual([]);

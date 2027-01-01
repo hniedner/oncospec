@@ -71,6 +71,9 @@ EXCEPTED: Final = {
     'starts the server the tests already run on; a test must not restart it': r'docker compose up --detach --wait',
     "every check of the repository, CI's `pre-commit` job": r'uv run pre-commit run --all-files',
     "builds the web pages, as CI's `web` job does": r'cd web && npm ci --ignore-scripts && npm run build && cd \.\.',
+    'names the place of the model': r'base=https://huggingface\.co/\S+',
+    'fetches the model from the network': r'mkdir -p data/model && curl .*',
+    'the same server, started with more memory': r'docker compose -f compose.yaml -f compose.meaning.yaml up .*',
     'the test suite itself': r'uv run --env-file \.env pytest --cov',
     "names nci-sip-mcp's recordings, which are not committed": r'EVS=\S+',
     'lists those recordings': r'ls \$EVS/concepts \| sed .* > data/\S+',
@@ -474,10 +477,15 @@ def test_an_oncospec_command_of_the_readme_is_accepted_by_the_program(
     async def stored(_args: object) -> None:
         reached.append('store')
 
+    def no_model(_directory: object, *, cores: int) -> None:
+        assert cores >= 1
+
     monkeypatch.setattr(ncit, 'build', replaced('ncit'))
     monkeypatch.setattr(cadsr, 'build', replaced('cadsr'))
     monkeypatch.setattr(search, 'build', replaced('index'))
     monkeypatch.setattr(service, 'serve', replaced('serve'))
+    monkeypatch.setattr(cli, '_index_meaning', replaced('index-meaning'))
+    monkeypatch.setattr(cli, '_model', no_model)
     monkeypatch.setattr(cli, '_store', stored)
 
     assert cli.main(command.oncospec) == 0, capsys.readouterr().err
