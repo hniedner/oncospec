@@ -125,6 +125,10 @@ class Run(a8.Run):
         return status, json.loads(report.read_text(encoding='utf-8'))
 
 
+def _no_time(_seconds: float) -> None:
+    pass
+
+
 @pytest.fixture
 def check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Run]:
     fake = Fake()
@@ -133,6 +137,7 @@ def check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Run]:
     front.MOST = 10_000  # pyright: ignore[reportAttributeAccessIssue] - a run here asks more than the other checks do
     monkeypatch.setattr(check_a8, 'SAMPLE', a8.FEW)
     monkeypatch.setattr(check_a8, 'PLURALS', a8.FEW)
+    monkeypatch.setattr(check_s1, 'sleep', _no_time)
     get = check_a4.Client.get
 
     def clocked(client: check_a4.Client, path: str) -> tuple[int, Any, float]:
@@ -380,12 +385,60 @@ def test_a_first_page_computed_by_another_model_fails(check: Run) -> None:
     assert all('the first answer named' in failure for failure in report['failures'])
 
 
+def defined(check: Run, *definitions: str) -> None:
+    """Write the definitions into the state's file, all to its first concept."""
+    path = check.directory / 'concepts.jsonl'
+    first, *others = path.read_text(encoding='utf-8').splitlines()
+    concept = json.loads(first)
+    concept['annotations'] += [{'code': 'P97', 'value': text, 'qualifiers': []} for text in definitions]
+    _ = path.write_text('\n'.join([json.dumps(concept), *others]) + '\n', encoding='utf-8')
+
+
+def test_four_people_ask_three_words_and_short_definitions_each_after_a_pause(
+    check: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given definitions of 7, 8, 13 and 14 words, when the check is timed, then the 20 three-word questions and the
+    definitions of 8 and 13 words are asked by four people, each question after a pause of 3 to 10 seconds."""
+    lengths = (7, 8, 13, 14)
+    defined(check, *(' '.join([f'w{length}'] * length) for length in lengths))
+    done: list[tuple[int, str | float]] = []
+
+    def paused(seconds: float) -> None:
+        done.append((threading.get_ident(), seconds))
+
+    monkeypatch.setattr(check_s1, 'sleep', paused)
+
+    def seconds(text: str, beside: bool) -> float:
+        if beside:
+            done.append((threading.get_ident(), text))
+        return 0.002
+
+    check.seconds = seconds
+
+    status, report = check('--passes', '1')
+
+    assert (status, report['failures']) == (0, [])
+    part = report['speed']['ordinary questions, four people with pauses']
+    own = {text for _, text in done if isinstance(text, str) and text.startswith('w') and len(set(text.split())) == 1}
+    assert (part['n'], part['within'], part['refused']) == (a8.FEW + 2, a8.FEW + 2, 0)
+    assert own == {' '.join(['w8'] * 8), ' '.join(['w13'] * 13)}
+    pauses = [what for _, what in done if isinstance(what, float)]
+    assert len(pauses) == part['n']
+    assert all(3 <= pause <= 10 for pause in pauses)
+    assert len(set(pauses)) == len(pauses)
+    people = {who for who, what in done if isinstance(what, float)}
+    assert len(people) == 4
+    for who in people:
+        mine = [what for one, what in done if one == who]
+        assert [isinstance(what, float) for what in mine[:2]] == [True, False]
+
+
 def test_both_parts_are_timed_alone_and_four_at_once(check: Run) -> None:
     status, report = check('--passes', '2')
 
     assert (status, report['failures']) == (0, [])
     common = len(check_a8.State(check.directory).common_texts())
-    speed = {name: part for name, part in report['speed'].items() if not name.startswith('sentences')}
+    speed = {name: part for name, part in report['speed'].items() if not name.startswith(('sentences', 'ordinary'))}
     assert {name: (part['n'], part['within']) for name, part in speed.items()} == {
         f'{name}, {way}': (count, count)
         for name, count in (('longer questions', 2 * a8.FEW), ('very common words', 2 * common))
@@ -405,17 +458,13 @@ def test_definitions_that_are_sentences_are_asked_and_their_time_is_not_judged(
     asked alone and four at once, and the time is reported and no failure, however long it is (D44). Any other is
     not asked."""
     sentence = ' '.join(['z' * length] * words)
-    path = check.directory / 'concepts.jsonl'
-    first, *others = path.read_text(encoding='utf-8').splitlines()
-    concept = json.loads(first)
-    concept['annotations'].append({'code': 'P97', 'value': sentence, 'qualifiers': []})
-    _ = path.write_text('\n'.join([json.dumps(concept), *others]) + '\n', encoding='utf-8')
+    defined(check, sentence)
     check.seconds = lambda text, _beside: 1.5 if text == sentence else 0.002
 
     status, report = check('--passes', '2')
 
     assert (status, report['failures']) == (0, [])
-    for way in ('one client', 'four at once'):
+    for way in ('four people with pauses', 'one client', 'four at once'):
         part = report['speed'][f'sentences, {way}']
         assert (part['n'], part['within'], part['refused']) == ((2, 0, 0) if asked else (0, 0, 0))
 
@@ -438,9 +487,9 @@ def test_a_timed_answer_that_differs_fails(check: Run) -> None:
 
 
 @pytest.mark.parametrize('slow', [1, 2])
-def test_95_of_100_within_1_s_is_held_beside_others(check: Run, slow: int) -> None:
-    """Given one or two of the 20 three-word questions slower than 1 s when four ask at once, when the check runs, then
-    only two are too many."""
+def test_95_of_100_within_1_s_is_held_for_four_people_with_pauses(check: Run, slow: int) -> None:
+    """Given one or two of the 20 ordinary questions slower than 1 s when four ask, when the check runs, then only two
+    are too many; the same questions asked without a pause are reported and no failure."""
     held: list[str] = []
 
     def seconds(text: str, beside: bool) -> float:
@@ -454,8 +503,10 @@ def test_95_of_100_within_1_s_is_held_beside_others(check: Run, slow: int) -> No
 
     status, report = check('--passes', '1')
 
-    failed = ['longer questions, four at once: 18 of 20 answered within 1 s, under 95 of 100'] if slow == 2 else []
-    assert (status, report['failures']) == (len(failed), failed)
+    asked = 'ordinary questions, four people with pauses'
+    failed = [f'{asked}: 18 of 20 answered within 1 s, under 95 of 100'] if slow == 2 else []
+    assert (bool(status), report['failures']) == (bool(failed), failed)
+    assert report['speed']['longer questions, four at once']['within'] == 20 - slow
 
 
 def test_a_503_in_a_timed_part_counts_as_not_within(check: Run) -> None:
@@ -470,7 +521,9 @@ def test_a_503_in_a_timed_part_counts_as_not_within(check: Run) -> None:
 
     part = report['speed']['longer questions, one client']
     assert (part['within'], part['refused']) == (0, a8.FEW)
-    assert 'longer questions, one client: 0 of 20 answered within 1 s, under 95 of 100' in report['failures']
+    failed = 'ordinary questions, four people with pauses: 0 of 20 answered within 1 s, under 95 of 100'
+    assert failed in report['failures']
+    assert not [failure for failure in report['failures'] if failure.startswith('longer questions')]
 
 
 def test_the_first_question_after_the_start_is_reported_and_not_judged(check: Run) -> None:

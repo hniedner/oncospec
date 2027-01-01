@@ -2066,16 +2066,22 @@ The owner decided that it belongs into the first version (D43). This entry says 
 - **How fast** (31 December 2026, the owner's Mac, NCIt 26.09d, 2 GB of `shared_buffers`, the package's version 1.1.0):
   four people who pause 3 to 10 seconds between questions, half of them descriptions of 8 to 13 words, asked 172
   searches through the whole service, and every one was answered within one second; the middle one took 0.42 s, 95 of
-  100 at most 0.82 s, the slowest 0.94 s. So the goal is met. Four programs that ask without any pause are more than four
+  100 at most 0.82 s, the slowest 0.94 s. **The owner's goal** (31 December 2026) is this: four people with pauses
+  between their searches, on a computer that is not otherwise busy, get an ordinary question answered within one second.
+  It is met. Four programs that ask without any pause are more than four
   people: there 94 of 100 searches by meaning took at most one second, the slowest 1.24 s.
-  `scripts/check_s1.py` also times without pauses, so its rule of 95 in 100 is not met there: of questions of three
-  words 1,000 of 1,000 in turn, and 864 of 1,000 at four at once.
+  A busy computer is slower still: with
+  seven test programs beside it, 127 and 108 of 200 searches without pauses took at most one second.
+  `scripts/check_s1.py` judges what four people with pauses get, 95 of 100 within one second, and reports the rest:
+  without pauses, of questions of three words, 1,000 of 1,000 asked in turn and 864 of 1,000 asked four at once.
   **Whole sentences are slower:** of 164 definitions of 20 to 40 words that four people asked with the same pauses, 46
   of 100 were answered within one second; the middle one took 1.02 s, 95 of 100 at most 1.25 s, the slowest 1.46 s. 40
   very common words take nearly the limit of 2 s. Such words cost time in a short question too, one person asking alone:
   "cancer" 0.37 s, "gene of the cell" 0.85 s, the 12 words that stand in the most names, joined, 1.02 s, 20 of them
   1.33 s. The small words cost that ("of", "the", "a", "in", "and" stand in very
-  many texts): the same sentence of 28 words takes 1.15 s with them and 0.39 s without. That is work for the package.
+  many texts): the same sentence of 28 words takes 1.15 s with them and 0.39 s without. The owner has accepted this speed of whole
+  sentences for the first version (31 December 2026); a faster search for many frequent words is planned in the package's
+  next version.
 - **How well it finds** (`scripts/check_s1.py`, 1,345 questions on 26.09d; among the first ten, by words alone and by
   words and meaning): a name or a short form 100 and 100 of 100; a name in the plural 84 and 99; a name with one word
   misspelled 50 and 59; the last word only begun 53 and 55; three words of a name in any order 79 and 71. So one kind is

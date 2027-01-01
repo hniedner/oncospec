@@ -27,23 +27,29 @@ A failure is:
   three words and of the misspelled ones;
 - the same question answered twice with two answers, the timed ones included;
 - an answer that names another model or ranking than the first did;
-- unless `--untimed`, fewer than 95 of 100 answers within 1 s, judged as in A8 for the three-word questions and for the
-  20 texts of very common words, by one client and over four connections at once. A 503 counts as not within 1 s.
+- unless `--untimed`, fewer than 95 of 100 answers within 1 s to what four people ask at the same time, each with a
+  pause of 3 to 10 s before each question (the owner's goal, D44). They ask ordinary questions: three words of a name
+  and definitions of 8 to 13 words, up to 100 of each, drawn by the seed. A 503 counts as not within 1 s. This holds for
+  a computer that is not otherwise busy: `machine` has its load.
 
-Whole sentences are timed in the same two ways and not judged: small words such as "of" make them slower than 1 s (D44).
-They are 20 definitions of 20 to 40 words that fit into a question, drawn by the seed.
+Timed and reported, not judged, each `--passes` times by one client and over four connections at once, without a pause:
+the three-word questions, A8's 20 texts of very common words, and whole sentences, which are 20 definitions of 20 to 40
+words that fit into a question, drawn by the seed. The sentences are also asked by the four people with their pauses;
+the owner has accepted that they take longer than 1 s (D44).
 
 The first question after the start is asked once before all others, and its status and time are reported without being
 judged. The report gives A8's head, the `model` and `ranking` of the answers, `first_after_start`, `kinds`, `walks`,
 `speed` (empty if untimed) and every `failures`. Exit 1 if there is a failure.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 import http
 import json
 import math
 import os
 import random
 import sys
+from time import sleep
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -53,6 +59,7 @@ from typing import override
 from urllib.parse import quote
 
 from scripts import check_a8
+from scripts.check_a4 import Client
 from scripts.check_a4 import command
 from scripts.check_a4 import report_head
 
@@ -77,6 +84,11 @@ _LONGEST: Final = 200
 """The characters a question may have (`searchText` in the contract)."""
 _SENTENCE: Final = range(20, 41)
 _SENTENCES: Final = 20
+_SHORT: Final = range(8, 14)
+_ORDINARY: Final = 100
+"""The ordinary questions of each of the two sorts."""
+_PAUSE: Final = (3.0, 10.0)
+"""The shortest and the longest time in seconds a person takes before the next question."""
 _BESIDE_THE_ITEM: Final = frozenset({'type', 'childCount', 'found', 'matched', 'text'})
 
 type Texts = dict[str, list[tuple[str, str]]]
@@ -219,8 +231,39 @@ class _Check(check_a8.Check):
         offered = pages[0]['offered'] if pages else None
         return {'q': text, 'offered': offered, 'pages': len(pages), 'served': len(served)}
 
+    @override
+    def _judged(self, name: str, answers: list[tuple[str, int, float]]) -> dict[str, Any]:
+        """What A8 judges is asked without a pause, which the goal does not speak of: reported only."""
+        return self._timed(name, answers)
+
+    def people(self, asked: list[str]) -> dict[str, Any]:
+        """The part that is judged: the questions as four people ask them."""
+        name = 'ordinary questions, four people with pauses'
+        return {name: super()._judged(name, self._with_pauses(asked))}
+
+    def _with_pauses(self, asked: list[str]) -> list[tuple[str, int, float]]:
+        left = iter(asked)
+
+        def person(number: int) -> list[tuple[str, int, float]]:
+            draw = random.Random(f'{check_a8.SEED} {number}')  # noqa: S311 - a length of time, nothing secret
+            client = Client(self.base_url)
+            answers: list[tuple[str, int, float]] = []
+            for text in left:
+                sleep(draw.uniform(*_PAUSE))
+                client.connection.close()  # the server has closed it by now; the request opens it again
+                answers += self._ask(client, [text])
+            client.connection.close()
+            return answers
+
+        with ThreadPoolExecutor(check_a8.AT_ONCE) as pool:
+            return [answer for some in pool.map(person, range(check_a8.AT_ONCE)) for answer in some]
+
     def sentences(self, asked: list[str]) -> dict[str, Any]:
-        ways = (('one client', self._alone), ('four at once', self._at_once))
+        ways = (
+            ('four people with pauses', self._with_pauses),
+            ('one client', self._alone),
+            ('four at once', self._at_once),
+        )
         return {f'sentences, {way}': self._timed(f'sentences, {way}', ask(asked)) for way, ask in ways}
 
     def _walk_failures(self, pages: list[dict[str, Any]]) -> list[str]:
@@ -238,15 +281,22 @@ class _Check(check_a8.Check):
         return failures
 
 
-def sentences_of(texts: Texts) -> list[str]:
-    """Definitions as people write a sentence: 20 to 40 words in the 200 characters that a question may have."""
+def definitions_of(texts: Texts, words: range, most: int) -> list[str]:
+    """Up to `most` definitions of so many words that fit into the 200 characters a question may have."""
     fit = sorted(
         text
         for some in texts.values()
         for kind, text in some
-        if kind == 'P97' and len(text) <= _LONGEST and len(text.split()) in _SENTENCE
+        if kind == 'P97' and len(text) <= _LONGEST and len(text.split()) in words
     )
-    return random.Random(check_a8.SEED).sample(fit, min(_SENTENCES, len(fit)))  # noqa: S311 - a sample, no secret
+    return random.Random(check_a8.SEED).sample(fit, min(most, len(fit)))  # noqa: S311 - a sample, no secret
+
+
+def ordinary_of(longer: list[str], texts: Texts) -> list[str]:
+    """What the judged part asks: three words of a name and short descriptions, mixed."""
+    asked = longer[:_ORDINARY] + definitions_of(texts, _SHORT, _ORDINARY)
+    random.Random(check_a8.SEED).shuffle(asked)  # noqa: S311 - an order, no secret
+    return asked
 
 
 def run(options: argparse.Namespace) -> dict[str, Any]:
@@ -265,9 +315,11 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
         walks = check.walks(questions)
         before = os.getloadavg()
         longer = [text for _, text in questions[check_a8.THREE]]
-        speed = {} if options.untimed else check.speed(longer, state.common_texts(), options.passes)
+        speed: dict[str, Any] = {}
         if not options.untimed:
-            speed |= check.sentences(sentences_of(texts) * options.passes)
+            speed |= check.people(ordinary_of(longer, texts))
+            speed |= check.speed(longer, state.common_texts(), options.passes)
+            speed |= check.sentences(definitions_of(texts, _SENTENCE, _SENTENCES) * options.passes)
     finally:
         check.client.connection.close()
     return {

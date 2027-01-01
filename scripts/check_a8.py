@@ -83,7 +83,7 @@ PLURALS: int = 145
 LIMIT_MS: Final = 1000.0
 _WITHIN: Final = 95
 """Of 100 answers, those that must take at most `LIMIT_MS`."""
-_AT_ONCE: Final = 4
+AT_ONCE: Final = 4
 _COMMON: Final = 20
 PAGE: Final = 20
 """The hits of a page."""
@@ -407,11 +407,11 @@ class Check:
     def _at_once(self, texts: list[str]) -> list[tuple[str, int, float]]:
         """The texts asked by four clients at the same time, each on a connection of its own; each takes the next one
         left, so that four ask until the end."""
-        clients = [Client(self.base_url) for _ in range(_AT_ONCE)]
+        clients = [Client(self.base_url) for _ in range(AT_ONCE)]
         left = iter(texts)
         try:
-            with ThreadPoolExecutor(_AT_ONCE) as pool:
-                return [answer for some in pool.map(self._ask, clients, [left] * _AT_ONCE) for answer in some]
+            with ThreadPoolExecutor(AT_ONCE) as pool:
+                return [answer for some in pool.map(self._ask, clients, [left] * AT_ONCE) for answer in some]
         finally:
             for client in clients:
                 client.connection.close()
