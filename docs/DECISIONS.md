@@ -2072,7 +2072,7 @@ The owner decided that it belongs into the first version (D43). This entry says 
   misspelled 50 and 59; the last word only begun 53 and 55; three words of a name in any order 79 and 71. So one kind is
   found less often, and the switch back to words alone is for it. Synonyms that share no word with any text of their
   concept (`scripts/check_s1_meaning.py`, 200 of them among 30,400 concepts) stand among the first ten in 33 of 100
-  cases, and by words alone never. Words weigh 0.3 and meaning 0.7, as the package has it: with equal weights the three
+  cases, in a second sample of 200 that nothing was set by in 39.5, and by words alone never. Words weigh 0.3 and meaning 0.7, as the package has it: with equal weights the three
   words rise by 8 points, and those synonyms fall from 33 to 14.
 - **What it needs:** the sizes of memory were compared without our service, with pages of 10 and without that text, so
   only the order counts: 99.4 of 100 within one second with 2 GB, 97.7 with 1 GB, and with 1 GB only 90.7 of the longer
