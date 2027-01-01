@@ -32,6 +32,7 @@ from oncospec import hierarchy
 from oncospec import store
 from oncospec.connections import SEARCHING
 from oncospec.connections import Connections
+from oncospec.connections import Lent
 from oncospec.meaning import OFFERED
 from oncospec.meaning import MeaningIndex
 from oncospec.meaning import Nearest
@@ -80,8 +81,11 @@ _ELSEWHERE: Final = {
     'semantic': 'the mode semantic is not built: hybrid searches by words and by meaning',
 }
 """The catalogue's other modes, each refused with where to go instead."""
-_SILENCE: Final = TIME_LIMITS['S1'] + 0.5
-"""The longest a server may say nothing, in seconds: it stops a statement itself before that."""
+_SILENCE: Final = 0.5
+"""How much longer than a statement's limit a server may say nothing, in seconds: it stops a statement itself before."""
+_OPENING: Final = 120.0
+"""The limit of a statement at the start, in seconds: every text of an index is counted then, which takes a whole
+release 1.5 s, and many times that when the server has just started and reads all from the disk (D44)."""
 
 
 @final
@@ -102,7 +106,7 @@ class Meaning:
         if self._model is None:
             return
         user, password = reader_credentials()
-        self._connections = Connections(user, password, SEARCHING, silence=_SILENCE)
+        self._connections = _limited(user, password, _OPENING)
         try:
             async with cast('asyncpg.Pool', self._reads.pool).acquire() as connection:
                 states = [
@@ -114,8 +118,12 @@ class Meaning:
             reason = f'{type(error).__name__} {error}'.strip()
             raise ServiceError(f'PostgreSQL does not say which states are loaded: {reason}') from error
         for entry in states:
-            tables = tables_of(entry.state, self._connections, user, limit=TIME_LIMITS['S1'])
-            await self._add(entry, self._model, tables)
+            await self._add(entry, self._model, tables_of(entry.state, self._lend, user))
+        self._connections.close()
+        self._connections = _limited(user, password, TIME_LIMITS['S1'])
+
+    def _lend(self) -> Lent:
+        return cast('Connections', self._connections)()
 
     async def _add(self, entry: store.Loaded, model: EmbeddingProvider, tables: PostgresStore) -> None:
         """Serve the index of `entry`; the release is served without it where it was never finished."""
@@ -219,6 +227,12 @@ class Meaning:
     def _ended(self, searching: asyncio.Future[Nearest]) -> None:
         self._free.release()
         _ = searching.cancelled() or searching.exception()  # taken here: its request may be gone
+
+
+def _limited(user: str, password: str, limit: float) -> Connections:
+    """Connections to search on, where the server stops each statement after `limit` seconds."""
+    settings = {**SEARCHING, 'statement_timeout': str(round(limit * 1000))}
+    return Connections(user, password, settings, silence=limit + _SILENCE)
 
 
 def _search(index: MeaningIndex, text: str, offset: int) -> Nearest:

@@ -135,10 +135,10 @@ class MeaningIndex:
         return Nearest(min(page.total, OFFERED), hits, page.words_not_searched)
 
 
-def tables_of(state: store.State, connect: Connect, role: str, *, limit: float | None = None) -> PostgresStore:
-    """Where the index by meaning of a loaded state is kept, used with the rights of `role` over what `connect` lends,
-    each statement within `limit` seconds."""
-    return PostgresStore(connect, _schema(state), role=role, statement_timeout=limit)
+def tables_of(state: store.State, connect: Connect, role: str) -> PostgresStore:
+    """Where the index by meaning of a loaded state is kept, used with the rights of `role` over what `connect` lends.
+    The time limit of a statement is a setting of those connections."""
+    return PostgresStore(connect, _schema(state), role=role)
 
 
 async def has_index(connection: PoolConnectionProxy, state: store.State) -> bool:

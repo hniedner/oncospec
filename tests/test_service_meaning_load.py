@@ -10,6 +10,7 @@ others (tests/meaning_support.py). Every wait is bounded.
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import wait
+import time
 from typing import TYPE_CHECKING
 from typing import Final
 
@@ -234,6 +235,39 @@ def test_the_server_stops_a_searchs_statement_at_the_limit(
     assert waited, 'no statement of the search waited for the lock, so the test shows nothing'
     assert gone, 'the statement still waits for the lock'
     assert after == 200
+
+
+def test_a_start_waits_for_a_slow_server_longer_than_a_search_may(
+    database: Database, reader: Reader, indexed: State, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a limit of half a second for a search and an index that cannot be read for two (as on a server that has
+    just started and reads it all from the disk), when the service starts, then it waits and searches."""
+    del indexed
+    monkeypatch.setitem(service.TIME_LIMITS, 'S1', 0.5)
+    [schema] = meaning_schemas(database)
+    vectors = database.run(
+        lambda connection: connection.fetchval(
+            "select tablename from pg_tables where schemaname = $1 and tablename like 'vectors%'", schema
+        )
+    )
+
+    def started() -> int:
+        with TestClient(create_app(model=WordModel()), follow_redirects=False) as running:
+            monkeypatch.setitem(service.TIME_LIMITS, 'S1', LONG)
+            return running.get(URL).status_code
+
+    with ThreadPoolExecutor(1) as pool:
+        with locked_table(database, f'"{schema}"."{vectors}"') as release_lock:
+            starting = pool.submit(started)
+            waited = wait_for_lock_waiters(database, reader, 1)
+            time.sleep(2)
+            still = not starting.done()
+            release_lock()
+        status = starting.result(PATIENCE)
+
+    assert waited, 'the start did not wait for the lock, so the test shows nothing'
+    assert still, 'the start gave up'
+    assert status == 200
 
 
 def test_a_server_that_ends_the_readers_sessions_is_searched_again_by_the_next(
