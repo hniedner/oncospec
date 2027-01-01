@@ -5,7 +5,14 @@
 	import { Tile } from './tile.svelte';
 	import { clamp, HIGHEST, LOWEST, START, stepped, storedShares, storeShare, type Divided } from './divider';
 
-	let { view, table, graph }: { view: View; table: Snippet; graph: Snippet<[boolean]> } = $props();
+	interface Props {
+		view: View;
+		table: Snippet;
+		graph: Snippet<[boolean]>;
+		/** What stands over a pane that fills the window. */
+		above?: Snippet | undefined;
+	}
+	let { view, table, graph, above }: Props = $props();
 
 	const id = $props.id();
 	const tableTile = new Tile();
@@ -101,6 +108,7 @@
 			<button type="button" class="plain skip" onclick={() => title?.focus()}>Skip the table</button>
 		{/if}
 		<Enlarge tile={tableTile} name="Table" />
+		{#if tableTile.large}{@render above?.()}{/if}
 		{@render table()}
 	</div>
 	{#if divided}
@@ -134,6 +142,7 @@
 	>
 		<h3 bind:this={title} id="{id}-title" tabindex="-1">Graph</h3>
 		<Enlarge tile={graphTile} name="Graph" />
+		{#if graphTile.large}{@render above?.()}{/if}
 		{@render graph(graphTile.large)}
 	</section>
 </div>

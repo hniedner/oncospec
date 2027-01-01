@@ -28,6 +28,7 @@ separators=(',', ':'))` for a role and `''` for an association; it is compared i
 from collections import defaultdict
 from dataclasses import astuple
 from decimal import Decimal
+from itertools import chain
 from itertools import islice
 import json
 from typing import TYPE_CHECKING
@@ -441,11 +442,13 @@ class Reference:
     def paths(self, code: str, *, offset: int = 0, limit: int) -> PathPage:
         """`oncospec.hierarchy.paths`, evaluated over the files: the paths from `code` up `parents.jsonl`'s parents (a
         pair held by both kinds of edge is one step) to a concept without parents or a parent the state holds no
-        concept of, in the order of their codes' numbers; the `limit` paths after `offset`, each code's document, and
-        each concept's number of children."""
+        concept of: the first through each parent, then the others, both in the order of their codes' numbers; the
+        `limit` paths after `offset`, each code's document, and each concept's number of children."""
         self._check(code, limit)
         total = self._path_count(code)
-        page = list(islice(self._walk(code, offset), limit)) if offset < total else []
+        first = [(code, *next(self._walk(parent))) for parent in self._steps(code)]
+        others = (path for path in self._walk(code) if path not in first)
+        page = list(islice(chain(first, others), offset, offset + limit))
         codes = dict.fromkeys(step for path in page for step in path)
         documents = self._documents(set(codes))
         after = offset + limit if offset + limit < total else None
@@ -464,19 +467,14 @@ class Reference:
             self._path_counts[code] = sum(self._path_count(parent) for parent in steps) if steps else 1
         return self._path_counts[code]
 
-    def _walk(self, code: str, skip: int) -> Iterator[tuple[str, ...]]:
-        """The paths from `code` up, in order, after the first `skip` (fewer than the paths of `code`): a parent's
-        whole branch is skipped by its count."""
+    def _walk(self, code: str) -> Iterator[tuple[str, ...]]:
+        """The paths from `code` up, step by step by number."""
         steps = self._steps(code)
         if not steps:
             yield (code,)
-            return
         for parent in steps:
-            count = self._path_count(parent)
-            if skip < count:
-                for rest in self._walk(parent, skip):
-                    yield (code, *rest)
-            skip = max(skip - count, 0)
+            for rest in self._walk(parent):
+                yield (code, *rest)
 
     def relationships(
         self,

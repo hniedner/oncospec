@@ -54,7 +54,7 @@ test('a semantic type or status that a release states twice stands once, and the
 	const semanticTypes = ['Neoplastic Process', 'Neoplastic Process'];
 	concept({ name: 'Sarcoma', status: ['Header_Concept', 'Header_Concept'], semanticTypes });
 
-	expect(shown()).toContain('Copy link Header Neoplastic Process Definition');
+	expect(shown()).toContain('All top concepts Header Neoplastic Process Definition');
 });
 
 test('a full concept shows its types and its synonyms', () => {
@@ -62,7 +62,7 @@ test('a full concept shows its types and its synonyms', () => {
 	const synonyms = [{ code: 'P90', type: 'FULL_SYN', value: 'ES' }];
 	concept({ name: 'Sarcoma', status: ['Header_Concept'], semanticTypes, synonyms });
 
-	expect(shown()).toContain('Copy link Header Neoplastic Process');
+	expect(shown()).toContain('All top concepts Header Neoplastic Process');
 	expect(shown()).toContain('Synonyms ES');
 });
 

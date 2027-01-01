@@ -80,20 +80,28 @@ HUNDRED_CHILDREN: Final = [f'C{number}' for number in range(100, 200)]
 MANY_PARENTS: Final = ['C20', *HUNDRED_CHILDREN]
 """`MANY`'s 101 parents, by code number."""
 
-MANY_PATHS: Final[list[tuple[str, ...]]] = [
+MANY_STEPS: Final[list[tuple[str, ...]]] = [
     (MANY, 'C20', TOP),
     *((MANY, code, root) for code in HUNDRED_CHILDREN for root in (TOP, HUNDRED)),
 ]
-"""`MANY`'s 201 paths, step by step by code number: through C20, then two through each of C100 to C199."""
-EVEN_PATHS: Final[list[tuple[str, ...]]] = [(EVEN, code, root) for code in HUNDRED_CHILDREN for root in (TOP, HUNDRED)]
+"""`MANY`'s 201 paths, step by step by code number: through C20, then two through each of C100 to C199. So they stand
+behind a concept of which `MANY` is the one parent."""
+EVEN_STEPS: Final[list[tuple[str, ...]]] = [(EVEN, code, root) for code in HUNDRED_CHILDREN for root in (TOP, HUNDRED)]
+MANY_PATHS: Final[list[tuple[str, ...]]] = [
+    (MANY, 'C20', TOP),
+    *((MANY, code, root) for root in (TOP, HUNDRED) for code in HUNDRED_CHILDREN),
+]
+"""The same as `MANY` itself has them: the first through each parent, then the second of C100 to C199."""
+EVEN_PATHS: Final[list[tuple[str, ...]]] = [(EVEN, code, root) for root in (TOP, HUNDRED) for code in HUNDRED_CHILDREN]
 FEW_PATHS: Final[list[tuple[str, ...]]] = [
     (FEW, 'C30', TOP),
     (FEW, 'C100', TOP),
-    (FEW, 'C100', HUNDRED),
     (FEW, ABSENT),
     (FEW, 'C1000', TOP),
+    (FEW, 'C100', HUNDRED),
 ]
-"""`FEW`'s paths: C100, a parent by both kinds, once; the path that ends at `ABSENT` in its parent's place."""
+"""`FEW`'s paths: C100, a parent by both kinds, once among the first through each parent and its second path last; the
+path that ends at `ABSENT` in its parent's place."""
 
 FEW_PARENTS: Final[list[tuple[str, tuple[str, ...]]]] = [
     ('C30', ('defining',)),
@@ -179,6 +187,11 @@ def _declared() -> str:
         _class(code, f'        <P108>Synthetic {code}</P108>\n{lines}')
         for code, lines in ((BROAD, ''), (BOUNDED, bounded), (DEEP, _stated('C6621')))
     )
+
+
+def subclass_of(code: str, *parents: str) -> str:
+    """One more class for `extra`: `code`, `subClassOf` each of `parents`."""
+    return _class(code, ''.join(map(_stated, parents)) + f'        <P108>Synthetic {code}</P108>\n')
 
 
 def _grandchildren(count: int, text: str) -> str:
