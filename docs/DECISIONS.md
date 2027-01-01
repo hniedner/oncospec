@@ -2117,7 +2117,10 @@ history to go back up the tree." They came by way of the executive project super
 - **The order of the paths** (A4, `PathList`) is new: the first path through each direct parent, by the parents' code
   numbers, then all others as before, step by step by code number. It replaces the order of #37. The page could not do it
   alone: for 899 concepts the first 100 paths do not reach every parent. The order is this project's own, not the
-  source's (the advisor's ruling).
+  source's (the advisor's ruling). On 26.09d the 21 pages of the concept with the most paths (2,061) take at most 79 ms
+  each, 42 ms before (`m4-paths-a4-26.09d.json`; D5 allows 300).
+- **The page reads all parents before it shows,** and as many paths. No concept of 26.09d has more than 40 parents, so
+  this is no request more than before; each further hundred would be two more.
 - **A cursor** holds the number of paths served and is bound to the release. One given out before this change goes on in
   the new order and can skip a path or repeat one. No version was released, so nothing is done about it.
 
@@ -2134,7 +2137,7 @@ and back or even from an NCIt mapped terminology to NCIt and or to caDSR and bac
 - **A data element's record leaves no concept out** (the owner, the same day: "for a CDE record we always have to show all
   associated concept and cannot hide anything but we can highlight the retired, obsolete, deprecated concepts"). Every
   concept of its object class, property, representation and value meanings stands there in the source's order, also a code
-  that the release does not hold. What a reader shows or hides by stage (D45) are the rows of a result list, never the
+  that the release does not hold. What a reader shows or hides by stage (D45, in #203) are the rows of a result list, never the
   content of a record, in the API and in an export as on a page (#205).
 - **Mapped codes: first those in the NCIt release itself** (`Maps_To`, P375), and of these GDC and ICD-O-3 in version 3.2
   (the owner: "MedDRA will have to wait - ICD-O-3 is fine (should be 3.2)"). A mapped code that is searched for leads to
