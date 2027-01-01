@@ -7,14 +7,13 @@ test('the start page offers a code field, the releases and the top concepts with
 	await page.goto('/');
 
 	await expect(heading(page)).toHaveText(title);
-	await expect(page.getByRole('main')).toContainText('Type a name or a code above, or walk down from the top.');
-	await expect(page.getByRole('heading', { name: 'Top concepts' })).toBeVisible();
-	await expect(page.getByRole('main').getByRole('listitem')).toHaveText([
+	await expect(page.getByRole('main')).toContainText('Type a name or a code above, or open the tree below.');
+	await expect(page.getByRole('heading', { name: 'Browse all concepts' })).toBeVisible();
+	await expect(page.getByRole('tree').getByRole('treeitem')).toHaveText([
 		holding('Anatomy', 'C9', 'no children'),
-		holding('Disorder', 'C10', '3 children'),
-		holding('Retired Concept', 'C20', '2 children')
+		holding('Disorder', 'C10', '3 children')
 	]);
-	await expect(page.getByRole('link', { name: /Disorder/ })).toHaveAttribute('href', at('C10'));
+	await expect(page.getByRole('tree').locator('a').filter({ hasText: 'Disorder' })).toHaveAttribute('href', at('C10'));
 	const releases = page.getByRole('combobox', { name: 'Release' });
 	await expect(releases.getByRole('option')).toHaveText(['NCIt 99.02b (current)', 'NCIt 99.01a']);
 	await expect(releases.getByRole('option', { name: 'NCIt 99.02b (current)', selected: true })).toHaveCount(1);
@@ -37,8 +36,9 @@ test('choosing a release on the start page shows that release, and its links kee
 	await page.getByRole('button', { name: 'Change' }).click();
 
 	await expect(page).toHaveURL('/ncit@99.01a');
-	await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: 'C10' })).toContainText('1 child');
-	await expect(page.getByRole('link', { name: /Disorder/ })).toHaveAttribute('href', at('C10', '99.01a'));
+	await expect(page.getByRole('treeitem').filter({ hasText: 'C10' })).toContainText('1 child');
+	const disorder = page.getByRole('tree').locator('a').filter({ hasText: 'Disorder' });
+	await expect(disorder).toHaveAttribute('href', at('C10', '99.01a'));
 	await expect(page.getByRole('contentinfo')).toContainText('NCI Thesaurus 99.01a');
 });
 
@@ -85,7 +85,7 @@ test('an empty field stays on the page, which says what to type until the reader
 	await expect(page.getByRole('alert')).toHaveText('Type a name or a code.');
 	await expect(codeField(page)).toHaveAttribute('aria-invalid', 'true');
 	await expect(page).toHaveURL('/');
-	await page.getByRole('link', { name: 'Disorder' }).click();
+	await page.getByRole('tree').getByText('Disorder', { exact: true }).click();
 	await expect(heading(page)).toHaveText('Disorder');
 	await expect(page.getByRole('alert')).toBeEmpty();
 	await expect(codeField(page)).toHaveAttribute('aria-invalid', 'false');
