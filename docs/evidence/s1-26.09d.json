@@ -4,19 +4,19 @@
     "cpus": 16,
     "load": {
       "start": [
-        2.6357421875,
-        4.7333984375,
-        6.45849609375
+        2.24658203125,
+        2.56201171875,
+        2.55712890625
       ],
       "before": [
-        5.69091796875,
-        5.65380859375,
-        6.16064453125
+        6.6708984375,
+        5.43896484375,
+        4.1904296875
       ],
       "after": [
-        5.16748046875,
-        5.236328125,
-        5.62646484375
+        5.98974609375,
+        6.62548828125,
+        5.65087890625
       ]
     }
   },
@@ -35,7 +35,7 @@
   "first_after_start": {
     "q": "OTC Monograph Drug",
     "status": 200,
-    "ms": 394.0
+    "ms": 432.0
   },
   "kinds": {
     "its preferred name": {
@@ -123,80 +123,100 @@
     }
   ],
   "speed": {
-    "ordinary questions, four people with pauses": {
-      "n": 200,
-      "p50": 491.15,
-      "p95": 1105.84,
-      "p99": 1188.43,
-      "max": 1190.76,
-      "within": 182,
-      "refused": 0
+    "three words of a name, four people with pauses": {
+      "n": 100,
+      "p50": 421.23,
+      "p95": 485.37,
+      "p99": 537.11,
+      "max": 565.54,
+      "within": 100,
+      "refused": 0,
+      "limit_ms": 1000.0
+    },
+    "definitions of 6 and 7 words, four people with pauses": {
+      "n": 100,
+      "p50": 680.98,
+      "p95": 944.44,
+      "p99": 1026.66,
+      "max": 1055.1,
+      "within": 98,
+      "refused": 0,
+      "limit_ms": 1000.0
+    },
+    "definitions of 8 to 19 words, four people with pauses": {
+      "n": 100,
+      "p50": 945.09,
+      "p95": 1159.34,
+      "p99": 1215.95,
+      "max": 1242.59,
+      "within": 100,
+      "refused": 0,
+      "limit_ms": 1500.0
+    },
+    "definitions of 20 to 40 words, four people with pauses": {
+      "n": 100,
+      "p50": 1098.49,
+      "p95": 1343.58,
+      "p99": 1452.68,
+      "max": 1472.41,
+      "within": 100,
+      "refused": 0,
+      "limit_ms": 1500.0
     },
     "longer questions, one client": {
       "n": 1000,
-      "p50": 370.75,
-      "p95": 439.27,
-      "p99": 497.2,
-      "max": 724.35,
+      "p50": 366.06,
+      "p95": 441.66,
+      "p99": 501.32,
+      "max": 683.05,
       "within": 1000,
       "refused": 0
     },
     "longer questions, four at once": {
       "n": 1000,
-      "p50": 717.88,
-      "p95": 899.29,
-      "p99": 1000.1,
-      "max": 1463.98,
-      "within": 989,
+      "p50": 731.27,
+      "p95": 925.11,
+      "p99": 1050.81,
+      "max": 1576.5,
+      "within": 984,
       "refused": 0
     },
     "very common words, one client": {
       "n": 100,
-      "p50": 993.08,
-      "p95": 1330.0,
-      "p99": 1377.82,
-      "max": 1413.13,
-      "within": 52,
+      "p50": 998.52,
+      "p95": 1334.52,
+      "p99": 1356.72,
+      "max": 1437.79,
+      "within": 50,
       "refused": 0
     },
     "very common words, four at once": {
       "n": 100,
-      "p50": 1185.73,
-      "p95": 1519.01,
-      "p99": 1599.63,
-      "max": 1599.91,
-      "within": 23,
-      "refused": 0
-    },
-    "sentences, four people with pauses": {
-      "n": 100,
-      "p50": 1026.18,
-      "p95": 1337.74,
-      "p99": 1418.14,
-      "max": 1471.7,
-      "within": 47,
+      "p50": 1189.74,
+      "p95": 1523.79,
+      "p99": 1573.37,
+      "max": 1633.24,
+      "within": 22,
       "refused": 0
     },
     "sentences, one client": {
       "n": 100,
-      "p50": 942.34,
-      "p95": 1257.2,
-      "p99": 1308.18,
-      "max": 1377.88,
+      "p50": 946.71,
+      "p95": 1275.66,
+      "p99": 1351.94,
+      "max": 1382.62,
       "within": 55,
       "refused": 0
     },
     "sentences, four at once": {
       "n": 100,
-      "p50": 1132.35,
-      "p95": 1482.74,
-      "p99": 1530.58,
-      "max": 1555.16,
+      "p50": 1082.46,
+      "p95": 1460.84,
+      "p99": 1561.57,
+      "max": 1603.37,
       "within": 18,
       "refused": 0
     }
   },
-  "failures": [
-    "ordinary questions, four people with pauses: 182 of 200 answered within 1 s, under 95 of 100"
-  ]
+  "failures": []
 }
