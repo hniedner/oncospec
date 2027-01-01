@@ -27,6 +27,8 @@ from uvicorn.config import LOGGING_CONFIG
 
 from oncospec.service import batch
 from oncospec.service.closed_lists import ClosedLists
+from oncospec.service.concept_uses import PATH
+from oncospec.service.concept_uses import ConceptUses
 from oncospec.service.hierarchy import Hierarchy
 from oncospec.service.history import REPLACEMENTS
 from oncospec.service.history import Histories
@@ -85,6 +87,7 @@ def _registry_routes(reads: Store) -> dict[str, Callable[..., object]]:
     """Every registry route (D37), by its path."""
     registry = Registry(reads)
     routes: dict[str, Callable[..., object]] = {
+        PATH: ConceptUses(reads).list_uses,
         '/registry/data-elements/{id}@{v}': registry.get_data_element,
         '/registry/data-elements/{id}/versions': registry.list_data_element_versions,
         '/registry/value-domains/{id}@{v}/permissible-values': PermissibleValues(reads).list_values,

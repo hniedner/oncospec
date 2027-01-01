@@ -12,8 +12,8 @@ by the words of the names (A8, with `--search`), value sets (A9), the closed lis
 types (A16), and the loaded states and the service's limits (P1, P5). For caDSR it answers a data element and its
 versions (B2), its parts (value domain, data element concept, object class, property, value meaning) and what uses
 each (B3), the values of a value domain (B4), the concepts of parts and values checked against NCIt, the lists of
-contexts, statuses and classification schemes the export uses (B7), and the data elements related to one, with their
-counts (B14). There is no completion yet and no release. The milestones on GitHub hold the plan. This is an
+contexts, statuses and classification schemes the export uses (B7), the data elements that use an NCIt concept (B6),
+and the data elements related to one, with their counts (B14). There is no completion yet and no release. The milestones on GitHub hold the plan. This is an
 independent project; it is not an NCI service and holds no content of its own. Everything it serves is built from
 files that EVS and caDSR publish.
 
@@ -275,6 +275,14 @@ timed against D5's 300 ms a page (the script's docstring has the rules; its run 
 ```bash
 PGDATABASE=oncospec_full uv run --env-file .env python -m scripts.check_s4 \
   data/states/ncit-26.09d data/states/cadsr-2026-07-01 s4.json
+```
+
+B6's check walks the data elements that use a concept through HTTP, for codes fixed by rule, against the same files
+(the script's docstring has the rules; its run is in `docs/evidence/`), with that service started:
+
+```bash
+uv run python -m scripts.check_b6 data/states/ncit-26.09d data/states/cadsr-2026-07-01 b6.json \
+  --base-url http://127.0.0.1:8000
 ```
 
 D5's check and the comparison with EVS's recordings run on that state (D13 records the result). They read

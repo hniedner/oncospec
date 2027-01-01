@@ -70,6 +70,8 @@ class Route:
     head_id: str
     checked: bool = False
     """It takes `terminology=`: its answer holds NCIt references."""
+    query: str = ''
+    """The parameters it cannot answer without."""
 
     def at(self, public_id: str, version: str = '1') -> str:
         return self.template.replace('{id}', public_id).replace('{v}', version)
@@ -81,7 +83,7 @@ class Route:
     @property
     def path(self) -> str:
         public_id, _, version = self.ref.partition('@')
-        return self.at(public_id, version)
+        return self.at(public_id, version) + (f'?{self.query}' if self.query else '')
 
     @property
     def versioned(self) -> bool:
@@ -170,6 +172,18 @@ RELATED_GROUPS: Final = Route(
     'headRelatedDataElementGroups',
     checked=True,
 )
+CONCEPT_USES: Final = Route(
+    'data elements that use a concept',
+    '/registry/data-elements',
+    '',
+    'B6',
+    '',
+    'concept_usage',
+    'listDataElementsByConcept',
+    'headDataElementsByConcept',
+    checked=True,
+    query='concept=C12410',
+)
 B7_ROUTES: Final = tuple(
     Route(name, f'/registry/{plural}', '', 'B7', '', 'data_elements', f'list{single}', f'headList{single}')
     for name, plural, single in (
@@ -187,6 +201,7 @@ ROUTES: Final = (
     RELATED,
     RELATED_COUNTS,
     RELATED_GROUPS,
+    CONCEPT_USES,
     *B7_ROUTES,
 )
 ITEM_ROUTES: Final = tuple(route for route in ROUTES if route.names_an_item)
@@ -299,12 +314,12 @@ def _refused_queries(route: Route) -> list[str]:
     ids=[f'{route.name}: {query}' for route in ROUTES for query in _refused_queries(route)],
 )
 def test_a_query_the_route_does_not_take_is_an_invalid_request(released: TestClient, route: Route, query: str) -> None:
-    _ = assert_problem(released.get(f'{route.path}?{query}'), '/problems/invalid-request')
+    _ = assert_problem(released.get(with_query(route.path, query)), '/problems/invalid-request')
 
 
 @every_checked_route
 def test_a_release_that_is_not_loaded_is_an_unknown_state(released: TestClient, route: Route) -> None:
-    body = assert_problem(released.get(f'{route.path}?terminology=ncit@99.99z'), '/problems/unknown-state')
+    body = assert_problem(released.get(with_query(route.path, 'terminology=ncit@99.99z')), '/problems/unknown-state')
 
     assert 'ncit@99.99z' in body['detail']
 
@@ -484,7 +499,7 @@ def test_a_read_past_the_limit_of_its_operation_is_unavailable_with_its_state(
     _ = answered(registry, route.path)
 
 
-@pytest.mark.parametrize('operation', ['B2', 'B3', 'B4', 'B7', 'B14'])
+@pytest.mark.parametrize('operation', ['B2', 'B3', 'B4', 'B6', 'B7', 'B14'])
 def test_the_limits_list_two_seconds_for_each_registry_operation(registry: TestClient, operation: str) -> None:
     limits = answered(registry, '/platform/limits')['limits']
 
@@ -586,7 +601,7 @@ def test_the_old_tag_gets_the_answer_in_full_once_another_ncit_release_is_activa
 
 def _origin_cases(route: Route) -> list[tuple[str, int]]:
     if not route.names_an_item:
-        return [(route.path, 200), (f'{route.path}?color=blue', 400)]
+        return [(route.path, 200), (with_query(route.path, 'color=blue'), 400)]
     return [(route.path, 200), (route.at('999'), 404), (route.at('abc'), 400)]
 
 
