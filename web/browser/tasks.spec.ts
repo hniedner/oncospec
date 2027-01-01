@@ -124,7 +124,10 @@ test('task 5: walk down from the top concepts without a code, and Back returns',
 	const copied = await fakeClipboard(page);
 	await page.goto('/');
 
-	await tabTo(page, browserName, page.getByRole('main').getByRole('link', { name: /Disorder/ }));
+	const top = page.getByRole('tree', { name: 'Browse all concepts' });
+	await tabTo(page, browserName, top.locator('a').filter({ hasText: 'Anatomy' }));
+	await page.keyboard.press('ArrowDown');
+	await expect(top.getByRole('treeitem', { name: /Disorder/ })).toBeFocused();
 	await page.keyboard.press('Enter');
 	await expect(heading(page)).toHaveText('Disorder');
 	await expect(heading(page)).toBeFocused();

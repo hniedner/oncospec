@@ -275,6 +275,11 @@ button {
 	background: var(--surface);
 }
 
+/* On the start page the window scrolls, and no box in it. */
+.browse .tree {
+	max-height: none;
+}
+
 .line {
 	/* Smaller steps from the eighth level on, and none where a name would have less than 10rem. */
 	--indent: calc((min(var(--level), 7) - 1) * 1.25rem + max(var(--level) - 7, 0) * 0.5rem);
@@ -378,14 +383,6 @@ summary {
 	cursor: pointer;
 }
 
-.items .beside {
-	white-space: nowrap;
-}
-
-.cards .beside {
-	display: block;
-}
-
 summary h2 {
 	display: inline-block;
 	margin: 0.75rem 0 0.25rem;
@@ -425,19 +422,6 @@ summary h2 {
 .large > .parents {
 	flex: none;
 	margin-inline-end: 2.5rem;
-}
-
-.cards .items {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
-	gap: 0.6rem;
-}
-
-.cards li {
-	padding: 0.6rem 0.9rem;
-	border: 1px solid var(--line);
-	border-radius: 0.5rem;
-	background: var(--surface);
 }
 
 /* A checkbox that looks as the switch it is. */
