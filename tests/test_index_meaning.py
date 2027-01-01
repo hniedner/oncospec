@@ -163,13 +163,13 @@ def test_the_index_keeps_what_the_filters_read_of_each_concept(
         'status': ['Retired_Concept'],
         'property': sorted(
             [
-                *('NHC0', 'NHC0:C2', 'P108', 'P108:eye', 'P310', 'P310:Retired_Concept'),
+                *('P108', 'P108:eye', 'P310', 'P310:Retired_Concept'),
                 *('P363', 'P363:Malignant', f'P363:{short}', 'P364'),
             ]
         ),
         'valueSet': ['*', 'C1'],
     }
-    assert kept['C1'] == {'stage': ['active'], 'property': ['NHC0', 'NHC0:C1', 'P108', 'P108:set']}
+    assert kept['C1'] == {'stage': ['active'], 'property': ['P108', 'P108:set']}
     assert kept['C3']['stage'] == ['retired']
 
 
