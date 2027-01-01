@@ -197,6 +197,9 @@ percentile, with an empty browser cache. Sizes are compressed with gzip.
 | The first 100 paths in the tree | 1 s |
 | A key in the tree, to the next row | 0.1 s |
 
+What three pages or more share is built as one file (`web/vite.config.ts`). As many small files it weighed 2 kB more, and
+the tree of the start page took the concept page over its limit.
+
 By the packages' own figures the table takes 29.5 kB and Svelte 14.2 kB, so SvelteKit and our own pages have 56 kB of
 the first line. An empty SvelteKit page was measured in #114: 33 kB with Svelte, which leaves about 37 kB for our own
 pages. The graph was put at SvelteKG's 18 kB and its drawing of 168 kB, and its limit at 190 kB. Measured on the built page

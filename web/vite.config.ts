@@ -25,6 +25,16 @@ export default defineConfig({
 		}),
 		svelteTesting()
 	],
+	// What three pages or more share is one file: many small ones weigh 2 kB more, compressed (docs/CONCEPT-PAGE.md, Limits).
+	build: {
+		rolldownOptions: {
+			output: {
+				codeSplitting: {
+					groups: [{ name: 'shared', test: /\/src\/lib\//, minShareCount: 3 }]
+				}
+			}
+		}
+	},
 	test: {
 		environment: 'jsdom',
 		setupFiles: ['./test-setup.ts'],
