@@ -126,6 +126,18 @@ def _listed(url: str, member: str, of: str | None = None) -> Callable[[TestClien
     return ask
 
 
+def _nearby(code: str) -> Callable[[TestClient], tuple[Response, Items]]:
+    """The concepts of A18's three groups."""
+
+    def ask(client: TestClient) -> tuple[Response, Items]:
+        response = client.get(f'{BASE}/concepts:nearby?codes={code}')
+        assert response.status_code == 200, response.text
+        body = response.json()
+        return response, [item for name in ('parents', 'children', 'siblings') for item in body[name]['concepts']]
+
+    return ask
+
+
 def _batch(view: str) -> Callable[[TestClient], tuple[Response, Items]]:
     def ask(client: TestClient) -> tuple[Response, Items]:
         response = client.post(f'{BASE}/concepts:batchGet?view={view}', json={'codes': [TYPED, BARE, SOLO]})
@@ -186,6 +198,7 @@ CASES: Final[dict[str, tuple[str, Callable[[TestClient], tuple[Response, Items]]
     'A9 value set': ('/value-sets/{id}', _one(f'value-sets/{TYPED}'), {TYPED}),
     'A9 members': ('/value-sets/{id}/members', _listed(f'value-sets/{BARE}/members', 'members'), {TYPED, LEAF}),
     'A17 top concepts': ('/top-concepts', _listed('top-concepts', 'topConcepts'), {ROOT, SOLO, LONE}),
+    'A18 nearby': ('/concepts:nearby', _nearby(TYPED), {ROOT, BARE, GHOST, LEAF}),
 }
 """Per operation: its route in the contract, the request, and the codes whose summaries its answer holds."""
 

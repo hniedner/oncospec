@@ -6,16 +6,16 @@ target is the one the NCI SIP MCP project specifies.
 
 **Status:** the foundations and milestone 1.1 are built, and part of 1.3. An NCIt release and a caDSR export build
 into content states and load into PostgreSQL. `oncospec serve` answers for NCIt: its terminologies and versions (A1),
-a concept (A2) and a batch of them (A3), the hierarchy (A4) and its top concepts (A17), relationships (A5) and their
-kinds (A6), a code's history and its replacements (A7), a search by the words of the names (A8, with `--search`),
-value sets (A9), the closed lists of concept statuses and semantic types (A16), and the loaded states and the
-service's limits (P1, P5). For caDSR it answers a data element and its versions (B2), its parts (value domain, data
-element concept, object class, property, value meaning) and what uses each (B3), the values of a value domain (B4),
-the concepts of parts and values checked against NCIt, the lists of contexts, statuses and classification schemes the
-export uses (B7), and the data elements related to one, with their counts (B14).
-There is no completion yet and no release. The milestones on GitHub hold the plan. This is an independent project; it
-is not an NCI service and holds no content of its own. Everything it serves is built from files that EVS and caDSR
-publish.
+a concept (A2) and a batch of them (A3), the hierarchy (A4), its top concepts (A17) and what stands one step around up
+to three concepts (A18), relationships (A5) and their kinds (A6), a code's history and its replacements (A7), a search
+by the words of the names (A8, with `--search`), value sets (A9), the closed lists of concept statuses and semantic
+types (A16), and the loaded states and the service's limits (P1, P5). For caDSR it answers a data element and its
+versions (B2), its parts (value domain, data element concept, object class, property, value meaning) and what uses
+each (B3), the values of a value domain (B4), the concepts of parts and values checked against NCIt, the lists of
+contexts, statuses and classification schemes the export uses (B7), and the data elements related to one, with their
+counts (B14). There is no completion yet and no release. The milestones on GitHub hold the plan. This is an
+independent project; it is not an NCI service and holds no content of its own. Everything it serves is built from
+files that EVS and caDSR publish.
 
 ## Where things are
 

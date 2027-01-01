@@ -304,10 +304,27 @@ test('on the page of a search another release searches the same text, and the fi
 	expect(kit.goto.mock.calls).toEqual([['/ncit@26.08e/search?q=kin&view=table']]);
 });
 
+test('the switch of a search writes the address alone, and goes along to another release', async () => {
+	layout({ release: 'ncit@26.09d' }, 'ncit@26.09d/search?q=kin&nearby=on', { kind: 'search', text: 'kin' });
+	const nearby = screen.getByRole<HTMLInputElement>('switch', { name: 'Nearby concepts' });
+	expect(nearby.checked).toBe(true);
+	expect(screen.getByRole('main').textContent).not.toContain('without them');
+
+	await fireEvent.change(screen.getByRole('combobox', { name: 'Release' }), { target: { value: '1' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+	await fireEvent.click(nearby);
+
+	expect(kit.goto.mock.calls).toEqual([
+		['/ncit@26.08e/search?q=kin&nearby=on'],
+		['/ncit@26.09d/search?q=kin', { shallow: true, replace: true }]
+	]);
+});
+
 const concepts = '/terminology/ncit@26.09d/concepts';
 const problem = (type: string, status: number) => Response.json({ type: `/problems/${type}` }, { status });
 const hit = (number: number) => ({ code: `C${String(number)}`, active: true, childCount: 0, matched: 'P90' });
-const first = { license, hits: [hit(1)], total: 2, next: `${concepts}:search?page=2` };
+const state = { terminology: 'ncit', version: '26.09d' };
+const first = { state, license, hits: [hit(1)], total: 2, next: `${concepts}:search?page=2` };
 /** What the service answers, by the beginning of what is asked; anything else is no concept and has no history. */
 const answers = (known: Record<string, () => Response>) =>
 	vi.fn((asked: string) => {
@@ -377,6 +394,35 @@ describe('a search', () => {
 		expect(await searched('kin', fetch)).toHaveProperty('search', held);
 		way.back = false;
 		expect(await searched('kin', fetch)).not.toHaveProperty('search', held);
+	});
+});
+
+describe('the concepts around the best results of a search', () => {
+	const four = { ...first, hits: [1, 2, 3, 4].map(hit), total: 4, next: null };
+	const none = { total: 0, concepts: [] };
+	const child = (number: number) => ({ ...hit(number), of: 'C1' });
+
+	test('are asked for once, for three, and hold no result shown; more than are read are owned up to', async () => {
+		const siblings = { total: 12, concepts: [4, 11, 12, 13, 14].map(child) };
+		const fetch = answers({
+			[`${concepts}:nearby`]: () => Response.json({ parents: none, children: none, siblings }),
+			[`${concepts}:search`]: () => Response.json(four)
+		});
+		const data = await searched('kin', fetch);
+		Object.assign(kit.page, { url: at('/ncit@26.09d/search?q=kin&nearby=on') });
+		render(SearchRoute, { props: { data: data as never, params: {} as never } }).unmount();
+		render(SearchRoute, { props: { data: data as never, params: {} as never } });
+
+		const list = await screen.findByRole('list', { name: 'Siblings 12' });
+		expect([...list.querySelectorAll('a')].map((link) => link.textContent)).toEqual(['C11', 'C12', 'C13']);
+		await fireEvent.click(screen.getByRole('button', { name: 'Show 1 more' }));
+		expect(document.activeElement?.textContent).toBe('C14');
+		const section = screen.getByRole('region', { name: 'Nearby concepts' }).textContent;
+		expect(section).toContain('Only 5 are read here.');
+		expect(section).toContain('1 more among the results.');
+		expect(fetch.mock.calls.map(([path]) => path).filter((path) => path.includes('nearby'))).toEqual([
+			`${concepts}:nearby?codes=C1,C2,C3`
+		]);
 	});
 });
 

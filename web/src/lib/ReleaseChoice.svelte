@@ -22,8 +22,9 @@
 		/** What the page has searched for, where it is that of a search. */
 		searched: string;
 		arrangement: View;
+		nearby: boolean;
 	}
-	let { releases, release, code, item, searched, arrangement }: Props = $props();
+	let { releases, release, code, item, searched, arrangement, nearby }: Props = $props();
 	// Written to by the reader's choice, and set again when the page's release changes.
 	let chosen = $derived(release ? releases.indexOf(release) : -1);
 
@@ -32,7 +33,7 @@
 		const other = releases[chosen];
 		if (!other) return;
 		if (item && isItem(item)) await goto(elementPath(other, item));
-		else if (searched) await goto(searchPath(other, searched, arrangement));
+		else if (searched) await goto(searchPath(other, searched, arrangement, nearby));
 		else await goto(code && isCode(code) ? conceptPath(other, code, arrangement) : startPath(other));
 	}
 </script>

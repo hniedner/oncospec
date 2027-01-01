@@ -112,6 +112,7 @@ CLOSED_LISTS: Final = ('/concept-statuses', '/semantic-types')
 
 
 TOP_PATH: Final = '/top-concepts'
+NEARBY_PATH: Final = '/concepts:nearby'
 SEARCH_PATH: Final = '/concepts:search'
 """A8, searched for a word that the synthetic hierarchy's classes hold in their names: more than a page of them."""
 
@@ -215,6 +216,7 @@ def crawl(client: TestClient, version: str) -> dict[str, Page]:
     cursor = top.answer.json()['nextCursor']
     assert cursor is not None, f'{top.url} has no second page'
     pages[f'{TOP_PATH} page 2'] = got(client, with_query(top.url, f'cursor={cursor}'))
+    pages[NEARBY_PATH] = got(client, f'/terminology/ncit@{version}{NEARBY_PATH}?codes={RICH}')
     found = pages[SEARCH_PATH] = got(client, search_path(version))
     cursor = found.answer.json()['nextCursor']
     assert cursor is not None, f'{found.url} has no second page'
@@ -460,7 +462,9 @@ def _missed(paths: list[str]) -> list[str]:
     it is named in `NOT_CRAWLED` with its reason."""
     templates = {_CONCEPT + urlsplit(rest).path for _, rest in FIRST_PAGES}
     templates |= {'/terminology/{t}@{v}/value-sets/{id}' + rest for rest in VALUE_SET_READS}
-    templates |= {'/terminology/{t}@{v}' + rest for rest in (KINDS_PATH, TOP_PATH, SEARCH_PATH, *CLOSED_LISTS)}
+    templates |= {
+        '/terminology/{t}@{v}' + rest for rest in (KINDS_PATH, TOP_PATH, NEARBY_PATH, SEARCH_PATH, *CLOSED_LISTS)
+    }
     crawled = {*LISTINGS, *STATELESS}
     return [
         path

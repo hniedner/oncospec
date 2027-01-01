@@ -69,6 +69,8 @@ HISTORY: Final = {'history': f'{concept_path("C4835")}/history'}
 """A7's pinned read."""
 TOP_CONCEPTS: Final = {'top concepts': '/terminology/ncit@26.09d/top-concepts'}
 """A17's pinned read."""
+NEARBY: Final = {'nearby concepts': '/terminology/ncit@26.09d/concepts:nearby?codes=C4835'}
+"""A18's pinned read."""
 CLOSED_LISTS: Final = {
     'concept statuses': '/terminology/ncit@26.09d/concept-statuses',
     'semantic types': '/terminology/ncit@26.09d/semantic-types',
@@ -87,6 +89,7 @@ TERMINOLOGY_ROUTES: Final = {
     **RELATIONSHIP_KINDS,
     **HISTORY,
     **TOP_CONCEPTS,
+    **NEARBY,
     **CLOSED_LISTS,
     **SEARCH,
     'current children': CURRENT_CHILDREN,
@@ -471,9 +474,10 @@ REFUSED_HEADS: Final = {
     'history with a parameter': f'{HISTORY["history"]}?color=blue',
     'top concepts with a parameter': f'{TOP_CONCEPTS["top concepts"]}?color=blue',
     **{f'{name} with a parameter': f'{path}?color=blue' for name, path in CLOSED_LISTS.items()},
+    'nearby concepts with a parameter': f'{NEARBY["nearby concepts"]}&color=blue',
     'search without a text': '/terminology/ncit@26.09d/concepts:search?match=any',
 }
-"""A request A1, one of A4's four lists, A6, A7, A8, A16 or A17 refuses."""
+"""A request A1, one of A4's four lists, A6, A7, A8, A16, A17 or A18 refuses."""
 
 
 @pytest.fixture
