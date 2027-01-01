@@ -2127,7 +2127,8 @@ progressively hide/exclude them". The names and the form of the contract are the
   and the answer says `active` for them. `status` stays what the release gives, absent where it gives none.
 - **The member `active` is gone,** which D23 had defined as "not marked `owl:deprecated`". It was true for obsolete
   concepts and would contradict the stage. This breaks the contract; no version was released. The check of a data
-  element's codes against a release (`ReferenceCheck`) names the stage as well, where it said `active` for an obsolete one.
+  element's codes against a release (`ReferenceCheck`) names the stage as well, where it said `active` for an obsolete
+  one. Its member is `stage` now and not `status`, which means the release's own words everywhere else.
 - **The filters of a search** (#203): `stage`, which may be repeated and is an addition to the catalogue's form; `status`,
   one of the release's own words; `property`, a code alone or with an exact value of at most 200 characters, since longer
   ones are not in the index; `valueSet`. They narrow before the order is made. What the release does not have is refused;

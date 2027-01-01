@@ -6303,13 +6303,14 @@ components:
           $ref: '#/components/schemas/WithoutCount'
     ReferenceCheck:
       description: >-
-        What the release named in `checkedAgainst` says of a code: the concept's `Stage`, or `absent`, where it holds no concept of the code, whatever label the export gave it.
+        What the release named in `checkedAgainst` says of a code: the concept's `Stage`, or `absent`, where it holds no
+        concept of the code, whatever label the export gave it.
         For an absent code the release's history is not asked; `concepts:replacements` answers whether it knows the code.
       type: 'object'
       additionalProperties: false
-      required: ['status']
+      required: ['stage']
       properties:
-        status:
+        stage:
           type: 'string'
           enum: ['active', 'deprecated', 'obsolete', 'retired', 'absent']
         replacements:

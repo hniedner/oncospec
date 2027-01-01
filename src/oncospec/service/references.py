@@ -116,7 +116,7 @@ async def checked(connection: PoolConnectionProxy, release: store.State, codes: 
         except history.NoHistoryFileError:
             pass  # the release was built without the file that names them, so the answer has no `replacements`
     checks: dict[str, dict[str, object]] = {
-        code: {'status': summary['stage'], **replaced.get(code, {})} for code, summary in summaries.items()
+        code: {'stage': summary['stage'], **replaced.get(code, {})} for code, summary in summaries.items()
     }
     answer = state_answer(release, date)
     return Checked(answer, (history_license if replaced else license_of)(answer), checks)
@@ -138,7 +138,7 @@ def named_path(path: str, release: str | None, cursor: str | None) -> str:
 def _check(code: str, origin: object, release: Checked | None) -> dict[str, object] | None:
     if release is None or not cadsr.is_ncit(code, cast('str | None', origin)):
         return None
-    return release.checks.get(code, {'status': 'absent'})
+    return release.checks.get(code, {'stage': 'absent'})
 
 
 def _meant(meaning: Item) -> list[Item]:

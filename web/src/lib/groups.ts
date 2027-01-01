@@ -47,7 +47,7 @@ function namesOf(all: readonly Concept[]): (concept: Concept) => string {
 	};
 }
 /** Whether the release holds an element's concept, so that it has a page. */
-const isHeld = ({ check }: StructuredConcept) => check !== undefined && check.status !== 'absent';
+const isHeld = ({ check }: StructuredConcept) => check !== undefined && check.stage !== 'absent';
 
 const componentOf = (groups: Groups, by: 'object-class' | 'property') =>
 	by === 'property' ? groups.property : groups.objectClass;
