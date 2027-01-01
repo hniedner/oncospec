@@ -129,7 +129,6 @@ class ConceptUses:
             for user in page.users[:PAGE]
         ]
         named = None if release is None else f'{release.source}@{release.version}'
-        path = _path(concept, role, retired)
         following = None
         if len(page.users) > PAGE:
             reached = '@'.join(page.users[PAGE - 1].data_element)
@@ -145,20 +144,16 @@ class ConceptUses:
             'retiredArchived': page.archived,
             'byRole': page.by_role,
             'dataElements': shown,
-            'next': None if following is None else _located(path, named, following),
+            'next': None if following is None else _path(named, concept, role, retired, following),
             'nextCursor': following,
         }
-        headers = {} if named in {None, terminology} else {'Content-Location': _located(path, named, cursor)}
+        headers = (
+            {} if named in {None, terminology} else {'Content-Location': _path(named, concept, role, retired, cursor)}
+        )
         return tagged(request, body, headers)
 
 
-def _path(concept: str, role: str | None, retired: str | None) -> str:
-    """The list's path, with its filters."""
-    named = (('concept', concept), ('role', role), ('retired', retired))
-    return f'{PATH}?{urlencode({name: value for name, value in named if value}, quote_via=quote)}'
-
-
-def _located(path: str, release: str | None, cursor: str | None) -> str:
-    """The path with the release and the cursor, those there are."""
-    added = (('terminology', release), ('cursor', cursor))
-    return '&'.join([path, *(f'{name}={value}' for name, value in added if value)])
+def _path(release: str | None, concept: str, role: str | None, retired: str | None, cursor: str | None) -> str:
+    """The list's path with the release, the filters and the cursor, those there are."""
+    named = (('concept', concept), ('terminology', release), ('role', role), ('retired', retired), ('cursor', cursor))
+    return f'{PATH}?{urlencode({name: value for name, value in named if value}, quote_via=quote, safe="@")}'
