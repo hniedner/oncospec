@@ -54,12 +54,17 @@ DEFINED: Final = {
 concepts by a definition alone."""
 
 
+LONGER: Final = (' '.join(['u8'] * 8), ' '.join(['u20'] * 20))
+"""A definition of each longer sort, so that a state has questions of every length; no question holds their words."""
+
+
 def state(count: int = COUNT) -> list[tuple[Body, list[Body]]]:
     concepts = [*a8.state(count), a8.concept('C700', [('P108', 'Zinc Salt')])]
     for line, _ in concepts:
         if line['code'] in DEFINED:
             kind, text = DEFINED[line['code']]
             line['annotations'].append({'code': kind, 'value': text})
+    concepts[-1][0]['annotations'] += [{'code': 'P97', 'value': text} for text in LONGER]
     return concepts
 
 
@@ -402,8 +407,6 @@ OWN: Final = {
     f'definitions of 20 to 40 words, {PEOPLE}': ((20, 40), 1500),
 }
 """The parts of the definitions, each with its shortest and longest and its limit in milliseconds."""
-OF_THE_STATE: Final = {f'definitions of 6 and 7 words, {PEOPLE}': 1}
-"""The definitions that the state has without the test's own (`DEFINED`)."""
 
 
 def made(words: int) -> str:
@@ -414,9 +417,9 @@ def made(words: int) -> str:
 def test_four_people_ask_questions_of_every_length_each_after_a_pause(
     check: Run, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Given definitions at and beside each limit of length, when the check is timed, then the 20 three-word questions
-    and the definitions of 6 to 40 words are asked by four people, each question after a pause of 3 to 10 seconds and
-    counted in the part of its length."""
+    """Given a definition of each length in the state and others at and beside each limit, when the check is timed, then
+    the 20 three-word questions and the definitions of 6 to 40 words are asked by four people, each question after a
+    pause of 3 to 10 seconds and counted in the part of its length."""
     defined(check, *(made(words) for words in (5, 6, 7, 8, 19, 20, 40, 41)))
     done: list[tuple[int, str | float]] = []
 
@@ -438,18 +441,63 @@ def test_four_people_ask_questions_of_every_length_each_after_a_pause(
     parts = {name: part for name, part in report['speed'].items() if name.endswith(PEOPLE)}
     wanted = {
         THREE: (a8.FEW, 1000),
-        **{name: (2 + OF_THE_STATE.get(name, 0), limit) for name, (_, limit) in OWN.items()},
+        **{name: (3, limit) for name, (_, limit) in OWN.items()},
     }
     assert {name: (part['n'], part['limit_ms']) for name, part in parts.items()} == wanted
     assert all((part['within'], part['refused']) == (part['n'], 0) for part in parts.values())
-    people = {who for who, what in done if isinstance(what, float)}
-    assert len(people) >= 4
     pauses = [what for _, what in done if isinstance(what, float)]
-    assert len(pauses) == a8.FEW + 7
+    assert len(pauses) == a8.FEW + 9
     assert all(3 <= pause <= 10 for pause in pauses)
-    assert len(set(pauses)) > 1
+    assert len(set(pauses)) == len(pauses)
+    people = {who for who, what in done if isinstance(what, float)}
+    assert len(people) == 4
+    for who in people:
+        mine = [what for one, what in done if one == who]
+        assert [isinstance(what, float) for what in mine[:2]] == [True, False]
     asked = {text for _, text in done if text in {made(words) for words in range(42)}}
     assert asked == {made(words) for words in (6, 7, 8, 19, 20, 40)}
+
+
+def test_short_and_long_questions_are_asked_beside_each_other(check: Run) -> None:
+    """Given about as many long questions as short ones, when four people ask, then long ones are asked from the first
+    third to the last, among the short ones: a short question must not be judged in the time of short ones alone."""
+    defined(check, *(f'{made(25)} q{number}' for number in range(20)))
+    asked: list[bool] = []
+
+    def seconds(text: str, beside: bool) -> float:
+        if beside:
+            asked.append(len(text.split()) > 7)
+        return 0.002
+
+    check.seconds = seconds
+
+    _ = check('--passes', '1')
+
+    people = asked[: a8.FEW + 1 + 2 + 20]  # they ask before anything else is asked at once
+    third = len(people) // 3
+    for part in (people[:third], people[third:-third], people[-third:]):
+        assert {True, False} == set(part)
+
+
+@pytest.mark.parametrize('name', OWN)
+def test_a_length_without_a_question_fails(check: Run, name: str) -> None:
+    """Given a state without a definition of a part's length, when the check is timed, then it fails and says so:
+    nothing was shown of that length."""
+    shortest, longest = OWN[name][0]
+    path = check.directory / 'concepts.jsonl'
+    concepts = [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
+    for concept in concepts:
+        concept['annotations'] = [
+            one
+            for one in concept['annotations']
+            if one['code'] != 'P97' or not shortest <= len(one['value'].split()) <= longest
+        ]
+    _ = path.write_text(''.join(f'{json.dumps(concept)}\n' for concept in concepts), encoding='utf-8')
+
+    status, report = check('--passes', '1')
+
+    assert status == 1
+    assert f'{name}: no question' in report['failures']
 
 
 @pytest.mark.parametrize(('name', 'lengths', 'limit'), [(name, *own) for name, own in OWN.items()], ids=list(OWN))
@@ -465,8 +513,7 @@ def test_definitions_are_judged_by_the_limit_of_their_length(
 
     status, report = check('--passes', '1')
 
-    held = OF_THE_STATE.get(name, 0)
-    said = f'{name}: {1 + held} of {2 + held} answered within {limit / 1000:g} s, under 95 of 100'
+    said = f'{name}: 2 of 3 answered within {limit / 1000:g} s, under 95 of 100'
     assert (status, report['failures']) == ((1, [said]) if over else (0, []))
 
 
@@ -504,7 +551,7 @@ def test_sentences_are_asked_without_a_pause_too_and_that_time_is_not_judged(
     assert (status, report['failures']) == (0, [])
     for way in ('one client', 'four at once'):
         part = report['speed'][f'sentences, {way}']
-        assert (part['n'], part['within'], part['refused']) == ((2, 0, 0) if asked else (0, 0, 0))
+        assert (part['n'], part['within'], part['refused']) == ((4, 2, 0) if asked else (2, 2, 0))
 
 
 def test_a_timed_answer_that_differs_fails(check: Run) -> None:

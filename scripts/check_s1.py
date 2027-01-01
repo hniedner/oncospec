@@ -30,8 +30,9 @@ A failure is:
 - unless `--untimed`, fewer than 95 of 100 answers in time to what four people ask at the same time, each with a pause
   of 3 to 10 s before each question (D44): within 1 s, the owner's goal, for questions of up to 7 words, which are three
   words of a name and definitions of 6 and 7 words, and within 1.5 s, for the first version, for longer ones, which are
-  definitions of 8 to 19 and of 20 to 40 words. Up to 100 of each sort are drawn by the seed, and each sort is judged by
-  itself. A 503 counts as not in time. This holds for a computer that is not otherwise busy: `machine` has its load.
+  definitions of 8 to 19 and of 20 to 40 words. Up to 100 of each sort are drawn by the seed and asked mixed, and each
+  sort is judged by itself; a sort without a question is a failure. A 503 counts as not in time. This holds for a
+  computer that is not otherwise busy: `machine` has its load.
 
 Timed and reported, not judged, each `--passes` times by one client and over four connections at once, without a pause:
 the three-word questions, A8's 20 texts of very common words, and 20 of the definitions of 20 to 40 words.
@@ -83,10 +84,14 @@ _LONGEST: Final = 200
 """The characters a question may have (`searchText` in the contract)."""
 _SENTENCE: Final = range(20, 41)
 _SENTENCES: Final = 20
-_ORDINARY: Final = {'definitions of 6 and 7 words': range(6, 8)}
-"""The longest questions that the owner's goal of 1 s holds for; with 8 words it was missed (D44)."""
-_LONGER: Final = {'definitions of 8 to 19 words': range(8, 20), 'definitions of 20 to 40 words': _SENTENCE}
 _LONGER_MS: Final = 1500.0
+_DEFINITIONS: Final = {
+    'definitions of 6 and 7 words': (range(6, 8), check_a8.LIMIT_MS),
+    'definitions of 8 to 19 words': (range(8, 20), _LONGER_MS),
+    'definitions of 20 to 40 words': (_SENTENCE, _LONGER_MS),
+}
+"""The sorts of definitions that four people ask, each with its limit: with 8 words the owner's goal of 1 s was missed
+(D44)."""
 _EACH: Final = 100
 """The questions of each sort that four people ask."""
 _PAUSE: Final = (3.0, 10.0)
@@ -240,14 +245,17 @@ class _Check(check_a8.Check):
         """What A8 judges is asked without a pause, which the goal does not speak of: reported only."""
         return self._timed(name, answers, limit_ms)
 
-    def people(self, sorts: dict[str, list[str]], limit_ms: float) -> dict[str, Any]:
-        """The part that is judged: the questions of every sort, mixed, as four people ask them."""
-        asked = [text for some in sorts.values() for text in some]
-        random.Random(check_a8.SEED).shuffle(asked)  # noqa: S311 - an order, no secret
-        answers = self._with_pauses(asked)
+    def people(self, sorts: dict[str, tuple[list[str], float]]) -> dict[str, Any]:
+        """The part that is judged: the questions of every sort, mixed, as four people ask them, so that a short one is
+        also asked while a long one is being answered; each sort by its own limit."""
+        mixed = [text for some, _ in sorts.values() for text in some]
+        random.Random(check_a8.SEED).shuffle(mixed)  # noqa: S311 - an order, no secret
+        answers = self._with_pauses(mixed)
         speed: dict[str, Any] = {}
-        for sort, some in sorts.items():
+        for sort, (some, limit_ms) in sorts.items():
             name = f'{sort}, four people with pauses'
+            if not some:
+                self.failures.append(f'{name}: no question')
             own = [answer for answer in answers if answer[0] in some]
             speed[name] = {**super()._judged(name, own, limit_ms), 'limit_ms': limit_ms}
         return speed
@@ -317,10 +325,11 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
         longer = [text for _, text in questions[check_a8.THREE]]
         speed: dict[str, Any] = {}
         if not options.untimed:
-            ordinary = {sort: definitions_of(texts, words, _EACH) for sort, words in _ORDINARY.items()}
-            speed |= check.people({'three words of a name': longer[:_EACH], **ordinary}, check_a8.LIMIT_MS)
-            longest = {sort: definitions_of(texts, words, _EACH) for sort, words in _LONGER.items()}
-            speed |= check.people(longest, _LONGER_MS)
+            definitions = {
+                sort: (definitions_of(texts, words, _EACH), limit_ms)
+                for sort, (words, limit_ms) in _DEFINITIONS.items()
+            }
+            speed |= check.people({'three words of a name': (longer[:_EACH], check_a8.LIMIT_MS), **definitions})
             speed |= check.speed(longer, state.common_texts(), options.passes)
             speed |= check.sentences(definitions_of(texts, _SENTENCE, _SENTENCES) * options.passes)
     finally:
