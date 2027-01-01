@@ -1386,9 +1386,11 @@ test('a free entry has no picture for the value domain, and says why', async () 
 	});
 
 	await waitFor(() => {
-		expect(shown()).toContain('The value domain is a free entry; the table shows what is entered in the related ones.');
+		expect(shown()).toContain('The value domain is a free entry, so there is no picture. Of the ');
 	});
-	expect(screen.queryByRole('button', { name: /^(Shade List|Same value domain)/ })).toBeNull();
+	expect(screen.queryByRole('button', { name: /^Shade List/ })).toBeNull();
+	await fireEvent.click(screen.getByRole('button', { name: 'Same value domain' }));
+	expect(screen.getByRole('button', { name: 'Same value domain' }).getAttribute('aria-pressed')).toBe('true');
 });
 
 test('the page opens with the picture and the choice the address holds', async () => {

@@ -15,7 +15,7 @@
 import { expect, test } from 'vitest';
 import type { components } from './api-types';
 import type { GroupChoice, Parts, StructuredConcept } from './element';
-import { chosenSaid, emptyOf, entriesOf, groupFilters, headingOf, remainderOf } from './groups';
+import { chosenSaid, emptyOf, entriesOf, freeEntries, groupFilters, headingOf, remainderOf } from './groups';
 
 type Schemas = components['schemas'];
 type Groups = Schemas['RelatedElementGroups'];
@@ -448,12 +448,43 @@ test.each([
 	expect(emptyOf(nothing, parts, by)).toBe(sentence);
 });
 
-test('a free entry gets no picture for the value domain, whatever the read counts', () => {
-	const free = partsOf([], { type: 'Non-enumerated', valueCount: 0 });
+const free = partsOf([], { type: 'Non-enumerated', valueCount: 0 });
+const entered = (total: number, sameValueDomain: number, otherwise: number) => ({
+	...answer({ valueDomain: domains({ sameValueDomain, otherwise }) }),
+	total
+});
 
-	expect(emptyOf(lists, free, 'value-domain')).toBe(
-		'The value domain is a free entry; the table shows what is entered in the related ones.'
+test.each([
+	[
+		entered(1470, 3, 1113),
+		'Of the 1,470 related data elements, 3 have the same value domain, 354 have another with the same kind of entry, and 1,113 have one that is not related.',
+		[
+			['Same value domain', 3, '&valueDomain=same-value-domain'],
+			['Same kind of entry', 354, expect.stringContaining('%2Csame-kind-of-entry%2C')]
+		]
+	],
+	[
+		entered(2, 1, 1),
+		'Of the 2 related data elements, 1 has the same value domain and 1 has one that is not related.',
+		[['Same value domain', 1, '&valueDomain=same-value-domain']]
+	],
+	[entered(1, 0, 1), 'Of the 1 related data element, 1 has one that is not related.', []]
+])('a free entry gets no picture for the value domain, and the read is told in full', (groups, said, pressed) => {
+	expect(emptyOf(groups, free, 'value-domain')).toBe(
+		`The value domain is a free entry, so there is no picture. ${said}`
 	);
+	expect(
+		freeEntries(groups, free, 'value-domain').map(({ name, count, choice }) => [
+			name,
+			count,
+			choice && groupFilters(choice)
+		])
+	).toEqual(pressed);
+});
+
+test('only a free entry has such groups to press', () => {
+	expect(freeEntries(entered(5, 2, 1), parts, 'value-domain')).toEqual([]);
+	expect(freeEntries(entered(5, 2, 1), free, 'property')).toEqual([]);
 });
 
 test.each([

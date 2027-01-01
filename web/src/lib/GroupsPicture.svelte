@@ -4,7 +4,16 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import type { Release } from './address';
 	import type { Choice, GroupChoice, Parts } from './element';
-	import { emptyOf, entriesOf, headingOf, remainderOf, sameChoice, type Entry, type Groups } from './groups';
+	import {
+		emptyOf,
+		entriesOf,
+		freeEntries,
+		headingOf,
+		remainderOf,
+		sameChoice,
+		type Entry,
+		type Groups
+	} from './groups';
 	import GroupsDrawing from './GroupsDrawing.svelte';
 	import GroupsList from './GroupsList.svelte';
 
@@ -52,7 +61,7 @@
 	};
 </script>
 
-{#snippet list()}
+{#snippet list(entries: Entry[])}
 	<GroupsList {entries} {parts} {release} {choice} onpress={press} />
 {/snippet}
 
@@ -60,6 +69,7 @@
 	<h3 id="groups">{headingOf(groups, by)}</h3>
 	{#if empty}
 		<p>{empty}</p>
+		{@render list(freeEntries(groups, parts, by))}
 	{:else}
 		{#if wide.current}
 			<p class="quiet">{where}</p>
@@ -72,10 +82,10 @@
 			{/await}
 			<details>
 				<summary>The groups as a list, with the pages of their concepts</summary>
-				{@render list()}
+				{@render list(entries)}
 			</details>
 		{:else}
-			{@render list()}
+			{@render list(entries)}
 		{/if}
 		<p>{remainderOf(groups, by)}</p>
 	{/if}

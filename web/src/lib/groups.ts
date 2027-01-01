@@ -175,11 +175,45 @@ export function remainderOf(groups: Groups, by: Component): string {
 		: `${stand}; ${number(otherwise)} ${otherwise === 1 ? 'has' : 'have'} an unrelated ${COMPONENT_NAMED[by]}.`;
 }
 
+/** How many related data elements have another value domain with something in common. */
+const inDomains = ({ total, valueDomain: { sameValueDomain, otherwise } }: Groups) =>
+	total - sameValueDomain - otherwise;
+
+/** In the place of a picture where the element's own value domain is a free entry: how many others are alike. */
+function freeEntrySaid(groups: Groups): string {
+	const { total, valueDomain } = groups;
+	const counted: [number, string][] = [
+		[valueDomain.sameValueDomain, 'the same value domain'],
+		[inDomains(groups), 'another with the same kind of entry'],
+		[valueDomain.otherwise, 'one that is not related']
+	];
+	const parts = counted
+		.filter(([count]) => count)
+		.map(([count, what]) => `${number(count)} ${count === 1 ? 'has' : 'have'} ${what}`);
+	return `The value domain is a free entry, so there is no picture. Of the ${number(total)} ${elements(total)}, ${listed.format(parts)}.`;
+}
+
+/** What can be pressed below that sentence; nothing where there is a picture, or nothing in common. */
+export function freeEntries(groups: Groups, parts: Parts, by: Component): Entry[] {
+	if (!isFreeEntry(parts, by)) return [];
+	const sides: Entry[] = [
+		{
+			place: 'left',
+			name: 'Same value domain',
+			count: groups.valueDomain.sameValueDomain,
+			choice: { by, side: 'same-domain' }
+		},
+		{ place: 'around', name: 'Same kind of entry', count: inDomains(groups), choice: { by, side: 'domains' } }
+	];
+	return sides.filter(({ count }) => count);
+}
+
+const isFreeEntry = ({ valueDomain }: Parts, by: Component) =>
+	by === 'value-domain' && valueDomain !== undefined && valueDomain.type !== 'Enumerated' && !valueDomain.valueCount;
+
 /** Why there is no picture; nothing where there is one. */
 export function emptyOf(groups: Groups, parts: Parts, by: Component): string | undefined {
-	const domain = parts.valueDomain;
-	if (by === 'value-domain' && domain && domain.type !== 'Enumerated' && !domain.valueCount)
-		return 'The value domain is a free entry; the table shows what is entered in the related ones.';
+	if (isFreeEntry(parts, by)) return freeEntrySaid(groups);
 	if (entriesOf(groups, parts, by).some(({ count }) => count)) return undefined;
 	return by === 'value-domain'
 		? 'No related data element has a value domain with something in common.'
