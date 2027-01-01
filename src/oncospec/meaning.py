@@ -30,6 +30,8 @@ from terminology_semantic_index.postgres_store import PostgresStore
 from terminology_semantic_index.profile import Profile
 from terminology_semantic_index.profile import TextKind
 from terminology_semantic_index.profile import TextPolicy
+from terminology_semantic_index.searching import MAX_QUERY_WORDS
+from terminology_semantic_index.words import is_blank
 from terminology_semantic_index.words import split_words
 
 from oncospec import store
@@ -108,12 +110,10 @@ class Near:
 
 @dataclass(frozen=True)
 class Nearest:
-    """A page of the nearest concepts, best first; `offered` counts all that can be asked for. The package searches the
-    first 64 words of a text; `words_not_searched` counts the others."""
+    """A page of the nearest concepts, best first; `offered` counts all that can be asked for."""
 
     offered: int
     hits: tuple[Near, ...]
-    words_not_searched: int = 0
 
 
 @final
@@ -177,13 +177,21 @@ class MeaningIndex:
         except SemanticIndexError as error:
             raise SearchError(f'{self.state.source}@{self.state.version}: {error}') from error
         hits = tuple(Near(hit.record.key, hit.matched_on, cast('str', hit.matched_text)) for hit in page.hits)
-        return Nearest(min(page.total, OFFERED), hits, page.words_not_searched)
+        return Nearest(min(page.total, OFFERED), hits)
 
     def holds_a_word(self, concept: dict[str, object], text: str) -> bool:
         """Whether a word of `text` stands in any of the concept's texts, by the package's rule for words. Its own score
         for the words does not say that: it is 0 for the weakest match of all, and that of one text alone."""
         asked = set(split_words(text))
         return any(not asked.isdisjoint(split_words(held)) for _, held in self._recipe.texts(_stated(concept)))
+
+
+def require_searchable(text: str) -> None:
+    """QueryError where the package would leave out words of `text`, or has nothing to compare."""
+    if is_blank(text):
+        raise QueryError('it shows no character')
+    if len(split_words(text)) > MAX_QUERY_WORDS:
+        raise QueryError(f'it holds more than {MAX_QUERY_WORDS} words')
 
 
 def tables_of(state: store.State, connect: Connect, role: str) -> PostgresStore:

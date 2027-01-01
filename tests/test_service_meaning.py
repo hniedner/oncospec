@@ -24,6 +24,7 @@ import schemathesis
 
 from oncospec import search
 from oncospec import store
+from oncospec.meaning import MeaningIndex
 from oncospec.service import create_app
 from tests.meaning_support import LONG_TEXT
 from tests.meaning_support import NEAREST_STEPS
@@ -505,8 +506,26 @@ def test_a_text_of_200_characters_and_one_of_64_words_are_searched(client: TestC
     assert answered(client, _asked(q=words))['q'] == words
 
 
-def test_a_text_of_65_words_is_refused(client: TestClient) -> None:
-    _ = _refused(client.get(_asked(q=_words(65))), '64 words')
+@pytest.mark.parametrize(
+    ('text', 'said'),
+    [(_words(65), '64 words'), ('\u200b', 'shows no character'), (' \u2060\ufeff ', 'shows no character')],
+    ids=['65 words', 'a space without width', 'nothing but signs that do not show'],
+)
+def test_a_text_that_cannot_be_searched_is_refused_before_anything_is_searched(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, text: str, said: str
+) -> None:
+    """Given a text that the contract refuses, when it is asked, then it is refused without a search: that would take
+    one of the four places, and past its time the answer would be "try again later"."""
+    searched: list[str] = []
+
+    def search(_index: MeaningIndex, asked: str, **_page: int) -> None:
+        searched.append(asked)
+
+    monkeypatch.setattr(MeaningIndex, 'search', search)
+
+    _ = _refused(client.get(_asked(q=text)), said)
+
+    assert searched == []
 
 
 @pytest.mark.parametrize('release', ['ncit@99.99z', 'other@current', 'cadsr@current'])

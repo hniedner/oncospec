@@ -235,7 +235,7 @@ def test_every_walk_the_rules_give_is_walked_pinned_once_to_warm_up_and_once_a_p
     _, report = check(*options)
 
     urls = check.front.urls()
-    assert all(url.startswith(PREFIX) and '/relationships' in url for url in urls)
+    assert [url for url in urls if not url.startswith(PREFIX) or '/relationships' not in url] == []
     assert {walk_of(url) for url in urls} == WALKS
     assert {urls.count(url) for url in urls} == {passes + 1}
     one_pass = sum(pages(check.directory, walk) for walk in WALKS)

@@ -1978,8 +1978,8 @@ paths:
 
         `terminology` names the release searched; without it, the current one of NCIt, which `Content-Location` then
         names. A release without an index by meaning is `/problems/search-not-built`. The catalogue's `property` and
-        `valueSet` are not built: each is `/problems/filter-not-built`, never ignored. A text of more than 64 words is
-        `/problems/invalid-request`.
+        `valueSet` are not built: each is `/problems/filter-not-built`, never ignored. A text of more than 64 words,
+        or one that shows no character, such as a zero-width space alone, is `/problems/invalid-request`.
 
         Four searches run at once. One that finds no free place, and still has none when a quarter of the operation's
         time limit has passed since the request began, or that has no answer within the whole, is

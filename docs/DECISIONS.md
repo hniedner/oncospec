@@ -2064,10 +2064,13 @@ The owner decided that it belongs into the first version (D43). This entry says 
 - **Not in this version:** the filters `property` and `valueSet` (refused by name; status and value sets are in the
   index already), `semantic` alone, data elements, and access from other origins (D19's list stays as the owner set it).
 - **How fast** (31 December 2026, the owner's Mac, NCIt 26.09d, 2 GB of `shared_buffers`): four people who pause 3 to 10
-  seconds between questions, half of them long descriptions, asked 172 searches through the whole service, and every one
+  seconds between questions, half of them descriptions of 8 to 13 words, asked 172 searches through the whole service, and every one
   was answered within one second; the middle one took 0.43 s, 95 of 100 at most 0.87 s, the slowest 0.92 s. So the goal
   is met. This was measured with a trial version of the package; its published version has to confirm it. Four programs
   that ask without any pause are more than four people, and there some long descriptions take over a second.
+  **Whole sentences are slower:** one of 21 to 37 words takes 1.05 to 1.2 s even alone, and 40 very common words nearly
+  the limit of 2 s. The small words cost that ("of", "the", "a", "in", "and" stand in very many texts): the same
+  sentence of 28 words takes 1.15 s with them and 0.39 s without. That is work for the package.
 - **How well it finds** (`scripts/check_s1.py`, 1,345 questions on 26.09d; among the first ten, by words alone and by
   words and meaning): a name or a short form 100 and 100 of 100; a name in the plural 84 and 99; a name with one word
   misspelled 50 and 59; the last word only begun 53 and 55; three words of a name in any order 79 and 71. So one kind is

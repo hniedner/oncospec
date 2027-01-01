@@ -38,6 +38,7 @@ from oncospec.meaning import MeaningIndex
 from oncospec.meaning import Nearest
 from oncospec.meaning import UnfitError
 from oncospec.meaning import has_index
+from oncospec.meaning import require_searchable
 from oncospec.meaning import tables_of
 from oncospec.search import QueryError
 from oncospec.search import SearchError
@@ -221,6 +222,7 @@ class Meaning:
         self, index: MeaningIndex, text: str, offset: int, until: float, answer: dict[str, str]
     ) -> Nearest:
         try:
+            require_searchable(text)
             async with asyncio.timeout_at(until - (1 - WAIT) * TIME_LIMITS['S1']):
                 _ = await self._free.acquire()
             searching = asyncio.get_running_loop().run_in_executor(self._threads, _search, index, text, offset)
@@ -231,8 +233,6 @@ class Meaning:
             raise ProblemError('invalid-request', f"the query's q cannot be searched: {error}", answer) from error
         except (TimeoutError, SearchError) as error:
             raise _no_answer(str(error) or f'no answer within {TIME_LIMITS["S1"]} s', answer) from error
-        if found.words_not_searched:
-            raise ProblemError('invalid-request', "the query's q holds more than 64 words", answer)
         return found
 
     def _ended(self, searching: asyncio.Future[Nearest]) -> None:
