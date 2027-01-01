@@ -198,15 +198,17 @@ uv run --env-file .env oncospec activate ncit@26.09d
 
 **The search index.** `uv run oncospec index <state-dir> <directory>` writes one file of
 [terminology-semantic-index](https://github.com/hniedner/terminology-semantic-index) with the names of a built NCIt
-state, and its SHA-256 beside it (`sha256sum --check` reads it). It takes about a minute for a whole release and no
-PostgreSQL. An index is never written over: another build of a state has another name. Give the service a folder it
-may only read, with `oncospec serve --search <directory>`, and start it again after a new index came; a state without
-an index is not searched. Four searches run at once, each in a process of its own of about 110 MB;
+state and what a search can be narrowed by (stage, status, property, value set), and its SHA-256 beside it (`sha256sum
+--check` reads it). For the whole 26.09d the file has about 550 MB and took about 4 minutes, measured beside other work
+(1 January 2027), and no PostgreSQL. An index made before the filters is refused at the start: remove it and its
+`.sha256` and make it again. An index is never written over: another build of a state has another name. Give the service
+a folder it may only read, with `oncospec serve --search <directory>`, and start it again after a new index came; a
+state without an index is not searched. Four searches run at once, each in a process of its own of about 110 MB;
 `--search-processes <1 to 16>` sets another number, best no more than the computer has free processors. When more come,
-they wait half a second for a place and are then refused (503). The vectors in it are placeholders, since the package builds no index for words alone yet;
-only words are searched. A build that is stopped or fails leaves nothing behind; one that is killed (`kill -9`, a lost
-machine) can leave a folder `.index-*`, which nobody needs, or the `.sha256` alone, which the next build names: remove
-them.
+they wait half a second for a place and are then refused (503). The vectors in it are placeholders, since the package
+builds no index for words alone yet; only words are searched. A build that is stopped or fails leaves nothing behind;
+one that is killed (`kill -9`, a lost machine) can leave a folder `.index-*`, which nobody needs, or the `.sha256`
+alone, which the next build names: remove them.
 
 An NCIt build takes the release's history file, `subset_cumulative_history_<v>.zip` as the EVS file server
 publishes it with the release (issue #47 lists the files; some archived releases have none), with `--history <zip>`, or `--without-history` for a

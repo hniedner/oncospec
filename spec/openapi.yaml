@@ -4124,7 +4124,7 @@ components:
       name: 'property'
       in: 'query'
       description: >-
-        Keeps the concepts that have this property, as a code of the release (`P363`), or have it with exactly this value,
+        Keeps the concepts that have this property, as a P code of the release (`P363`), or have it with exactly this value,
         letter case included, after the first colon (`P363:Malignant`). A value has at most 200 characters; longer ones
         cannot be searched for.
       schema:
@@ -4984,7 +4984,7 @@ components:
           type: ['string', 'null']
     PropertyFilter:
       type: 'string'
-      pattern: '^[A-Za-z][A-Za-z0-9]*(:[^\x00-\x1f\x7f-\x9f]+)?$'
+      pattern: '^P[1-9][0-9]*(:[^\x00-\x1f\x7f-\x9f]+)?$'
       maxLength: 240
     ValueSetFilter:
       type: 'string'

@@ -345,6 +345,18 @@ def test_a_row_without_a_code_is_refused_by_its_line(words_state: Path, tmp_path
     assert _files(tmp_path / 'index') == []
 
 
+def test_a_name_of_a_concept_that_the_concepts_file_does_not_hold_is_refused(words_state: Path, tmp_path: Path) -> None:
+    state = tmp_path / 'unmatched-state'
+    _ = shutil.copytree(words_state, state)
+    names = (state / 'names.jsonl').read_bytes()
+    replace_file(state, 'names.jsonl', names + b'{"code":"C99","kind":"P90","text":"Nobody"}\n')
+
+    with pytest.raises(SearchError, match=r'names\.jsonl names C99'):
+        _ = build(state, tmp_path / 'index')
+
+    assert _files(tmp_path / 'index') == []
+
+
 def test_an_index_is_made_in_its_own_directory_whose_disk_may_be_another_than_the_systems(
     words_state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -755,8 +767,8 @@ def test_the_words_past_the_64th_are_counted_as_not_searched(words_index: Index)
     assert _everything(words_index, f'{others} word63 alpha beta') == Found(total=0, hits=(), words_not_searched=2)
 
 
-def test_a_search_takes_a_text_and_a_page_and_no_way_to_ask_for_meaning() -> None:
-    assert list(inspect.signature(Index.search).parameters) == ['self', 'text', 'limit', 'offset']
+def test_a_search_takes_a_text_a_page_and_filters_and_no_way_to_ask_for_meaning() -> None:
+    assert list(inspect.signature(Index.search).parameters) == ['self', 'text', 'limit', 'offset', 'filters']
 
 
 def _removed(path: Path, _: Path) -> None:

@@ -314,7 +314,7 @@ def test_a_search_answers_the_concepts_found_in_the_indexs_order_each_as_a_list_
 ) -> None:
     """Given a text that is the preferred name of one concept, a word of another's synonym and of a retired one's name,
     when it is searched, then 200 as the contract states, with A2's `state` and `license`, `q` and `match` as asked,
-    the opened index's `ranking`, and by the index's order each concept as A2 summarizes it with `active`, the number
+    the opened index's `ranking`, and by the index's order each concept as A2 summarizes it, with its stage, the number
     of its children and the name that matched."""
     index = _index(shared_database, release.index)
     order = [hit.code for hit in index.search('gamma', limit=PAGE, offset=0).hits]
@@ -326,7 +326,7 @@ def test_a_search_answers_the_concepts_found_in_the_indexs_order_each_as_a_list_
     assert sorted(order) == sorted(expected)
     assert order[0] == 'C1'
     assert [expected[code]['name'] for code in ('C1', 'C2')] == ['Gamma', 'Delta']
-    assert [expected[code]['active'] for code in ('C1', 'C5')] == [True, False]
+    assert [expected[code]['stage'] for code in ('C1', 'C5')] == ['active', 'retired']
     concept = answered(client, concept_path('C1'))
 
     response = client.get(searching('gamma', version))
@@ -668,7 +668,7 @@ FIXTURE_FILTERS: Final[tuple[dict[str, Any], ...]] = (
     {'property': 'P106:Neoplastic Process'},
     {'property': 'P363:Undetermined'},
     {'property': 'P97'},
-    {'valueSet': 'C116977'},
+    {'valueSet': 'C138188'},
     {'valueSet': '*'},
     {'property': 'P363:Undetermined', 'valueSet': '*'},
 )

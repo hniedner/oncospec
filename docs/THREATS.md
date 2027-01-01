@@ -21,7 +21,7 @@ on this page: findings stay private until a release holds their fixes (the owner
   way: encoded (`%00`, `%2F`, non-ASCII,
   overlong), empty, long.
 - **Query:** `q`, `match`, `types`, `mode`, `view`, `terminology`, `cursor`, `maxDepth`, `codes`, `kind`, `direction`, `retired` and
-  the filters of the related data elements, unknown parameters, a parameter given twice.
+  the filters of the related data elements and of the search by words, unknown parameters, a parameter given twice.
 - **Body:** the JSON of a batch (A3, A7's replacements, one set of rules): its codes, their number, its size and its
   media type.
 - **Headers:** `If-None-Match`, `traceparent`, `Origin` and preflight headers, and any other header.

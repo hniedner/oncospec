@@ -556,6 +556,13 @@ async def _check_filters(  # noqa: PLR0913 - the four filters of `search`
 _WHAT = {'status': 'concept status', 'prop': 'annotation property (P-code)', 'value_set': 'concept'}
 
 
+async def release_has(connection: Connection, state: State, *, status: str | None, prop: str | None) -> dict[str, bool]:
+    """Whether the release lists the `status` and has the property `prop`, each True where it is None."""
+    row = await connection.fetchrow(_CHECK.format(schema=quoted(state)), status, prop, None)
+    row = cast('asyncpg.Record', row)  # a loaded state has its one release row
+    return {'status': row['status'], 'property': row['prop']}
+
+
 def checked(code: str, total: int, known: bool, held: bool) -> int:
     """A page's `total`, once its row says the state has a concept `code` and the list a row `after`."""
     if not known:

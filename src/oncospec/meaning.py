@@ -37,6 +37,7 @@ from terminology_semantic_index.words import split_words
 from oncospec import store
 from oncospec.search import QueryError
 from oncospec.search import SearchError
+from oncospec.search import value_sets_by_concept
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -261,7 +262,7 @@ def build(  # noqa: PLR0913, PLR0917 - the state's folder and its place, the two
         _, associations = store.built(state_dir, 'associations.jsonl')
         _, concepts = store.built(state_dir, 'concepts.jsonl')
         manifest = index.build(
-            _records(concepts, _value_sets(associations), recipe),
+            _records(concepts, value_sets_by_concept(associations), recipe),
             [SourceRelease(source, state.state.version)],
             _profile(source, state.manifest_sha256, recipe),
             kind='sample',
@@ -295,15 +296,6 @@ def _schema(state: store.State) -> str:
 def _profile(source: str, digest: str, recipe: Recipe) -> Profile:
     policy = TextPolicy(name=recipe.name, digest=digest)
     return Profile(kinds=recipe.kinds, policies={source: policy}, attributes=_ATTRIBUTES)
-
-
-def _value_sets(associations: Iterable[dict[str, object]]) -> dict[str, list[str]]:
-    """The value sets of each concept that is in one."""
-    found: dict[str, list[str]] = {}
-    for row in associations:
-        if row['association'] == 'A8':
-            found.setdefault(cast('str', row['code']), []).append(cast('str', row['target']))
-    return found
 
 
 def _stated(concept: dict[str, object]) -> Stated:
