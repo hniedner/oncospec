@@ -363,16 +363,20 @@ test('"Skip the table" is offered in the page, and not in the large table, which
 
 // Every way out leaves a live page
 
+/** The link to the parent in the tile's own content, not in the line of the parents above it. */
+const inside = (page: Page, tile: Locator) =>
+	tile.getByRole('link', { name: 'Sarcoma', exact: true }).and(page.locator(':not(nav *)'));
+
 /** Follows a link that is inside the large tile; gives the heading of the page it leads to. */
 const FOLLOW: Record<Tile['tile'], (page: Page, tile: Locator) => Promise<string>> = {
-	table: async (_page, tile) => {
-		await tile.getByRole('link', { name: 'Sarcoma', exact: true }).click();
+	table: async (page, tile) => {
+		await inside(page, tile).click();
 		return 'Sarcoma';
 	},
 	graph: async (page, tile) => {
 		await summary(page).click();
 		await entry(page, 'Sarcoma, Parent').click();
-		await tile.getByRole('link', { name: 'Sarcoma', exact: true }).click();
+		await inside(page, tile).click();
 		return 'Sarcoma';
 	},
 	hierarchy: async (_page, tile) => {
@@ -900,15 +904,22 @@ for (const tile of TILES) {
 	});
 }
 
-/** What stands in the first line of each tile, and what comes after it. */
-const FIRST_LINE = {
-	table: { beside: filterField, content: table },
+/** What stands in the first line of each tile, and of the large one where that is another, and what comes after it. */
+const FIRST_LINE: Record<
+	Tile['tile'],
+	Record<'beside' | 'content', (page: Page) => Locator> & { large?: (page: Page) => Locator }
+> = {
+	table: {
+		beside: filterField,
+		large: (page) => page.getByRole('dialog').getByRole('navigation', { name: 'Parents', exact: true }),
+		content: table
+	},
 	graph: { beside: (page: Page) => page.getByRole('heading', { name: 'Graph', exact: true }), content: drawing },
 	hierarchy: {
 		beside: (page: Page) => page.getByRole('heading', { name: 'Hierarchy', exact: true }),
 		content: tree
 	}
-} as const;
+};
 
 /** Whether the button stands to the right of the other, on its line. */
 const besideOf = (button: Locator, other: Locator) => async () => {
@@ -925,7 +936,7 @@ for (const tile of TILES) {
 		await page.setViewportSize({ width: 1280, height: 900 });
 		await ready(page, 'C15');
 		const button = toggle(page, tile);
-		const { beside, content } = FIRST_LINE[tile.tile];
+		const { beside, content, large = beside } = FIRST_LINE[tile.tile];
 		const next = await content(page).elementHandle();
 		const before = () => button.evaluate((own, other) => own.compareDocumentPosition(other) & 4, next);
 		await expect(button).toBeVisible();
@@ -934,7 +945,7 @@ for (const tile of TILES) {
 
 		await enlarge(page, tile);
 
-		await expect.poll(besideOf(button, beside(page))).toBe('beside');
+		await expect.poll(besideOf(button, large(page))).toBe('beside');
 	});
 }
 

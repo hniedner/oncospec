@@ -19,6 +19,7 @@
 	import HierarchyTree from './HierarchyTree.svelte';
 	import HistoryList from './HistoryList.svelte';
 	import Merges from './Merges.svelte';
+	import ParentsLine from './ParentsLine.svelte';
 	import type { History, Path } from './page';
 	import RelationsSection from './RelationsSection.svelte';
 	import Requests from './Requests.svelte';
@@ -50,6 +51,8 @@
 	let chosen = $state.raw<readonly string[]>([]);
 </script>
 
+{#snippet above()}<ParentsLine {release} {concept} parents={parents.items} />{/snippet}
+
 {#snippet definition(entry: Entry)}
 	{const sources = $derived(sourcesOf(entry))}
 	<p class="text">
@@ -65,6 +68,7 @@
 	{#if concept.name}<code>{code}</code>{/if}
 	<CopyButtons {named} {address} />
 </div>
+{@render above()}
 <p class="row">
 	{#each words as word (word)}<span class={['tag', concept.deprecated && 'retired']}>{word}</span>{/each}
 	{#each typesOf(concept) as type (type)}<span class="tag">{type}</span>{/each}
@@ -130,9 +134,10 @@
 			{/if}
 		</h2>
 		<Enlarge {tile} name="Hierarchy" />
+		{#if tile.large}{@render above()}{/if}
 		<HierarchyTree {release} {code} {paths} {api} {chosen} />
 	</section>
 </div>
 
-<RelationsSection {release} {concept} {named} {parents} {children} {api} {view} {onview} bind:chosen />
+<RelationsSection {release} {concept} {named} {parents} {children} {api} {view} {onview} {above} bind:chosen />
 <Requests {asked} />

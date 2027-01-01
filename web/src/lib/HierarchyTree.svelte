@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { getContext, onDestroy, tick, untrack } from 'svelte';
-	import { conceptPath, type Release } from './address';
+	import { conceptPath, startPath, type Release } from './address';
 	import type { Api } from './api.svelte';
 	import { ARRANGEMENT, type Arrangement } from './arrangement';
 	import { counted } from './concept';
@@ -163,7 +163,10 @@
 	{#if chosen.includes(concept.code)}<span class="sr-only">chosen</span>{/if}
 {/snippet}
 
-<p class="quiet">{told}</p>
+<p class="row">
+	<span class="quiet">{told}</span>
+	<a href={startPath(release)}>All top concepts</a>
+</p>
 <div role="tree" tabindex="-1" aria-labelledby="hierarchy" class="tree" bind:this={box} onclick={press} onkeydown={key}>
 	{#each tree.rows as row (row.id)}
 		{const place = $derived(row.place)}

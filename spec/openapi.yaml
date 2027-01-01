@@ -24,8 +24,8 @@ info:
 
 
     Paging (X4). A list of A4, and the top concepts (A17), are read in pages of 100, a search (A8, S1) in pages of 20, by an opaque
-    cursor, and state their `total`. Parents, children and top concepts are ordered by code number; ancestors and descendants by depth, then code number; paths step by step
-    by code number from the concept up. Its `next` and `nextCursor` name the next page and are null on the last
+    cursor, and state their `total`. Parents, children and top concepts are ordered by code number; ancestors and descendants by depth, then code number; paths as
+    `PathList` says. Its `next` and `nextCursor` name the next page and are null on the last
     one, so a list never ends silently. A cursor is bound to its list, its concept, the release read and, for
     descendants, its `maxDepth`, so a walk that began on `current` stays on that release. It is taken only as
     issued: the same parts written otherwise, a key that is no row of the list or one with no row after it is
@@ -5473,9 +5473,11 @@ components:
             type: 'string'
     PathList:
       description: >-
-        A page of the paths from the concept up to a root, ordered step by step by code number from the concept up,
-        with every concept they hold once in `concepts`, by code number. Paged as `ChildList`; a concept without
-        parents has one path, itself.
+        A page of the paths from the concept up to a root, with every concept they hold once in `concepts`, by code
+        number. First comes one path through each direct parent, in the order of the parents' code numbers, so the first
+        `total` of `ParentList` paths name every parent: of each parent it is the path whose further steps have the lowest
+        code numbers, compared step by step. All other paths follow, ordered step by step by code number from the concept
+        up. Paged as `ChildList`; a concept without parents has one path, itself. The order is this project's (D46).
       type: 'object'
       additionalProperties: false
       required: ['state', 'license', 'code', 'paths', 'concepts', 'total', 'next', 'nextCursor']

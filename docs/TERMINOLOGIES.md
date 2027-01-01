@@ -28,6 +28,20 @@ NCIt also carries single codes of others as properties or beside its synonyms:
 NCIt's own licence is CC BY 4.0. [Its terms](https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/ThesaurusTermsofUse.htm) say
 nothing about the codes of others inside the file.
 
+## What comes first
+
+The owner decided on 1 January 2027 (D47): the codes that the NCIt release itself holds, and of these GDC and ICD-O-3 in
+version 3.2. MedDRA waits. Counted in NCIt 26.09d, property `Maps_To`:
+
+| Target | Rows | Concepts | Relation as NCIt states it |
+| --- | ---: | ---: | --- |
+| GDC | 16,896 | 10,302 | Has Synonym 13,494, Related To 3,402 |
+| ICD-O-3, 3.2 | 1,882 | 1,682 | Related To 1,881, Has Synonym 1 |
+| ICD-O-3, 3.1 (not used) | 1,812 | 1,609 | Related To 1,811, Has Synonym 1 |
+
+77 concepts have an entry of 3.1 and none of 3.2. Each answer and page says which version it uses and that the release
+holds the other one too.
+
 ## The design
 
 1. **Mappings are records of their own:** source and target, each with terminology, release and code; the kind (synonym,

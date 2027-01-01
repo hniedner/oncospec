@@ -398,7 +398,8 @@ def reached(release: Release, code: str, step: dict[str, dict[str, list[str]]] |
 
 
 def paths(release: Release, code: str) -> list[list[str]]:
-    """Every path from the concept up to a concept without parents, step by step by code number."""
+    """Every path from the concept up to a concept without parents: the first through each parent, then the others, both
+    step by step by code number."""
     found: list[list[str]] = []
     stack = [[code]]
     while stack:
@@ -407,7 +408,9 @@ def paths(release: Release, code: str) -> list[list[str]]:
         if not ups:
             found.append(path)
         stack.extend([*path, parent] for parent in ups)
-    return sorted(found, key=lambda path: [order(step) for step in path])
+    found.sort(key=lambda path: [order(step) for step in path])
+    first = {path[1]: path for path in reversed(found) if len(path) > 1}
+    return [path for path in found if path in first.values()] + [path for path in found if path not in first.values()]
 
 
 def path_concepts(release: Release, page: list[list[str]]) -> list[Item]:

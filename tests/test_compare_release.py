@@ -284,6 +284,20 @@ def test_a_class_without_a_name_has_none_and_takes_a_description_s_annotations(r
     assert rr.item(release, 'C5') == {'code': 'C5', 'stage': 'active'}
 
 
+def test_the_first_paths_go_through_each_parent_also_through_one_that_is_a_root(tmp_path: Path) -> None:
+    """Given C1 below C2, which has two roots above it, and below the root C5, when its paths are read, then the first
+    is through C2, the second is C5's, and the other through C2 comes last."""
+
+    def below(code: str, *parents: str) -> str:
+        named = ''.join(f'<rdfs:subClassOf rdf:resource="#{parent}"/>' for parent in parents)
+        return f'<owl:Class rdf:about="#{code}">{named}</owl:Class>'
+
+    body = below('C1', 'C2', 'C5') + below('C2', 'C3', 'C4') + ''.join(map(below, ('C3', 'C4', 'C5')))
+    read = rr.read_release(owl(tmp_path, body))
+
+    assert rr.paths(read, 'C1') == [['C1', 'C2', 'C3'], ['C1', 'C5'], ['C1', 'C2', 'C4']]
+
+
 def test_parents_carry_the_stated_and_the_defining_edge_by_code_number(release: rr.Release) -> None:
     assert rr.related(release, rr.parents(release, 'C4')) == [
         {'code': 'C1', 'name': 'Root', 'stage': 'active', 'childCount': 3, 'edges': ['stated']},

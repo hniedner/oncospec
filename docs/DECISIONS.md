@@ -2135,3 +2135,63 @@ progressively hide/exclude them". The names and the form of the contract are the
   a stage or a value that no concept has is an empty answer.
   Both searches have them, by words and by meaning. By meaning, the answer offers the nearest 100 of the concepts that
   pass, and not those of the nearest 100 that happen to pass.
+||||||| a782321
+
+## D46 · Every parent is in reach on a concept's page (owner, 2027-01-01)
+
+The owner's words on the first trial of the pages, 1 January 2027: "the parent should ALWAYS be accessible - at the very
+least in the hierarchy display but likely in the other panes as well", and "In other words I should not need to go to the
+history to go back up the tree." They came by way of the executive project supervisor.
+
+- **Under the name** of a concept stand links to all its parents, and the same at the top of a part of the page that
+  fills the window. A concept without a parent says so and leads to the list of the top concepts.
+- **The hierarchy** shows at first as many paths as the concept has parents, and at least three, with a link to the list
+  of the top concepts above them. Before, 14,402 of the 29,718 concepts of 26.09d with several parents had one in none of
+  the three paths shown.
+- **The order of the paths** (A4, `PathList`) is new: the first path through each direct parent, by the parents' code
+  numbers, then all others as before, step by step by code number. It replaces the order of #37. The page could not do it
+  alone: for 899 concepts the first 100 paths do not reach every parent. The order is this project's own, not the
+  source's (the advisor's ruling). On 26.09d the 21 pages of the concept with the most paths (2,061) take at most 79 ms
+  each, 42 ms before (`m4-paths-a4-26.09d.json`; D5 allows 300).
+- **The page reads all parents before it shows,** and as many paths. No concept of 26.09d has more than 40 parents, so
+  this is no request more than before; each further hundred would be two more.
+- **A cursor** holds the number of paths served and is bound to the release. One given out before this change goes on in
+  the new order and can skip a path or repeat one. No version was released, so nothing is done about it.
+
+## D47 · A reader walks from NCIt to the registry and back by links alone (owner, 2027-01-01)
+
+The owner's words, 1 January 2027, by way of the executive project supervisor: "the seamless traversal from NCIt to caDSR
+and back or even from an NCIt mapped terminology to NCIt and or to caDSR and back is one of the key Oncospec features."
+
+- **The principle** holds for every page and every read from now on. The test of it: a reader goes from a mapped code to
+  its concept, to a data element that uses the concept, to another concept of that element, and to a mapped code of that
+  one. Each step is a link on the page. The reader never needs Back and never types a code again. D46 is the same rule
+  inside NCIt's hierarchy.
+- **The bridge (milestone M3.1) therefore comes before more comfort on single pages.**
+- **A data element's record leaves no concept out** (the owner, the same day: "for a CDE record we always have to show all
+  associated concept and cannot hide anything but we can highlight the retired, obsolete, deprecated concepts"). Every
+  concept of its object class, property, representation and value meanings stands there in the source's order, also a code
+  that the release does not hold. What a reader shows or hides by stage (D45) are the rows of a result list, never the
+  content of a record, in the API and in an export as on a page (#205).
+- **Mapped codes: first those in the NCIt release itself** (`Maps_To`, P375), and of these GDC and ICD-O-3 in version 3.2
+  (the owner: "MedDRA will have to wait - ICD-O-3 is fine (should be 3.2)"). A mapped code that is searched for leads to
+  its concepts. The entry's own relation and term type belong to the answer: "Related To" is not "the same".
+- **What version 3.2 alone leaves out:** the release holds 1,882 entries of ICD-O-3 3.2 and 1,812 of 3.1. Of the 1,759
+  concepts with an entry, 77 have one of 3.1 only, and 57 codes of 3.1 stand in no entry of 3.2. The pages and answers say
+  that the release also holds entries of 3.1 which are not used.
+- **MedDRA's entries are not shown** among the mapped codes until the owner decides otherwise; a page may say that the
+  release holds further mappings.
+- **The licence of ICD-O-3 is open.** No list of it is in the repository, in a test or in a public picture, and tests use
+  invented codes. The question goes to the owner once more before any public installation.
+
+## D48 · The start page is the concept tree, and a concept's page has four panes (owner, 2027-01-01)
+
+The owner approved a picture of both on 1 January 2027, by way of the executive project supervisor ("pictures for oncospec
+are great"). Built with #206, after the stage buttons.
+
+- **The tree takes the place of the 19 cards**, and "Retired Concept" stands apart below it.
+- **Each of the four inner edges has a grip.** The upper and the lower pair divide on their own, and the line between
+  above and below moves as one: with two heights the panes would overlap or leave gaps. At the start 40 % of the height is
+  above the line, so that the table and the graph have more room; "Reset the panes" brings that back.
+- **The five arrangement buttons of D31 go.** A pane fills the window by the button in its corner, and links with an old
+  arrangement still work.
