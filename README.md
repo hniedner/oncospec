@@ -114,9 +114,17 @@ uv run --env-file .env oncospec index-meaning data/states/ncit-26.09d data/model
 uv run --env-file .env oncospec serve --meaning data/model
 ```
 
-The index of a whole release takes about 5 GB of the server's disk, and one made again stands beside the one before it.
-Each loaded release needs its own; one without is searched by words alone. `ONCOSPEC_SHARED_BUFFERS` in `.env` gives the
-server more memory of its own than 2 GB. A volume made before pgvector came with `compose.yaml` opens unchanged.
+**What the server needs for it.** At least 2 GB of memory of its own (`ONCOSPEC_SHARED_BUFFERS` in `.env` gives more),
+and as much again and more that the machine can keep files in: the vectors of a release are 3.6 GB. 256 MB of shared
+memory for the container, which `compose.yaml` sets; with the usual 64 MB the server can refuse its helpers, and
+searches get slower. About 5 GB of disk for each release that has an index, and as much again while one is made anew,
+because the old one stays until the next but one is made.
+
+Each loaded release needs its own index, and a release without one is searched by words alone. So is one whose index was
+made by another model or for another build of the release: the log of the service says so at the start, and
+`index-meaning` makes it again. A service that runs goes on with the index it found at its start, so start it again
+after a new one. After a restart of the database the start takes some seconds longer, as the index is counted then. A
+volume made before pgvector came with `compose.yaml` opens unchanged.
 
 The read-only role is made when the server's volume is first created (`db/init/10-reader.sh`). A volume made before
 the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then recreate the volume with

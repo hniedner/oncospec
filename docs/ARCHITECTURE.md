@@ -51,10 +51,13 @@ completion on PostgreSQL's full-text search are a yardstick for tests and are no
 from the state's names, with its SHA-256 beside it (D34). It lies in a folder the service may only read
 (`oncospec serve --search`) and is opened, and checked, once at the start.
 
-**Index by meaning.** One schema of the store, `meaning_<id>` beside the state's `state_<id>`, written by
-`oncospec index-meaning` with pgvector (D44): a vector for each name and definition, made by a language model that runs
-in the process of the command, and for a question in that of the service (`oncospec serve --meaning`). The search takes
+**Index by meaning.** One schema of the store, `meaning_<id>` beside the state's `state_<id>`, written by `oncospec
+index-meaning` with pgvector (D44): a vector for each name and definition, made by a language model that runs in the
+process of the command, and for a question in that of the service (`oncospec serve --meaning`). The search takes
 connections of its own, for blocking calls in four threads; each question may use two helper processes of the server.
+Which model it is and how it is used is one block of settings (`oncospec.model`), and which texts are compared is one
+named rule (`oncospec.meaning`): an index records both and is served only with them, so each can be exchanged by making
+the indexes anew.
 
 **Service.** One stateless FastAPI process serving the terminology, registry, bridge and
 platform operations of `spec/operations.yaml`. Cursors are self-contained. The rules that are

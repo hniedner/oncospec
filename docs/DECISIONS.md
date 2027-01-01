@@ -2072,9 +2072,8 @@ The owner decided that it belongs into the first version (D43). This entry says 
   words rise by 8 points, and those synonyms fall from 33 to 14.
 - **What it needs:** the sizes of memory were compared without our service, with pages of 10 and without that text, so
   only the order counts: 99.4 of 100 within one second with 2 GB, 97.7 with 1 GB, and with 1 GB only 90.7 of the longer
-  questions. So 2 GB is the smallest that is supported, beside about 2.7 GB that the machine keeps in memory for the
-  vectors, and the service itself. Four searches at once keep twelve processes busy: about 8 cores and 16 GB for four
-  people.
+  questions. So 2 GB is the smallest that is supported, beside what the machine keeps of the vectors (3.6 GB) in memory,
+  and the service itself. Four searches at once keep twelve processes busy: about 8 cores and 16 GB for four people.
 - **After a restart of the database** the service counts every row of the index before it starts, which also brings the
   vectors into memory: ready after 6 s with an emptied disk cache, and the first search took 0.5 s. That count has a
   limit of its own, two minutes.
