@@ -208,9 +208,9 @@ def test_the_check_sample_is_held_to_its_floors_and_the_trial_is_not(
 
 
 def test_the_check_sample_is_not_looked_at_before_the_floors_are_filled_in(
-    check: Run, capsys: pytest.CaptureFixture[str]
+    check: Run, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert check_s1_meaning.FLOORS == (0, 0)
+    monkeypatch.setattr(check_s1_meaning, 'FLOORS', (0, 0))
 
     with pytest.raises(SystemExit) as stopped:
         _ = check('--sample', 'check')

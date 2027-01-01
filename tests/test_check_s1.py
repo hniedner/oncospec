@@ -178,6 +178,13 @@ def test_a_state_of_fewer_than_100_concepts_is_offered_whole(check: Run) -> None
     assert [(one['offered'], one['pages'], one['served']) for one in report['walks']] == [(52, 3, 52)] * 3
 
 
+def test_only_the_floors_of_three_words_in_any_order_are_lower_than_by_words() -> None:
+    lower = {kind for kind, floors in check_s1.FLOORS.items() if floors != check_a8.FLOORS[kind]}
+
+    assert lower == {check_a8.THREE}
+    assert set(check_s1.FLOORS) == set(check_a8.FLOORS)
+
+
 def test_a_concept_placed_second_fails_the_floor_of_its_kind(check: Run) -> None:
     """Given a service that puts the wanted concept of two preferred names second, when the check runs, then 18 of 20
     first is under A8's floor of 95 %."""

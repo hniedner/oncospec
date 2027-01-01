@@ -2058,10 +2058,18 @@ The owner decided that it belongs into the first version (D43). This entry says 
   pgvector's type of half precision, not tried here.
 - **Not in this version:** the filters `property` and `valueSet` (refused by name; status and value sets are in the
   index already), `semantic` alone, data elements, and access from other origins (D19's list stays as the owner set it).
-- **How fast:** the goal of four people at once, 95 of 100 answers within one second, is not met yet. With the whole
-  release, 2 GB of `shared_buffers`, pauses between the questions, and half of them long descriptions, 91 to 92 of 100
-  came within one second (the middle one 0.42 s, the slowest 1.26 s; none refused). The package reads the text that
-  matched too slowly, 0.3 s for a long question, and is asked to change that; then it is measured again.
+- **How fast** (31 December 2026, the owner's Mac, NCIt 26.09d, 2 GB of `shared_buffers`): four people who pause 3 to 10
+  seconds between questions, half of them long descriptions, asked 172 searches through the whole service, and every one
+  was answered within one second; the middle one took 0.43 s, 95 of 100 at most 0.87 s, the slowest 0.92 s. So the goal
+  is met. This was measured with a trial version of the package; its published version has to confirm it. Four programs
+  that ask without any pause are more than four people, and there some long descriptions take over a second.
+- **How well it finds** (`scripts/check_s1.py`, 1,345 questions on 26.09d; among the first ten, by words alone and by
+  words and meaning): a name or a short form 100 and 100 of 100; a name in the plural 84 and 99; a name with one word
+  misspelled 50 and 59; the last word only begun 53 and 55; three words of a name in any order 79 and 71. So one kind is
+  found less often, and the switch back to words alone is for it. Synonyms that share no word with any text of their
+  concept (`scripts/check_s1_meaning.py`, 200 of them among 30,400 concepts) stand among the first ten in 33 of 100
+  cases, and by words alone never. Words weigh 0.3 and meaning 0.7, as the package has it: with equal weights the three
+  words rise by 8 points, and those synonyms fall from 33 to 14.
 - **What it needs:** the sizes of memory were compared without our service, with pages of 10 and without that text, so
   only the order counts: 99.4 of 100 within one second with 2 GB, 97.7 with 1 GB, and with 1 GB only 90.7 of the longer
   questions. So 2 GB is the smallest that is supported, beside about 2.7 GB that the machine keeps in memory for the

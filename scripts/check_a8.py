@@ -72,6 +72,7 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Iterable
     from collections.abc import Iterator
+    from collections.abc import Mapping
     from collections.abc import Sequence
     from pathlib import Path
 
@@ -298,7 +299,10 @@ def _walk_failures(pages: list[dict[str, Any]], expected: set[str]) -> list[str]
 
 class Check:
     """The requests of one run and their failures. S1's check (`check_s1`) asks, judges and times through this too: it
-    says itself what `path` a question has, what `first` holds a first page to, and what a timed answer must be."""
+    says itself what `path` a question has, what `first` holds a first page to, what a timed answer must be, and its
+    `floors`."""
+
+    floors: Mapping[str, tuple[int, int]] = FLOORS
 
     def __init__(self, base_url: str, root: str, state: State) -> None:
         self.base_url: Final = base_url
@@ -333,7 +337,7 @@ class Check:
             first += codes[:1] == [code]
             in_ten += code in codes[:_TEN]
         entry: dict[str, Any] = {'n': len(questions), 'first': first, 'in_ten': in_ten}
-        for name, count, floor in zip(('first', 'in_ten'), (first, in_ten), FLOORS[kind], strict=True):
+        for name, count, floor in zip(('first', 'in_ten'), (first, in_ten), self.floors[kind], strict=True):
             percent = round(100 * count / len(questions), 1) if questions else 0.0
             entry.update({f'{name}_percent': percent, f'floor_{name}_percent': floor})
             if count * 100 < floor * len(questions):

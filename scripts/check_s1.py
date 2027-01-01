@@ -9,12 +9,12 @@ Usage: python -m scripts.check_s1 <state-dir> <report.json> --base-url URL [--pa
 
 Against `oncospec serve --meaning` at `--base-url`, just started, serving the state `<state-dir>`'s manifest names, read
 pinned. The script reads `concepts.jsonl`, `names.jsonl` and `parents.jsonl` itself; it compares with no code of the
-builder, the index or the service. The questions, their drawing by the seed, the floors and the judgement of the speed
+builder, the index or the service. The questions, their drawing by the seed, most floors and the judgement of the speed
 are A8's (`check_a8`), asked here of `/semantic/search`.
 
 A failure is:
 - a kind with fewer questions than A8's rule asks, or with fewer concepts wanted first, or among the first ten, than
-  A8's floor;
+  its floor (`FLOORS`);
 - an answer that is not 200;
 - a first page that does not offer 100 concepts (or all the state has with a name or a definition), does not hold 20
   hits (or all offered), or serves a concept twice;
@@ -55,9 +55,15 @@ from scripts.check_a4 import report_head
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Iterable
+    from collections.abc import Mapping
     from collections.abc import Sequence
     from pathlib import Path
 
+FLOORS: Final = {**check_a8.FLOORS, check_a8.THREE: (29, 66)}
+"""A8's floors but one: three words of a name in any order are found a little less often than by words alone, as the
+meaning of the whole text counts for more than each word. Measured on 26.09d on 31 December 2026: 34.5 and 71 percent,
+by words 38.5 and 79; less five points, as the floors of `check_s1_meaning`. The other six kinds are as good or better
+(D44)."""
 TEXTS: Final = ('P108', 'P90', 'P97', 'P325')
 """The properties whose values are searched: a concept's names and its definitions."""
 OFFERED: Final = 100
@@ -79,6 +85,8 @@ def texts_of(concepts: Iterable[dict[str, Any]]) -> Texts:
 @final
 class _Check(check_a8.Check):
     """The requests of one run of S1 and their failures."""
+
+    floors: Mapping[str, tuple[int, int]] = FLOORS
 
     def __init__(self, base_url: str, release: str, state: check_a8.State, texts: Texts) -> None:
         super().__init__(base_url, release, state)

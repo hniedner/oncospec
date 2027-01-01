@@ -58,9 +58,10 @@ if TYPE_CHECKING:
 
     from terminology_semantic_index.embeddings import EmbeddingProvider
 
-FLOORS: Final[tuple[int, int]] = (0, 0)
+FLOORS: Final[tuple[int, int]] = (0, 28)
 """The percent of the sample `check` whose concept must be first, and among the first ten. The rule, fixed before the
-check sample is looked at: the percents of the trial, each less five points. (0, 0): not filled in yet."""
+check sample is looked at: the percents of the trial, each less five points, none below 0. The trial gave 3 and 33
+percent on 26.09d on 31 December 2026; by words alone none is found. (0, 0) means: not filled in yet."""
 SAMPLE: int = 200
 """The concepts of each sample."""
 _OTHERS: Final = 30_000
