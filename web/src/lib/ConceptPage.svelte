@@ -5,7 +5,6 @@
 		counted,
 		definitionsOf,
 		sourcesOf,
-		statusWords,
 		synonymsOf,
 		typesOf,
 		type Concept,
@@ -19,6 +18,7 @@
 	import HierarchyTree from './HierarchyTree.svelte';
 	import HistoryList from './HistoryList.svelte';
 	import Merges from './Merges.svelte';
+	import Marks from './Marks.svelte';
 	import ParentsLine from './ParentsLine.svelte';
 	import type { History, Path } from './page';
 	import RelationsSection from './RelationsSection.svelte';
@@ -45,7 +45,6 @@
 	let named = $derived(concept.name ? `${code} ${concept.name}` : code);
 	let definitions = $derived(definitionsOf(concept));
 	let synonyms = $derived(synonymsOf(concept));
-	let words = $derived(statusWords(concept));
 	const tile = new Tile();
 	let folded = $state(storedFold());
 	let chosen = $state.raw<readonly string[]>([]);
@@ -70,7 +69,8 @@
 </div>
 {@render above()}
 <p class="row">
-	{#each words as word (word)}<span class={['tag', concept.deprecated && 'retired']}>{word}</span>{/each}
+	{#if concept.stage === 'active'}<span class="tag">Active</span>{/if}
+	<Marks {concept} />
 	{#each typesOf(concept) as type (type)}<span class="tag">{type}</span>{/each}
 </p>
 

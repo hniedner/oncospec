@@ -7,7 +7,7 @@ import { childrenOf } from './page';
 type Schemas = components['schemas'];
 
 /** What the tree says of a concept. Without `childCount` the release does not say how many children it has. */
-export type Shown = Pick<Schemas['ConceptOnPath'], 'code' | 'name' | 'deprecated' | 'childCount'>;
+export type Shown = Pick<Schemas['ConceptOnPath'], 'code' | 'name' | 'deprecated' | 'stage' | 'status' | 'childCount'>;
 
 export const nameOf = ({ name, code }: Shown) => name ?? code;
 

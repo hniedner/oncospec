@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
-	import { searchPath, spaced, type Release, type Switches, type View } from './address';
+	import { sameSearch, searchPath, spaced, type Release, type Switches, type View } from './address';
 
 	interface Props {
 		release: Release;
@@ -18,8 +18,9 @@
 	let text = $state('');
 	let refusal = $state('');
 
-	afterNavigate(({ type, shallow }) => {
-		if (type === 'goto' && shallow) return; // the table wrote the address: what is being typed stays
+	afterNavigate(({ from, to, type, shallow }) => {
+		// The table wrote the address, or a switch or a stage searched the same text: what is being typed stays.
+		if (type === 'goto' && (shallow || (from?.url && to?.url && sameSearch(from.url, to.url)))) return;
 		text = searched;
 		refusal = '';
 	});

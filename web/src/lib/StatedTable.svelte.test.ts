@@ -112,7 +112,7 @@ test('roles are told in words; what is excluded, an alternative, no longer activ
 		stated('R1', held('C1', 'Pain'), UNION),
 		stated('R1', held('C2', 'Cough'), UNION),
 		stated('R1', held('C2', 'Cough')),
-		stated('R2', { ...held('C3', 'Fever'), deprecated: true }),
+		stated('R2', { ...held('C3', 'Fever'), stage: 'retired', deprecated: true }),
 		stated('R3', { code: 'C4' }),
 		stated('R4', { ...held('C6', 'Ache'), stage: 'obsolete' }),
 		stated('R5', { ...held('C7', 'Itch'), stage: 'deprecated' }),

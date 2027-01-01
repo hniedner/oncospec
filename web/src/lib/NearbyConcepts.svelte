@@ -3,6 +3,7 @@
 	import type { Release } from './address';
 	import ConceptLink from './ConceptLink.svelte';
 	import type { Found, Near } from './search.svelte';
+	import Marks from './Marks.svelte';
 
 	interface Props {
 		release: Release;
@@ -52,7 +53,7 @@
 					<li>
 						<ConceptLink {release} {concept} />
 						{#if concept.name}<code>{concept.code}</code>{/if}
-						{#if concept.stage === 'retired'}<span class="tag retired">Retired</span>{/if}
+						<Marks {concept} />
 						<br /><span class="quiet">{relation} {nameOf(concept.of)}</span>
 					</li>
 				{/each}

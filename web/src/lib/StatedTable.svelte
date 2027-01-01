@@ -7,6 +7,7 @@
 	import { alternatives, distinct, within } from './relations';
 	import type { Stated } from './stated.svelte';
 	import { relationWords } from './words';
+	import Marks from './Marks.svelte';
 
 	interface Props {
 		release: Release;
@@ -102,7 +103,7 @@
 	{#if held}
 		<ConceptLink {release} concept={row.concept} />
 		{#if row.concept.name}<code>{row.concept.code}</code>{/if}
-		{#if row.concept.deprecated}<span class="tag retired">Retired</span>{/if}
+		<Marks concept={row.concept} />
 	{:else}
 		<code>{row.concept.code}</code> <span class="quiet">not in this release</span>
 	{/if}

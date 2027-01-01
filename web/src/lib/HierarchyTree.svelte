@@ -7,6 +7,7 @@
 	import type { Growing } from './growing.svelte';
 	import type { Path } from './page';
 	import { childrenFrom, nameOf, target, Tree, type Place, type TreeRow } from './tree.svelte';
+	import Marks from './Marks.svelte';
 
 	interface Props {
 		release: Release;
@@ -158,7 +159,7 @@
 		...(own && level === 1 && !concept.deprecated ? ['a top concept'] : []),
 		...(place.open || concept.childCount === undefined ? [] : [counted(concept.childCount, 'child', 'children')])
 	])}
-	{#if concept.deprecated}<span class="tag retired">Retired</span>{/if}
+	<Marks {concept} />
 	<span class="quiet">{words.join(' · ')}</span>
 	{#if chosen.includes(concept.code)}<span class="sr-only">chosen</span>{/if}
 {/snippet}

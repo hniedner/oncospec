@@ -9,6 +9,8 @@
 	--accent: light-dark(#006a9e, #6fc0ea);
 	--on-accent: light-dark(#ffffff, #121212);
 	--retired: light-dark(#a3261c, #f49a92);
+	--included: light-dark(#d5e7f1, #173a4d);
+	--phased: light-dark(#7a4b00, #e8b45c);
 	--retired-soft: light-dark(#fdecea, #3a1d1b);
 
 	/* SvelteDT's colours and shapes, from the page's own */
@@ -180,6 +182,13 @@ button {
 	border: 1px solid var(--edge);
 	border-radius: 1rem;
 	font-size: 0.85rem;
+}
+
+.deprecated,
+.obsolete {
+	border-color: var(--phased);
+	color: var(--phased);
+	font-weight: 600;
 }
 
 .retired {
@@ -642,6 +651,26 @@ summary h2 {
 .arrangements [aria-pressed='true'] svg {
 	padding-bottom: 0.1rem;
 	border-bottom: 3px solid;
+}
+
+.steps {
+	flex-wrap: wrap;
+	margin-inline-start: 0;
+}
+
+.steps button {
+	padding: 0.3rem 0.75rem;
+}
+
+/* A step shows the ones before it too. */
+.steps .included {
+	background: var(--included);
+}
+
+/* The chosen one is told by more than colour. */
+.steps button[aria-pressed='true'] {
+	font-weight: 600;
+	text-decoration: underline;
 }
 
 /* Seen only while it has the focus. */

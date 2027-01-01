@@ -48,14 +48,19 @@ export const isItem = (text: string) => /^[1-9][0-9]{0,9}@[0-9]{1,4}(\.[0-9]{1,4
 export const sameSearch = (one: URL, other: URL) =>
 	one.pathname === other.pathname && searchedText(one) !== '' && searchedText(one) === searchedText(other);
 
-/** The two switches of a search, as its address has them. */
+/** The two switches of a search and its stages, as its address has them. */
 export interface Switches {
 	/** By words and by meaning, as long as the address does not say `off`; else by words alone. */
 	meaning: boolean;
 	/** The concepts around the best results too, once the address says `on`. */
 	nearby: boolean;
+	/** The last stage whose concepts are shown, each with those before it (D45). */
+	upto: Stage;
 }
-export const SWITCHES: Switches = { meaning: true, nearby: false };
+export type Stage = components['schemas']['Stage'];
+/** In the order a concept goes through them. */
+export const STAGES: readonly Stage[] = ['active', 'deprecated', 'obsolete', 'retired'];
+export const SWITCHES: Switches = { meaning: true, nearby: false, upto: 'active' };
 
 /**
  * The page of a search for a text; the arrangement the reader is in goes along, for the concept they choose there, and
@@ -65,12 +70,13 @@ export function searchPath(
 	{ terminology, version }: Release,
 	text: string,
 	view: View = 'side',
-	{ meaning, nearby }: Switches = SWITCHES
+	{ meaning, nearby, upto }: Switches = SWITCHES
 ): string {
 	const params = new URLSearchParams({ q: text });
 	if (view !== 'side') params.set('view', view);
 	if (!meaning) params.set('meaning', 'off');
 	if (nearby) params.set('nearby', 'on');
+	if (upto !== 'active') params.set('upto', upto);
 	return `/${terminology}@${version}/search?${params.toString()}`;
 }
 
@@ -88,14 +94,16 @@ export function searchedText({
 /** How the switches stand in the address of a search. */
 export const switchesOf = ({ searchParams }: { searchParams: Pick<URLSearchParams, 'get'> }): Switches => ({
 	meaning: searchParams.get('meaning') !== 'off',
-	nearby: searchParams.get('nearby') === 'on'
+	nearby: searchParams.get('nearby') === 'on',
+	upto: STAGES.find((stage) => stage === searchParams.get('upto')) ?? 'active'
 });
 
 /** The parameters of a search's address that the page follows; another value of a switch is not known. */
 export const searchKnows = ({ searchParams }: { searchParams: Pick<URLSearchParams, 'get'> }): string[] => [
 	'q',
 	...(searchParams.get('meaning') === 'off' ? ['meaning'] : []),
-	...(searchParams.get('nearby') === 'on' ? ['nearby'] : [])
+	...(searchParams.get('nearby') === 'on' ? ['nearby'] : []),
+	...(STAGES.slice(1).some((stage) => stage === searchParams.get('upto')) ? ['upto'] : [])
 ];
 
 export const spaced = (text: string) => text.trim().replace(/\s+/g, ' ');

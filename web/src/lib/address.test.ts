@@ -152,11 +152,13 @@ test('an unknown part of an address is named where its name is a word, and never
 });
 
 test.each([
-	['', { meaning: true, nearby: false }, ['q']],
-	['&meaning=off', { meaning: false, nearby: false }, ['q', 'meaning']],
-	['&nearby=on', { meaning: true, nearby: true }, ['q', 'nearby']],
-	['&meaning=off&nearby=on', { meaning: false, nearby: true }, ['q', 'meaning', 'nearby']],
-	['&meaning=on&nearby=yes', { meaning: true, nearby: false }, ['q']]
+	['', { meaning: true, nearby: false, upto: 'active' as const }, ['q']],
+	['&meaning=off', { meaning: false, nearby: false, upto: 'active' as const }, ['q', 'meaning']],
+	['&nearby=on', { meaning: true, nearby: true, upto: 'active' as const }, ['q', 'nearby']],
+	['&meaning=off&nearby=on', { meaning: false, nearby: true, upto: 'active' as const }, ['q', 'meaning', 'nearby']],
+	['&nearby=on&upto=retired', { meaning: true, nearby: true, upto: 'retired' as const }, ['q', 'nearby', 'upto']],
+	['&meaning=on&nearby=yes&upto=gone', { meaning: true, nearby: false, upto: 'active' as const }, ['q']],
+	['&upto=obsolete', { meaning: true, nearby: false, upto: 'obsolete' as const }, ['q', 'upto']]
 ])('the switches of a search stand in its address: %s', (written, switches, known) => {
 	const url = new URL(`http://localhost/ncit@26.09d/search?q=kin${written}`);
 

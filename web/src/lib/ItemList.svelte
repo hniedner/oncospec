@@ -2,6 +2,7 @@
 	import type { Release } from './address';
 	import { counted, type Item } from './concept';
 	import ConceptLink from './ConceptLink.svelte';
+	import Marks from './Marks.svelte';
 
 	interface Props {
 		release: Release;
@@ -16,7 +17,7 @@
 			<ConceptLink {release} concept={item} />
 			<span class="beside">
 				<code>{item.code}</code>
-				{#if item.stage === 'retired'}<span class="tag retired">Retired</span>{/if}
+				<Marks concept={item} />
 				{#if item.childCount !== undefined}
 					<span class="quiet">{counted(item.childCount, 'child', 'children')}</span>
 				{/if}
