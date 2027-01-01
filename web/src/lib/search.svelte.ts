@@ -1,6 +1,7 @@
 import type { components } from './api-types';
 import { isCode, STAGES, type Release, type Stage, type Switches } from './address';
 import { ProblemError, unless, type Api } from './api.svelte';
+import { definitionsOf } from './concept';
 import { Growing, type ListPage } from './growing.svelte';
 import { loadHistory } from './page';
 
@@ -65,7 +66,15 @@ export class LeftOut {
 	failed = $state(false);
 	named = $state.raw<Hit[]>([]);
 
+	/** The release's own definitions of its statuses by their codes, once the reader asked for them and they came. */
+	meanings = $state.raw<Readonly<Record<string, string | undefined>>>();
+	meaningsFailed = $state(false);
+	readonly #api: Api;
+	readonly #at: string;
+
 	constructor(api: Api, release: Release, text: string, upto: Stage) {
+		this.#api = api;
+		this.#at = `/terminology/${release.terminology}@${release.version}/concepts`;
 		this.stages = STAGES.slice(STAGES.indexOf(upto) + 1);
 		void this.#read(api, release, text);
 	}
@@ -81,6 +90,24 @@ export class LeftOut {
 			this.numbers = Object.fromEntries(this.stages.map((stage, place) => [stage, pages[place]?.total ?? 0]));
 		} catch {
 			this.failed = true; // the results stand without it
+		}
+	}
+
+	async readMeanings(codes: readonly string[]): Promise<void> {
+		if (this.meanings) return;
+		this.meaningsFailed = false;
+		const read = (code: string) =>
+			unless('/problems/unknown-concept', this.#api.read<Schemas['ConceptAnswer']>(`${this.#at}/${code}`));
+		try {
+			const answers = await Promise.all(codes.map(read));
+			this.meanings = Object.fromEntries(
+				codes.map((code, place) => {
+					const concept = answers[place]?.concept;
+					return [code, concept && definitionsOf(concept).own[0]?.value];
+				})
+			);
+		} catch {
+			this.meaningsFailed = true;
 		}
 	}
 }

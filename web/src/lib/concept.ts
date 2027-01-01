@@ -66,7 +66,7 @@ export function standing(concept: Schemas['PathConcept']): string {
 	if (concept.stage === undefined) return 'which this release does not hold';
 	if (concept.stage === 'retired') return 'which is retired';
 	const words = [...new Set(concept.status)].map((word) =>
-		word.replace(/^Concept_|_Concept$/, '').replaceAll('_', ' ')
+		word.replace(/^Concept_|_Concept$/g, '').replaceAll('_', ' ')
 	);
 	return words.length ? `which the release has marked ${words.join(' and ')}` : 'which is active';
 }

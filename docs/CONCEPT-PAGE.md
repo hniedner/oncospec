@@ -9,13 +9,13 @@ figure from NCIt is from release 26.09d.
 The pages are judged by these five. Each names a real case, what the user does, and when it is done. #119 has a fresh
 tester walk them with only the page.
 
-| # | Question | Case | What the user does | Done when they can say |
-| --- | --- | --- | --- | --- |
-| 1 | **What is this code, and is it still in use?** | A data file says C4817 | Types the code, reads | Ewing Sarcoma, NCI's definition of it, and that it is in use |
-| 2 | **Where does it stand?** | C4817 again | Opens all paths; opens a parent in the graph to see what stands beside it | It has 2 parents and 4 paths to the top, and which concepts share a parent with it |
-| 3 | **Which concept is the most exact?** | A record says "recurrent soft tissue sarcoma", the user starts at Sarcoma, C9118 | Filters its 27 children by "recurrent", opens the one found, filters again | C139002, Recurrent Soft Tissue Sarcoma |
-| 4 | **What became of this old code?** | Older data say C6642 | Types the code, reads the notice, follows its link | It was merged into C6606, Mediastinal Sarcoma, on 2026-08-31, and C6606 is in use |
-| 5 | **How do I get there without a code?** | The user wants malignant neoplasms | Walks down from the top concepts | C9305, after five choices: Disease, Disorder or Finding; Disease or Disorder; Neoplasm; Neoplasm by Special Category; Malignant Neoplasm |
+| #   | Question                                       | Case                                                                             | What the user does                                                         | Done when they can say                                                                                                                   |
+| --- | ---------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | **What is this code, and is it still in use?** | A data file says C4817                                                           | Types the code, reads                                                      | Ewing Sarcoma, NCI's definition of it, and that it is in use                                                                             |
+| 2   | **Where does it stand?**                       | C4817 again                                                                      | Opens all paths; opens a parent in the graph to see what stands beside it  | It has 2 parents and 4 paths to the top, and which concepts share a parent with it                                                       |
+| 3   | **Which concept is the most exact?**           | A record says "recurrent soft tissue sarcoma", the user starts at Sarcoma, C9118 | Filters its 27 children by "recurrent", opens the one found, filters again | C139002, Recurrent Soft Tissue Sarcoma                                                                                                   |
+| 4   | **What became of this old code?**              | Older data say C6642                                                             | Types the code, reads the notice, follows its link                         | It was merged into C6606, Mediastinal Sarcoma, on 2026-08-31, and C6606 is in use                                                        |
+| 5   | **How do I get there without a code?**         | The user wants malignant neoplasms                                               | Walks down from the top concepts                                           | C9305, after five choices: Disease, Disorder or Finding; Disease or Disorder; Neoplasm; Neoplasm by Special Category; Malignant Neoplasm |
 
 Each task ends with something to take along: a button copies the code with its name, another a link to the same view
 of the same release. Each can be done by keyboard alone, and without the graph. Task 4 also holds for a code that only
@@ -32,6 +32,7 @@ loaded anew, so that Back finds the same rows open at the same place, and nothin
 apart below the tree, found by that name.
 
 **Concept,** from top to bottom:
+
 1. Name, code, semantic type, and its stage (D45): "Active", "Deprecated", "Obsolete" or "Retired", with a mark for all but
    the first, and a second mark for a header and for a provisional or pending concept. For a retired code a notice says
    when and into what. Under the name stand links to the parents, the first five and the rest on request, and the same
@@ -69,6 +70,7 @@ by another of its names" where a synonym matched best. Above them stands how wor
 button for twenty more; no page numbers, since the API reads a page only from the one before it, and no sorting or
 filter, which would act on the rows shown alone. The total is told as "concepts with at least one of the words",
 because it is no number of useful results. Back from a concept finds the rows as they were left.
+
 - **One field for both.** A text that begins with a code opens its concept, but only where the release or its history
   knows the code: "C3" and "C1 Esterase Inhibitor" are names in NCIt. Two names of 26.09d are the code of another
   concept: "C225" (Cetuximab) opens Recombinant Interferon Alfa and "C77032" opens Calcium Hydroxide. A second word, as
@@ -77,6 +79,7 @@ because it is no number of useful results. Back from a concept finds the rows as
 
 **Stages in the search** (#203, D45; the owner agreed to it from a picture on 2027-01-01). A concept is active, deprecated,
 obsolete or retired, and only an active one is for new work.
+
 - **A search starts with active concepts only.** One group of buttons under the heading, "Show concepts", has the steps
   "Active", "+ deprecated", "+ obsolete" and "+ retired". Each step shows the ones before it too. The step stands in the
   address (`&upto=retired`; nothing for active alone) and stays from one search to the next. "+ deprecated" is there only
@@ -90,8 +93,8 @@ obsolete or retired, and only an active one is for new work.
 - **What is not active carries a mark** wherever a concept stands with its status: "Deprecated", "Obsolete", "Retired". The
   word for the others is "Active", in place of "In use". A header has the mark "Header, not for coding" beside it, a
   provisional or pending concept "Provisional" or "Pending Approval".
-- "What do these words mean?" gives NCIt's own definitions of the statuses (C43634 to C43637), named as NCIt's, and says that
-  the stages are OncoSpec's reading of them.
+- "What do these words mean?" gives the release's own definitions of the statuses, read whole from its concepts C43634 to
+  C43637 when the reader opens it, and says where the release has none. It names the stages as OncoSpec's reading.
 
 Hierarchy, table and graph can each take the whole window (#140), by a button in the tile's upper right corner; the same
 button, or Escape, brings the page back as it was, where it was. The tile stays where it is in the page and lies over
@@ -125,28 +128,29 @@ open the neighbour as a page. What is opened is not in the address, and the page
 
 A page's address is the API's address of the same thing, without `/terminology`:
 
-| Page | Address |
-| --- | --- |
-| Start | `/` for the current release, `/ncit@26.09d` for a chosen one |
-| A concept | `/ncit@26.09d/concepts/C4817` |
-| A search | `/ncit@26.09d/search?q=herceptin`; with the switch "Nearby concepts" on, `&nearby=on` (D43); with obsolete concepts too, `&upto=obsolete` (D45) |
-| A data element | `/ncit@26.09d/data-elements/2181650@1`: read from the caDSR export that is current, its concepts with this NCIt release |
+| Page           | Address                                                                                                                                         |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start          | `/` for the current release, `/ncit@26.09d` for a chosen one                                                                                    |
+| A concept      | `/ncit@26.09d/concepts/C4817`                                                                                                                   |
+| A search       | `/ncit@26.09d/search?q=herceptin`; with the switch "Nearby concepts" on, `&nearby=on` (D43); with obsolete concepts too, `&upto=obsolete` (D45) |
+| A data element | `/ncit@26.09d/data-elements/2181650@1`: read from the caDSR export that is current, its concepts with this NCIt release                         |
 
 - **The release is always in it,** but for the start page of the current one. `/ncit@current/concepts/C4817` is accepted
   and replaced by the address with the release of today, also in the browser's history, so Back does not loop and a
   copied link never changes its meaning.
 - **Parameters,** only where they differ from the default:
 
-  | Name | Values | Default |
-  | --- | --- | --- |
-  | `view` | `side`, `graph-table`, `table-graph`, `table`, `graph` | `side` |
-  | `group` | `roles`, `associations`, `others` | parents and children |
-  | `filter` | text, at most 200 characters | none |
-  | `order` | `relation`, `name`, `type`, `children`, with `-` before it for descending | the API's order |
-  | `page` | a whole number from 1 | 1 |
+  | Name     | Values                                                                    | Default              |
+  | -------- | ------------------------------------------------------------------------- | -------------------- |
+  | `view`   | `side`, `graph-table`, `table-graph`, `table`, `graph`                    | `side`               |
+  | `group`  | `roles`, `associations`, `others`                                         | parents and children |
+  | `filter` | text, at most 200 characters                                              | none                 |
+  | `order`  | `relation`, `name`, `type`, `children`, with `-` before it for descending | the API's order      |
+  | `page`   | a whole number from 1                                                     | 1                    |
 
   An unknown parameter or value is not followed: the default is shown, and the page says so. A name that is no short word
   is not quoted, since it could say anything.
+
 - **A data element** (#172) has the release of NCIt in its address, since its concepts, the links to them and what is
   narrower or broader hang on it. The caDSR export is always the current one (D37), so no address names it; the page does.
   What is chosen in the grid stands in `class` and `property`, only together, and `domain`, by the names of the grid's
@@ -200,19 +204,19 @@ Of 213,524 concepts, 285 have more than 100 children and five more than 1,000; U
 Proposals, to be confirmed by measurement in #114 and #119, on the owner's Mac against the whole release, at the 95th
 percentile, with an empty browser cache. Sizes are compressed with gzip.
 
-| What | At most |
-| --- | --- |
-| Script for the concept page until its text and table stand, and for the page of a search | 100 kB |
-| Styles | 20 kB |
-| Script for the graph, loaded after the text and only where a graph is drawn | 200 kB |
-| Name, definition and paths on the screen | 1 s |
-| A table of up to 100 relations | 1 s |
-| A table of all children, also of 3,234 | 2 s |
-| The graph, after its data are there | 0.5 s |
-| A filter or an order in that table | 0.1 s |
-| From a choice in the graph to the table, and back | 0.1 s |
-| The first 100 paths in the tree | 1 s |
-| A key in the tree, to the next row | 0.1 s |
+| What                                                                                     | At most |
+| ---------------------------------------------------------------------------------------- | ------- |
+| Script for the concept page until its text and table stand, and for the page of a search | 100 kB  |
+| Styles                                                                                   | 20 kB   |
+| Script for the graph, loaded after the text and only where a graph is drawn              | 200 kB  |
+| Name, definition and paths on the screen                                                 | 1 s     |
+| A table of up to 100 relations                                                           | 1 s     |
+| A table of all children, also of 3,234                                                   | 2 s     |
+| The graph, after its data are there                                                      | 0.5 s   |
+| A filter or an order in that table                                                       | 0.1 s   |
+| From a choice in the graph to the table, and back                                        | 0.1 s   |
+| The first 100 paths in the tree                                                          | 1 s     |
+| A key in the tree, to the next row                                                       | 0.1 s   |
 
 What three pages or more share is built as one file (`web/vite.config.ts`). As many small files it weighed 2 kB more, and
 the tree of the start page took the concept page over its limit.
@@ -229,25 +233,25 @@ C162272: its first 100 paths, 973 rows, stood 0.06 s after the press; a key took
 Measured for the table (#116) on 27 December 2026, on the owner's Mac against release 26.09d, in headless Chromium,
 10 times each with an empty cache, 95th percentile:
 
-| What | Measured |
-| --- | --- |
-| Script of the concept page with its table; styles | 82 kB; 4.6 kB |
-| The table of C4817 (12 rows) and of C9118 (29 rows) | 0.08 s and 0.06 s |
-| 1,000 children of C107687 | 0.15 s |
-| The same, ordered by semantic type for the first time, read in batches then | 0.08 s |
-| A filter there | 0.03 s |
+| What                                                                        | Measured          |
+| --------------------------------------------------------------------------- | ----------------- |
+| Script of the concept page with its table; styles                           | 82 kB; 4.6 kB     |
+| The table of C4817 (12 rows) and of C9118 (29 rows)                         | 0.08 s and 0.06 s |
+| 1,000 children of C107687                                                   | 0.15 s            |
+| The same, ordered by semantic type for the first time, read in batches then | 0.08 s            |
+| A filter there                                                              | 0.03 s            |
 
 Measured for the whole page (#119) on 29 December 2026, on the owner's Mac (M4 Max) against release 26.09d, in Chromium
 with the graphics card, 20 times each with an empty cache, 95th percentile:
 
-| What | Measured |
-| --- | --- |
-| Name, definition and paths: C4817, C9118, C20401, C107687, and C162272 with 2,061 paths | 0.08 to 0.13 s |
-| The table of C4817 and of C9118 | 0.08 s |
-| All 3,234 children of C107687 | 0.36 s |
-| The same, ordered by semantic type for the first time, read in batches then | 0.25 s |
-| A filter or an order there; a choice from table to graph, and back | 0.04 s; 0.03 s, 0.02 s |
-| The graph, after its data are there | 0.06 s |
+| What                                                                                    | Measured               |
+| --------------------------------------------------------------------------------------- | ---------------------- |
+| Name, definition and paths: C4817, C9118, C20401, C107687, and C162272 with 2,061 paths | 0.08 to 0.13 s         |
+| The table of C4817 and of C9118                                                         | 0.08 s                 |
+| All 3,234 children of C107687                                                           | 0.36 s                 |
+| The same, ordered by semantic type for the first time, read in batches then             | 0.25 s                 |
+| A filter or an order there; a choice from table to graph, and back                      | 0.04 s; 0.03 s, 0.02 s |
+| The graph, after its data are there                                                     | 0.06 s                 |
 
 With the processor slowed four times, and in Firefox and WebKit, every limit held too. Without a graphics card the browser
 draws the graph by software, about 0.67 s after its data, which is over the limit. 490 views of 370 concepts, among them
@@ -276,7 +280,7 @@ WCAG 2.2, level AA.
 - A release's text is shown as text and never as page code; links are made only from codes and addresses of our own
   form.
 - **The policy, from the first day, as a header:** `default-src 'self'; script-src 'self'; style-src 'self'; object-src
-  'none'; base-uri 'none'; frame-ancestors 'none'`, with `X-Content-Type-Options: nosniff`. Two allowances by hash,
+'none'; base-uri 'none'; frame-ancestors 'none'`, with `X-Content-Type-Options: nosniff`. Two allowances by hash,
   never `'unsafe-inline'`: SvelteKit's own style attribute, which both packages' guides describe, and the script in its
   built shell (SvelteKit writes that hash itself). A browser test plants an inline script and sees that it does not run.
   No source outside the service is loaded.

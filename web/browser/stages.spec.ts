@@ -220,23 +220,43 @@ test('a search by meaning has the steps too, and names what is left out without 
 	await expect(main(page)).toContainText('Nothing is left out.');
 });
 
-test("the meanings of the words are NCIt's own, and the stages are called OncoSpec's reading", async ({ page }) => {
+/** The release's concepts of the statuses, which the small test service does not hold; `C43637` stays unknown to it. */
+const STATUSES: Record<string, string> = {
+	C43634: 'Not to be used except in old data.',
+	C43635: 'Being phased out (example: Mesenchymoma). -- 2004.',
+	C43636: 'Concept is a novel one.'
+};
+
+test("the meanings of the words are read from the release's own concepts when the part is opened", async ({ page }) => {
+	const reads: string[] = [];
+	let away = true;
+	await page.route(/\/concepts\/C4363[4-7]$/, async (route) => {
+		const code = new URL(route.request().url()).pathname.slice(-6);
+		reads.push(code);
+		const value = STATUSES[code];
+		if (away) return route.abort();
+		if (!value) return route.continue();
+		const definitions = [
+			{ type: 'ALT_DEFINITION', value: 'Of another source.' },
+			{ type: 'DEFINITION', value }
+		];
+		return route.fulfill({ json: { concept: { code, definitions } } });
+	});
 	await page.goto(address('lantern'));
-	const told = main(page).getByText(/should not be used except as encountered in mappings and old data/);
-	await expect(told).toBeHidden();
+	const part = main(page).getByRole('group').filter({ hasText: 'What do these words mean?' });
+	await expect(links(page)).toHaveCount(2);
+	expect(reads).toEqual([]);
 
-	await main(page).getByText('What do these words mean?').click();
+	await part.getByText('What do these words mean?').click();
 
-	await expect(told).toBeVisible();
-	for (const words of [
-		'being phased out, but is still used',
-		'caution in its use',
-		'not intended for coding',
-		'NCIt',
-		"OncoSpec's reading"
-	]) {
-		await expect(main(page)).toContainText(words);
-	}
+	await expect(part).toContainText('The definitions did not come.');
+	away = false;
+	await part.getByRole('button', { name: 'Try again' }).click();
+	for (const value of Object.values(STATUSES)) await expect(part).toContainText(`“${value}”`);
+	await expect(part).toContainText('This release has no definition of it.'); // C43637
+	await expect(part).not.toContainText('Of another source.');
+	await expect(part).toContainText("OncoSpec's reading");
+	await expect(part.getByRole('link', { name: 'C43634' })).toHaveAttribute('href', at('C43634'));
 });
 
 test('at 390 px the steps and the line fit the page, without a fault of accessibility', async ({ page }) => {

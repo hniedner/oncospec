@@ -17,6 +17,15 @@
 	}
 	let { release, text, view, switches, left, hits }: Props = $props();
 
+	/** The release's concepts that say what its statuses mean. */
+	const STATUSES = [
+		['Deprecated', 'C43635'],
+		['Obsolete', 'C43634'],
+		['Header, not for coding', 'C43637'],
+		['Provisional', 'C43636']
+	] as const;
+	const codes = STATUSES.map(([, code]) => code);
+
 	let chosen = $derived(STAGES.indexOf(switches.upto));
 	// Few releases have a concept at this stage: a button that is known to bring nothing is not offered.
 	let phasedOut = $derived(
@@ -73,24 +82,32 @@
 		<span class="quiet">shown because its name is what you typed</span>
 	</p>
 {/each}
-<details>
+<details
+	ontoggle={({ currentTarget }) => {
+		if (currentTarget.open) void left.readMeanings(codes);
+	}}
+>
 	<summary>What do these words mean?</summary>
-	<dl class="quiet">
-		<dt>Deprecated</dt>
-		<dd>“Concept is being phased out, but is still used with a reasonably clear meaning.”</dd>
-		<dt>Obsolete</dt>
-		<dd>
-			“Concept is no longer considered correct, and should not be used except as encountered in mappings and old data.”
-		</dd>
-		<dt>Retired</dt>
-		<dd>The release has withdrawn the concept. Its page names what took its place, where the history knows it.</dd>
-		<dt>Header, not for coding</dt>
-		<dd>“Indicates something about the concepts grouped under it, but … is not intended for coding.”</dd>
-		<dt>Provisional</dt>
-		<dd>“May or may not pass the test of time, and is particularly open to change, requiring caution in its use.”</dd>
-	</dl>
-	<p class="quiet">
-		The quoted words are NCIt's own definitions of its statuses (C43634 to C43637). That a concept goes from active to
-		deprecated, obsolete and retired is OncoSpec's reading of them.
-	</p>
+	{#if left.meaningsFailed}
+		<p>
+			The definitions did not come.
+			<button type="button" class="plain" onclick={() => left.readMeanings(codes)}>Try again</button>
+		</p>
+	{:else if !left.meanings}
+		<p class="quiet">Reading…</p>
+	{:else}
+		<dl class="quiet">
+			{#each STATUSES as [word, code] (code)}
+				{const meaning = $derived(left.meanings[code])}
+				<dt>{word} <ConceptLink {release} concept={{ code }} /></dt>
+				<dd>{meaning === undefined ? 'This release has no definition of it.' : `“${meaning}”`}</dd>
+			{/each}
+			<dt>Retired</dt>
+			<dd>The release has withdrawn the concept. Its page names what took its place, where the history knows it.</dd>
+		</dl>
+		<p class="quiet">
+			The quoted words are the release's own definitions of its statuses. That a concept goes from active to deprecated,
+			obsolete and retired is OncoSpec's reading of them.
+		</p>
+	{/if}
 </details>

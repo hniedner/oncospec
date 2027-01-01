@@ -824,6 +824,36 @@ test.each([
 	expect(screen.getByRole('link', { name: 'Kin' })).toBeTruthy();
 });
 
+test('the meanings of the statuses are read once the reader opens them, and again where they did not come', async () => {
+	const search = service(() => answer([], 0));
+	let away = true;
+	const fetch = vi.fn((asked: string) => {
+		const code = /concepts\/(C4363[4-7])$/.exec(asked)?.[1];
+		if (!code) return search(asked);
+		if (away) return Promise.reject(new Error('away'));
+		if (code === 'C43637') return Promise.resolve(problem('unknown-concept', 404));
+		const definitions = code === 'C43636' ? undefined : [{ type: 'DEFINITION', value: `Meaning of ${code}.` }];
+		return Promise.resolve(Response.json({ concept: { code, definitions } }));
+	});
+	await shown('q=kin', fetch);
+	const part = screen.getByText('What do these words mean?').closest('details');
+	if (!part) throw new Error('no such part');
+	expect(fetch.mock.calls.filter(([path]) => path.includes('C4363'))).toEqual([]);
+
+	part.open = true;
+	await fireEvent(part, new Event('toggle'));
+	const again = await screen.findByRole('button', { name: 'Try again' });
+	away = false;
+	await fireEvent.click(again);
+
+	await waitFor(() => {
+		expect(told()).toContain('Obsolete C43634 “Meaning of C43634.”');
+	});
+	expect(part.textContent.match(/This release has no definition of it\./g)).toHaveLength(2);
+	await fireEvent(part, new Event('toggle'));
+	expect(fetch.mock.calls.filter(([path]) => path.includes('C4363'))).toHaveLength(8);
+});
+
 test.each([
 	['words', false],
 	['meaning', true]
