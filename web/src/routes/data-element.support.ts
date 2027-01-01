@@ -58,9 +58,9 @@ export const concept = (
 	role: Concept['role'],
 	code: string,
 	name: string,
-	status: 'active' | 'retired' | 'absent' = 'active',
+	stage: 'active' | 'retired' | 'absent' = 'active',
 	primary = false
-): Concept => ({ system: 'NCI Thesaurus', code, role, name, primary, check: { status } });
+): Concept => ({ system: 'NCI Thesaurus', code, role, name, primary, check: { stage } });
 
 export const objectClass: Schemas['ObjectClass'] = {
 	id: '810001',

@@ -184,13 +184,13 @@ class Release:
         status, body = self.service.get(path)
         answer = cast('Json', body)
         if status == 404 and answer.get('type') == '/problems/unknown-concept':  # noqa: PLR2004 - HTTP not found
-            return {'status': 'absent'}
+            return {'stage': 'absent'}
         if status != 200:  # noqa: PLR2004 - HTTP OK
             raise SystemExit(f'{path} answered {status}')
         stage = cast('Json', answer['concept'])['stage']
         if stage != 'retired':
-            return {'status': stage}
-        return {'status': stage, **self._replacements(code)}
+            return {'stage': stage}
+        return {'stage': stage, **self._replacements(code)}
 
     def _replacements(self, code: str) -> Json:
         status, body = self.service.post(f'/terminology/{self.name}/concepts:replacements', {'codes': [code]})
@@ -228,7 +228,7 @@ class Run:
     def check(self, code: str) -> Json:
         found = self.release.check(code)
         with self.report.lock:
-            self.report.checks[cast('str', found['status'])] += 1
+            self.report.checks[cast('str', found['stage'])] += 1
         return found
 
     def head(self) -> Json:

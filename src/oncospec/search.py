@@ -259,8 +259,9 @@ def attributes_of(concept: dict[str, object], value_sets: list[str]) -> dict[str
     """What the filters read of a concept. A filter keeps the concepts with a value asked, so `*` stands here too, for
     being in any value set."""
     stated = [(one['code'], one['value']) for one in cast('list[dict[str, str]]', concept['annotations'])]
-    properties = [code for code, _ in stated]
-    properties += [f'{code}:{value}' for code, value in stated if len(value) <= LONGEST_VALUE]
+    listed = [(code, value) for code, value in stated if code.startswith('P')]  # all that the filter's form can name
+    properties = [code for code, _ in listed]
+    properties += [f'{code}:{value}' for code, value in listed if len(value) <= LONGEST_VALUE]
     return {
         'stage': (stage(stated),),
         'status': tuple(dict.fromkeys(value for code, value in stated if code == 'P310')),
