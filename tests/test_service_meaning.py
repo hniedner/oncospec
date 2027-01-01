@@ -270,13 +270,22 @@ def test_a_search_of_the_current_release_names_it_in_content_location(client: Te
     assert 'content-location' not in again.headers
 
 
+def test_content_location_of_a_later_page_names_that_page(client: TestClient) -> None:
+    cursor = cursor_of(client, semantic('pole', 'ncit@current'))
+
+    response = client.get(semantic('pole', 'ncit@current', cursor))
+
+    assert response.headers['content-location'] == semantic('pole', MAIN, cursor)
+    assert client.get(response.headers['content-location']).json() == response.json()
+
+
 def test_each_release_is_searched_in_its_own_index(client: TestClient) -> None:
     """Given two releases, when one is named by its version, then the hits are its concepts and `state` names it."""
     small = answered(client, semantic('pole', SMALL))
     main = answered(client, semantic('pole', MAIN))
 
     assert small['state']['version'] == SYNTHETIC_VERSION
-    assert small['offered'] == 23
+    assert small['offered'] == 40
     assert main['offered'] == 100
 
 
@@ -296,13 +305,13 @@ def test_following_next_gives_the_nearest_hundred_once_each_in_one_order(client:
 
 
 def test_a_release_with_fewer_than_a_hundred_concepts_offers_every_one(client: TestClient) -> None:
-    """Given a release of 23 concepts, when `next` is followed, then pages of 20 and 3 give all of them, and every page
-    offers 23."""
+    """Given a release of 40 concepts, when `next` is followed, then two pages of 20 give all of them, every page offers
+    40, and the second names no next one."""
     pages = _walk(client, semantic('pole', SMALL))
 
-    assert [len(page['hits']) for page in pages] == [PAGE, 3]
+    assert [len(page['hits']) for page in pages] == [PAGE, PAGE]
     assert [code for page in pages for code in _codes(page)] == [*SMALL_NEAREST, 'C1']
-    assert {page['offered'] for page in pages} == {23}
+    assert {page['offered'] for page in pages} == {40}
 
 
 def test_a_walk_begun_on_current_stays_on_that_release(indexed: State, database: Database) -> None:
@@ -353,11 +362,13 @@ def test_a_cursor_with_a_forged_number_of_hits_is_refused(client: TestClient, of
     assert '<forged>' not in _refused(response, 'cursor')
 
 
-def test_a_cursor_past_what_a_small_release_offers_is_refused(client: TestClient) -> None:
-    """Given a release that offers 23 hits, when a cursor says that 40 were served, then 400; 20 are taken."""
+@pytest.mark.parametrize('said', [40, 60])
+def test_a_cursor_past_what_a_small_release_offers_is_refused(client: TestClient, said: int) -> None:
+    """Given a release that offers 40 hits, when a cursor says that all of them or more were served, then 400; 20 are
+    taken."""
     assert client.get(semantic('pole', SMALL, _forged(client, SMALL, 4, 20))).status_code == 200
 
-    _ = _refused(client.get(semantic('pole', SMALL, _forged(client, SMALL, 4, 40))), 'cursor')
+    _ = _refused(client.get(semantic('pole', SMALL, _forged(client, SMALL, 4, said))), 'cursor')
 
 
 @pytest.mark.parametrize('place', [0, 1, 2, 3], ids=['the list', 'the terminology', 'the version', 'the search'])
@@ -580,7 +591,7 @@ def test_a_release_loaded_and_indexed_after_the_start_is_searched_only_after_the
 
     assert body['state']['version'] == SYNTHETIC_VERSION
     with TestClient(create_app(model=WordModel()), follow_redirects=False) as restarted:
-        assert answered(restarted, semantic('pole'))['offered'] == 23
+        assert answered(restarted, semantic('pole'))['offered'] == 40
 
 
 @pytest.mark.parametrize(

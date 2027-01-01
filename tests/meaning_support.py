@@ -157,9 +157,9 @@ STEPS: Final = 103
 """The concepts of `MAIN` that stand ever farther from `pole`: more than a search offers."""
 NEAREST_STEPS: Final = [f'C{600 - step}' for step in range(1, STEPS + 1)]
 """Their codes, nearest first: the order of the codes is the opposite, so the two cannot be mistaken."""
-SMALL_STEPS: Final = 22
+SMALL_STEPS: Final = 39
 SMALL_NEAREST: Final = NEAREST_STEPS[:SMALL_STEPS]
-"""The same in `SMALL`, which holds them and one more concept: 23 in all."""
+"""The same in `SMALL`, which holds them and one more concept: 40 in all, two full pages."""
 
 
 def _steps(number: int) -> list[str]:

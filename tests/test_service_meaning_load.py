@@ -390,6 +390,7 @@ def test_a_connection_for_searching_has_its_settings_in_its_session(indexed: Sta
     connections.close()
 
     assert found == SEARCHING
+    assert found['default_transaction_read_only'] == 'on'
 
 
 @pytest.fixture
