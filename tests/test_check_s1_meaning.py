@@ -72,6 +72,8 @@ def release(directory: Path) -> Path:
     ]
     # Another concept holds a word of C1's synonym, so words alone find something for it, but not C1.
     body.append(concept('C300', 'lumpish other'))
+    # One without any searched text, which no index holds.
+    body.append(concept('C301', 'x').replace('<P108>x</P108>', '<P106>Finding</P106>'))
     return build_release(directory, ''.join(body), FIXTURE_VERSION)  # which declares the properties
 
 
@@ -150,6 +152,8 @@ def test_each_concept_is_asked_by_the_synonym_taken_out_and_placed(check: Run, m
     assert trial['model'] == {'name': 'words', 'revision': 'r1'}
     assert 'words and meaning' in trial['ranking']
     assert check.folders == [check.directory / 'model'] * 2
+    assert trial['state'] == {'terminology': 'ncit', 'version': FIXTURE_VERSION}
+    assert (trial['others'], held['floors']) == (30000, {'first_percent': 0, 'in_ten_percent': 1})
 
 
 def test_the_index_holds_the_drawn_concepts_and_as_many_others_as_asked(
@@ -201,6 +205,10 @@ def test_the_check_sample_is_held_to_its_floors_and_the_trial_is_not(
         monkeypatch.setattr(check_s1_meaning, 'FLOORS', (floors[0], floors[1]) if floor else (0, 1))
         status, report = check('--sample', 'check')
         assert (status, report['failures']) == (len(failures), failures)
+
+    monkeypatch.setattr(check_s1_meaning, 'FLOORS', (0, 100))
+    _, all_found = check('--sample', 'check', '--others', '0')
+    assert (all_found['meaning']['in_ten'], all_found['failures']) == (3, [])
 
     monkeypatch.setattr(check_s1_meaning, 'FLOORS', (100, 100))
     status, report = check()

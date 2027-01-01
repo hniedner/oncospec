@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pytest
 
+from oncospec import model
 from scripts import compare_model
 
 if TYPE_CHECKING:
@@ -65,6 +66,53 @@ def test_the_texts_are_drawn_from_the_searched_ones_and_the_same_each_time(
 
     assert sorted(found) == ['definition', 'name', 'other definition', 'synonym']
     assert compare_model.drawn(tmp_path) == found
+
+
+@pytest.mark.parametrize('same', [True, False])
+def test_the_report_names_the_original_the_files_and_what_was_compared(
+    original: NDArray[np.float32], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, same: bool
+) -> None:
+    """Given the original's vectors in a file, when they are compared, then the texts of that file go through the model
+    of the folder, the report is written, and the exit status says whether anything failed."""
+    texts = [f'text {number}' for number in range(len(original))]
+    np.savez(tmp_path / 'original.npz', texts=np.array(texts), vectors=original)
+    asked: list[object] = []
+
+    class Model:
+        def __init__(self, folder: Path) -> None:
+            asked.append(folder)
+
+        def embed(self, given: list[str]) -> list[list[float]]:
+            asked.append(given)
+            return (original if same else original[::-1]).tolist()
+
+    monkeypatch.setattr(model, 'Model', Model)
+    report = tmp_path / 'report.json'
+
+    status = compare_model.main(['compare', str(tmp_path / 'original.npz'), str(tmp_path / 'model'), str(report)])
+
+    said = json.loads(report.read_text(encoding='utf-8'))
+    assert asked == [tmp_path / 'model', texts]
+    assert said['original'] == 'cambridgeltl/SapBERT-from-PubMedBERT-fulltext@' + compare_model.REVISION
+    assert said['files'] == model.SETTINGS.files
+    assert said['texts'] == len(texts)
+    assert (status, said['failures'] == []) == ((0, True) if same else (1, False))
+    assert (said['least_cosine'] > 0.999) == same
+
+
+def test_the_arguments_for_the_original_are_the_state_and_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    written: list[tuple[Path, Path]] = []
+
+    def write(state_dir: Path, target: Path) -> None:
+        written.append((state_dir, target))
+
+    monkeypatch.setattr(compare_model, 'write_original', write)
+
+    assert compare_model.main(['original', str(tmp_path), str(tmp_path / 'there.npz')]) == 0
+
+    assert written == [(tmp_path, tmp_path / 'there.npz')]
 
 
 def test_a_call_without_its_arguments_says_how_to_call(capsys: pytest.CaptureFixture[str]) -> None:
