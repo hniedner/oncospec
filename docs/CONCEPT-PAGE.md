@@ -32,10 +32,12 @@ children; the choice of the release.
 1. Name, code, semantic type, and whether it is in use or retired: A4's `active` (D23). The release's own status words
    stand in place of "In use"; where `active` is false the word is "Retired" alone. 3,180 concepts are not retired and
    have the status Obsolete_Concept; the page then says "Obsolete" and not "In use". For a retired code a notice says
-   when and into what.
+   when and into what. Under the name stand links to the parents, the first five and the rest on request, and the same
+   at the top of a part that fills the window (D46).
 2. The definition of NCI first, other sources' definitions folded. Synonyms. History, folded.
-3. Hierarchy: one tree (#138), open from the top to the concept along its first three paths, with the exact number of
-   paths and of those shown: each is one marked place of the concept in the tree. More than half of all concepts have
+3. Hierarchy: one tree (#138), open from the top to the concept along its first paths, one through each parent and at
+   least three (D46), with the exact number of paths and of those shown: each is one marked place of the concept in the
+   tree. Above it a link leads to all top concepts. More than half of all concepts have
    one path, 2,189 have more than 100, and one has 2,061; they are added by 3, then to 100, then by 100, as the API gives
    them. Beside the paths a tree says only how many children it leaves out ("+14 more"), and reads them, 100 at a time,
    when asked. An arrow opens and closes a row; a name is a link. What was opened is not in the address. The arrows are
