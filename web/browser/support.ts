@@ -163,7 +163,7 @@ function indexed({ concepts }: World) {
 			code,
 			...(name === undefined ? {} : { name }),
 			...(retired ? { deprecated: true as const } : {}),
-			active: !retired,
+			stage: retired ? ('retired' as const) : ('active' as const),
 			childCount: below.get(code)?.length ?? 0
 		};
 	};

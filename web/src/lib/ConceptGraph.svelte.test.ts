@@ -24,7 +24,7 @@ vi.mock('@coding_doc/sveltekg', () => ({
 }));
 
 const release = { terminology: 'ncit', version: '26.09d', current: true };
-const item = (code: string, name: string) => ({ code, name, active: true, childCount: 0, edges: [] });
+const item = (code: string, name: string) => ({ code, name, stage: 'active' as const, childCount: 0, edges: [] });
 const around: Neighbours = { parents: [item('C7', 'Above')], children: [] };
 
 function shown(view: View = 'side', read = () => Promise.resolve(around), total = 1) {
@@ -214,7 +214,7 @@ test('what an opening added is told to a screen reader, politely and in one plac
 });
 
 test('where the release does not say whether a concept has children, the graph does not say it either', async () => {
-	const rows = rowsOf([], [{ code: 'C3', name: 'Named only', active: true, childCount: undefined }]);
+	const rows = rowsOf([], [{ code: 'C3', name: 'Named only', stage: 'active' as const, childCount: undefined }]);
 	const graph = new GraphState(
 		{ code: 'C9', name: 'Middle', childCount: 1 },
 		() => rows,

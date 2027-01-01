@@ -9,7 +9,7 @@ const release = { terminology: 'ncit', version: '26.09d', current: true };
 const item = (code: string, name: string, childCount = 0, ...types: string[]) => ({
 	code,
 	name,
-	active: true,
+	stage: 'active' as const,
 	childCount,
 	edges: [],
 	...(types.length ? { semanticTypes: types } : {})

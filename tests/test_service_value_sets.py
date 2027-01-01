@@ -87,21 +87,21 @@ def synthetic(database: Database, reader: Reader, tmp_path: Path) -> Iterator[Te
 
 
 @pytest.mark.parametrize(
-    ('code', 'count', 'publish', 'active'),
+    ('code', 'count', 'publish', 'stage'),
     [
-        (MAIN, 207, 'Yes', True),
-        (UNFLAGGED, 3, 'No', True),
-        (NESTED, 2, None, True),
-        (EMPTY, 0, 'Yes', True),
-        (RETIRED, 1, None, False),
+        (MAIN, 207, 'Yes', 'active'),
+        (UNFLAGGED, 3, 'No', 'active'),
+        (NESTED, 2, None, 'active'),
+        (EMPTY, 0, 'Yes', 'active'),
+        (RETIRED, 1, None, 'retired'),
     ],
     ids=['flagged Yes', 'flagged No, with members', 'no flag', 'flagged Yes, without members', 'deprecated'],
 )
 def test_a_value_set_is_answered_with_its_concept_its_number_of_members_and_its_publish_flag(
-    synthetic: TestClient, code: str, count: int, publish: str | None, active: bool
+    synthetic: TestClient, code: str, count: int, publish: str | None, stage: str
 ) -> None:
     """Given an `A8` target or a concept flagged `Yes`, when it is read, then 200 as the contract states, exactly the
-    state and licence of its concept, the concept as A2 summarizes it with `active`, `members` the number of its direct
+    state and licence of its concept, the concept as A2 summarizes it with `stage`, `members` the number of its direct
     members and `publish` as `P372` spells it, absent where it holds none."""
     response = synthetic.get(value_set(code))
 
@@ -109,7 +109,7 @@ def test_a_value_set_is_answered_with_its_concept_its_number_of_members_and_its_
     assert_conforms_to(response, '/terminology/{t}@{v}/value-sets/{id}')
     concept = answered(synthetic, concept_path(code))
     item = item_of(synthetic, code, {})
-    assert item['active'] is active
+    assert item['stage'] == stage
     assert response.json() == {
         'state': concept['state'],
         'license': concept['license'],
@@ -197,16 +197,16 @@ def test_following_next_walks_the_direct_members_once_in_code_number_order_on_th
     assert sizes == [100] * full + ([rest] if rest else [])
 
 
-def test_a_deprecated_member_is_not_active_and_a_member_without_a_concept_is_its_code_alone(
+def test_a_deprecated_member_is_retired_and_a_member_without_a_concept_is_its_code_alone(
     synthetic: TestClient,
 ) -> None:
     """Given a member that is retired and deprecated and one the state holds no concept for, when the members are read,
-    then the first says `active` false, the second holds `code` alone and another member says `active` true."""
+    then the first says the stage `retired`, the second holds `code` alone and another member says `active`."""
     found = {entry['code']: entry for entry in answered(synthetic, members_of(MAIN))['members']}
 
-    assert found[GONE]['active'] is False
+    assert found[GONE]['stage'] == 'retired'
     assert found[ABSENT_MEMBER] == {'code': ABSENT_MEMBER}
-    assert found['C9'] == {'code': 'C9', 'name': 'Synthetic C9', 'active': True}
+    assert found['C9'] == {'code': 'C9', 'name': 'Synthetic C9', 'stage': 'active'}
 
 
 @pytest.mark.parametrize(

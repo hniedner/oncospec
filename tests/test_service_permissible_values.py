@@ -167,7 +167,7 @@ def meant(number: int, *concepts: dict[str, Any], **rest: object) -> dict[str, A
 
 
 def replacement(code: str, name: str, date: str) -> dict[str, Any]:
-    return {'code': code, 'name': name, 'active': True, 'action': 'merge', 'date': date}
+    return {'code': code, 'name': name, 'stage': 'active', 'action': 'merge', 'date': date}
 
 
 MERGED_INTO: Final = [
@@ -197,7 +197,7 @@ def expected_checked(*, history: bool = True) -> list[dict[str, Any]]:
         meant(3, spoken('C900003', check=retired([]))),
         meant(4, spoken('C900009', check=ABSENT)),
         meant(5, spoken('C900010', check=ABSENT)),
-        meant(6, spoken('C900005', check=ACTIVE)),
+        meant(6, spoken('C900005', check=retired([]))),
         meant(
             7,
             spoken('C1000093', order='4', check=ABSENT),

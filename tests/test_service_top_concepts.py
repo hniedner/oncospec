@@ -118,7 +118,7 @@ def test_the_top_concepts_are_those_without_a_parent_edge_of_either_kind_by_code
 ) -> None:
     """Given a release, when its top concepts are read, then 200 as the contract states, with A2's `state` and
     `license`, and by code number exactly the concepts without a parent edge: not one whose only edge is defining, nor
-    one whose only parent is no concept (nor that code); each A2's summary with `active` (false on the retired and
+    one whose only parent is no concept (nor that code); each A2's summary with `stage` (`retired` on the retired and
     deprecated one) and the number of its children (0 for a leaf, a child of both kinds once, a retired one counted)."""
     del reader
     _ = load_current(database, _build(tmp_path / 'small', SMALL))
@@ -133,17 +133,17 @@ def test_the_top_concepts_are_those_without_a_parent_edge_of_either_kind_by_code
         'state': concept['state'],
         'license': concept['license'],
         'topConcepts': [
-            {'code': 'C9', 'name': 'Nine', 'active': True, 'childCount': 0},
-            {'code': 'C10', 'name': 'Ten', 'active': True, 'childCount': 3},
+            {'code': 'C9', 'name': 'Nine', 'stage': 'active', 'childCount': 0},
+            {'code': 'C10', 'name': 'Ten', 'stage': 'active', 'childCount': 3},
             {
                 'code': 'C20',
                 'name': 'Twenty',
                 'status': ['Retired_Concept'],
                 'deprecated': True,
-                'active': False,
+                'stage': 'retired',
                 'childCount': 0,
             },
-            {'code': 'C100', 'active': True, 'childCount': 1},
+            {'code': 'C100', 'stage': 'active', 'childCount': 1},
         ],
         'total': 4,
         'next': None,
@@ -208,7 +208,7 @@ def test_following_next_walks_every_top_concept_once_on_the_release_first_read(t
 
     assert url is None
     assert sizes == [100, 100, 5]
-    assert seen == [{'code': code, 'active': True, 'childCount': CHILD_COUNTS.get(code, 0)} for code in ROOTS]
+    assert seen == [{'code': code, 'stage': 'active', 'childCount': CHILD_COUNTS.get(code, 0)} for code in ROOTS]
 
 
 def test_exactly_a_page_of_top_concepts_has_no_next(database: Database, reader: Reader, tmp_path: Path) -> None:

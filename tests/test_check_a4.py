@@ -224,7 +224,7 @@ def test_a_run_on_a_state_that_agrees_passes_and_reports_the_twenty_and_the_reco
     the report names the ten concepts with the most children and the ten with the most parents, each with its total
     and pages (ties by the lower number, related codes counted once, concepts only), and counts the recorded concepts
     compared per list (none for a recording without that list, or a code the state has no concept for). C24, a child of
-    C7 with an annotation valued `true` that is not `owl:deprecated`, is active to both (D23)."""
+    C7 with an annotation valued `true` that is not `owl:deprecated`, has the stage `active` to both (D45)."""
     lines = (check.directory / 'hierarchy' / 'concepts.jsonl').read_text(encoding='utf-8').splitlines()
     [annotated] = [concept for concept in map(json.loads, lines) if concept['code'] == 'C24']
     flags = [(a['code'], a['value']) for a in annotated['annotations'] if a['value'] == 'true']
@@ -706,11 +706,11 @@ def _depth(body: Body) -> None:
 
 
 def _now_active(body: Body) -> None:
-    body['ancestors'][0]['active'] = True
+    body['ancestors'][0]['stage'] = 'active'
 
 
 def _no_active(body: Body) -> None:
-    del body['descendants'][0]['active']
+    del body['descendants'][0]['stage']
 
 
 def _renamed_ancestor(body: Body) -> None:
@@ -734,7 +734,7 @@ REACHED_DIFFERENCES: Final[dict[str, tuple[Walk, str, Callable[[Body], None]]]] 
     'a descendant of the second page dropped': (TOP_WHOLE, CHILDREN[100], _item_lost),
     'a depth changed on the last page': (TOP_WHOLE, CHILDREN[200], _depth),
     'a deprecated ancestor shown as active': (('C6', 'ancestors', None), 'C20', _now_active),
-    'active left out': ((BROAD, 'descendants', None), 'C3263', _no_active),
+    'stage left out': ((BROAD, 'descendants', None), 'C3263', _no_active),
     'a name changed': (('C3810', 'ancestors', None), 'C3263', _renamed_ancestor),
     'two ancestors of one depth swapped': (('C2001', 'ancestors', None), 'C2000', _swapped),
     "C4817's bounded list short of an item": ((BOUNDED, 'descendants', 2), 'C4835', _item_lost),
@@ -1183,15 +1183,15 @@ type Summary = Callable[[str, dict[str, object] | None], dict[str, object]]
 
 
 def _all_active(summary: Summary) -> Summary:
-    return lambda code, document: {**summary(code, document), **({} if document is None else {'active': True})}
+    return lambda code, document: {**summary(code, document), **({} if document is None else {'stage': 'active'})}
 
 
 def _none_active(summary: Summary) -> Summary:
-    return lambda code, document: {**summary(code, document), **({} if document is None else {'active': False})}
+    return lambda code, document: {**summary(code, document), **({} if document is None else {'stage': 'retired'})}
 
 
 def _active_without_a_concept(summary: Summary) -> Summary:
-    return lambda code, document: {**summary(code, document), **({'active': True} if document is None else {})}
+    return lambda code, document: {**summary(code, document), **({'stage': 'active'} if document is None else {})}
 
 
 EVERY_LIST: Final = ('parents of C6', 'children of C7', 'ancestors of C6', 'descendants of C7', 'paths of C6')
@@ -1208,13 +1208,13 @@ WRONG_FLAGS: Final[dict[str, tuple[Callable[[Summary], Summary], tuple[str, ...]
 
 
 @pytest.mark.parametrize(('wrong', 'walks'), WRONG_FLAGS.values(), ids=WRONG_FLAGS.keys())
-def test_an_active_flag_that_disagrees_with_the_release_fails_though_the_services_own_summary_says_so(
+def test_a_stage_that_disagrees_with_the_release_fails_though_the_services_own_summary_says_so(
     check: Run, monkeypatch: pytest.MonkeyPatch, wrong: Callable[[Summary], Summary], walks: tuple[str, ...]
 ) -> None:
-    """Given the service's item summary giving `active` otherwise than D23 reads it from the release (true exactly
-    without `owl:deprecated`, and no flag where the state holds no concept), for every code that imports it, when the
-    check runs, then it exits 1 with failures naming the lists and pages that hold such an item: the check's expected
-    flag is its own reading, not the service's."""
+    """Given the service's item summary giving `stage` otherwise than D45 reads it from the release (`retired` for
+    `owl:deprecated`, `active` without it, and none where the state holds no concept), for every code that imports it,
+    when the check runs, then it exits 1 with failures naming the lists and pages that hold such an item: the check's
+    expected flag is its own reading, not the service's."""
     broken = wrong(hierarchy.item_summary)
     for module in (hierarchy, check_a4):
         monkeypatch.setattr(module, 'item_summary', broken, raising=False)

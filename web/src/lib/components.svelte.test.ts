@@ -16,7 +16,11 @@ const all = <T>(items: T[]) =>
 	new Growing({ items, total: items.length, next: null }, 2, () => Promise.reject(new Error()));
 const none = { items: [], total: 0, next: null };
 const shown = () => document.body.textContent.replace(/\s+/g, ' ').trim();
-const merge: Event = { action: 'merge', date: '2026-08-31', reference: { code: 'C14', name: 'Sarcoma', active: true } };
+const merge: Event = {
+	action: 'merge',
+	date: '2026-08-31',
+	reference: { code: 'C14', name: 'Sarcoma', stage: 'active' as const }
+};
 
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -26,7 +30,7 @@ function concept(changed: Partial<Concept>, events: Event[] | undefined = []) {
 	const names = ['Disorder', 'Neoplasm', 'Tumor'];
 	render(ConceptPage, {
 		release,
-		concept: { code: 'C15', ...changed },
+		concept: { code: 'C15', stage: 'active', ...changed },
 		history: { events, attribution: undefined },
 		paths: all(names.map((name, at) => [{ code: `C${String(at + 1)}`, name }, { code: 'C15' }])),
 		parents: none,
@@ -82,7 +86,11 @@ test('a retired concept has a note that says where it went', () => {
 
 test('a retired concept that no other replaces says when it was retired', () => {
 	// A retire names the old superconcept, which replaces nothing.
-	const retire: Event = { action: 'retire', date: '2005-01-10', reference: { code: 'C13', name: 'Old', active: true } };
+	const retire: Event = {
+		action: 'retire',
+		date: '2005-01-10',
+		reference: { code: 'C13', name: 'Old', stage: 'active' as const }
+	};
 	const before: Event = { ...retire, date: '2004-02-03' }; // C2145 has two
 	concept({ deprecated: true }, [{ action: 'create', date: '2003-08-12' }, before, retire]);
 
@@ -125,7 +133,7 @@ test.each([
 
 test('a neighbour is told by its name or code, its children, and whether it is retired', () => {
 	const items = [
-		{ code: 'C1', name: 'One', active: false, childCount: 0 },
+		{ code: 'C1', name: 'One', stage: 'retired' as const, childCount: 0 },
 		{ code: 'C2', edges: [] }
 	];
 	render(ItemList, { release, items });
@@ -137,7 +145,7 @@ test('a neighbour is told by its name or code, its children, and whether it is r
 });
 
 test('the start page lists the top concepts', () => {
-	const answer = { topConcepts: [{ code: 'C9', name: 'Anatomy', active: true, childCount: 1 }] };
+	const answer = { topConcepts: [{ code: 'C9', name: 'Anatomy', stage: 'active' as const, childCount: 1 }] };
 	render(Start, { release, answer: answer as never, asked: [] });
 
 	expect(screen.getByRole('link', { name: 'Anatomy' }).getAttribute('href')).toBe('/ncit@26.09d/concepts/C9');

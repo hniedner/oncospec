@@ -165,7 +165,7 @@ PLANTED: Final[dict[str, tuple[str, Callable[[Body], object], tuple[str, ...]]]]
     ),
     'a member more, null': (f'{ROOT}/C2/history', lambda body: body.update(total=None), ('C2:', 'total None')),
     'a member of the other route': (f'{ROOT}/C2/history', lambda body: body.update(results=[]), ('C2:', 'results')),
-    'the concept': (f'{ROOT}/C900/history', lambda body: body['concept'].update(active=False), ('C900', 'concept')),
+    'the concept': (f'{ROOT}/C900/history', lambda body: body['concept'].update(stage='retired'), ('C900', 'concept')),
     'edits not named': (
         f'{ROOT}/C2/history',
         lambda body: body.pop('notIncluded'),
@@ -174,7 +174,7 @@ PLANTED: Final[dict[str, tuple[str, Callable[[Body], object], tuple[str, ...]]]]
     'the licence': (f'{ROOT}/C2/history', lambda body: body['license'].pop('attribution'), ('C2', 'licence')),
     'no licence': (f'{ROOT}/C2/history', lambda body: body.pop('license'), ('C2', 'licence')),
     'a survivor': (BATCH, lambda body: body['results'][0]['replacements'][0].update(code='C4'), ('from C1', "'C4'")),
-    'active': (BATCH, lambda body: body['results'][2].update(active=True), ('100 codes from C1', "'key': 'C3'")),
+    'active': (BATCH, lambda body: body['results'][2].update(stage='active'), ('100 codes from C1', "'key': 'C3'")),
     'a result dropped': (BATCH, lambda body: body['results'].pop(), ('99 results for 100 keys',)),
     'the state': (BATCH, lambda body: body['state'].update(version='26.10d'), ('replacements of', 'state')),
 }

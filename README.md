@@ -50,23 +50,23 @@ uv run --env-file .env oncospec serve   # http://127.0.0.1:8000, as the read-onl
 ```
 
 In a second terminal, a concept read through `current`, the same concept read by its release with the tag of the
-first answer, and a browser's preflight (output as run on 2026-12-29, abridged):
+first answer, and a browser's preflight (output as run on 2027-01-01, abridged):
 
 ```console
 $ curl -si http://127.0.0.1:8000/terminology/ncit@current/concepts/C2991
 HTTP/1.1 200 OK
 content-type: application/json
 content-location: /terminology/ncit@26.09d/concepts/C2991
-etag: "e4158d7b865a54c8eae55981d07b83c2fca448e38f132d76d1846ef7f494956f"
+etag: "f18cb559293fad50c9a18c35baf4b76445f607d5e00f82a24701868c15aeb330"
 cache-control: no-cache
 vary: Origin
 traceparent: 00-f29b6cff5114026fd5eaa34996b3e86a-77e05ed5e6692800-00
 
 {"state":{"terminology":"ncit","version":"26.09d","date":"September 28, 2026"},"license":{"spdx":"CC-BY-4.0",…
-$ curl -si -H 'If-None-Match: "e4158d7b865a54c8eae55981d07b83c2fca448e38f132d76d1846ef7f494956f"' \
+$ curl -si -H 'If-None-Match: "f18cb559293fad50c9a18c35baf4b76445f607d5e00f82a24701868c15aeb330"' \
     http://127.0.0.1:8000/terminology/ncit@26.09d/concepts/C2991
 HTTP/1.1 304 Not Modified
-etag: "e4158d7b865a54c8eae55981d07b83c2fca448e38f132d76d1846ef7f494956f"
+etag: "f18cb559293fad50c9a18c35baf4b76445f607d5e00f82a24701868c15aeb330"
 cache-control: no-cache
 vary: Origin
 traceparent: 00-ce700242b413f52570159f5e38c41cd5-8331510358ff6365-00

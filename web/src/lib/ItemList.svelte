@@ -16,7 +16,7 @@
 			<ConceptLink {release} concept={item} />
 			<span class="beside">
 				<code>{item.code}</code>
-				{#if item.active === false}<span class="tag retired">Retired</span>{/if}
+				{#if item.stage === 'retired'}<span class="tag retired">Retired</span>{/if}
 				{#if item.childCount !== undefined}
 					<span class="quiet">{counted(item.childCount, 'child', 'children')}</span>
 				{/if}

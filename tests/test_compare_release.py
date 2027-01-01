@@ -243,10 +243,10 @@ def test_an_empty_annotation_has_an_empty_value_and_keeps_its_axiom(release: rr.
     assert {'code': 'P363', 'type': 'P363', 'value': '', 'axioms': [[qualifier]]} in properties
 
 
-def test_a_deprecated_class_is_deprecated_and_not_active_and_keeps_the_entry(release: rr.Release) -> None:
+def test_a_deprecated_class_is_deprecated_and_retired_and_keeps_the_entry(release: rr.Release) -> None:
     view = rr.concept_view(release, 'C3')
     assert view['deprecated'] is True
-    assert 'active' not in view
+    assert view['stage'] == 'retired'
     assert view['status'] == ['Retired_Concept', 'Obsolete_Concept']
     deprecated = {'code': 'owl:deprecated', 'type': 'deprecated', 'value': 'true', 'datatype': BOOLEAN}
     assert deprecated in cast('list[object]', view['properties'])
@@ -255,23 +255,40 @@ def test_a_deprecated_class_is_deprecated_and_not_active_and_keeps_the_entry(rel
         'name': 'Gone',
         'status': ['Retired_Concept', 'Obsolete_Concept'],
         'deprecated': True,
-        'active': False,
+        'stage': 'retired',
     }
-    assert rr.item(release, 'C1') == {'code': 'C1', 'name': 'Root', 'active': True}
+    assert rr.item(release, 'C1') == {'code': 'C1', 'name': 'Root', 'stage': 'active'}
+
+
+@pytest.mark.parametrize(
+    ('statuses', 'deprecated', 'expected'),
+    [
+        ([], False, 'active'),
+        (['Header_Concept', 'Provisional_Concept'], False, 'active'),
+        (['Deprecated_Concept'], False, 'deprecated'),
+        (['Obsolete_Concept', 'Deprecated_Concept'], False, 'obsolete'),
+        (['Obsolete_Concept', 'Retired_Concept'], False, 'retired'),
+        (['Obsolete_Concept'], True, 'retired'),
+    ],
+)
+def test_the_stage_is_the_furthest_the_mark_and_the_statuses_reach(
+    statuses: list[str], deprecated: bool, expected: str
+) -> None:
+    assert rr.stage(statuses, deprecated=deprecated) == expected
 
 
 def test_a_class_without_a_name_has_none_and_takes_a_description_s_annotations(release: rr.Release) -> None:
     view = rr.concept_view(release, 'C5')
     assert 'name' not in view
     assert view['definitions'] == [{'code': 'P97', 'type': 'DEFINITION', 'value': 'Added apart.'}]
-    assert rr.item(release, 'C5') == {'code': 'C5', 'active': True}
+    assert rr.item(release, 'C5') == {'code': 'C5', 'stage': 'active'}
 
 
 def test_parents_carry_the_stated_and_the_defining_edge_by_code_number(release: rr.Release) -> None:
     assert rr.related(release, rr.parents(release, 'C4')) == [
-        {'code': 'C1', 'name': 'Root', 'active': True, 'childCount': 3, 'edges': ['stated']},
+        {'code': 'C1', 'name': 'Root', 'stage': 'active', 'childCount': 3, 'edges': ['stated']},
         {
-            **{'code': 'C2', 'name': 'Child', 'status': ['Header_Concept'], 'active': True},
+            **{'code': 'C2', 'name': 'Child', 'status': ['Header_Concept'], 'stage': 'active'},
             **{'childCount': 1, 'edges': ['stated', 'defining']},
         },
         {'code': 'C9', 'edges': ['stated']},
@@ -291,8 +308,8 @@ def test_the_top_concepts_are_the_classes_without_a_parent_edge_by_code_number(t
         + '<owl:Class rdf:about="#C4"><rdfs:subClassOf rdf:resource="#C5"/></owl:Class>'
     )
     assert rr.top_concepts(rr.read_release(owl(tmp_path, classes))) == [
-        {'code': 'C9', 'active': True, 'childCount': 2},
-        {'code': 'C10', 'active': True, 'childCount': 0},
+        {'code': 'C9', 'stage': 'active', 'childCount': 2},
+        {'code': 'C10', 'stage': 'active', 'childCount': 0},
     ]
 
 
@@ -610,7 +627,7 @@ def test_a_service_that_answers_as_the_file_reads_passes(tmp_path: Path, server:
 
 def test_a_parents_page_written_by_hand_is_equal(tmp_path: Path, server: str, release: rr.Release) -> None:
     serve(release)
-    by_hand = {'code': 'C1', 'name': 'Root', 'active': True, 'childCount': 3, 'edges': ['stated']}
+    by_hand = {'code': 'C1', 'name': 'Root', 'stage': 'active', 'childCount': 3, 'edges': ['stated']}
     page = {'state': STATE, 'license': {}, 'code': 'C2', 'parents': [by_hand], 'total': 1}
     page |= {'next': None, 'nextCursor': None}
     Stub.answers[f'{BASE}/concepts/C2/parents'] = (200, page)
@@ -694,9 +711,11 @@ MUTATIONS = [
         'parents', 'edges', 'C4', lambda: first(f'{BASE}/concepts/C4/parents', 'parents').update(edges=['defining'])
     ),
     Mutation(
-        'children', 'active', 'C1', lambda: first(f'{BASE}/concepts/C1/children', 'children').update(active=False)
+        'children', 'stage', 'C1', lambda: first(f'{BASE}/concepts/C1/children', 'children').update(stage='retired')
     ),
-    Mutation('parents', 'active', 'C2', lambda: first(f'{BASE}/concepts/C2/parents', 'parents').update(active=1)),
+    Mutation(
+        'parents', 'stage', 'C2', lambda: first(f'{BASE}/concepts/C2/parents', 'parents').update(stage=['active'])
+    ),
     Mutation(
         'children',
         'name',
@@ -757,7 +776,7 @@ MUTATIONS = [
     Mutation('descendants', 'members', 'C1', lambda: _item('C1', 'descendants').update(note=None)),
     Mutation('paths', 'members', 'C5', lambda: _item('C5', 'paths').update(note='x')),
     Mutation('relationships', 'members', 'C4', lambda: _item('C4', 'relationships').update(note='x')),
-    Mutation('parents', 'active', 'C2', lambda: _item('C2', 'parents').pop('active'), members=True),
+    Mutation('parents', 'stage', 'C2', lambda: _item('C2', 'parents').pop('stage'), members=True),
 ]
 
 
@@ -803,7 +822,7 @@ SUMMARY = {
     'semanticTypes': ['Other'],
     'status': ['Other'],
     'deprecated': False,
-    'active': True,
+    'stage': 'active',
 }
 ITEM_VALUES: dict[str, dict[str, object]] = {
     'parents': {**SUMMARY, 'childCount': 9, 'edges': ['defining']},
@@ -814,7 +833,7 @@ ITEM_VALUES: dict[str, dict[str, object]] = {
     'relationships': {
         'direction': 'incoming',
         'kind': {'code': 'R999', 'type': 'role'},
-        'concept': {**SUMMARY, 'code': 'C3', 'deprecated': True, 'active': False},
+        'concept': {**SUMMARY, 'code': 'C3', 'deprecated': True, 'stage': 'obsolete'},
         'in': 'equivalentClass',
         'expression': 9,
         'nesting': [{'operator': 'unionOf', 'member': 0}],
@@ -844,7 +863,7 @@ def _served_page(route: str, field: str, member: str, value: object) -> Mutation
 
 
 PINS = [
-    *[_served_concept(field) for field in ('code', 'name', 'semanticTypes', 'status', 'deprecated')],
+    *[_served_concept(field) for field in ('code', 'name', 'semanticTypes', 'status', 'deprecated', 'stage')],
     *[_served_entry(field) for field in ('synonyms', 'definitions', 'properties')],
     *[_served_item(route, field) for route, values in ITEM_VALUES.items() for field in values],
     Mutation('paths', 'concepts', 'C2', lambda: first(f'{BASE}/concepts/C2/paths', 'concepts').update(name='Other')),
@@ -909,10 +928,10 @@ def test_semantic_types_left_out_reordered_or_without_their_repeat_are_reported(
 
 
 LISTED = ('response', 'paging', 'total', 'state', 'members')
-ITEM_SUMMARY = ('code', 'name', 'semanticTypes', 'status', 'deprecated', 'active')
+ITEM_SUMMARY = ('code', 'name', 'semanticTypes', 'status', 'deprecated', 'stage')
 FIELDS = {
     'concept': {
-        *('response', 'state', 'members', 'code', 'name', 'semanticTypes', 'status', 'deprecated', 'unknown'),
+        *('response', 'state', 'members', 'code', 'name', 'semanticTypes', 'status', 'deprecated', 'stage', 'unknown'),
         *('synonyms', 'definitions', 'properties', 'associations-in-properties'),
     },
     'parents': {*LISTED, *ITEM_SUMMARY, 'childCount', 'edges'},

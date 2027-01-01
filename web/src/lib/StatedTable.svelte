@@ -98,7 +98,7 @@
 {/snippet}
 
 {#snippet concept({ row }: { row: Row })}
-	{const held = $derived(row.concept.active !== undefined)}
+	{const held = $derived(row.concept.stage !== undefined)}
 	{#if held}
 		<ConceptLink {release} concept={row.concept} />
 		{#if row.concept.name}<code>{row.concept.code}</code>{/if}

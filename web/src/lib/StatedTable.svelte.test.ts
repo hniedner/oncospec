@@ -11,7 +11,7 @@ const own = `${list}?direction=outgoing`;
 const others = `${list}?direction=incoming`;
 const KINDS = '/terminology/ncit@26.09d/relationship-kinds';
 
-const held = (code: string, name: string) => ({ code, name, active: true });
+const held = (code: string, name: string) => ({ code, name, stage: 'active' as const });
 const stated = (code: string, concept: object, more = {}) => ({
 	kind: { code, type: code.startsWith('R') ? 'role' : 'association' },
 	concept,

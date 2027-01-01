@@ -86,7 +86,11 @@ async function manyRelations(page: Page, request: APIRequestContext, code: strin
 	const citer = (at: number) => ({
 		direction: 'incoming',
 		kind: { code: 'A8', type: 'association' },
-		concept: { code: `C9${String(at).padStart(4, '0')}`, name: `Citer ${String(at).padStart(5, '0')}`, active: true }
+		concept: {
+			code: `C9${String(at).padStart(4, '0')}`,
+			name: `Citer ${String(at).padStart(5, '0')}`,
+			stage: 'active' as const
+		}
 	});
 	await page.route(relationsOf(code), (route) => {
 		const url = new URL(route.request().url());

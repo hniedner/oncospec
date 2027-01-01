@@ -217,9 +217,9 @@ def test_the_matching_text_is_given_whole_as_the_release_has_it(client: TestClie
     assert (first['code'], first['matched'], first['text']) == ('C19', 'P97', held)
 
 
-def test_a_hit_is_the_concepts_summary_with_its_children_and_whether_it_is_active(client: TestClient) -> None:
+def test_a_hit_is_the_concepts_summary_with_its_children_and_its_stage(client: TestClient) -> None:
     """Given a concept with a semantic type and one child, and a retired concept, when each is found, then the hit is
-    A2's summary with `childCount` and `active`, so the retired one says that it is."""
+    A2's summary with `childCount` and `stage`, so the retired one says that it is."""
     neoplasm = answered(client, semantic('neoplasm'))['hits'][0]
     retired = answered(client, semantic('eye'))['hits'][0]
 
@@ -233,7 +233,7 @@ def test_a_hit_is_the_concepts_summary_with_its_children_and_whether_it_is_activ
         'C18',
         {'type': 'concept', 'childCount': 0, 'found': 'words-and-meaning', 'matched': 'P108', 'text': 'eye'},
     )
-    assert (retired['active'], retired['deprecated'], retired['status']) == (False, True, ['Retired_Concept'])
+    assert (retired['stage'], retired['deprecated'], retired['status']) == ('retired', True, ['Retired_Concept'])
 
 
 def test_an_answer_names_its_state_licence_ranking_and_model_and_conforms_to_the_contract(client: TestClient) -> None:

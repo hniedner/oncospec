@@ -21,14 +21,14 @@ export function statusWords({ deprecated, status }: Pick<Schemas['PathConcept'],
 	);
 }
 
-type Typed = Pick<Schemas['PathConcept'], 'active' | 'semanticTypes'>;
+type Typed = Pick<Schemas['PathConcept'], 'stage' | 'semanticTypes'>;
 
 /** Each semantic type once: a release may state one twice. */
 export const typesOf = ({ semanticTypes = [] }: Typed) => [...new Set(semanticTypes)];
 
 /** The semantic types of a concept in a list; "none" only of a concept the release holds. */
 export const typeWords = (concept: Typed) =>
-	typesOf(concept).join(', ') || (concept.active === undefined ? 'not in this release' : 'none');
+	typesOf(concept).join(', ') || (concept.stage === undefined ? 'not in this release' : 'none');
 
 /** Where a definition comes from, as the release states it. */
 export const sourcesOf = ({ axioms = [] }: Entry) =>
@@ -56,7 +56,7 @@ export const successorsOf = (events: Event[], code: string) =>
 
 /** A sentence's end that says how a concept another one refers to stands now, by the words of its own page. */
 export function standing(concept: Schemas['PathConcept']): string {
-	if (concept.active === undefined) return 'which this release does not hold';
+	if (concept.stage === undefined) return 'which this release does not hold';
 	const [first = '', ...more] = statusWords(concept);
 	if (first === 'Retired' || first === 'In use') return `which is ${first.toLowerCase()}`;
 	return `which the release has marked ${[first, ...more].join(' and ')}`;

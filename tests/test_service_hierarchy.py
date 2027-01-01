@@ -115,7 +115,7 @@ def test_every_fixture_concepts_list_is_the_references_answered_as_the_contract_
     """Given every concept of the fixture (no list of which is longer than a page), when one of its lists is read, then
     200 as the contract states, with A2's `state` and `license` of that concept and its `code`; the items are those
     `scripts/reference_queries.py` reads from the state's files, in its order and with its edges or depths, each with
-    A2's summary of that concept and `active` (its `code` alone beside them where the reference has no document), and,
+    A2's summary of that concept and `stage` (its `code` alone beside them where the reference has no document), and,
     on parents and children, `childCount` the reference's number of that concept's children where it has a document;
     `total` is the reference's, and there is no next page."""
     del loaded
@@ -163,7 +163,7 @@ def test_following_next_gives_every_concept_the_references_ancestors_and_descend
     """Given every concept of the synthetic state (the fixture's among them), when its ancestors and its descendants
     (whole and to depth 1) are read and `next` is followed to the end, then the items are those
     `scripts/reference_queries.py` reads from the state's files, in its order and at its depths, each with A2's summary
-    and `active` (`code` and `depth` alone where the state has no such concept), and every page states the reference's
+    and `stage` (`code` and `depth` alone where the state has no such concept), and every page states the reference's
     `total`."""
     del reader
     _ = load_hierarchy(database, tmp_path)
@@ -197,7 +197,7 @@ def test_following_next_gives_every_concept_the_references_ancestors_and_descend
 
 def test_a_list_names_each_related_concept_with_its_edges(client: TestClient) -> None:
     """Given C3810, whose definition names C3263 (a concept of the fixture, with a status) and C27574 (none), when its
-    parents are read, then exactly those two, by code number, and only C3263 says whether it is active."""
+    parents are read, then exactly those two, by code number, and only C3263 says its stage."""
     body = answered(client, path('C3810', 'parents'))
 
     assert body['parents'] == [
@@ -206,7 +206,7 @@ def test_a_list_names_each_related_concept_with_its_edges(client: TestClient) ->
             'name': 'Neoplasm by Site',
             'status': ['Header_Concept'],
             'semanticTypes': ['Neoplastic Process'],
-            'active': True,
+            'stage': 'active',
             'edges': ['defining'],
             'childCount': 1,
         },
@@ -215,38 +215,38 @@ def test_a_list_names_each_related_concept_with_its_edges(client: TestClient) ->
     assert body['total'] == 2
 
 
-ACTIVE: Final[dict[str, tuple[str, str, str, bool | None]]] = {
-    'deprecated child': (TOP, 'children', 'C20', False),
-    'deprecated descendant': (TOP, 'descendants', 'C20', False),
-    'deprecated parent': (MANY, 'parents', 'C20', False),
-    'deprecated ancestor': (MANY, 'ancestors', 'C20', False),
-    'deprecated without a status, descendant': (APEX, 'descendants', STEP, False),
-    'deprecated without a status, ancestor': (BELOW, 'ancestors', STEP, False),
-    'retired by status but not deprecated, child': (TOP, 'children', 'C22', True),
-    'retired by status but not deprecated, descendant': (TOP, 'descendants', 'C22', True),
+STAGE_OF_ITEM: Final[dict[str, tuple[str, str, str, str | None]]] = {
+    'deprecated child': (TOP, 'children', 'C20', 'retired'),
+    'deprecated descendant': (TOP, 'descendants', 'C20', 'retired'),
+    'deprecated parent': (MANY, 'parents', 'C20', 'retired'),
+    'deprecated ancestor': (MANY, 'ancestors', 'C20', 'retired'),
+    'deprecated without a status, descendant': (APEX, 'descendants', STEP, 'retired'),
+    'deprecated without a status, ancestor': (BELOW, 'ancestors', STEP, 'retired'),
+    'retired by status but not deprecated, child': (TOP, 'children', 'C22', 'retired'),
+    'retired by status but not deprecated, descendant': (TOP, 'descendants', 'C22', 'retired'),
     'no concept, parent': (FEW, 'parents', ABSENT, None),
     'no concept, ancestor': (FEW, 'ancestors', ABSENT, None),
 }
-"""A list, one item of its first page, and that item's `active` (None: the item has none)."""
+"""A list, one item of its first page, and that item's `stage` (None: the item has none)."""
 
 
-@pytest.mark.parametrize(('code', 'route', 'item', 'active'), ACTIVE.values(), ids=ACTIVE.keys())
-def test_active_is_false_exactly_on_a_deprecated_concept_and_absent_where_there_is_no_concept(
-    tree: TestClient, code: str, route: str, item: str, active: bool | None
+@pytest.mark.parametrize(('code', 'route', 'item', 'stage'), STAGE_OF_ITEM.values(), ids=STAGE_OF_ITEM.keys())
+def test_the_stage_is_retired_on_a_deprecated_or_retired_concept_and_absent_where_there_is_no_concept(
+    tree: TestClient, code: str, route: str, item: str, stage: str | None
 ) -> None:
-    """Given an item of a list, then `active` is false where the release marks the concept `owl:deprecated`, true where
-    it does not (whatever its status), and absent, with `deprecated`, where the state has no such concept."""
+    """Given an item of a list, then `stage` is `retired` where the release marks the concept `owl:deprecated` or gives
+    it the status `Retired_Concept`, and absent, with `deprecated`, where the state has no such concept."""
     [found] = [entry for entry in answered(tree, path(code, route))[route] if entry['code'] == item]
 
-    assert found.get('active') is active
-    if active is None:
-        assert not {'active', 'deprecated'} & set(found)
+    assert found.get('stage') == stage
+    if stage is None:
+        assert not {'stage', 'deprecated'} & set(found)
 
 
 def test_retired_deprecated_unnamed_and_twice_linked_children_are_shown_as_a2_shows_them(tree: TestClient) -> None:
     """Given C7's children with a retired and deprecated one (C20), one with two statuses (C22), one without a
     preferred name (C23) and one linked by both kinds (C188), then each item is A2's summary of it plus its edges,
-    `childCount` and `active`, and
+    `childCount` and `stage`, and
     C188 comes once."""
     children = answered(tree, path(TOP, 'children'))['children']
     by_code = {item['code']: item for item in children}
@@ -825,7 +825,7 @@ def assert_path_page(client: TestClient, body: dict[str, Any], expected: list[tu
     assert body['paths'] == [{'codes': list(codes)} for codes in expected]
     on = sorted({code for codes in expected for code in codes}, key=lambda code: int(code[1:]))
     assert [item['code'] for item in body['concepts']] == on
-    held = {item['code'] for item in body['concepts'] if 'active' in item}
+    held = {item['code'] for item in body['concepts'] if 'stage' in item}
     counts = {code: {'childCount': answered(client, path(code, 'children'))['total']} for code in held}
     assert body['concepts'] == [item_of(client, code, counts.get(code, {})) for code in on]
 
@@ -844,7 +844,7 @@ def test_a_page_of_paths_lists_the_code_lists_and_each_concept_on_them_once(
 ) -> None:
     """Given a concept, when its paths are read, then 200 as the contract states, with the concept's `state`,
     `license` and `code`, the paths in order, every concept they hold once in `concepts` by code number as A2's
-    summary with `active` and `childCount` (`code` alone where the state has no such concept), `total`, and no next
+    summary with `stage` and `childCount` (`code` alone where the state has no such concept), `total`, and no next
     page."""
     response = tree.get(paths_of(code))
 
@@ -858,18 +858,18 @@ def test_a_page_of_paths_lists_the_code_lists_and_each_concept_on_them_once(
     assert_path_page(tree, body, expected)
 
 
-def test_active_on_a_concept_of_a_path_is_false_where_deprecated_and_absent_where_there_is_no_concept(
+def test_the_stage_on_a_concept_of_a_path_is_retired_where_deprecated_and_absent_where_there_is_no_concept(
     tree: TestClient,
 ) -> None:
     """Given paths through a deprecated concept (C20 on `MANY`'s, `STEP` on `SHORTCUT`'s) and through a parent that is
-    no concept (`FEW`'s), then `active` is false on the deprecated ones, true on the others, and the code without a
-    concept has its `code` alone."""
+    no concept (`FEW`'s), then the stage is `retired` on the deprecated ones, `active` on the others, and
+    the code without a concept has its `code` alone."""
     many = {item['code']: item for item in answered(tree, paths_of(MANY))['concepts']}
     shortcut = {item['code']: item for item in answered(tree, paths_of(SHORTCUT))['concepts']}
     few = {item['code']: item for item in answered(tree, paths_of(FEW))['concepts']}
 
-    assert (many['C20']['active'], many[MANY]['active'], many['C100']['active']) == (False, True, True)
-    assert (shortcut[STEP]['active'], shortcut[APEX]['active']) == (False, True)
+    assert (many['C20']['stage'], many[MANY]['stage'], many['C100']['stage']) == ('retired', 'active', 'active')
+    assert (shortcut[STEP]['stage'], shortcut[APEX]['stage']) == ('retired', 'active')
     assert few[ABSENT] == {'code': ABSENT}
 
 

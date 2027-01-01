@@ -52,7 +52,7 @@
 					<li>
 						<ConceptLink {release} {concept} />
 						{#if concept.name}<code>{concept.code}</code>{/if}
-						{#if concept.active === false}<span class="tag retired">Retired</span>{/if}
+						{#if concept.stage === 'retired'}<span class="tag retired">Retired</span>{/if}
 						<br /><span class="quiet">{relation} {nameOf(concept.of)}</span>
 					</li>
 				{/each}

@@ -830,7 +830,7 @@ class Terminology(cr.Service):
         return self.replaced
 
 
-RETIRED: tuple[int, object] = (200, {'concept': {'code': 'C1', 'deprecated': True}})
+RETIRED: tuple[int, object] = (200, {'concept': {'code': 'C1', 'deprecated': True, 'stage': 'retired'}})
 UNASKED: tuple[int, object] = (500, {})
 UNAVAILABLE: tuple[int, object] = (503, {})
 
@@ -865,7 +865,7 @@ def test_a_release_without_a_history_file_names_no_replacements() -> None:
 
 def test_a_code_the_release_lacks_is_absent_and_one_it_holds_is_active() -> None:
     absent = cr.Release(Terminology((404, {'type': '/problems/unknown-concept'}), UNASKED))
-    held = cr.Release(Terminology((200, {'concept': {'code': 'C1'}}), UNASKED))
+    held = cr.Release(Terminology((200, {'concept': {'code': 'C1', 'stage': 'active'}}), UNASKED))
 
     assert (absent.check('C1'), held.check('C1')) == ({'status': 'absent'}, {'status': 'active'})
 

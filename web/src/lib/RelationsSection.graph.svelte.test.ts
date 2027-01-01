@@ -14,7 +14,7 @@ vi.mock('@coding_doc/sveltekg', () => ({
 	GraphLegend: () => ({})
 }));
 
-const item = (code: string, name: string) => ({ code, name, active: true, childCount: 0, edges: [] });
+const item = (code: string, name: string) => ({ code, name, stage: 'active' as const, childCount: 0, edges: [] });
 const given = (name: string) => drawing.props?.[name];
 
 async function section() {
@@ -92,7 +92,7 @@ test("the table's losing its pointed row does not take away the mark of the node
 	});
 });
 
-/** The section of C9 with a second parent, C7, which the release names and does not hold: no `active`, no name. */
+/** The section of C9 with a second parent, C7, which the release names and does not hold: no `stage`, no name. */
 async function withMissingParent() {
 	drawing.props = undefined;
 	const asked: string[] = [];

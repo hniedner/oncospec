@@ -26,7 +26,7 @@ A failure is:
 - an answer that is not 200;
 - a page that is not the reference's page after the same key (`reference_queries.Reference.relationships` with the
   walk's filters, limit 100): each item's direction, kind code and type, the other end's summary
-  (`check_a4.reference_item` of the reference's document, with `active` read apart from the service's), a role's
+  (`check_a4.reference_item` of the reference's document, with `stage` read apart from the service's), a role's
   `in`, `expression` and `nesting`; the total; and
   `nextCursor` agreeing with `next`, which keeps the walk's filters (`?kind=...&direction=...&cursor=...`, each only
   where given);

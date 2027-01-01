@@ -180,6 +180,7 @@ def test_a_retired_concept_is_found_with_its_status_and_deprecation(client: Test
             'status': ['Retired_Concept'],
             'deprecated': True,
             'semanticTypes': ['Conceptual Entity'],
+            'stage': 'retired',
         },
     }
 

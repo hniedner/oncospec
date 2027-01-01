@@ -155,7 +155,7 @@ class Fake:
             **({'status': values['P310']} if values['P310'] else {}),
             **({'semanticTypes': values['P106']} if values['P106'] else {}),
             **({'deprecated': True} if values['owl:deprecated'] else {}),
-            'active': not values['owl:deprecated'],
+            'stage': 'retired' if values['owl:deprecated'] or 'Retired_Concept' in values['P310'] else 'active',
             'childCount': self.below.get(code, 0),
             'matched': 'P108' if named else 'P90',
         }
@@ -474,7 +474,7 @@ FAULTS: Final[dict[str, tuple[int, Callable[[Body], object], str]]] = {
         lambda body: first_hit(body).update(semanticTypes=['x']),
         'the item of C',
     ),
-    'not active': (0, lambda body: first_hit(body).update(active=False), 'the item of C'),
+    'another stage': (0, lambda body: first_hit(body).update(stage='obsolete'), 'the item of C'),
     'a member too many': (0, lambda body: first_hit(body).update(definition='x'), 'the item of C'),
     'another childCount': (0, lambda body: first_hit(body).update(childCount=7), 'childCount 7, expected'),
     'a code the state has not': (0, lambda body: body['hits'][-1].update(code='C999999'), 'C999999 is no concept'),

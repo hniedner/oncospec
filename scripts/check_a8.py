@@ -28,7 +28,7 @@ A failure is:
 - an answer that is not 200;
 - a first page that does not hold the first 20 of its `total`, or serves a concept twice;
 - a hit whose code is no concept of the state, whose item is not A4's as the files give it (`code`, `name`, `status`,
-  `semanticTypes`, `deprecated`, `active`), whose `childCount` is not the number of its children in `parents.jsonl`, or
+  `semanticTypes`, `deprecated`, `stage`), whose `childCount` is not the number of its children in `parents.jsonl`, or
   whose `matched` kind has no name with a word of the question (NFKD without combining marks, case folded, runs of
   letters and digits);
 - a walk that serves a concept twice, does not serve its total, changes its total, serves other concepts than those with
@@ -67,6 +67,7 @@ from scripts.check_a4 import Client
 from scripts.check_a4 import command
 from scripts.check_a4 import report_head
 from scripts.check_a4 import timed_summary
+from scripts.release_reader import stage
 
 if TYPE_CHECKING:
     import argparse
@@ -147,7 +148,7 @@ def _item(concept: dict[str, Any]) -> dict[str, Any]:
         **({'status': values['P310']} if 'P310' in values else {}),
         **({'semanticTypes': values['P106']} if 'P106' in values else {}),
         **({'deprecated': True} if deprecated else {}),
-        'active': not deprecated,
+        'stage': stage(values.get('P310', []), deprecated=deprecated),
     }
 
 

@@ -165,23 +165,25 @@ def test_the_full_view_lists_the_nhc0_entry_among_the_properties(relabelled: Tes
 
 
 def test_the_summary_and_the_grouping_go_by_code_whatever_the_types_say(relabelled: TestClient) -> None:
-    """Given odd labels, then the summary is the code, the P108 name, the P310 status and `deprecated` alone (NHC0 adds
-    nothing to it), and the full view's synonyms are P90 and its definitions P97."""
+    """Given odd labels, then the summary is the code, the P108 name, the P310 status, `deprecated` and the
+    stage (NHC0 adds nothing to it), and the full view's synonyms are P90 and its definitions P97."""
     summary = _get(relabelled, concept_path(RETIRED))['concept']
     full = _get(relabelled, concept_path(RETIRED), view='full')['concept']
 
-    assert summary == {'code': RETIRED, 'name': 'Retired Thing', 'status': ['Retired_Concept'], 'deprecated': True}
+    assert summary == {'code': RETIRED, 'name': 'Retired Thing', 'status': ['Retired_Concept'], 'deprecated': True} | {
+        'stage': 'retired'
+    }
     assert [e['code'] for e in full['synonyms']] == ['P90']
     assert [e['code'] for e in full['definitions']] == ['P97']
 
 
-def test_lists_state_a_relabelled_deprecation_as_inactive(relabelled: TestClient) -> None:
+def test_lists_state_a_relabelled_deprecation_as_retired(relabelled: TestClient) -> None:
     """Given the deprecated concept as a child (A4) of the root and as the source of an A8 to it (A5), then both items
-    carry its name, and A4's says it is not active."""
+    carry its name, and A4's says it is retired."""
     (child,) = _get(relabelled, f'{concept_path(ROOT_CODE)}/children')['children']
     (related,) = _get(relabelled, f'{concept_path(ROOT_CODE)}/relationships')['relationships']
 
-    assert (child['code'], child['name'], child['active']) == (RETIRED, 'Retired Thing', False)
+    assert (child['code'], child['name'], child['stage']) == (RETIRED, 'Retired Thing', 'retired')
     assert (related['concept']['code'], related['concept']['name']) == (RETIRED, 'Retired Thing')
     assert related['concept']['deprecated'] is True
 

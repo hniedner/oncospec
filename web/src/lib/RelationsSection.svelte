@@ -74,7 +74,7 @@
 	};
 	const rowOfId = (id: string | number) => relations.rows.find((row) => rowKey(row) === id);
 
-	const statusText = (row: Row) => (row.active === undefined ? '' : statusWords(row).join(', '));
+	const statusText = (row: Row) => (row.stage === undefined ? '' : statusWords(row).join(', '));
 	const childText = ({ childCount }: Row) => (childCount === undefined ? '' : counted(childCount, 'child', 'children'));
 
 	const source = createLocalSource<Row>({

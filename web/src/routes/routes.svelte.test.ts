@@ -337,7 +337,12 @@ test('the switch of a search writes the address alone, and goes along to another
 
 const concepts = '/terminology/ncit@26.09d/concepts';
 const problem = (type: string, status: number) => Response.json({ type: `/problems/${type}` }, { status });
-const hit = (number: number) => ({ code: `C${String(number)}`, active: true, childCount: 0, matched: 'P90' });
+const hit = (number: number) => ({
+	code: `C${String(number)}`,
+	stage: 'active' as const,
+	childCount: 0,
+	matched: 'P90'
+});
 const state = { terminology: 'ncit', version: '26.09d' };
 const first = { state, license, hits: [hit(1)], total: 2, next: `${concepts}:search?page=2` };
 /** What the service answers, by the beginning of what is asked; anything else is no concept and has no history. */
