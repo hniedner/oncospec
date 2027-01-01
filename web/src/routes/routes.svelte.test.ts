@@ -118,6 +118,24 @@ test('a start page that is loaded again is the one left, and a read that failed 
 	expect(fetch).toHaveBeenCalledTimes(1);
 });
 
+test.each([
+	['Retired Concept', ['Anatomy'], '1 top concept'],
+	['Withdrawn', ['Anatomy', 'Withdrawn'], '2 top concepts']
+])('of the top concepts, the one named "Retired Concept" alone stands apart: %s', async (name, rows, told) => {
+	const release = { ...now, version: name };
+	const topConcepts = [
+		{ code: 'C9', name: 'Anatomy', childCount: 0 },
+		{ code: 'C20', name, childCount: 2 }
+	];
+	const fetch = () => Promise.resolve(Response.json({ license, topConcepts }));
+	const data = await run(loadReleaseStart, { parent: parent({ release }), fetch });
+	render(ReleaseStart, { props: { data: data as never, params: {} as never } });
+
+	expect(screen.getAllByRole('treeitem').map((row) => row.querySelector('.name')?.textContent)).toEqual(rows);
+	expect(screen.getByText(told)).toBeTruthy();
+	expect(screen.queryAllByRole('link', { name })).toHaveLength(2 - rows.length); // a row's link is a treeitem
+});
+
 test('the routes show what they loaded', async () => {
 	const start = await run(loadStart, { parent: parent({ releases: [now] }) });
 	for (const route of [StartRoute, ReleaseStart]) {
