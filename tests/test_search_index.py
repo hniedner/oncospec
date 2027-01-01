@@ -19,7 +19,15 @@ from typing import cast
 
 import asyncpg
 import pytest
+from terminology_semantic_index.embeddings import HashingEmbeddingProvider
+from terminology_semantic_index.engine import SemanticIndex
 from terminology_semantic_index.errors import IndexCompatibilityError
+from terminology_semantic_index.ingest import SourceRecord
+from terminology_semantic_index.ingest import SourceRelease
+from terminology_semantic_index.profile import Profile
+from terminology_semantic_index.profile import TextKind
+from terminology_semantic_index.profile import TextPolicy
+from terminology_semantic_index.sqlite_store import SqliteStore
 
 from oncospec.search import Found
 from oncospec.search import Index
@@ -388,7 +396,60 @@ def test_a_concept_without_a_name_is_not_in_the_index_and_does_not_stop_the_buil
     assert _everything(index, 'label C2') == Found(total=0, hits=())
 
 
+def test_a_property_value_over_200_characters_is_not_in_the_index_neither_cut_nor_whole(tmp_path: Path) -> None:
+    """Given a concept with a short and a long value of a property, when its index is built, then the file holds the
+    short one, which a filter asks for, and no part of the long one. The file's bytes are read, whatever its layout."""
+    declared = association('P108', 'Preferred_Name') + association('P97', 'DEFINITION')
+    held = klass('C1', '<P108>Gamma</P108>', '<P97>Keptvalue</P97>', f'<P97>{"Toolongvalue" * 20}</P97>')
+    (tmp_path / 'release').mkdir()
+    state = build_document(tmp_path / 'release', document(declared + held))
+
+    data = build(state, tmp_path / 'index').read_bytes()
+
+    assert b'Keptvalue' in data
+    assert b'Toolongvalue' not in data
+
+
 # --- open_index -----------------------------------------------------------------------------------------------------
+
+
+def _made_without_the_filters(state_dir: Path, directory: Path) -> Path:
+    """The index of `state_dir` as it was made before the filters (#203): the names alone, no attribute, under the same
+    file name, with its digest."""
+    state = _loaded(state_dir)
+    made = SemanticIndex(SqliteStore(directory / _file_name(state_dir)), HashingEmbeddingProvider(2))
+    names: dict[str, list[tuple[str, str]]] = {}
+    for line in (state_dir / 'names.jsonl').read_text(encoding='utf-8').splitlines():
+        row = cast('dict[str, str]', json.loads(line))
+        names.setdefault(row['code'], []).append((row['kind'], row['text']))
+    profile = Profile(
+        kinds=(TextKind(name='P108', exact=True), TextKind(name='P90', exact=True)),
+        policies={'ncit': TextPolicy(name='names', digest=state.manifest_sha256)},
+    )
+    records = (SourceRecord(code, tuple(fields)) for code, fields in names.items())
+    manifest = made.build(records, [SourceRelease('ncit', VERSION)], profile, kind='sample')
+    _ = made.activate(manifest.build_id)
+    path = directory / _file_name(state_dir)
+    _ = path.with_name(f'{path.name}.sha256').write_text(
+        f'{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n'
+    )
+    return path
+
+
+def test_an_index_made_without_the_filters_is_refused_saying_to_make_it_again(
+    words_state: Path, tmp_path: Path
+) -> None:
+    path = _made_without_the_filters(words_state, tmp_path)
+
+    with pytest.raises(SearchError) as refusal:
+        _ = open_index(tmp_path, _loaded(words_state))
+
+    said = str(refusal.value)
+    assert path.name in said
+    assert 'without the filters' in said
+    assert 'remove' in said
+    assert 'again' in said
+    assert 'another state' not in said
 
 
 def _other_build(directory: Path) -> Path:

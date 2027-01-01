@@ -9,6 +9,9 @@ The rules this route shares with the others (tag, 304, lifetime, HEAD, trace con
 test_service_http.py and test_service_problems.py, two states in one cache also in test_service_two_states.py, and the
 refusals to start in test_service_serve.py.
 
+The filters `stage`, `status`, `property` and `valueSet` (#203), and the `stage` of a concept, are held against what is
+written here and, over the committed fixture, against the read store's search and the state's files.
+
 The releases are synthetic. Which concepts a text finds, and by which name, is worked out from what is written here;
 their order is the index's own (`Index.search`), which tests/test_search_index.py holds.
 
@@ -37,16 +40,19 @@ from fastapi.testclient import TestClient
 import pytest
 import schemathesis
 
+from oncospec import queries
 from oncospec import search
 from oncospec import service
 from oncospec import store
 from oncospec.service import create_app
+from oncospec.words import words
 from tests.ncit_support import DEPRECATED
-from tests.ncit_support import STATUS_LIST
 from tests.ncit_support import association
 from tests.ncit_support import build_document
+from tests.ncit_support import closed_list
 from tests.ncit_support import document
 from tests.ncit_support import klass
+from tests.ncit_support import link
 from tests.ncit_support import parent
 from tests.search_support import Probe
 from tests.search_support import pids
@@ -62,6 +68,7 @@ from tests.service_support import cursor_holding
 from tests.service_support import cursor_of
 from tests.service_support import encoded
 from tests.service_support import item_of
+from tests.service_support import load_fixture_state
 from tests.service_support import load_registry_state
 from tests.service_support import made_role
 from tests.service_support import parts_of
@@ -121,6 +128,53 @@ def _lump(index: int) -> str:
     return ' '.join(words + ['pad'] * (len(LUMPS) - index))
 
 
+SHORT_ENOUGH: Final = 'd' * 200
+"""A property value of the greatest length that can be asked for."""
+TOO_LONG: Final = 'e' * 201
+VALUE_SETS: Final = (
+    klass('C3000'),
+    klass('C3001'),
+    klass('C3002', '<P372>Yes</P372>'),
+    klass('C3003', '<P372>No</P372>'),
+)
+"""C3000 and C3001 are targets of `A8`, C3002 is a value set without members by `P372`; C3003 is no value set."""
+
+
+LISTED_STATUSES: Final = ('Deprecated_Concept', 'Header_Concept', 'Obsolete_Concept', 'Retired_Concept')
+"""The release's own list of statuses."""
+STAGES: Final = ('active', 'deprecated', 'obsolete', 'retired')
+"""What `stage` takes, in the order an answer gives them."""
+ABSENT_PARENT: Final = 'C9999'
+"""The parent of the 26th lump, a code the release has no concept of."""
+
+
+def _lump_statuses(index: int) -> str:
+    """The first 20 are `Retired_Concept` and `Header_Concept`, the first 18 of them deprecated and the first two
+    `Obsolete_Concept` too; the 23rd is `Header_Concept` and `Obsolete_Concept`, the 24th `Header_Concept`, the 25th
+    deprecated without a status, the 44th `Deprecated_Concept`, the 45th that and `Obsolete_Concept`; the others have
+    none."""
+    held = ['Retired', 'Header'] if index < 20 else []
+    held += ['Obsolete'] if index < 2 else []
+    held += {22: ['Header', 'Obsolete'], 23: ['Header'], 43: ['Deprecated'], 44: ['Deprecated', 'Obsolete']}.get(
+        index, []
+    )
+    facts = [f'<P310>{word}_Concept</P310>' for word in held]
+    facts += [DEPRECATED] if index < 18 or index == 24 else []
+    facts += [parent(ABSENT_PARENT)] if index == 25 else []
+    return ''.join(facts)
+
+
+def _lump_facts(index: int) -> str:
+    """What the filters read of the lump `index`. The later the lump, the shorter its name and the better its place, so
+    the first 25 stand behind a page of others."""
+    status = 'Malignant' if index < 25 else 'malignant' if index < 30 else 'Stage: II' if index < 35 else None
+    facts = [] if status is None else [f'<P363>{status}</P363>']
+    facts += {40: [f'<P97>{TOO_LONG}</P97>'], 41: [f'<P97>{SHORT_ENOUGH}</P97>']}.get(index, [])
+    facts += [link('A8', 'C3000')] if index % 2 == 0 else []
+    facts += [link('A8', 'C3001')] if index < 3 else []
+    return ''.join(facts)
+
+
 def _classes(version: str) -> str:
     """The release of `version`. In the synthetic version C2 has no synonym and C6 is a concept of its own, so the two
     find different concepts for `gamma`."""
@@ -132,7 +186,11 @@ def _classes(version: str) -> str:
         klass('C4', _named('Child four'), parent('C1')),
         klass('C5', _named('Old gamma ray burst source'), '<P310>Retired_Concept</P310>', DEPRECATED),
         *([klass('C6', _named('Gamma knife'))] if second else []),
-        *(klass(code, _named(_lump(index))) for index, code in enumerate(LUMPS)),
+        *(
+            klass(code, _named(_lump(index)), _lump_statuses(index), _lump_facts(index))
+            for index, code in enumerate(LUMPS)
+        ),
+        *VALUE_SETS,
         *(klass(f'C{1000 + index}', parent(LUMPS[0])) for index in range(LUMP_CHILDREN)),
         *(klass(f'C{2000 + index}') for index in range(LUMP_CHILDREN)),
     ]
@@ -142,7 +200,10 @@ def _classes(version: str) -> str:
 def _build(directory: Path, body: str, version: str) -> Path:
     directory.mkdir(parents=True)
     names = association('P108', 'Preferred_Name') + association('P90', 'FULL_SYN')
-    declared = STATUS_LIST + names + association('P310', 'Concept_Status')
+    declared = closed_list('Concept_Status-enum', *LISTED_STATUSES) + names + association('P310', 'Concept_Status')
+    declared += association('P363', 'Neoplastic_Status') + association('P97', 'DEFINITION')
+    declared += association('P372', 'Publish_Value_Set') + association('P999', 'Held_By_None')
+    declared += association('A8', 'Concept_In_Subset')
     return build_document(directory, document(declared + body, version=version))
 
 
@@ -230,14 +291,14 @@ def _file_of(directory: Path, version: str = FIXTURE_VERSION) -> Path:
     return path
 
 
-def searching(text: str, version: str = FIXTURE_VERSION, **more: str) -> str:
-    query = urlencode({'q': text, 'match': 'any'} | more)
+def searching(text: str, version: str = FIXTURE_VERSION, **more: str | list[str]) -> str:
+    query = urlencode({'q': text, 'match': 'any'} | more, doseq=True)
     return f'/terminology/ncit@{version}/concepts:search?{query}'
 
 
-def assert_conforms(response: Response) -> None:
+def assert_conforms(response: Response, route: str = ROUTE) -> None:
     contract = schemathesis.openapi.from_path(CONTRACT)
-    _ = contract[ROUTE]['GET'].validate_response(response)
+    _ = contract[route]['GET'].validate_response(response)
 
 
 def _codes(body: dict[str, Any]) -> list[str]:
@@ -278,6 +339,7 @@ def test_a_search_answers_the_concepts_found_in_the_indexs_order_each_as_a_list_
         'q': 'gamma',
         'match': 'any',
         'ranking': index.ranking,
+        'filters': {},
         'hits': [expected[code] for code in order],
         'total': 3,
         'next': None,
@@ -310,20 +372,24 @@ def test_a_search_of_current_names_the_pinned_url_with_its_query(
 # --- the pages ---
 
 
-def _walk(client: TestClient, url: str, text: str) -> list[dict[str, Any]]:
-    """Every page of the search at `url`, `next` followed, each held to the form of `next` and to the text asked."""
+def _walk(client: TestClient, url: str, text: str, filters: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Every page of the search at `url`, `next` followed, each held to the form of `next`, to the text asked and to
+    the `filters` asked, if any."""
     pages: list[dict[str, Any]] = []
     following: str | None = url
     while following is not None and len(pages) < 5:
         body = answered(client, following)
         pages.append(body)
         assert (body['q'], body['match']) == (text, 'any')
+        if filters:
+            assert body['filters'] == filters
         following = body['next']
         assert (following is None) == (body['nextCursor'] is None)
         if following is not None:
             split = urlsplit(following)
             assert (split.scheme, split.netloc, split.path) == ('', '', urlsplit(searching(text)).path)
-            assert sorted(parse_qsl(split.query)) == [('cursor', body['nextCursor']), ('match', 'any'), ('q', text)]
+            asked = {'cursor': body['nextCursor'], 'match': 'any', 'q': text} | (filters or {})
+            assert sorted(parse_qsl(split.query)) == sorted(parse_qsl(urlencode(asked, doseq=True)))
     assert following is None
     return pages
 
@@ -531,6 +597,327 @@ def test_a_cursor_written_otherwise_or_that_does_not_decode_is_refused(client: T
     assert client.get(searching('lump', cursor=cursor)).status_code == 200
 
 
+# --- the filters ---
+
+
+def _lumps(*indexes: int) -> list[str]:
+    return [LUMPS[index] for index in indexes]
+
+
+NARROWED: Final[dict[str, tuple[dict[str, Any], list[str]]]] = {
+    'has the property': ({'property': 'P363'}, LUMPS[:35]),
+    'the exact value, ranked behind a page of others': ({'property': 'P363:Malignant'}, LUMPS[:25]),
+    'the value in the other case': ({'property': 'P363:malignant'}, LUMPS[25:30]),
+    'a value with a colon': ({'property': 'P363:Stage: II'}, LUMPS[30:35]),
+    'has a property though its value is too long to ask for': ({'property': 'P97'}, _lumps(40, 41)),
+    'a value of 200 characters': ({'property': f'P97:{SHORT_ENOUGH}'}, _lumps(41)),
+    'a value set': ({'valueSet': 'C3000'}, LUMPS[::2]),
+    'in any value set': ({'valueSet': '*'}, sorted([*LUMPS[::2], LUMPS[1]])),
+    'both filters': ({'property': 'P363:Malignant', 'valueSet': 'C3000'}, LUMPS[:25:2]),
+    'a value nobody has': ({'property': 'P363:Benign'}, []),
+    'a property nobody has': ({'property': 'P999'}, []),
+    'a value set without members': ({'valueSet': 'C3002'}, []),
+    'the stage retired': ({'stage': ['retired']}, [*LUMPS[:20], LUMPS[24]]),
+    'the stage obsolete': ({'stage': ['obsolete']}, _lumps(22, 44)),
+    'the stage deprecated, which the owl mark is not': ({'stage': ['deprecated']}, _lumps(43)),
+    'the stage active': ({'stage': ['active']}, [*_lumps(20, 21, 23), *LUMPS[25:43]]),
+    'either of two stages': ({'stage': ['obsolete', 'retired']}, [*LUMPS[:20], *_lumps(22, 24, 44)]),
+    'every stage': ({'stage': list(STAGES)}, LUMPS),
+    'a status of the release': ({'status': 'Header_Concept'}, [*LUMPS[:20], *_lumps(22, 23)]),
+    'a status, which the deprecation mark does not give': ({'status': 'Retired_Concept'}, LUMPS[:20]),
+    'all four filters': (
+        {'property': 'P363:Malignant', 'stage': ['retired'], 'status': 'Header_Concept', 'valueSet': 'C3000'},
+        LUMPS[:20:2],
+    ),
+    'all four filters, another stage': (
+        {'property': 'P363:Malignant', 'stage': ['obsolete'], 'status': 'Header_Concept', 'valueSet': 'C3000'},
+        _lumps(22),
+    ),
+}
+
+
+@pytest.mark.parametrize(('filters', 'kept'), NARROWED.values(), ids=NARROWED.keys())
+def test_a_filtered_search_is_the_unfiltered_one_with_the_others_left_out(
+    client: TestClient, filters: dict[str, Any], kept: list[str]
+) -> None:
+    """Given a text that finds 45 concepts, when it is searched with filters, stages given in reverse order, then
+    each page states the filters asked, the stages in the order active, deprecated, obsolete, retired,
+    and the `total` of those they keep, and following `next` gives each of them once, in the order of the unfiltered
+    search."""
+    whole = [code for page in _walk(client, searching('lump'), 'lump') for code in _codes(page)]
+    assert len(whole) == len(LUMPS)
+
+    url = searching('lump', **{name: value[::-1] if name == 'stage' else value for name, value in filters.items()})
+
+    response = client.get(url)
+    assert response.status_code == 200, response.text
+    assert_conforms(response)
+    pages = _walk(client, url, 'lump', filters)
+
+    assert response.json()['filters'] == filters
+    assert [code for page in pages for code in _codes(page)] == [code for code in whole if code in kept]
+    assert {page['total'] for page in pages} == {len(kept)}
+
+
+FIXTURE_TEXT: Final = 'neoplasm sarcoma cell disease retired'
+FIXTURE_FILTERS: Final[tuple[dict[str, Any], ...]] = (
+    {'stage': ['retired']},
+    {'stage': ['active']},
+    {'status': 'Header_Concept'},
+    {'stage': ['active'], 'property': 'P97', 'valueSet': '*'},
+    {'property': 'P106:Neoplastic Process'},
+    {'property': 'P363:Undetermined'},
+    {'property': 'P97'},
+    {'valueSet': 'C116977'},
+    {'valueSet': '*'},
+    {'property': 'P363:Undetermined', 'valueSet': '*'},
+)
+
+
+def _rows(state_dir: Path, name: str) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in (state_dir / name).read_text(encoding='utf-8').splitlines()]
+
+
+def _statuses_in_the_files(state_dir: Path) -> dict[str, list[str]]:
+    """Each concept's statuses (P310) as the built files give them."""
+    return {
+        row['code']: [entry['value'] for entry in row['annotations'] if entry['code'] == 'P310']
+        for row in _rows(state_dir, 'concepts.jsonl')
+    }
+
+
+def _stages_in_the_files(state_dir: Path) -> dict[str, str]:
+    """Each concept's stage as the built files give it: the furthest it has reached."""
+    stages: dict[str, str] = {}
+    statuses = _statuses_in_the_files(state_dir)
+    for row in _rows(state_dir, 'concepts.jsonl'):
+        held = set(statuses[row['code']])
+        if any(entry['code'] == 'owl:deprecated' for entry in row['annotations']):
+            held.add('Retired_Concept')
+        reached = [word for word in ('Retired', 'Obsolete', 'Deprecated') if f'{word}_Concept' in held]
+        stages[row['code']] = reached[0].lower() if reached else 'active'
+    return stages
+
+
+def _in_the_files(state_dir: Path, filters: dict[str, Any]) -> set[str]:
+    """The codes with a word of `FIXTURE_TEXT` in a name that `filters` keep, worked out from the built files."""
+    asked = set(words(FIXTURE_TEXT))
+    found = {row['code'] for row in _rows(state_dir, 'names.jsonl') if asked & set(words(row['text']))}
+    if 'stage' in filters:
+        found &= {code for code, stage in _stages_in_the_files(state_dir).items() if stage in filters['stage']}
+    if 'status' in filters:
+        found &= {code for code, held in _statuses_in_the_files(state_dir).items() if filters['status'] in held}
+    if 'property' in filters:
+        code, colon, value = filters['property'].partition(':')
+        found &= {
+            row['code']
+            for row in _rows(state_dir, 'concepts.jsonl')
+            if any(held['code'] == code and (not colon or held['value'] == value) for held in row['annotations'])
+        }
+    if 'valueSet' in filters:
+        found &= {
+            row['code']
+            for row in _rows(state_dir, 'associations.jsonl')
+            if row['association'] == 'A8' and filters['valueSet'] in {'*', row['target']}
+        }
+    return found
+
+
+def _in_the_store(database: Database, state: State, filters: dict[str, Any]) -> set[str] | None:
+    """The same by the read store's search, word by word; None where it cannot say it (a property without a value, a
+    stage)."""
+    prop, colon, value = filters.get('property', '').partition(':')
+    if (prop and not colon) or 'stage' in filters:
+        return None
+    return {
+        hit.code
+        for word in words(FIXTURE_TEXT)
+        for hit in database.run(
+            lambda connection, word=word: queries.search(
+                connection,
+                state,
+                text=word,
+                match='words',
+                status=filters.get('status'),
+                prop=prop or None,
+                value=value if prop else None,
+                value_set=filters.get('valueSet'),
+                limit=1000,
+            )
+        ).hits
+    }
+
+
+def test_over_the_fixture_the_filters_keep_what_the_files_and_the_read_stores_search_keep(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    del reader
+    state = load_fixture_state(database, tmp_path)
+    _ = search.build(tmp_path / 'state', tmp_path / 'index')
+
+    with TestClient(create_app(search=tmp_path / 'index', search_processes=1), follow_redirects=False) as running:
+        whole = [code for page in _walk(running, searching(FIXTURE_TEXT), FIXTURE_TEXT) for code in _codes(page)]
+        for filters in FIXTURE_FILTERS:
+            expected = _in_the_files(tmp_path / 'state', filters) & set(whole)
+            assert 0 < len(expected) < len(whole), f'{filters} narrows nothing or everything'
+            stored = _in_the_store(database, state, filters)
+            assert stored is None or stored == _in_the_files(tmp_path / 'state', filters), filters
+
+            pages = _walk(running, searching(FIXTURE_TEXT, **filters), FIXTURE_TEXT, filters)
+
+            assert [code for page in pages for code in _codes(page)] == [code for code in whole if code in expected]
+            assert {page['total'] for page in pages} == {len(expected)}, filters
+        none = answered(running, searching(FIXTURE_TEXT, stage=['deprecated', 'obsolete']))
+        assert (none['hits'], none['total']) == ([], 0), 'a stage no concept of the release has is no refusal'
+
+
+OTHER_FILTERS: Final[dict[str, tuple[dict[str, Any], dict[str, Any]]]] = {
+    'filtered, then not': ({'property': 'P363:Malignant'}, {}),
+    'not filtered, then filtered': ({}, {'property': 'P363:Malignant'}),
+    'the property, then one value of it': ({'property': 'P363'}, {'property': 'P363:Malignant'}),
+    'one value set, then any': ({'valueSet': 'C3000'}, {'valueSet': '*'}),
+    'one filter, then another': ({'valueSet': '*'}, {'property': 'P363'}),
+    'one stage, then another': ({'stage': ['retired']}, {'stage': ['active']}),
+    'two stages, then one of them': ({'stage': ['active', 'retired']}, {'stage': ['retired']}),
+    'a stage, then none': ({'stage': ['active']}, {}),
+    'a status, then none': ({'status': 'Header_Concept'}, {}),
+    'a stage, then a status': ({'stage': ['retired']}, {'status': 'Header_Concept'}),
+}
+"""Each search keeps more than a page, so that no refusal is for an offset past its end."""
+
+
+@pytest.mark.parametrize(('issued', 'sent'), OTHER_FILTERS.values(), ids=OTHER_FILTERS.keys())
+def test_a_cursor_continues_only_the_search_with_its_own_filters(
+    client: TestClient, issued: dict[str, Any], sent: dict[str, Any]
+) -> None:
+    cursor = cursor_of(client, searching('lump', **issued))
+    assert answered(client, searching('lump', **sent))['total'] > PAGE
+
+    _ = _assert_refused(client.get(searching('lump', **sent, cursor=cursor)))
+
+    assert client.get(searching('lump', **issued, cursor=cursor)).status_code == 200
+
+
+def test_a_cursor_of_the_same_stages_in_another_order_is_followed(client: TestClient) -> None:
+    stages = ['active', 'retired']
+    cursor = cursor_of(client, searching('lump', stage=stages))
+
+    followed = answered(client, searching('lump', stage=stages[::-1], cursor=cursor))
+
+    assert followed == answered(client, searching('lump', stage=stages, cursor=cursor))
+
+
+REFUSED: Final[dict[str, tuple[str, str | list[str]]]] = {
+    'a status in the place of a stage': ('stage', 'Deprecated_Concept'),
+    'a stage in capitals': ('stage', 'ACTIVE'),
+    'a word that is no stage': ('stage', 'header'),
+    'a stage and a word that is none': ('stage', ['active', 'Retired_Concept']),
+    'an empty stage': ('stage', ''),
+    'the same stage twice': ('stage', ['retired', 'retired']),
+    'a status the release does not list': ('status', 'Provisional_Concept'),
+    'a status in another case': ('status', 'header_concept'),
+    'an empty status': ('status', ''),
+    'a property code the release does not have': ('property', 'P9999'),
+    'a property code in another case': ('property', 'p363'),
+    'a value without a property': ('property', ':Malignant'),
+    'an empty property': ('property', ''),
+    'a property with an empty value': ('property', 'P363:'),
+    'a value of 201 characters': ('property', f'P97:{TOO_LONG}'),
+    'a value set the release does not have': ('valueSet', 'C999999'),
+    'a concept that is no value set': ('valueSet', 'C1'),
+    'a concept flagged as not published, without members': ('valueSet', 'C3003'),
+    'a text that is no code': ('valueSet', 'lumps'),
+    'an empty value set': ('valueSet', ''),
+}
+
+
+@pytest.mark.parametrize(('name', 'value'), REFUSED.values(), ids=REFUSED.keys())
+def test_a_filter_the_release_cannot_answer_is_an_invalid_request_naming_it(
+    client: TestClient, name: str, value: str | list[str]
+) -> None:
+    response = client.get(searching('lump', FIXTURE_VERSION, **{name: value}))
+
+    body = assert_problem(response, '/problems/invalid-request')
+    assert_conforms(response)
+    assert name in body['detail']
+    assert body['state']['version'] == FIXTURE_VERSION
+    if len(value) > 200:
+        assert '200' in body['detail']
+
+
+# --- the stage of a concept ---
+
+EVERY_NAME: Final = 'gamma delta child lump'
+"""A text that finds every concept of the release that has a name."""
+KINDS: Final = {
+    'retired and deprecated': (2, 'retired'),
+    'retired and obsolete': (0, 'retired'),
+    'retired by status alone': (18, 'retired'),
+    'deprecated without a status': (24, 'retired'),
+    'header and obsolete': (22, 'obsolete'),
+    'deprecated and obsolete': (44, 'obsolete'),
+    'Deprecated_Concept alone': (43, 'deprecated'),
+    'header alone': (23, 'active'),
+    'no status': (26, 'active'),
+}
+"""A lump of each kind, and the furthest stage it has reached."""
+
+
+def test_the_stage_filter_and_the_hits_give_each_concept_the_furthest_stage_it_has_reached(
+    client: TestClient, release: Release
+) -> None:
+    """Given concepts of every kind in `KINDS`, then each hit has the stage the files give it, its statuses as they are
+    and no `active`; each stage asked for keeps exactly the hits that have it, and all four together what no filter
+    keeps."""
+    stages = _stages_in_the_files(release.state)
+    assert [stages[LUMPS[index]] for index, _ in KINDS.values()] == [stage for _, stage in KINDS.values()]
+    statuses = _statuses_in_the_files(release.state)
+    hits = [hit for page in _walk(client, searching(EVERY_NAME), EVERY_NAME) for hit in page['hits']]
+    codes = [hit['code'] for hit in hits]
+    assert sorted(codes) == sorted({row['code'] for row in _rows(release.state, 'names.jsonl')})
+
+    said = {hit['code']: hit.get('stage') for hit in hits}
+
+    assert said == {code: stages[code] for code in codes}
+    assert {hit['code']: hit.get('status', []) for hit in hits} == {code: statuses[code] for code in codes}
+    assert not [hit['code'] for hit in hits if 'active' in hit]
+    marked = {
+        row['code']
+        for row in _rows(release.state, 'concepts.jsonl')
+        if any(entry['code'] == 'owl:deprecated' for entry in row['annotations'])
+    }
+    assert {hit['code'] for hit in hits if hit.get('deprecated')} == marked & set(codes)
+    for asked in [[stage] for stage in STAGES] + [list(STAGES)]:
+        pages = _walk(client, searching(EVERY_NAME, stage=asked), EVERY_NAME, {'stage': asked})
+        assert [code for page in pages for code in _codes(page)] == [c for c in codes if stages[c] in asked], asked
+
+
+def test_a_concept_has_the_same_stage_in_a_read_a_batch_and_a_list_and_a_code_without_one_has_none(
+    client: TestClient,
+) -> None:
+    expected = {LUMPS[index]: stage for index, stage in KINDS.values() if index != 2}
+    terminology = f'/terminology/ncit@{FIXTURE_VERSION}'
+
+    reads = {code: client.get(concept_path(code)) for code in expected}
+    batch = client.post(f'{terminology}/concepts:batchGet', json={'codes': list(expected)})
+    listed = client.get(f'{terminology}/top-concepts')
+    parents = client.get(f'{concept_path(LUMPS[25])}/parents')
+
+    codes = [response.status_code for response in (*reads.values(), batch, listed, parents)]
+    assert codes == [200] * (len(expected) + 3)
+    assert_conforms(reads[LUMPS[18]], '/terminology/{t}@{v}/concepts/{code}')
+    items = {item['code']: item for item in listed.json()['topConcepts']}
+    read = {code: response.json()['concept'] for code, response in reads.items()}
+    batched = {one['key']: one['concept'] for one in batch.json()['results']}
+    for concepts in (read, batched, items):
+        assert {code: concepts[code].get('stage') for code in expected} == expected
+        assert not [code for code in expected if 'active' in concepts[code]]
+        marked, only_by_status = concepts[LUMPS[24]], concepts[LUMPS[43]]
+        assert (marked.get('deprecated'), marked.get('stage')) == (True, 'retired')
+        assert ('deprecated' in only_by_status, only_by_status.get('stage')) == (False, 'deprecated')
+    assert parents.json()['parents'] == [{'code': ABSENT_PARENT, 'edges': ['stated']}]
+
+
 # --- the query ---
 
 SEARCH: Final = f'/terminology/ncit@{FIXTURE_VERSION}/concepts:search'
@@ -544,6 +931,9 @@ INVALID_QUERIES: Final = {
     'q twice': 'q=lump&q=lump&match=any',
     'match twice': 'q=lump&match=any&match=any',
     'cursor twice': 'q=lump&match=any&cursor={c}&cursor={c}',
+    'status twice': 'q=lump&match=any&status=Header_Concept&status=Retired_Concept',
+    'property twice': 'q=lump&match=any&property=P363&property=P363',
+    'valueSet twice': 'q=lump&match=any&valueSet=C3000&valueSet=C3000',
     'a limit': 'q=lump&match=any&limit=5',
     'an offset': 'q=lump&match=any&offset=20',
     'a view': 'q=lump&match=any&view=full',
@@ -559,16 +949,6 @@ def test_a_query_outside_the_contract_is_an_invalid_request(client: TestClient, 
     _ = assert_problem(client.get(f'{SEARCH}?{query.format(c=cursor)}'), '/problems/invalid-request')
 
     assert client.get(f'{SEARCH}?q=lump&match=any&cursor={cursor}').status_code == 200
-
-
-@pytest.mark.parametrize('beside', ['{name}=x', '{name}=', '{name}=x&cursor={c}'], ids=['value', 'empty', 'cursor'])
-@pytest.mark.parametrize('name', ['status', 'property', 'valueSet'])
-def test_a_filter_that_is_not_built_is_named_and_never_ignored(client: TestClient, name: str, beside: str) -> None:
-    cursor = cursor_of(client, searching('lump'))
-
-    response = client.get(f'{SEARCH}?q=lump&match=any&{beside.format(name=name, c=cursor)}')
-
-    assert name in assert_problem(response, '/problems/filter-not-built')['detail']
 
 
 BAD_TEXTS: Final = {
