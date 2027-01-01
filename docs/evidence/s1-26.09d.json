@@ -1,0 +1,186 @@
+{
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpus": 16,
+    "load": {
+      "start": [
+        8.2255859375,
+        5.556640625,
+        7.771484375
+      ],
+      "before": [
+        5.57666015625,
+        7.2890625,
+        8.00146484375
+      ],
+      "after": [
+        6.8544921875,
+        7.58056640625,
+        7.8544921875
+      ]
+    }
+  },
+  "state": {
+    "terminology": "ncit",
+    "version": "26.09d"
+  },
+  "passes": 5,
+  "timed": true,
+  "limit_ms": 1000.0,
+  "model": {
+    "name": "cambridgeltl/SapBERT-from-PubMedBERT-fulltext",
+    "revision": "090663c3, ONNX 68231378, mean of the tokens, length 1, first 512 tokens"
+  },
+  "ranking": "terminology-semantic-index 1.1.0, words and meaning, postgresql/1 words=bm25 search=exact server=18, words-2",
+  "first_after_start": {
+    "q": "OTC Monograph Drug",
+    "status": 200,
+    "ms": 367.6
+  },
+  "kinds": {
+    "its preferred name": {
+      "n": 200,
+      "first": 196,
+      "in_ten": 200,
+      "first_percent": 98.0,
+      "floor_first_percent": 95,
+      "in_ten_percent": 100.0,
+      "floor_in_ten_percent": 97
+    },
+    "another of its names": {
+      "n": 200,
+      "first": 192,
+      "in_ten": 200,
+      "first_percent": 96.0,
+      "floor_first_percent": 93,
+      "in_ten_percent": 100.0,
+      "floor_in_ten_percent": 97
+    },
+    "a short form in capitals": {
+      "n": 200,
+      "first": 150,
+      "in_ten": 200,
+      "first_percent": 75.0,
+      "floor_first_percent": 72,
+      "in_ten_percent": 100.0,
+      "floor_in_ten_percent": 97
+    },
+    "three words of the name, any order": {
+      "n": 200,
+      "first": 69,
+      "in_ten": 142,
+      "first_percent": 34.5,
+      "floor_first_percent": 29,
+      "in_ten_percent": 71.0,
+      "floor_in_ten_percent": 66
+    },
+    "the same, last word only begun": {
+      "n": 200,
+      "first": 43,
+      "in_ten": 110,
+      "first_percent": 21.5,
+      "floor_first_percent": 10,
+      "in_ten_percent": 55.0,
+      "floor_in_ten_percent": 50
+    },
+    "the same, one word misspelled": {
+      "n": 200,
+      "first": 47,
+      "in_ten": 118,
+      "first_percent": 23.5,
+      "floor_first_percent": 7,
+      "in_ten_percent": 59.0,
+      "floor_in_ten_percent": 47
+    },
+    "a preferred name in the plural": {
+      "n": 145,
+      "first": 136,
+      "in_ten": 144,
+      "first_percent": 93.8,
+      "floor_first_percent": 56,
+      "in_ten_percent": 99.3,
+      "floor_in_ten_percent": 81
+    }
+  },
+  "walks": [
+    {
+      "q": "OTC Monograph Drug",
+      "offered": 100,
+      "pages": 5,
+      "served": 100
+    },
+    {
+      "q": "ajcc cancer bone",
+      "offered": 100,
+      "pages": 5,
+      "served": 100
+    },
+    {
+      "q": "ajcc cacner bone",
+      "offered": 100,
+      "pages": 5,
+      "served": 100
+    }
+  ],
+  "speed": {
+    "longer questions, one client": {
+      "n": 1000,
+      "p50": 376.42,
+      "p95": 459.07,
+      "p99": 506.46,
+      "max": 694.81,
+      "within": 1000,
+      "refused": 0
+    },
+    "longer questions, four at once": {
+      "n": 1000,
+      "p50": 686.94,
+      "p95": 1084.83,
+      "p99": 1188.35,
+      "max": 1801.07,
+      "within": 864,
+      "refused": 0
+    },
+    "very common words, one client": {
+      "n": 100,
+      "p50": 1021.45,
+      "p95": 1361.86,
+      "p99": 1429.8,
+      "max": 1450.13,
+      "within": 45,
+      "refused": 0
+    },
+    "very common words, four at once": {
+      "n": 100,
+      "p50": 1320.69,
+      "p95": 1684.04,
+      "p99": 1896.98,
+      "max": 1958.31,
+      "within": 17,
+      "refused": 0
+    },
+    "sentences, one client": {
+      "n": 100,
+      "p50": 955.4,
+      "p95": 1255.31,
+      "p99": 1399.95,
+      "max": 1406.38,
+      "within": 55,
+      "refused": 0
+    },
+    "sentences, four at once": {
+      "n": 100,
+      "p50": 1147.96,
+      "p95": 1497.91,
+      "p99": 1607.59,
+      "max": 1640.01,
+      "within": 12,
+      "refused": 0
+    }
+  },
+  "failures": [
+    "longer questions, four at once: 864 of 1000 answered within 1 s, under 95 of 100",
+    "very common words, one client: 45 of 100 answered within 1 s, under 95 of 100",
+    "very common words, four at once: 17 of 100 answered within 1 s, under 95 of 100"
+  ]
+}

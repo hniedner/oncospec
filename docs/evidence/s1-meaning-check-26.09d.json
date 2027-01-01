@@ -1,0 +1,2439 @@
+{
+  "state": {
+    "terminology": "ncit",
+    "version": "26.09d"
+  },
+  "model": {
+    "name": "cambridgeltl/SapBERT-from-PubMedBERT-fulltext",
+    "revision": "090663c3, ONNX 68231378, mean of the tokens, length 1, first 512 tokens"
+  },
+  "ranking": "terminology-semantic-index 1.1.0, words and meaning, postgresql/1 words=bm25 search=exact server=18, words-2",
+  "seed": 20261229,
+  "sample": "check",
+  "others": 30000,
+  "concepts": 30400,
+  "n": 200,
+  "meaning": {
+    "first": 14,
+    "in_ten": 79,
+    "neither": 121,
+    "first_percent": 7.0,
+    "in_ten_percent": 39.5,
+    "neither_percent": 60.5
+  },
+  "words": {
+    "first": 0,
+    "in_ten": 0,
+    "neither": 200,
+    "first_percent": 0.0,
+    "in_ten_percent": 0.0,
+    "neither_percent": 100.0
+  },
+  "floors": {
+    "first_percent": 0,
+    "in_ten_percent": 28
+  },
+  "answers": [
+    {
+      "code": "C143005",
+      "q": "4,4'-(2-Pyridylmethylene)diphenol Bis(hydrogen Sulfate) Disodium Salt",
+      "meaning": {
+        "place": null,
+        "first": "C76108"
+      },
+      "words": {
+        "place": null,
+        "first": "C76108"
+      }
+    },
+    {
+      "code": "C72333",
+      "q": "Green Hellebore",
+      "meaning": {
+        "place": 2,
+        "first": "C19485"
+      },
+      "words": {
+        "place": null,
+        "first": "C19485"
+      }
+    },
+    {
+      "code": "C101403",
+      "q": "PC Cell-Derived Growth Factor",
+      "meaning": {
+        "place": null,
+        "first": "C20449"
+      },
+      "words": {
+        "place": null,
+        "first": "C17322"
+      }
+    },
+    {
+      "code": "C44452",
+      "q": "Fluoroplast 4",
+      "meaning": {
+        "place": null,
+        "first": "C170576"
+      },
+      "words": {
+        "place": null,
+        "first": "C971"
+      }
+    },
+    {
+      "code": "C89768",
+      "q": "Menage a trois",
+      "meaning": {
+        "place": null,
+        "first": "C202426"
+      },
+      "words": {
+        "place": null,
+        "first": "C25514"
+      }
+    },
+    {
+      "code": "C100091",
+      "q": "Lysolecithin Acylhydrolase",
+      "meaning": {
+        "place": 2,
+        "first": "C38589"
+      },
+      "words": {
+        "place": null,
+        "first": "C38589"
+      }
+    },
+    {
+      "code": "C76861",
+      "q": "[3-(2-methylpropanoyloxymethyl)phenyl] (2S,5R,6R)-3,3-dimethyl-7-oxo-6-[(2-phenylacetyl)amino]-4-thia-1-azabicyclo[3.2.0]heptane-2-carboxylate",
+      "meaning": {
+        "place": null,
+        "first": "C239"
+      },
+      "words": {
+        "place": null,
+        "first": "C239"
+      }
+    },
+    {
+      "code": "C73886",
+      "q": "Ephedrae Herba",
+      "meaning": {
+        "place": 1,
+        "first": "C73886"
+      },
+      "words": {
+        "place": null,
+        "first": null
+      }
+    },
+    {
+      "code": "C187797",
+      "q": "Soluble CD184",
+      "meaning": {
+        "place": null,
+        "first": "C225612"
+      },
+      "words": {
+        "place": null,
+        "first": "C141267"
+      }
+    },
+    {
+      "code": "C12234",
+      "q": "ductus sublingualis",
+      "meaning": {
+        "place": 4,
+        "first": "C12698"
+      },
+      "words": {
+        "place": null,
+        "first": "C111779"
+      }
+    },
+    {
+      "code": "C80194",
+      "q": "Stromelysin 1",
+      "meaning": {
+        "place": 2,
+        "first": "C24608"
+      },
+      "words": {
+        "place": null,
+        "first": "C24608"
+      }
+    },
+    {
+      "code": "C72441",
+      "q": "Common Houseleek",
+      "meaning": {
+        "place": null,
+        "first": "C72254"
+      },
+      "words": {
+        "place": null,
+        "first": "C101763"
+      }
+    },
+    {
+      "code": "C158605",
+      "q": "Boost Breeze",
+      "meaning": {
+        "place": null,
+        "first": "C185679"
+      },
+      "words": {
+        "place": null,
+        "first": "C185679"
+      }
+    },
+    {
+      "code": "C203503",
+      "q": "AREDS Preservision",
+      "meaning": {
+        "place": null,
+        "first": "C44339"
+      },
+      "words": {
+        "place": null,
+        "first": null
+      }
+    },
+    {
+      "code": "C26213",
+      "q": "PRP8 Homolog",
+      "meaning": {
+        "place": null,
+        "first": "C52068"
+      },
+      "words": {
+        "place": null,
+        "first": "C52068"
+      }
+    },
+    {
+      "code": "C192000",
+      "q": "Sarcoma Antigen NY-SAR-88",
+      "meaning": {
+        "place": null,
+        "first": "C126616"
+      },
+      "words": {
+        "place": null,
+        "first": "C126616"
+      }
+    },
+    {
+      "code": "C150274",
+      "q": "Latrophilin Homolog 3 (Cow) Gene",
+      "meaning": {
+        "place": 8,
+        "first": "C93066"
+      },
+      "words": {
+        "place": null,
+        "first": "C157562"
+      }
+    },
+    {
+      "code": "C46001",
+      "q": "S-Mephenytoin 4-Hydroxylase",
+      "meaning": {
+        "place": null,
+        "first": "C116402"
+      },
+      "words": {
+        "place": null,
+        "first": "C66091"
+      }
+    },
+    {
+      "code": "C204878",
+      "q": "Myomin Plus",
+      "meaning": {
+        "place": null,
+        "first": "C118293"
+      },
+      "words": {
+        "place": null,
+        "first": "C203545"
+      }
+    },
+    {
+      "code": "C77395",
+      "q": "Arginine 2-mercaptoethane Sulfonate",
+      "meaning": {
+        "place": null,
+        "first": "C192"
+      },
+      "words": {
+        "place": null,
+        "first": "C192"
+      }
+    },
+    {
+      "code": "C87496",
+      "q": "Camphoricum Acidum",
+      "meaning": {
+        "place": 1,
+        "first": "C87496"
+      },
+      "words": {
+        "place": null,
+        "first": null
+      }
+    },
+    {
+      "code": "C142998",
+      "q": "1,4,5,6,8-Pentaazaacenaphthylen-3-amine, 1,5-Dihydro-5-methyl-1-beta-D-ribofuranosyl-",
+      "meaning": {
+        "place": null,
+        "first": "C1262"
+      },
+      "words": {
+        "place": null,
+        "first": "C1262"
+      }
+    },
+    {
+      "code": "C79966",
+      "q": "Natural Logarithm",
+      "meaning": {
+        "place": null,
+        "first": "C53224"
+      },
+      "words": {
+        "place": null,
+        "first": "C228321"
+      }
+    },
+    {
+      "code": "C200237",
+      "q": "AChE Q Subunit",
+      "meaning": {
+        "place": 5,
+        "first": "C96560"
+      },
+      "words": {
+        "place": null,
+        "first": "C96560"
+      }
+    },
+    {
+      "code": "C147427",
+      "q": "Pyruvic Acid",
+      "meaning": {
+        "place": 6,
+        "first": "C201430"
+      },
+      "words": {
+        "place": null,
+        "first": "C96766"
+      }
+    },
+    {
+      "code": "C15317",
+      "q": "Surgical Revision",
+      "meaning": {
+        "place": 10,
+        "first": "C172009"
+      },
+      "words": {
+        "place": null,
+        "first": "C219851"
+      }
+    },
+    {
+      "code": "C28197",
+      "q": "Minor Tanquilizer",
+      "meaning": {
+        "place": null,
+        "first": "C2115"
+      },
+      "words": {
+        "place": null,
+        "first": "C123511"
+      }
+    },
+    {
+      "code": "C7634",
+      "q": "Submesothelial Fibroma",
+      "meaning": {
+        "place": null,
+        "first": "C3041"
+      },
+      "words": {
+        "place": null,
+        "first": "C3041"
+      }
+    },
+    {
+      "code": "C72535",
+      "q": "Vegetable Sulphur",
+      "meaning": {
+        "place": null,
+        "first": "C72066"
+      },
+      "words": {
+        "place": null,
+        "first": "C72066"
+      }
+    },
+    {
+      "code": "C98364",
+      "q": "Codon 12, Gly12Ala (GGT>GCT)",
+      "meaning": {
+        "place": null,
+        "first": "C98386"
+      },
+      "words": {
+        "place": null,
+        "first": "C144694"
+      }
+    },
+    {
+      "code": "C86417",
+      "q": "Gordona rubropertincta",
+      "meaning": {
+        "place": 1,
+        "first": "C86417"
+      },
+      "words": {
+        "place": null,
+        "first": null
+      }
+    },
+    {
+      "code": "C28867",
+      "q": "Alka Seltzer",
+      "meaning": {
+        "place": 1,
+        "first": "C28867"
+      },
+      "words": {
+        "place": null,
+        "first": null
+      }
+    },
+    {
+      "code": "C29459",
+      "q": "Turrixin ST",
+      "meaning": {
+        "place": null,
+        "first": "C175469"
+      },
+      "words": {
+        "place": null,
+        "first": "C95818"
+      }
+    },
+    {
+      "code": "C30136",
+      "q": "Alferon N",
+      "meaning": {
+        "place": 9,
+        "first": "C83974"
+      },
+      "words": {
+        "place": null,
+        "first": "C80001"
+      }
+    },
+    {
+      "code": "C120581",
+      "q": "PDCD1 Homolog",
+      "meaning": {
+        "place": null,
+        "first": "C96024"
+      },
+      "words": {
+        "place": null,
+        "first": "C179393"
+      }
+    },
+    {
+      "code": "C120198",
+      "q": "Swyer Syndrome",
+      "meaning": {
+        "place": null,
+        "first": "C84730"
+      },
+      "words": {
+        "place": null,
+        "first": "C113400"
+      }
+    },
+    {
+      "code": "C17403",
+      "q": "CD2 Ligand",
+      "meaning": {
+        "place": null,
+        "first": "C97248"
+      },
+      "words": {
+        "place": null,
+        "first": "C134701"
+      }
+    },
+    {
+      "code": "C184981",
+      "q": "B(2)GCN Homolog",
+      "meaning": {
+        "place": null,
+        "first": "C29942"
+      },
+      "words": {
+        "place": null,
+        "first": "C217147"
+      }
+    },
+    {
+      "code": "C130159",
+      "q": "Granulocyte Chemotactic Protein 2",
+      "meaning": {
+        "place": null,
+        "first": "C29339"
+      },
+      "words": {
+        "place": null,
+        "first": "C29339"
+      }
+    },
+    {
+      "code": "C210261",
+      "q": "Acetic Acid",
+      "meaning": {
+        "place": 4,
+        "first": "C210323"
+      },
+      "words": {
+        "place": null,
+        "first": "C1118"
+      }
+    },
+    {
+      "code": "C34553",
+      "q": "Keratoconjunctivitis Sicca",
+      "meaning": {
+        "place": 2,
+        "first": "C94753"
+      },
+      "words": {
+        "place": null,
+        "first": "C94753"
+      }
+    },
+    {
+      "code": "C123497",
+      "q": "Streptococcus diacetilactis",
+      "meaning": {
+        "place": null,
+        "first": "C179762"
+      },
+      "words": {
+        "place": null,
+        "first": "C179762"
+      }
+    },
+    {
+      "code": "C185923",
+      "q": "TLym Help Cen Mem",
+      "meaning": {
+        "place": null,
+        "first": "C214558"
+      },
+      "words": {
+        "place": null,
+        "first": "C199773"
+      }
+    },
+    {
+      "code": "C128608",
+      "q": "Mid R PZpm",
+      "meaning": {
+        "place": 4,
+        "first": "C128602"
+      },
+      "words": {
+        "place": null,
+        "first": "C128602"
+      }
+    },
+    {
+      "code": "C115465",
+      "q": "Vend Confd Agrmnt",
+      "meaning": {
+        "place": 6,
+        "first": "C115476"
+      },
+      "words": {
+        "place": null,
+        "first": "C115476"
+      }
+    },
+    {
+      "code": "C104763",
+      "q": "Tissue Specific Transplantation Antigen 1",
+      "meaning": {
+        "place": null,
+        "first": "C188909"
+      },
+      "words": {
+        "place": null,
+        "first": "C188909"
+      }
+    },
+    {
+      "code": "C79822",
+      "q": "Allotrap 1258",
+      "meaning": {
+        "place": null,
+        "first": "C98490"
+      },
+      "words": {
+        "place": null,
+        "first": "C98490"
+      }
+    },
+    {
+      "code": "C133811",
+      "q": "Lii5-2 CTCL Tumor Antigen",
+      "meaning": {
+        "place": null,
+        "first": "C38581"
+      },
+      "words": {
+        "place": null,
+        "first": "C38581"
+      }
+    },
+    {
+      "code": "C17920",
+      "q": "CD6 Ligand",
+      "meaning": {
+        "place": 2,
+        "first": "C73127"
+      },
+      "words": {
+        "place": null,
+        "first": "C73127"
+      }
+    },
+    {
+      "code": "C72555",
+      "q": "Benjamin Tree",
+      "meaning": {
+        "place": null,
+        "first": "C72440"
+      },
+      "words": {
+        "place": null,
+        "first": "C72423"
+      }
+    },
+    {
+      "code": "C88626",
+      "q": "Immunoglobulin G1, Anti-(Human Integrin Alpha-Iib-Beta-3) Fab Fragment (Human-Mouse Monoclonal C4G1 Gamma-1-Chain), Disulfide with Human-Mouse Monoclonal C4G1 Kappa-Chain",
+      "meaning": {
+        "place": null,
+        "first": "C95792"
+      },
+      "words": {
+        "place": null,
+        "first": "C87767"
+      }
+    },
+    {
+      "code": "C47436",
+      "q": "(6R-trans)-7-(((2-(Aminomethyl)phenyl)acetyl)amino)-3-(((1-(carboxymethyl)-1H-tetrazol-5-yl)thio)methyl)-8-oxo-5-thia-1-azabicyclo(4.2.0)oct-2-ene-2-carboxylic Acid",
+      "meaning": {
+        "place": null,
+        "first": "C98226"
+      },
+      "words": {
+        "place": null,
+        "first": "C76162"
+      }
+    },
+    {
+      "code": "C72493",
+      "q": "Perfume Tree",
+      "meaning": {
+        "place": null,
+        "first": "C73958"
+      },
+      "words": {
+        "place": null,
+        "first": "C72423"
+      }
+    },
+    {
+      "code": "C38043",
+      "q": "Neutropenic Colitis",
+      "meaning": {
+        "place": 7,
+        "first": "C37262"
+      },
+      "words": {
+        "place": null,
+        "first": "C123927"
+      }
+    },
+    {
+      "code": "C79860",
+      "q": "((7-Nitro-2,3-dioxo-1,2,3,4-tetrahydroquinoxalin-5-yl)methylamino)methylphosphonic Acid",
+      "meaning": {
+        "place": null,
+        "first": "C97409"
+      },
+      "words": {
+        "place": null,
+        "first": "C72798"
+      }
+    },
+    {
+      "code": "C72339",
+      "q": "English Holly",
+      "meaning": {
+        "place": 7,
+        "first": "C72340"
+      },
+      "words": {
+        "place": null,
+        "first": "C72340"
+      }
+    },
+    {
+      "code": "C12342",
+      "q": "Corneal structure (body structure)",
+      "meaning": {
+        "place": 3,
+        "first": "C23630"
+      },
+      "words": {
+        "place": null,
+        "first": "C12246"
+      }
+    },
+    {
+      "code": "C47700",
+      "q": "Seroquel XR",
+      "meaning": {
+        "place": 1,
+        "first": "C47700"
+      },
+      "words": {
+        "place": null,
+        "first": "C42916"
+      }
+    },
+    {
+      "code": "C20893",
+      "q": "Putative Protease Inhibitor WAP5",
+      "meaning": {
+        "place": 5,
+        "first": "C17790"
+      },
+      "words": {
+        "place": null,
+        "first": "C17790"
+      }
+    },
+    {
+      "code": "C87278",
+      "q": "Nitrous Acid, 2-methylbutyl Ester, mixt. with 3-methylbutylnitrite",
+      "meaning": {
+        "place": null,
+        "first": "C120467"
+      },
+      "words": {
+        "place": null,
+        "first": "C95239"
+      }
+    },
+    {
+      "code": "C80350",
+      "q": "Spongiotic Pericytoma",
+      "meaning": {
+        "place": null,
+        "first": "C7634"
+      },
+      "words": {
+        "place": null,
+        "first": null
+      }
+    },
+    {
+      "code": "C199723",
+      "q": "TLym Cytx Cen Mem SH",
+      "meaning": {
+        "place": null,
+        "first": "C199726"
+      },
+      "words": {
+        "place": null,
+        "first": "C199729"
+      }
+    },
+    {
+      "code": "C217151",
+      "q": "Brain-Type Organic Cation Transporter",
+      "meaning": {
+        "place": 9,
+        "first": "C207903"
+      },
+      "words": {
+        "place": null,
+        "first": "C105075"
+      }
+    },
+    {
+      "code": "C12267",
+      "q": "flexura coli splenica",
+      "meaning": {
+        "place": 1,
+        "first": "C12267"
+      },
+      "words": {
+        "place": null,
+        "first": "C184688"
+      }
+    },
+    {
+      "code": "C98034",
+      "q": "2-Naphthacenecarboxamide, 4,7-bis(dimethylamino)-9-(((2,2-dimethylpropyl)amino)methyl)-1,4,4a,5,5a,6,11,12a-octahydro-3,10,12,12a- tetrahydroxy-1,11-dioxo-, (4S,4aS,5aR,12aS)-,4-methylbenzenesulfonate (1:1)",
+      "meaning": {
+        "place": null,
+        "first": "C47596"
+      },
+      "words": {
+        "place": null,
+        "first": "C47596"
+      }
+    },
+    {
+      "code": "C94748",
+      "q": "Lawn Care",
+      "meaning": {
+        "place": null,
+        "first": "C206131"
+      },
+      "words": {
+        "place": null,
+        "first": "C126244"
+      }
+    },
+    {
+      "code": "C64527",
+      "q": "ter in die",
+      "meaning": {
+        "place": 4,
+        "first": "C83581"
+      },
+      "words": {
+        "place": null,
+        "first": "C83581"
+      }
+    },
+    {
+      "code": "C171201",
+      "q": "Tubo-Ovarian Inflammatory Disease",
+      "meaning": {
+        "place": 1,
+        "first": "C171201"
+      },
+      "words": {
+        "place": null,
+        "first": "C3095"
+      }
+    },
+    {
+      "code": "C66495",
+      "q": "Thyrel Trh",
+      "meaning": {
+        "place": 4,
+        "first": "C136413"
+      },
+      "words": {
+        "place": null,
+        "first": "C136413"
+      }
+    },
+    {
+      "code": "C54082",
+      "q": "Chamaerops serrulata",
+      "meaning": {
+        "place": 3,
+        "first": "C73959"
+      },
+      "words": {
+        "place": null,
+        "first": null
+      }
+    },
+    {
+      "code": "C226812",
+      "q": "Lancet (Hollister-Stier) Puncture",
+      "meaning": {
+        "place": 6,
+        "first": "C50665"
+      },
+      "words": {
+        "place": null,
+        "first": "C15327"
+      }
+    },
+    {
+      "code": "C127195",
+      "q": "MURINE OBSTRUCTIVE UROPATHY",
+      "meaning": {
+        "place": null,
+        "first": "C34742"
+      },
+      "words": {
+        "place": null,
+        "first": "C116347"
+      }
+    },
+    {
+      "code": "C18271",
+      "q": "Melanoma Antigen gp75",
+      "meaning": {
+        "place": 6,
+        "first": "C52252"
+      },
+      "words": {
+        "place": null,
+        "first": "C52252"
+      }
+    },
+    {
+      "code": "C223114",
+      "q": "Putative Phytoene Synthase",
+      "meaning": {
+        "place": null,
+        "first": "C118211"
+      },
+      "words": {
+        "place": null,
+        "first": "C29832"
+      }
+    },
+    {
+      "code": "C20469",
+      "q": "Low-Affinity Platelet Factor IV",
+      "meaning": {
+        "place": null,
+        "first": "C2251"
+      },
+      "words": {
+        "place": null,
+        "first": "C119688"
+      }
+    },
+    {
+      "code": "C99180",
+      "q": "Infantile Fibromatosis, Non-Desmoid Type",
+      "meaning": {
+        "place": null,
+        "first": "C3742"
+      },
+      "words": {
+        "place": null,
+        "first": "C126410"
+      }
+    },
+    {
+      "code": "C190599",
+      "q": "Peptidase D",
+      "meaning": {
+        "place": 9,
+        "first": "C17799"
+      },
+      "words": {
+        "place": null,
+        "first": "C113635"
+      }
+    },
+    {
+      "code": "C115477",
+      "q": "Invstgr Reg Agrmnt",
+      "meaning": {
+        "place": null,
+        "first": "C115476"
+      },
+      "words": {
+        "place": null,
+        "first": "C115476"
+      }
+    },
+    {
+      "code": "C89749",
+      "q": "margo alveolaris",
+      "meaning": {
+        "place": 1,
+        "first": "C89749"
+      },
+      "words": {
+        "place": null,
+        "first": null
+      }
+    },
+    {
+      "code": "C72485",
+      "q": "Grass-Leaf Calamus",
+      "meaning": {
+        "place": null,
+        "first": "C72221"
+      },
+      "words": {
+        "place": null,
+        "first": "C72221"
+      }
+    },
+    {
+      "code": "C225539",
+      "q": "Mono Intermed/Lym+Mono",
+      "meaning": {
+        "place": null,
+        "first": "C189299"
+      },
+      "words": {
+        "place": null,
+        "first": "C198247"
+      }
+    },
+    {
+      "code": "C115745",
+      "q": "Third Party Set-up",
+      "meaning": {
+        "place": 7,
+        "first": "C125428"
+      },
+      "words": {
+        "place": null,
+        "first": "C125428"
+      }
+    },
+    {
+      "code": "C61705",
+      "q": "( )-(3-p-Bromphenyl-3-pyrid-2'-ylpropyl)dimethylamin",
+      "meaning": {
+        "place": 5,
+        "first": "C73322"
+      },
+      "words": {
+        "place": null,
+        "first": "C953"
+      }
+    },
+    {
+      "code": "C76108",
+      "q": "Neo Heliopan AP",
+      "meaning": {
+        "place": null,
+        "first": "C38951"
+      },
+      "words": {
+        "place": null,
+        "first": "C1202"
+      }
+    },
+    {
+      "code": "C72370",
+      "q": "Creeping Barberry",
+      "meaning": {
+        "place": 8,
+        "first": "C72291"
+      },
+      "words": {
+        "place": null,
+        "first": "C72291"
+      }
+    },
+    {
+      "code": "C854",
+      "q": "Sclerosol Intrapleural Aerosol",
+      "meaning": {
+        "place": 6,
+        "first": "C42887"
+      },
+      "words": {
+        "place": null,
+        "first": "C42887"
+      }
+    },
+    {
+      "code": "C16836",
+      "q": "Skin Fibroblast Elastase",
+      "meaning": {
+        "place": null,
+        "first": "C82026"
+      },
+      "words": {
+        "place": null,
+        "first": "C82026"
+      }
+    },
+    {
+      "code": "C47555",
+      "q": "6-(2,2-Dimethyl-5-oxo-4-phenyl-1-imidazolidinyl)-3,3-dimethyl-7-oxo-4-thia-1-azabicyclo(3.2.0)heptane-2-carboxylic Acid",
+      "meaning": {
+        "place": null,
+        "first": "C239"
+      },
+      "words": {
+        "place": null,
+        "first": "C87368"
+      }
+    },
+    {
+      "code": "C72352",
+      "q": "European Larch",
+      "meaning": {
+        "place": 4,
+        "first": "C65860"
+      },
+      "words": {
+        "place": null,
+        "first": "C107306"
+      }
+    },
+    {
+      "code": "C72745",
+      "q": "3-tert-Butyl-1-((2R,3S)-3-((2S)-3,3-dimethyl-2-(2-(methylamino)acetamido)butyramido)-2-hydroxy-4-phenylbutyl)-1-isopentylurea monohydrochloride",
+      "meaning": {
+        "place": null,
+        "first": "C29140"
+      },
+      "words": {
+        "place": null,
+        "first": "C29140"
+      }
+    },
+    {
+      "code": "C1483",
+      "q": "Beta Cellulin",
+      "meaning": {
+        "place": null,
+        "first": "C187792"
+      },
+      "words": {
+        "place": null,
+        "first": "C29610"
+      }
+    },
+    {
+      "code": "C88359",
+      "q": "Neuroendocrine Basic Polypeptide",
+      "meaning": {
+        "place": null,
+        "first": "C20124"
+      },
+      "words": {
+        "place": null,
+        "first": "C44332"
+      }
+    },
+    {
+      "code": "C28824",
+      "q": "Carbamic acid, (3-(((4-aminophenyl)sulfonyl)(2-methylpropyl)amino)-2-hydroxy-1-(- phenylmethyl)propyl)-, tetrahydro-3-furanyl ester, (3S-(3R*(1S*,2R*)))-",
+      "meaning": {
+        "place": null,
+        "first": "C65364"
+      },
+      "words": {
+        "place": null,
+        "first": "C1863"
+      }
+    },
+    {
+      "code": "C44332",
+      "q": "Rose Aniline",
+      "meaning": {
+        "place": 5,
+        "first": "C121991"
+      },
+      "words": {
+        "place": null,
+        "first": "C121991"
+      }
+    },
+    {
+      "code": "C74739",
+      "q": "Glutamic Acid",
+      "meaning": {
+        "place": 2,
+        "first": "C82933"
+      },
+      "words": {
+        "place": null,
+        "first": "C82933"
+      }
+    },
+    {
+      "code": "C38586",
+      "q": "Polypeptidyl-tRNA Translocase",
+      "meaning": {
+        "place": null,
+        "first": "C158419"
+      },
+      "words": {
+        "place": null,
+        "first": "C158419"
+      }
+    },
+    {
+      "code": "C81941",
+      "q": "Ethyl 4-(2-amino-6-((1r)-1-(4-chloro-2-(3-methyl-1h-pyrazol-1-yl)phenyl)-2,2,2-trifluoroethoxy)pryrimidin-4-yl)-l-phenylalaninate N-benzoylglycinate (1:1)",
+      "meaning": {
+        "place": null,
+        "first": "C84870"
+      },
+      "words": {
+        "place": null,
+        "first": "C84870"
+      }
+    },
+    {
+      "code": "C100098",
+      "q": "(+-)-5'-((R*)-((R*)-3-Amino-3-carboxypropyl)methylsulfonio)-5'-deoxyadenosine Hydroxide, Inner Salt",
+      "meaning": {
+        "place": null,
+        "first": "C1029"
+      },
+      "words": {
+        "place": null,
+        "first": "C29610"
+      }
+    },
+    {
+      "code": "C178642",
+      "q": "9.5S Alpha-1-Glycoprotein",
+      "meaning": {
+        "place": null,
+        "first": "C165973"
+      },
+      "words": {
+        "place": null,
+        "first": "C165973"
+      }
+    },
+    {
+      "code": "C87751",
+      "q": "(3R,5S,6E)-7-[2-Cyclopropyl-4-(P-Fluorophenyl)-3-Quinolyl]-3,5-Dihydroxy-6-Heptenoic Acid",
+      "meaning": {
+        "place": null,
+        "first": "C72731"
+      },
+      "words": {
+        "place": null,
+        "first": "C68454"
+      }
+    },
+    {
+      "code": "C84990",
+      "q": "Oxalosuccinate Decarboxylase",
+      "meaning": {
+        "place": 8,
+        "first": "C190411"
+      },
+      "words": {
+        "place": null,
+        "first": "C190411"
+      }
+    },
+    {
+      "code": "C90746",
+      "q": "Pyridinium, 4-[[[[6-(4-chlorophenoxy)hexyl]amino](cyanoamino)methylene]amino]-1-(3-oxo-2,4,7,10,13,16-hexaoxaheptadec-1-yl)-",
+      "meaning": {
+        "place": null,
+        "first": "C68931"
+      },
+      "words": {
+        "place": null,
+        "first": "C68931"
+      }
+    },
+    {
+      "code": "C1765",
+      "q": "Picras-3-en-21-oic Acid, 15-(benzoyloxy)-13,20-epoxy-1,11,12-trihydroxy-2,16-dioxo-, Methyl Ester, (1beta,11beta,12alpha,15beta)-",
+      "meaning": {
+        "place": null,
+        "first": "C1046"
+      },
+      "words": {
+        "place": null,
+        "first": "C1046"
+      }
+    },
+    {
+      "code": "C78768",
+      "q": "Benzenemethanaminium, N,N'-((3,6-dioxo-1,4-cyclohexadiene-1,4-diyl)bis(imino-3,1-propanediyl))bis(N,N-diethyl)-",
+      "meaning": {
+        "place": null,
+        "first": "C47388"
+      },
+      "words": {
+        "place": null,
+        "first": "C47388"
+      }
+    },
+    {
+      "code": "C122894",
+      "q": "ZNF397 Opposite Strand Gene",
+      "meaning": {
+        "place": 1,
+        "first": "C122894"
+      },
+      "words": {
+        "place": null,
+        "first": "C150426"
+      }
+    },
+    {
+      "code": "C95729",
+      "q": "3-Pyridinecarboxamide, N-(3-fluoro-4-((1-methyl-6-(1H-pyrazol-4-yl)-1H-indazol-5-yl)oxy)phenyl)-1-(4-fluorophenyl)-1,2-dihydro-6-methyl-2-oxo-",
+      "meaning": {
+        "place": null,
+        "first": "C103826"
+      },
+      "words": {
+        "place": null,
+        "first": "C103826"
+      }
+    },
+    {
+      "code": "C72636",
+      "q": "8-cyano-1-cyclopropyl-6-fluoro-7-[(4aS,7aS)-octahydro-6H-pyrrolo[3,4-b]pyridin-6-yl]-4-oxo-1,4-dihydoquinoline-3-carboxylic acid",
+      "meaning": {
+        "place": null,
+        "first": "C84030"
+      },
+      "words": {
+        "place": null,
+        "first": "C72731"
+      }
+    },
+    {
+      "code": "C72041",
+      "q": "Capsicum spp. Fruit",
+      "meaning": {
+        "place": 9,
+        "first": "C72040"
+      },
+      "words": {
+        "place": null,
+        "first": "C74361"
+      }
+    },
+    {
+      "code": "C81016",
+      "q": "Methyl 3-beta-hydroxy-1-alpha-H,5-alpha-H-tropan-2-beta-carboxylate, benzoate (ester) HCl",
+      "meaning": {
+        "place": null,
+        "first": "C47612"
+      },
+      "words": {
+        "place": null,
+        "first": "C47612"
+      }
+    },
+    {
+      "code": "C122289",
+      "q": "Hydatid Worm",
+      "meaning": {
+        "place": 3,
+        "first": "C84682"
+      },
+      "words": {
+        "place": null,
+        "first": "C62905"
+      }
+    },
+    {
+      "code": "C77393",
+      "q": "9-beta-D-arabinofuranosyladenine Anyhydrous",
+      "meaning": {
+        "place": 3,
+        "first": "C1094"
+      },
+      "words": {
+        "place": null,
+        "first": "C1094"
+      }
+    },
+    {
+      "code": "C98929",
+      "q": "Retinoic Acid Embryopathy",
+      "meaning": {
+        "place": 7,
+        "first": "C134630"
+      },
+      "words": {
+        "place": null,
+        "first": "C134630"
+      }
+    },
+    {
+      "code": "C669",
+      "q": "MS Contin",
+      "meaning": {
+        "place": 9,
+        "first": "C104948"
+      },
+      "words": {
+        "place": null,
+        "first": "C122168"
+      }
+    },
+    {
+      "code": "C97753",
+      "q": "Renal Carcinoma Antigen NY-REN-17",
+      "meaning": {
+        "place": null,
+        "first": "C17477"
+      },
+      "words": {
+        "place": null,
+        "first": "C132118"
+      }
+    },
+    {
+      "code": "C214510",
+      "q": "TLym Help Reg/TLym",
+      "meaning": {
+        "place": null,
+        "first": "C185928"
+      },
+      "words": {
+        "place": null,
+        "first": "C221465"
+      }
+    },
+    {
+      "code": "C54054",
+      "q": "Polski Owczarek Nizinny",
+      "meaning": {
+        "place": null,
+        "first": "C44240"
+      },
+      "words": {
+        "place": null,
+        "first": null
+      }
+    },
+    {
+      "code": "C15722",
+      "q": "expectant management",
+      "meaning": {
+        "place": null,
+        "first": "C15292"
+      },
+      "words": {
+        "place": null,
+        "first": "C115689"
+      }
+    },
+    {
+      "code": "C79129",
+      "q": "Pelemol GMB",
+      "meaning": {
+        "place": 4,
+        "first": "C1650"
+      },
+      "words": {
+        "place": null,
+        "first": null
+      }
+    },
+    {
+      "code": "C74303",
+      "q": "Devil's Walkingstick",
+      "meaning": {
+        "place": 3,
+        "first": "C28980"
+      },
+      "words": {
+        "place": null,
+        "first": "C28980"
+      }
+    },
+    {
+      "code": "C71839",
+      "q": "Everlasting Extract",
+      "meaning": {
+        "place": null,
+        "first": "C71861"
+      },
+      "words": {
+        "place": null,
+        "first": "C78849"
+      }
+    },
+    {
+      "code": "C72242",
+      "q": "Yerba mansa",
+      "meaning": {
+        "place": null,
+        "first": "C65528"
+      },
+      "words": {
+        "place": null,
+        "first": "C65528"
+      }
+    },
+    {
+      "code": "C137979",
+      "q": "p53 Activated Gene 26",
+      "meaning": {
+        "place": null,
+        "first": "C105115"
+      },
+      "words": {
+        "place": null,
+        "first": "C105115"
+      }
+    },
+    {
+      "code": "C62068",
+      "q": "Ocusert Pilo",
+      "meaning": {
+        "place": 1,
+        "first": "C62068"
+      },
+      "words": {
+        "place": null,
+        "first": null
+      }
+    },
+    {
+      "code": "C115484",
+      "q": "IntAnaly Prog",
+      "meaning": {
+        "place": 2,
+        "first": "C115483"
+      },
+      "words": {
+        "place": null,
+        "first": "C115483"
+      }
+    },
+    {
+      "code": "C74505",
+      "q": "Blue Nightshade",
+      "meaning": {
+        "place": 8,
+        "first": "C48333"
+      },
+      "words": {
+        "place": null,
+        "first": "C48333"
+      }
+    },
+    {
+      "code": "C137985",
+      "q": "Toddler Gene",
+      "meaning": {
+        "place": null,
+        "first": "C138229"
+      },
+      "words": {
+        "place": null,
+        "first": "C138229"
+      }
+    },
+    {
+      "code": "C176307",
+      "q": "Lithocholic Acid",
+      "meaning": {
+        "place": null,
+        "first": "C176308"
+      },
+      "words": {
+        "place": null,
+        "first": "C1797"
+      }
+    },
+    {
+      "code": "C87385",
+      "q": "Isopropyl (5z)-7-((1R,2R,3R,5S)-2-((1E)-3,3-Difluoro-4-Phenoxybut-1-Enyl)-3,5-Dihydroxycyclopentyl)Hept-5-Enoate",
+      "meaning": {
+        "place": null,
+        "first": "C87382"
+      },
+      "words": {
+        "place": null,
+        "first": "C68454"
+      }
+    },
+    {
+      "code": "C143123",
+      "q": "Lysine N-Methyltransferase 8",
+      "meaning": {
+        "place": null,
+        "first": "C75328"
+      },
+      "words": {
+        "place": null,
+        "first": "C215311"
+      }
+    },
+    {
+      "code": "C80286",
+      "q": "Aesculus hippocastanum Nut",
+      "meaning": {
+        "place": 2,
+        "first": "C65860"
+      },
+      "words": {
+        "place": null,
+        "first": "C65860"
+      }
+    },
+    {
+      "code": "C72451",
+      "q": "Monochilon cordifolius",
+      "meaning": {
+        "place": null,
+        "first": "C72254"
+      },
+      "words": {
+        "place": null,
+        "first": null
+      }
+    },
+    {
+      "code": "C87477",
+      "q": "Coniinum Bromatum",
+      "meaning": {
+        "place": 3,
+        "first": "C111796"
+      },
+      "words": {
+        "place": null,
+        "first": null
+      }
+    },
+    {
+      "code": "C187206",
+      "q": "Airspace Enlargement with Fibrosis",
+      "meaning": {
+        "place": null,
+        "first": "C204675"
+      },
+      "words": {
+        "place": null,
+        "first": "C82595"
+      }
+    },
+    {
+      "code": "C2124",
+      "q": "Radio Conjugates",
+      "meaning": {
+        "place": 1,
+        "first": "C2124"
+      },
+      "words": {
+        "place": null,
+        "first": "C16588"
+      }
+    },
+    {
+      "code": "C97280",
+      "q": "Growth Factor Independent 2 Gene",
+      "meaning": {
+        "place": null,
+        "first": "C176510"
+      },
+      "words": {
+        "place": null,
+        "first": "C212827"
+      }
+    },
+    {
+      "code": "C82024",
+      "q": "Chemokine Ligand 4",
+      "meaning": {
+        "place": null,
+        "first": "C81952"
+      },
+      "words": {
+        "place": null,
+        "first": "C81952"
+      }
+    },
+    {
+      "code": "C15696",
+      "q": "Ablation, Radiosurgical",
+      "meaning": {
+        "place": 4,
+        "first": "C116643"
+      },
+      "words": {
+        "place": null,
+        "first": "C116643"
+      }
+    },
+    {
+      "code": "C202805",
+      "q": "Deodorants (underarm), sprays [Personal cleanliness]",
+      "meaning": {
+        "place": 2,
+        "first": "C202811"
+      },
+      "words": {
+        "place": null,
+        "first": "C202811"
+      }
+    },
+    {
+      "code": "C79880",
+      "q": "Bisbutyl Thiamine",
+      "meaning": {
+        "place": 4,
+        "first": "C219473"
+      },
+      "words": {
+        "place": null,
+        "first": "C34418"
+      }
+    },
+    {
+      "code": "C74903",
+      "q": "Ascorbic Acid",
+      "meaning": {
+        "place": 2,
+        "first": "C285"
+      },
+      "words": {
+        "place": null,
+        "first": "C285"
+      }
+    },
+    {
+      "code": "C97940",
+      "q": "{(1R)-1-[(2,5-dichlorobenzamido)acetamido]-3-methylbutyl}boronic Acid",
+      "meaning": {
+        "place": null,
+        "first": "C156730"
+      },
+      "words": {
+        "place": null,
+        "first": "C87496"
+      }
+    },
+    {
+      "code": "C98938",
+      "q": "Owren Disease",
+      "meaning": {
+        "place": null,
+        "first": "C84748"
+      },
+      "words": {
+        "place": null,
+        "first": "C123015"
+      }
+    },
+    {
+      "code": "C213361",
+      "q": "2-Pyrazinecarboxamide, 3-((4-(1-(((3S)-1-(2-(2,6-Dioxo-3-piperidinyl)-2,3-dihydro-1,3-dioxo-1H-isoindol-5-yl)-3-pyrrolidinyl)methyl)-4-piperidinyl)phenyl)amino)-5-(1-piperidinyl)-",
+      "meaning": {
+        "place": null,
+        "first": "C147044"
+      },
+      "words": {
+        "place": null,
+        "first": "C115110"
+      }
+    },
+    {
+      "code": "C4001",
+      "q": "Mastitis Carcinomatosa",
+      "meaning": {
+        "place": 2,
+        "first": "C26709"
+      },
+      "words": {
+        "place": null,
+        "first": "C26709"
+      }
+    },
+    {
+      "code": "C154130",
+      "q": "Taki Taki",
+      "meaning": {
+        "place": null,
+        "first": "C219292"
+      },
+      "words": {
+        "place": null,
+        "first": null
+      }
+    },
+    {
+      "code": "C199311",
+      "q": "Redsenol-1 Plus",
+      "meaning": {
+        "place": null,
+        "first": "C118293"
+      },
+      "words": {
+        "place": null,
+        "first": "C203545"
+      }
+    },
+    {
+      "code": "C44440",
+      "q": "Mineral Wool",
+      "meaning": {
+        "place": 7,
+        "first": "C156868"
+      },
+      "words": {
+        "place": null,
+        "first": "C109445"
+      }
+    },
+    {
+      "code": "C86391",
+      "q": "CDC Enteric Group 40",
+      "meaning": {
+        "place": null,
+        "first": "C86487"
+      },
+      "words": {
+        "place": null,
+        "first": "C86359"
+      }
+    },
+    {
+      "code": "C95232",
+      "q": "Cis-4-Cyano-4-(3-(Cyclopentyloxy)-4-Methoxyphenyl)Cyclohexanecarboxylic Acid",
+      "meaning": {
+        "place": null,
+        "first": "C47582"
+      },
+      "words": {
+        "place": null,
+        "first": "C47582"
+      }
+    },
+    {
+      "code": "C86933",
+      "q": "Not Responsive",
+      "meaning": {
+        "place": 4,
+        "first": "C39752"
+      },
+      "words": {
+        "place": null,
+        "first": "C39752"
+      }
+    },
+    {
+      "code": "C87689",
+      "q": "Mesoxalonitrile (+/-)-(P-(1,4,5,6-Tetrahydro-4-Methyl-6-Oxo-3-Pyridazinyl)Phenyl)Hydrazone",
+      "meaning": {
+        "place": null,
+        "first": "C166954"
+      },
+      "words": {
+        "place": null,
+        "first": "C95125"
+      }
+    },
+    {
+      "code": "C171321",
+      "q": "Rpn13 Homolog",
+      "meaning": {
+        "place": null,
+        "first": "C114343"
+      },
+      "words": {
+        "place": null,
+        "first": "C112898"
+      }
+    },
+    {
+      "code": "C177187",
+      "q": "Chromosome 5 Open Reading Frame 7",
+      "meaning": {
+        "place": null,
+        "first": "C156799"
+      },
+      "words": {
+        "place": null,
+        "first": "C156799"
+      }
+    },
+    {
+      "code": "C125693",
+      "q": "Familial Hypotransferrinemia",
+      "meaning": {
+        "place": 3,
+        "first": "C26955"
+      },
+      "words": {
+        "place": null,
+        "first": "C127160"
+      }
+    },
+    {
+      "code": "C171099",
+      "q": "Bi1 Procare",
+      "meaning": {
+        "place": null,
+        "first": "C150182"
+      },
+      "words": {
+        "place": null,
+        "first": null
+      }
+    },
+    {
+      "code": "C184359",
+      "q": "BLym Mem NSw",
+      "meaning": {
+        "place": 8,
+        "first": "C228190"
+      },
+      "words": {
+        "place": null,
+        "first": "C228190"
+      }
+    },
+    {
+      "code": "C38964",
+      "q": "Antigen NY-CO-4",
+      "meaning": {
+        "place": null,
+        "first": "C208035"
+      },
+      "words": {
+        "place": null,
+        "first": "C146917"
+      }
+    },
+    {
+      "code": "C152070",
+      "q": "(5Z,13E,15S)-9alpha,11alpha,15-trihydroxyprosta-5,13-dien-1-oic acid",
+      "meaning": {
+        "place": 4,
+        "first": "C121971"
+      },
+      "words": {
+        "place": null,
+        "first": "C121971"
+      }
+    },
+    {
+      "code": "C44346",
+      "q": "Vinyl Bromide",
+      "meaning": {
+        "place": null,
+        "first": "C76738"
+      },
+      "words": {
+        "place": null,
+        "first": "C166748"
+      }
+    },
+    {
+      "code": "C82295",
+      "q": "AMINOPROMAZINE MONOFUMARATE",
+      "meaning": {
+        "place": 1,
+        "first": "C82295"
+      },
+      "words": {
+        "place": null,
+        "first": null
+      }
+    },
+    {
+      "code": "C105579",
+      "q": "Internal Thorax",
+      "meaning": {
+        "place": 9,
+        "first": "C4565"
+      },
+      "words": {
+        "place": null,
+        "first": "C161508"
+      }
+    },
+    {
+      "code": "C212955",
+      "q": "Presenilin-Stabilization Factor-Like",
+      "meaning": {
+        "place": null,
+        "first": "C104809"
+      },
+      "words": {
+        "place": null,
+        "first": "C104809"
+      }
+    },
+    {
+      "code": "C28447",
+      "q": "Centric Fusion",
+      "meaning": {
+        "place": null,
+        "first": "C16401"
+      },
+      "words": {
+        "place": null,
+        "first": "C16401"
+      }
+    },
+    {
+      "code": "C47684",
+      "q": "Pregna-1,4-diene-3,20-dione, 17-((ethoxycarbonyl)oxy)-11-hydroxy-21-(1-oxopropoxy)-,(11beta)-",
+      "meaning": {
+        "place": null,
+        "first": "C98251"
+      },
+      "words": {
+        "place": null,
+        "first": "C29056"
+      }
+    },
+    {
+      "code": "C104130",
+      "q": "CD197 Antigen",
+      "meaning": {
+        "place": null,
+        "first": "C25778"
+      },
+      "words": {
+        "place": null,
+        "first": "C268"
+      }
+    },
+    {
+      "code": "C116916",
+      "q": "Parry-Romberg Syndrome",
+      "meaning": {
+        "place": null,
+        "first": "C84886"
+      },
+      "words": {
+        "place": null,
+        "first": "C113400"
+      }
+    },
+    {
+      "code": "C142282",
+      "q": "Soluble CD25",
+      "meaning": {
+        "place": null,
+        "first": "C51362"
+      },
+      "words": {
+        "place": null,
+        "first": "C51362"
+      }
+    },
+    {
+      "code": "C173523",
+      "q": "Glucophage XR",
+      "meaning": {
+        "place": 3,
+        "first": "C80554"
+      },
+      "words": {
+        "place": null,
+        "first": "C42916"
+      }
+    },
+    {
+      "code": "C191212",
+      "q": "Soluble CD66e",
+      "meaning": {
+        "place": 7,
+        "first": "C191290"
+      },
+      "words": {
+        "place": null,
+        "first": "C191290"
+      }
+    },
+    {
+      "code": "C1160",
+      "q": "Merrem I.V.",
+      "meaning": {
+        "place": 1,
+        "first": "C1160"
+      },
+      "words": {
+        "place": null,
+        "first": "C33508"
+      }
+    },
+    {
+      "code": "C72383",
+      "q": "German evening primrose",
+      "meaning": {
+        "place": 2,
+        "first": "C64936"
+      },
+      "words": {
+        "place": null,
+        "first": "C64936"
+      }
+    },
+    {
+      "code": "C78063",
+      "q": "1-Methyl-3-pyrrolidyl Benzilate Methobromide",
+      "meaning": {
+        "place": null,
+        "first": "C87445"
+      },
+      "words": {
+        "place": null,
+        "first": "C87445"
+      }
+    },
+    {
+      "code": "C98883",
+      "q": "L-Arginine, D-arginyl-L-arginyl-L-prolyl-trans-4-hydroxy-L-prolylglycyl-3-(2-thienyl)-L-alanyl-L-seryl-D-1,2,3,4-tetrahydro-3-isoquinolinecarbonyl-L-(2alpha,3abeta,7abeta)-octahydro-1H-indole-2-carbonyl-",
+      "meaning": {
+        "place": null,
+        "first": "C82600"
+      },
+      "words": {
+        "place": null,
+        "first": "C2195"
+      }
+    },
+    {
+      "code": "C76382",
+      "q": "Stomatococcus mucilaginosus",
+      "meaning": {
+        "place": 2,
+        "first": "C86727"
+      },
+      "words": {
+        "place": null,
+        "first": "C86727"
+      }
+    },
+    {
+      "code": "C77892",
+      "q": "9,10-Didehydroepothilone D",
+      "meaning": {
+        "place": null,
+        "first": "C491"
+      },
+      "words": {
+        "place": null,
+        "first": "C163561"
+      }
+    },
+    {
+      "code": "C98139",
+      "q": "2H-1,4-Benzodiazepin-2-one, 1,3-dihydro-7-bromo-5-(2-chlorophenyl)-",
+      "meaning": {
+        "place": null,
+        "first": "C619"
+      },
+      "words": {
+        "place": null,
+        "first": "C619"
+      }
+    },
+    {
+      "code": "C200",
+      "q": "Muco Sanigen",
+      "meaning": {
+        "place": 3,
+        "first": "C246"
+      },
+      "words": {
+        "place": null,
+        "first": null
+      }
+    },
+    {
+      "code": "C87728",
+      "q": "N-(5-(4-Bromophenyl)-6-(2-((5-Bromopyrimidin-2-Yl)Oxi)Ethoxy)Pyrimidin-4-Yl)-N'-Propylsulfuric Diamide",
+      "meaning": {
+        "place": null,
+        "first": "C87598"
+      },
+      "words": {
+        "place": null,
+        "first": "C48378"
+      }
+    },
+    {
+      "code": "C73890",
+      "q": "Glehniae Raix",
+      "meaning": {
+        "place": 1,
+        "first": "C73890"
+      },
+      "words": {
+        "place": null,
+        "first": null
+      }
+    },
+    {
+      "code": "C114982",
+      "q": "1,1-Dimethylethyl ((1S)-1-(((2S,4R)-4-(7-chloro-4methoxyisoquinolin-1-yloxy)-2- (((1R,2S)-1-((cyclopropylsulfonyl)carbamoyl)-2-ethenylcyclopropyl)carbamoyl) pyrrolidin-1-yl)carbonyl)-2,2-dimethylpropyl)carbamate",
+      "meaning": {
+        "place": null,
+        "first": "C118505"
+      },
+      "words": {
+        "place": null,
+        "first": "C171616"
+      }
+    },
+    {
+      "code": "C118614",
+      "q": "CD111 Antigen",
+      "meaning": {
+        "place": null,
+        "first": "C118613"
+      },
+      "words": {
+        "place": null,
+        "first": "C118613"
+      }
+    },
+    {
+      "code": "C47453",
+      "q": "4-Oxa-1-azabicyclo(3.2.0)heptane-2-carboxylic acid, 3-(2-hydroxyethylidene)-7-oxo-, Monopotassium Salt,(2R-(2alpha,3Z,5alpha))-",
+      "meaning": {
+        "place": null,
+        "first": "C95169"
+      },
+      "words": {
+        "place": null,
+        "first": "C95169"
+      }
+    },
+    {
+      "code": "C171819",
+      "q": "Polyoxidonium (TM)",
+      "meaning": {
+        "place": null,
+        "first": "C14483"
+      },
+      "words": {
+        "place": null,
+        "first": "C14483"
+      }
+    },
+    {
+      "code": "C76376",
+      "q": "CDC Group EO-1",
+      "meaning": {
+        "place": null,
+        "first": "C119313"
+      },
+      "words": {
+        "place": null,
+        "first": "C119313"
+      }
+    },
+    {
+      "code": "C81824",
+      "q": "NHANES III",
+      "meaning": {
+        "place": null,
+        "first": "C139749"
+      },
+      "words": {
+        "place": null,
+        "first": "C139749"
+      }
+    },
+    {
+      "code": "C20685",
+      "q": "Chromogranin C",
+      "meaning": {
+        "place": 3,
+        "first": "C147080"
+      },
+      "words": {
+        "place": null,
+        "first": "C153223"
+      }
+    },
+    {
+      "code": "C82343",
+      "q": "mucus colitis",
+      "meaning": {
+        "place": null,
+        "first": "C37262"
+      },
+      "words": {
+        "place": null,
+        "first": "C37262"
+      }
+    },
+    {
+      "code": "C84323",
+      "q": "Ecto-Nicotinamide Adenine Dinucleotide Glycohydrolase",
+      "meaning": {
+        "place": 10,
+        "first": "C200904"
+      },
+      "words": {
+        "place": null,
+        "first": "C200904"
+      }
+    },
+    {
+      "code": "C131855",
+      "q": "Accelerated Starvation",
+      "meaning": {
+        "place": null,
+        "first": "C28263"
+      },
+      "words": {
+        "place": null,
+        "first": "C28263"
+      }
+    },
+    {
+      "code": "C170266",
+      "q": "2-Propenamide, N-(2-((2-(dimethylamino)ethyl)methylamino)-4-methoxy-5-((4-(1-methyl-1H-indol-3-yl)-2-pyrimidinyl)amino)phenyl)-, Methanesulfonate (1:1)",
+      "meaning": {
+        "place": null,
+        "first": "C148147"
+      },
+      "words": {
+        "place": null,
+        "first": "C148147"
+      }
+    },
+    {
+      "code": "C17276",
+      "q": "N-Benzoylarginine-Beta-Naphthylamide Hydrolase",
+      "meaning": {
+        "place": null,
+        "first": "C17516"
+      },
+      "words": {
+        "place": null,
+        "first": "C17516"
+      }
+    },
+    {
+      "code": "C12564",
+      "q": "Stellate Sinusoidal Macrophage",
+      "meaning": {
+        "place": null,
+        "first": "C32467"
+      },
+      "words": {
+        "place": null,
+        "first": "C32467"
+      }
+    },
+    {
+      "code": "C100065",
+      "q": "Compritol 888 ATO",
+      "meaning": {
+        "place": null,
+        "first": "C77823"
+      },
+      "words": {
+        "place": null,
+        "first": "C77823"
+      }
+    },
+    {
+      "code": "C4922",
+      "q": "Diverticular Disorder",
+      "meaning": {
+        "place": 4,
+        "first": "C173799"
+      },
+      "words": {
+        "place": null,
+        "first": "C172036"
+      }
+    },
+    {
+      "code": "C72228",
+      "q": "Century Plant",
+      "meaning": {
+        "place": 2,
+        "first": "C72552"
+      },
+      "words": {
+        "place": null,
+        "first": "C72552"
+      }
+    },
+    {
+      "code": "C75772",
+      "q": "Anthrax Vaccine Adsorbed",
+      "meaning": {
+        "place": null,
+        "first": "C114990"
+      },
+      "words": {
+        "place": null,
+        "first": "C114990"
+      }
+    },
+    {
+      "code": "C227743",
+      "q": "Paraneoplastic Antigen Gene",
+      "meaning": {
+        "place": null,
+        "first": "C20817"
+      },
+      "words": {
+        "place": null,
+        "first": "C20817"
+      }
+    },
+    {
+      "code": "C99555",
+      "q": "(2S-(2alpha,6beta(R*)))-6-((1-(Ethoxycarbonyl)-3-phenylpropyl)amino)tetrahydro-5-oxo-2-(2-thienyl)-1,4-thiazepine-4(5H)-acetic Acid",
+      "meaning": {
+        "place": null,
+        "first": "C28865"
+      },
+      "words": {
+        "place": null,
+        "first": "C28865"
+      }
+    },
+    {
+      "code": "C12420",
+      "q": "voice box",
+      "meaning": {
+        "place": null,
+        "first": "C12428"
+      },
+      "words": {
+        "place": null,
+        "first": "C191176"
+      }
+    },
+    {
+      "code": "C63505",
+      "q": "Kinesin Family Member 4A",
+      "meaning": {
+        "place": 7,
+        "first": "C191840"
+      },
+      "words": {
+        "place": null,
+        "first": "C104357"
+      }
+    }
+  ],
+  "failures": []
+}
