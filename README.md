@@ -346,7 +346,7 @@ uv run python -m scripts.check_a8 data/states/ncit-26.09d a8.json --base-url htt
 ```
 
 `scripts.check_a8_filters`, called the same way, holds the narrowed searches to the files: by stage, status, property and
-value set.
+value set. `scripts.check_s1_filters` does the same for the search by meaning, and needs a service that has it.
 
 ## Sources of the specification
 
