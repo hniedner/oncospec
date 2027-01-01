@@ -5,4 +5,7 @@
 	let { data }: PageProps = $props();
 </script>
 
-<Start release={data.release} answer={data.answer} asked={data.asked} />
+<!-- Made anew for another release, as a tree is the release's own. -->
+{#key data.tree}
+	<Start release={data.release} tree={data.tree} count={data.count} apart={data.apart} asked={data.asked} />
+{/key}

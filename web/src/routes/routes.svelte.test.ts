@@ -107,13 +107,24 @@ test('a release that is not loaded and a text that is no code are no pages', asy
 	expect(await run(loadConcept, { ...inside, params: { code: 'C9' } })).toMatchObject({ kind: 'absent' });
 });
 
+test('a start page that is loaded again is the one left, and a read that failed is not kept', async () => {
+	const release = { ...now, version: '26.10a' };
+	const event = { parent: parent({ release }) };
+	await expect(run(loadReleaseStart, event)).rejects.toBeInstanceOf(ProblemError);
+
+	const fetch = vi.fn(() => Promise.resolve(Response.json({ license, topConcepts: [] })));
+	const first = await run(loadReleaseStart, { ...event, fetch });
+	expect(await run(loadReleaseStart, { ...event, fetch })).toEqual(first);
+	expect(fetch).toHaveBeenCalledTimes(1);
+});
+
 test('the routes show what they loaded', async () => {
 	const start = await run(loadStart, { parent: parent({ releases: [now] }) });
 	for (const route of [StartRoute, ReleaseStart]) {
 		const { unmount } = render(route, {
 			props: { data: start as never, params: {} as never }
 		});
-		expect(screen.getByRole('heading', { name: 'Top concepts' })).toBeTruthy();
+		expect(screen.getByRole('heading', { name: 'Browse all concepts' })).toBeTruthy();
 		unmount();
 	}
 	const data = await run(loadConcept, { parent: parent({ release: now }), params: { code: 'C9' } });
