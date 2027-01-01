@@ -416,7 +416,7 @@ class Check:
             for client in clients:
                 client.connection.close()
 
-    def _judged(self, name: str, answers: list[tuple[str, int, float]]) -> dict[str, Any]:
+    def _timed(self, name: str, answers: list[tuple[str, int, float]]) -> dict[str, Any]:
         refused = sum(status == http.HTTPStatus.SERVICE_UNAVAILABLE for _, status, _ in answers)
         self.failures.extend(
             f'{name}: {text!r}: HTTP {status}'
@@ -424,10 +424,16 @@ class Check:
             if status not in {http.HTTPStatus.OK, http.HTTPStatus.SERVICE_UNAVAILABLE}
         )
         within = sum(status == http.HTTPStatus.OK and seconds * 1000 <= LIMIT_MS for _, status, seconds in answers)
-        if within * 100 < _WITHIN * len(answers):
-            self.failures.append(f'{name}: {within} of {len(answers)} answered within 1 s, under {_WITHIN} of 100')
         times = [seconds for _, _, seconds in answers]
         return {**timed_summary(times), 'within': within, 'refused': refused}
+
+    def _judged(self, name: str, answers: list[tuple[str, int, float]]) -> dict[str, Any]:
+        part = self._timed(name, answers)
+        if part['within'] * 100 < _WITHIN * len(answers):
+            self.failures.append(
+                f'{name}: {part["within"]} of {len(answers)} answered within 1 s, under {_WITHIN} of 100'
+            )
+        return part
 
     def speed(self, questions: list[str], common: list[str], passes: int) -> dict[str, Any]:
         """The timed parts. The questions were asked before; the common texts are warmed up and compared here."""

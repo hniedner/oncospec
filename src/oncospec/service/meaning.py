@@ -221,29 +221,43 @@ class Meaning:
     async def _found(
         self, index: MeaningIndex, text: str, offset: int, until: float, answer: dict[str, str]
     ) -> Nearest:
+        await self._place(text, until, answer)
         try:
-            require_searchable(text)
-            async with asyncio.timeout_at(until - (1 - WAIT) * TIME_LIMITS['S1']):
-                _ = await self._free.acquire()
             searching = asyncio.get_running_loop().run_in_executor(self._threads, _search, index, text, offset)
             searching.add_done_callback(self._ended)
             async with asyncio.timeout_at(until):
                 found = await asyncio.shield(searching)
         except QueryError as error:
             raise ProblemError('invalid-request', f"the query's q cannot be searched: {error}", answer) from error
-        except (TimeoutError, SearchError) as error:
-            raise _no_answer(str(error) or f'no answer within {TIME_LIMITS["S1"]} s', answer) from error
+        except SearchError as error:
+            raise _no_answer(str(error), answer) from error
+        except TimeoutError as error:
+            # Small words are what costs most (D44).
+            detail = 'the search took too long; try fewer or rarer words, or again later'
+            raise _no_answer(f'no answer within {TIME_LIMITS["S1"]} s', answer, detail) from error
         return found
+
+    async def _place(self, text: str, until: float, answer: dict[str, str]) -> None:
+        """Take one of the four places for `text`, if it can be searched at all."""
+        try:
+            require_searchable(text)
+            async with asyncio.timeout_at(until - (1 - WAIT) * TIME_LIMITS['S1']):
+                _ = await self._free.acquire()
+        except QueryError as error:
+            raise ProblemError('invalid-request', f"the query's q cannot be searched: {error}", answer) from error
+        except TimeoutError as error:
+            raise _no_answer('no free place', answer) from error
 
     def _ended(self, searching: asyncio.Future[Nearest]) -> None:
         self._free.release()
         _ = searching.cancelled() or searching.exception()  # taken here: its request may be gone
 
 
-def _no_answer(reason: str, answer: dict[str, str]) -> ProblemError:
+def _no_answer(
+    reason: str, answer: dict[str, str], detail: str = 'the search has no answer now; try again later'
+) -> ProblemError:
     """The problem for the caller; `reason` is for the log alone."""
     LOG.warning('no search (%s): %s', TRACE.get(), reason)
-    detail = 'the search has no answer now; try again later'
     return ProblemError('search-unavailable', detail, answer, {'Retry-After': RETRY_AFTER})
 
 

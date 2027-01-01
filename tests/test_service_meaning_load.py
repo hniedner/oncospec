@@ -160,8 +160,9 @@ def test_a_search_past_the_limit_is_unavailable_and_keeps_its_place_until_it_end
         model.release()
         assert model.wait_idle()
 
-    for response in (*late, further):
-        _ = assert_problem(response, '/problems/search-unavailable')
+    said = [assert_problem(response, '/problems/search-unavailable')['detail'] for response in (*late, further)]
+    too_long = 'the search took too long; try fewer or rarer words, or again later'
+    assert said == [too_long] * PLACES + ['the search has no answer now; try again later']
     assert began == PLACES
     monkeypatch.setitem(service.TIME_LIMITS, 'S1', LONG)
     _all_places_are_free(client, model)

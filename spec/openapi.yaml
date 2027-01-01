@@ -1983,8 +1983,9 @@ paths:
 
         Four searches run at once. One that finds no free place, and still has none when a quarter of the operation's
         time limit has passed since the request began, or that has no answer within the whole, is
-        `/problems/search-unavailable`; where the content store was the one waited for last, it is
-        `/problems/store-unavailable`.
+        `/problems/search-unavailable`. Small words such as "of" and "the", which stand in very many texts, cost the
+        most time: fewer or rarer words help, as the problem then says. Where the content store was the one waited for
+        last, it is `/problems/store-unavailable`.
       parameters:
         - $ref: '#/components/parameters/searchText'
         - $ref: '#/components/parameters/searchedTypes'

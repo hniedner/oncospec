@@ -181,6 +181,21 @@ test.each([
 	if ('release' in error) expect(links).toEqual(['/ncit@26.09d/concepts/C15', '/ncit@26.08e/concepts/C15']);
 });
 
+test.each([
+	['/ncit@26.09d/search?q=of+the+skin', true],
+	['/ncit@26.09d/concepts/C15', false]
+])('at %s a service that is away says what makes a search faster: %s', (path, told) => {
+	Object.assign(kit.page, {
+		url: new URL(path, 'http://localhost'),
+		error: { failure: 'away', message: 'x' },
+		data: { releases: [now] },
+		params: {}
+	});
+	render(Failure);
+
+	expect(document.body.textContent.includes('fewer or rarer words')).toBe(told);
+});
+
 test('two terminologies with one version are each offered for a release that is not loaded', () => {
 	const other: Release = { terminology: 'mged', version: now.version, current: true };
 	Object.assign(kit.page, {

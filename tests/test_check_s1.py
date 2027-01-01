@@ -385,11 +385,39 @@ def test_both_parts_are_timed_alone_and_four_at_once(check: Run) -> None:
 
     assert (status, report['failures']) == (0, [])
     common = len(check_a8.State(check.directory).common_texts())
-    assert {name: (part['n'], part['within']) for name, part in report['speed'].items()} == {
+    speed = {name: part for name, part in report['speed'].items() if not name.startswith('sentences')}
+    assert {name: (part['n'], part['within']) for name, part in speed.items()} == {
         f'{name}, {way}': (count, count)
         for name, count in (('longer questions', 2 * a8.FEW), ('very common words', 2 * common))
         for way in ('one client', 'four at once')
     }
+
+
+@pytest.mark.parametrize(
+    ('words', 'length', 'asked'),
+    [(19, 1, False), (20, 1, True), (40, 1, True), (41, 1, False), (40, 4, True), (40, 5, False)],
+    ids=['19 words', '20 words', '40 words', '41 words', '199 characters', '239 characters'],
+)
+def test_definitions_that_are_sentences_are_asked_and_their_time_is_not_judged(
+    check: Run, words: int, length: int, asked: bool
+) -> None:
+    """Given a definition of 20 to 40 words that fits into a question, when the check is timed, then the definition is
+    asked alone and four at once, and the time is reported and no failure, however long it is (D44). Any other is
+    not asked."""
+    sentence = ' '.join(['z' * length] * words)
+    path = check.directory / 'concepts.jsonl'
+    first, *others = path.read_text(encoding='utf-8').splitlines()
+    concept = json.loads(first)
+    concept['annotations'].append({'code': 'P97', 'value': sentence, 'qualifiers': []})
+    _ = path.write_text('\n'.join([json.dumps(concept), *others]) + '\n', encoding='utf-8')
+    check.seconds = lambda text, _beside: 1.5 if text == sentence else 0.002
+
+    status, report = check('--passes', '2')
+
+    assert (status, report['failures']) == (0, [])
+    for way in ('one client', 'four at once'):
+        part = report['speed'][f'sentences, {way}']
+        assert (part['n'], part['within'], part['refused']) == ((2, 0, 0) if asked else (0, 0, 0))
 
 
 def test_a_timed_answer_that_differs_fails(check: Run) -> None:

@@ -30,6 +30,9 @@ A failure is:
 - unless `--untimed`, fewer than 95 of 100 answers within 1 s, judged as in A8 for the three-word questions and for the
   20 texts of very common words, by one client and over four connections at once. A 503 counts as not within 1 s.
 
+Whole sentences are timed in the same two ways and not judged: small words such as "of" make them slower than 1 s (D44).
+They are 20 definitions of 20 to 40 words that fit into a question, drawn by the seed.
+
 The first question after the start is asked once before all others, and its status and time are reported without being
 judged. The report gives A8's head, the `model` and `ranking` of the answers, `first_after_start`, `kinds`, `walks`,
 `speed` (empty if untimed) and every `failures`. Exit 1 if there is a failure.
@@ -39,6 +42,7 @@ import http
 import json
 import math
 import os
+import random
 import sys
 from typing import TYPE_CHECKING
 from typing import Any
@@ -69,6 +73,10 @@ TEXTS: Final = ('P108', 'P90', 'P97', 'P325')
 OFFERED: Final = 100
 _WALKED: Final = (check_a8.NAME, check_a8.THREE, check_a8.MISSPELT)
 """The kinds whose first question is walked to its end."""
+_LONGEST: Final = 200
+"""The characters a question may have (`searchText` in the contract)."""
+_SENTENCE: Final = range(20, 41)
+_SENTENCES: Final = 20
 _BESIDE_THE_ITEM: Final = frozenset({'type', 'childCount', 'found', 'matched', 'text'})
 
 type Texts = dict[str, list[tuple[str, str]]]
@@ -211,6 +219,10 @@ class _Check(check_a8.Check):
         offered = pages[0]['offered'] if pages else None
         return {'q': text, 'offered': offered, 'pages': len(pages), 'served': len(served)}
 
+    def sentences(self, asked: list[str]) -> dict[str, Any]:
+        ways = (('one client', self._alone), ('four at once', self._at_once))
+        return {f'sentences, {way}': self._timed(f'sentences, {way}', ask(asked)) for way, ask in ways}
+
     def _walk_failures(self, pages: list[dict[str, Any]]) -> list[str]:
         """Failures of a list walked to its end."""
         failures = [
@@ -224,6 +236,17 @@ class _Check(check_a8.Check):
         if len(served) != self.offered:
             failures.append(f'{len(served)} served, {self.offered} offered')
         return failures
+
+
+def sentences_of(texts: Texts) -> list[str]:
+    """Definitions as people write a sentence: 20 to 40 words in the 200 characters that a question may have."""
+    fit = sorted(
+        text
+        for some in texts.values()
+        for kind, text in some
+        if kind == 'P97' and len(text) <= _LONGEST and len(text.split()) in _SENTENCE
+    )
+    return random.Random(check_a8.SEED).sample(fit, min(_SENTENCES, len(fit)))  # noqa: S311 - a sample, no secret
 
 
 def run(options: argparse.Namespace) -> dict[str, Any]:
@@ -243,6 +266,8 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
         before = os.getloadavg()
         longer = [text for _, text in questions[check_a8.THREE]]
         speed = {} if options.untimed else check.speed(longer, state.common_texts(), options.passes)
+        if not options.untimed:
+            speed |= check.sentences(sentences_of(texts) * options.passes)
     finally:
         check.client.connection.close()
     return {

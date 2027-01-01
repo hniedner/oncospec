@@ -45,6 +45,7 @@
 <h1 tabindex="-1">{heading}</h1>
 {#if failure}
 	<p>{FAILURES[failure][1] || page.error?.message}</p>
+	{#if failure === 'away' && searchedText(page.url)}<p>A search for fewer or rarer words takes less time.</p>{/if}
 	<button
 		type="button"
 		onclick={() => {
