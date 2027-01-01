@@ -165,11 +165,11 @@ def test_every_setting_that_changes_a_vector_changes_the_revision() -> None:
 
 def test_other_settings_are_what_the_model_then_does(folder: Path) -> None:
     """Given settings with a word before each text, another before each question and two tokens at most, then a text and
-    a question are read so, and the model goes by its own name."""
+    a question are read so, and the model goes by its own name and revision."""
     settings = replace(model.SETTINGS, model='another/model', longest=2, before_text='w9 ', before_question='w30 ')
 
     other = model.Model(folder, settings=settings)
 
     assert list(other.embed(['w1 w2'])[0]) == pytest.approx(_expected('w9 w1'))
     assert list(other.embed_query('w1 w2')) == pytest.approx(_expected('w30 w1'))
-    assert (other.model, other.longest_input) == ('another/model', '2 tokens')
+    assert (other.model, other.longest_input, other.revision) == ('another/model', '2 tokens', settings.revision)
