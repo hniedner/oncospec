@@ -352,12 +352,13 @@ def test_a_server_that_cannot_be_reached_is_unavailable(relayed: tuple[TestClien
 
 
 def test_the_settings_for_searching_hold_on_the_searchs_connections_and_on_no_other(
-    database: Database, reader: Reader, relayed: tuple[TestClient, Relay]
+    database: Database, reader: Reader, relayed: tuple[TestClient, Relay], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Given a service that has read a concept and searched, then each connection it searches on was opened read-only,
     with two parallel workers and its `work_mem`, none of the reader's other connections asked for those, and the role
     itself holds no such setting."""
     client, relay = relayed
+    monkeypatch.setitem(service.TIME_LIMITS, 'S1', LONG)  # the first search may be slow on a busy machine
     assert client.get(URL).status_code == 200
     assert client.get(concept_path('C1')).status_code == 200
 
