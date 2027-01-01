@@ -202,7 +202,7 @@ test('339 children come 30 at a time to the last, without gap or double, and the
 	await expect(tree(page).getByRole('treeitem', { name: /more under/ })).toHaveCount(0);
 });
 
-test('Back and Forward find the tree as it was left: open, loaded, in its place and not read again', async ({
+test('Back and Forward find the tree as it was left: open, loaded, in its place and not read again, and it reads on', async ({
 	page,
 	request,
 	browserName
@@ -239,6 +239,10 @@ test('Back and Forward find the tree as it was left: open, loaded, in its place 
 	await expect(rows(page)).toHaveCount(62);
 	await expect.poll(top).toBe(before);
 	expect(reads.filter((path) => path.endsWith('/C90000/children'))).toEqual([]);
+
+	await tree(page).getByRole('treeitem', { name: '279 more under Group', exact: true }).click();
+	await expect(rows(page)).toHaveCount(92);
+	await expect(row(page, kid(61))).toBeFocused();
 });
 
 test('another release has a tree of its own, closed', async ({ page }) => {
