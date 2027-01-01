@@ -47,7 +47,7 @@ if TYPE_CHECKING:
 _STAGES: Final = ('active', 'deprecated', 'obsolete', 'retired')
 
 
-class _Filters:
+class Filters:
     """The filters asked, each the part of a query, with the concepts that pass by the files."""
 
     def __init__(self, state_dir: Path, state: check_a8.State) -> None:
@@ -100,6 +100,12 @@ def _least(held: dict[str, set[str]]) -> str:
     return min(held, key=lambda one: (len(held[one]), one))
 
 
+def repeated(narrowed: str, page: dict[str, Any]) -> list[str]:
+    """A failure where the page does not repeat the filters `narrowed`."""
+    asked = {name: some if name == 'stage' else some[0] for name, some in parse_qs(narrowed).items()}
+    return [] if page.get('filters') == asked else [f'its filters are {page.get("filters")}, asked {asked}']
+
+
 class _Check(check_a8.Check):
     """The requests under the filter `narrowed`, '' for none."""
 
@@ -131,13 +137,10 @@ class _Check(check_a8.Check):
             if whole is not None and served != [code for code in whole if code in passing]:
                 failures.append('not in the order of the whole search')
             self.failures.extend(f'{name}: {failure}' for failure in failures)
-        self.failures.extend({f'{name}: {failure}': None for page in pages for failure in self._repeated(page)})
+        self.failures.extend(
+            {f'{name}: {failure}': None for page in pages for failure in repeated(self.narrowed, page)}
+        )
         return check_a8.figures(text, pages)
-
-    def _repeated(self, page: dict[str, Any]) -> list[str]:
-        """A failure where the page does not repeat its filters."""
-        asked = {name: some if name == 'stage' else some[0] for name, some in parse_qs(self.narrowed).items()}
-        return [] if page.get('filters') == asked else [f'its filters are {page.get("filters")}, asked {asked}']
 
     def own_question(self, passing: set[str]) -> str | None:
         """The preferred name of the first concept that passes, in the seed's order, whose list is walked."""
@@ -172,7 +175,7 @@ def _long(state: check_a8.State, questions: Iterable[list[tuple[str, str]]]) -> 
     return sorted(fit, key=lambda text: -counts[text])[: check_a8.WALKS]
 
 
-def _walks(check: _Check, filters: _Filters, long: list[str]) -> dict[str, Any]:
+def _walks(check: _Check, filters: Filters, long: list[str]) -> dict[str, Any]:
     whole = {text: check.order(text) for text in long}
     parts: dict[str, Any] = {}
     for narrowed, passing in filters.passing.items():
@@ -192,7 +195,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     state_dir = cast('Path', options.state_dir)
     manifest = check_a8.manifest_of(state_dir)
     state = check_a8.State(state_dir)
-    filters = _Filters(state_dir, state)
+    filters = Filters(state_dir, state)
     questions = check_a8.questions_of(state)
     long = _long(state, questions.values())
     check = _Check(cast('str', options.base_url), check_a8.root_of(manifest), state)

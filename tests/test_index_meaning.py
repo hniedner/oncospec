@@ -471,27 +471,34 @@ def test_a_service_whose_index_is_gone_says_in_the_log_to_start_it_again(
     assert f'the index by meaning of ncit@{FIXTURE_VERSION} was made again: start the service again' in caplog.text
 
 
-def test_a_found_concept_that_the_release_lacks_stands_with_its_code_alone_among_the_others(
-    database: Database, loaded_release: State, release: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize(('asked', 'found'), [('heart', 'words-and-meaning'), ('pole', 'meaning')])
+def test_a_found_concept_that_the_release_lacks_stands_with_its_code_alone_among_the_others(  # noqa: PLR0913, PLR0917
+    database: Database,
+    loaded_release: State,
+    release: Path,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    asked: str,
+    found: str,
 ) -> None:
     """Given an index in which a concept's code was changed, which the start does not notice, when that concept is
-    found, then it stands at its place with its code and what was found, the other hits are as before, and the log says
-    to make the index again."""
+    found, by a word of the question or without one, then it stands at its place with its code and what was found, the
+    other hits are as before, and the log says to make the index again."""
     del loaded_release
     assert index_command(release, tmp_path) == 0
     with TestClient(create_app(model=WordModel()), follow_redirects=False) as running:
-        before = answered(running, URL)['hits']
-    lost = before[1]
+        before = answered(running, semantic(asked))['hits']
+    at, lost = next((at, hit) for at, hit in enumerate(before) if hit['found'] == found)
     sql(database, f"update {_records(database)} set key = 'C99999999' where key = '{lost['code']}'")  # noqa: S608
 
     with TestClient(create_app(model=WordModel()), follow_redirects=False) as running:
-        response = running.get(URL)
+        response = running.get(semantic(asked))
 
     assert response.status_code == 200, response.text
     _ = schemathesis.openapi.from_path(CONTRACT)['/semantic/search']['GET'].validate_response(response)
     hits = response.json()['hits']
     alone = {'code': 'C99999999', **{name: lost[name] for name in ('type', 'found', 'matched', 'text')}}
-    assert hits == [before[0], alone, *before[2:]]
+    assert hits == [*before[:at], alone, *before[at + 1 :]]
     assert f'the index by meaning of ncit@{FIXTURE_VERSION} names C99999999, which the release does not' in caplog.text
 
 
