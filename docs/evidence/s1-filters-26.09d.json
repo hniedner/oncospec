@@ -4,19 +4,19 @@
     "cpus": 16,
     "load": {
       "start": [
-        3.24462890625,
-        3.63818359375,
-        5.37841796875
+        3.689453125,
+        4.05419921875,
+        4.46484375
       ],
       "before": [
-        3.3046875,
-        3.64404296875,
-        5.3701171875
+        3.5537109375,
+        4.02001953125,
+        4.4501953125
       ],
       "after": [
-        3.08984375,
-        3.3681640625,
-        4.52490234375
+        2.16015625,
+        2.61669921875,
+        3.3994140625
       ]
     }
   },
@@ -286,20 +286,30 @@
     "property=P310%3AConcept_Pending_Approval": {
       "three words of the name, any order, four people with pauses": {
         "n": 40,
-        "p50": 116.67,
-        "p95": 144.52,
-        "p99": 147.76,
-        "max": 147.76,
+        "p50": 132.72,
+        "p95": 146.42,
+        "p99": 153.15,
+        "max": 153.15,
         "within": 40,
         "refused": 0,
         "limit_ms": 1000.0
       },
       "definitions of 8 to 19 words, four people with pauses": {
         "n": 40,
-        "p50": 288.61,
-        "p95": 356.91,
-        "p99": 443.37,
-        "max": 443.37,
+        "p50": 283.56,
+        "p95": 349.46,
+        "p99": 421.66,
+        "max": 421.66,
+        "within": 40,
+        "refused": 0,
+        "limit_ms": 1500.0
+      },
+      "definitions of 20 to 40 words, four people with pauses": {
+        "n": 40,
+        "p50": 365.42,
+        "p95": 469.78,
+        "p99": 484.72,
+        "max": 484.72,
         "within": 40,
         "refused": 0,
         "limit_ms": 1500.0
@@ -308,20 +318,30 @@
     "property=P108": {
       "three words of the name, any order, four people with pauses": {
         "n": 40,
-        "p50": 439.96,
-        "p95": 496.63,
-        "p99": 513.15,
-        "max": 513.15,
+        "p50": 424.57,
+        "p95": 473.11,
+        "p99": 483.63,
+        "max": 483.63,
         "within": 40,
         "refused": 0,
         "limit_ms": 1000.0
       },
       "definitions of 8 to 19 words, four people with pauses": {
         "n": 40,
-        "p50": 996.86,
-        "p95": 1206.04,
-        "p99": 1285.41,
-        "max": 1285.41,
+        "p50": 945.48,
+        "p95": 1076.74,
+        "p99": 1192.65,
+        "max": 1192.65,
+        "within": 40,
+        "refused": 0,
+        "limit_ms": 1500.0
+      },
+      "definitions of 20 to 40 words, four people with pauses": {
+        "n": 40,
+        "p50": 1085.36,
+        "p95": 1382.28,
+        "p99": 1451.2,
+        "max": 1451.2,
         "within": 40,
         "refused": 0,
         "limit_ms": 1500.0
@@ -330,20 +350,30 @@
     "valueSet=C61410": {
       "three words of the name, any order, four people with pauses": {
         "n": 40,
-        "p50": 371.77,
-        "p95": 457.57,
-        "p99": 480.88,
-        "max": 480.88,
+        "p50": 369.28,
+        "p95": 411.31,
+        "p99": 549.66,
+        "max": 549.66,
         "within": 40,
         "refused": 0,
         "limit_ms": 1000.0
       },
       "definitions of 8 to 19 words, four people with pauses": {
         "n": 40,
-        "p50": 639.16,
-        "p95": 775.77,
-        "p99": 808.34,
-        "max": 808.34,
+        "p50": 611.02,
+        "p95": 698.5,
+        "p99": 979.09,
+        "max": 979.09,
+        "within": 40,
+        "refused": 0,
+        "limit_ms": 1500.0
+      },
+      "definitions of 20 to 40 words, four people with pauses": {
+        "n": 40,
+        "p50": 728.02,
+        "p95": 895.19,
+        "p99": 947.63,
+        "max": 947.63,
         "within": 40,
         "refused": 0,
         "limit_ms": 1500.0

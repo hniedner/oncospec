@@ -152,11 +152,12 @@ def test_an_answer_that_does_not_repeat_its_filters_fails(check: Run) -> None:
 
 def test_a_filter_under_which_people_wait_too_long_fails(check: Run) -> None:
     """Given 1.2 s for every answer, when four people ask, then the questions of three words miss their limit of 1 s and
-    the definitions of 8 to 19 words keep theirs of 1.5 s, under each of the three filters timed."""
+    the definitions of 8 to 19 and of 20 to 40 words keep theirs of 1.5 s, under each of the three filters timed."""
     check.seconds = lambda _url: 1.2
 
     status, report = check()
 
     assert (status, list(report['speed'])) == (1, sorted(narrowing.TIMED, key=narrowing.EVERY.index))
+    assert [len(sorts) for sorts in report['speed'].values()] == [3, 3, 3]
     assert len(report['failures']) == 3
     assert all(f'{check_a8.THREE}, four people with pauses' in one for one in report['failures'])

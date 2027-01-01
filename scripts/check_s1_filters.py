@@ -12,8 +12,8 @@ A failure is what `check_s1` says of a page and of a walk, where the concepts th
 - a concept that does not pass;
 - an answer that does not repeat its filters;
 - unless `--untimed`, fewer than 95 of 100 answers in time to four people with pauses, as `check_s1` asks and judges
-  them: three words of a name, and definitions of 8 to 19 words, under the status as a property, the widest property and
-  the largest value set.
+  them: three words of a name, and definitions of 8 to 19 and of 20 to 40 words, 40 of each, under the status as a
+  property, the widest property and the largest value set.
 
 Not seen: whether those offered are the nearest. The package compares every vector of the concepts that pass.
 
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-_LONGER: Final = 'definitions of 8 to 19 words'
+_LONGER: Final = ('definitions of 8 to 19 words', 'definitions of 20 to 40 words')
 _EACH: Final = 40
 """The questions of each sort that four people ask under a filter."""
 
@@ -77,11 +77,10 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     release = f'{manifest["terminology"]}@{manifest["version"]}'
     whole = check_s1.Check(cast('str', options.base_url), release, state, texts)
     whole.client.connection.close()
-    words, limit_ms = check_s1.DEFINITIONS[_LONGER]
-    sorts = {
-        check_a8.THREE: ([text for _, text in questions[check_a8.THREE]][:_EACH], check_a8.LIMIT_MS),
-        _LONGER: (check_s1.definitions_of(texts, words, _EACH), limit_ms),
-    }
+    sorts = {check_a8.THREE: ([text for _, text in questions[check_a8.THREE]][:_EACH], check_a8.LIMIT_MS)}
+    for sort in _LONGER:
+        words, limit_ms = check_s1.DEFINITIONS[sort]
+        sorts[sort] = (check_s1.definitions_of(texts, words, _EACH), limit_ms)
     parts: dict[str, Any] = {}
     speed: dict[str, Any] = {}
     failures: list[str] = []
