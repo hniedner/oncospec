@@ -15,9 +15,10 @@ to the lower code number); the code with the most data elements in `otherwiseLab
 how many data elements use each; and ten drawn from all used codes with the seed `SEED`.
 
 Against `oncospec serve` at `--base-url`, serving the export and the release the two directories' manifests name (the
-export current, the release named in every request), each code's whole list is walked by `next`. A failure is an
+export current, the release named in every request), each code's whole list is walked by `next`, and again narrowed to
+the workflow status `RELEASED` and to the data elements in which the code is primary. A failure is an
 answer that is not 200; a data element missing, not expected, served twice, out of place or with other names,
-statuses or roles; a page whose `total`, `retiredArchived`, `byRole` or `otherwiseLabelled` is not the files', whose
+statuses or roles; a page whose `total`, `byRole`, `byWorkflowStatus` or `otherwiseLabelled` is not the files', whose
 `nextCursor` does not agree with `next`, which names another export or release, or which says wrongly whether the
 release holds the code; and another number of pages than the list needs. The times of `--passes` further walks are
 reported, not judged.
@@ -53,7 +54,8 @@ if TYPE_CHECKING:
 SEED: Final = 205
 DRAWN: Final = 10
 ROLES: Final = ('object class', 'property', 'representation', 'value meaning')
-_ARCHIVED: Final = 'RETIRED ARCHIVED'
+_RELEASED: Final = '&workflowStatus=RELEASED'
+_PRIMARY: Final = '&primary=true'
 _FIELDS: Final = {
     'longName': 'LONGNAME',
     'workflowStatus': 'WORKFLOWSTATUS',
@@ -86,12 +88,15 @@ class _Files:
     def __init__(self, ncit: Path, cadsr: Path) -> None:
         self.concepts: Final = frozenset(row['code'] for row in _lines(ncit / 'concepts.jsonl'))
         self.uses: Final[dict[str, dict[_Key, set[str]]]] = {}
+        self.primary: Final[set[tuple[str, _Key, str]]] = set()
         named: dict[str, set[_Key]] = {}
         for line in _lines(cadsr / 'concept_usage.jsonl'):
             element = cast('_Key', tuple(line['data_element']))
             named.setdefault(line['code'], set()).add(element)
             if line['ncit']:
                 self.uses.setdefault(line['code'], {}).setdefault(element, set()).add(line['role'])
+                if line.get('primary') == 'Yes':
+                    self.primary.add((line['code'], element, line['role']))
         self.otherwise: Final = Counter(
             {code: len(elements - self.uses.get(code, {}).keys()) for code, elements in named.items()}
         )
@@ -108,9 +113,24 @@ class _Files:
                 'version': element[1],
                 **self.elements.get(element, {}),
                 'roles': [role for role in ROLES if role in used[element]],
+                'primaryRoles': [role for role in ROLES if (code, element, role) in self.primary],
             }
             for element in sorted(used, key=_place)
         ]
+
+    def expected(self, asked: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """The list that `asked` names, a code with or without one filter, and what every page says besides it."""
+        code, _, _ = asked.partition('&')
+        roles = 'primaryRoles' if asked.endswith(_PRIMARY) else 'roles'
+        counted = [item for item in self.items(code) if item[roles]]
+        kept = [item for item in counted if not asked.endswith(_RELEASED) or item.get('workflowStatus') == 'RELEASED']
+        statuses = Counter(item.get('workflowStatus', 'none') for item in counted)
+        return kept, {
+            'total': len(kept),
+            'byRole': {role: sum(role in item[roles] for item in kept) for role in ROLES},
+            'byWorkflowStatus': [{'value': value, 'count': statuses[value]} for value in sorted(statuses)],
+            'otherwiseLabelled': self.otherwise[code],
+        }
 
     def chosen(self) -> dict[str, list[str]]:
         """The codes of the rules of the module docstring, each with the rules that chose it."""
@@ -142,8 +162,9 @@ class _Check:
         self.walked: Final[dict[str, dict[str, Any]]] = {}
         self.times: Final[dict[str, list[float]]] = {}
 
-    def _path(self, code: str) -> str:
-        return f'/registry/data-elements?concept={code}&terminology=ncit@{self.release}'
+    def _path(self, asked: str) -> str:
+        code, filtered, value = asked.partition('&')
+        return f'/registry/data-elements?concept={code}&terminology=ncit@{self.release}{filtered}{value}'
 
     def warm(self, code: str) -> None:
         """The untimed walk: compared with the files."""
@@ -151,7 +172,7 @@ class _Check:
         if answers is None:
             self.failures.append(f'{code} {failure}')
             return
-        expected = self.files.items(code)
+        expected, said = self.files.expected(code)
         served = [item for answer in answers for item in answer[_LIST]]
         self.walked[code] = {'total': len(expected), 'pages': len(answers), 'first_ms': round(timed[0][0] * 1000, 2)}
         if served != expected:
@@ -164,16 +185,10 @@ class _Check:
             )
         if len(answers) != (needed := max(1, math.ceil(len(expected) / _PAGE))):
             self.failures.append(f'{code}: {len(answers)} pages, expected {needed}')
-        self._heads(code, answers, expected)
+        self._heads(code, answers, said)
 
-    def _heads(self, code: str, answers: list[dict[str, Any]], expected: list[dict[str, Any]]) -> None:
+    def _heads(self, code: str, answers: list[dict[str, Any]], said: dict[str, Any]) -> None:
         """What every page says besides its data elements."""
-        said = {
-            'total': len(expected),
-            'retiredArchived': sum(item.get('workflowStatus') == _ARCHIVED for item in expected),
-            'byRole': {role: sum(role in item['roles'] for item in expected) for role in ROLES},
-            'otherwiseLabelled': self.files.otherwise[code],
-        }
         for number, answer in enumerate(answers, 1):
             where = f'{code}, page {number}'
             self.failures.extend(
@@ -190,7 +205,8 @@ class _Check:
             'nextCursor does not agree with next': (answer['next'] is None) != (answer['nextCursor'] is None),
             'read from another export': answer['state']['version'] != self.export,
             'checked against another release': answer.get('checkedAgainst', {}).get('version') != self.release,
-            'says wrongly whether the release holds the code': absent != (code not in self.files.concepts),
+            'says wrongly whether the release holds the code': absent
+            != (code.partition('&')[0] not in self.files.concepts),
         }
         return [fault for fault, there in found.items() if there]
 
@@ -213,7 +229,10 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     if status != http.HTTPStatus.OK:
         raise SystemExit(f'{options.base_url} answers {status} for /platform/states')
     check = _Check(client, files, export, release)
-    before, after = walk_all(client, list(chosen), (check.warm, check.timed), options.passes)
+    # A status that the export lacks is refused, so it is asked for only where a data element of the files has it.
+    released = any(held.get('workflowStatus') == 'RELEASED' for held in files.elements.values())
+    narrowed = [code + each for code in chosen for each in ([_RELEASED, _PRIMARY] if released else [_PRIMARY])]
+    before, after = walk_all(client, [*chosen, *narrowed], (check.warm, check.timed), options.passes)
     return {
         'machine': {
             'platform': platform.platform(),
@@ -227,6 +246,10 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
         'queries': [
             {'code': code, 'chosen': rules, **check.walked.get(code, {}), **timed_summary(check.times.get(code, []))}
             for code, rules in chosen.items()
+        ],
+        'narrowed': [
+            {'asked': asked, **check.walked.get(asked, {}), **timed_summary(check.times.get(asked, []))}
+            for asked in narrowed
         ],
         'failures': check.failures,
     }

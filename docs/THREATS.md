@@ -21,7 +21,8 @@ on this page: findings stay private until a release holds their fixes (the owner
   way: encoded (`%00`, `%2F`, non-ASCII,
   overlong), empty, long.
 - **Query:** `q`, `match`, `types`, `mode`, `view`, `terminology`, `cursor`, `maxDepth`, `codes`, `kind`, `direction`, `retired`,
-  `concept` and `role` (B6), `source`, `target` and `targetTerm` (A10), the filters of the related data elements and of both searches (`stage`, `status`,
+  `concept`, `role`, `primary` and the repeated `workflowStatus` and `registrationStatus` (B6; at most 50 values each, each of the
+  export's own list), `source`, `target` and `targetTerm` (A10), the filters of the related data elements and of both searches (`stage`, `status`,
   `property`, `valueSet`), unknown parameters, a parameter given twice.
 - **Body:** the JSON of a batch (A3, A7's replacements, one set of rules): its codes, their number, its size and its
   media type.

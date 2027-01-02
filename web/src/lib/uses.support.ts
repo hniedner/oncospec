@@ -9,8 +9,11 @@ export const use = (id: number, roles: Role[], changed: Partial<Use> = {}): Use 
 	workflowStatus: 'RELEASED',
 	registrationStatus: 'Qualified',
 	roles,
+	primaryRoles: [],
 	...changed
 });
+
+const statusOf = ({ workflowStatus = 'none' }: Use) => workflowStatus;
 
 /** A page of the data elements that use a concept; the counts are those of `all`. */
 export function usesOf(all: Use[], listed = all, next: string | null = null): components['schemas']['ConceptUsesPage'] {
@@ -26,13 +29,15 @@ export function usesOf(all: Use[], listed = all, next: string | null = null): co
 		notChecked: 'not asked',
 		concept: { code: 'C9' },
 		total: all.length,
-		retiredArchived: all.filter(({ workflowStatus }) => workflowStatus === 'RETIRED ARCHIVED').length,
 		byRole: {
 			'object class': count('object class'),
 			property: count('property'),
 			representation: count('representation'),
 			'value meaning': count('value meaning')
 		},
+		byWorkflowStatus: [...new Set(all.map(statusOf))]
+			.sort()
+			.map((value) => ({ value, count: all.filter((one) => statusOf(one) === value).length })),
 		otherwiseLabelled: 0,
 		dataElements: listed,
 		next,
