@@ -254,3 +254,14 @@ async def listed(
             (entry, None if terminology is None else await release_date(read.connection, entry.state))
             for entry in entries
         ]
+
+
+async def loaded_digest(read: Read, state: store.State, what: str, known: str | None = None) -> str:
+    """The SHA-256 of the manifest of the content loaded as `state`, by which what is kept of it is known: a store made
+    anew can give another content the same names. The problem `store-unavailable`, naming `what`, where the state is no
+    longer loaded, or its content is not `known`: a store can be made anew while it is read."""
+    for entry in await store.loaded(read.connection):
+        if entry.state == state and known in {None, entry.manifest_sha256}:
+            return entry.manifest_sha256
+    detail = f'{what} was replaced while it was read; try again'
+    raise ProblemError('store-unavailable', detail, state_answer(state), {'Retry-After': RETRY_AFTER})
