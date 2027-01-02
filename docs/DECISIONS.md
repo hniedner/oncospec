@@ -2451,7 +2451,14 @@ of a named NCIt release (#230; CRh-SSIS-01 and 02). B6 stays the list for one ex
     alone. `main` says whether the export marks the code as primary in that role. The code stays text, as in the
     hierarchy it is joined with. A load ends with a `vacuum` of this table, or of NCIt's closure: without the two,
     counting the data elements of the broadest concept took twice as long (115 against 57 ms, one caller, busy Mac).
-- **The limit for the broadest concept,** the question left open at D13 (#34), needs no bound by role or depth, and the total
-  stays exact. SIZES
+- **The time limit for the broadest concept,** the question left open in milestone 0.5 (#34): as measured so far it
+  needs no bound by role or depth, and every page states the exact total. `scripts/check_s4.py` walked 30 questions
+  through HTTP on `ncit@26.09d` and `cadsr@2026-07-01`, and every answer equalled the files
+  (`docs/evidence/m3.1-s4-26.09d-2026-07-01.json`, 2027-01-01). It then asked each with four callers at once, at most
+  100 pages of each. The run was not judged, since the Mac was busy (load 8 to 10); a run on a quiet one is to come.
+  - C20189 Property or Attribute, 67,628 data elements: p95 107 ms a page (p50 98, one page 663), against 300 ms.
+  - A quarter of it, C2991 with 13,127: p95 55 ms. So five times the data elements cost twice the time.
+  - With a status filter C20189's p95 was at most 121 ms, in one role at most 75 ms.
+  - The 13 pages of the 1,230 uses in one data element: p95 11 ms.
 - **On a concept's page** the switch "Include narrower concepts" stands in the list of data elements
   (`docs/CONCEPT-PAGE.md`).

@@ -853,6 +853,7 @@ test('the switch for narrower concepts lists which concept matched, by keyboard 
 	await page.route(/\/semantic\/usage\?concept=C15/, (route) =>
 		route.fulfill({
 			json: {
+				state: { registry: 'cadsr', version: '2026-07-01' },
 				total: 1,
 				dataElements: [
 					{
