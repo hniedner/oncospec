@@ -2419,7 +2419,6 @@ advisor agreeing):
 monthly and weekly channels, in whose place `current` stands, since an installation loads the releases it wants; the
 filter by order of display in B6; a full view in lists, since a batch gives 100 full concepts at a time (A3, X6);
 compression, rate limits and a status page, which come with the cloud version (D2).
-||||||| 96f9a1a
 
 ## D56 · The use of a concept and of the concepts below it (coordinator, advisor agreeing, 2027-01-01)
 

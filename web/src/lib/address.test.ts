@@ -36,7 +36,11 @@ test('only terminology states are releases, the current one first, then the late
 		{ ...state, kind: 'registry' as const, source: 'cadsr', version: '2026-07-01' }
 	];
 
-	expect(releasesOf({ states, retention: 'not-stated' }).map(({ version }) => version)).toEqual(['26.09d', '26.11e', '26.08e']);
+	expect(releasesOf({ states, retention: 'not-stated' }).map(({ version }) => version)).toEqual([
+		'26.09d',
+		'26.11e',
+		'26.08e'
+	]);
 	expect(releasesOf({ states, retention: 'not-stated' })[0]).toEqual(now);
 });
 

@@ -324,7 +324,7 @@ registry:
     title: Data elements that use a concept (exact code), with role and status filters
     form:
       - GET /registry/data-elements?concept=&role=&workflowStatus=&registrationStatus=&primary=&cursor=
-    requests: [CRh-caDSR-16]
+    requests: [CRh-caDSR-16, CRh-caDSR-18]
     mcp_tools: [find_data_elements_for_concept]
     scope: in
     source: derived

@@ -630,6 +630,12 @@ def test_a_cursor_continues_only_the_list_it_was_issued_for(client: TestClient, 
     _ = assert_problem(client.get(f'{other}{joined}cursor={cursor}'), '/problems/invalid-request')
 
 
+def test_a_refusal_says_which_parameters_may_be_repeated(client: TestClient) -> None:
+    body = assert_problem(client.get(uses(USED, 'retired=exclude')), '/problems/invalid-request')
+
+    assert 'each at most once but registrationStatus, workflowStatus' in body['detail']
+
+
 def test_a_cursor_continues_the_list_whatever_the_order_of_the_values(client: TestClient) -> None:
     first = answered(client, uses(PAGED, TWO))
 
@@ -692,8 +698,10 @@ def test_with_no_release_current_the_list_is_served_unchecked(
 
     with running_service() as running:
         response = running.get(uses(USED))
+        walked = walk(running, uses(PAGED), 'dataElements', 252)
 
     body = response.json()
+    assert len(walked) == 252
     assert body['dataElements'] == EVERY
     assert body['concept'] == {'code': USED}
     assert body['notChecked']
