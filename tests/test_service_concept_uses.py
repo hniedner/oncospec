@@ -169,7 +169,7 @@ def test_every_data_element_that_uses_the_code_is_listed_in_order_with_its_roles
     assert body['state'] == STATE
     assert body['license']['stated'] is False
     assert body['checkedAgainst']['version'] == FIXTURE_VERSION
-    assert body['concept'] == {'code': USED, 'check': {'stage': 'active'}}
+    assert body['concept'] == {'code': USED, 'check': {'stage': 'active', 'name': 'Alpha'}}
     assert 'role' not in body
 
 
@@ -272,7 +272,7 @@ def test_a_release_named_is_the_one_checked_and_the_current_one_is_said_to_be_ch
 def test_a_retired_code_says_what_it_was_merged_into(client: TestClient) -> None:
     body = answered(client, uses(MERGED))
 
-    assert body['concept']['check'] == {'stage': 'retired', 'replacements': MERGED_INTO}
+    assert body['concept']['check'] == {'stage': 'retired', 'name': 'Merged', 'replacements': MERGED_INTO}
     assert [each['id'] for each in body['dataElements']] == ['103']
 
 
