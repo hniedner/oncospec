@@ -996,6 +996,7 @@ def test_a_loaded_state_has_the_tables_of_layout_six(database: Database, tmp_pat
             'closure',
             'concepts',
             'history',
+            'history_expr_idx',  # the statistics of the indexed expression stand under the index's name
             'kinds',
             'map_sets',  # the fixture holds no `Maps_To`, so no mapping and nothing left out to analyse
             'names',
