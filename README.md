@@ -13,7 +13,8 @@ types (A16), and the loaded states and the service's limits (P1, P5). For caDSR 
 versions (B2), its parts (value domain, data element concept, object class, property, value meaning) and what uses
 each (B3), the values of a value domain (B4), the concepts of parts and values checked against NCIt, the lists of
 contexts, statuses and classification schemes the export uses (B7), the data elements that use an NCIt concept (B6),
-and the data elements related to one, with their counts (B14). There is no completion yet and no release. The milestones on GitHub hold the plan. This is an
+and the data elements related to one, with their counts (B14). It answers the mappings that NCIt itself carries to GDC
+and to ICD-O-3 3.2 (A10). There is no completion yet and no release. The milestones on GitHub hold the plan. This is an
 independent project; it is not an NCI service and holds no content of its own. Everything it serves is built from
 files that EVS and caDSR publish.
 
@@ -196,6 +197,15 @@ uv run --env-file .env oncospec load data/states/ncit-26.09d-fixture-layout-5
 uv run --env-file .env oncospec activate ncit@26.09d
 ```
 
+**The mappings (A10)** are derived by `oncospec load` from the release's `Maps_To` values, which takes table layout 6
+for NCIt. A database that holds an NCIt state of layout 5 is answered 501 for it: load the same built state into a new
+database, as above (the built state does not change). caDSR's layout is unchanged. `oncospec load` says on standard error
+when a set has no rows. To leave a set out of an installation, start the service with `--without-maps <id>`, once for
+each (`ncit-gdc`, `ncit-icdo3-3.2`), or set `ONCOSPEC_WITHOUT_MAPS` to the ids, separated by commas; the two add up,
+and a name that is no set's stops the start. The set is then not listed, its address answers as unknown, and a
+concept's maps leave its rows out and say so. The concept's full view (A2) and the search by property still hold the
+release's `Maps_To` values (docs/DECISIONS.md, D51).
+
 **The search index.** `uv run oncospec index <state-dir> <directory>` writes one file of
 [terminology-semantic-index](https://github.com/hniedner/terminology-semantic-index) with the names of a built NCIt
 state and what a search can be narrowed by (stage, status, property, value set), and its SHA-256 beside it (`sha256sum
@@ -283,6 +293,14 @@ B6's check walks the data elements that use a concept through HTTP, for codes fi
 ```bash
 uv run python -m scripts.check_b6 data/states/ncit-26.09d data/states/cadsr-2026-07-01 b6.json \
   --base-url http://127.0.0.1:8000
+```
+
+A10's check walks both map sets whole through HTTP against the built state's files, counts what is left out and times
+the widest reads with four callers (the script's docstring has the rules; its run is in `docs/evidence/`), with the
+service started on a database that holds the state:
+
+```bash
+uv run python -m scripts.check_a10 data/states/ncit-26.09d a10.json --base-url http://127.0.0.1:8000
 ```
 
 D5's check and the comparison with EVS's recordings run on that state (D13 records the result). They read

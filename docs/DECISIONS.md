@@ -2246,3 +2246,34 @@ let OncoSpec build the walk as in the picture". The plan is on the issues of mil
 - **After the first version a reader can browse any terminology** and go on from there, by the same words. The common form of the terminologies has
   to allow this from the start: the page of a code, its place in a tree or a list, and a mapping work without anything
   that only NCIt has.
+
+## D51 · The mappings that NCIt carries, as they are stored and served (2027-01-01)
+
+A10 is built for the maps inside the NCIt release (D50). These are the choices made while building it. The release file
+and the built state do not change; the database's table layout for NCIt goes from 5 to 6, so a built state is loaded
+again into a new database.
+
+- **What is stored.** The loader derives two map sets from the `Maps_To` values (P375) and their qualifiers, one row for
+  each set of qualifiers: the NCIt code, the target code, the target's term, the relation and the term type, as the
+  release writes them. What the release does not state stays absent. GDC has no codes, so the target code is the GDC
+  field and the term is the value; the two are a pair and are never joined into one text. Beside the sets the loader
+  stores which concepts are no longer in use, with their stage (D45), for a later list of the data elements that use
+  one, and it indexes the history by the concept a merge went into, for the later line "took the place of".
+- **Ids and versions.** The sets are `ncit-gdc` and `ncit-icdo3-3.2`. The release names no version of a set, so a set's
+  version is the NCIt release that carries it (`ncit-gdc@26.09d`). The target's version is what the rows state: 3.2 for
+  ICD-O-3, and none for GDC in 26.09d. Should every GDC row one day state the same version, it is stored as the target's
+  version and the id stays. Rows of different versions stop the load, since the id would then lack a part.
+- **Letter case.** A lookup by term finds one whole written value, whatever its letter case, with blanks at the ends
+  removed and runs of blanks taken as one. No part of a value is found and nothing is ranked beyond this: rows that
+  write the value as it was asked for come first. A target code or a GDC field is matched exactly.
+- **What is left out is counted,** not dropped silently: ICD-O-3 in version 3.1, MedDRA, and the ICD-9 and ICD-10
+  families, by terminology and version, with the reason. The counts are answered by the read of a set and by the list
+  of states. NCIt's property P334 is no source of mappings.
+- **Withholding a set.** An installation can be started without a set (`--without-maps` or `ONCOSPEC_WITHOUT_MAPS`),
+  for a public one before the question of D32, point 2, is answered. The set is then not in A10's three reads or the
+  list of states, and so not in the pages that read them. **This does not cover everything:** the concept's full view
+  (A2) and the search by a property still hold the release's `Maps_To` values, including the ICD-O codes. An
+  installation that must not publish them at all needs more than this option.
+- **A mapping whose concept the release lacks** stands with its code alone (D49).
+- **Additions to the catalogue's form:** `targetTerm` on the mappings of a set, and `cursor` on a concept's maps, which
+  are paged as the other lists are.

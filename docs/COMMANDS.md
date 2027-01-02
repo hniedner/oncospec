@@ -36,6 +36,9 @@ Every command of the project with its explanation. Those needed each time are al
   public XML export; `oncospec load` and `oncospec activate cadsr@<version>` load it and make it current.
 - `uv run --env-file .env oncospec serve` serves the loaded states at http://127.0.0.1:8000 as the reader role
   (`ONCOSPEC_READER_USER`, `ONCOSPEC_READER_PASSWORD` in `.env`; never the loader's `PGUSER`).
+  `--without-maps <id>` (or `ONCOSPEC_WITHOUT_MAPS`, ids separated by commas) leaves a map set out (README).
+- A change of the table layout (`store.TERMINOLOGY_LAYOUT`, 6 since the mappings of A10) needs the built state loaded
+  again, into a new database; the service answers a state of another layout with 501.
 - The web pages (`web/`, Node 26 or later), in `web/`: `npm ci --ignore-scripts` installs the locked packages (no
   install script runs) and `npm run build` builds the pages into `web/build`, which
   `uv run --env-file .env oncospec serve --pages web/build`, in the repository's root, serves beside the API.
