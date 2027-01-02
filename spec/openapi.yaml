@@ -6769,7 +6769,8 @@ components:
           $ref: '#/components/schemas/Representation'
         valueCount:
           description: >-
-            How many permissible values it has, counted by this project; 0 of a domain of free entries.
+            How many permissible values it has, counted by this project; 0 where the export lists none, as of a free
+            entry and of most domains whose values another terminology holds (`referenceTerminology`).
           type: 'integer'
           minimum: 0
     DataElementConcept:
@@ -7125,7 +7126,8 @@ components:
         How another element's object class or property stands to this one's; the first that is true. `same-concepts`:
         the same set of concept codes. `no-primary-concept`: one of the two has none. `same-primary-concept`: the same
         primary code. `narrower`, `broader`: its primary concept lies below or above this one's in NCIt.
-        `not-related`: anything else.
+        `not-related`: anything else. A retired concept is compared as it is, not by the concept that replaced it, so
+        the two can be called `not-related`.
       type: 'string'
       enum:
         - 'same-concepts'
@@ -7142,7 +7144,8 @@ components:
         `same-words`, fewer are, but at least half of the values are written alike; `some-in-common`. Between two free
         entries `same-kind-of-entry`: the same type and unit, without a unit also a representation with the same
         concepts. `not-related`: anything else, a list beside a free entry included. A meaning is the set of its
-        concepts' codes, or itself without any.
+        concepts' codes, or itself without any. A domain without values in the export counts as a free entry, whatever
+        its `type`, also one whose values another terminology holds.
 
         The type is OncoSpec's own reading of the name of the datatype, in capitals or not: a date where it holds
         `DATE`, `TIME`, `ISO21090TS` or `HL7TS`; else a number where it holds `NUMBER`, `INT`, `REAL`, `DOUBLE`,
@@ -7187,7 +7190,8 @@ components:
           type: 'string'
     HierarchyRelease:
       description: >-
-        The NCIt release whose hierarchy gave `narrower` and `broader`, with the licence of what comes from it.
+        The NCIt release whose hierarchy gave `narrower` and `broader`, and against which the list of related elements
+        checked its concepts, with the licence of what comes from it.
       type: 'object'
       additionalProperties: false
       required: ['terminology', 'version', 'license']
@@ -7222,6 +7226,9 @@ components:
           type: 'integer'
           minimum: 1
         concepts:
+          description: >-
+            In the export's order. In the list each reference to NCIt is checked against the release `hierarchyOf`
+            names, whose `license` covers what `check` says; with `noHierarchy` they come unchecked.
           type: 'array'
           minItems: 1
           items:
@@ -7247,6 +7254,9 @@ components:
         datatype:
           type: 'string'
         unitOfMeasure:
+          type: 'string'
+        referenceTerminology:
+          description: 'The terminology that holds the values, as the export writes it.'
           type: 'string'
         valueCount:
           type: 'integer'
@@ -7467,7 +7477,8 @@ components:
     GroupConcept:
       description: >-
         A concept by the code the export writes, without blanks at its ends; its preferred name where the
-        release of the answer holds the code and the export marks it as NCIt's.
+        release of the answer holds the code and the export marks it as NCIt's. A group's concepts are not checked:
+        they carry no stage and no replacement, which the concept's own read gives.
       type: 'object'
       additionalProperties: false
       required: ['code']

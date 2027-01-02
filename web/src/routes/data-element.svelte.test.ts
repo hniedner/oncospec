@@ -548,7 +548,7 @@ test('the related elements are rows in the order of the service, each a link wit
 	expect(within(table()).getByRole('link', { name: 'Zeta Colour' }).getAttribute('href')).toBe(
 		'/ncit@26.09d/data-elements/700201@1'
 	);
-	expect(text(cell('Zeta Colour', 0))).toContain('700201@1 · Qualified');
+	expect(text(cell('Zeta Colour', 0))).toContain('700201@1 · RELEASED · Qualified');
 	expect(text(cell('700202', 0))).toContain('700202@2.1 · RELEASED');
 	for (const column of [/^Data element/, /^Object class/, /^Property/, /^Value domain/]) {
 		expect(within(table()).getByRole('columnheader', { name: column })).toBeTruthy();
@@ -1003,6 +1003,73 @@ test('a list without values is no free entry, on the page and in a row', async (
 
 	expect(text(box('Value domain'))).toContain('no permissible values');
 	expect(text(cell('Zeta Colour', 3))).toContain('list without values');
+	expect(shown()).not.toContain('free entry');
+});
+
+test('a row shows both statuses, a retired workflow status marked', async () => {
+	const rows = [
+		related('700201', 'Zeta Colour', { workflowStatus: 'DRAFT MOD', registrationStatus: 'Standard' }),
+		related('700202', 'Old Colour', { workflowStatus: 'RETIRED ARCHIVED' })
+	];
+	await open({ rows, counts: COUNTS });
+	await rowsStand();
+
+	expect(text(cell('Zeta Colour', 0))).toContain('700201@1 · DRAFT MOD · Standard');
+	expect(within(cell('Old Colour', 0) as HTMLElement).getByText('RETIRED ARCHIVED').className).toContain('retired');
+	expect(within(cell('Zeta Colour', 0) as HTMLElement).getByText(/DRAFT MOD/).className).not.toContain('retired');
+});
+
+test("a row marks each concept of its object class and property that is past use, with the concept's link", async () => {
+	const checked = (code: string, stage: 'active' | 'deprecated' | 'obsolete' | 'retired' | 'absent') => ({
+		system: 'NCI Thesaurus',
+		code,
+		role: 'object class' as const,
+		check: { stage, ...(stage !== 'absent' && { name: `Name of ${code}` }) }
+	});
+	const row = related('700201', 'Zeta Colour', {
+		objectClass: {
+			word: 'same-concepts',
+			longName: 'Painted Widget',
+			concepts: [checked('C1', 'retired'), checked('C2', 'active'), checked('C3', 'absent')]
+		},
+		property: { word: 'same-concepts', longName: 'Outer Colour', concepts: [checked('C4', 'obsolete')] }
+	});
+	await open({ rows: [row], counts: COUNTS });
+	await rowsStand();
+
+	for (const [column, word, code] of [
+		[1, 'Retired', 'C1'],
+		[2, 'Obsolete', 'C4']
+	] as const) {
+		const held = cell('Zeta Colour', column) as HTMLElement;
+		expect(within(held).getByText(word).className).toContain(word.toLowerCase());
+		expect(
+			within(held)
+				.getByRole('link', { name: `Name of ${code}` })
+				.getAttribute('href')
+		).toContain(code);
+		expect(within(held).getAllByRole('link')).toHaveLength(1);
+	}
+});
+
+test.each([
+	['HL7 FHIR Terminology|C213710', 'values of HL7 FHIR Terminology'],
+	[undefined, 'values kept elsewhere']
+])('a domain whose values are kept elsewhere (%s) is no free entry', async (referenceTerminology, said) => {
+	const kept = {
+		type: 'Enumerated by Reference',
+		valueCount: 0,
+		...(referenceTerminology && { referenceTerminology })
+	};
+	const row = related('700201', 'Zeta Colour', {
+		valueDomain: { ...freeDomain('same-kind-of-entry', 'CHARACTER'), ...kept }
+	});
+	const own = { ...valueDomainAnswer, valueDomain: { ...valueDomain, ...kept } };
+	await open({ rows: [row], counts: COUNTS }, { '/registry/value-domains/830001@1': () => Response.json(own) });
+	await rowsStand();
+
+	expect(text(box('Value domain'))).toContain(said);
+	expect(text(cell('Zeta Colour', 3))).toBe(`same kind of entry ${said}, CHARACTER`);
 	expect(shown()).not.toContain('free entry');
 });
 

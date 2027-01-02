@@ -6,6 +6,7 @@
 	import { itemOf, questionsOf, type Choice, type DataElement, type Parts } from './element';
 	import ElementPart from './ElementPart.svelte';
 	import PermissibleValues from './PermissibleValues.svelte';
+	import { enteredWithout } from './related';
 	import Requests from './Requests.svelte';
 
 	interface Props {
@@ -27,8 +28,9 @@
 	let questions = $derived(questionsOf(element));
 	let { objectClass, property, valueDomain } = $derived(parts);
 
-	const values = ({ valueCount, type }: NonNullable<Parts['valueDomain']>) =>
-		valueCount || type === 'Enumerated' ? counted(valueCount, 'permissible value', 'permissible values') : 'free entry';
+	const values = (domain: NonNullable<Parts['valueDomain']>) =>
+		(domain.valueCount ? undefined : enteredWithout(domain)) ??
+		counted(domain.valueCount, 'permissible value', 'permissible values');
 	let entered = $derived(
 		valueDomain &&
 			[valueDomain.type, valueDomain.datatype, valueDomain.unitOfMeasure, values(valueDomain)]

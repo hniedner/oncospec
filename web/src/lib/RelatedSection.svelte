@@ -4,9 +4,11 @@
 	import { tick, untrack } from 'svelte';
 	import { elementPath, type Release } from './address';
 	import type { Api } from './api.svelte';
+	import ConceptLink from './ConceptLink.svelte';
 	import { itemOf, type Choice, type Component, type Parts } from './element';
 	import { chosenSaid, groupFilters } from './groups';
 	import GroupsPicture from './GroupsPicture.svelte';
+	import Marks from './Marks.svelte';
 	import RelatedGrid from './RelatedGrid.svelte';
 	import {
 		choiceSaid,
@@ -73,7 +75,7 @@
 		await related.more();
 		const free = document.activeElement === button || document.activeElement === document.body;
 		await tick();
-		if (free && !related.failed) box?.querySelectorAll<HTMLElement>('tbody a')[before]?.focus();
+		if (free && !related.failed) box?.querySelectorAll<HTMLElement>('tbody th a')[before]?.focus();
 	}
 
 	const SWITCH: [Component | undefined, string][] = [
@@ -98,17 +100,33 @@
 
 {#snippet element({ row }: { row: RelatedElement })}
 	{const tie = $derived(tieOf(row))}
+	{const retired = $derived(row.workflowStatus?.startsWith('RETIRED'))}
 	<a href={elementPath(release, itemOf(row))}>{row.longName ?? row.id}</a>
 	{#if tie}<span class="tag">{tie}</span>{/if}
 	<span class="below quiet">
-		{[itemOf(row), row.registrationStatus ?? row.workflowStatus].filter(Boolean).join(' · ')}
+		{itemOf(row)}
+		{#if row.workflowStatus}· <span class={[retired && 'tag retired']}>{row.workflowStatus}</span>{/if}
+		{#if row.registrationStatus}· {row.registrationStatus}{/if}
 	</span>
+{/snippet}
+<!-- The concepts that are no longer for new use stand out beside the component's name (D47). -->
+{#snippet past({ concepts = [] }: RelatedElement['objectClass'])}
+	{#each concepts as { code, name, check }, at (at)}
+		{#if check && check.stage !== 'active' && check.stage !== 'absent'}
+			<span class="below">
+				<Marks concept={{ stage: check.stage }} />
+				<ConceptLink {release} concept={{ code: code.trim(), name: name ?? check.name }} />
+			</span>
+		{/if}
+	{/each}
 {/snippet}
 {#snippet objectClass({ row }: { row: RelatedElement })}
 	{@render said(COMPONENT_SAID[row.objectClass.word], row.objectClass.longName)}
+	{@render past(row.objectClass)}
 {/snippet}
 {#snippet property({ row }: { row: RelatedElement })}
 	{@render said(COMPONENT_SAID[row.property.word], row.property.longName)}
+	{@render past(row.property)}
 {/snippet}
 {#snippet domain({ row }: { row: RelatedElement })}
 	{@render said(DOMAIN_SAID[row.valueDomain.word], domainDetail(row.valueDomain))}
