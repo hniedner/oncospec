@@ -230,6 +230,11 @@ test('the details scroll in their pane, by keyboard too, and the page stays', as
 	await bar(page, ABOVE).press('Home'); // the upper panes at their lowest
 	await expect(details(page)).toHaveAttribute('tabindex', '0');
 	await expect.poll(overflowDown(details(page))).toBeGreaterThan(0);
+	// Long details: a key is pressed until the pane has moved, and past the pane's end a key moves the page, as it should.
+	await details(page).evaluate((pane) => {
+		pane.appendChild(document.createElement('div')).style.height = '3000px';
+	});
+	await expect.poll(overflowDown(details(page))).toBeGreaterThan(3000);
 	const before = await scrolled(page)();
 
 	await details(page).focus();
