@@ -110,7 +110,17 @@ const meaning = (code: string, stage: 'active' | 'retired' | 'obsolete' | 'absen
 		stage,
 		...(stage !== 'absent' && { name: `Name of ${code}` }),
 		...(stage === 'retired' && {
-			replacements: after ? [{ code: after, name: 'Modern Shade', action: 'merge' as const, date: '2020-01-31' }] : []
+			replacements: after
+				? [
+						{
+							code: after,
+							name: 'Modern Shade',
+							stage: 'retired' as const,
+							action: 'merge' as const,
+							date: '2020-01-31'
+						}
+					]
+				: []
 		})
 	}
 });

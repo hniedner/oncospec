@@ -2065,6 +2065,7 @@ The owner decided that it belongs into the first version (D43). This entry says 
   pgvector's type of half precision, not tried here.
 - **Not in this version:** the filters `property` and `valueSet` (refused by name; status and value sets are in the
   index already), `semantic` alone, data elements, and access from other origins (D19's list stays as the owner set it).
+  (Note of 1 January 2027: since D45 the search by meaning has the filters `property` and `valueSet`.)
 - **How fast** (1 January 2027, the owner's Mac, NCIt 26.09d, 2 GB of `shared_buffers`, the package's version 1.1.0).
   **The owner's goal** (31 December 2026) is this: four people with pauses between their searches, on a computer that is
   not otherwise busy, get an ordinary question answered within one second. An ordinary question has up to 7 words; for
@@ -2097,7 +2098,8 @@ The owner decided that it belongs into the first version (D43). This entry says 
   and the service itself. Four searches at once keep twelve processes busy: about 8 cores and 16 GB for four people.
 - **After a restart of the database** the service counts every row of the index before it starts, which also brings the
   vectors into memory: ready after 6 s with an emptied disk cache, and the first search took 0.5 s. That count has a
-  limit of its own, two minutes.
+  limit of its own, two minutes. (Note of 1 January 2027: only a start of the service does this. After a restart of the
+  database alone, restart the service too.)
 - **On the disk** the index of 26.09d takes 4.5 GB, and making it took 39 to 53 minutes.
 - **Shared memory of the container:** at the usual 64 MB the server refuses helpers when dozens of searches run at once;
   the package then asks again without them, and none of 1,219 searches failed. 256 MB held 90 at once.
@@ -2235,7 +2237,7 @@ let OncoSpec build the walk as in the picture". The plan is on the issues of mil
   July 2026 that concerns 8 data elements. There is no tree, no list and no search of MedDRA, and none of its files.
 - **The first version has the mappings that NCIt itself carries** to GDC and to ICD-O-3 in version 3.2, and a search by a
   mapped code. The picture shows both, and the owner had named the terminologies the same day ("MedDRA will have to wait -
-  ICD-O-3 is fine (should be 3.2)"). So A10 moves from `later` to `in` for the maps carried in the NCIt release. All
+  ICD-O-3 is fine (should be 3.2)"). So A10 moves from `later` to `in` for the maps carried in the NCIt release (D32, point 1; D47). All
   mappings have one table form.
 - **ICD-O-3.2 and ICD-O-4 as terminologies of their own come after the first version.** At about 15:20 PST the owner
   wished that "icd-o-4 could also be part of the first oncospec release but only if it is relatively small additional
@@ -2246,3 +2248,17 @@ let OncoSpec build the walk as in the picture". The plan is on the issues of mil
 - **After the first version a reader can browse any terminology** and go on from there, by the same words. The common form of the terminologies has
   to allow this from the start: the page of a code, its place in a tree or a list, and a mapping work without anything
   that only NCIt has.
+
+## D53 · Of several concepts with the name that was typed, the one called so comes first (2027-01-01)
+
+A search puts the concepts that have a name equal to the text before all others. Among them the package's default goes by the
+code alone, so "aspirin" gave "Aspirin Given for Kawasaki Disease", which has Aspirin as a synonym, before the concept
+Aspirin (C287), and No (C49487) stood at place 121. Counted over 26.09d by a reader of the code: 3,053 of 4,851 active
+preferred names that another active concept also has did not find the concept called so first.
+
+- **Both searches now put a preferred name before a synonym there** (`preferred_name_first` of `terminology-semantic-index`
+  1.1). `ranking` says so, and a cursor of the former order is refused. No index has to be made again.
+- **The cost:** the package then reads every concept with that name, not a page of them. On a busy Mac (load 30 to 40), four
+  searches by words at once, active concepts only, medians with and without: No 620 and 387 ms, Unknown 529 and 382,
+  Other 487 and 483, Melanoma 343 and 301. The two sets ran one after the other, under unlike load; the times of S1 are measured again with
+  the next full check.

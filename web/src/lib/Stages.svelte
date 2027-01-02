@@ -10,11 +10,13 @@
 		release: Release;
 		text: string;
 		switches: Switches;
+		/** Whether the search compares meaning too: then it is about more concepts than those the numbers count. */
+		byMeaning: boolean;
 		left: LeftOut;
 		/** The concepts shown. */
 		hits: readonly Hit[];
 	}
-	let { release, text, switches, left, hits }: Props = $props();
+	let { release, text, switches, byMeaning, left, hits }: Props = $props();
 
 	/** The release's concepts that say what its statuses mean. */
 	const STATUSES = [
@@ -42,7 +44,11 @@
 		if (left.failed) return `Left out: ${listed([...left.stages])} concepts.`;
 		if (!left.numbers) return 'Counting what is left out …';
 		const some = Object.entries(left.numbers).filter(([, number]) => number > 0);
-		if (!some.length) return 'Nothing is left out.';
+		if (!some.length) {
+			return byMeaning
+				? `Left out: ${listed([...left.stages])} concepts; none of them has one of the words.`
+				: 'Nothing is left out.';
+		}
 		const one = some.length === 1 && some[0]?.[1] === 1;
 		const told = listed(some.map(([stage, number]) => `${number.toLocaleString('en-US')} ${stage}`));
 		return `Left out: ${told} ${one ? 'concept' : 'concepts'} with at least one of the words.`;

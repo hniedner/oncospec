@@ -198,6 +198,7 @@ def _main() -> str:
             _concept('C1', 'neoplasm', '<P106>Neoplastic Process</P106>'),
             _concept('C2', 'plain two', parent('C1')),
             _concept('C4', 'plain four', P97='a swelling of no kind'),
+            _concept('C10', 'plain ten', P90='heart'),  # a lower code than the concept that is called so
             _concept('C11', 'heart'),
             _concept('C12', 'plain twelve', P90='liver'),
             _concept('C13', 'plain thirteen', P97='kidney is filtering'),

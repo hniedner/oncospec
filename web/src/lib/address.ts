@@ -117,9 +117,11 @@ const VIEWS = ['side', 'graph-table', 'table-graph', 'table', 'graph'];
 /** Whether an address is of the time when a reader chose one of five arrangements (D48): its `view` is passed over. */
 export const hasOldView = (params: Pick<URLSearchParams, 'get'>) => VIEWS.includes(params.get('view') ?? '');
 
-/** The relations a concept's page shows in place of its parents and children (docs/CONCEPT-PAGE.md, Addresses). */
-export const GROUPS = ['roles', 'associations', 'others'] as const;
+/** What a concept's page shows in place of its parents and children (docs/CONCEPT-PAGE.md, Addresses). */
+export const GROUPS = ['roles', 'associations', 'others', 'data-elements'] as const;
 export type Group = (typeof GROUPS)[number];
+/** The groups of relations that the release states. */
+export type StatedGroup = Exclude<Group, 'data-elements'>;
 
 /** What an address says about the table of a concept's page (docs/CONCEPT-PAGE.md, Addresses). */
 export interface TableAddress {

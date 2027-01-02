@@ -106,7 +106,12 @@ def _parser() -> argparse.ArgumentParser:
 
 def _add_serve(server: argparse.ArgumentParser) -> None:
     server.set_defaults(command='serve')
-    _ = server.add_argument('--host', default='127.0.0.1')
+    _ = server.add_argument(
+        '--host',
+        default='127.0.0.1',
+        help="""the address to listen on (default: %(default)s, only this computer); another one opens the service,
+        without a login and unencrypted, to everybody in that network""",
+    )
     _ = server.add_argument('--port', type=int, default=8000)
     _ = server.add_argument('--pages', type=Path, help='also answer the web pages built in this folder (web/build)')
     _ = server.add_argument('--search', type=Path, help='also search, with the index files (`index`) in this folder')

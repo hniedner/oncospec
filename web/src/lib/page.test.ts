@@ -32,9 +32,9 @@ test('a concept is read with its history, whose file the attribution names, and 
 	const page = await loadConcept(api(HELD), release, 'C15');
 
 	if (page.kind !== 'concept') throw new Error(page.kind);
-	expect(page.attribution).toBe('NCIt; history');
-	expect(page.history?.events).toHaveLength(1);
-	expect(page.paths.shown).toEqual([[{ code: 'C10', name: 'Disorder' }, { code: 'C14' }, { code: 'C15' }]]);
+	expect(page.credit()).toBe('NCIt; history');
+	expect(page.history.value?.events).toHaveLength(1);
+	expect(page.paths.value?.shown).toEqual([[{ code: 'C10', name: 'Disorder' }, { code: 'C14' }, { code: 'C15' }]]);
 	expect(page.asked).toEqual(Object.keys(HELD));
 });
 
@@ -62,14 +62,15 @@ test("a release without its history file gives the concept, no events and the co
 	const answers = { ...HELD, [`${AT}/history`]: '/problems/history-not-published' };
 	const page = await loadConcept(api(answers), release, 'C15');
 
-	expect(page).toMatchObject({ kind: 'concept', attribution: 'NCIt', history: { events: undefined } });
+	expect(page).toMatchObject({ kind: 'concept', history: { came: true, value: { events: undefined } } });
+	expect(page.credit()).toBe('NCIt');
 });
 
 test('a code only the history knows is absent, with its history', async () => {
 	const answers = { ...HELD, [`${AT}?view=full`]: '/problems/unknown-concept' };
 	const page = await loadConcept(api(answers), release, 'C15');
 
-	expect(page).toMatchObject({ kind: 'absent', history: { events: [{ action: 'create' }] } });
+	expect(page).toMatchObject({ kind: 'absent', history: { value: { events: [{ action: 'create' }] } } });
 	expect(page.asked).toEqual([`${AT}?view=full`, `${AT}/history`]);
 });
 
@@ -77,16 +78,33 @@ test('a code nobody knows is absent, without one', async () => {
 	const unknown = '/problems/unknown-concept';
 	const page = await loadConcept(api({ [`${AT}?view=full`]: unknown, [`${AT}/history`]: unknown }), release, 'C15');
 
-	expect(page).toMatchObject({ kind: 'absent', history: undefined, attribution: undefined });
+	expect(page).toMatchObject({ kind: 'absent', history: { came: true, value: undefined } });
+	expect(page.credit()).toBeUndefined();
 });
 
-test.each(['?view=full', '/history', '/paths'])(
-	'any other problem of %s is a failure and not an absence',
-	async (part) => {
-		const answers = { ...HELD, [`${AT}${part}`]: '/problems/store-unavailable' };
+test('any other problem of the concept is a failure and not an absence', async () => {
+	const answers = { ...HELD, [`${AT}?view=full`]: '/problems/store-unavailable' };
 
-		await expect(loadConcept(api(answers), release, 'C15')).rejects.toMatchObject({
-			type: '/problems/store-unavailable'
-		});
+	await expect(loadConcept(api(answers), release, 'C15')).rejects.toMatchObject({
+		type: '/problems/store-unavailable'
+	});
+});
+
+test.each(['history', 'paths', 'parents', 'children'] as const)(
+	'a problem of the %s costs that part alone',
+	async (part) => {
+		const answers = { ...HELD, [`${AT}/${part}`]: '/problems/store-unavailable' };
+		const page = await loadConcept(api(answers), release, 'C15');
+
+		if (page.kind !== 'concept') throw new Error(page.kind);
+		const came = (['history', 'paths', 'parents', 'children'] as const).filter((one) => page[one].came);
+		expect(came).toHaveLength(3);
+		expect(page[part].came).toBe(false);
 	}
 );
+
+test('a fault that is no problem of the API is not taken for a part that did not come', async () => {
+	const answers = { ...HELD, [`${AT}/paths`]: { concepts: null } };
+
+	await expect(loadConcept(api(answers), release, 'C15')).rejects.toBeInstanceOf(TypeError);
+});

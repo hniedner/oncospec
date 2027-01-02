@@ -29,7 +29,9 @@ async function section() {
 		api: new Api((path) =>
 			Promise.resolve(
 				Response.json(
-					(path as string).includes('/relationships?') ? { relationships: [], total: 0, next: null } : { results: [] }
+					(path as string).includes('/relationships?')
+						? { relationships: [], total: 0, next: null }
+						: { results: [], dataElements: [], total: 0, next: null }
 				)
 			)
 		),
@@ -100,6 +102,7 @@ async function withMissingParent() {
 	const asked: string[] = [];
 	const answer = (path: string) => {
 		if (path.includes('/relationships?')) return { relationships: [], total: 0, next: null };
+		if (path.startsWith('/registry/')) return { dataElements: [], total: 0, next: null };
 		if (path.endsWith('/parents')) return { parents: [], total: 0, next: null };
 		if (path.endsWith('/children')) return { children: [], total: 0, next: null };
 		return {

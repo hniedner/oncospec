@@ -836,7 +836,8 @@ paths:
         say so.
 
         The match and the order are computed by this project, not published by the source: `ranking` names the
-        package, its version and its rules. A name equal to `q` comes before the others; how the rest is ordered is
+        package, its version and its rules. A name equal to `q` comes before the others, and among the concepts with such a name
+        those whose preferred name it is; how the rest is ordered is
         the package's and may change with the package, never within one index.
 
         The index is a file the service opens at its start. A release without one is `/problems/search-not-built`. The
@@ -2225,6 +2226,105 @@ paths:
         '405':
           $ref: '#/components/responses/methodNotAllowedHead'
         '500':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/registry/data-elements':
+    get:
+      operationId: 'listDataElementsByConcept'
+      x-operation: 'B6'
+      summary: 'The data elements of the current caDSR export that use an NCIt concept, with their roles for it.'
+      description: >-
+        Every data element with a reference to exactly this code, not to a concept below it, that the export marks as
+        NCI Thesaurus's, whatever its workflow status: those with the status `RETIRED ARCHIVED` are left out only
+        where `retired` asks, and `retiredArchived` says how many of `total` carry it. `byRole` counts the data
+        elements in each role, whatever `role` asks for; one element can count in several. An item names every role it
+        uses the concept in, also when `role` narrows the list. A page of 100, by public id as a number, then the
+        decimal number the version is. The release that `terminology` names, or else the current one, which
+        `Content-Location` then names, only says what the code is there: `concept.check`. A code the release lacks is
+        not refused: its data elements are listed and `stage` is `absent`. With no release current, `notChecked` says
+        so. A cursor continues only a walk of the same concept with the same filters, on the same release.
+        The catalogue's filters `workflowStatus`, `registrationStatus` and `primary` are not built and are refused by
+        name.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/usedConcept'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/usedRole'
+        - $ref: '#/components/parameters/usedRetired'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the data elements, the export they were read from and the release the code was checked against.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConceptUsesPage'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headDataElementsByConcept'
+      x-operation: 'B6'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/usedConcept'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/usedRole'
+        - $ref: '#/components/parameters/usedRetired'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/storeUnavailableHead'
@@ -4341,6 +4441,32 @@ components:
       schema:
         type: 'string'
         enum: ['include']
+    usedConcept:
+      name: 'concept'
+      in: 'query'
+      required: true
+      description: 'The NCIt concept code the data elements use, of the form and the length of `code`.'
+      schema:
+        type: 'string'
+        pattern: '^C[1-9][0-9]*$'
+        maxLength: 10
+    usedRole:
+      name: 'role'
+      in: 'query'
+      required: false
+      description: 'Only the data elements that use the concept in this role.'
+      schema:
+        $ref: '#/components/schemas/ConceptRole'
+    usedRetired:
+      name: 'retired'
+      in: 'query'
+      required: false
+      description: >-
+        `exclude`: without the data elements with the workflow status `RETIRED ARCHIVED`, which are listed otherwise.
+        The list of related data elements does the opposite: it leaves them out unless its own `retired` asks.
+      schema:
+        type: 'string'
+        enum: ['exclude']
     itemView:
       name: 'view'
       in: 'query'
@@ -6680,7 +6806,8 @@ components:
           $ref: '#/components/schemas/Representation'
         valueCount:
           description: >-
-            How many permissible values it has, counted by this project; 0 of a domain of free entries.
+            How many permissible values it has, counted by this project; 0 where the export lists none, as of a free
+            entry and of most domains whose values another terminology holds (`referenceTerminology`).
           type: 'integer'
           minimum: 0
     DataElementConcept:
@@ -7036,7 +7163,8 @@ components:
         How another element's object class or property stands to this one's; the first that is true. `same-concepts`:
         the same set of concept codes. `no-primary-concept`: one of the two has none. `same-primary-concept`: the same
         primary code. `narrower`, `broader`: its primary concept lies below or above this one's in NCIt.
-        `not-related`: anything else.
+        `not-related`: anything else. A retired concept is compared as it is, not by the concept that replaced it, so
+        the two can be called `not-related`.
       type: 'string'
       enum:
         - 'same-concepts'
@@ -7053,7 +7181,8 @@ components:
         `same-words`, fewer are, but at least half of the values are written alike; `some-in-common`. Between two free
         entries `same-kind-of-entry`: the same type and unit, without a unit also a representation with the same
         concepts. `not-related`: anything else, a list beside a free entry included. A meaning is the set of its
-        concepts' codes, or itself without any.
+        concepts' codes, or itself without any. A domain without values in the export counts as a free entry, whatever
+        its `type`, also one whose values another terminology holds.
 
         The type is OncoSpec's own reading of the name of the datatype, in capitals or not: a date where it holds
         `DATE`, `TIME`, `ISO21090TS` or `HL7TS`; else a number where it holds `NUMBER`, `INT`, `REAL`, `DOUBLE`,
@@ -7098,7 +7227,8 @@ components:
           type: 'string'
     HierarchyRelease:
       description: >-
-        The NCIt release whose hierarchy gave `narrower` and `broader`, with the licence of what comes from it.
+        The NCIt release whose hierarchy gave `narrower` and `broader`, and against which the list of related elements
+        checked its concepts, with the licence of what comes from it.
       type: 'object'
       additionalProperties: false
       required: ['terminology', 'version', 'license']
@@ -7133,6 +7263,9 @@ components:
           type: 'integer'
           minimum: 1
         concepts:
+          description: >-
+            In the export's order. In the list each reference to NCIt is checked against the release `hierarchyOf`
+            names, whose `license` covers what `check` says; with `noHierarchy` they come unchecked.
           type: 'array'
           minItems: 1
           items:
@@ -7159,6 +7292,9 @@ components:
           type: 'string'
         unitOfMeasure:
           type: 'string'
+        referenceTerminology:
+          description: 'The terminology that holds the values, as the export writes it.'
+          type: 'string'
         valueCount:
           type: 'integer'
           minimum: 0
@@ -7168,6 +7304,98 @@ components:
           description: >-
             Values written alike, trimmed and in lower case.
           $ref: '#/components/schemas/Share'
+    ConceptRole:
+      description: 'What a data element uses a concept for.'
+      type: 'string'
+      enum: ['object class', 'property', 'representation', 'value meaning']
+    ConceptUse:
+      description: >-
+        A data element that uses the concept asked for. The names and statuses are text as the export writes it; what
+        it does not state is absent.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version', 'roles']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        workflowStatus:
+          type: 'string'
+        registrationStatus:
+          type: 'string'
+        roles:
+          type: 'array'
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ConceptRole'
+    ConceptUsesPage:
+      description: >-
+        A page of the data elements that use a concept. Either `checkedAgainst` or `notChecked` is there.
+      type: 'object'
+      additionalProperties: false
+      required:
+        - 'state'
+        - 'license'
+        - 'concept'
+        - 'total'
+        - 'retiredArchived'
+        - 'byRole'
+        - 'dataElements'
+        - 'next'
+        - 'nextCursor'
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        checkedAgainst:
+          $ref: '#/components/schemas/CheckedAgainst'
+        notChecked:
+          description: 'Why the code was not checked.'
+          type: 'string'
+        concept:
+          type: 'object'
+          additionalProperties: false
+          required: ['code']
+          properties:
+            code:
+              type: 'string'
+            check:
+              $ref: '#/components/schemas/ReferenceCheck'
+        role:
+          $ref: '#/components/schemas/ConceptRole'
+        total:
+          $ref: '#/components/schemas/RegistryPage/properties/total'
+        retiredArchived:
+          description: 'How many of `total` have the workflow status `RETIRED ARCHIVED`.'
+          type: 'integer'
+          minimum: 0
+        byRole:
+          description: 'The data elements in each role, with `retired` applied and `role` not.'
+          type: 'object'
+          additionalProperties: false
+          required: ['object class', 'property', 'representation', 'value meaning']
+          properties:
+            object class: {type: 'integer', minimum: 0}
+            property: {type: 'integer', minimum: 0}
+            representation: {type: 'integer', minimum: 0}
+            value meaning: {type: 'integer', minimum: 0}
+        dataElements:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ConceptUse'
+        next:
+          $ref: '#/components/schemas/RegistryPage/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/RegistryPage/properties/nextCursor'
+      oneOf:
+        - required: ['checkedAgainst']
+        - required: ['notChecked']
     RelatedElement:
       description: >-
         A data element related to the one asked for. The words are OncoSpec's; the rest is text as the export writes
@@ -7286,7 +7514,8 @@ components:
     GroupConcept:
       description: >-
         A concept by the code the export writes, without blanks at its ends; its preferred name where the
-        release of the answer holds the code and the export marks it as NCIt's.
+        release of the answer holds the code and the export marks it as NCIt's. A group's concepts are not checked:
+        they carry no stage and no replacement, which the concept's own read gives.
       type: 'object'
       additionalProperties: false
       required: ['code']

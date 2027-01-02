@@ -12,8 +12,8 @@ by the words of the names (A8, with `--search`), value sets (A9), the closed lis
 types (A16), and the loaded states and the service's limits (P1, P5). For caDSR it answers a data element and its
 versions (B2), its parts (value domain, data element concept, object class, property, value meaning) and what uses
 each (B3), the values of a value domain (B4), the concepts of parts and values checked against NCIt, the lists of
-contexts, statuses and classification schemes the export uses (B7), and the data elements related to one, with their
-counts (B14). There is no completion yet and no release. The milestones on GitHub hold the plan. This is an
+contexts, statuses and classification schemes the export uses (B7), the data elements that use an NCIt concept (B6),
+and the data elements related to one, with their counts (B14). There is no completion yet and no release. The milestones on GitHub hold the plan. This is an
 independent project; it is not an NCI service and holds no content of its own. Everything it serves is built from
 files that EVS and caDSR publish.
 
@@ -48,6 +48,9 @@ uv run --env-file .env oncospec load data/states/ncit-26.09d-fixture
 uv run --env-file .env oncospec activate ncit@26.09d
 uv run --env-file .env oncospec serve   # http://127.0.0.1:8000, as the read-only role, until Ctrl-C
 ```
+
+By default the service answers only this computer. Another address for `--host`, such as `0.0.0.0`, opens it to
+everybody in that network, without a login and unencrypted.
 
 In a second terminal, a concept read through `current`, the same concept read by its release with the tag of the
 first answer, and a browser's preflight (output as run on 2027-01-01, abridged):
@@ -136,8 +139,8 @@ after a new one; after the second new one its own is gone, and it answers 503 un
 -9`, a lost machine) can leave its unfinished index in the database; the next run for that release removes it. A
 damaged index keeps the service from starting. Make it again; if `index-meaning` refuses that too, remove its schema
 first, which holds nothing else: `drop schema meaning_<n> cascade`, with the `<n>` that the message names. After a
-restart of the database the start takes some seconds longer, as the index is counted then. A volume made before
-pgvector came with `compose.yaml` opens unchanged.
+restart of the database alone, restart the service too, so that it reads the index into memory again; that start takes
+some seconds longer. A volume made before pgvector came with `compose.yaml` opens unchanged.
 
 The read-only role is made when the server's volume is first created (`db/init/10-reader.sh`). A volume made before
 the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then recreate the volume with
@@ -145,14 +148,15 @@ the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then
 from the state directories). Restart `oncospec serve` after that: a running one could give the old list of top
 concepts for a new state.
 
-The reader is read-only by privilege: in each database `db/reader.sql` runs in, it may connect, use the loader's
-schemas and read their tables, and nothing else (no temporary table, large object or advisory lock), and
-`db/reader-role.sql` bounds its temporary files and connections, settings it cannot lift. Its read-only default it can
-switch off, so the service asks for read-only sessions itself. The connection limit (16) holds one service's connections
-(at most 10, and 4 for the search by meaning) and a margin: run one service per reader role, or raise the limit to the pools' sum. A server or a database set up before these lines gets
-them by running the three files again, `db/reader-role.sql` once per server, `db/reader.sql` once per database and
-`db/server.sql` once in `template1` (with the server up again by `docker compose up --detach --wait`, which mounts
-them; name your databases in the loop):
+The reader is read-only by privilege: in each database `db/reader.sql` runs in, it may connect, use the loader's schemas
+and read their tables, and nothing else (no temporary table, large object or advisory lock), and `db/reader-role.sql`
+bounds its temporary files and connections, settings it cannot lift. Its read-only default it can switch off, so the
+service asks for read-only sessions itself. Like every PostgreSQL login role, it can also always change its own password
+and its own stored defaults and end its own sessions, so keep its password secret. The connection limit (16) holds one
+service's connections (at most 10, and 4 for the search by meaning) and a margin: run one service per reader role, or
+raise the limit to the pools' sum. A server or a database set up before these lines gets them by running the three files
+again, `db/reader-role.sql` once per server, `db/reader.sql` once per database and `db/server.sql` once in `template1`
+(with the server up again by `docker compose up --detach --wait`, which mounts them; name your databases in the loop):
 
 ```bash
 docker compose exec -T postgres bash -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
@@ -275,6 +279,14 @@ timed against D5's 300 ms a page (the script's docstring has the rules; its run 
 ```bash
 PGDATABASE=oncospec_full uv run --env-file .env python -m scripts.check_s4 \
   data/states/ncit-26.09d data/states/cadsr-2026-07-01 s4.json
+```
+
+B6's check walks the data elements that use a concept through HTTP, for codes fixed by rule, against the same files
+(the script's docstring has the rules; its run is in `docs/evidence/`), with that service started:
+
+```bash
+uv run python -m scripts.check_b6 data/states/ncit-26.09d data/states/cadsr-2026-07-01 b6.json \
+  --base-url http://127.0.0.1:8000
 ```
 
 D5's check and the comparison with EVS's recordings run on that state (D13 records the result). They read

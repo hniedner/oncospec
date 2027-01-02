@@ -22,12 +22,33 @@ export class Relations {
 	#parents: ListPage<Item>;
 	#children: ListPage<Item>;
 	#left = false;
+	/** The lists as they were given, and how often: what a read of earlier ones brings is not taken. */
+	#given: readonly [ListPage<Item>, ListPage<Item>];
+	#era = 0;
 	readonly #api: Api;
 
 	constructor(api: Api, parents: ListPage<Item>, children: ListPage<Item>) {
 		this.#api = api;
+		this.#given = [parents, children];
 		this.#parents = parents;
 		this.#children = children;
+		this.#start();
+	}
+
+	/** Takes the lists anew, where one of them has come since. */
+	take(parents: ListPage<Item>, children: ListPage<Item>): void {
+		if (parents === this.#given[0] && children === this.#given[1]) return;
+		this.#given = [parents, children];
+		this.#parents = parents;
+		this.#children = children;
+		this.#era += 1;
+		this.reading = this.failed = false;
+		this.#start();
+	}
+
+	#start(): void {
+		const parents = this.#parents;
+		const children = this.#children;
 		if (parents.next === null && (children.next === null || children.items.length >= CHILDREN)) this.#show();
 		else void this.read();
 	}
@@ -35,14 +56,15 @@ export class Relations {
 	/** Reads the lists on. */
 	async read(): Promise<void> {
 		this.reading = true;
-		const wanted = () => !this.#left;
+		const era = this.#era;
+		const wanted = () => !this.#left && era === this.#era;
 		const api = this.#api;
 		const lists: [ReadList, ReadList] = await Promise.all([
 			readOn(this.#parents, Infinity, async (path) => parentsOf(await api.read<Schemas['ParentList']>(path)), wanted),
 			readOn(this.#children, CHILDREN, async (path) => childrenOf(await api.read<Schemas['ChildList']>(path)), wanted)
 		]);
+		if (!wanted()) return;
 		[this.#parents, this.#children] = lists;
-		if (this.#left) return;
 		this.failed = lists.some(({ failed }) => failed);
 		this.#show();
 		this.reading = false;

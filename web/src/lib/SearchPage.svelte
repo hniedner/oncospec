@@ -90,7 +90,21 @@
 
 <h1 tabindex="-1">{heading}</h1>
 {#if search.found}
-	<Stages {release} {text} {switches} left={search.left} {hits} />
+	<Stages {release} {text} {switches} byMeaning={!!search.meaning} left={search.left} {hits} />
+	{#if search.byWords}
+		<p role="status">
+			The search by meaning did not answer just now. These concepts were found by words alone.
+			<button
+				type="button"
+				class="plain"
+				onclick={() => {
+					location.reload();
+				}}
+			>
+				Try again
+			</button>
+		</p>
+	{/if}
 	{#if search.meaning}
 		<p class="quiet">Best match first, by words and meaning together, in OncoSpec's order, not NCIt's.</p>
 		<details>

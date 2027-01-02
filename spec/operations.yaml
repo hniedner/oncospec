@@ -325,6 +325,11 @@ registry:
     mcp_tools: [find_data_elements_for_concept]
     scope: in
     source: derived
+    note: >-
+      Built as `?concept=&terminology=&role=&retired=&cursor=`. `workflowStatus`, `registrationStatus` and `primary` are
+      not built and are refused by name; `primary` cannot be had for value meanings, whose concepts the export does not
+      mark as primary or not. `retired=exclude` is our own addition: it leaves out the data elements with the workflow
+      status `RETIRED ARCHIVED`, which are listed otherwise.
   - id: B7
     title: Contexts, workflow statuses, registration statuses, classification schemes
     form:

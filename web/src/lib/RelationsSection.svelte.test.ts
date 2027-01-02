@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest';
 import type { TableAddress } from './address';
 import { Api } from './api.svelte';
 import { Divided } from './divided.svelte';
+import { usesOf } from './uses.support';
 import RelationsSection from './RelationsSection.svelte';
 
 const release = { terminology: 'ncit', version: '26.09d', current: true };
@@ -16,12 +17,14 @@ const item = (code: string, name: string, childCount = 0, ...types: string[]) =>
 	...(types.length ? { semanticTypes: types } : {})
 });
 
-/** A service that states no relation of the concept beside its parents and children; `answer` answers the rest. */
+/** A service that states no relation of the concept beside its parents and children, and no data element; `answer` answers the rest. */
 const apiOf = (answer: typeof fetch) =>
 	new Api((path, request) =>
 		(path as string).includes('/relationships?')
 			? Promise.resolve(Response.json({ relationships: [], total: 0, next: null }))
-			: answer(path, request)
+			: (path as string).startsWith('/registry/data-elements?')
+				? Promise.resolve(Response.json(usesOf([])))
+				: answer(path, request)
 	);
 
 /** The section over a parent C1 and a child C2; `away` turns the service off, `asked` holds what was asked of it. */

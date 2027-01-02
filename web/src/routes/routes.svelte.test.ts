@@ -160,6 +160,7 @@ test('the route of a concept shows it, with the whole address to copy', async ()
 		parents: [],
 		children: [],
 		relationships: [],
+		dataElements: [],
 		license,
 		events: []
 	};
@@ -380,8 +381,43 @@ const answers = (known: Record<string, () => Response>) =>
 		const found = Object.entries(known).find(([beginning]) => asked.startsWith(beginning));
 		return Promise.resolve(found ? found[1]() : problem('unknown-concept', 404));
 	});
-const searched = (text: string, fetch: ReturnType<typeof answers>) =>
-	run(loadSearch, { fetch, parent: parent({ release: now }), url: at(`/ncit@26.09d/search?q=${text}`) });
+const searched = (text: string, fetch: ReturnType<typeof answers>, meaning = false) =>
+	run(loadSearch, {
+		fetch,
+		parent: parent({ release: { ...now, meaning } }),
+		url: at(`/ncit@26.09d/search?q=${text}`)
+	});
+
+describe('a search by meaning', () => {
+	test('that has no answer now gives what the words find, says so, and asks by meaning the next time', async () => {
+		let away = true;
+		const fetch = answers({
+			'/semantic/search': () =>
+				away ? problem('search-unavailable', 503) : Response.json({ ...first, offered: 1, model: {}, texts: '' }),
+			[`${concepts}:search`]: () => Response.json({ ...first, total: 1 })
+		});
+		const load = () => searched('kin', fetch, true);
+		const data = await load();
+		render(SearchRoute, { props: { data: data as never, params: {} as never } });
+
+		expect(document.body.textContent).toContain('The search by meaning did not answer just now.');
+		expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+		expect(screen.getAllByText('C1')).toHaveLength(1);
+		away = false;
+		way.back = true;
+		const again = await load().finally(() => (way.back = false));
+		expect(again).toMatchObject({ search: { meaning: { texts: '' } } });
+	});
+
+	test('that fails otherwise is not answered by words', async () => {
+		const fetch = answers({
+			'/semantic/search': () => problem('internal', 500),
+			[`${concepts}:search`]: () => Response.json(first)
+		});
+
+		await expect(searched('kin', fetch, true)).rejects.toMatchObject({ type: '/problems/internal' });
+	});
+});
 
 describe('a search', () => {
 	test.each([
@@ -621,7 +657,7 @@ test('after a move the reader stands at the heading; an address the table writes
 
 test('a concept follows its address, and writes what the reader changes back without a new step', async () => {
 	const concept = { license, concept: { code: 'C9', name: 'Anatomy' } };
-	const none = { total: 0, next: null, paths: [], concepts: [], relationships: [], results: [] };
+	const none = { total: 0, next: null, paths: [], concepts: [], relationships: [], results: [], dataElements: [] };
 	const lists = { ...none, license, events: [] };
 	const parents = { ...lists, total: 1, parents: [{ code: 'C1', name: 'Part', edges: [] }] };
 	const fetcher = (path: string) =>
@@ -653,7 +689,17 @@ test.each([
 	['while a move is under way', { to: {} }, 'C9'],
 	['when another concept has just taken its place', { to: null }, 'C8']
 ])('a table writes no address %s', async (_when, moving, next) => {
-	const lists = { total: 1, next: null, paths: [], concepts: [], license, events: [], children: [], relationships: [] };
+	const lists = {
+		total: 1,
+		next: null,
+		paths: [],
+		concepts: [],
+		license,
+		events: [],
+		children: [],
+		relationships: [],
+		dataElements: []
+	};
 	const answer = { ...lists, concept: { code: 'C9' }, parents: [{ code: 'C1', name: 'Part', edges: [] }], results: [] };
 	const fetcher = () => Promise.resolve(Response.json(answer));
 	const data = await run(loadConcept, { fetch: fetcher, parent: parent({ release: now }), params: { code: 'C9' } });
@@ -786,9 +832,13 @@ test.each(
 		expect(path.startsWith(`${concepts}:search?`)).toBe(true);
 		expect([at(path).searchParams.get('q'), at(path).searchParams.get('match')]).toEqual(['kin', 'any']);
 	}
+	// The numbers are of words: what a search by meaning leaves out is more than that.
 	await waitFor(() => {
-		expect(told()).toContain('Nothing is left out.');
+		expect(told()).toContain(
+			meaning && counted.length ? 'concepts; none of them has one of the words.' : 'Nothing is left out.'
+		);
 	});
+	if (meaning && counted.length) expect(told()).not.toContain('Nothing is left out');
 });
 
 test('the results do not wait for the numbers of what is left out, which then stand by stage', async () => {

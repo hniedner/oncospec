@@ -30,6 +30,7 @@ from terminology_semantic_index.embeddings import HashingEmbeddingProvider
 from terminology_semantic_index.engine import SemanticIndex
 from terminology_semantic_index.errors import IndexQueryError
 from terminology_semantic_index.errors import SemanticIndexError
+from terminology_semantic_index.fusion import Ranking
 from terminology_semantic_index.ingest import SourceRecord
 from terminology_semantic_index.ingest import SourceRelease
 from terminology_semantic_index.profile import Profile
@@ -53,6 +54,9 @@ _KINDS: Final = (TextKind(name='P108', exact=True), TextKind(name='P90', exact=T
 """The preferred name before the synonyms: the kind that a hit names where a text stands as both."""
 ATTRIBUTES: Final = ('stage', 'status', 'property', 'valueSet')
 """What a search can be narrowed by (#203), under the names of the route's filters."""
+RANKING: Final = Ranking(preferred_name_first=True)
+"""Of the concepts with a name equal to the text, those whose preferred name it is come first; the package's default
+orders them by code alone, which puts "Aspirin Given for Kawasaki Disease" before Aspirin."""
 LONGEST_VALUE: Final = 200
 """The most characters of a property's value that can be asked for: longer ones, mostly definitions, are left out."""
 _KEPT: Final = (
@@ -97,11 +101,12 @@ class Index:
 
     def __init__(self, path: Path) -> None:
         self.path: Final = path
-        self._index: Final = SemanticIndex(SqliteStore(path))
+        self._index: Final = SemanticIndex(SqliteStore(path), ranking=RANKING)
         self._manifest: Final = self._index.verify_active().manifest
         self.build_id: Final = self._manifest.build_id
         self.ranking: Final = (
-            f'{_PACKAGE} {version(_PACKAGE)}, any word, {self._index.store.ranking}, {self._manifest.words}'
+            f'{_PACKAGE} {version(_PACKAGE)}, any word, preferred name first, {self._index.store.ranking}, '
+            f'{self._manifest.words}'
         )
 
     def holds(self, source: str, release: str, digest: str) -> bool:
