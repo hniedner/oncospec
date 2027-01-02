@@ -46,6 +46,8 @@ _STATED_BY: Final = 'https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/ThesaurusTermsof
 _QUERY: Final = frozenset({'view'})
 
 TERMINOLOGY: Final = 'terminology'  # the kind of state the terminology routes (A1, A2) read
+RETENTION: Final = 'not-stated'
+"""How long a loaded state is kept (CRh-EVS-02): an installation states no period and no planned withdrawal (D55)."""
 
 _CONCEPT: Final = (
     'select (select document->>\'date\' from "{schema}".release),'
@@ -120,7 +122,7 @@ class Terminology:
             {'version': entry.state.version, **({} if date is None else {'date': date}), 'current': entry.current}
             for entry, date in await self._states_of(t)
         ]
-        return tagged(request, {'terminology': t, 'versions': versions})
+        return tagged(request, {'terminology': t, 'versions': versions, 'retention': RETENTION})
 
     async def list_channels(self, request: Request, t: TerminologyParam) -> Response:
         """A1: the channels of `t` that name a state: `current`, the only one, when it names one."""

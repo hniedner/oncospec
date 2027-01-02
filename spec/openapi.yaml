@@ -1,7 +1,7 @@
 openapi: '3.2.1'
 info:
   title: 'OncoSpec'
-  version: '0.0.0'
+  version: '1.0.0-rc.1'
   summary: 'The target-state API for NCI Thesaurus and caDSR content, served from published release files.'
   description: >-
     Written by hand from spec/operations.yaml (docs/DECISIONS.md, D6); the service serves this file at
@@ -23,6 +23,12 @@ info:
     terminology named in `state`: another terminology may add values, and orders its codes its own way.
     A path is matched as decoded (`%40` reads as `@`), but one that holds an encoded slash (`%2F`) is
     `/problems/unknown-route`: an encoded slash never stands for a separator of the path.
+
+
+    Versions of this contract. `info.version` is a semantic version. Up to 1.0.0 anything may change. From then on a
+    breaking change (a member, a parameter or a value taken away or renamed, or given another meaning)
+    raises the first number, and the release notes name it with the operations it touches. New members, parameters,
+    values and operations raise the second number, so a caller passes over what it does not know.
 
 
     Paging (X4). A list of A4, and the top concepts (A17), are read in pages of 100, a search by words (A8) in pages of 20,
@@ -2532,17 +2538,18 @@ paths:
       summary: 'The data elements of the current caDSR export that use an NCIt concept, with their roles for it.'
       description: >-
         Every data element with a reference to exactly this code, not to a concept below it, that the export labels
-        NCI Thesaurus or CTCAE, whatever its workflow status: those with the status `RETIRED ARCHIVED` are left out only
-        where `retired` asks, and `retiredArchived` says how many of `total` carry it. `byRole` counts the data
-        elements in each role, whatever `role` asks for; one element can count in several. `otherwiseLabelled` says how
+        NCI Thesaurus or CTCAE, whatever its status: drafts and retired data elements are listed too, unless
+        `workflowStatus` or `registrationStatus` asks for others. `byRole` counts the data
+        elements in each role, whatever `role` asks for; one element can count in several. `byWorkflowStatus` counts
+        them by workflow status, whatever `workflowStatus` asks for. `otherwiseLabelled` says how
         many more name the code without such a label; they are not listed. An item names every role it
-        uses the concept in, also when `role` narrows the list. A page of 100, by public id as a number, then the
+        uses the concept in, also when `role` narrows the list, and in which of them it is the primary concept. The
+        filters hold on every page, and are applied before the counts and the pages are made. A page of 100, by public id as a number, then the
         decimal number the version is. The release that `terminology` names, or else the current one, which
         `Content-Location` then names, only says what the code is there: `concept.check`. A code the release lacks is
         not refused: its data elements are listed and `stage` is `absent`. With no release current, `notChecked` says
         so. A cursor continues only a walk of the same concept with the same filters, on the same release.
-        The catalogue's filters `workflowStatus`, `registrationStatus` and `primary` are not built and are refused by
-        name.
+        The order of display that the export gives a concept is no filter here.
       security:
         - {}
         - registryKey: []
@@ -2550,7 +2557,9 @@ paths:
         - $ref: '#/components/parameters/usedConcept'
         - $ref: '#/components/parameters/release'
         - $ref: '#/components/parameters/usedRole'
-        - $ref: '#/components/parameters/usedRetired'
+        - $ref: '#/components/parameters/usedWorkflowStatus'
+        - $ref: '#/components/parameters/usedRegistrationStatus'
+        - $ref: '#/components/parameters/usedPrimary'
         - $ref: '#/components/parameters/cursor'
         - $ref: '#/components/parameters/ifNoneMatch'
         - $ref: '#/components/parameters/traceparent'
@@ -2595,7 +2604,9 @@ paths:
         - $ref: '#/components/parameters/usedConcept'
         - $ref: '#/components/parameters/release'
         - $ref: '#/components/parameters/usedRole'
-        - $ref: '#/components/parameters/usedRetired'
+        - $ref: '#/components/parameters/usedWorkflowStatus'
+        - $ref: '#/components/parameters/usedRegistrationStatus'
+        - $ref: '#/components/parameters/usedPrimary'
         - $ref: '#/components/parameters/cursor'
         - $ref: '#/components/parameters/ifNoneMatch'
         - $ref: '#/components/parameters/traceparent'
@@ -4776,7 +4787,8 @@ components:
       in: 'query'
       required: false
       description: >-
-        `include`: also elements with the workflow status `RETIRED ARCHIVED`.
+        `include`: also elements with the workflow status `RETIRED ARCHIVED`, which are left out otherwise. It is the only
+        status that this switch looks at: drafts are listed either way.
       schema:
         type: 'string'
         enum: ['include']
@@ -4796,16 +4808,39 @@ components:
       description: 'Only the data elements that use the concept in this role.'
       schema:
         $ref: '#/components/schemas/ConceptRole'
-    usedRetired:
-      name: 'retired'
+    usedWorkflowStatus:
+      name: 'workflowStatus'
+      in: 'query'
+      required: false
+      explode: true
+      description: >-
+        Only data elements with one of these workflow statuses; given once for each. It takes the values that
+        `/registry/workflow-statuses` lists for this export, compared exactly, and `none` for the data elements to which
+        the export gives no such status. Another value, or one given twice, is refused, so a misspelt status never gives
+        a list that looks narrowed. `RELEASED` alone leaves out every draft.
+      schema:
+        $ref: '#/components/schemas/StatusesAsked'
+    usedRegistrationStatus:
+      name: 'registrationStatus'
+      in: 'query'
+      required: false
+      explode: true
+      description: >-
+        Only data elements with one of these registration statuses: as `workflowStatus`, with the values that
+        `/registry/registration-statuses` lists.
+      schema:
+        $ref: '#/components/schemas/StatusesAsked'
+    usedPrimary:
+      name: 'primary'
       in: 'query'
       required: false
       description: >-
-        `exclude`: without the data elements with the workflow status `RETIRED ARCHIVED`, which are listed otherwise.
-        The list of related data elements does the opposite: it leaves them out unless its own `retired` asks.
+        Only data elements in which the export marks the concept as the primary one of the object class, the property or
+        the representation; with `role`, of that one. The export does not mark the concepts of value meanings, so
+        together with the role `value meaning` it is refused.
       schema:
         type: 'string'
-        enum: ['exclude']
+        enum: ['true']
     itemView:
       name: 'view'
       in: 'query'
@@ -5195,16 +5230,24 @@ components:
               current:
                 description: 'The version the `current` channel names; absent where no state of the terminology is current.'
                 type: 'string'
+    Retention:
+      description: >-
+        How long the listed states are kept and when one will be withdrawn. `not-stated`, the only value: this
+        installation states no period and no planned withdrawal, which does not mean that there is none.
+      type: 'string'
+      enum: ['not-stated']
     VersionList:
       description: >-
         Every loaded content state of the terminology, in load order (X1: the answer names the states it lists), the
         current one or not. Not paged (X4). A terminology with no loaded state is `/problems/unknown-state`.
       type: 'object'
       additionalProperties: false
-      required: ['terminology', 'versions']
+      required: ['terminology', 'versions', 'retention']
       properties:
         terminology:
           type: 'string'
+        retention:
+          $ref: '#/components/schemas/Retention'
         versions:
           type: 'array'
           items:
@@ -5253,14 +5296,16 @@ components:
         empty catalogue is an empty list. The route takes no query parameter; any is `/problems/invalid-request`.
       type: 'object'
       additionalProperties: false
-      required: ['states']
+      required: ['states', 'retention']
       properties:
+        retention:
+          $ref: '#/components/schemas/Retention'
         states:
           type: 'array'
           items:
             type: 'object'
             additionalProperties: false
-            required: ['kind', 'source', 'version', 'layout', 'manifestSha256', 'current']
+            required: ['kind', 'source', 'version', 'layout', 'manifestSha256', 'current', 'addressable']
             properties:
               kind:
                 description: 'A terminology release (`ncit`) or a registry export (`cadsr`).'
@@ -5282,6 +5327,12 @@ components:
                 pattern: '^[0-9a-f]{64}$'
               current:
                 description: 'Whether the `current` channel of its source names this state.'
+                type: 'boolean'
+              addressable:
+                description: >-
+                  Whether an address can name this state, so that the same question can be asked of the same content
+                  later. True of a terminology release, whose version stands in the path or in `terminology`. False of a
+                  registry export: a registry address always reads the current one, and its answer names it.
                 type: 'boolean'
               searches:
                 description: >-
@@ -5305,6 +5356,9 @@ components:
                 type: 'array'
                 items:
                   $ref: '#/components/schemas/MapsLeftOut'
+              setsWithheld:
+                description: 'Whether this service was started without a set of the release. Present where `maps` is.'
+                type: 'boolean'
     LimitList:
       description: >-
         The time limit, in seconds, of every built operation, ordered by operation id (X10). One entry per operation
@@ -6424,7 +6478,7 @@ components:
     MapSetAnswer:
       type: 'object'
       additionalProperties: false
-      required: ['state', 'license', 'set', 'leftOut']
+      required: ['state', 'license', 'set', 'notes', 'leftOut']
       properties:
         state:
           $ref: '#/components/schemas/State'
@@ -6432,6 +6486,13 @@ components:
           $ref: '#/components/schemas/License'
         set:
           $ref: '#/components/schemas/MapSet'
+        notes:
+          description: >-
+            What the release leaves open and a reader of a mapped value has to know: whether the value is one to store
+            or a label to show, and whether letter case matters in the target system.
+          type: 'array'
+          items:
+            type: 'string'
         notice:
           description: 'Present where the set has no rows, which it says.'
           type: 'string'
@@ -6462,30 +6523,17 @@ components:
     Mapping:
       type: 'object'
       additionalProperties: false
-      required: ['concept', 'targetName']
-      properties:
-        concept:
-          $ref: '#/components/schemas/MappedConcept'
-        targetCode:
-          description: 'The target''s code as the release writes it; for GDC the field. Absent where it states none.'
-          type: 'string'
-        targetName:
-          description: 'The target''s term as the release writes it; for GDC the value.'
-          type: 'string'
-        relation:
-          description: 'The release''s word for the relation (`Has Synonym`, `Related To`); absent where it states none.'
-          type: 'string'
-        termType:
-          description: 'The release''s term type of the target''s term; absent where it states none.'
-          type: 'string'
-    ConceptMapping:
-      type: 'object'
-      additionalProperties: false
-      required: ['set', 'concept', 'targetName']
+      required: ['set', 'setVersion', 'target', 'concept', 'targetName']
       properties:
         set:
           description: 'The id of the set the row is in.'
           type: 'string'
+        setVersion:
+          $ref: '#/components/schemas/MapSet/properties/version'
+        target:
+          $ref: '#/components/schemas/MapSet/properties/target'
+        targetVersion:
+          $ref: '#/components/schemas/MapSet/properties/targetVersion'
         concept:
           $ref: '#/components/schemas/MappedConcept'
         targetCode:
@@ -6539,7 +6587,7 @@ components:
           type: 'array'
           maxItems: 100
           items:
-            $ref: '#/components/schemas/ConceptMapping'
+            $ref: '#/components/schemas/Mapping'
         total:
           description: 'The number of mappings in the whole list, every page together.'
           type: 'integer'
@@ -7837,7 +7885,7 @@ components:
         it does not state is absent.
       type: 'object'
       additionalProperties: false
-      required: ['id', 'version', 'roles']
+      required: ['id', 'version', 'roles', 'primaryRoles']
       properties:
         id:
           type: 'string'
@@ -7855,6 +7903,23 @@ components:
           uniqueItems: true
           items:
             $ref: '#/components/schemas/ConceptRole'
+        primaryRoles:
+          description: >-
+            The `roles` in which the export marks the concept as the primary one; empty where none. Never `value
+            meaning`, whose concepts the export does not mark.
+          type: 'array'
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ConceptRole'
+    StatusesAsked:
+      type: 'array'
+      minItems: 1
+      maxItems: 50
+      uniqueItems: true
+      items:
+        type: 'string'
+        pattern: '^[^\x00-\x1f\x7f-\x9f]+$'
+        maxLength: 100
     ConceptUsesPage:
       description: >-
         A page of the data elements that use a concept. Either `checkedAgainst` or `notChecked` is there.
@@ -7865,8 +7930,8 @@ components:
         - 'license'
         - 'concept'
         - 'total'
-        - 'retiredArchived'
         - 'byRole'
+        - 'byWorkflowStatus'
         - 'otherwiseLabelled'
         - 'dataElements'
         - 'next'
@@ -7892,14 +7957,19 @@ components:
               $ref: '#/components/schemas/ReferenceCheck'
         role:
           $ref: '#/components/schemas/ConceptRole'
+        workflowStatus:
+          $ref: '#/components/schemas/StatusesAsked'
+        registrationStatus:
+          $ref: '#/components/schemas/StatusesAsked'
+        primary:
+          type: 'boolean'
+          const: true
         total:
           $ref: '#/components/schemas/RegistryPage/properties/total'
-        retiredArchived:
-          description: 'How many of `total` have the workflow status `RETIRED ARCHIVED`.'
-          type: 'integer'
-          minimum: 0
         byRole:
-          description: 'The data elements in each role, with `retired` applied and `role` not.'
+          description: >-
+            The data elements in each role, with the other filters applied and `role` not. With `primary`, those in
+            which the concept is primary in the role, so `value meaning` is 0.
           type: 'object'
           additionalProperties: false
           required: ['object class', 'property', 'representation', 'value meaning']
@@ -7908,10 +7978,26 @@ components:
             property: {type: 'integer', minimum: 0}
             representation: {type: 'integer', minimum: 0}
             value meaning: {type: 'integer', minimum: 0}
+        byWorkflowStatus:
+          description: >-
+            The data elements with each workflow status, by its text, with the other filters applied and
+            `workflowStatus` not. `none` counts those to which the export gives no workflow status. Each `value` can be
+            asked for as `workflowStatus`.
+          type: 'array'
+          items:
+            type: 'object'
+            additionalProperties: false
+            required: ['value', 'count']
+            properties:
+              value:
+                type: 'string'
+              count:
+                type: 'integer'
+                minimum: 1
         otherwiseLabelled:
           description: >-
             How many data elements name exactly this code only without a label of `NCI Thesaurus` or `CTCAE`: with none
-            or with another one. They are not in `total`, and `role` and `retired` do not change the number. A compound
+            or with another one. They are not in `total`, and no filter changes the number. A compound
             code that begins with this one, such as `C45255::+120`, is another code and is not counted.
           type: 'integer'
           minimum: 0

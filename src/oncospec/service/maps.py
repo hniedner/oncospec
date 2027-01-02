@@ -50,6 +50,11 @@ if TYPE_CHECKING:
 
 _NCIT: Final = 'ncit'
 _EMPTY: Final = 'the release states no mapping of this set'
+_NOTES: Final = (
+    'The release does not say whether a target value is one to store or a label to show.',
+    'The release does not say whether letter case matters in the target system.',
+)
+"""What a reader of a mapped value has to know and the release leaves open (CRh-EVS-06)."""
 _NAME: Final = re.compile(r'[A-Za-z][A-Za-z0-9]{0,31}')  # a parameter's name that a problem may repeat
 _VERSION: Final = re.compile(pattern('version'))
 
@@ -72,7 +77,13 @@ def left_out_item(left: map_queries.LeftOut) -> dict[str, object]:
     return {**target, **version, 'rows': left.rows, 'why': left.why}
 
 
-def _item(row: map_queries.Row) -> dict[str, object]:
+def _sides(found: map_queries.MapSet, release: str) -> dict[str, object]:
+    """What each row of a set says of its two sides, so that it can be read alone (CRh-EVS-05)."""
+    version = {} if found.target_version is None else {'targetVersion': found.target_version}
+    return {'set': found.id, 'setVersion': release, 'target': found.target, **version}
+
+
+def _item(row: map_queries.Row, sides: dict[str, object]) -> dict[str, object]:
     stated = {
         'targetCode': row.target_code,
         'targetName': row.target_name,
@@ -80,6 +91,7 @@ def _item(row: map_queries.Row) -> dict[str, object]:
         'termType': row.term_type,
     }
     return {
+        **sides,
         'concept': item_summary(row.source_code, row.document),
         **{name: value for name, value in stated.items() if value is not None},
     }
@@ -148,8 +160,14 @@ class Maps:
     async def _release(self, read: Read, set_id: str, v: str) -> tuple[store.State, dict[str, str]]:
         state, answer = await resolved(read, _NCIT, v)
         if set_id not in self.served:
-            raise ProblemError('unknown-map-set', f'{state.source}@{state.version} holds no map set {set_id}', answer)
+            withheld = ', or this installation withholds it' if len(self.served) < len(maps.SETS) else ''
+            detail = f'{state.source}@{state.version} holds no map set {set_id}{withheld}'
+            raise ProblemError('unknown-map-set', detail, answer)
         return state, answer
+
+    async def _sides_of(self, read: Read, state: store.State) -> dict[str, dict[str, object]]:
+        stated = (await map_queries.stated(read.connection, [state]))[state.schema]
+        return {each.id: _sides(each, state.version) for each in stated.sets}
 
     async def get_set(self, request: Request, set_id: _SetParam, v: VersionParam) -> Response:
         """A10: the map set `id` of the release `v`."""
@@ -162,6 +180,7 @@ class Maps:
             'state': answer,
             'license': license_of(answer),
             'set': set_item(found, state.version),
+            'notes': _NOTES,
             **({} if found.rows else {'notice': _EMPTY}),
             'leftOut': [left_out_item(left) for left in stated.left_out],
         }
@@ -189,6 +208,7 @@ class Maps:
             after = _after(cursor, 'maps', state.version, bound, answer)
             if after is not None and after[0] not in {0, 1}:
                 raise ProblemError('invalid-request', NOT_ISSUED, answer)
+            sides = await self._sides_of(read, state)
             page = await map_queries.set_page(
                 read.connection,
                 state,
@@ -208,7 +228,7 @@ class Maps:
             'state': answer,
             'license': license_of(answer),
             'id': set_id,
-            'maps': [_item(row) for row in page.rows[:PAGE]],
+            'maps': [_item(row, sides[set_id]) for row in page.rows[:PAGE]],
             'total': page.total,
             'next': _following(pinned, asked, following),
             'nextCursor': following,
@@ -231,6 +251,7 @@ class Maps:
             after = _after(cursor, 'concept-maps', state.version, bound, answer)
             if after is not None and after[0] not in self.served:
                 raise ProblemError('invalid-request', NOT_ISSUED, answer)
+            sides = await self._sides_of(read, state)
             page = await map_queries.concept_page(
                 read.connection,
                 state,
@@ -251,7 +272,7 @@ class Maps:
             'state': answer,
             'license': license_of(answer),
             'code': code,
-            'maps': [{'set': row.set_id, **_item(row)} for row in page.rows[:PAGE]],
+            'maps': [_item(row, sides[row.set_id]) for row in page.rows[:PAGE]],
             'total': page.total,
             'setsWithheld': len(self.served) < len(maps.SETS),
             'next': _following(pinned, {}, following),

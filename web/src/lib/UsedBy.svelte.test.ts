@@ -10,7 +10,7 @@ const FIRST = '/registry/data-elements?concept=C9&terminology=ncit@26.09d';
 const ALL = [
 	use(1, ['object class', 'value meaning']),
 	use(2, ['value meaning'], { workflowStatus: 'RETIRED ARCHIVED' }),
-	{ id: '3', version: '2.1', roles: ['value meaning' as const] },
+	{ id: '3', version: '2.1', roles: ['value meaning' as const], primaryRoles: [] },
 	...Array.from({ length: 120 }, (_, at) => use(at + 4, ['property']))
 ];
 const problem = (type: string, status: number) => Response.json({ type: `/problems/${type}` }, { status });
@@ -47,7 +47,9 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const served = (path: string) => {
 	if (path === '/registry/next') return Response.json(usesOf(ALL, ALL.slice(100)));
 	if (path === `${FIRST}&role=value%20meaning`) return Response.json({ ...usesOf(ALL, ALL.slice(0, 3)), total: 3 });
-	if (path === `${FIRST}&retired=exclude`) return Response.json(usesOf([...ALL.slice(0, 1), ...ALL.slice(2, 4)]));
+	// The list without the retired: every other status is named, and the data element without one is asked for too.
+	if (path === `${FIRST}&workflowStatus=RELEASED&workflowStatus=none`)
+		return Response.json({ ...usesOf(ALL, [...ALL.slice(0, 1), ...ALL.slice(2, 4)]), total: 3 });
 	return Response.json(usesOf(ALL, ALL.slice(0, 100), '/registry/next'));
 };
 
@@ -203,11 +205,12 @@ test.each([
 });
 
 test('Back brings the list back with its role, switch and added rows; a link followed begins fresh', async () => {
+	const switched = ALL.filter(({ id }) => id !== '2');
 	const answer = (path: string) =>
-		path.startsWith(`${FIRST}&role=property`)
-			? Response.json(usesOf(ALL, ALL.slice(0, 100), '/registry/more'))
+		path.startsWith(`${FIRST}&role=property&workflowStatus=`)
+			? Response.json(usesOf(switched, switched.slice(0, 100), '/registry/more'))
 			: path === '/registry/more'
-				? Response.json(usesOf(ALL, ALL.slice(100)))
+				? Response.json(usesOf(switched, switched.slice(100)))
 				: served(path);
 	const leave = async () => {
 		cleanup();
@@ -217,10 +220,10 @@ test('Back brings the list back with its role, switch and added rows; a link fol
 	await screen.findByText('Widget 1');
 	await fireEvent.click(button('Property (120)'));
 	await fireEvent.click(screen.getByRole('checkbox'));
-	await screen.findByRole('button', { name: 'Show 23 more' });
-	await fireEvent.click(button('Show 23 more'));
+	await screen.findByRole('button', { name: 'Show 22 more' });
+	await fireEvent.click(button('Show 22 more'));
 	await waitFor(() => {
-		expect(rows()).toHaveLength(123);
+		expect(rows()).toHaveLength(122);
 	});
 	await leave();
 
@@ -228,7 +231,7 @@ test('Back brings the list back with its role, switch and added rows; a link fol
 	const asked = section(answer);
 	await screen.findByRole('group', { name: 'Used as' });
 
-	expect(rows()).toHaveLength(123);
+	expect(rows()).toHaveLength(122);
 	expect(pressed('Property (120)')).toBe('true');
 	expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(true);
 	expect(asked).toEqual([]);

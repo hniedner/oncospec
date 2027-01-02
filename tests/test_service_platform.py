@@ -40,7 +40,8 @@ LIMITS: Final = '/platform/limits'
 def fixture_maps(version: str = '26.09d') -> dict[str, object]:
     """What the fixture's state, or its synthetic second version, says of its maps: it holds no `Maps_To`."""
     icdo = {'id': 'ncit-icdo3-3.2', 'version': version, 'target': 'ICDO3', 'targetVersion': '3.2', 'rows': 0}
-    return {'maps': [{'id': 'ncit-gdc', 'version': version, 'target': 'GDC', 'rows': 0}, icdo], 'mapsLeftOut': []}
+    gdc = {'id': 'ncit-gdc', 'version': version, 'target': 'GDC', 'rows': 0}
+    return {'maps': [gdc, icdo], 'mapsLeftOut': [], 'setsWithheld': False}
 
 
 def digest(directory: Path) -> str:
@@ -58,8 +59,10 @@ def test_the_states_list_the_loaded_state_with_its_layout_and_the_checksum_of_it
     assert response.status_code == 200
     assert response.headers['content-type'].split(';')[0] == 'application/json'
     assert response.json() == {
+        'retention': 'not-stated',
         'states': [
             {
+                'addressable': True,
                 'kind': 'terminology',
                 'source': 'ncit',
                 'version': '26.09d',
@@ -69,24 +72,27 @@ def test_the_states_list_the_loaded_state_with_its_layout_and_the_checksum_of_it
                 'searches': [],
                 **fixture_maps(),
             }
-        ]
+        ],
     }
 
 
-def test_the_states_list_a_registry_beside_the_terminology_each_by_kind_and_source_as_the_contract_says(
+def test_the_states_say_that_only_a_terminology_release_can_be_asked_for_again_by_address(
     client: TestClient, database: Database, tmp_path: Path
 ) -> None:
     """Given the NCIt fixture loaded and current, then the caDSR fixture loaded and current, when the states are read,
     then both are listed, `cadsr` first (by source, not by load), each with its kind, source, version, layout,
-    manifest checksum and `current` (the terminology with its `searches` too), in a form the contract allows."""
+    manifest checksum and `current` (the terminology with its `searches` too), `addressable` true for the release and
+    false for the export, whose address reads whatever is current, in a form the contract allows."""
     registry = load_registry_state(database, tmp_path)
 
     response = client.get(STATES)
 
     assert response.status_code == 200
     assert response.json() == {
+        'retention': 'not-stated',
         'states': [
             {
+                'addressable': False,
                 'kind': 'registry',
                 'source': 'cadsr',
                 'version': '2026-07-01',
@@ -95,6 +101,7 @@ def test_the_states_list_a_registry_beside_the_terminology_each_by_kind_and_sour
                 'current': True,
             },
             {
+                'addressable': True,
                 'kind': 'terminology',
                 'source': 'ncit',
                 'version': '26.09d',
@@ -104,7 +111,7 @@ def test_the_states_list_a_registry_beside_the_terminology_each_by_kind_and_sour
                 'searches': [],
                 **fixture_maps(),
             },
-        ]
+        ],
     }
     contract = schemathesis.openapi.from_path(CONTRACT)  # pyright: ignore[reportUnknownMemberType]
     _ = contract[STATES]['GET'].validate_response(response)  # pyright: ignore[reportUnknownMemberType]
@@ -133,6 +140,7 @@ def test_the_states_are_ordered_by_source_in_byte_order_then_by_load_and_mark_on
 
     def state(source: str, version: str, sha: str = 'x', *, current: bool = False) -> dict[str, object]:
         return {
+            'addressable': True,
             'kind': 'terminology',
             'source': source,
             'version': version,
@@ -145,6 +153,7 @@ def test_the_states_are_ordered_by_source_in_byte_order_then_by_load_and_mark_on
 
     assert response.status_code == 200
     assert response.json() == {
+        'retention': 'not-stated',
         'states': [
             state('Zed', '1'),
             state('abc', '1'),
@@ -152,7 +161,7 @@ def test_the_states_are_ordered_by_source_in_byte_order_then_by_load_and_mark_on
             state('ncit', '26.09d-synthetic', digest(tmp_path / 'synthetic')),
             state('ncit', '26.09d', digest(tmp_path / 'state'), current=True),
             state('zeta', '1'),
-        ]
+        ],
     }
     assert digest(tmp_path / 'synthetic') != digest(tmp_path / 'state')
 
@@ -186,14 +195,14 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_listed_with_that_layout(
 
 
 @pytest.mark.usefixtures('reader')
-def test_a_database_where_nothing_was_ever_loaded_lists_no_state() -> None:
+def test_a_database_where_nothing_was_ever_loaded_lists_no_state_and_still_states_no_retention() -> None:
     """Given a database with no catalogue at all, when the states are read, then 200 with an empty list, not an
     error."""
     with TestClient(create_app(), follow_redirects=False) as running:
         response = running.get(STATES)
 
     assert response.status_code == 200
-    assert response.json() == {'states': []}
+    assert response.json() == {'retention': 'not-stated', 'states': []}
 
 
 def test_a_catalogue_without_a_row_lists_no_state(client: TestClient, database: Database) -> None:
@@ -204,7 +213,7 @@ def test_a_catalogue_without_a_row_lists_no_state(client: TestClient, database: 
     response = client.get(STATES)
 
     assert response.status_code == 200
-    assert response.json() == {'states': []}
+    assert response.json() == {'retention': 'not-stated', 'states': []}
 
 
 def test_a_query_parameter_is_an_invalid_request(client: TestClient) -> None:

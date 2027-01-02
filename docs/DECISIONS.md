@@ -18,8 +18,8 @@ face of the brief, generated from the catalogue.
 Not a goal: deriving atomic concepts automatically. That work stays in the ONTOPRISM
 repository, which is left as it is.
 
-**What the first version does not give the MCP server.** Of its 28 tools, 8 depend on
-operations that are not `in`:
+**What the first version does not give the MCP server.** Of its 30 tools (28 when this was written; counted again on
+1 January 2027), 8 depend on operations that are not `in`, and two are served in part:
 
 | Tool | Depends on | Reason |
 |---|---|---|
@@ -29,6 +29,7 @@ operations that are not `in`:
 | `get_code_map` | B10 | no source for collections |
 | `get_permissible_value` | B4 | the export has no permissible-value identifier |
 | `resolve_registry_release` | B1 | excluded by tracker D-1 |
+| `list_mapsets`, `list_mapset_entries` | A10 | the two sets of D50; the others need a licence or a source each (D47, D51) |
 
 ## D2 · Local installation first, cloud second (owner, 2026-12-19)
 
@@ -2379,6 +2380,45 @@ meant exists, and "5-FU toxicity", which is no concept of NCIt).
 - **The search by meaning stays:** the package's hybrid search has no `all`.
 - **Not done: `phrase`,** the words next to each other in their order. It finds a little less than `all` and lost one
   more of the 30 texts ("anti-PD-1 antibody").
+
+## D55 · Where the specification comes from, and the small gaps against it (owner and coordinator, 2027-01-01)
+
+**The owner on the specification** that `CBIIT/nci-sip-mcp` manages (2027-01-01, word for word): "proevenacnce is as
+follows: current APIs as provided by caDSR and EVS, then API wrappers around SSIS, then requested imporvements to the
+current APIs (updates to currently exosotng operations and new operations). The API has to be a representation as the
+desired future state."
+
+So there are three layers, and a later one wins where it changes an earlier one: what the APIs of EVS and caDSR offer
+today, what the wrappers around SSIS add, and the requested improvements (the tracker's change requests). Where nobody
+asked for a change, today's behaviour is the base. The result is the desired future state, not a copy of today's
+addresses and formats. OncoSpec complies with it where each requirement is held by a test or is left out by a decision.
+
+**The small gaps** that a comparison of 153 requirements found on that day, and how each is closed (#233; coordinator,
+advisor agreeing):
+
+- **Statuses narrow the data elements of a concept** (B6; CRh-caDSR-16 and 18). `workflowStatus` and
+  `registrationStatus` take the values of the export's own lists (B7), several of them, and `none` for a data element
+  without one. A value that is not in the list is refused, so a misspelt status never gives a list that looks narrowed.
+  This replaces `retired=exclude`, the addition of 2027-01-01, whose opposite default in the list of related data
+  elements (B14) made one name mean two things. B14 keeps `retired=include`, which looks at `RETIRED ARCHIVED` alone.
+- **`primary=true`** keeps the data elements in which the export marks the concept as the primary one. The export does
+  not mark the concepts of value meanings, so that role is refused with it.
+- **A row of a mapping names both sides** (A10; CRh-EVS-05): set, version, target and, where stated, the target's
+  version. The set says what the release leaves open (CRh-EVS-06): whether a value is one to store or a label to show,
+  and whether letter case matters.
+- **Retention is said to be not stated** (A1, P1; CRh-EVS-02, CRh-SSIS-08). An installation knows no date, so none is
+  invented; the member can gain values later.
+- **Which questions can be asked again** (P1; CRh-SSIS-01): `addressable` is true of a terminology release and false of
+  the registry export, of which an address always reads the current one (D37).
+- **The contract has a version** and says how a breaking change is announced (CRh-caDSR-06).
+- **Examples of searches and the labels of concepts** are in `docs/ANSWERS.md` (CRh-EVS-15, CRh-caDSR-21). A test holds
+  the examples, and `scripts/search_examples.py` asks them of any service.
+- **A withheld map set** can be seen in the list of states, and the refusal of its address says that it may be withheld.
+
+**Left out on purpose,** for the release notes: a score and access from other sites in the search by meaning (D44); EVS's
+monthly and weekly channels, in whose place `current` stands, since an installation loads the releases it wants; the
+filter by order of display in B6; a full view in lists, since a batch gives 100 full concepts at a time (A3, X6);
+compression, rate limits and a status page, which come with the cloud version (D2).
 
 ## D56 · The use of a concept and of the concepts below it (coordinator, advisor agreeing, 2027-01-01)
 

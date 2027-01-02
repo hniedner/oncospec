@@ -20,6 +20,18 @@ export interface Asked {
 	current: boolean;
 }
 
+/** The workflow status with which caDSR takes a data element out of use. */
+const ARCHIVED = 'RETIRED ARCHIVED';
+/** How many of a page's data elements caDSR has retired and archived, whether they are hidden or not. */
+export const archivedIn = ({ byWorkflowStatus }: Page) =>
+	byWorkflowStatus.find(({ value }) => value === ARCHIVED)?.count ?? 0;
+
+/** The filters that keep every status of these data elements but that one; none where there is nothing to hide. */
+const statusesInUse = (page: Page) =>
+	(archivedIn(page) ? page.byWorkflowStatus : [])
+		.filter(({ value }) => value !== ARCHIVED)
+		.map(({ value }) => ['workflowStatus', value] as const);
+
 /** The data elements of the current caDSR export that use a concept (B6). */
 export class Uses {
 	/** All of them: the first page, read for the number on the button. */
@@ -76,9 +88,14 @@ export class Uses {
 		this.reading = false;
 	}
 
-	#listed({ role, current }: Asked): Promise<Listed> {
-		if (!role && !current) return this.#whole();
-		return this.#read(`${role ? `&role=${encodeURIComponent(role)}` : ''}${current ? '&retired=exclude' : ''}`);
+	async #listed({ role, current }: Asked): Promise<Listed> {
+		const statuses = current ? statusesInUse((await this.#whole()).page) : [];
+		if (!role && !statuses.length) return this.#whole();
+		return this.#read(
+			[...(role ? [['role', role] as const] : []), ...statuses]
+				.map(([name, value]) => `&${name}=${encodeURIComponent(value)}`)
+				.join('')
+		);
 	}
 
 	#whole(): Promise<Listed> {

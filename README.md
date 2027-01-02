@@ -23,6 +23,7 @@ Everything it serves is built from files that EVS and caDSR publish.
 
 ## Where things are
 
+- [`docs/ANSWERS.md`](docs/ANSWERS.md): searches that you can repeat, and what the labels in the answers mean.
 - [`spec/operations.yaml`](spec/operations.yaml): the catalogue of target operations, the
   rules for all of them and the stated exceptions. This is the scope.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md): what was decided, by whom and why, what is still to
