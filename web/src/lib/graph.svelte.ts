@@ -107,8 +107,8 @@ export class GraphState {
 	}
 
 	/** Whether there is anything to open: the release names some parents that it does not hold. */
-	opens({ code, active }: Subject): boolean {
-		return active !== undefined || code === this.#page.code;
+	opens({ code, stage }: Subject): boolean {
+		return stage !== undefined || code === this.#page.code;
 	}
 
 	/**

@@ -4,31 +4,39 @@ type Schemas = components['schemas'];
 export type Concept = Schemas['Concept'];
 export type Entry = NonNullable<Concept['definitions']>[number];
 export type Event = Schemas['HistoryEvent'];
+export type Predecessor = Schemas['Predecessor'];
 export type Item = Schemas['Related'] | Schemas['TopConcept'];
 
-/**
- * The words for a concept's standing: "Retired" where the release marks it so; otherwise the release's own words, where
- * it gives any; "In use" only where it gives none (docs/CONCEPT-PAGE.md, the two pages).
- */
-export function statusWords({ deprecated, status }: Pick<Schemas['PathConcept'], 'deprecated' | 'status'>): string[] {
-	if (deprecated) return ['Retired'];
-	if (!status?.length) return ['In use'];
-	return [...new Set(status)].map((word) =>
-		word
-			.replace(/^Concept_/, '')
-			.replace(/_Concept$/, '')
-			.replaceAll('_', ' ')
-	);
-}
+export const STAGE_WORDS = { active: 'Active', deprecated: 'Deprecated', obsolete: 'Obsolete', retired: 'Retired' };
+/** The release's own words that say more than a stage does. */
+const MARKS: Partial<Record<Schemas['ConceptStatus'], string>> = {
+	Header_Concept: 'Header, not for coding',
+	Provisional_Concept: 'Provisional',
+	Concept_Pending_Approval: 'Pending Approval'
+};
+export type Standing = Pick<Schemas['PathConcept'], 'stage' | 'status'>;
 
-type Typed = Pick<Schemas['PathConcept'], 'active' | 'semanticTypes'>;
+/** What a concept is marked with: its stage, unless it is active, and what else its status says. */
+export const marksOf = ({ stage, status = [] }: Standing): { stage: string; word: string }[] => [
+	...(stage && stage !== 'active' ? [{ stage, word: STAGE_WORDS[stage] }] : []),
+	...[...new Set(status)].flatMap((word) => {
+		const mark = MARKS[word];
+		return mark ? [{ stage: 'active', word: mark }] : [];
+	})
+];
+
+/** The words for a concept's standing: its stage (D45), then its other marks; none of a code the release lacks. */
+export const statusWords = ({ stage, status }: Standing): string[] =>
+	stage ? [...new Set([STAGE_WORDS[stage], ...marksOf({ stage, status }).map(({ word }) => word)])] : [];
+
+type Typed = Pick<Schemas['PathConcept'], 'stage' | 'semanticTypes'>;
 
 /** Each semantic type once: a release may state one twice. */
 export const typesOf = ({ semanticTypes = [] }: Typed) => [...new Set(semanticTypes)];
 
 /** The semantic types of a concept in a list; "none" only of a concept the release holds. */
 export const typeWords = (concept: Typed) =>
-	typesOf(concept).join(', ') || (concept.active === undefined ? 'not in this release' : 'none');
+	typesOf(concept).join(', ') || (concept.stage === undefined ? 'not in this release' : 'none');
 
 /** Where a definition comes from, as the release states it. */
 export const sourcesOf = ({ axioms = [] }: Entry) =>
@@ -56,10 +64,12 @@ export const successorsOf = (events: Event[], code: string) =>
 
 /** A sentence's end that says how a concept another one refers to stands now, by the words of its own page. */
 export function standing(concept: Schemas['PathConcept']): string {
-	if (concept.active === undefined) return 'which this release does not hold';
-	const [first = '', ...more] = statusWords(concept);
-	if (first === 'Retired' || first === 'In use') return `which is ${first.toLowerCase()}`;
-	return `which the release has marked ${[first, ...more].join(' and ')}`;
+	if (concept.stage === undefined) return 'which this release does not hold';
+	if (concept.stage === 'retired') return 'which is retired';
+	const words = [...new Set(concept.status)].map((word) =>
+		word.replace(/^Concept_|_Concept$/g, '').replaceAll('_', ' ')
+	);
+	return words.length ? `which the release has marked ${words.join(' and ')}` : 'which is active';
 }
 
 /** What an event of `code` says; `into` is the other concept it leads to, never a retire's old superconcept. */

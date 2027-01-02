@@ -9,7 +9,7 @@ import {
 	type Side,
 	type StructuredConcept
 } from './element';
-import { COMPONENT_SAID, DOMAIN_SAID, listOf } from './related';
+import { COMPONENT_SAID, DOMAIN_SAID, enteredWithout, listOf } from './related';
 
 type Schemas = components['schemas'];
 export type Groups = Schemas['RelatedElementGroups'];
@@ -47,7 +47,7 @@ function namesOf(all: readonly Concept[]): (concept: Concept) => string {
 	};
 }
 /** Whether the release holds an element's concept, so that it has a page. */
-const isHeld = ({ check }: StructuredConcept) => check !== undefined && check.status !== 'absent';
+const isHeld = ({ check }: StructuredConcept) => check !== undefined && check.stage !== 'absent';
 
 const componentOf = (groups: Groups, by: 'object-class' | 'property') =>
 	by === 'property' ? groups.property : groups.objectClass;
@@ -179,8 +179,8 @@ export function remainderOf(groups: Groups, by: Component): string {
 const inDomains = ({ total, valueDomain: { sameValueDomain, otherwise } }: Groups) =>
 	total - sameValueDomain - otherwise;
 
-/** In the place of a picture where the element's own value domain is a free entry: how many others are alike. */
-function freeEntrySaid(groups: Groups): string {
+/** In the place of a picture where the element's own value domain has no values: how many others are alike. */
+function freeEntrySaid(groups: Groups, domain: NonNullable<Parts['valueDomain']>): string {
 	const { total, valueDomain } = groups;
 	const counted: [number, string][] = [
 		[valueDomain.sameValueDomain, 'the same value domain'],
@@ -190,7 +190,16 @@ function freeEntrySaid(groups: Groups): string {
 	const parts = counted
 		.filter(([count]) => count)
 		.map(([count, what]) => `${number(count)} ${count === 1 ? 'has' : 'have'} ${what}`);
-	return `The value domain is a free entry, so there is no picture. Of the ${number(total)} ${elements(total)}, ${listed.format(parts)}.`;
+	return `${noList(domain)}, so there is no picture. Of the ${number(total)} ${elements(total)}, ${listed.format(parts)}.`;
+}
+
+/** Why a value domain without values in the export has nothing to draw: what is entered instead. */
+function noList(domain: NonNullable<Parts['valueDomain']>): string {
+	const entered = enteredWithout(domain);
+	if (entered === 'free entry') return 'The value domain is a free entry';
+	if (entered === 'values kept elsewhere') return "The value domain's values are kept elsewhere";
+	if (entered) return `The value domain's values are those of ${entered.replace('values of ', '')}`;
+	return 'The value domain has no values in the export';
 }
 
 /** What can be pressed below that sentence; nothing where there is a picture, or nothing in common. */
@@ -213,7 +222,7 @@ const isFreeEntry = ({ valueDomain }: Parts, by: Component) =>
 
 /** Why there is no picture; nothing where there is one. */
 export function emptyOf(groups: Groups, parts: Parts, by: Component): string | undefined {
-	if (isFreeEntry(parts, by)) return freeEntrySaid(groups);
+	if (isFreeEntry(parts, by) && parts.valueDomain) return freeEntrySaid(groups, parts.valueDomain);
 	if (entriesOf(groups, parts, by).some(({ count }) => count)) return undefined;
 	return by === 'value-domain'
 		? 'No related data element has a value domain with something in common.'

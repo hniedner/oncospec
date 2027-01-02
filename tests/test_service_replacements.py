@@ -92,7 +92,7 @@ TYPED: Final = {'semanticTypes': ['Neoplastic Process']}
 
 
 def _replacement(code: str, name: str, date: str) -> dict[str, Any]:
-    return {'code': code, 'name': name, **TYPED, 'active': True, 'action': 'merge', 'date': date}
+    return {'code': code, 'name': name, **TYPED, 'stage': 'active', 'action': 'merge', 'date': date}
 
 
 GONE_REPLACEMENTS: Final = [
@@ -106,7 +106,7 @@ RETIRED_GONE: Final = {
     'status': ['Retired_Concept'],
     **TYPED,
     'deprecated': True,
-    'active': False,
+    'stage': 'retired',
 }
 
 
@@ -169,11 +169,11 @@ def released(database: Database, reader: Reader, tmp_path: Path) -> Iterator[Tes
 def test_every_key_has_one_result_at_its_position_with_the_members_of_its_outcome(released: TestClient) -> None:
     """Given keys in no sorted order, held, only referred to, unheld and not of code form, when they are asked at once,
     then 200 as the contract states, exactly `state`, `license` and `results`, one result per key at its position, a
-    `found` one exactly `key`, `outcome`, `active` (but for a code without a concept) and `replacements`, the others
+    `found` one exactly `key`, `outcome`, `stage` (but for a code without a concept) and `replacements`, the others
     exactly `key` and `outcome`; a survivor the release holds no concept of is its code alone."""
     keys = [QUIET, ABSENT, 'not a code', MERGED_AWAY, 'C900999', 'c900001', INTO_ABSENT, GONE]
     members = {
-        'found': {'key', 'outcome', 'active', 'replacements'},
+        'found': {'key', 'outcome', 'stage', 'replacements'},
         'not-found': {'key', 'outcome'},
         'malformed': {'key', 'outcome'},
     }
@@ -211,24 +211,24 @@ def test_the_replacements_are_the_merges_into_another_code_one_per_survivor_and_
     assert result['replacements'] == GONE_REPLACEMENTS
 
 
-def test_a_survivor_that_was_itself_merged_is_served_inactive_and_the_chain_is_not_followed(
+def test_a_survivor_that_was_itself_merged_is_served_retired_and_the_chain_is_not_followed(
     released: TestClient,
 ) -> None:
     """Given a code merged into one that was retired and merged further, when its replacements are asked, then that
-    direct survivor alone, `active` false, and none of the codes it was merged into."""
+    direct survivor alone, its stage `retired`, and none of the codes it was merged into."""
     [result] = results(asked(released, [CHAINED]))
 
     assert result['replacements'] == [RETIRED_GONE | {'action': 'merge', 'date': '2012-02-01'}]
 
 
 def test_an_active_code_the_file_merged_is_active_and_has_its_replacements(released: TestClient) -> None:
-    """Given an active concept the file records a merge of, when it is asked, then `active` true with the
+    """Given an active concept the file records a merge of, when it is asked, then the stage `active` with the
     replacement: neither the file nor the release is corrected."""
     assert results(asked(released, [LIVE_MERGED])) == [
         {
             'key': LIVE_MERGED,
             'outcome': 'found',
-            'active': True,
+            'stage': 'active',
             'replacements': [_replacement(ALPHA, 'Alpha', '2018-03-02')],
         }
     ]
@@ -239,25 +239,25 @@ def test_an_active_code_the_file_merged_is_active_and_has_its_replacements(relea
     [(MERGED_AWAY, [_replacement(BETA, 'Beta', '2015-02-01')]), (CREATED_ONLY, [])],
     ids=['merged away', 'a create row alone'],
 )
-def test_a_code_with_rows_and_no_concept_is_found_without_active(
+def test_a_code_with_rows_and_no_concept_is_found_without_a_stage(
     released: TestClient, code: str, replacements: list[dict[str, Any]]
 ) -> None:
     """Given a code the file has rows of and the release no concept of, when it is asked, then `found` with no
-    `active` member at all, and its replacements, which may be none."""
+    `stage` member at all, and its replacements, which may be none."""
     assert results(asked(released, [code])) == [{'key': code, 'outcome': 'found', 'replacements': replacements}]
 
 
 @pytest.mark.parametrize(
-    ('code', 'active'),
-    [(QUIET, True), (UNMERGED, True), (RETIRED_UNMERGED, False)],
+    ('code', 'stage'),
+    [(QUIET, 'active'), (UNMERGED, 'active'), (RETIRED_UNMERGED, 'retired')],
     ids=['no row', 'rows, no merge into another code', 'retired with a reference'],
 )
 def test_a_concept_the_file_merges_into_nothing_is_found_with_an_empty_list(
-    released: TestClient, code: str, active: bool
+    released: TestClient, code: str, stage: str
 ) -> None:
     """Given a concept without a row, or with rows none of which is a merge into another code, when it is asked, then
-    `found` with its `active` and `replacements` empty."""
-    assert results(asked(released, [code])) == [{'key': code, 'outcome': 'found', 'active': active, 'replacements': []}]
+    `found` with its `stage` and `replacements` empty."""
+    assert results(asked(released, [code])) == [{'key': code, 'outcome': 'found', 'stage': stage, 'replacements': []}]
 
 
 def test_a_release_built_without_history_refuses_the_whole_request_where_one_with_it_says_not_found(
@@ -363,7 +363,7 @@ def test_the_rows_handed_to_the_service_are_those_of_the_keys_sent_however_many_
             version,
             own + [f'C{number}|merge|12-Aug-03|{ALPHA}' for number in range(5_000_000, 5_000_000 + others)],
         )
-        for version, others in ((FIXTURE_VERSION, 250), (SYNTHETIC_VERSION, 1000))
+        for version, others in ((FIXTURE_VERSION, 10), (SYNTHETIC_VERSION, 40))  # within a release's bound
     ]
     _ = load_current(database, *states)
     versions = (FIXTURE_VERSION, SYNTHETIC_VERSION)

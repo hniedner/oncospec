@@ -160,8 +160,10 @@ test('the route of a concept shows it, with the whole address to copy', async ()
 		parents: [],
 		children: [],
 		relationships: [],
+		dataElements: [],
 		license,
-		events: []
+		events: [],
+		predecessors: []
 	};
 	const fetcher = (path: string) => Promise.resolve(Response.json(path.endsWith('?view=full') ? concept : lists));
 	const data = await run(loadConcept, { fetch: fetcher, parent: parent({ release: now }), params: { code: 'C9' } });
@@ -246,14 +248,14 @@ test('a search in a release that is not loaded is offered in each that is', () =
 		error: { release: 'ncit@26.07a', message: 'x' },
 		data: { releases: [now, past] },
 		params: { release: 'ncit@26.07a' },
-		url: at('/ncit@26.07a/search?q=ewing+sarcoma')
+		url: at('/ncit@26.07a/search?q=ewing+sarcoma&upto=retired')
 	});
 
 	render(Failure);
 
 	expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
-		'/ncit@26.09d/search?q=ewing+sarcoma',
-		'/ncit@26.08e/search?q=ewing+sarcoma'
+		'/ncit@26.09d/search?q=ewing+sarcoma&upto=retired',
+		'/ncit@26.08e/search?q=ewing+sarcoma&upto=retired'
 	]);
 });
 
@@ -345,7 +347,7 @@ test('on the page of a search another release searches the same text, and the fi
 	await fireEvent.change(screen.getByRole('combobox', { name: 'Release' }), { target: { value: '1' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
 
-	expect(kit.goto.mock.calls).toEqual([['/ncit@26.08e/search?q=kin&view=table']]);
+	expect(kit.goto.mock.calls).toEqual([['/ncit@26.08e/search?q=kin']]);
 });
 
 test('the switch of a search writes the address alone, and goes along to another release', async () => {
@@ -366,7 +368,12 @@ test('the switch of a search writes the address alone, and goes along to another
 
 const concepts = '/terminology/ncit@26.09d/concepts';
 const problem = (type: string, status: number) => Response.json({ type: `/problems/${type}` }, { status });
-const hit = (number: number) => ({ code: `C${String(number)}`, active: true, childCount: 0, matched: 'P90' });
+const hit = (number: number) => ({
+	code: `C${String(number)}`,
+	stage: 'active' as const,
+	childCount: 0,
+	matched: 'P90'
+});
 const state = { terminology: 'ncit', version: '26.09d' };
 const first = { state, license, hits: [hit(1)], total: 2, next: `${concepts}:search?page=2` };
 /** What the service answers, by the beginning of what is asked; anything else is no concept and has no history. */
@@ -375,8 +382,47 @@ const answers = (known: Record<string, () => Response>) =>
 		const found = Object.entries(known).find(([beginning]) => asked.startsWith(beginning));
 		return Promise.resolve(found ? found[1]() : problem('unknown-concept', 404));
 	});
-const searched = (text: string, fetch: ReturnType<typeof answers>) =>
-	run(loadSearch, { fetch, parent: parent({ release: now }), url: at(`/ncit@26.09d/search?q=${text}`) });
+const searched = (text: string, fetch: ReturnType<typeof answers>, meaning = false) =>
+	run(loadSearch, {
+		fetch,
+		parent: parent({ release: { ...now, meaning } }),
+		url: at(`/ncit@26.09d/search?q=${text}`)
+	});
+
+describe('a search by meaning', () => {
+	test('that has no answer now gives what the words find, says so, and asks by meaning the next time', async () => {
+		let away = true;
+		const fetch = answers({
+			'/semantic/search': () =>
+				away ? problem('search-unavailable', 503) : Response.json({ ...first, offered: 1, model: {}, texts: '' }),
+			[`${concepts}:search`]: () => Response.json({ ...first, total: 1 })
+		});
+		const load = () => searched('kin', fetch, true);
+		const data = await load();
+		render(SearchRoute, { props: { data: data as never, params: {} as never } });
+
+		expect(document.body.textContent).toContain(
+			'The search by meaning did not answer just now, so only the words were searched.'
+		);
+		expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+		expect(screen.getAllByText('C1')).toHaveLength(1);
+		away = false;
+		way.back = true;
+		const again = await load().finally(() => (way.back = false));
+		expect(again).toMatchObject({ search: { meaning: { texts: '' } } });
+	});
+
+	test('that fails otherwise is not answered by words', async () => {
+		const fetch = answers({
+			'/semantic/search': () => problem('internal', 500),
+			[`${concepts}:search`]: () => Response.json(first)
+		});
+
+		await expect(searched('kin', fetch, true)).rejects.toMatchObject({ type: '/problems/internal' });
+	});
+});
+
+const unchanged = () => Response.json({ license, events: [], predecessors: [] });
 
 describe('a search', () => {
 	test.each([
@@ -388,15 +434,15 @@ describe('a search', () => {
 			false
 		],
 		['a concept without a name', 'c9 b', { [`${concepts}/C9`]: () => Response.json({ concept: {} }) }, false],
-		['the history', 'c9', { [`${concepts}/C9/history`]: () => Response.json({ license, events: [] }) }, true],
+		['the history', 'c9', { [`${concepts}/C9/history`]: unchanged }, true],
 		['nothing', 'c9', {}, false],
 		['no published history', 'c9', { [`${concepts}/C9/history`]: () => problem('history-not-published', 404) }, false]
 	])('for a code that %s knows', async (_who, text, known, opens) => {
 		const fetch = answers({ [`${concepts}:search`]: () => Response.json({ ...first, total: 1 }), ...known });
 		const found = await searched(`${text}&view=graph`, fetch).catch((thrown: unknown) => thrown);
 
-		if (opens) expect(isRedirect(found) && found.location).toBe('/ncit@26.09d/concepts/C9?view=graph');
-		else expect(found).toMatchObject({ kind: 'search', text, view: 'graph', attribution: 'NCIt' });
+		if (opens) expect(isRedirect(found) && found.location).toBe('/ncit@26.09d/concepts/C9');
+		else expect(found).toMatchObject({ kind: 'search', text, attribution: 'NCIt' });
 	});
 
 	test.each([
@@ -491,6 +537,20 @@ describe('a search by meaning', () => {
 			url: at(`/ncit@26.09d/search?q=kin${more}`)
 		});
 
+	test('shows a concept that the release lacks by its code, and the others as they are', async () => {
+		const lost = { type: 'concept', code: 'C9', found: 'meaning', matched: 'P108', text: 'Kin' };
+		const data = await byMeaning(
+			answers({ '/semantic/search': () => Response.json({ ...page, hits: [lost, near], next: null }) })
+		);
+		render(SearchRoute, { props: { data: data as never, params: {} as never } });
+
+		expect([...screen.getByRole('table').querySelectorAll('tbody td')].map((cell) => cell.textContent.trim())).toEqual([
+			...['', 'not in this release', ''],
+			...['Active', 'none', 'no children']
+		]);
+		expect(screen.getByRole('link', { name: 'C9' })).toBeTruthy();
+	});
+
 	test('says how each concept was found, names the model, and offers the best without a number of matches', async () => {
 		const words = { ...near, code: 'C2', found: 'words-and-meaning', matched: 'P90', text: 'Kin' };
 		const fetch = answers({
@@ -507,8 +567,8 @@ describe('a search by meaning', () => {
 		expect(document.body.textContent).toContain('2 of the 2 best');
 		expect(document.body.textContent).toContain("in OncoSpec's order, not NCIt's");
 		expect(document.body.textContent).toContain('some/model (r1)');
-		expect(fetch.mock.calls.map(([path]) => path)).toEqual([
-			'/semantic/search?q=kin&types=concept&mode=hybrid&terminology=ncit@26.09d',
+		expect(fetch.mock.calls.flat().filter((path) => path.startsWith('/semantic'))).toEqual([
+			'/semantic/search?q=kin&types=concept&mode=hybrid&terminology=ncit@26.09d&stage=active',
 			second
 		]);
 	});
@@ -519,7 +579,7 @@ describe('a search by meaning', () => {
 		await searched('kin', fetch);
 
 		expect(fetch.mock.calls.filter(([path]) => path.startsWith('/semantic'))).toEqual([]);
-		expect(fetch.mock.calls.filter(([path]) => path.startsWith(`${concepts}:search`))).toHaveLength(2);
+		expect(fetch.mock.calls.filter(([path]) => /:search\?.*=active/.test(path))).toHaveLength(2);
 	});
 });
 
@@ -602,8 +662,8 @@ test('after a move the reader stands at the heading; an address the table writes
 
 test('a concept follows its address, and writes what the reader changes back without a new step', async () => {
 	const concept = { license, concept: { code: 'C9', name: 'Anatomy' } };
-	const none = { total: 0, next: null, paths: [], concepts: [], relationships: [], results: [] };
-	const lists = { ...none, license, events: [] };
+	const none = { total: 0, next: null, paths: [], concepts: [], relationships: [], results: [], dataElements: [] };
+	const lists = { ...none, license, events: [], predecessors: [] };
 	const parents = { ...lists, total: 1, parents: [{ code: 'C1', name: 'Part', edges: [] }] };
 	const fetcher = (path: string) =>
 		Promise.resolve(
@@ -634,7 +694,18 @@ test.each([
 	['while a move is under way', { to: {} }, 'C9'],
 	['when another concept has just taken its place', { to: null }, 'C8']
 ])('a table writes no address %s', async (_when, moving, next) => {
-	const lists = { total: 1, next: null, paths: [], concepts: [], license, events: [], children: [], relationships: [] };
+	const lists = {
+		total: 1,
+		next: null,
+		paths: [],
+		concepts: [],
+		license,
+		events: [],
+		predecessors: [],
+		children: [],
+		relationships: [],
+		dataElements: []
+	};
 	const answer = { ...lists, concept: { code: 'C9' }, parents: [{ code: 'C1', name: 'Part', edges: [] }], results: [] };
 	const fetcher = () => Promise.resolve(Response.json(answer));
 	const data = await run(loadConcept, { fetch: fetcher, parent: parent({ release: now }), params: { code: 'C9' } });
@@ -651,7 +722,7 @@ test.each([
 	expect(kit.goto).not.toHaveBeenCalled();
 });
 
-test('the code of the open concept goes nowhere; another takes the arrangement of the address along', async () => {
+test('the code of the open concept goes nowhere; another is searched, without the old `view`', async () => {
 	layout({ release: 'ncit@26.09d', code: 'C15' }, '?view=table', { kind: 'concept' });
 	const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Find a name or a code' });
 
@@ -661,7 +732,7 @@ test('the code of the open concept goes nowhere; another takes the arrangement o
 	await fireEvent.input(field, { target: { value: 'C9' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
 
-	expect(kit.goto.mock.calls).toEqual([['/ncit@26.09d/search?q=C9&view=table']]);
+	expect(kit.goto.mock.calls).toEqual([['/ncit@26.09d/search?q=C9']]);
 });
 
 test.each([
@@ -693,7 +764,12 @@ test.each([
 		{ '/history': () => problem('history-not-published', 404) },
 		[['/ncit@26.09d/search?q=C3']]
 	],
-	['only the history knows', 'goes nowhere', { '/history': () => Response.json({ license, events: [] }) }, []]
+	[
+		'only the history knows',
+		'goes nowhere',
+		{ '/history': () => Response.json({ license, events: [], predecessors: [] }) },
+		[]
+	]
 ])('on the page of a code that %s, the same text typed into Find %s', async (_which, _then, known, moves) => {
 	const fetcher = answers(
 		Object.fromEntries(Object.entries(known).map(([end, body]) => [`${concepts}/C3${end}`, body]))
@@ -706,4 +782,204 @@ test.each([
 	await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
 
 	expect(kit.goto.mock.calls).toEqual(moves);
+});
+
+// The stage of a search (#203, D45).
+
+const stagesOf = (path: string) => at(path).searchParams.getAll('stage').sort();
+/** The stage of a request for what is left out: a search for one stage that is not "active". */
+const leftOut = (path: string) => {
+	const [stage, ...more] = stagesOf(path);
+	return path.includes('search') && !more.length && stage !== 'active' ? stage : undefined;
+};
+const named = (number: number, name: string, stage = 'active') => ({ ...hit(number), name, stage });
+const answer = (hits: object[], total = hits.length) => Response.json({ ...first, hits, total, next: null });
+const meant = { model: { name: 'm', revision: 'r' }, texts: 't', ranking: 'r', offered: 1 };
+
+/** A service that answers a search with `found` by words and by meaning, and each stage left out with `left`. */
+const service = (left: (stage: string) => Response | Promise<Response>, found = [named(1, 'Kin')]) =>
+	vi.fn((asked: string) => {
+		if (asked.startsWith('/semantic/search')) {
+			const hits = found.map((one) => ({ ...one, found: 'words-and-meaning', text: one.name }));
+			return Promise.resolve(Response.json({ state, license, hits, next: null, ...meant }));
+		}
+		const stage = leftOut(asked);
+		if (stage) return Promise.resolve(left(stage));
+		return Promise.resolve(asked.startsWith(`${concepts}:search`) ? answer(found) : problem('unknown-concept', 404));
+	});
+
+/** Loads the search at the address and shows it, as the router does. */
+async function shown(query: string, fetch: ReturnType<typeof service>, meaning = false) {
+	const url = at(`/ncit@26.09d/search?${query}`);
+	const data = await run(loadSearch, { fetch, parent: parent({ release: { ...now, meaning } }), url });
+	Object.assign(kit.page, { url, params: { release: 'ncit@26.09d' } });
+	render(SearchRoute, { props: { data: data as never, params: {} as never } });
+}
+const told = () => document.body.textContent.replace(/\s+/g, ' ');
+
+test.each(
+	[
+		['', ['active'], ['deprecated', 'obsolete', 'retired']],
+		['&upto=deprecated', ['active', 'deprecated'], ['obsolete', 'retired']],
+		['&upto=obsolete', ['active', 'deprecated', 'obsolete'], ['retired']],
+		['&upto=retired', [], []],
+		['&upto=gone', ['active'], ['deprecated', 'obsolete', 'retired']]
+	].flatMap((row) => [false, true].map((meaning) => [...row, meaning] as [string, string[], string[], boolean]))
+)('"%s" searches the stages %j and counts %j by words (by meaning: %s)', async (upto, searched, counted, meaning) => {
+	const fetch = service(() => answer([], 0));
+
+	await shown(`q=kin${upto}`, fetch, meaning);
+
+	const asked = () => fetch.mock.calls.map(([path]) => path).filter((path) => path.includes('search'));
+	await waitFor(() => {
+		expect(asked().map(leftOut).filter(Boolean).sort()).toEqual(counted);
+		expect(
+			asked()
+				.filter((path) => !leftOut(path))
+				.map(stagesOf)
+		).toEqual([searched]);
+	});
+	for (const path of asked().filter(leftOut)) {
+		expect(path.startsWith(`${concepts}:search?`)).toBe(true);
+		expect([at(path).searchParams.get('q'), at(path).searchParams.get('match')]).toEqual(['kin', 'any']);
+	}
+	// The numbers are of words: what a search by meaning leaves out is more than that.
+	await waitFor(() => {
+		expect(told()).toContain(
+			meaning && counted.length ? 'concepts; none of them has one of the words.' : 'Nothing is left out.'
+		);
+	});
+	if (meaning && counted.length) expect(told()).not.toContain('Nothing is left out');
+});
+
+test('the results do not wait for the numbers of what is left out, which then stand by stage', async () => {
+	const totals: Record<string, number> = { deprecated: 0, obsolete: 7, retired: 119 };
+	const late = Promise.withResolvers<undefined>();
+	const fetch = service(async (stage) => {
+		await late.promise;
+		return answer([], totals[stage]);
+	});
+
+	await shown('q=kin', fetch);
+
+	expect(await screen.findByRole('link', { name: 'Kin' })).toBeTruthy();
+	expect(told()).not.toMatch(/\d (obsolete|retired)/);
+	late.resolve(undefined);
+	await waitFor(() => {
+		expect(told()).toContain('Left out: 7 obsolete and 119 retired concepts with at least one of the words');
+	});
+});
+
+test('a release whose index the service has not open says that, not that it has none', async () => {
+	const unbuilt = () => Promise.resolve(problem('search-not-built', 404));
+
+	await shown('q=kin', vi.fn(unbuilt));
+
+	expect(told()).toContain(
+		'The names of this release cannot be searched: the service has no search index of this release open.'
+	);
+});
+
+test.each([
+	['one of the requests fails', (stage: string) => stage === 'retired', 'internal-error', 500, false],
+	['the search by words is not built', () => true, 'search-not-built', 404, true]
+])('where %s, the results stay and the stages left out are named without numbers', async (...row) => {
+	const [, fails, type, status, meaning] = row;
+	const fetch = service((stage) => (fails(stage) ? problem(type, status) : answer([], 5)));
+
+	await shown('q=kin', fetch, meaning);
+
+	await waitFor(() => {
+		expect(told()).toMatch(/Left out:[^.\d]*deprecated[^.\d]*obsolete[^.\d]*retired/);
+	});
+	expect(screen.getByRole('link', { name: 'Kin' })).toBeTruthy();
+});
+
+test('the meanings of the statuses are read once the reader opens them, and again where they did not come', async () => {
+	const search = service(() => answer([], 0));
+	let away = true;
+	const fetch = vi.fn((asked: string) => {
+		const code = /concepts\/(C4363[4-7])$/.exec(asked)?.[1];
+		if (!code) return search(asked);
+		if (away) return Promise.reject(new Error('away'));
+		if (code === 'C43637') return Promise.resolve(problem('unknown-concept', 404));
+		const definitions = code === 'C43636' ? undefined : [{ type: 'DEFINITION', value: `Meaning of ${code}.` }];
+		return Promise.resolve(Response.json({ concept: { code, definitions } }));
+	});
+	await shown('q=kin', fetch);
+	const part = screen.getByText('What do these words mean?').closest('details');
+	if (!part) throw new Error('no such part');
+	expect(fetch.mock.calls.filter(([path]) => path.includes('C4363'))).toEqual([]);
+
+	part.open = true;
+	await fireEvent(part, new Event('toggle'));
+	const again = await screen.findByRole('button', { name: 'Try again' });
+	away = false;
+	await fireEvent.click(again);
+
+	await waitFor(() => {
+		expect(told()).toContain('Obsolete C43634 “Meaning of C43634.”');
+	});
+	expect(part.textContent.match(/This release has no definition of it\./g)).toHaveLength(2);
+	await fireEvent(part, new Event('toggle'));
+	expect(fetch.mock.calls.filter(([path]) => path.includes('C4363'))).toHaveLength(8);
+});
+
+test.each([
+	['words', false],
+	['meaning', true]
+])('by %s, a left-out concept named as typed stands above the results', async (_kind, meaning) => {
+	const left: Record<string, object[]> = {
+		deprecated: [],
+		obsolete: [named(8, 'Old Kin Tumor', 'obsolete')],
+		retired: [named(7, 'Old Kin', 'retired')]
+	};
+	const fetch = service((stage) => answer(left[stage] ?? []), [named(1, 'Old Kin')]);
+
+	await shown('q=old%20KIN', fetch, meaning);
+
+	await waitFor(() => {
+		expect(told()).toContain('shown because its name is what you typed');
+	});
+	const links = screen.getAllByRole('link', { name: 'Old Kin' });
+	expect(links.map((link) => link.getAttribute('href'))).toEqual([
+		'/ncit@26.09d/concepts/C7',
+		'/ncit@26.09d/concepts/C1'
+	]);
+	const [above] = links;
+	if (!above) throw new Error('no link');
+	expect(above.compareDocumentPosition(screen.getByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	expect(screen.getByRole('table').contains(above)).toBe(false);
+	expect(told()).toContain('Retired');
+	expect(screen.queryByRole('link', { name: 'Old Kin Tumor' })).toBeNull();
+});
+
+test('the stage of a search goes along to the next search, to another release and through the switch', async () => {
+	layout({ release: 'ncit@26.09d' }, 'ncit@26.09d/search?q=kin&upto=retired', { kind: 'search', text: 'kin' });
+	expect(screen.getByRole('main').textContent).not.toContain('without them');
+
+	await fireEvent.change(screen.getByRole('combobox', { name: 'Release' }), { target: { value: '1' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+	await fireEvent.click(screen.getByRole('switch', { name: 'Nearby concepts' }));
+	await fireEvent.input(screen.getByRole('textbox', { name: 'Find a name or a code' }), {
+		target: { value: 'bone' }
+	});
+	await fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+
+	// The order of the parameters is not the behaviour.
+	const went = (kit.goto.mock.calls as unknown as [string][]).map(([path]) => {
+		const { pathname, searchParams } = at(path);
+		return [pathname, Object.fromEntries(searchParams)];
+	});
+	expect(went).toEqual([
+		['/ncit@26.08e/search', { q: 'kin', upto: 'retired' }],
+		['/ncit@26.09d/search', { q: 'kin', nearby: 'on', upto: 'retired' }],
+		['/ncit@26.09d/search', { q: 'bone', upto: 'retired' }]
+	]);
+});
+
+test('another value of the stage is not followed, and the page says so', () => {
+	layout({ release: 'ncit@26.09d' }, 'ncit@26.09d/search?q=kin&upto=gone', { kind: 'search', text: 'kin' });
+
+	expect(screen.getByRole('main').textContent).toContain('without them: upto.');
 });

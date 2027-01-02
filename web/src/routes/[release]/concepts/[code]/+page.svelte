@@ -1,10 +1,9 @@
 <script lang="ts">
-	import { onDestroy, setContext, untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import AbsentPage from '#lib/AbsentPage.svelte';
-	import { conceptPath, readTableAddress, tableSearch, type TableAddress } from '#lib/address.ts';
-	import { ARRANGEMENT, type Arrangement } from '#lib/arrangement.ts';
+	import { conceptPath, hasOldView, readTableAddress, tableSearch, type TableAddress } from '#lib/address.ts';
 	import ConceptPage from '#lib/ConceptPage.svelte';
 	import type { PageProps } from './$types';
 
@@ -14,11 +13,10 @@
 	// table wrote, SvelteKit's `page.url` is the one it wrote over, and `page.shallow` holds the one in the browser.
 	let opened = $derived({ path, params: untrack(() => new URLSearchParams((page.shallow?.url ?? page.url).search)) });
 	let view = $derived(readTableAddress(opened.params));
-	// `view=side` says what no `view` says: it is taken out of the address, also where nothing else changes.
-	let spelledOut = $derived(opened.params.get('view') === 'side');
+	// An old `view` is taken out of the address, also where nothing else changes.
+	let spelledOut = $derived(hasOldView(opened.params));
 	let search = $derived(tableSearch(view));
 	let address = $derived(new URL(path + search, page.url.origin).href);
-	setContext<Arrangement>(ARRANGEMENT, () => readTableAddress(new URLSearchParams(search)).view);
 
 	/** The least time between two writes of the address, in ms: WebKit refuses more than 100 in 10 s, and all links then. */
 	const PAUSE = 250;

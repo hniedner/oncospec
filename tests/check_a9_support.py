@@ -99,7 +99,13 @@ def summary(code: str) -> Body:
         return {'code': code}
     retired = {'status': ['Retired_Concept'], 'deprecated': True} if code == DEPRECATED else {}
     typed = {'semanticTypes': list(TYPES[code])} if code in TYPES else {}
-    return {'code': code, 'name': f'Name of {code}', **typed, **retired, 'active': code != DEPRECATED}
+    return {
+        'code': code,
+        'name': f'Name of {code}',
+        **typed,
+        **retired,
+        'stage': 'retired' if code == DEPRECATED else 'active',
+    }
 
 
 def write_state(directory: Path, *, date: str | None = DATE, fixed: bool = True) -> Path:

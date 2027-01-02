@@ -2,7 +2,7 @@
 says each of many codes was merged into, by the rules of every batch (`keys`).
 
 A code is answered where the release holds a concept or a history row of it; where it holds rows alone, the concept
-is the code alone, as an item of A4 is, and a batch's result has no `active`. A state built without the history file
+is the code alone, as an item of A4 is, and a batch's result has no `stage`. A state built without the history file
 answers `history-not-published` for every code. Edits are not in the file (the owner's choice, #48), and the history
 says so.
 """
@@ -63,19 +63,23 @@ def _not_published(state: store.State, answer: dict[str, str], error: history.No
 
 
 def _replaced(key: str, found: dict[str, history.History]) -> dict[str, object]:
-    """The key's result: its merges into another code, and `active` where the release holds a concept of it."""
+    """The key's result: its merges into another code, and `stage` where the release holds a concept of it."""
     if key not in found:
         return unfound(key)
     document = found[key].document
-    active = {} if document is None else {'active': item_summary(key, document)['active']}
-    return {'key': key, 'outcome': 'found', **active, 'replacements': merges(found[key])}
+    stage = {} if document is None else {'stage': item_summary(key, document)['stage']}
+    return {'key': key, 'outcome': 'found', **stage, 'replacements': merges(found[key])}
 
 
 def merges(found: history.History) -> list[dict[str, object]]:
     """What a code of `history.replacements` was merged into, as items of A4 with the action and its date."""
+    return _merged(found.events)
+
+
+def _merged(events: list[history.Event]) -> list[dict[str, object]]:
     return [
         {**item_summary(cast('str', event.reference), event.document), 'action': event.action, 'date': event.date}
-        for event in found.events
+        for event in events
     ]
 
 
@@ -102,6 +106,7 @@ class Histories:
             'license': history_license(answer),
             'concept': item_summary(code, found.document),
             'events': [_event(event) for event in found.events],
+            'predecessors': _merged(found.predecessors),
             'notIncluded': _NOT_INCLUDED,
         }
         return tagged(

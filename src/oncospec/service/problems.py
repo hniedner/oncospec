@@ -31,7 +31,6 @@ _PROBLEMS: Final = {
     'unsupported-media-type': (415, 'Unsupported media type'),
     'internal': (500, 'Internal error'),
     'unreadable-layout': (501, 'Unreadable content state'),
-    'filter-not-built': (501, 'Filter not built'),
     'store-unavailable': (503, 'Store unavailable'),
     'search-unavailable': (503, 'Search unavailable'),
 }

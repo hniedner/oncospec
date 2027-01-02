@@ -275,6 +275,18 @@ def test_counted_concepts_come_in_the_order_asked_each_with_its_code_document_an
     assert [item.document for item in found] == [documents[code] for code in asked]
 
 
+def test_a_counted_code_the_state_has_no_concept_for_stands_at_its_place_without_a_document(
+    database: Database, tree: State
+) -> None:
+    async def run(connection: asyncpg.Connection) -> list[hierarchy.Top]:
+        return await hierarchy.counted(connection, tree, [APEX, 'C99999999', TOP])
+
+    found = database.run(run)
+
+    assert [(item.code, item.children) for item in found] == [(APEX, 2), ('C99999999', None), (TOP, len(CHILDREN))]
+    assert found[1].document is None
+
+
 # --- ancestors and descendants (#36) ---
 
 

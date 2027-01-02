@@ -1,26 +1,31 @@
 """Build a caDSR registry content state from the public caDSR XML export (`releasedCDEsXML-OD.zip`).
 
-`build(source, state_dir)` writes a format-2 state (`FORMAT`, issues #30 and #31) into a new directory:
+`build(source, state_dir)` writes a format-3 state (`FORMAT`, issues #30 and #31) into a new directory:
 
 - `data_elements.jsonl`, `data_element_concepts.jsonl`, `value_domains.jsonl`, `object_classes.jsonl`,
   `properties.jsonl`, `representations.jsonl`, `conceptual_domains.jsonl` (those of data element concepts and of
   value domains), `classification_schemes.jsonl` and `value_meanings.jsonl`: one line per distinct item, keyed by its
   public id and version, sorted by the id as a number and the version as its numbers. A value meaning with concept
   codes also holds `parsed_by_builder`: its codes, each with the origin and display order at its place when that list
-  has the codes' length, the limits `no-origin` and `compound` per code and `unequal-lists` for the lists;
+  has the codes' length, the limits `no-origin` and `compound` per code and `unequal-lists` for the lists. A list of
+  origins of another length, each of them NCI Thesaurus and as many as the codes of NCIt's form (`C` and digits
+  without a leading zero, alone or compound), is those codes' (D52);
 - `permissible_values.jsonl`: each value domain's permissible values, without their value meanings' fields, with
   `value_domain`, sorted by value domain and within one in the export's order;
 - `concept_usage.jsonl`, precomputed: one line per distinct use of a concept by a data element, through its object
   class, property, representation or a value meaning of its value domain, its code trimmed, with `ncit` true only
-  for a reference this project checks against NCIt (D4: a standalone code, `C` and digits, labelled NCI Thesaurus),
+  for a reference this project checks against NCIt (D4, D52: a standalone code, `C` and digits, labelled NCI
+  Thesaurus or CTCAE),
   the limit `compound` for a compound code, and `other-source` for a structured reference to NCIt whose `EVS_SOURCE`
   is not `NCI_CONCEPT_CODE`;
 - `export.json`: the members' names, unpacked sizes and SHA-256, and the builder's own counts;
 - `manifest.json`: its format, the registry and version, the source zip's name, size and SHA-256, and the SHA-256
   of each file above.
 
-The version is the day the member names carry (`cde_xml_<yyyymmdd><hhmmss>_<n>.xml`), as `yyyy-mm-dd`; a name of no
-calendar day fails the build.
+The version is the day that the name of the first member carries (`cde_xml_<yyyymmdd><hhmmss>_<n>.xml`, the first by
+`<n>`), as `yyyy-mm-dd`. caDSR writes the members one after another, which can take past midnight: the times of the
+later members never fall and lie within 24 hours of the first. Any other times, and a name of no calendar day or of no
+time of day, fail the build.
 
 Each item is converted with the export's own element names as keys, renaming nothing. A leaf is its text, as the XML
 parser reports it; an element holding no value (empty, blank, or holding only such elements) is absent. An element
@@ -42,6 +47,10 @@ from collections import Counter
 from dataclasses import dataclass
 from dataclasses import field
 from datetime import date
+from datetime import datetime
+from datetime import time
+from datetime import timedelta
+from decimal import Decimal
 import hashlib
 import re
 from typing import TYPE_CHECKING
@@ -70,9 +79,9 @@ if TYPE_CHECKING:
 
     from _typeshed import SupportsRead
 
-FORMAT = 2
-"""The manifest format this builder writes; a loader names the formats it reads. The files
-of format 1 look the same, but were built by the rule before D36 for which concepts refer to NCIt."""
+FORMAT = 3
+"""The manifest format this builder writes; a loader names the formats it reads. The files of formats 1 and 2 look the
+same, but were built by the rules before D36 and D52 for which concepts refer to NCIt."""
 MAX_MEMBER_BYTES = 256 * 1024 * 1024
 """The most bytes of one member read (the export of 1 July 2026: 105,100,424 at most); past it the build fails, whatever
 the zip's header claims."""
@@ -101,7 +110,10 @@ bounded; past it the build fails (D26)."""
 type Json = str | list[Json] | dict[str, Json]
 type Use = dict[str, object]  # a line of concept usage
 
-_MEMBER = re.compile(r'cde_xml_(?P<year>[0-9]{4})(?P<month>[0-9]{2})(?P<day>[0-9]{2})[0-9]{6}_[0-9]+\.xml')
+_MEMBER = re.compile(
+    r'cde_xml_(?P<year>[0-9]{4})(?P<month>[0-9]{2})(?P<day>[0-9]{2})(?P<time>[0-9]{6})_(?P<number>[0-9]+)\.xml'
+)
+_LONGEST_RUN = timedelta(hours=24)  # from the first member's time to the last's
 _ID = re.compile(contract.pattern('itemId'))  # the forms a route can address
 _STANDALONE = re.compile(r'C[0-9]+')  # D4: a standalone code, the only form an NCIt reference has
 _VERSION = re.compile(contract.pattern('itemVersion'))
@@ -152,6 +164,9 @@ _MEANING = (
 )
 _LISTS = _MEANING[2:]  # the concept codes, their origins and their display orders, each joined by commas
 _NCIT = 'NCI Thesaurus'
+NCIT_ORIGINS: Final = (_NCIT, 'CTCAE')
+"""The origins that make a standalone code a reference to NCIt (D52)."""
+_NCIT_FORM = re.compile(r'C[1-9][0-9]*(:.*)?', re.DOTALL)  # a code NCIt could have issued, alone or compound
 _CONCEPT_ROLES = ('object class', 'property', 'representation')  # the kinds that hold concept items
 _DETAILS, _CODE = 'ConceptDetails', 'PREFERRED_NAME'
 # A structured concept's fields in concept usage, by the export's tag.
@@ -407,27 +422,37 @@ def _label(value: Json | None, names: tuple[str, str] = _ROW_KEY) -> str:
 
 
 def export_day(names: list[str]) -> str:
-    """The day the member names carry, as `yyyy-mm-dd`: the export's version. Refuse a name of another form or of no
-    calendar day, and names of a second day."""
+    """The day of the first member, by the members' numbers, as `yyyy-mm-dd`: the export's version. Refuse a name of
+    another form, of no calendar day or of no time of day, and a later member whose time falls behind the one before it
+    or lies more than 24 hours after the first's."""
     if not names:
         raise BuildError('the export holds no members')
-    days: set[str] = set()
-    for name in names:
-        days.add(_day(name))
-        if len(days) > 1:
-            raise BuildError(f'{name}: names another day than {names[0]}')
-    return next(iter(days))
+    written = sorted(_written(name) for name in names)
+    _, first, first_name = written[0]
+    last, before = first, first_name
+    for _, when, name in written[1:]:
+        if not last <= when <= first + _LONGEST_RUN:
+            raise BuildError(f'{name}: not written after {before} and within 24 hours of {first_name}')
+        last, before = when, name
+    return first.date().isoformat()
 
 
-def _day(name: str) -> str:
+def _written(name: str) -> tuple[Decimal, datetime, str]:
+    """A member's number and the time its name carries, with the name."""
     matched = _MEMBER.fullmatch(name)
     if matched is None:
         raise BuildError(f'{quoted(name)}: not a member name of the export (cde_xml_<yyyymmdd><hhmmss>_<n>.xml)')
     written = f'{matched["year"]}-{matched["month"]}-{matched["day"]}'
     try:
-        return date(int(matched['year']), int(matched['month']), int(matched['day'])).isoformat()
+        day = date(int(matched['year']), int(matched['month']), int(matched['day']))
     except ValueError as error:
         raise BuildError(f'{name}: names the day {written}, which is no calendar day') from error
+    try:
+        hour, minute, second = (int(matched['time'][start : start + 2]) for start in (0, 2, 4))
+        at = time(hour, minute, second)
+    except ValueError as error:
+        raise BuildError(f'{name}: names no time of day') from error
+    return Decimal(matched['number']), datetime.combine(day, at), name
 
 
 def _names(infos: list[zipfile.ZipInfo]) -> list[str]:
@@ -507,7 +532,8 @@ type Readings = dict[tuple[str, str], _Reading]
 
 def _reading(meaning: dict[str, Json]) -> _Reading | None:
     """The reading of a value meaning's concept lists, or None when it has no codes. An origin or a display order is
-    paired with a code by place only when its list has the codes' length."""
+    paired with a code by place only when its list has the codes' length; `_placed` says when a shorter list of origins
+    is paired all the same."""
     codes, origins, orders = (_tokens(meaning, tag) for tag in _LISTS)
     if not codes:
         return None
@@ -516,9 +542,20 @@ def _reading(meaning: dict[str, Json]) -> _Reading | None:
         raise BuildError(f'value meaning {label}: more than {MAX_CONCEPTS} concepts')
     if '' in codes:
         raise BuildError(f'value meaning {_label(meaning, _KEYS["value meaning"])}: an empty code in {_LISTS[0]}')
-    paired = [each if len(each) == len(codes) else [''] * len(codes) for each in (origins, orders)]
-    concepts = tuple(_Concept(*each) for each in zip(codes, paired[0], paired[1], strict=True))
+    displayed = orders if len(orders) == len(codes) else [''] * len(codes)
+    concepts = tuple(_Concept(*each) for each in zip(codes, _placed(codes, origins), displayed, strict=True))
     return _Reading(concepts, unequal=len(origins) != len(codes) or len(orders) != len(codes))
+
+
+def _placed(codes: list[str], origins: list[str]) -> list[str]:
+    """The origin of each code, '' for none. By place where the lists have one length. Else, where every origin written
+    is NCI Thesaurus and they are as many as the codes of NCIt's form, those codes have it (D52)."""
+    if len(origins) == len(codes):
+        return origins
+    formed = [_NCIT_FORM.fullmatch(code) is not None for code in codes]
+    if set(origins) == {_NCIT} and len(origins) == sum(formed):
+        return [_NCIT if each else '' for each in formed]
+    return [''] * len(codes)
 
 
 def _part(items: _Items, kind: str, reference: Json | None) -> tuple[tuple[str, str], dict[str, Json]] | None:
@@ -530,8 +567,9 @@ def _part(items: _Items, kind: str, reference: Json | None) -> tuple[tuple[str, 
 
 
 def is_ncit(code: str, origin: Json | None) -> bool:
-    """D4's rule for every concept, structured or a value meaning's: labelled NCI Thesaurus, with a standalone code."""
-    return origin == _NCIT and _STANDALONE.fullmatch(code) is not None
+    """D4's rule, widened by D52, for every concept, structured or a value meaning's: labelled NCI Thesaurus or CTCAE,
+    with a standalone code."""
+    return origin in NCIT_ORIGINS and _STANDALONE.fullmatch(code) is not None
 
 
 def limits_of(code: str, concept: dict[str, Json]) -> list[Json]:

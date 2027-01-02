@@ -90,11 +90,12 @@ class RelatedPage:
 
 @dataclass(frozen=True)
 class Top:
-    """A concept without a parent edge: its code, its stored document and the `total` of its children list."""
+    """A concept: its code, its stored document and the `total` of its children list, both None where the state holds no
+    concept of the code."""
 
     code: str
-    document: dict[str, object]
-    children: int
+    document: dict[str, object] | None
+    children: int | None
 
 
 type Step = Literal['parents', 'children', 'siblings']
@@ -184,10 +185,13 @@ async def top_codes(connection: Connection, state: State) -> tuple[str, ...]:
 
 
 async def counted(connection: Connection, state: State, codes: Sequence[str]) -> list[Top]:
-    """The concepts of `codes`, each of which the state holds, in their order, with the number of their children."""
+    """The concepts of `codes`, one for each, in their order, with the number of their children."""
     rows = await connection.fetch(_COUNTED.format(schema=quoted(state)), codes)
-    found = [cast('tuple[str, str, int]', tuple(row)) for row in rows]
-    return [Top(code, cast('dict[str, object]', json.loads(document)), below) for code, document, below in found]
+    found = [cast('tuple[str, str | None, int]', tuple(row)) for row in rows]
+    return [
+        Top(code, None, None) if document is None else Top(code, cast('dict[str, object]', json.loads(document)), below)
+        for code, document, below in found
+    ]
 
 
 async def nearby(connection: Connection, state: State, codes: Sequence[str], *, limit: int) -> dict[Step, NearbyGroup]:
@@ -341,7 +345,7 @@ order by length(concept.code), concept.code
 _COUNTED = """
 select asked.code, concept.document,
     (select count(distinct below.code) from {schema}.parents below where below.parent = asked.code) as below
-from unnest($1::text[]) with ordinality as asked (code, place) join {schema}.concepts concept using (code)
+from unnest($1::text[]) with ordinality as asked (code, place) left join {schema}.concepts concept using (code)
 order by asked.place
 """
 

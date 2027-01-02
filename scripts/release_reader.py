@@ -326,8 +326,17 @@ def _index(release: Release) -> None:
         release.summaries[concept.code] = _summary(concept)
 
 
+def stage(statuses: list[str], *, deprecated: bool) -> str:
+    """D45's stage, the furthest the concept has reached, from its P310 values and its `owl:deprecated` mark."""
+    if deprecated or 'Retired_Concept' in statuses:
+        return 'retired'
+    if 'Obsolete_Concept' in statuses:
+        return 'obsolete'
+    return 'deprecated' if 'Deprecated_Concept' in statuses else 'active'
+
+
 def _summary(concept: Concept) -> Item:
-    """A2's summary: the first P108, every P310 and P106 in file order, `owl:deprecated` true; and D23's `active`."""
+    """A2's summary: the first P108, every P310 and P106 in file order, `owl:deprecated` true; and D45's `stage`."""
     read = (NAME, STATUS, SEMANTIC_TYPE, DEPRECATED)
     values = {prop: [a.value for a in concept.annotations if a.prop == prop] for prop in read}
     summary: Item = {'code': concept.code}
@@ -340,12 +349,12 @@ def _summary(concept: Concept) -> Item:
     deprecated = 'true' in values[DEPRECATED]
     if deprecated:
         summary['deprecated'] = True
-    summary['active'] = not deprecated
+    summary['stage'] = stage(values[STATUS], deprecated=deprecated)
     return summary
 
 
 def item(release: Release, code: str) -> Item:
-    """A concept as an A4 item holds it: the summary with `active`, or only `code` where no concept has it."""
+    """A concept as an A4 item holds it: the summary with `stage`, or only `code` where no concept has it."""
     return dict(release.summaries.get(code, {'code': code}))
 
 
@@ -464,7 +473,7 @@ def _qualifier(release: Release, annotation: Annotation) -> Item:
 def concept_view(release: Release, code: str) -> Item:
     """A2's full view: the summary, and every entry once among `synonyms`, `definitions` and `properties`."""
     concept = release.concepts[code]
-    view = {key: value for key, value in release.summaries[code].items() if key != 'active'}
+    view = dict(release.summaries[code])
     all_entries = entries(release, concept)
     view['synonyms'] = [entry for entry in all_entries if entry['code'] in SYNONYMS]
     view['definitions'] = [entry for entry in all_entries if entry['code'] in DEFINITIONS]

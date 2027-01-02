@@ -3,7 +3,7 @@
 
 It is written from the design on #45 and the contract (`spec/openapi.yaml`, `ValueSetAnswer` and `MemberList`), not
 from the service or its queries, so that the service's answer and this one are two independent readings; only an item's
-concept is read as A4's are (`check_a4.reference_item`: A2's summary with `active`, or the code alone).
+concept is read as A4's are (`check_a4.reference_item`: A2's summary with `stage`, or the code alone).
 
 `ValueSets(state_dir)` reads, once each:
 - `associations.jsonl`: the `A8` (Concept_In_Subset) rows, each the subset it targets and its member, the row's `code`;

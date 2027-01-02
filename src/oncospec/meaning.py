@@ -31,12 +31,17 @@ from terminology_semantic_index.profile import Profile
 from terminology_semantic_index.profile import TextKind
 from terminology_semantic_index.profile import TextPolicy
 from terminology_semantic_index.searching import MAX_QUERY_WORDS
+from terminology_semantic_index.store import Filter
 from terminology_semantic_index.words import is_blank
 from terminology_semantic_index.words import split_words
 
 from oncospec import store
+from oncospec.search import ATTRIBUTES
+from oncospec.search import RANKING
 from oncospec.search import QueryError
 from oncospec.search import SearchError
+from oncospec.search import attributes_of
+from oncospec.search import value_sets_by_concept
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -51,6 +56,7 @@ if TYPE_CHECKING:
     from terminology_semantic_index.results import Readiness
 
     from oncospec.connections import Connections
+    from oncospec.search import Filters
 
 _PACKAGE: Final = 'terminology-semantic-index'
 type Stated = list[tuple[str, str]]
@@ -85,9 +91,6 @@ RECIPE: Final = Recipe(
 )
 """The preferred name, the synonyms, and the definitions by NCI and by others. A text that stands as several of them
 counts as the first."""
-_ATTRIBUTES: Final = ('status', 'valueSet')
-"""What a later filter will ask for, kept from the start, so that it needs no new index: a concept's statuses (`P310`)
-and the value sets that list it (its `A8` associations)."""
 _LOCK: Final = 0x6D65616E
 """The advisory locks of those who make an index, one for each schema."""
 OFFERED: Final = 100
@@ -127,12 +130,13 @@ class MeaningIndex:
         self.state: Final = state.state
         self.texts: Final = recipe.name
         self._recipe: Final = recipe
-        self._index: Final = SemanticIndex(tables, model)
+        self._index: Final = SemanticIndex(tables, model, ranking=RANKING)
         manifest = self._checked(state)
         self.build_id: Final = manifest.build_id
         self.model: Final = {'name': model.model, 'revision': model.revision or ''}
         self.ranking: Final = (
-            f'{_PACKAGE} {version(_PACKAGE)}, words and meaning, {self._index.store.ranking}, {manifest.words}'
+            f'{_PACKAGE} {version(_PACKAGE)}, words and meaning, preferred name first, '
+            f'{self._index.store.ranking}, {manifest.words}'
         )
 
     def _checked(self, state: store.Loaded) -> Manifest:
@@ -143,9 +147,8 @@ class MeaningIndex:
                 f'{named} cannot be read: the reader does not find the type vector of pgvector in the schema public'
             )
         if ready.manifest.profile != _profile(self.state.source, state.manifest_sha256, self._recipe):
-            raise UnfitError(
-                f'{named} holds the texts of another build of that release, or not {self.texts}: make it again'
-            )
+            other = f'of another build of that release, of other texts than {self.texts}, or without the filters'
+            raise UnfitError(f'{named} was made {other}: make it again')
         return ready.manifest
 
     def _ready(self, named: str) -> Readiness:
@@ -159,14 +162,15 @@ class MeaningIndex:
             reason = f'{named}: {error}. If it is damaged, make it again; where that is refused too, README has the way'
             raise SearchError(reason) from error
 
-    def search(self, text: str, *, limit: int, offset: int) -> Nearest:
-        """The concepts nearest to `text`. SearchError where the index gives no answer, QueryError where the text is
-        none that can be searched."""
+    def search(self, text: str, *, limit: int, offset: int, filters: Filters | None = None) -> Nearest:
+        """The concepts nearest to `text` of those that pass `filters`. SearchError where the index gives no answer,
+        QueryError where the text is none that can be searched."""
         try:
             page = self._index.search_page(
                 text,
                 limit=min(limit, OFFERED - offset),
                 offset=offset,
+                condition=Filter(any_of=filters or {}),
                 pin=Pin(build_id=self.build_id),
                 include_matched_text=True,
             )
@@ -179,11 +183,13 @@ class MeaningIndex:
         hits = tuple(Near(hit.record.key, hit.matched_on, cast('str', hit.matched_text)) for hit in page.hits)
         return Nearest(min(page.total, OFFERED), hits)
 
-    def holds_a_word(self, concept: dict[str, object], text: str) -> bool:
-        """Whether a word of `text` stands in any of the concept's texts, by the package's rule for words. Its own score
-        for the words does not say that: it is 0 for the weakest match of all, and that of one text alone."""
+    def holds_a_word(self, concept: dict[str, object] | None, hit: Near, text: str) -> bool:
+        """Whether a word of `text` stands in any of the concept's texts, or in the one found where the release lacks
+        the concept, by the package's rule for words. Its own score for the words does not say that: it is 0 for the
+        weakest match of all, and that of one text alone."""
         asked = set(split_words(text))
-        return any(not asked.isdisjoint(split_words(held)) for _, held in self._recipe.texts(_stated(concept)))
+        texts = [(hit.kind, hit.text)] if concept is None else self._recipe.texts(_stated(concept))
+        return any(not asked.isdisjoint(split_words(held)) for _, held in texts)
 
 
 def require_searchable(text: str) -> None:
@@ -261,7 +267,7 @@ def build(  # noqa: PLR0913, PLR0917 - the state's folder and its place, the two
         _, associations = store.built(state_dir, 'associations.jsonl')
         _, concepts = store.built(state_dir, 'concepts.jsonl')
         manifest = index.build(
-            _records(concepts, _value_sets(associations), recipe),
+            _records(concepts, value_sets_by_concept(associations), recipe),
             [SourceRelease(source, state.state.version)],
             _profile(source, state.manifest_sha256, recipe),
             kind='sample',
@@ -294,16 +300,7 @@ def _schema(state: store.State) -> str:
 
 def _profile(source: str, digest: str, recipe: Recipe) -> Profile:
     policy = TextPolicy(name=recipe.name, digest=digest)
-    return Profile(kinds=recipe.kinds, policies={source: policy}, attributes=_ATTRIBUTES)
-
-
-def _value_sets(associations: Iterable[dict[str, object]]) -> dict[str, list[str]]:
-    """The value sets of each concept that is in one."""
-    found: dict[str, list[str]] = {}
-    for row in associations:
-        if row['association'] == 'A8':
-            found.setdefault(cast('str', row['code']), []).append(cast('str', row['target']))
-    return found
+    return Profile(kinds=recipe.kinds, policies={source: policy}, attributes=ATTRIBUTES)
 
 
 def _stated(concept: dict[str, object]) -> Stated:
@@ -316,9 +313,6 @@ def _records(
     """One record for each concept that has a text by the recipe."""
     for concept in concepts:
         code = cast('str', concept['code'])
-        stated = _stated(concept)
-        texts = tuple(recipe.texts(stated))
+        texts = tuple(recipe.texts(_stated(concept)))
         if texts:
-            statuses = tuple(dict.fromkeys(value for kind, value in stated if kind == 'P310'))
-            attributes = {'status': statuses, 'valueSet': tuple(dict.fromkeys(value_sets.get(code, ())))}
-            yield SourceRecord(code, texts, attributes=attributes)
+            yield SourceRecord(code, texts, attributes=attributes_of(concept, value_sets.get(code, [])))

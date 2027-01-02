@@ -52,16 +52,16 @@ FULL: Final = 'C900013'
 FILE_NAME: Final = 'subset_cumulative_history_26.09d.zip'
 STATE: Final = {'terminology': 'ncit', 'version': '26.09d', 'date': 'September 28, 2026'}
 
-SUBJECT_ITEM: Final = {'code': SUBJECT, 'name': 'Subject', 'active': True}
-SURVIVOR_ITEM: Final = {'code': SURVIVOR, 'name': 'Survivor', 'active': True}
+SUBJECT_ITEM: Final = {'code': SUBJECT, 'name': 'Subject', 'stage': 'active'}
+SURVIVOR_ITEM: Final = {'code': SURVIVOR, 'name': 'Survivor', 'stage': 'active'}
 OLD_PARENT_ITEM: Final = {
     'code': OLD_PARENT,
     'name': 'Old Parent',
     'status': ['Retired_Concept'],
     'deprecated': True,
-    'active': False,
+    'stage': 'retired',
 }
-QUIET_ITEM: Final = {'code': QUIET, 'name': 'Quiet', 'active': True}
+QUIET_ITEM: Final = {'code': QUIET, 'name': 'Quiet', 'stage': 'active'}
 
 LINES: Final = [
     f'{SUBJECT}|create|12-Aug-03|null',
@@ -118,15 +118,17 @@ def test_a_codes_rows_are_served_once_each_in_the_files_order_with_their_referen
 ) -> None:
     """Given a code with rows of all four actions, among other codes' rows, one row written twice and one dated before
     the row above it, when its history is read, then 200 as the contract states, exactly the state, licence, concept,
-    events and `notIncluded`; the events in the file's order, the repeated one once, a `null` reference as neither
-    `reference` nor `referenceText`, and each other reference (the code itself included) as the concept with `active`,
-    or as its code alone where the release holds no concept of it."""
+    events, `predecessors` and `notIncluded`; no predecessor, as no other code was
+    merged into it; the events in the file's order, the repeated one once, a `null` reference as neither `reference`
+    nor `referenceText`, and each other reference (the code itself included) as the concept with `stage`, or as its
+    code alone where the release holds no concept of it."""
     response = released.get(history_path(SUBJECT))
 
     assert response.status_code == 200, response.text
     assert_conforms(response, 'history')
     body = response.json()
-    assert set(body) == {'state', 'license', 'concept', 'events', 'notIncluded'}
+    assert set(body) == {'state', 'license', 'concept', 'events', 'predecessors', 'notIncluded'}
+    assert body['predecessors'] == []
     assert body['state'] == STATE
     assert body['concept'] == SUBJECT_ITEM
     assert body['notIncluded'] == ['modify']
@@ -137,6 +139,59 @@ def test_a_codes_rows_are_served_once_each_in_the_files_order_with_their_referen
         _event('retire', '2010-01-01', OLD_PARENT_ITEM),
         _event('split', '2020-12-31', {'code': ABSENT}),
     ]
+
+
+def _merged(item: dict[str, Any], date: str) -> dict[str, Any]:
+    return item | {'action': 'merge', 'date': date}
+
+
+def test_a_code_names_the_codes_merged_into_it_by_date_then_number_as_the_release_holds_them(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given merge rows of other codes that name a code, one written again, among the code's own merge row and a split
+    and a retire that name it, when its history is read, then 200 as the contract states and `predecessors` holds each
+    merge into it once and nothing else, ordered by date and then by the code's number, each code as a list names its
+    concept, or alone where the release holds none."""
+    del reader
+    history = write_history(
+        tmp_path,
+        f'C1000000|merge|30-Nov-20|{SURVIVOR}',
+        f'{OLD_PARENT}|merge|30-Nov-20|{SURVIVOR}',
+        f'{OLD_PARENT}|merge|30-Nov-20|{SURVIVOR}',
+        f'{SURVIVOR}|merge|30-Nov-20|{SURVIVOR}',
+        f'{SUBJECT}|split|30-Nov-20|{SURVIVOR}',
+        f'{QUIET}|retire|30-Nov-20|{SURVIVOR}',
+        f'{GONE_WITH_ROWS}|merge|01-Feb-15|{SURVIVOR}',
+    )
+    _ = load_current(database, build_document(tmp_path, _release(), history=history))
+
+    with TestClient(create_app(), follow_redirects=False) as running:
+        response = running.get(history_path(SURVIVOR))
+
+    assert response.status_code == 200, response.text
+    assert_conforms(response, 'history')
+    assert response.json()['predecessors'] == [
+        _merged({'code': GONE_WITH_ROWS}, '2015-02-01'),
+        _merged(OLD_PARENT_ITEM, '2020-11-30'),
+        _merged({'code': 'C1000000'}, '2020-11-30'),
+    ]
+
+
+def test_a_code_the_release_holds_no_concept_of_names_its_predecessors_too(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given a code with rows and no concept that another code was merged into, when its history is read, then that code
+    is its predecessor."""
+    del reader
+    history = write_history(
+        tmp_path, f'{GONE_WITH_ROWS}|create|12-Aug-03|null', f'{SUBJECT}|merge|30-Nov-20|{GONE_WITH_ROWS}'
+    )
+    _ = load_current(database, build_document(tmp_path, _release(), history=history))
+
+    with TestClient(create_app(), follow_redirects=False) as running:
+        body = answered(running, history_path(GONE_WITH_ROWS))
+
+    assert body['predecessors'] == [_merged(SUBJECT_ITEM, '2020-11-30')]
 
 
 def test_a_retire_reference_that_is_no_concept_code_is_reference_text_as_written(released: TestClient) -> None:

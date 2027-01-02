@@ -71,7 +71,7 @@ COUNTS: Final[dict[str, Any]] = {
         'permissible_values.jsonl': 112,
     },
     'concept_usage': 457,
-    'limits': {'unequal-lists': 4, 'no-origin': 6, 'compound': 33, 'other-source': 1},
+    'limits': {'unequal-lists': 4, 'no-origin': 4, 'compound': 33, 'other-source': 1},
 }
 ITEM_TABLES: Final = tuple(
     name.removesuffix('.jsonl') for name in COUNTS['items'] if not name.startswith('permissible')
@@ -971,7 +971,7 @@ def test_an_export_whose_state_is_not_loaded_stops_the_run(database: Database, t
     with pytest.raises(SystemExit) as stopped:
         _ = compare_registry.main([str(export), str(CASES), str(tmp_path / 'report.json')])
 
-    assert stopped.value.code == f'cadsr@{REGISTRY_VERSION} is not loaded in this database in table layout 5'
+    assert stopped.value.code == f'cadsr@{REGISTRY_VERSION} is not loaded in this database in table layout 6'
 
 
 def test_a_state_in_another_table_layout_stops_the_run(loaded_registry: Loaded) -> None:
@@ -981,7 +981,7 @@ def test_a_state_in_another_table_layout_stops_the_run(loaded_registry: Loaded) 
     with pytest.raises(SystemExit) as stopped:
         _ = loaded_registry.compare()
 
-    assert stopped.value.code == f'cadsr@{REGISTRY_VERSION} is not loaded in this database in table layout 5'
+    assert stopped.value.code == f'cadsr@{REGISTRY_VERSION} is not loaded in this database in table layout 6'
 
 
 # --- coverage and the report's content -----------------------------------------------------------------------------
@@ -1173,7 +1173,7 @@ def test_a_concept_usage_failure_counts_the_lines_and_names_the_data_elements(
 
 _SWAP_LIMITS: Final = """
 update {s}.concept_usage set document = jsonb_set(document, '{limits}', '["unequal-lists", "no-origin"]', false)
-where data_element_id = '6132685' and code = 'C32705'
+where data_element_id = '6132685' and code = 'C0449788'
 """
 
 
@@ -1237,7 +1237,7 @@ def test_the_report_says_what_was_compared_and_how_long_each_part_took(
         'version': REGISTRY_VERSION,
         'members': 13,
     }
-    assert report['state'] == {'source': 'cadsr', 'version': REGISTRY_VERSION, 'layout': 5}
+    assert report['state'] == {'source': 'cadsr', 'version': REGISTRY_VERSION, 'layout': 6}
     assert report['seconds'] == {'export': 1.3, 'store': 2.4}
     assert run.text == json.dumps(report, indent=2) + '\n'
 

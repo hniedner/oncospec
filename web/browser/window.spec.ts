@@ -54,11 +54,11 @@ const box = (page: Page, name: string) =>
 	page.getByRole('checkbox', { name: `Mark ${name} in the graph`, exact: true });
 
 /** The concept's page with all three tiles filled. */
-async function ready(page: Page, code: string, search = ''): Promise<void> {
-	await page.goto(`${at(code)}${search}`);
+async function ready(page: Page, code: string): Promise<void> {
+	await page.goto(at(code));
 	await expect(rows(page).first()).toBeVisible();
 	await expect(bodyRows(page).first()).toBeAttached();
-	if (!search.includes('view=table')) await expect(summary(page)).toBeAttached();
+	await expect(summary(page)).toBeAttached();
 }
 
 async function enlarge(page: Page, tile: Tile): Promise<void> {
@@ -260,27 +260,25 @@ const gaps = (tile: Locator) => () =>
 const FILLS = { off: [0, 0, 0, 0], missed: [] };
 
 for (const tile of TILES) {
-	for (const view of ['', '?view=graph-table']) {
-		test(`the large ${tile.tile} is the window, also after it is resized and turned${view}`, async ({ page }) => {
-			await page.setViewportSize({ width: 1280, height: 900 });
-			await ready(page, 'C400', view);
-			await page.evaluate(() => {
-				window.scrollTo(0, 80);
-			});
-
-			await enlarge(page, tile);
-
-			await expect.poll(gaps(large(page, tile))).toEqual(FILLS);
-			for (const [width, height] of [
-				[700, 500],
-				[500, 900],
-				[1400, 800]
-			] as const) {
-				await page.setViewportSize({ width, height });
-				await expect.poll(gaps(large(page, tile))).toEqual(FILLS);
-			}
+	test(`the large ${tile.tile} is the window, also after it is resized and turned`, async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await ready(page, 'C400');
+		await page.evaluate(() => {
+			window.scrollTo(0, 80);
 		});
-	}
+
+		await enlarge(page, tile);
+
+		await expect.poll(gaps(large(page, tile))).toEqual(FILLS);
+		for (const [width, height] of [
+			[700, 500],
+			[500, 900],
+			[1400, 800]
+		] as const) {
+			await page.setViewportSize({ width, height });
+			await expect.poll(gaps(large(page, tile))).toEqual(FILLS);
+		}
+	});
 }
 
 /**
@@ -598,7 +596,7 @@ test('a table that is scrolled to its end and sideways stands there again after 
 	await usual(page);
 	await twoFrames(page);
 	await expect.poll(placeOf(scroller(page))).toEqual(before);
-	await expect(divider(page)).toHaveAttribute('aria-valuenow', '30');
+	await expect(divider(page)).toHaveAttribute('aria-valuenow', '25');
 });
 
 test('a tree that is scrolled to its end stands there again after the large tile', async ({ page }) => {
@@ -629,7 +627,7 @@ for (const tile of TILES) {
 	test(`the page's scroll place and the divider's place are the same after the large ${tile.tile}`, async ({
 		page
 	}) => {
-		await page.setViewportSize({ width: 1280, height: 600 });
+		await page.setViewportSize({ width: 1280, height: 700 });
 		await ready(page, 'C400');
 		await divider(page).focus();
 		for (let step = 0; step < 3; step += 1) await page.keyboard.press('ArrowRight');
@@ -825,7 +823,8 @@ const WHERE = {
 for (const tile of TILES) {
 	for (const [where, point] of Object.entries(WHERE)) {
 		test(`the wheel over the large ${tile.tile}, on ${where}, leaves the page where it was`, async ({ page }) => {
-			await page.setViewportSize({ width: 1280, height: 700 });
+			// Low: the parts stand below each other, so that the page has far to scroll.
+			await page.setViewportSize({ width: 1280, height: 599 });
 			await opened(page);
 			await bringUp(toggle(page, tile));
 			const before = await scrolled(page)();
@@ -910,7 +909,7 @@ const FIRST_LINE: Record<
 	Record<'beside' | 'content', (page: Page) => Locator> & { large?: (page: Page) => Locator }
 > = {
 	table: {
-		beside: filterField,
+		beside: (page) => page.getByRole('heading', { name: 'Relations', exact: true }),
 		large: (page) => page.getByRole('dialog').getByRole('navigation', { name: 'Parents', exact: true }),
 		content: table
 	},
@@ -949,22 +948,15 @@ for (const tile of TILES) {
 	});
 }
 
-for (const [arrangement, hidden] of [
-	['Table only', TILES[1]],
-	['Graph only', TILES[0]]
-] as const) {
-	test(`in "${arrangement}" the hidden ${hidden.tile} has no button, and the other two tiles have theirs`, async ({
-		page
-	}) => {
-		await ready(page, 'C15');
+test("with another group the table and the hierarchy have their buttons, and no graph's is there", async ({ page }) => {
+	await ready(page, 'C620');
 
-		await page.getByRole('button', { name: arrangement, exact: true }).click();
+	await page.getByRole('button', { name: /^Roles \(/ }).click();
 
-		for (const tile of TILES) await expect(toggle(page, tile)).toHaveCount(tile === hidden ? 0 : 1);
-		await page.getByRole('button', { name: 'Side by side', exact: true }).click();
-		for (const tile of TILES) await expect(toggle(page, tile)).toHaveCount(1);
-	});
-}
+	await expect(toggle(page, TILES[0])).toHaveCount(1);
+	await expect(toggle(page, TILES[1])).toHaveCount(0);
+	await expect(toggle(page, TILES[2])).toHaveCount(1);
+});
 
 test("the graph's button lies over none of the words beside it, small and large", async ({ page }) => {
 	const graph = TILES[1];
@@ -1001,8 +993,11 @@ const sizes = (locator: Locator) => async () => {
 };
 
 test('the large graph is drawn larger and writes every name the small one wrote', async ({ page }) => {
+	await page.addInitScript(() => {
+		localStorage.setItem('oncospec.divider', '{"above":25}');
+	});
 	const written = await writtenNames(page);
-	await page.setViewportSize({ width: 1280, height: 900 });
+	await page.setViewportSize({ width: 1280, height: 1000 });
 	await ready(page, 'C400');
 	const members = Array.from({ length: 36 }, (_, index) => `Member ${String(index + 5).padStart(3, '0')}`);
 	const children = ['C4001', 'Typeless Case', 'Obsolete Case', 'Retired Case (Retired)', ...members];
@@ -1064,7 +1059,7 @@ test('at 400 % zoom on a small screen the large table is all within reach: its f
 	page
 }) => {
 	await page.setViewportSize({ width: 320, height: 256 });
-	await ready(page, 'C400', '?view=table');
+	await ready(page, 'C400');
 	const [tile] = TILES;
 	await toggle(page, tile).click();
 	const dialog = large(page, tile);

@@ -219,7 +219,7 @@ test('a retired concept without a parent is one marked row, "Retired", and not c
 	const concepts = [{ code: 'C90000', name: 'Gone', parents: [], retired: true }];
 	await invent(page, request, { code: 'C90000', concepts, paths: [['C90000']] });
 
-	await opened(page, `${at('C90000')}?view=table`);
+	await opened(page, at('C90000'));
 
 	await shows(page, [['Gone', 1]]);
 	await expect(marked(page)).toContainText(/Gone[\s\S]*Retired/);
@@ -296,7 +296,7 @@ test("with more than 100 children each press reads 100, keeps the path's row in 
 }) => {
 	await invent(page, request, manySiblings());
 	const asked = reads(page, /\/concepts\/C90001\/children/);
-	await opened(page, `${at('C91150')}?view=table`);
+	await opened(page, at('C91150'));
 	await expect(rows(page)).toHaveCount(4);
 
 	await more(page, '1,234', 'Group').click();
@@ -354,13 +354,13 @@ test('each arrow is a target of at least 24 by 24 px, and a leaf has none', asyn
 	}
 });
 
-test('a name in the tree is a link to its page and takes the arrangement along', async ({ page }) => {
-	await opened(page, `${at('C15')}?view=graph-table`);
+test('a name in the tree is a link to its page', async ({ page }) => {
+	await opened(page, at('C15'));
 
-	await expect(link(page, 'Small Cell Tumor')).toHaveAttribute('href', `${at('C17')}?view=graph-table`);
+	await expect(link(page, 'Small Cell Tumor')).toHaveAttribute('href', at('C17'));
 	await row(page, 'Neoplasm').getByText('Neoplasm', { exact: true }).click();
 
-	await expect(page).toHaveURL(`${at('C11')}?view=graph-table`);
+	await expect(page).toHaveURL(at('C11'));
 	await expect(heading(page)).toHaveText('Neoplasm');
 });
 
@@ -389,7 +389,7 @@ test('the number of paths told agrees with the marked places, at first and after
 }) => {
 	test.slow(); // hundreds of rows, read by role
 	await invent(page, request, manyPaths());
-	await opened(page, `${at('C90003')}?view=table`);
+	await opened(page, at('C90003'));
 	await expect(told(page, '2,061 paths, 3 shown')).toBeVisible();
 	await expect(marked(page)).toHaveCount(3);
 	await expect(rows(page)).toHaveCount(2 + 3 * 3 + 1);
@@ -761,7 +761,7 @@ test('paths that come leave the focus where the reader has gone', async ({ page 
 test('a press on "+N more" adds rows also where the first children read are all there', async ({ page, request }) => {
 	test.slow(); // hundreds of rows, read by role
 	await invent(page, request, manyPaths());
-	await opened(page, `${at('C90003')}?view=table`);
+	await opened(page, at('C90003'));
 	await button(page, 'Show the first 100').click();
 	await expect(marked(page)).toHaveCount(100);
 
@@ -827,7 +827,7 @@ async function names(page: Page) {
 
 test('the indent gets smaller from the eighth level on', async ({ page, request }) => {
 	await invent(page, request, deep());
-	await opened(page, `${at('C90024')}?view=table`);
+	await opened(page, at('C90024'));
 	await expect(rows(page)).toHaveCount(24);
 	const step = async (level: number) => {
 		const { found } = await names(page);
@@ -845,7 +845,7 @@ test('at 320 px a concept 24 levels deep has no sideways scrolling and every nam
 	await page.setViewportSize({ width: 320, height: 640 });
 	await invent(page, request, deep());
 
-	await opened(page, `${at('C90024')}?view=table`);
+	await opened(page, at('C90024'));
 
 	await expect(rows(page)).toHaveCount(24);
 	await expect(rows(page).last()).toHaveAttribute('aria-level', '24');
