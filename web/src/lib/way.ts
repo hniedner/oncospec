@@ -1,7 +1,7 @@
 /** How the reader comes to the page that is being loaded: the layout notes it before each move. */
 export const way = { back: false };
 
-/** What the reader opened and chose on the pages, by address and part. */
+/** What the reader opened and chose on the pages, by address and part. It lasts as long as the page is open in the browser. */
 const held = new Map<string, unknown>();
 
 /**

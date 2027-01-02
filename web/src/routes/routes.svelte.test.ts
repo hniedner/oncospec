@@ -400,7 +400,9 @@ describe('a search by meaning', () => {
 		const data = await load();
 		render(SearchRoute, { props: { data: data as never, params: {} as never } });
 
-		expect(document.body.textContent).toContain('The search by meaning did not answer just now.');
+		expect(document.body.textContent).toContain(
+			'The search by meaning did not answer just now, so only the words were searched.'
+		);
 		expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
 		expect(screen.getAllByText('C1')).toHaveLength(1);
 		away = false;

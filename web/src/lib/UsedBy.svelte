@@ -1,9 +1,11 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { elementPath, type Release } from './address';
+	import { outdated } from './api.svelte';
 	import { counted } from './concept';
 	import { itemOf } from './element';
 	import type { Growing } from './growing.svelte';
+	import Outdated from './Outdated.svelte';
 	import type { Role, Use, Uses } from './uses.svelte';
 
 	interface Props {
@@ -30,19 +32,24 @@
 	});
 	/** The list that grows, and the one whose next page did not come. */
 	let growing = $state.raw<Growing<Use>>();
-	let lost = $state.raw<Growing<Use>>();
+	let lost = $state.raw<{ list: Growing<Use>; outdated: boolean }>();
+	let body = $state<HTMLElement>();
 
 	async function grow(list: Growing<Use>) {
 		if (growing === list) return;
+		const before = list.shown.length;
 		growing = list;
 		lost = undefined;
 		try {
 			await list.more(100);
-		} catch {
-			lost = list;
+		} catch (error) {
+			lost = { list, outdated: outdated(error) };
 		} finally {
 			if (growing === list) growing = undefined;
 		}
+		await tick();
+		// The last press takes the button away: the reader goes on at the first row it brought.
+		if (document.activeElement === document.body) body?.querySelectorAll<HTMLElement>('th a')[before]?.focus();
 	}
 
 	/** The button that is pressed goes. */
@@ -125,7 +132,7 @@
 				<thead>
 					<tr><th scope="col">Data element</th><th scope="col">Status</th><th scope="col">Uses it as</th></tr>
 				</thead>
-				<tbody>
+				<tbody bind:this={body}>
 					{#each list.shown as use (itemOf(use))}
 						{const retired = $derived(use.workflowStatus?.startsWith('RETIRED'))}
 						<tr>
@@ -147,7 +154,13 @@
 					<button type="button" class="plain" aria-disabled={growing === list || undefined} onclick={() => grow(list)}>
 						{growing === list ? 'Reading…' : `Show ${number(Math.min(100, left))} more`}
 					</button>
-					{#if lost === list}<span role="alert">The service did not answer. Try once more.</span>{/if}
+					{#if lost?.list === list}
+						{#if lost.outdated}
+							<Outdated />
+						{:else}
+							<span role="alert">The service did not answer. Try once more.</span>
+						{/if}
+					{/if}
 				</p>
 			{/if}
 		</div>

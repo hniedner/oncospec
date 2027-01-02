@@ -1809,3 +1809,125 @@ test('Back brings back the values that were opened, and the switch and rows of t
 	expect(hide().checked).toBe(true);
 	expect(names()).not.toContain('Old Widget Colour');
 });
+
+// What a fresh reader of these pages found.
+
+test('where the counts fail and the list is empty, the page says so and reads the counts again', async () => {
+	let away = true;
+	await open(nothing, {
+		...retiring(nothing, WITH_GONE),
+		[`${ELEMENT}/related-counts`]: (url) =>
+			away ? problem('store-unavailable', 503) : Response.json(countsAnswer(asksRetired(url) ? WITH_GONE : nothing))
+	});
+
+	await screen.findByText('The number of the retired and archived ones did not come.');
+	expect(shown()).toContain('No related data element that is not retired and archived.');
+	away = false;
+	await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+	await hideSays('Hide what caDSR has retired and archived (28)');
+	expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('a list of the other kind is not taken for "none" while the new one is on its way', async () => {
+	const late = later();
+	await open(nothing, {
+		[`${ELEMENT}/related-counts`]: (url) =>
+			asksRetired(url) ? problem('store-unavailable', 503) : Response.json(countsAnswer(nothing)),
+		[`${ELEMENT}/related`]: (url) =>
+			asksRetired(url) ? late.promise : Response.json(relatedAnswer(nothing, url.searchParams))
+	});
+	await hideSays('Hide what caDSR has retired and archived (not counted)');
+
+	await fireEvent.click(hide());
+
+	expect(shown()).not.toContain('No related data element.');
+	late.resolve(Response.json(relatedAnswer(WITH_GONE, new URLSearchParams())));
+	await waitFor(() => {
+		expect(names()).toContain('Old Widget Colour');
+	});
+});
+
+test.each([
+	['value-domain', 'value domain', '/registry/value-domains/830001@1'],
+	['object-class', 'object class', '/registry/object-classes/810001@1']
+])(
+	'a part that did not come has no picture by %s, and the page does not say that nothing is shared',
+	async (...row) => {
+		const [part, named, path] = row;
+		kit.page.url = new URL(`${PAGE}?by=${part}`, 'http://localhost');
+		await open(listed, grouped({ [path]: () => problem('store-unavailable', 503) }));
+
+		await screen.findByText(`The ${named} of this data element did not come, so there is no picture.`);
+		expect(shown()).not.toContain('something in common');
+		expect(screen.queryByRole('button', { name: /^with / })).toBeNull();
+	}
+);
+
+test('after a new export Back shows nothing of the former one', async () => {
+	const first = await open();
+	first.unmount();
+
+	way.back = true;
+	const later = { ...elementAnswer, state: { ...state, version: '2026-08-01' } };
+	const back = await open(listed, { [ELEMENT]: () => Response.json(later) });
+	await rowsStand();
+
+	expect(back.askedFor('/permissible-values')).toHaveLength(1);
+	expect(back.askedFor('/related')).toHaveLength(1);
+});
+
+test('a next page that the changed export refuses is said to be that, for values and related ones', async () => {
+	const refused = { next: '/registry/gone', nextCursor: 'x', total: 33 };
+	await open(listed, {
+		[VALUES_AT]: () => Response.json({ ...valuesAnswer, ...refused }),
+		[`${ELEMENT}/related`]: (url) =>
+			Response.json({ ...relatedAnswer(listed, url.searchParams), ...refused, total: 99 }),
+		'/registry/gone': () => problem('invalid-request', 400)
+	});
+	await rowsStand();
+
+	await fireEvent.click(await screen.findByRole('button', { name: 'Show 13 more' })); // values
+	await fireEvent.click(screen.getByRole('button', { name: /^Show (?!13 )\d+ more$/ }));
+
+	await waitFor(() => {
+		expect(screen.getAllByText('caDSR’s export has changed since this list was read.')).toHaveLength(2);
+	});
+	expect(screen.getAllByRole('button', { name: 'Load the page again' })).toHaveLength(2);
+	expect(shown()).not.toContain('Try once more');
+});
+
+test('the last press of "Show more" goes on at the first value it brought', async () => {
+	const many = Array.from({ length: 23 }, (_, at) => ({ value: `shade ${String(at)}`, meaning: {} }));
+	await open(listed, {
+		[VALUES_AT]: () => Response.json({ ...valuesAnswer, values: many, total: 23 })
+	});
+	const more = await screen.findByRole('button', { name: 'Show 3 more' });
+	more.focus();
+
+	await fireEvent.click(more);
+
+	await waitFor(() => {
+		expect(document.activeElement?.textContent.trim()).toBe('shade 20');
+	});
+});
+
+test('after Back "Show the API requests" names what the kept lists asked, and what they ask now', async () => {
+	const first = await open(listed, retiring());
+	await rowsStand();
+	await hideSays('Hide what caDSR has retired and archived (2)');
+	first.unmount();
+
+	way.back = true;
+	const back = await open(listed, retiring());
+	await rowsStand();
+	await fireEvent.click(hide());
+	await waitFor(() => {
+		expect(names()).toContain('Old Widget Colour');
+	});
+
+	const told = (back.data as { asked: string[] }).asked;
+	expect(told.some((path) => path.includes('/permissible-values'))).toBe(true);
+	expect(told.filter((path) => path.includes('/related-counts'))).toHaveLength(2);
+	expect(told.some((path) => path.includes('/related?') && path.includes('retired=include'))).toBe(true);
+});

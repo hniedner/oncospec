@@ -193,7 +193,7 @@ async function loadParts(
 }
 
 /** The first values of a value domain, 20 of them shown; the list grows by the API's pages of 100. */
-export async function loadValues(api: Api, release: Release, domain: Schemas['ItemReference']) {
+export async function loadValues(api: Pick<Api, 'read'>, release: Release, domain: Schemas['ItemReference']) {
 	const page = async (path: string) => {
 		const { values: items, total, next } = await api.read<Schemas['PermissibleValuesPage']>(path);
 		return { items, total, next };

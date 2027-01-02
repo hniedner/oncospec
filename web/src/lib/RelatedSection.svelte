@@ -9,6 +9,7 @@
 	import { chosenSaid, groupFilters } from './groups';
 	import GroupsPicture from './GroupsPicture.svelte';
 	import Marks from './Marks.svelte';
+	import Outdated from './Outdated.svelte';
 	import RelatedGrid from './RelatedGrid.svelte';
 	import {
 		choiceSaid,
@@ -30,6 +31,10 @@
 		item: string;
 		/** The element's own components, for the middle of a picture. */
 		parts: Parts;
+		/** Whether each of them came; without it a picture has no middle. */
+		came: Record<Component, boolean>;
+		/** The day of the export the page shows: what is kept of another is not taken. */
+		exported: string;
 		/** Whether the element has a value domain, from which another's can differ. */
 		inDomain: boolean;
 		api: Api;
@@ -38,10 +43,15 @@
 		/** Called as a button is pressed that goes: takes the focus to the heading. */
 		settle: () => void;
 	}
-	let { release, item, parts, inDomain, api, choice, onchoice, settle }: Props = $props();
+	let { release, item, parts, came, exported, inDomain, api, choice, onchoice, settle }: Props = $props();
 
 	// The page is made anew for another element. Its switch and rows are there again after Back.
-	const related = untrack(() => kept(`${elementPath(release, item)} related`, () => new Related(api, release, item)));
+	const related = untrack(() =>
+		kept(`${elementPath(release, item)} ${exported} related`, () => new Related(api, release, item))
+	);
+	untrack(() => {
+		related.asking.by(api);
+	});
 	void related.count();
 	let query = $derived(choice.picture ? groupFilters(choice.picture) : filters(choice));
 	let chosen = $derived(choice.picture ? chosenSaid(related.groups, parts, choice.picture) : choiceSaid(choice));
@@ -54,7 +64,7 @@
 	});
 
 	const number = (count: number) => count.toLocaleString('en-US');
-	let all = $derived(related.counts?.total ?? (related.whole ? related.total : undefined));
+	let all = $derived(related.all);
 	let apart = $derived(inDomain && related.counts && differingInDomain(related.counts));
 	let filtered = $derived(query !== '');
 	let hiddenSaid = $derived.by(() => {
@@ -91,6 +101,12 @@
 		['property', 'Property'],
 		['value-domain', 'Value domain']
 	];
+
+	const NAMED: Record<Component, string> = {
+		'object-class': 'object class',
+		property: 'property',
+		'value-domain': 'value domain'
+	};
 
 	const columns: DataTableColumn<RelatedElement>[] = [
 		{ id: 'element', label: 'Data element', cell: element, rowHeader: true },
@@ -142,8 +158,22 @@
 {#if all === 0}
 	{#if related.hidden === 0 || related.withRetired}
 		<p>No related data element.</p>
-	{:else if related.hidden !== undefined || related.hiddenFailed}
+	{:else if related.hidden !== undefined || related.hiddenFailed || related.countsFailed}
 		<p>No related data element that is not retired and archived.</p>
+	{/if}
+	{#if related.countsFailed}
+		<div>
+			<p role="alert">The number of the retired and archived ones did not come.</p>
+			<button
+				type="button"
+				class="plain"
+				onclick={() => {
+					again(() => related.count());
+				}}
+			>
+				Try again
+			</button>
+		</div>
 	{/if}
 {:else if all !== undefined}
 	<p>
@@ -190,7 +220,9 @@
 		{/each}
 	</div>
 	{#if choice.picture}
-		{#if related.groups}
+		{#if !came[choice.picture.by]}
+			<p>The {NAMED[choice.picture.by]} of this data element did not come, so there is no picture.</p>
+		{:else if related.groups}
 			<GroupsPicture groups={related.groups} {parts} {release} choice={choice.picture} {onchoice} />
 		{:else if related.groupsFailed}
 			<div>
@@ -271,7 +303,11 @@
 						</button>
 					{/if}
 				</p>
-				{#if related.failed}<p role="alert">The next data elements did not come. Try once more.</p>{/if}
+				{#if related.outdated}
+					<p class="row"><Outdated /></p>
+				{:else if related.failed}
+					<p role="alert">The next data elements did not come. Try once more.</p>
+				{/if}
 			{/if}
 		</div>
 		{#if choice.picture}
