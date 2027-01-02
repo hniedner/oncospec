@@ -181,9 +181,9 @@ The store's table layout is 5 for NCIt (state format 4, #49; layouts 2 and 4 bef
 before it), two layouts with numbers of their own. The routes read no other: a state loaded before answers 501
 `unreadable-layout`. An NCIt state is then rebuilt from its release file (with its history file) and loaded into a new
 database, and its search index made again (it belongs to one build); a caDSR state of the present format is loaded
-again into one, without a new build. A caDSR state has state format 2 since the rule for which concepts refer to NCIt
-changed (D36): the loader refuses one built before, which is built again from its export. A database loaded with a
-caDSR state before 30 December 2026 can miss uses of a concept without saying so: do not rely on it, load the new
+again into one, without a new build. A caDSR state has state format 3 since the rule for which concepts refer to NCIt
+changed again (D36, D52): the loader refuses one built before, which is built again from its export. A database loaded
+with a caDSR state of an earlier format can miss uses of a concept without saying so: do not rely on it, load the new
 build into a new one. A change of table layout (`store.TERMINOLOGY_LAYOUT`, `store.REGISTRY_LAYOUT`) or of the
 catalogue (milestone 0.5 renamed its column `terminology` to `source` and added `kind`; the loader and the service
 refuse a catalogue of the earlier shape) means a new database, loaded from states built in the current format, for any

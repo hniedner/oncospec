@@ -71,7 +71,7 @@ COUNTS: Final[dict[str, Any]] = {
         'permissible_values.jsonl': 112,
     },
     'concept_usage': 457,
-    'limits': {'unequal-lists': 4, 'no-origin': 6, 'compound': 33, 'other-source': 1},
+    'limits': {'unequal-lists': 4, 'no-origin': 4, 'compound': 33, 'other-source': 1},
 }
 ITEM_TABLES: Final = tuple(
     name.removesuffix('.jsonl') for name in COUNTS['items'] if not name.startswith('permissible')
@@ -1173,7 +1173,7 @@ def test_a_concept_usage_failure_counts_the_lines_and_names_the_data_elements(
 
 _SWAP_LIMITS: Final = """
 update {s}.concept_usage set document = jsonb_set(document, '{limits}', '["unequal-lists", "no-origin"]', false)
-where data_element_id = '6132685' and code = 'C32705'
+where data_element_id = '6132685' and code = 'C0449788'
 """
 
 
