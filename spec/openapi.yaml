@@ -5273,8 +5273,8 @@ components:
                 type: 'string'
               layout:
                 description: >-
-                  The table layout the state is stored in: 6 for a terminology and 6 for a registry, two
-                  layouts that are numbered apart, so equal numbers say nothing. The routes read no other.
+                  The table layout the state is stored in: 6 for a terminology and 7 for a registry, two
+                  layouts that are numbered apart, so the numbers are not to be compared. The routes read no other.
                 type: 'integer'
               manifestSha256:
                 description: 'The SHA-256 the loader recorded for the manifest file the state was built with.'

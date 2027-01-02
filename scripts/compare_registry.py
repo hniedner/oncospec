@@ -3,7 +3,7 @@
 
 Usage: python -m scripts.compare_registry <export.zip> <cases.txt> <report.json> [--drawn N]
 
-Against the registry state `cadsr@<the day of the member names>` loaded, in table layout 5, in the database the
+Against the registry state `cadsr@<the day of the member names>` loaded, in table layout 7, in the database the
 libpq variables name; the run stops if there is none. The export is read once, with this script's own streaming
 parser; nothing of `oncospec.cadsr` is used. A failure is:
 

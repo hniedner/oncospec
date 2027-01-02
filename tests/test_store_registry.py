@@ -1,6 +1,6 @@
 # pyright: reportAny=false, reportExplicitAny=false
 """Behaviour of `oncospec.store` and of `oncospec load` and `activate` for a registry state (#32): the caDSR state
-built from the committed fixture, loaded into PostgreSQL in table layout 6.
+built from the committed fixture, loaded into PostgreSQL in table layout 7.
 
 The expected tables, columns, keys and indexes are the design's (the issue's design comment), and the expected rows
 are the built files' own lines; none is read back from the loader. Layout 5 adds the tables the loader derives from
@@ -27,6 +27,8 @@ from tests.store_support import build_state
 from tests.store_support import edit_manifest
 from tests.store_support import replace_file
 from tests.store_support import snapshot
+from tests.test_service_concept_uses import ROWS
+from tests.test_service_registry import load_export
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -83,17 +85,19 @@ def rows(database: Database, query: str, *arguments: str) -> list[tuple[Any, ...
     return database.run(fetch)
 
 
-def test_a_registry_state_is_loaded_into_a_schema_of_its_own_in_layout_six(database: Database, tmp_path: Path) -> None:
+def test_a_registry_state_is_loaded_into_a_schema_of_its_own_in_layout_seven(
+    database: Database, tmp_path: Path
+) -> None:
     """Given the caDSR fixture built, when it is loaded, then its catalogue row says kind `registry`, source `cadsr`,
-    version 2026-07-01 and layout 6, it resolves to a schema `state_<n>`, and nothing is made current."""
+    version 2026-07-01 and layout 7, it resolves to a schema `state_<n>`, and nothing is made current."""
     load(database, build_registry_state(tmp_path / 'registry'))
 
     state = registry(database)
 
-    assert (state.kind, state.source, state.version, state.layout) == ('registry', 'cadsr', REGISTRY_VERSION, 6)
+    assert (state.kind, state.source, state.version, state.layout) == ('registry', 'cadsr', REGISTRY_VERSION, 7)
     assert state.schema.startswith('state_')
     assert rows(database, 'select kind, source, version, layout from oncospec.states') == [
-        ('registry', 'cadsr', REGISTRY_VERSION, 6)
+        ('registry', 'cadsr', REGISTRY_VERSION, 7)
     ]
     assert resolve(database, 'cadsr', 'current', 'registry') is None
     assert rows(database, 'select * from oncospec.current') == []
@@ -320,6 +324,60 @@ def test_the_loader_derives_a_row_per_data_element_and_per_meaning_and_written_v
     counts = Counter(rows(database, f'select count(*) from {schema}.{table}')[0][0] for table in derived)  # noqa: S608
 
     assert not Counter(_derived_rows(state_dir)) - counts, (derived, counts)
+
+
+ROLES: Final = ('object class', 'property', 'representation', 'value meaning')
+"""A use's role by the number that `used_by` holds for it, from 1."""
+
+
+def test_the_loader_derives_a_row_per_ncit_code_role_and_data_element_that_says_whether_it_is_primary(
+    database: Database, tmp_path: Path
+) -> None:
+    """Given the caDSR fixture loaded, then `used_by` holds each code, role and data element of the usage lines that are
+    references to NCIt once, and `main` says whether one of those lines marks the code as primary."""
+    state_dir = build_registry_state(tmp_path / 'registry')
+    load(database, state_dir)
+    expected: dict[tuple[str, str, str, str], bool] = {}
+    for line in lines(state_dir, 'concept_usage'):
+        if line['ncit']:
+            use = (line['code'], line['role'], *line['data_element'])
+            expected[use] = expected.get(use, False) or line.get('primary') == 'Yes'
+
+    found = rows(
+        database,
+        f"""select u.code, u.role, e.public_id, e.version, u.main from {registry(database).schema}.used_by u
+        join {registry(database).schema}.related_elements e using (element)""",  # noqa: S608
+    )
+
+    served: dict[tuple[str, str, str, str], bool] = {
+        (row[0], ROLES[row[1] - 1], row[2], row[3]): row[4] for row in found
+    }
+    assert (served, len(found)) == (expected, len(expected))
+    assert set(expected.values()) == {True, False}
+
+
+def test_the_data_elements_are_numbered_in_the_order_of_the_lists_and_hold_their_statuses(
+    database: Database, tmp_path: Path
+) -> None:
+    """Given data elements whose ids and versions sort otherwise as text, some without a status, then each is numbered
+    by its id as a number and its version as a decimal, and a status that the export does not give is null."""
+    load_export(database, tmp_path / 'export', *ROWS)
+    state = resolve(database, 'cadsr', 'current', 'registry')
+    assert state is not None
+
+    found = rows(
+        database,
+        f"""select public_id, version, workflow_status, registration_status
+        from {state.schema}.related_elements order by element limit 5""",  # noqa: S608
+    )
+
+    assert found == [
+        ('99', '1', 'RETIRED ARCHIVED', 'Retired'),
+        ('100', '2', None, None),
+        ('100', '2.5', 'RELEASED', 'Standard'),
+        ('100', '10', None, None),
+        ('101', '1', None, None),
+    ]
 
 
 def _manifest(change: Callable[[dict[str, Any]], object]) -> Callable[[Path], None]:

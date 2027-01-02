@@ -2379,3 +2379,14 @@ meant exists, and "5-FU toxicity", which is no concept of NCIt).
 - **The search by meaning stays:** the package's hybrid search has no `all`.
 - **Not done: `phrase`,** the words next to each other in their order. It finds a little less than `all` and lost one
   more of the 30 texts ("anti-PD-1 antibody").
+
+## D56 · The use of a concept and of the concepts below it (coordinator, advisor agreeing, 2027-01-01)
+
+- **Table layout 7 of the registry.** The built state does not change; it is loaded again, into a new database. The
+  loader derives two things more, because reading them from the export's documents does not keep D6's time limit for a
+  broad concept:
+  - `related_elements` holds each data element's workflow status and registration status, null where the export states
+    none, and numbers the data elements in the order of the lists (D37).
+  - `used_by` holds one row for each NCIt code, role and data element, from the lines that are references to NCIt (D52)
+    alone. `main` says whether the export marks the code as primary in that role. The code stays text, as in the
+    hierarchy it is joined with.

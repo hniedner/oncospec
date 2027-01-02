@@ -39,8 +39,8 @@ Every command of the project with its explanation. Those needed each time are al
 - `uv run --env-file .env oncospec serve` serves the loaded states at http://127.0.0.1:8000 as the reader role
   (`ONCOSPEC_READER_USER`, `ONCOSPEC_READER_PASSWORD` in `.env`; never the loader's `PGUSER`).
   `--without-maps <id>` (or `ONCOSPEC_WITHOUT_MAPS`, ids separated by commas) leaves a map set out (README).
-- A change of the table layout (`store.TERMINOLOGY_LAYOUT`, 6 since the mappings of A10) needs the built state loaded
-  again, into a new database; the service answers a state of another layout with 501.
+- A change of the table layout (`store.TERMINOLOGY_LAYOUT`, 6 since the mappings of A10; `store.REGISTRY_LAYOUT`, 7
+  since D56) needs the built state loaded again, into a new database; the service answers a state of another layout with 501.
 - `uv run oncospec index <state-dir> <directory>` writes the index for the search by words, and
   `uv run --env-file .env oncospec serve --search <directory>` serves it; `--search-processes <1 to 16>` sets how many
   searches run at once (README, "The search index"). Without it every search by words is `/problems/search-not-built`.
