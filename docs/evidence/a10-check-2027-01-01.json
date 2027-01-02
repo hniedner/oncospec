@@ -1,0 +1,130 @@
+{
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpus": 16,
+    "load": {
+      "start": [
+        26.228515625,
+        24.51220703125,
+        26.33984375
+      ],
+      "before": [
+        27.31494140625,
+        25.0,
+        26.44384765625
+      ],
+      "after": [
+        28.46484375,
+        25.3798828125,
+        26.5439453125
+      ]
+    }
+  },
+  "states": {
+    "ncit": "26.09d"
+  },
+  "passes": 5,
+  "callers": 4,
+  "sets": {
+    "ncit-gdc": {
+      "rows": 16896,
+      "targets": 364,
+      "concepts_without_target_code": 0
+    },
+    "ncit-icdo3-3.2": {
+      "rows": 1882,
+      "targets": 1488,
+      "concepts_without_target_code": 0
+    }
+  },
+  "leftOut": [
+    {
+      "target": "ICD10 2016",
+      "targetVersion": null,
+      "rows": 10
+    },
+    {
+      "target": "ICD10CM 2017",
+      "targetVersion": null,
+      "rows": 806
+    },
+    {
+      "target": "ICD9CM 2014",
+      "targetVersion": null,
+      "rows": 715
+    },
+    {
+      "target": "ICDO3",
+      "targetVersion": "3.1",
+      "rows": 1812
+    },
+    {
+      "target": "MedDRA",
+      "targetVersion": "18.1",
+      "rows": 1378
+    },
+    {
+      "target": "MedDRA",
+      "targetVersion": "20.1",
+      "rows": 4022
+    },
+    {
+      "target": "MedDRA",
+      "targetVersion": "22.0",
+      "rows": 201
+    },
+    {
+      "target": "MedDRA",
+      "targetVersion": "28.0",
+      "rows": 4085
+    }
+  ],
+  "widest": [
+    {
+      "read": "the concept with the most rows",
+      "rows": 321,
+      "n": 80,
+      "p50": 27.03,
+      "p95": 59.13,
+      "p99": 64.97,
+      "max": 64.97
+    },
+    {
+      "read": "ncit-gdc: the widest target",
+      "rows": 4480,
+      "n": 900,
+      "p50": 66.66,
+      "p95": 150.68,
+      "p99": 214.35,
+      "max": 281.86
+    },
+    {
+      "read": "ncit-gdc: the widest term",
+      "rows": 321,
+      "n": 80,
+      "p50": 41.82,
+      "p95": 122.88,
+      "p99": 185.27,
+      "max": 185.27
+    },
+    {
+      "read": "ncit-icdo3-3.2: the widest target",
+      "rows": 14,
+      "n": 20,
+      "p50": 18.61,
+      "p95": 40.94,
+      "p99": 41.44,
+      "max": 41.44
+    },
+    {
+      "read": "ncit-icdo3-3.2: the widest term",
+      "rows": 2,
+      "n": 20,
+      "p50": 10.89,
+      "p95": 37.03,
+      "p99": 37.6,
+      "max": 37.6
+    }
+  ],
+  "failures": []
+}
