@@ -26,6 +26,16 @@ export class Uses {
 	all = $state.raw<Listed>();
 	/** Why there is none: no export is loaded, or it did not come. */
 	lack = $state<'no export' | 'failed'>();
+	/** The choice, which may still be on its way. */
+	role = $state<Role>();
+	current = $state(false);
+	/** The list that stands: that of the choice, or of the one before until it is there. */
+	shown = $state.raw<Listed>();
+	reading = $state(false);
+	/** Whether the list of the choice did not come. */
+	failed = $state(false);
+	/** Which read is the last; the answer of an earlier one is let go. */
+	#last = 0;
 	/** The first read of all, which the button and the list share. */
 	#first: Promise<Listed> | undefined;
 	readonly #api: Api;
@@ -46,7 +56,27 @@ export class Uses {
 		}
 	}
 
-	read({ role, current }: Asked): Promise<Listed> {
+	/** Reads the list of the choice, as it stands or changed. */
+	async choose(change: Partial<Asked> = {}): Promise<void> {
+		if ('role' in change) this.role = change.role;
+		this.current = change.current ?? this.current;
+		this.#last += 1;
+		const read = this.#last;
+		this.reading = true;
+		this.failed = false;
+		try {
+			const listed = await this.#listed({ role: this.role, current: this.current });
+			if (this.#last !== read) return;
+			this.shown = listed;
+		} catch (error) {
+			if (!(error instanceof ProblemError)) throw error;
+			if (this.#last !== read) return;
+			this.failed = true;
+		}
+		this.reading = false;
+	}
+
+	#listed({ role, current }: Asked): Promise<Listed> {
 		if (!role && !current) return this.#whole();
 		return this.#read(`${role ? `&role=${encodeURIComponent(role)}` : ''}${current ? '&retired=exclude' : ''}`);
 	}

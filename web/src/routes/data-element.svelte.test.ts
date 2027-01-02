@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Release } from '#lib/address.ts';
+import { way } from '#lib/way.ts';
 import { load } from './[release]/data-elements/[item]/+page';
 import Route from './[release]/data-elements/[item]/+page.svelte';
 import Layout from './+layout.svelte';
@@ -68,6 +69,7 @@ beforeEach(() => {
 	kit.goto.mockClear();
 	kit.replaceState.mockClear();
 	kit.navigating.to = null;
+	way.back = false;
 });
 
 afterEach(() => {
@@ -1519,4 +1521,163 @@ test.each([
 
 	expect(shown()).toMatch(new RegExp(`(does not know|not followed)[^.]*: ${name}\\.`));
 	expect(pressed(by(name === 'by' ? 'All' : 'Object class'))).toBe('true');
+});
+
+// The related ones that caDSR has retired and archived: the API lists and counts them only where `retired` asks.
+
+const GONE = related('700900', 'Old Widget Colour', {
+	workflowStatus: 'RETIRED ARCHIVED',
+	registrationStatus: 'Retired'
+});
+const WITH_GONE: List = {
+	rows: [...ROWS, GONE],
+	counts: [
+		...COUNTS,
+		{ objectClass: 'same-concepts', property: 'same-concepts', valueDomain: 'same-meanings', count: 2 }
+	]
+};
+const asksRetired = (url: URL) => url.searchParams.get('retired') === 'include';
+const nothing: List = { rows: [], counts: [] };
+/** A service that has retired related elements beside those of `current`. */
+const retiring = (current: List = listed, all: List = WITH_GONE): Record<string, Answer> => ({
+	[`${ELEMENT}/related-counts`]: (url) => Response.json(countsAnswer(asksRetired(url) ? all : current)),
+	[`${ELEMENT}/related`]: (url) => Response.json(relatedAnswer(asksRetired(url) ? all : current, url.searchParams)),
+	[GROUPED]: (url) => Response.json(asksRetired(url) ? { ...GROUPS, total: 28 } : GROUPS)
+});
+const HIDE = /^Hide what caDSR has retired and archived/;
+const hide = () => screen.getByRole<HTMLInputElement>('checkbox', { name: HIDE });
+const hideSays = (label: string) =>
+	waitFor(() => {
+		expect(words(hide().closest('label')?.textContent)).toBe(label);
+	});
+
+test('the related ones that are retired and archived are left out, counted, and shown on demand', async () => {
+	const held = await open(listed, retiring());
+	await rowsStand();
+	await hideSays('Hide what caDSR has retired and archived (2)');
+	expect(hide().checked).toBe(true);
+	expect(shown()).toContain('26 related data elements');
+	expect(names()).not.toContain('Old Widget Colour');
+	expect(held.askedFor('/related').every((url) => !asksRetired(url))).toBe(true);
+	hide().focus();
+
+	await fireEvent.click(hide());
+
+	await waitFor(() => {
+		expect(names()).toContain('Old Widget Colour');
+		expect(shown()).toContain('28 related data elements');
+	});
+	expect(document.activeElement).toBe(hide());
+	expect(hide().checked).toBe(false);
+	await hideSays('Hide what caDSR has retired and archived (2)');
+	expect(within(cell('Old Widget Colour', 0) as HTMLElement).getByText('RETIRED ARCHIVED').className).toMatch(
+		/\bretired\b/
+	);
+	expect(text(cell('Old Widget Colour', 0))).toContain('700900@1 · Retired');
+
+	await fireEvent.click(hide());
+	await waitFor(() => {
+		expect(names()).not.toContain('Old Widget Colour');
+	});
+});
+
+test('where only retired ones are related the page says so, and shows them on demand', async () => {
+	await open(listed, retiring(nothing, { rows: [GONE], counts: WITH_GONE.counts.slice(-1) }));
+
+	await waitFor(() => {
+		expect(shown()).toContain('No related data element that is not retired and archived.');
+	});
+	expect(shown()).not.toContain('No related data element.');
+	expect(relatedTables()).toEqual([]);
+
+	await fireEvent.click(hide());
+
+	await waitFor(() => {
+		expect(names()).toEqual(['Old Widget Colour']);
+	});
+});
+
+test('where none is related, retired or not, there is nothing to switch', async () => {
+	await open(listed, retiring(nothing, nothing));
+
+	await waitFor(() => {
+		expect(shown()).toContain('No related data element.');
+		expect(screen.queryByRole('checkbox', { name: HIDE })).toBeNull();
+	});
+});
+
+test('the count of the retired ones holds nothing up, and where it does not come it is said to be not counted', async () => {
+	const count = later();
+	await open(listed, {
+		...retiring(),
+		[`${ELEMENT}/related-counts`]: (url) => (asksRetired(url) ? count.promise : Response.json(countsAnswer(listed)))
+	});
+	await rowsStand();
+	await hideSays('Hide what caDSR has retired and archived');
+
+	count.resolve(problem('store-unavailable', 503));
+
+	await hideSays('Hide what caDSR has retired and archived (not counted)');
+	expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('the groups of a picture follow the switch', async () => {
+	const held = await open(listed, retiring());
+	await rowsStand();
+	await fireEvent.click(by('Object class'));
+	await screen.findByRole('heading', { name: BY_CLASS });
+
+	await fireEvent.click(hide());
+
+	await screen.findByRole('heading', { name: '28 related data elements, grouped by object class' });
+	expect(held.askedFor('/related-groups').map(asksRetired)).toEqual([false, true]);
+	await fireEvent.click(hide());
+	await screen.findByRole('heading', { name: BY_CLASS });
+	expect(held.askedFor('/related-groups')).toHaveLength(2);
+});
+
+test('Back brings back the values that were opened, and the switch and rows of the related list', async () => {
+	const next = `${ELEMENT}/related?terminology=ncit@26.09d&retired=include&cursor=second`;
+	const changed: Record<string, Answer> = {
+		...retiring(),
+		[`${ELEMENT}/related`]: (url) => {
+			if (url.searchParams.has('cursor'))
+				return Response.json({ ...relatedAnswer(listed, new URLSearchParams()), total: 7, related: [GONE] });
+			const first = relatedAnswer(listed, url.searchParams);
+			return Response.json(asksRetired(url) ? { ...first, total: 7, next, nextCursor: 'second' } : first);
+		}
+	};
+	const values = () => within(box('Permissible values')).getAllByRole('row');
+	const first = await open(listed, changed);
+	await rowsStand();
+	await fireEvent.click(await screen.findByRole('button', { name: /^Show \d+ more$/ }));
+	await waitFor(() => {
+		expect(values().length).toBeGreaterThan(21);
+	});
+	const opened = values().length;
+	await fireEvent.click(hide());
+	await fireEvent.click(await screen.findByRole('button', { name: 'Show 2 more' }));
+	await waitFor(() => {
+		expect(names()).toContain('Old Widget Colour');
+	});
+	const listedRows = names();
+	first.unmount();
+
+	way.back = true;
+	const back = await open(listed, changed);
+	await rowsStand();
+
+	expect(values()).toHaveLength(opened);
+	expect(hide().checked).toBe(false);
+	expect(names()).toEqual(listedRows);
+	expect(back.askedFor('/related')).toEqual([]);
+	expect(back.askedFor('/permissible-values')).toEqual([]);
+	back.unmount();
+
+	way.back = false;
+	await open(listed, changed);
+	await rowsStand();
+	expect(values()).toHaveLength(21);
+	expect(hide().checked).toBe(true);
+	expect(names()).not.toContain('Old Widget Colour');
 });

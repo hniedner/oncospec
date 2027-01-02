@@ -1,19 +1,26 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import type { Release } from './address';
+	import { elementPath, type Release } from './address';
 	import type { Api } from './api.svelte';
 	import ConceptEntries from './ConceptEntries.svelte';
 	import { loadValues, type DataElement, type PermissibleValue } from './element';
+	import type { Growing } from './growing.svelte';
+	import { kept } from './way';
 
 	interface Props {
 		release: Release;
+		item: string;
 		domain: NonNullable<DataElement['valueDomain']>;
 		api: Api;
 	}
-	let { release, domain, api }: Props = $props();
+	let { release, item, domain, api }: Props = $props();
 
-	const read = () => untrack(() => loadValues(api, release, domain));
-	let list = $state(read());
+	// The values as they were opened, which stand at once after Back.
+	const held = untrack(() =>
+		kept(`${elementPath(release, item)} values`, (): { values?: Growing<PermissibleValue> } => ({}))
+	);
+	const read = () => untrack(async () => (held.values = await loadValues(api, release, domain)));
+	let list = $state.raw(held.values ?? read());
 	let heading = $state<HTMLElement>();
 	let growing = $state(false);
 	let failed = $state(false);

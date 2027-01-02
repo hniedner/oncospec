@@ -20,6 +20,7 @@
 		type SignName
 	} from './related';
 	import { Related } from './related.svelte';
+	import { kept } from './way';
 	import Sign from './Sign.svelte';
 
 	interface Props {
@@ -37,15 +38,16 @@
 	}
 	let { release, item, parts, inDomain, api, choice, onchoice, settle }: Props = $props();
 
-	const related = untrack(() => new Related(api, release, item)); // the page is made anew for another element
+	// The page is made anew for another element. Its switch and rows are there again after Back.
+	const related = untrack(() => kept(`${elementPath(release, item)} related`, () => new Related(api, release, item)));
 	void related.count();
 	let query = $derived(choice.picture ? groupFilters(choice.picture) : filters(choice));
 	let chosen = $derived(choice.picture ? chosenSaid(related.groups, parts, choice.picture) : choiceSaid(choice));
 	$effect(() => {
-		const wanted = query;
+		const wanted = { query, retired: related.withRetired }; // the switch asks for the list anew
 		// What the read writes, and "Show the API requests" with it, asks for no second one.
 		untrack(() => {
-			void related.choose(wanted);
+			void related.choose(wanted.query);
 		});
 	});
 
@@ -53,8 +55,13 @@
 	let all = $derived(related.counts?.total ?? (related.whole ? related.total : undefined));
 	let apart = $derived(inDomain && related.counts && differingInDomain(related.counts));
 	let filtered = $derived(query !== '');
+	let hiddenSaid = $derived.by(() => {
+		if (related.hidden !== undefined) return ` (${number(related.hidden)})`;
+		return related.hiddenFailed ? ' (not counted)' : '';
+	});
 	$effect(() => {
-		if (choice.picture) untrack(() => void related.group());
+		const pictured = choice.picture && { retired: related.withRetired };
+		if (pictured) untrack(() => void related.group());
 	});
 	let shown = $derived(
 		filtered && related.total !== undefined && !related.reading
@@ -98,11 +105,14 @@
 
 {#snippet element({ row }: { row: RelatedElement })}
 	{const tie = $derived(tieOf(row))}
+	{const retired = $derived(row.workflowStatus?.startsWith('RETIRED'))}
+	{const status = $derived(retired ? row.registrationStatus : (row.registrationStatus ?? row.workflowStatus))}
 	<a href={elementPath(release, itemOf(row))}>{row.longName ?? row.id}</a>
 	{#if tie}<span class="tag">{tie}</span>{/if}
 	<span class="below quiet">
-		{[itemOf(row), row.registrationStatus ?? row.workflowStatus].filter(Boolean).join(' · ')}
+		{[itemOf(row), status].filter(Boolean).join(' · ')}
 	</span>
+	{#if retired}<span class="tag retired">{row.workflowStatus}</span>{/if}
 {/snippet}
 {#snippet objectClass({ row }: { row: RelatedElement })}
 	{@render said(COMPONENT_SAID[row.objectClass.word], row.objectClass.longName)}
@@ -115,7 +125,11 @@
 {/snippet}
 
 {#if all === 0}
-	<p>No related data element.</p>
+	{#if related.hidden === 0 || related.withRetired}
+		<p>No related data element.</p>
+	{:else if related.hidden !== undefined || related.hiddenFailed}
+		<p>No related data element that is not retired and archived.</p>
+	{/if}
 {:else if all !== undefined}
 	<p>
 		<strong>{number(all)} related data {all === 1 ? 'element' : 'elements'}</strong>, the closest first.
@@ -129,6 +143,21 @@
 	caDSR.
 	{#if related.counts?.noHierarchy}Without an NCIt release nothing is told narrower or broader.{/if}
 </p>
+{#if all !== 0 || related.hidden !== 0}
+	<p>
+		<label>
+			<input
+				type="checkbox"
+				checked={!related.withRetired}
+				onchange={({ currentTarget }) => {
+					related.withRetired = !currentTarget.checked;
+					void related.count();
+				}}
+			/>
+			Hide what caDSR has retired and archived{hiddenSaid}
+		</label>
+	</p>
+{/if}
 
 {#if all !== 0}
 	<div class="groups" role="group" aria-label="Related data elements by">

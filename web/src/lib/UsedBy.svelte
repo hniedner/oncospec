@@ -3,7 +3,8 @@
 	import { elementPath, type Release } from './address';
 	import { counted } from './concept';
 	import { itemOf } from './element';
-	import type { Role, Uses } from './uses.svelte';
+	import type { Growing } from './growing.svelte';
+	import type { Role, Use, Uses } from './uses.svelte';
 
 	interface Props {
 		release: Release;
@@ -23,37 +24,37 @@
 	};
 	const number = (count: number) => count.toLocaleString('en-US');
 
-	let role = $state<Role>();
-	let current = $state(false);
-	const read = () => untrack(() => uses.read({ role, current }));
-	let listed = $state(read());
-	let growing = $state(false);
-	let failed = $state(false);
+	// What was chosen and shown is held with `uses`, so that it is there again after Back.
+	untrack(() => {
+		if (!uses.shown) void uses.choose();
+	});
+	/** The list that grows, and the one whose next page did not come. */
+	let growing = $state.raw<Growing<Use>>();
+	let lost = $state.raw<Growing<Use>>();
 
-	function narrow(change: { role?: Role | undefined; current?: boolean }) {
-		if ('role' in change) role = change.role;
-		current = change.current ?? current;
-		failed = false;
-		listed = read();
+	async function grow(list: Growing<Use>) {
+		if (growing === list) return;
+		growing = list;
+		lost = undefined;
+		try {
+			await list.more(100);
+		} catch {
+			lost = list;
+		} finally {
+			if (growing === list) growing = undefined;
+		}
 	}
 
-	async function grow(more: () => Promise<void>) {
-		if (growing) return;
-		growing = true;
-		failed = false;
-		try {
-			await more();
-		} catch {
-			failed = true;
-		} finally {
-			growing = false;
-		}
+	/** The button that is pressed goes. */
+	function again() {
+		onretry();
+		void uses.choose();
+		void uses.count(); // for the number on the button, from the same read
 	}
 </script>
 
-{#await listed}
-	<p class="quiet" role="status">Loading the data elements…</p>
-{:then { page, list }}
+{#if uses.shown}
+	{const { page, list } = $derived(uses.shown)}
 	{const left = $derived(page.total - list.shown.length)}
 	<p class="quiet">
 		Data elements of the caDSR export of {page.state.version} that name this concept, not those below it.
@@ -62,9 +63,9 @@
 		<button
 			type="button"
 			class="plain"
-			aria-pressed={role === undefined}
+			aria-pressed={uses.role === undefined}
 			onclick={() => {
-				narrow({ role: undefined });
+				void uses.choose({ role: undefined });
 			}}
 		>
 			All
@@ -73,10 +74,10 @@
 			<button
 				type="button"
 				class="plain"
-				aria-pressed={role === name}
+				aria-pressed={uses.role === name}
 				aria-disabled={count === 0 || undefined}
 				onclick={() => {
-					if (count) narrow({ role: name as Role });
+					if (count) void uses.choose({ role: name as Role });
 				}}
 			>
 				{ROLES[name as Role]} ({number(count)})
@@ -85,17 +86,29 @@
 		<label>
 			<input
 				type="checkbox"
-				checked={current}
+				checked={uses.current}
 				onchange={({ currentTarget }) => {
-					narrow({ current: currentTarget.checked });
+					void uses.choose({ current: currentTarget.checked });
 				}}
 			/>
-			Hide what caDSR has retired and archived{current ? '' : ` (${number(page.retiredArchived)})`}
+			Hide what caDSR has retired and archived{uses.current ? '' : ` (${number(page.retiredArchived)})`}
 		</label>
 	</div>
 	<p class="quiet" role="status">
-		{left ? `${number(list.shown.length)} of ` : ''}{counted(page.total, 'data element', 'data elements')}
+		{#if uses.reading}
+			Loading the data elements…
+		{:else}
+			{left ? `${number(list.shown.length)} of ` : ''}{counted(page.total, 'data element', 'data elements')}
+		{/if}
 	</p>
+	{#if uses.failed}
+		<p class="row">
+			<span role="alert">
+				The data elements of this choice did not come. The list of the choice before stands below.
+			</span>
+			<button type="button" class="plain" onclick={again}>Try again</button>
+		</p>
+	{/if}
 	<div class="uses">
 		<table>
 			<caption class="sr-only">Data elements that use {named}</caption>
@@ -121,29 +134,16 @@
 		</table>
 		{#if left}
 			<p class="row">
-				<button
-					type="button"
-					class="plain"
-					aria-disabled={growing || undefined}
-					onclick={() => grow(() => list.more(100))}
-				>
-					{growing ? 'Reading…' : `Show ${number(Math.min(100, left))} more`}
+				<button type="button" class="plain" aria-disabled={growing === list || undefined} onclick={() => grow(list)}>
+					{growing === list ? 'Reading…' : `Show ${number(Math.min(100, left))} more`}
 				</button>
-				{#if failed}<span role="alert">The service did not answer. Try once more.</span>{/if}
+				{#if lost === list}<span role="alert">The service did not answer. Try once more.</span>{/if}
 			</p>
 		{/if}
 	</div>
-{:catch}
+{:else if uses.failed}
 	<p role="alert">The data elements did not come.</p>
-	<button
-		type="button"
-		class="plain"
-		onclick={() => {
-			onretry();
-			listed = read();
-			void uses.count(); // for the number on the button, from the same read
-		}}
-	>
-		Try again
-	</button>
-{/await}
+	<button type="button" class="plain" onclick={again}>Try again</button>
+{:else}
+	<p class="quiet" role="status">Loading the data elements…</p>
+{/if}

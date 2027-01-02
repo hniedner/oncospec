@@ -71,7 +71,7 @@
 </div>
 
 {#if element.valueDomain && valueDomain?.valueCount}
-	<PermissibleValues {release} domain={element.valueDomain} {api} />
+	<PermissibleValues {release} {item} domain={element.valueDomain} {api} />
 {/if}
 
 <section aria-labelledby="related">
