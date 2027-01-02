@@ -5,8 +5,11 @@ the state `current` names; each state is a schema of its own, `state_<id>`, name
 so no request or release text ever becomes an identifier. The catalogue and the tables below are the declaration of
 the store (D8): a reader reflects them and declares nothing twice.
 
+Beside the files' rows, a terminology state holds what `oncospec.maps` derives from its concepts: the map sets and
+mappings that the release carries, what of them is left out, and the concepts that are past use.
+
 A state is of one of two kinds, named by its manifest: a terminology (`"terminology": "ncit"`, written by
-`oncospec.ncit.build` in format 4, loaded as table layout 5) or a registry (`"registry": "cadsr"`, written by
+`oncospec.ncit.build` in format 4, loaded as table layout 6) or a registry (`"registry": "cadsr"`, written by
 `oncospec.cadsr.build` in format 2, loaded as table layout 5). `load` reads only those, opens the files the format
 names, and streams their rows to the server by client-side COPY while it hashes them, so the bytes checked are the
 bytes sent and the server never reads the directory (which the builder makes readable by its owner only). The whole
@@ -35,6 +38,7 @@ from typing import cast
 import asyncpg
 
 from oncospec import cadsr
+from oncospec import maps
 from oncospec import ncit_release
 from oncospec import related
 from oncospec.sources import quoted
@@ -49,7 +53,7 @@ if TYPE_CHECKING:
 
     from asyncpg.pool import PoolConnectionProxy
 
-TERMINOLOGY_LAYOUT = 5
+TERMINOLOGY_LAYOUT = 6
 """The table layout this loader writes for an NCIt state; a reader states the layouts it can read and refuses the
 others."""
 REGISTRY_LAYOUT = 5
@@ -94,11 +98,11 @@ where n.nspname = 'oncospec' and c.relname in ('states', 'current') and a.attnum
 group by 1
 """
 
-# Layout 5 (NCIt; caDSR has layouts of its own): the tables of layout 4, whose `release` lacks the semantic types
-# (#49). Each table keeps the line as `document` and the columns a reader queries, generated from it, so PostgreSQL
-# checks every value's type. `names.tsv` holds the line's words (oncospec.words) with their positions, built without
-# PostgreSQL's text parser: a query builds its tsquery by cast from the same words. The word rule is part of the
-# layout.
+# Layout 6 (NCIt; caDSR has layouts of its own): the tables of layout 5 (#49) and those derived from the concepts
+# (`oncospec.maps`, #205): `map_sets`, `maps_left_out`, `mappings` and `past_concepts`. Each table of a file keeps the
+# line as `document` and the columns a reader queries, generated from it, so PostgreSQL checks every value's type.
+# `names.tsv` holds the line's words (oncospec.words) with their positions, built without PostgreSQL's text parser: a
+# query builds its tsquery by cast from the same words. The word rule is part of the layout.
 _TABLES = """
 create schema {schema};
 create function {schema}.positional_tsvector(words jsonb) returns tsvector
@@ -161,6 +165,34 @@ create table {schema}.names (
     position integer generated always as ((document->'position')::integer) stored not null,
     tsv tsvector generated always as ({schema}.positional_tsvector(document->'words')) stored not null
 );
+create table {schema}.map_sets (
+    id text primary key,
+    target text not null,
+    target_version text,
+    rows integer not null
+);
+create table {schema}.maps_left_out (
+    target text,
+    target_version text,
+    rows integer not null,
+    why text not null
+);
+create table {schema}.mappings (
+    set_id text not null references {schema}.map_sets,
+    position integer not null,
+    source_code text not null,
+    target_code text,
+    target_name text not null,
+    name_plain text not null,
+    name_key text not null,
+    relation text,
+    term_type text,
+    primary key (set_id, position)
+);
+create table {schema}.past_concepts (
+    code text primary key,
+    stage text not null
+);
 """
 # Built after the rows are in, then the planner's statistics, so a query's plan does not wait for autovacuum.
 _INDEXES = """
@@ -174,8 +206,13 @@ alter table {schema}.closure add primary key (ancestor, depth, descendant);
 create index on {schema}.closure (descendant);
 create index on {schema}.names (code);
 create index on {schema}.names using gin (tsv);
+create index on {schema}.history ((document->>'reference')) where document->>'action' = 'merge';
+create index on {schema}.mappings (set_id, source_code);
+create index on {schema}.mappings (set_id, name_key);
+create index on {schema}.mappings (set_id, target_code);
 analyze {schema}.concepts, {schema}.parents, {schema}.roles, {schema}.associations, {schema}.closure, {schema}.names,
-    {schema}.kinds, {schema}.history;
+    {schema}.kinds, {schema}.history, {schema}.map_sets, {schema}.maps_left_out, {schema}.mappings,
+    {schema}.past_concepts;
 """
 
 # Layout 5 (caDSR), with an index for each list of where an item is used (B3) and the tables of `related` (B14): the
@@ -356,8 +393,9 @@ class _Manifest:
     """Whether it names a history file that the state was built with."""
 
 
-async def load(connection: asyncpg.Connection, state_dir: Path) -> None:
-    """Load the built state in `state_dir` into a schema of its own, in one transaction; never activates it."""
+async def load(connection: asyncpg.Connection, state_dir: Path, *, say: Callable[[str], object] = str) -> None:
+    """Load the built state in `state_dir` into a schema of its own, in one transaction; never activates it. Once it is
+    loaded, `say` is told what a reader of the state should be told: a line for each map set that has no rows."""
     data = _read_manifest(state_dir)
     manifest = _check_manifest(state_dir, data)
     _check_record(state_dir, manifest)
@@ -394,7 +432,13 @@ async def load(connection: asyncpg.Connection, state_dir: Path) -> None:
         for name, table in kind.files.items():
             stream = _Stream(state_dir, name, keyed=name == kind.keyed, single=name == kind.single)
             await _copy(connection, stream, table, schema, manifest)
+        try:
+            said = await maps.derive(connection, schema) if manifest.kind == 'terminology' else []
+        except maps.MapsError as error:
+            raise StoreError(f'{state_dir}: {error}') from error
         _ = await connection.execute(kind.indexes.format(schema=f'"{schema}"'))
+    for line in said:
+        _ = say(f'{manifest.source}@{manifest.version}: {line}')
 
 
 @dataclass(frozen=True)

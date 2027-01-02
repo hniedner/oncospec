@@ -81,15 +81,15 @@ def test_a_test_database_is_utf8_with_the_builtin_c_utf8_locale(database: Databa
 def test_the_loaded_fixture_is_a_state_of_its_own_schema_holding_the_built_files(
     database: Database, tmp_path: Path
 ) -> None:
-    """Given the fixture built into a state directory, when it is loaded, then `ncit@26.09d` resolves to a layout 5
+    """Given the fixture built into a state directory, when it is loaded, then `ncit@26.09d` resolves to a layout 6
     state whose schema `state_<n>` holds exactly the 31 concepts, each document as in concepts.jsonl, and one release
-    row equal to release.json. (The loader reads format 4 and writes layout 5.)"""
+    row equal to release.json. (The loader reads format 4 and writes layout 6.)"""
     state_dir = build_state(tmp_path / 'state')
 
     load(database, state_dir)
 
     state = resolved(database, '26.09d')
-    assert (state.kind, state.source, state.version, state.layout) == ('terminology', 'ncit', '26.09d', 5)
+    assert (state.kind, state.source, state.version, state.layout) == ('terminology', 'ncit', '26.09d', 6)
     assert re.fullmatch(r'state_\d+', state.schema)
     lines = (state_dir / 'concepts.jsonl').read_text(encoding='utf-8').splitlines()
     assert len(lines) == len(FIXTURE_CODES) == 31
@@ -126,7 +126,7 @@ def test_the_kinds_and_history_of_a_state_are_tables_equal_to_their_files(
     load(database, state_dir)
 
     state = resolved(database, FIXTURE_VERSION)
-    assert state.layout == 5
+    assert state.layout == 6
 
     async def contents(connection: asyncpg.Connection) -> tuple[list[Any], list[Any]]:
         kinds = await connection.fetch(f'select code, type, document from {state.schema}.kinds')  # noqa: S608
@@ -884,12 +884,13 @@ from pg_indexes where schemaname = $1 order by 1, 2
 _ANALYSED = 'select distinct tablename::text from pg_stats where schemaname = $1 order by 1'
 
 
-def test_a_loaded_state_has_the_tables_of_layout_five(database: Database, tmp_path: Path) -> None:
-    """Contract (D8): layout 5 is one table per file in the state's schema, each with the line as `document jsonb` and
+def test_a_loaded_state_has_the_tables_of_layout_six(database: Database, tmp_path: Path) -> None:
+    """Contract (D8): layout 6 is one table per file in the state's schema, each with the line as `document jsonb` and
     the columns a reader queries generated from it (so PostgreSQL types them), `names` with its `tsv`, `concepts`
     and `kinds` keyed by `code`, `history` by (code,
     position) and `closure` by (ancestor, depth, descendant), the indexes the store functions read, and the
-    planner's statistics taken in the load (so the first query is planned on them); the state says layout 5 and
+    planner's statistics taken in the load (so the first query is planned on them); beside them
+    the tables derived from the concepts (`oncospec.maps`); the state says layout 6 and
     readers choose their queries by it."""
     load(database, build_state(tmp_path / 'state'))
     state = resolved(database, FIXTURE_VERSION)
@@ -901,7 +902,7 @@ def test_a_loaded_state_has_the_tables_of_layout_five(database: Database, tmp_pa
         ]
 
     columns, primary_keys, indexes, analysed = database.run(shape)
-    assert state.layout == 5
+    assert state.layout == 6
     assert columns == [
         ('associations', 'document', 'jsonb', 'NO', 'NEVER'),
         ('associations', 'code', 'text', 'NO', 'ALWAYS'),
@@ -919,6 +920,23 @@ def test_a_loaded_state_has_the_tables_of_layout_five(database: Database, tmp_pa
         ('kinds', 'document', 'jsonb', 'NO', 'NEVER'),
         ('kinds', 'code', 'text', 'NO', 'ALWAYS'),
         ('kinds', 'type', 'text', 'NO', 'ALWAYS'),
+        ('map_sets', 'id', 'text', 'NO', 'NEVER'),
+        ('map_sets', 'target', 'text', 'NO', 'NEVER'),
+        ('map_sets', 'target_version', 'text', 'YES', 'NEVER'),
+        ('map_sets', 'rows', 'integer', 'NO', 'NEVER'),
+        ('mappings', 'set_id', 'text', 'NO', 'NEVER'),
+        ('mappings', 'position', 'integer', 'NO', 'NEVER'),
+        ('mappings', 'source_code', 'text', 'NO', 'NEVER'),
+        ('mappings', 'target_code', 'text', 'YES', 'NEVER'),
+        ('mappings', 'target_name', 'text', 'NO', 'NEVER'),
+        ('mappings', 'name_plain', 'text', 'NO', 'NEVER'),
+        ('mappings', 'name_key', 'text', 'NO', 'NEVER'),
+        ('mappings', 'relation', 'text', 'YES', 'NEVER'),
+        ('mappings', 'term_type', 'text', 'YES', 'NEVER'),
+        ('maps_left_out', 'target', 'text', 'YES', 'NEVER'),
+        ('maps_left_out', 'target_version', 'text', 'YES', 'NEVER'),
+        ('maps_left_out', 'rows', 'integer', 'NO', 'NEVER'),
+        ('maps_left_out', 'why', 'text', 'NO', 'NEVER'),
         ('names', 'document', 'jsonb', 'NO', 'NEVER'),
         ('names', 'code', 'text', 'NO', 'ALWAYS'),
         ('names', 'kind', 'text', 'NO', 'ALWAYS'),
@@ -928,6 +946,8 @@ def test_a_loaded_state_has_the_tables_of_layout_five(database: Database, tmp_pa
         ('parents', 'code', 'text', 'NO', 'ALWAYS'),
         ('parents', 'parent', 'text', 'NO', 'ALWAYS'),
         ('parents', 'defining', 'boolean', 'NO', 'ALWAYS'),
+        ('past_concepts', 'code', 'text', 'NO', 'NEVER'),
+        ('past_concepts', 'stage', 'text', 'NO', 'NEVER'),
         ('release', 'document', 'jsonb', 'NO', 'NEVER'),
         ('roles', 'document', 'jsonb', 'NO', 'NEVER'),
         ('roles', 'code', 'text', 'NO', 'ALWAYS'),
@@ -939,6 +959,9 @@ def test_a_loaded_state_has_the_tables_of_layout_five(database: Database, tmp_pa
         ('concepts', ['code']),
         ('history', ['code', 'position']),
         ('kinds', ['code']),
+        ('map_sets', ['id']),
+        ('mappings', ['position', 'set_id']),
+        ('past_concepts', ['code']),
     ]
     assert indexes == [
         ('associations', 'CREATE INDEX associations_code_idx ON associations USING btree (code)'),
@@ -946,17 +969,40 @@ def test_a_loaded_state_has_the_tables_of_layout_five(database: Database, tmp_pa
         ('closure', 'CREATE INDEX closure_descendant_idx ON closure USING btree (descendant)'),
         ('closure', 'CREATE UNIQUE INDEX closure_pkey ON closure USING btree (ancestor, depth, descendant)'),
         ('concepts', 'CREATE UNIQUE INDEX concepts_pkey ON concepts USING btree (code)'),
+        (
+            'history',
+            "CREATE INDEX history_expr_idx ON history USING btree (((document ->> 'reference'::text))) "
+            + "WHERE ((document ->> 'action'::text) = 'merge'::text)",
+        ),
         ('history', 'CREATE UNIQUE INDEX history_pkey ON history USING btree (code, "position")'),
         ('kinds', 'CREATE UNIQUE INDEX kinds_pkey ON kinds USING btree (code)'),
+        ('map_sets', 'CREATE UNIQUE INDEX map_sets_pkey ON map_sets USING btree (id)'),
+        ('mappings', 'CREATE INDEX mappings_set_id_name_key_idx ON mappings USING btree (set_id, name_key)'),
+        ('mappings', 'CREATE INDEX mappings_set_id_source_code_idx ON mappings USING btree (set_id, source_code)'),
+        ('mappings', 'CREATE INDEX mappings_set_id_target_code_idx ON mappings USING btree (set_id, target_code)'),
+        ('mappings', 'CREATE UNIQUE INDEX mappings_pkey ON mappings USING btree (set_id, "position")'),
         ('names', 'CREATE INDEX names_code_idx ON names USING btree (code)'),
         ('names', 'CREATE INDEX names_tsv_idx ON names USING gin (tsv)'),
         ('parents', 'CREATE INDEX parents_code_idx ON parents USING btree (code)'),
         ('parents', 'CREATE INDEX parents_parent_idx ON parents USING btree (parent)'),
+        ('past_concepts', 'CREATE UNIQUE INDEX past_concepts_pkey ON past_concepts USING btree (code)'),
         ('roles', 'CREATE INDEX roles_code_idx ON roles USING btree (code)'),
         ('roles', 'CREATE INDEX roles_target_idx ON roles USING btree (target)'),
     ]
     assert analysed == [
-        (name,) for name in ('associations', 'closure', 'concepts', 'history', 'kinds', 'names', 'parents', 'roles')
+        (name,)
+        for name in (
+            'associations',
+            'closure',
+            'concepts',
+            'history',
+            'kinds',
+            'map_sets',  # the fixture holds no `Maps_To`, so no mapping and nothing left out to analyse
+            'names',
+            'parents',
+            'past_concepts',
+            'roles',
+        )
     ]
 
 

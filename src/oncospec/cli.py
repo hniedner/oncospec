@@ -252,7 +252,7 @@ async def _store(args: _Arguments) -> None:
     target = str(args.state_dir) if args.command == 'load' else '@'.join(args.state)
     try:
         if args.command == 'load':
-            await store.load(connection, args.state_dir)
+            await store.load(connection, args.state_dir, say=lambda line: sys.stderr.write(f'{line}\n'))
         else:
             await store.activate(connection, *args.state)
     except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) as error:  # the server's, or a read cut short
