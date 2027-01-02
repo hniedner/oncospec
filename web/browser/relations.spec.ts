@@ -20,8 +20,8 @@ import {
 	manySiblings,
 	openCode,
 	region,
-	table,
 	tabTo,
+	table,
 	twoFrames
 } from './support';
 
@@ -138,7 +138,8 @@ test('the section is headed "Relations" and its four buttons name the groups and
 		'Parents and children (1)',
 		'Roles (8)',
 		'Associations (2)',
-		'Stated by other concepts (3)'
+		'Stated by other concepts (3)',
+		'Data elements (0)'
 	]);
 	await pressed(page, 'Parents and children');
 	for (const { name } of GROUPS) await expect(button(page, name)).toHaveAttribute('aria-pressed', 'false');
@@ -693,4 +694,147 @@ test('"Show the API requests" lists what the table of a group asked for', async 
 
 	await expect(page.getByRole('link', { name: /concepts\/C620\/relationships/ }).first()).toBeVisible();
 	await expect(page.getByRole('link', { name: kinds })).toBeVisible();
+});
+
+test('from a concept the reader goes to a data element that uses it, and Back leads to the same list', async ({
+	page
+}) => {
+	// The release of this service holds no concept that its caDSR export names, so the answer of B6 is invented.
+	await page.route(/\/registry\/data-elements\?concept=/, (route) =>
+		route.fulfill({
+			json: {
+				state: { registry: 'cadsr', version: '2026-07-01' },
+				concept: { code: 'C15' },
+				total: 2,
+				retiredArchived: 1,
+				byRole: { 'object class': 1, property: 0, representation: 0, 'value meaning': 1 },
+				dataElements: [
+					{
+						id: '2006895',
+						version: '1',
+						longName: 'Patient Other Identifier Number',
+						workflowStatus: 'RELEASED',
+						roles: ['object class']
+					},
+					{ id: '5035838', version: '1', workflowStatus: 'RETIRED ARCHIVED', roles: ['value meaning'] }
+				],
+				next: null,
+				nextCursor: null
+			}
+		})
+	);
+	await page.goto(at('C15'));
+
+	await page.getByRole('button', { name: 'Data elements (2)' }).click();
+
+	await expect(page).toHaveURL(`${at('C15')}?group=data-elements`);
+	const list = page.getByRole('table', { name: /^Data elements that use/ });
+	await expect(list.getByRole('row')).toHaveCount(3);
+	expect(await findings(page), 'light').toEqual([]);
+	await page.emulateMedia({ colorScheme: 'dark' });
+	expect(await findings(page), 'dark').toEqual([]);
+	await list.getByRole('link', { name: 'Patient Other Identifier Number' }).click();
+	await expect(heading(page)).toHaveText('Patient Other Identifier Number');
+
+	await page.goBack();
+
+	await expect(list.getByRole('row')).toHaveCount(3);
+	await page.setViewportSize({ width: 320, height: 640 });
+	await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+/** Answers B6 with 250 data elements that use C15, each a property of it, narrowed and paged as the service does. */
+async function manyUses(page: Page) {
+	const all = Array.from({ length: 250 }, (_, at) => ({
+		id: at ? String(9000000 + at) : '2006895',
+		version: '1',
+		longName: `Widget ${String(at + 1)}`,
+		workflowStatus: at % 50 === 49 ? 'RETIRED ARCHIVED' : 'RELEASED',
+		roles: ['property']
+	}));
+	await page.route(/\/registry\/data-elements\?concept=/, (route) => {
+		const asked = new URL(route.request().url()).searchParams;
+		const kept =
+			asked.get('retired') === 'exclude'
+				? all.filter(({ workflowStatus }) => workflowStatus !== 'RETIRED ARCHIVED')
+				: all;
+		const from = Number(asked.get('from') ?? 0);
+		asked.set('from', String(from + 100));
+		const next = from + 100 < kept.length ? `/registry/data-elements?${asked.toString()}` : null;
+		return route.fulfill({
+			json: {
+				state: { registry: 'cadsr', version: '2026-07-01' },
+				concept: { code: 'C15' },
+				total: kept.length,
+				retiredArchived: all.length - kept.length || 5,
+				byRole: { 'object class': 0, property: kept.length, representation: 0, 'value meaning': 0 },
+				dataElements: kept.slice(from, from + 100),
+				next,
+				nextCursor: next && 'c'
+			}
+		});
+	});
+}
+const usedBy = (page: Page) => page.getByRole('table', { name: /^Data elements that use/ });
+const usedRows = (page: Page) => usedBy(page).getByRole('rowgroup').nth(1).getByRole('row');
+const tablePane = (page: Page) => page.locator('.pane.table');
+const hideRetired = (page: Page) => page.getByRole('checkbox', { name: /^Hide what caDSR has retired and archived/ });
+
+test('a press on a role or on the switch leaves the focus on it', async ({ page }) => {
+	await manyUses(page);
+	await page.goto(`${at('C15')}?group=data-elements`);
+	await expect(usedRows(page)).toHaveCount(100);
+
+	const property = page.getByRole('button', { name: /^Property/ });
+	await property.focus();
+	await page.keyboard.press('Enter');
+	await expect(property).toHaveAttribute('aria-pressed', 'true');
+	await expect(usedRows(page)).toHaveCount(100);
+	await expect(property).toBeFocused();
+
+	await hideRetired(page).focus();
+	await page.keyboard.press('Space');
+	await expect(page.getByRole('main')).toContainText('100 of 245 data elements');
+	await expect(hideRetired(page)).toBeFocused();
+	await expect(hideRetired(page)).toBeChecked();
+	await page.keyboard.press('Space');
+	await expect(page.getByRole('main')).toContainText('100 of 250 data elements');
+	await expect(hideRetired(page)).toBeFocused();
+});
+
+test('after Back the role, the switch, the added rows and the place in the list are as they were left', async ({
+	page
+}) => {
+	await manyUses(page);
+	await page.goto(`${at('C15')}?group=data-elements`);
+	await page.getByRole('button', { name: /^Property/ }).click();
+	await hideRetired(page).check();
+	await expect(page.getByRole('main')).toContainText('100 of 245 data elements');
+	await page.getByRole('button', { name: 'Show 100 more' }).click();
+	await expect(usedRows(page)).toHaveCount(200);
+	await tablePane(page).evaluate((pane) => {
+		pane.scrollTop = pane.scrollHeight / 2;
+	});
+	const left = await tablePane(page).evaluate((pane) => pane.scrollTop);
+	expect(left).toBeGreaterThan(500);
+
+	// A link that is already in sight, so that following it moves nothing.
+	const inSight = await usedBy(page)
+		.getByRole('link')
+		.evaluateAll((links) => {
+			const room = links[0]?.closest('.pane')?.getBoundingClientRect();
+			return links.findIndex((link) => {
+				const { top, bottom } = link.getBoundingClientRect();
+				return room !== undefined && top > room.top && bottom < room.bottom;
+			});
+		});
+	await usedBy(page).getByRole('link').nth(inSight).click();
+	await expect(page).toHaveURL(/data-elements\//);
+
+	await page.goBack();
+
+	await expect(usedRows(page)).toHaveCount(200);
+	await expect(page.getByRole('button', { name: /^Property/ })).toHaveAttribute('aria-pressed', 'true');
+	await expect(hideRetired(page)).toBeChecked();
+	await expect.poll(() => tablePane(page).evaluate((pane) => pane.scrollTop)).toBe(left);
 });

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { at, bodyRows, fakeClipboard, heading, holding, openCode, region, twoFrames, word } from './support';
+import { at, bodyRows, fakeClipboard, heading, holding, openCode, region, twoFrames, word, findings } from './support';
 
 const history = (page: Page) => region(page, /^History/);
 
@@ -318,4 +318,47 @@ test("a direction mark left open in a name turns none of the page's own words", 
 	const names = [heading(page), page.getByRole('table').getByRole('link', { name: turned }).first()];
 	for (const name of names)
 		expect(await name.evaluate((element) => getComputedStyle(element).unicodeBidi)).toBe('isolate');
+});
+
+test('the mapped codes of a concept open under its synonyms, and axe finds nothing there', async ({ page }) => {
+	// Invented codes: no list of ICD-O-3 is in this repository (D47).
+	const stated = (terminology: string, code: string, version: string) => [
+		{ code: 'P393', type: 'Relationship_to_Target', value: 'Related To' },
+		{ code: 'P394', type: 'Target_Term_Type', value: 'PT' },
+		{ code: 'P395', type: 'Target_Code', value: code },
+		{ code: 'P396', type: 'Target_Terminology', value: terminology },
+		{ code: 'P397', type: 'Target_Terminology_Version', value: version }
+	];
+	await page.route(/\/concepts\/C15\?view=full/, async (route) => {
+		const answer = await route.fetch();
+		const body = (await answer.json()) as { concept: { properties?: object[] } };
+		const axioms = [stated('GDC', 'primary_widget', ''), stated('ICDO3', '0000/2', '3.2')];
+		body.concept.properties = [{ code: 'P375', type: 'Maps_To', value: 'Widgetoma', axioms }];
+		await route.fulfill({ response: answer, json: body });
+	});
+	await page.goto(at('C15'));
+
+	await page.getByText('Mapped codes: 1 GDC value, 1 code of ICD-O-3.2').click();
+
+	const mapped = page.getByRole('region', { name: /^Mapped codes/ });
+	await expect(mapped).toContainText('primary_widget');
+	await expect(mapped).toContainText('0000/2');
+	expect(await findings(page)).toEqual([]);
+});
+
+test('a history that does not come costs its own place alone, and is read again there', async ({ page }) => {
+	const read = /\/concepts\/C15\/history$/;
+	await page.route(read, (route) => route.abort());
+	await page.goto(at('C15'));
+
+	await expect(heading(page)).toHaveText('Ewing Sarcoma');
+	await expect(region(page, 'Definition')).toBeVisible();
+	await expect(history(page)).toContainText('The history did not come.');
+	expect(await findings(page)).toEqual([]);
+	await page.unroute(read);
+	await history(page).getByRole('button', { name: 'Try again' }).click();
+
+	await expect(history(page)).toContainText('History (1)');
+	await expect(history(page)).toBeFocused();
+	await expect(page.getByRole('contentinfo')).toContainText('history from');
 });

@@ -121,7 +121,13 @@ def check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Run]:
 
 
 def filters_in(url: str) -> str:
-    return url.split('&match=any', maxsplit=1)[1].removeprefix('&').split('&cursor=', maxsplit=1)[0]
+    return (
+        url.split('&match=', maxsplit=1)[1]
+        .removeprefix('any')
+        .removeprefix('all')
+        .removeprefix('&')
+        .split('&cursor=', maxsplit=1)[0]
+    )
 
 
 def test_a_service_that_narrows_by_the_files_passes(check: Run) -> None:
@@ -274,3 +280,23 @@ def test_the_own_question_of_a_filter_is_a_name_of_a_concept_that_passes(check: 
     assert report['filters']['stage=obsolete']['walks'][-1]['q'] in {'thing of old 800', 'thing of old 801'}
     assert report['filters']['stage=retired']['walks'][-1]['q'] in {f'Old {code}' for code in DECOYS[1:]}
     assert {text_of(url) for url in check.front.urls() if parse_qs(urlsplit(url).query).get('stage') == ['obsolete']}
+
+
+def _every_concept(code: str, text: str) -> bool:
+    """A fake that keeps, where all words are asked, what any of them found."""
+    return bool(code and text)
+
+
+def test_under_each_filter_the_total_with_all_words_is_that_of_the_files(
+    check: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a service that finds by any word where all are asked, when the check runs, then it fails under the
+    filters."""
+    monkeypatch.setattr(check.fake, 'holding', _every_concept)
+
+    status, report = check('--untimed')
+
+    assert status == 1
+    assert report['failures']
+    assert all('all words: ' in failure for failure in report['failures'])
+    assert any(failure.startswith('stage=active: all words: ') for failure in report['failures'])

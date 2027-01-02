@@ -9,13 +9,15 @@
 		divided: Divided;
 		/** The id of the heading within the table's pane. */
 		heading: string;
+		/** Keeps the scroll place of the table's pane. */
+		place?: (pane: HTMLElement) => () => void;
 		table: Snippet;
 		/** Where there is none the table has the whole width. */
 		graph?: Snippet<[boolean]> | undefined;
 		/** What stands over a pane that fills the window. */
 		above?: Snippet | undefined;
 	}
-	let { divided, heading, table, graph, above }: Props = $props();
+	let { divided, heading, place, table, graph, above }: Props = $props();
 
 	const id = $props.id();
 	const tableTile = new Tile();
@@ -26,6 +28,7 @@
 <div class="pair">
 	<section
 		{@attach tableTile.attach}
+		{@attach place}
 		id="{id}-table"
 		class={['pane', 'tile', 'table', graph && 'first', tableTile.large && 'large']}
 		role={tableTile.large ? 'dialog' : undefined}

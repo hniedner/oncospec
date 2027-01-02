@@ -41,12 +41,14 @@ TIME_LIMITS: Final[dict[str, float]] = {
     'A7': 2.0,
     'A8': 2.0,
     'A9': 2.0,
+    'A10': 2.0,
     'A16': 2.0,
     'A17': 2.0,
     'A18': 2.0,
     'B2': 2.0,
     'B3': 2.0,
     'B4': 2.0,
+    'B6': 2.0,
     'B7': 2.0,
     'B14': 2.0,
     'S1': 2.0,
@@ -155,17 +157,31 @@ class Store:
             self.pool = None
 
 
-def _unavailable(error: OSError | asyncpg.PostgresError) -> bool:
+def _closed(connection: PoolConnectionProxy) -> bool:
+    """Whether a read's connection is closed. The pool takes a closed one back at once and then refuses the question."""
+    try:
+        return connection.is_closed()
+    except asyncpg.InterfaceError:
+        return True
+
+
+def _unavailable(error: OSError | asyncpg.PostgresError | asyncpg.InterfaceError, *, closed: bool) -> bool:
     """Whether `error` says the store cannot be reached now: the network, or the server's SQLSTATE class 08 (the
     connection), 53 (out of connections or other resources), 57 (shut down or starting) or 55000 (a database that does
-    not accept connections). Anything else, an asyncpg client error included, is a fault: 500."""
+    not accept connections), or an asyncpg client error while the read's connection is `closed`, which is how the next
+    statement fails after a connection was lost between two. Anything else, a client error on an open connection
+    included, is a fault: 500."""
     if isinstance(error, OSError):
         return True
+    if isinstance(error, asyncpg.InterfaceError):
+        return closed
     sqlstate = error.sqlstate or ''
     return sqlstate[:2] in {'08', '53', '57'} or sqlstate == '55000'
 
 
-def _store_away(error: OSError | asyncpg.PostgresError, limit: float, state: dict[str, str] | None) -> ProblemError:
+def _store_away(
+    error: OSError | asyncpg.PostgresError | asyncpg.InterfaceError, limit: float, state: dict[str, str] | None
+) -> ProblemError:
     """The `store-unavailable` problem of a store that did not answer in time or cannot be reached, logged."""
     if isinstance(error, TimeoutError):
         LOG.warning('the store did not answer within %s s (%s)', limit, TRACE.get())
@@ -227,12 +243,17 @@ async def within(
     deadline = asyncio.get_running_loop().time() + limit if until is None else until
     pool = cast('asyncpg.Pool', reads.pool)
     read: Read | None = None
+    closed = False
     try:
         async with asyncio.timeout_at(deadline), pool.acquire() as connection:
             read = Read(connection, state)
-            yield read
-    except (OSError, asyncpg.PostgresError) as error:  # a TimeoutError of the limit is an OSError
-        if not _unavailable(error):
+            try:
+                yield read
+            except asyncpg.InterfaceError:
+                closed = _closed(connection)  # asked here, while the read still holds it
+                raise
+    except (OSError, asyncpg.PostgresError, asyncpg.InterfaceError) as error:  # the limit's TimeoutError is an OSError
+        if not _unavailable(error, closed=closed):
             raise
         raise _store_away(error, limit, state if read is None else read.state) from error
 
@@ -253,3 +274,14 @@ async def listed(
             (entry, None if terminology is None else await release_date(read.connection, entry.state))
             for entry in entries
         ]
+
+
+async def loaded_digest(read: Read, state: store.State, what: str, known: str | None = None) -> str:
+    """The SHA-256 of the manifest of the content loaded as `state`, by which what is kept of it is known: a store made
+    anew can give another content the same names. The problem `store-unavailable`, naming `what`, where the state is no
+    longer loaded, or its content is not `known`: a store can be made anew while it is read."""
+    for entry in await store.loaded(read.connection):
+        if entry.state == state and known in {None, entry.manifest_sha256}:
+            return entry.manifest_sha256
+    detail = f'{what} was replaced while it was read; try again'
+    raise ProblemError('store-unavailable', detail, state_answer(state), {'Retry-After': RETRY_AFTER})

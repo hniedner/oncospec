@@ -120,6 +120,7 @@ def test_the_service_agrees_with_the_files_and_the_report_counts_what_they_hold(
     counted = {'rows': 8, 'codes': 4, 'without_row': 99, 'without_concept': 1, 'most': MOST, 'replaced': 3}
     found = {'twice': ['C3'], 'active': ['C1'], 'retired_survivors': 1, 'compared': {'histories': 103, 'results': 103}}
     assert {name: report[name] for name in counted | found} == counted | found
+    assert report['preceded'] == {'codes': 2, 'most': 3}  # C1, C3 and C900 into C2, C3 into C4
     assert list(report['most']) == list(MOST)  # the most rows first, then by number
     assert report['state'] == {'terminology': 'ncit', 'version': '26.09d'}
 
@@ -165,6 +166,11 @@ PLANTED: Final[dict[str, tuple[str, Callable[[Body], object], tuple[str, ...]]]]
     ),
     'a member more, null': (f'{ROOT}/C2/history', lambda body: body.update(total=None), ('C2:', 'total None')),
     'a member of the other route': (f'{ROOT}/C2/history', lambda body: body.update(results=[]), ('C2:', 'results')),
+    'a predecessor dropped': (
+        f'{ROOT}/C2/history',
+        lambda body: body['predecessors'].pop(),
+        ('history of C2:', 'predecessors'),
+    ),
     'the concept': (f'{ROOT}/C900/history', lambda body: body['concept'].update(stage='retired'), ('C900', 'concept')),
     'edits not named': (
         f'{ROOT}/C2/history',

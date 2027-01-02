@@ -202,7 +202,7 @@ def expected_checked(*, history: bool = True) -> list[dict[str, Any]]:
         meant(
             7,
             spoken('C1000093', order='4', check=ABSENT),
-            spoken('C900002', 'CTCAE', '3'),
+            spoken('C900002', 'CTCAE', '3', check=retired('Merged', MERGED_INTO)),
             spoken('C900001::22', order='2', limits=['compound']),
             spoken('C900002', 'unknown', '1', limits=['no-origin']),
             spoken('Free text', order='0'),
@@ -265,7 +265,9 @@ def built(
     filler: int = 0,
 ) -> Path:
     directory.mkdir()
-    lines = [*HISTORY, *(f'C{800_000 + number}|merge|01-Jan-20|C900001' for number in range(filler))]
+    # Every 25th row is a merge into a named survivor, so that a release's bound on the merges into one code holds.
+    actions = ('split' if number % 25 else 'merge' for number in range(filler))
+    lines = [*HISTORY, *(f'C{800_000 + number}|{action}|01-Jan-20|C900001' for number, action in enumerate(actions))]
     file = write_history(directory, *lines, version=version) if history else None
     return build_document(directory, release(version, retired, filler), history=file)
 
@@ -337,14 +339,21 @@ def present(**fields: object) -> dict[str, Any]:
 
 def expected_concepts(item: Element) -> tuple[list[dict[str, Any]], bool]:
     """The concepts of a permissible value's meaning by D4: its three comma-joined lists, origin and display order
-    paired by place only where that list has the codes' length; and whether a list's length differs."""
+    paired by place only where that list has the codes' length; by D52 a shorter list of NCI Thesaurus alone belongs to
+    the codes of NCIt's form where they are as many; and whether a list's length differs."""
     codes, origins, orders = (
         [token.strip() for token in held.split(',')] if (held := text_of(item, tag)) else []
         for tag in ('MEANINGCONCEPTS', 'MEANINGCONCEPTORIGIN', 'MEANINGCONCEPTDISPLAYORDER')
     )
+    formed = [
+        code
+        for code in codes
+        if code[:1] == 'C' and code[1:2] in set('123456789') and code[1:].partition(':')[0].isdigit()
+    ]
+    shared = NCIT if origins == [NCIT] * len(formed) else ''
     concepts: list[dict[str, Any]] = []
     for place, code in enumerate(codes):
-        origin = origins[place] if len(origins) == len(codes) else ''
+        origin = origins[place] if len(origins) == len(codes) else shared if code in formed else ''
         order = orders[place] if len(orders) == len(codes) else ''
         limits = [name for name, holds in (('no-origin', not origin), ('compound', ':' in code)) if holds]
         concepts.append(

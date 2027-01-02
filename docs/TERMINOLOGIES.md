@@ -78,6 +78,6 @@ without a hierarchy makes every concept a top concept, and the service keeps tha
 ## Order
 
 1. The mappings that NCIt itself holds (A10), without loading a target.
-2. A first free terminology with codes of another form: ICD-10-CM, if its licence proves to be free, otherwise the Gene
-   Ontology.
+2. After the first version: ICD-O-3.2 and ICD-O-4 as terminologies of their own, from the publisher's files and once
+   its terms are read (D50).
 3. An option for licensed ones, when an adopter asks for it.

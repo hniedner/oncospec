@@ -4,6 +4,7 @@
 	import { conceptPath, type Release } from './address';
 	import { counted } from './concept';
 	import ConceptLink from './ConceptLink.svelte';
+	import Marks from './Marks.svelte';
 	import { childrenDrawn, MOST, type Edge, type Node } from './graph';
 	import { GRAPH_STYLE, TYPE_LABELS } from './graph-look';
 	import type { GraphState } from './graph.svelte';
@@ -104,6 +105,7 @@
 			<p class="row chosen">
 				<ConceptLink {release} concept={{ code: chosen.id, name: chosen.data.name }} />
 				{#if chosen.data.name}<code>{chosen.id}</code>{/if}
+				<Marks concept={chosen.data} />
 				{#if chosen.data.childCount !== undefined}
 					<span class="quiet">{counted(chosen.data.childCount, 'child', 'children')}</span>
 				{/if}

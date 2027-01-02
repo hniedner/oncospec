@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import { expect, test, vi } from 'vitest';
 import { Api } from './api.svelte';
 import { Divided } from './divided.svelte';
+import { usesOf } from './uses.support';
 import RelationsSection from './RelationsSection.svelte';
 
 // The groups of relations beside a concept's parents and children, over a service whose answers a test can change.
@@ -46,13 +47,14 @@ function later(answer: object) {
 function section(answers: Record<string, object | Promise<object>>, group?: 'roles' | 'associations' | 'others') {
 	const onview = vi.fn();
 	const fetcher = vi.fn(async (path: string) => {
+		if (path.startsWith('/registry/data-elements?')) return Response.json(usesOf([]));
 		const answer = await answers[path];
 		if (!answer) throw new Error('away');
 		return Response.json(answer);
 	});
 	const { unmount } = render(RelationsSection, {
 		release,
-		concept: { code: 'C9', name: 'Anatomy' },
+		concept: { code: 'C9', name: 'Anatomy', stage: 'active' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children: { items: [], total: 0, next: null },
@@ -61,7 +63,11 @@ function section(answers: Record<string, object | Promise<object>>, group?: 'rol
 		view: { group, filter: '', order: '', page: 1, unknown: [] },
 		onview
 	});
-	return { onview, unmount, asked: () => fetcher.mock.calls.map(([path]) => path) };
+	return {
+		onview,
+		unmount,
+		asked: () => fetcher.mock.calls.flatMap(([path]) => (path.startsWith('/registry/') ? [] : [path]))
+	};
 }
 const rows = () =>
 	screen
@@ -82,7 +88,9 @@ test('each group tells its number, and one without a relation cannot be opened',
 	const { onview } = section(answers);
 
 	await waitFor(() => {
-		expect(groupNames()).toBe('Parents and children (0) Roles (1) Associations (1) Stated by other concepts (0)');
+		expect(groupNames()).toBe(
+			'Parents and children (0) Roles (1) Associations (1) Stated by other concepts (0) Data elements (0)'
+		);
 	});
 	await fireEvent.click(screen.getByRole('button', { name: /Stated by other/ }));
 
@@ -98,14 +106,14 @@ test('numbers are told from the first page where it shows them, and left out whe
 	});
 	await waitFor(() => {
 		expect(groupNames()).toBe(
-			'Parents and children (0) Roles (1) Associations (1,499) Stated by other concepts (33,183)'
+			'Parents and children (0) Roles (1) Associations (1,499) Stated by other concepts (33,183) Data elements (0)'
 		);
 	});
 	unmount();
 
 	section({ [own]: page([role], 1500, '/more') });
 	await waitFor(() => {
-		expect(groupNames()).toBe('Parents and children (0) Roles Associations Stated by other concepts');
+		expect(groupNames()).toBe('Parents and children (0) Roles Associations Stated by other concepts Data elements (0)');
 	});
 });
 

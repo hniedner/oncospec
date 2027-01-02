@@ -23,11 +23,14 @@
 		named === undefined ? data.releases.find(({ current }) => current) : namedRelease(data.releases, named)
 	);
 	// Whose content the page beside it shows.
-	let { attribution, exportedBy } = $derived(page.data as { attribution?: string; exportedBy?: string });
+	let shows = $derived(page.data as { attribution?: string; credit?: () => string | undefined; exportedBy?: string });
+	// A part that comes later can bring its licence with it: a page with parts is asked for it each time.
+	let attribution = $derived(shows.credit ? shows.credit() : shows.attribution);
+	let exportedBy = $derived(shows.exportedBy);
 	// The code in the address of a page that opened, if the release or its history knows it: "C3" is also a name.
 	let open = $derived.by(() => {
-		const { kind, history } = page.data as { kind?: string; history?: { events?: unknown } };
-		return page.error || (kind === 'absent' && !history?.events) ? undefined : page.params.code;
+		const { kind, history } = page.data as { kind?: string; history?: { value?: { events?: unknown } } };
+		return page.error || (kind === 'absent' && !history?.value?.events) ? undefined : page.params.code;
 	});
 	// What the page of a search searches for, also where it failed.
 	let searched = $derived(searchedText(page.url));

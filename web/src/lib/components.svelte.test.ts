@@ -6,6 +6,7 @@ import type { Concept, Event } from './concept';
 import ConceptPage from './ConceptPage.svelte';
 import CopyButtons from './CopyButtons.svelte';
 import { Growing } from './growing.svelte';
+import { Part } from './part.svelte';
 import HistoryList from './HistoryList.svelte';
 import Merges from './Merges.svelte';
 
@@ -24,15 +25,17 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-function concept(changed: Partial<Concept>, events: Event[] | undefined = []) {
+const came = <T>(value: T) => Part.of(() => Promise.resolve(value));
+
+async function concept(changed: Partial<Concept>, events: Event[] | undefined = []) {
 	const names = ['Disorder', 'Neoplasm', 'Tumor'];
 	render(ConceptPage, {
 		release,
 		concept: { code: 'C15', stage: 'active', ...changed },
-		history: { events, attribution: undefined },
-		paths: all(names.map((name, at) => [{ code: `C${String(at + 1)}`, name }, { code: 'C15' }])),
-		parents: none,
-		children: none,
+		history: await came({ events, attribution: undefined }),
+		paths: await came(all(names.map((name, at) => [{ code: `C${String(at + 1)}`, name }, { code: 'C15' }]))),
+		parents: await came(none),
+		children: await came(none),
 		api: new Api(() => Promise.reject(new Error())),
 		view: { filter: '', order: '', page: 1, unknown: [] },
 		onview: () => undefined,
@@ -41,8 +44,8 @@ function concept(changed: Partial<Concept>, events: Event[] | undefined = []) {
 	});
 }
 
-test('a concept with nothing but its code says what the release does not hold', () => {
-	concept({});
+test('a concept with nothing but its code says what the release does not hold', async () => {
+	await concept({});
 
 	expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('C15');
 	expect(document.title).toBe('C15 · OncoSpec');
@@ -52,37 +55,37 @@ test('a concept with nothing but its code says what the release does not hold', 
 	expect(screen.queryByRole('note')).toBeNull();
 });
 
-test('a semantic type or status that a release states twice stands once, and the page with it', () => {
+test('a semantic type or status that a release states twice stands once, and the page with it', async () => {
 	const semanticTypes = ['Neoplastic Process', 'Neoplastic Process'];
-	concept({ name: 'Sarcoma', status: ['Header_Concept', 'Header_Concept'], semanticTypes });
+	await concept({ name: 'Sarcoma', status: ['Header_Concept', 'Header_Concept'], semanticTypes });
 
 	expect(shown()).toContain('All top concepts Active Header, not for coding Neoplastic Process Definition');
 });
 
-test('a full concept shows its types and its synonyms', () => {
+test('a full concept shows its types and its synonyms', async () => {
 	const semanticTypes = ['Neoplastic Process'];
 	const synonyms = [{ code: 'P90', type: 'FULL_SYN', value: 'ES' }];
-	concept({ name: 'Sarcoma', status: ['Header_Concept'], semanticTypes, synonyms });
+	await concept({ name: 'Sarcoma', status: ['Header_Concept'], semanticTypes, synonyms });
 
 	expect(shown()).toContain('All top concepts Active Header, not for coding Neoplastic Process');
 	expect(shown()).toContain('Synonyms ES');
 });
 
-test("definitions that are not NCI's do not pass for it", () => {
-	concept({ name: 'Sarcoma', definitions: [{ code: 'P325', type: 'ALT_DEFINITION', value: 'A cancer.' }] });
+test("definitions that are not NCI's do not pass for it", async () => {
+	await concept({ name: 'Sarcoma', definitions: [{ code: 'P325', type: 'ALT_DEFINITION', value: 'A cancer.' }] });
 
 	expect(shown()).toContain('The release holds no definition of NCI. 1 other definition A cancer.');
 	expect(document.title).toBe('Sarcoma C15 · OncoSpec');
 });
 
-test('a retired concept has a note that says where it went', () => {
-	concept({ deprecated: true }, [merge]);
+test('a retired concept has a note that says where it went', async () => {
+	await concept({ deprecated: true }, [merge]);
 
 	expect(screen.getByRole('note').textContent).toContain('This code is retired.');
 	expect(screen.getByRole('note').textContent).toContain('which is active');
 });
 
-test('a retired concept that no other replaces says when it was retired', () => {
+test('a retired concept that no other replaces says when it was retired', async () => {
 	// A retire names the old superconcept, which replaces nothing.
 	const retire: Event = {
 		action: 'retire',
@@ -90,7 +93,7 @@ test('a retired concept that no other replaces says when it was retired', () => 
 		reference: { code: 'C13', name: 'Old', stage: 'active' as const }
 	};
 	const before: Event = { ...retire, date: '2004-02-03' }; // C2145 has two
-	concept({ deprecated: true }, [{ action: 'create', date: '2003-08-12' }, before, retire]);
+	await concept({ deprecated: true }, [{ action: 'create', date: '2003-08-12' }, before, retire]);
 
 	const note = screen.getByRole('note').textContent.replace(/\s+/g, ' ');
 	expect(note).toMatch(/retired on 2005-01-10/i);
@@ -112,8 +115,8 @@ test.each([
 	[[merge], '2026-08-31 Merged into Sarcoma C14'],
 	[[], 'The history file has no entry for this code.'],
 	[undefined, 'The history of this release is not published.']
-])('the history, by the events %o', (events, told) => {
-	render(HistoryList, { props: { release, code: 'C21', events } });
+])('the history, by the events %o', async (events, told) => {
+	render(HistoryList, { props: { release, code: 'C21', history: await came({ events, attribution: undefined }) } });
 
 	expect(shown()).toContain(told);
 });
@@ -122,7 +125,8 @@ test.each([
 	[undefined, 'No concept C22', 'NCIt 26.09d holds no concept with this code. Show'],
 	[{ events: undefined, attribution: undefined }, 'No concept C22', 'cannot say whether the code was ever used'],
 	[{ events: [merge], attribution: 'NCIt' }, 'C22', 'Its history file knows the code.']
-])('a code the release does not hold, with the history %o', (history, heading, told) => {
+])('a code the release does not hold, with the history %o', async (held, heading, told) => {
+	const history = await came(held);
 	render(AbsentPage, { release, code: 'C22', history, asked: [], address: 'http://localhost/' });
 
 	expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading);

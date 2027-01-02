@@ -95,6 +95,13 @@ def steer(values: dict[str, object], codes: list[str], version: str) -> dict[str
     return steered
 
 
+def _steered_set(values: dict[str, object]) -> dict[str, object]:
+    """A map set's id steered to one that is served, for two generated ids of the contract's form in three."""
+    if _valid(values.get('id'), 'mapSet') and (length := len(str(values['id']))) % 3:
+        return values | {'id': ('ncit-gdc', 'ncit-icdo3-3.2')[length % 2]}
+    return values
+
+
 def _steered_item(values: dict[str, object], items: tuple[tuple[str, str], ...]) -> dict[str, object]:
     """A registry route's id, and version where it takes one, steered to one of the export's `items`, two in three."""
     valid = _valid(values.get('id'), 'itemId') and ('v' not in values or _valid(values['v'], 'itemVersion'))
@@ -129,6 +136,8 @@ def api(database: Database, loaded: State, tmp_path: Path) -> Generator[OpenApiS
         if path_parameters is None or 't' in path_parameters:
             return path_parameters and steer(path_parameters, codes, loaded.version)
         assert context.operation is not None
+        if context.operation.path.startswith('/terminology/maps/'):
+            return _steered_set(steer(path_parameters, codes, loaded.version))
         items = {'data-elements': ITEMS, 'value-domains': DOMAINS, **PARTS}
         return _steered_item(path_parameters, items[context.operation.path.split('/')[2]])
 

@@ -12,6 +12,9 @@ Under each filter these lists are walked to their end: the three questions of `c
 of more than one page and at most 1,000, also walked without a filter; and the preferred name of a concept that passes,
 the first in the order of the seed whose narrowed list has at most 1,000 hits.
 
+Of each of these texts the first page and the total are asked with `match=all` too, and compared with the concepts
+that pass and have every word in one name.
+
 A failure is what `check_a8` says of a page and of a walk, and:
 - a list that lacks a concept with a word of the question that passes, or serves another;
 - one of the three lists in another order than the whole search has;
@@ -140,6 +143,9 @@ class _Check(check_a8.Check):
         self.failures.extend(
             {f'{name}: {failure}': None for page in pages for failure in repeated(self.narrowed, page)}
         )
+        before = len(self.failures)
+        self.with_all(text, passing)
+        self.failures[before:] = [f'{self.narrowed}: {failure}' for failure in self.failures[before:]]
         return check_a8.figures(text, pages)
 
     def own_question(self, passing: set[str]) -> str | None:

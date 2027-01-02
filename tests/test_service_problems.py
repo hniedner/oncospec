@@ -21,6 +21,7 @@ import pytest
 
 from oncospec import service
 from oncospec.service import create_app
+from oncospec.service import reads
 from tests.service_support import PROBLEMS
 from tests.service_support import Proxy
 from tests.service_support import administer
@@ -37,6 +38,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
     from pathlib import Path
 
+    from asyncpg.pool import PoolConnectionProxy
     from httpx2 import Response
     from starlette.types import ASGIApp
     from starlette.types import Message
@@ -151,6 +153,9 @@ UNKNOWN_ROUTES: Final = {
     'semantic types in an empty version': '/terminology/ncit@/semantic-types',
     'a search in an empty terminology': '/terminology/@26.09d/concepts:search?q=a&match=any',
     'a search in an empty version': '/terminology/ncit@/concepts:search?q=a&match=any',
+    'a map set in an empty version': '/terminology/maps/ncit-gdc@',
+    'a map set without an id': '/terminology/maps/@26.09d',
+    'the maps of a concept in an empty version': '/terminology/ncit@/concepts/C1/maps',
 } | {
     f'{route} {case}': f'{bad}/{route}'
     for route in ('parents', 'children', 'ancestors', 'descendants', 'history')
@@ -197,6 +202,9 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         (TYPES.replace('26.09d', '99.99z'), 'ncit@99.99z'),
         (SEARCH.replace('26.09d', '99.99z'), 'ncit@99.99z'),
         (SEMANTIC.replace('26.09d', '99.99z'), 'ncit@99.99z'),
+        ('/terminology/maps/ncit-gdc@99.99z', 'ncit@99.99z'),
+        ('/terminology/maps/ncit-gdc@99.99z/maps?source=C1', 'ncit@99.99z'),
+        (concept_path('C12578', '99.99z') + '/maps', 'ncit@99.99z'),
     ],
     ids=[
         'a version never loaded',
@@ -218,6 +226,9 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         'semantic types of a version never loaded',
         'a search of a version never loaded',
         'a search by meaning of a version never loaded',
+        'a map set of a version never loaded',
+        'its mappings of a version never loaded',
+        "a concept's maps of a version never loaded",
     ],
 )
 def test_a_state_that_is_not_loaded_is_an_unknown_state_with_no_state_in_the_body(
@@ -439,11 +450,11 @@ def test_an_unexpected_failure_keeps_the_trace_and_the_origin_grant_and_is_logge
         'search by meaning',
     ],
 )
-@pytest.mark.parametrize('layout', [2, 4])
+@pytest.mark.parametrize('layout', [2, 5])
 def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
     database: Database, loaded: State, path: str, layout: int
 ) -> None:
-    """Given a catalogue row whose layout is 2 or 4, a state loaded before format 3 or 4 (the service reads layout 5),
+    """Given a catalogue row whose layout is 2, or 5 as loaded before the mappings (the service reads layout 6),
     when it is read, then 501 `unreadable-layout`, and the body names the state and both layouts."""
     sql(database, f'update oncospec.states set layout = {layout}')  # noqa: S608
 
@@ -452,7 +463,7 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
 
     assert body['state']['terminology'] == loaded.source
     assert body['state']['version'] == loaded.version
-    assert body['detail'] == f'ncit@26.09d has table layout {layout}; this service reads 5'
+    assert body['detail'] == f'ncit@26.09d has table layout {layout}; this service reads 6'
 
 
 @pytest.mark.parametrize(
@@ -517,6 +528,54 @@ def test_a_store_that_goes_away_is_an_unavailable_problem_that_names_nothing_of_
     assert detail == 'the content store cannot be reached; try again later'
     for leak in (reader.user, os.environ['PGHOST'], os.environ['PGPORT'], 'select', 'asyncpg', 'Error', 'Exception'):
         assert leak not in detail
+
+
+@pytest.mark.usefixtures('loaded', 'reader')
+def test_a_connection_lost_between_two_statements_of_a_read_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Given a read that has made one statement, when the server ends the read's session before the next one (the
+    client then refuses it with an error of its own, not the server's), then 503 `store-unavailable` with
+    `Retry-After`, logged, and the next request is answered."""
+    dated = reads.release_date
+    ended: list[int] = []
+
+    async def cut_first(connection: PoolConnectionProxy, state: State) -> str | None:
+        if not ended:
+            gone = asyncio.Event()
+            connection.add_termination_listener(lambda _: gone.set())
+            ended.append(connection.get_server_pid())
+            await asyncio.to_thread(administer, f'select pg_terminate_backend({ended[0]}, 5000)')
+            _ = await asyncio.wait_for(gone.wait(), 5)
+        return await dated(connection, state)
+
+    monkeypatch.setattr(reads, 'release_date', cut_first)
+    with TestClient(create_app(), raise_server_exceptions=False, follow_redirects=False) as running:
+        with caplog.at_level(logging.WARNING, logger='oncospec.service'):
+            response = running.get(VERSIONS)
+        following = running.get(VERSIONS)
+
+    body = assert_problem(response, '/problems/store-unavailable')
+    assert body.get('detail') == 'the content store cannot be reached; try again later'
+    assert response.headers['Retry-After'] == reads.RETRY_AFTER
+    [line] = [record.getMessage() for record in caplog.records if record.name == 'oncospec.service']
+    assert 'InterfaceError: ' in line
+    assert following.status_code == 200
+
+
+@pytest.mark.usefixtures('loaded', 'reader')
+def test_a_client_error_on_an_open_connection_is_an_internal_problem(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given a read that asks the store wrongly (one argument too many, which the client refuses and the connection
+    stays open), when it is read, then 500 `internal`, not 503 `store-unavailable`, with no detail."""
+
+    async def misuse(connection: PoolConnectionProxy, _state: State) -> str | None:
+        return cast('str | None', await connection.fetchval('select $1::text', 'a', 'b'))
+
+    monkeypatch.setattr(reads, 'release_date', misuse)
+    with TestClient(create_app(), raise_server_exceptions=False, follow_redirects=False) as running:
+        body = assert_problem(running.get(VERSIONS), '/problems/internal')
+
+    assert 'detail' not in body
 
 
 def test_the_contract_lists_exactly_the_problem_types_the_service_answers_with() -> None:
@@ -1008,11 +1067,14 @@ def test_an_encoded_at_sign_is_read_as_the_at_sign(loaded: State) -> None:
 
 TERMINOLOGY_PARTS: Final = {'{t}': 'ncit', '{v}': '26.09d', '{code}': 'C12578', '{id}': 'C12578'}
 REGISTRY_PARTS: Final = {'{id}': '2178126', '{v}': '1'}
+_MAPS: Final = '/terminology/maps/'
+"""Where `{id}` is a map set's, not a value set's."""
 PARTS: Final = {
     'terminology': ('/terminology', TERMINOLOGY_PARTS, '{t}', '', 'n'),
     'version': ('/terminology', TERMINOLOGY_PARTS, '{v}', '', '2'),
     'code': ('/terminology', TERMINOLOGY_PARTS, '{code}', 'C', '1'),
     'valueSet': ('/terminology', TERMINOLOGY_PARTS, '{id}', 'C', '1'),
+    'mapSet': (_MAPS, TERMINOLOGY_PARTS, '{id}', '', 'n'),
     'itemId': ('/registry', REGISTRY_PARTS, '{id}', '', '1'),
     'itemVersion': ('/registry', REGISTRY_PARTS, '{v}', '1111.', '1'),
 }
@@ -1035,21 +1097,29 @@ def _paths_with(parameter: str, value: str) -> list[str]:
     """Every path of the contract that has `parameter`, with `value` there and short values elsewhere."""
     root, short, place, *_ = PARTS[parameter]
     paths = [path for path in contract()['paths'] if path.startswith(root) and place in path]
+    if parameter == 'valueSet':
+        paths = [path for path in paths if not path.startswith(_MAPS)]
     assert paths
-    for name, text in (short | {place: value}).items():
-        paths = [path.replace(name, text) for path in paths]
-    return paths
+    filled: list[str] = []
+    for path in paths:
+        parts = short | ({'{id}': 'ncit-gdc'} if path.startswith(_MAPS) else {}) | {place: value}
+        for name, text in parts.items():
+            path = path.replace(name, text)  # noqa: PLW2901 - one part after the other
+        filled.append(path)
+    return filled
 
 
 def _asked(client: TestClient, path: str) -> Response:
     """`path` asked by its operation: POST with one key on the routes that read by POST, GET with a text on the search,
-    GET on the others, A18 with one code."""
+    with a source on a set's mappings, GET on the others, A18 with one code."""
     if path.endswith((':batchGet', ':replacements')):
         return client.post(path, json={'codes': ['C12578']})
     if path.endswith(':nearby'):
         return client.get(path, params={'codes': 'C12578'})
     if path.endswith(':search'):
         return client.get(path, params={'q': 'neoplasm', 'match': 'any'})
+    if path.startswith('/terminology/maps/') and path.endswith('/maps'):
+        return client.get(path, params={'source': 'C12578'})
     return client.get(path)
 
 

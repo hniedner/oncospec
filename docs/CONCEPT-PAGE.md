@@ -35,18 +35,23 @@ apart below the tree, found by that name.
 
 1. Name, code, semantic type, and its stage (D45): "Active", "Deprecated", "Obsolete" or "Retired", with a mark for all but
    the first, and a second mark for a header and for a provisional or pending concept. For a retired code a notice says
-   when and into what. Under the name stand links to the parents, the first five and the rest on request, and the same
+   when and into what. A concept that others were merged
+   into says under its status what it "took the place of", each code once with its mark and a link, and, for up to five
+   of them, how many data elements still use each, as a link to that list (#205). Under the name stand links to the parents, the first five and the rest on request, and the same
    at the top of a part that fills the window (D46).
    **Below it stand four panes (#206, D48):** the details (point 2), the hierarchy (3), the relations (4) and their graph.
    In a window of 900 by 600 px or more each scrolls by itself. The reader divides them with three grips, by mouse, finger
    or arrow keys: one between details and hierarchy, one between table and graph, and one line between above and below. No
    pane becomes smaller than a quarter. At the start 40 % of the height is above the line, and "Reset the panes" brings
    that back. The panes fill what the window leaves under the name, but are never lower than 34rem, or 44rem in a window
-   under 1,100 px, where the lines wrap more; then the page scrolls. At the start the table shows four or more rows at
+   under 1,100 px, where the lines wrap more; then the page scrolls. At the start the table shows three to five rows at
    1,440 by 900 px and one or two at 1,280 by 720 px, and a large graph leaves some names out: the line between above and
    below, or the button in the pane's corner, gives them their room. The details have no such button, since they are text
    that scrolls. In a smaller window and in print the panes stand one below the other at their own height.
-2. The definition of NCI first, other sources' definitions folded. Synonyms. History, folded.
+2. The definition of NCI first, other sources' definitions folded. Synonyms. Mapped codes and history, folded.
+   **The mapped codes** (#205, D47) are those the release itself states: each value of GDC once, with the fields that have
+   it, and each code of ICD-O-3.2 with its term, the kind of the term and the relation as the release writes it. The line
+   that opens them says how many there are. Entries of ICD-O-3.1 and of other terminologies are counted and not shown.
 3. Hierarchy: one tree (#138), open from the top to the concept along its first paths, one through each parent and at
    least three (D46), with the exact number of paths and of those shown: each is one marked place of the concept in the
    tree. Above it a link leads to all top concepts. More than half of all concepts have
@@ -68,17 +73,36 @@ apart below the tree, found by that name.
    "one of several alternatives", unless it stands in every member of the union and so always holds (four roles in
    26.09d). Only what the release states of the concept itself is shown, not what holds for it through its parents, and
    the page says so.
+   **Data elements** (#205) are a fifth group: those of caDSR's current export that name exactly this concept, labelled NCI Thesaurus or CTCAE (D52), with their
+   statuses and what they use it as, 100 at a time, each a link. The export is named. All are listed at first, also
+   those that caDSR has retired and archived; one button for each role and a switch for the retired ones narrow the list.
+   The related data elements on a data element's own page start the other way round, with the retired ones left out.
+   Data elements that write the code without such a label are not listed; their number is told (63 for C3099), and the
+   button can be pressed for that alone. The number on the button is read after the page stands and never holds it up. Without an export the group says so.
+   Until the list of another role or of the switch is there, the one before stands with its buttons, so the focus stays
+   on the pressed one; where it does not come, the page says so there and offers "Try again".
    "Every member" is every member that has a role: the API numbers the members and does not say how many there are.
    A change of group takes the graph out of the page: the rows chosen, the filter, the
    order and the page come back, the drawing's zoom and moved nodes do not.
 5. The API requests behind the page, folded.
 
-**Search** (#42; the owner agreed to it from three pictures on 2026-12-29). The concepts with any of the words typed
-in one of their names, in the order of the API: name and code, status, semantic type, number of children, and "found
-by another of its names" where a synonym matched best. Above them stands how words are compared. Twenty rows, and a
-button for twenty more; no page numbers, since the API reads a page only from the one before it, and no sorting or
-filter, which would act on the rows shown alone. The total is told as "concepts with at least one of the words",
-because it is no number of useful results. Back from a concept finds the rows as they were left.
+**Search** (#42; the owner agreed to it from three pictures on 2026-12-29). The concepts with the words typed in their
+names, in the order of the API: name and code, status, semantic type, number of children, and "found by another of its
+names" where a synonym matched best. Above them stands which way the words were matched. Twenty rows, and a button for
+twenty more; no page numbers, since the API reads a page only from the one before it, and no sorting or filter, which
+would act on the rows shown alone. Back from a concept finds the rows as they were left.
+
+- **All of the words first** (#205, D54). A text of several words finds the concepts with a name that holds all of
+  them, and the total is told as "concepts with all of the words". A link "Show also those with some of the words", with
+  their number once it has come, writes `&words=some` into the address; where they are no more, there is no link. The
+  choice belongs to its text: a stage, another release, Back and "Copy link" keep it, the next text does not.
+- **Where no concept has all of them** (at the stages shown), the page says "No active concept has all of these words in
+  one name. These have some of them." and shows those with any of them, told as "concepts with at least one of the
+  words", which is no number of useful results. A text of one word is searched so at once.
+- **A search by meaning** compares any of the words and says that a concept need not have all of them. Where it does not
+  answer, the words are searched by the two rules above.
+- **What is typed is not changed without saying so.** Under "How is this ordered?": "Letter case and accents make no
+  difference, and signs separate words, so “IL-2” is searched as “IL” and “2”."
 
 - **One field for both.** A text that begins with a code opens its concept, but only where the release or its history
   knows the code: "C3" and "C1 Esterase Inhibitor" are names in NCIt. Two names of 26.09d are the code of another
@@ -93,9 +117,12 @@ obsolete or retired, and only an active one is for new work.
   "Active", "+ deprecated", "+ obsolete" and "+ retired". Each step shows the ones before it too. The step stands in the
   address (`&upto=retired`; nothing for active alone) and stays from one search to the next. "+ deprecated" is there only
   where this search has such a concept, or the address asks for that step: no concept of 26.09d has reached it.
-- **A line says what is left out,** by words: "Left out: 7 obsolete and 119 retired concepts with at least one of the
-  words", or "Nothing is left out." The numbers are `total` of the search by words, one request for each stage left out,
+- **A line says what is left out,** by words, counted as the results are (with all of the words, or with at least one):
+  "Left out: 7 obsolete and 119 retired concepts with at least one of the words", or "Nothing is left out." A search by meaning leaves out more than the words tell, so there it says "Left out:
+  deprecated, obsolete and retired concepts; none of them has one of the words." The numbers are `total` of the search by words, one request for each stage left out,
   which the results do not wait for. Where that search is not built, the line names the stages without numbers.
+- **A search by meaning that does not answer now** gives what the words find instead. The page says so above the results and
+  offers to try again; the next visit asks by meaning again.
 - **A concept whose preferred name is exactly the text typed,** letter case aside, stands above the results also where its
   stage is left out, marked and with "shown because its name is what you typed". Typing its code opens its page, as before.
   The requests of the line bring it: a name equal to the text comes first in each.
@@ -120,6 +147,10 @@ there.
 Every page that shows content names its release, carries the licence with its attribution (the history route's, which
 names the history file, where history is shown), and says that OncoSpec is no NCI service. What the release lacks is
 said to be absent, never filled in.
+
+Only the concept itself, or the data element itself, can fail its page. A part beside it that does not come (history,
+paths, parents, children; object class, property, value domain) says so in its own place with "Try again", and the page
+says nothing that only that part could tell: no "none", no "top concept", no count, and no graph without both lists.
 
 **The graph** shows the concept in the middle, its parents above it and its children in columns at both sides, by name
 alone. The code and the number of children of a chosen concept stand in a line under the graph. A parent has a mark of
@@ -151,7 +182,7 @@ A page's address is the API's address of the same thing, without `/terminology`:
 
   | Name     | Values                                                                    | Default              |
   | -------- | ------------------------------------------------------------------------- | -------------------- |
-  | `group`  | `roles`, `associations`, `others`                                         | parents and children |
+  | `group`  | `roles`, `associations`, `others`, `data-elements`                        | parents and children |
   | `filter` | text, at most 200 characters                                              | none                 |
   | `order`  | `relation`, `name`, `type`, `children`, with `-` before it for descending | the API's order      |
   | `page`   | a whole number from 1                                                     | 1                    |
@@ -178,12 +209,20 @@ A page's address is the API's address of the same thing, without `/terminology`:
     related" holds the table's "no primary concept" too. Of the value domains, "same" holds the same domain and the same
     meanings; "overlap" holds "all these meanings and more", "part of these meanings", "half or more in common" and "same
     kind of entry".
-  - **Not asked for:** data elements that are retired and archived are not listed; the API has them with `retired=include`.
-    A change of the release keeps the data element and drops the choice, since the words can differ in another release.
+  - **Retired and archived ones** are left out at first, since a data element's relatives are for reuse. The switch "Hide
+    what caDSR has retired and archived (N)", on at first, says how many and shows them: counts, groups and list follow
+    it, and a shown one carries its status. N is the difference of two reads of the counts; the second is made after the
+    first and holds nothing up. Where only retired ones are related, the page does not say that none is.
+  - A change of the release keeps the data element and drops the choice, since the words can differ in another release.
 - **Group, filter, order and page do not go along** to the next concept, through a search, or to another release. Filter, order and page are those of the parents and children; the other groups' own are not in the address.
 - **The switch of a search goes along** to the next search and to another release, and not to a concept's page. Turning it
   writes the address without a step in the browser's history; the results stay as they are.
-- **Not in it:** the places of the grips, and what was opened or moved in the graph.
+- **Not in it:** the places of the grips, what was opened or moved in the graph, the role and the switch of the list of
+  data elements that use a concept, and the switch of the related data elements.
+- **What Back and Forward bring back,** held in memory until the page is loaded anew: the role, the switch and the rows
+  added of the data elements that use a concept; the opened permissible values; the switch and the rows of the related
+  data elements; the place in the details' and the table's pane. A link followed anew begins fresh. What was opened in
+  the hierarchy is not brought back, nor its place.
 - **While the reader types a filter** the address is written at most four times a second: WebKit refuses more than 100
   writes in 10 seconds, and then follows no link (#119).
 - **What the server answers.** A page is one built shell. The server gives it for `/` and for a GET whose first part has

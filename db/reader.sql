@@ -6,6 +6,8 @@
 --
 -- What binds a holder of the reader's credentials is what is revoked here and what only a superuser may change
 -- (db/reader-role.sql): a session setting such as default_transaction_read_only is theirs to switch off.
+-- Like every PostgreSQL login role, the reader can also always change its own password and its own stored defaults and
+-- end its own sessions; no grant withdraws that.
 alter default privileges for role :"loader" grant usage on schemas to :"reader";
 alter default privileges for role :"loader" grant select on tables to :"reader";
 -- Every role (PUBLIC) may by default connect and make temporary tables, which a read-write transaction may fill.

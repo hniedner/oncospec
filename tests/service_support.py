@@ -62,6 +62,7 @@ PROBLEMS: Final = {
     '/problems/unknown-state': (404, 'Unknown content state'),
     '/problems/unknown-concept': (404, 'Unknown concept'),
     '/problems/unknown-value-set': (404, 'Unknown value set'),
+    '/problems/unknown-map-set': (404, 'Unknown map set'),
     '/problems/unknown-registry-item': (404, 'Unknown registry item'),
     '/problems/history-not-published': (404, 'History not published'),
     '/problems/search-not-built': (404, 'Search not built'),

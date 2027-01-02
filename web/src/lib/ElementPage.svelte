@@ -3,15 +3,16 @@
 	import type { Api } from './api.svelte';
 	import { counted } from './concept';
 	import CopyButtons from './CopyButtons.svelte';
-	import { itemOf, questionsOf, type Choice, type DataElement, type Parts } from './element';
+	import { itemOf, questionsOf, type Choice, type DataElement, type Parts, type PartsRead } from './element';
 	import ElementPart from './ElementPart.svelte';
 	import PermissibleValues from './PermissibleValues.svelte';
+	import { enteredWithout } from './related';
 	import Requests from './Requests.svelte';
 
 	interface Props {
 		release: Release;
 		element: DataElement;
-		parts: Parts;
+		parts: PartsRead;
 		exported: string;
 		api: Api;
 		asked: string[];
@@ -19,16 +20,22 @@
 		choice: Choice;
 		onchoice: (choice: Choice) => void;
 	}
-	let { release, element, parts, exported, api, asked, address, choice, onchoice }: Props = $props();
+	let { release, element, parts: read, exported, api, asked, address, choice, onchoice }: Props = $props();
 
 	let item = $derived(itemOf(element));
 	let name = $derived(element.longName ?? item);
 	let { workflowStatus, registrationStatus, context } = $derived(element);
 	let questions = $derived(questionsOf(element));
+	let parts: Parts = $derived({
+		objectClass: read.objectClass.value?.objectClass,
+		property: read.property.value?.property,
+		valueDomain: read.valueDomain.value?.valueDomain
+	});
 	let { objectClass, property, valueDomain } = $derived(parts);
 
-	const values = ({ valueCount, type }: NonNullable<Parts['valueDomain']>) =>
-		valueCount || type === 'Enumerated' ? counted(valueCount, 'permissible value', 'permissible values') : 'free entry';
+	const values = (domain: NonNullable<Parts['valueDomain']>) =>
+		(domain.valueCount ? undefined : enteredWithout(domain)) ??
+		counted(domain.valueCount, 'permissible value', 'permissible values');
 	let entered = $derived(
 		valueDomain &&
 			[valueDomain.type, valueDomain.datatype, valueDomain.unitOfMeasure, values(valueDomain)]
@@ -63,15 +70,27 @@
 {#each questions as question, at (at)}<p class="text"><span class="quiet">Question:</span> {question}</p>{/each}
 
 <div class="parts">
-	<ElementPart {release} title="Object class" part={objectClass} concepts={objectClass?.concepts} />
-	<ElementPart {release} title="Property" part={property} concepts={property?.concepts} />
-	<ElementPart {release} title="Value domain" part={valueDomain} concepts={valueDomain?.representation?.concepts}>
+	<ElementPart
+		{release}
+		title="Object class"
+		read={read.objectClass}
+		part={objectClass}
+		concepts={objectClass?.concepts}
+	/>
+	<ElementPart {release} title="Property" read={read.property} part={property} concepts={property?.concepts} />
+	<ElementPart
+		{release}
+		title="Value domain"
+		read={read.valueDomain}
+		part={valueDomain}
+		concepts={valueDomain?.representation?.concepts}
+	>
 		<p class="quiet">{entered}</p>
 	</ElementPart>
 </div>
 
 {#if element.valueDomain && valueDomain?.valueCount}
-	<PermissibleValues {release} domain={element.valueDomain} {api} />
+	<PermissibleValues {release} {item} {exported} domain={element.valueDomain} {api} />
 {/if}
 
 <section aria-labelledby="related">
@@ -83,6 +102,12 @@
 			{release}
 			{item}
 			{parts}
+			came={{
+				'object-class': read.objectClass.came,
+				property: read.property.came,
+				'value-domain': read.valueDomain.came
+			}}
+			{exported}
 			inDomain={Boolean(element.valueDomain)}
 			{api}
 			{choice}
