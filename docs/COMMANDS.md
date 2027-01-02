@@ -15,6 +15,8 @@ Every command of the project with its explanation. Those needed each time are al
   the uncommitted `.env` (README, "Run it locally"). The tests need it and fail without it.
 - `uv run --env-file .env pytest --cov` runs the tests with branch coverage (at least 95 %); CI also runs
   `uv run diff-cover coverage.xml --compare-branch=<base> --fail-under=95` on a pull request.
+- `tests/test_call_counts.py` records how many SQL statements each route sends, over N and 2N rows; a change of a number
+  is made in its table `SENT`, where a reviewer sees it.
 - `uv run --env-file .env mutmut run`, then `uv run mutmut results`: stock mutation testing of `src/` and
   `scripts/`, run before a pull request that changes them merges; its survivors are triaged
   in the pull request. It forks each mutant from a fork server (`process_isolation` in
