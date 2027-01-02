@@ -33,7 +33,7 @@ select state.manifest->'history', case when coalesce(event.position, 0) = 0 then
             order by old.document->>'date', length(old.code), old.code)
         from {schema}.history old
         left join {schema}.concepts was on was.code = old.code
-        -- A scan of the whole table: the index on the reference comes with a later change of the table layout.
+        -- Found by the index on the reference of a merge (table layout 6).
         where old.document->>'action' = 'merge' and old.document->>'reference' = $3 and old.code <> $3) end
 from oncospec.states state
 left join {schema}.concepts held on held.code = $3
