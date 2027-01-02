@@ -1,6 +1,6 @@
 // The answers of B6 in the shape of spec/openapi.yaml, for the tests. Every name is invented.
 import type { components } from './api-types';
-import type { Role, Use } from './uses.svelte';
+import type { Role, Use, UseBelow } from './choice.svelte';
 
 export const use = (id: number, roles: Role[], changed: Partial<Use> = {}): Use => ({
 	id: String(id),
@@ -44,3 +44,41 @@ export function usesOf(all: Use[], listed = all, next: string | null = null): co
 		nextCursor: next && 'c'
 	};
 }
+
+/** A use of a narrower concept, or of the one asked for where no name is given. */
+export const match = (
+	code: string,
+	name: string | undefined,
+	role: Role,
+	value?: string
+): UseBelow['uses'][number] => ({
+	concept: { code, ...(name === undefined ? {} : { name }) },
+	match: code === 'C9' ? 'exact' : 'narrower',
+	role,
+	item: { id: '7', version: '1' },
+	...(value === undefined ? {} : { value })
+});
+
+/** A page of the data elements that use C9 or a concept below it. */
+export const belowOf = (
+	dataElements: UseBelow[],
+	total = dataElements.length,
+	next: string | null = null
+): components['schemas']['UsagePage'] => {
+	const { state, license } = usesOf([]);
+	return {
+		state,
+		license,
+		hierarchyOf: {
+			terminology: 'ncit',
+			version: '26.09d',
+			license: { spdx: 'CC-BY-4.0', url: 'https://example.invalid/', attribution: 'NCIt', statedBy: 'a test' }
+		},
+		concept: { code: 'C9', check: { stage: 'active', name: 'Anatomy' } },
+		includeDescendants: true,
+		total,
+		dataElements,
+		next,
+		nextCursor: next && 'c'
+	};
+};

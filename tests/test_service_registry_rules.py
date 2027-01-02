@@ -204,6 +204,33 @@ ROUTES: Final = (
     CONCEPT_USES,
     *B7_ROUTES,
 )
+USAGE_ROUTES: Final = (
+    Route(
+        'use of a concept',
+        '/semantic/usage',
+        '',
+        'S4',
+        '',
+        'used_by',
+        'listUsage',
+        'headUsage',
+        checked=True,
+        query='concept=C900001',
+    ),
+    Route(
+        'uses in a data element',
+        '/semantic/usage/{id}@{v}',
+        '2178126@1',
+        'S4',
+        'data element',
+        'concept_usage',
+        'listUsesInDataElement',
+        'headUsesInDataElement',
+        checked=True,
+        query='concept=C900001',
+    ),
+)
+"""The routes that answer from the export and a release together, and so have no answer without a release."""
 ITEM_ROUTES: Final = tuple(route for route in ROUTES if route.names_an_item)
 CHECKED_ROUTES: Final = tuple(route for route in ROUTES if route.checked)
 
@@ -213,7 +240,8 @@ def _named(route: Route) -> str:
 
 
 every_route = pytest.mark.parametrize('route', ROUTES, ids=_named)
-every_checked_route = pytest.mark.parametrize('route', CHECKED_ROUTES, ids=_named)
+every_checked_route = pytest.mark.parametrize('route', (*CHECKED_ROUTES, *USAGE_ROUTES), ids=_named)
+every_route_and_use = pytest.mark.parametrize('route', (*ROUTES, *USAGE_ROUTES), ids=_named)
 
 
 @pytest.fixture
@@ -439,7 +467,7 @@ def test_without_a_current_export_the_route_is_an_unknown_state(
     assert 'state' not in body
 
 
-@every_route
+@every_route_and_use
 @pytest.mark.parametrize('layout', [5, 6, 8], ids=['two earlier', 'the one before', 'a later one'])
 def test_an_export_in_another_table_layout_is_not_implemented(
     registry: TestClient, database: Database, route: Route, layout: int
@@ -499,7 +527,7 @@ def test_a_read_past_the_limit_of_its_operation_is_unavailable_with_its_state(
     _ = answered(registry, route.path)
 
 
-@pytest.mark.parametrize('operation', ['B2', 'B3', 'B4', 'B6', 'B7', 'B14'])
+@pytest.mark.parametrize('operation', ['B2', 'B3', 'B4', 'B6', 'B7', 'B14', 'S4'])
 def test_the_limits_list_two_seconds_for_each_registry_operation(registry: TestClient, operation: str) -> None:
     limits = answered(registry, '/platform/limits')['limits']
 
@@ -510,8 +538,8 @@ def test_the_limits_list_two_seconds_for_each_registry_operation(registry: TestC
 
 # --- headers, methods ----------------------------------------------------------------------------------------------
 
-READS: Final = [(route, '') for route in ROUTES] + [
-    (route, f'terminology=ncit@{FIXTURE_VERSION}') for route in CHECKED_ROUTES
+READS: Final = [(route, '') for route in (*ROUTES, *USAGE_ROUTES)] + [
+    (route, f'terminology=ncit@{FIXTURE_VERSION}') for route in (*CHECKED_ROUTES, *USAGE_ROUTES)
 ]
 
 
@@ -618,7 +646,7 @@ def test_no_answer_of_a_registry_route_grants_cross_origin_access(
     assert [name for name in response.headers if name.startswith('access-control-')] == []
 
 
-@every_route
+@every_route_and_use
 @pytest.mark.parametrize('method', ['OPTIONS', 'POST', 'PUT', 'DELETE'])
 def test_a_method_other_than_get_and_head_is_not_allowed_and_no_preflight_is_granted(
     registry: TestClient, route: Route, method: str
@@ -635,7 +663,7 @@ def test_a_method_other_than_get_and_head_is_not_allowed_and_no_preflight_is_gra
 # --- the contract --------------------------------------------------------------------------------------------------
 
 
-@every_route
+@every_route_and_use
 def test_the_contract_names_the_operations_of_a_registry_route_with_a_key_that_is_switched_off(route: Route) -> None:
     """Given the contract, then each route's GET and HEAD are its operation's under their operation ids, and each takes
     no key or a `registryKey`, an API key in a header: the empty requirement is what switches it off."""

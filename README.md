@@ -4,21 +4,21 @@ A local implementation of the target-state API for NCI Thesaurus (EVS) and caDSR
 terminology, registry, the bridge between them, and the platform functions they share. The
 target is the one the NCI SIP MCP project specifies.
 
-**Status:** the foundations and milestone 1.1 are built, and part of 1.3. An NCIt release and a caDSR export build
-into content states and load into PostgreSQL. `oncospec serve` answers for NCIt: its terminologies and versions (A1),
-a concept (A2) and a batch of them (A3), the hierarchy (A4), its top concepts (A17) and what stands one step around up
-to three concepts (A18), relationships (A5) and their kinds (A6), a code's history and its replacements (A7), a search
-by the words of the names (A8, with `--search`), value sets (A9), the closed lists of concept statuses and semantic
-types (A16), and the loaded states and the service's limits (P1, P5). For caDSR it answers a data element and its
-versions (B2), its parts (value domain, data element concept, object class, property, value meaning) and what uses
-each (B3), the values of a value domain (B4), the concepts of parts and values checked against NCIt, the lists of
-contexts, statuses and classification schemes the export uses (B7), the data elements that use an NCIt concept (B6),
-and the data elements related to one, with their counts (B14). It answers the mappings that NCIt itself carries to GDC
-and to ICD-O-3 3.2 (A10), and the search by words and meaning (S1, with `--meaning`). Five operations of the scope are
-not served yet: completion of typed text (A15), a search for data elements by words or long name (B5), the use of a
-concept and its descendants in data elements (S4), finding the permissible value and concept of a stored value (S5),
-and the list of registry references that a release has retired or lacks (S7). There is no release yet. The milestones
-on GitHub hold the plan. This is an independent project; it is not an NCI service and holds no content of its own.
+**Status:** the foundations and milestone 1.1 are built, and part of 1.3. An NCIt release and a caDSR export build into
+content states and load into PostgreSQL. `oncospec serve` answers for NCIt: its terminologies and versions (A1), a
+concept (A2) and a batch of them (A3), the hierarchy (A4), its top concepts (A17) and what stands one step around up to
+three concepts (A18), relationships (A5) and their kinds (A6), a code's history and its replacements (A7), a search by
+the words of the names (A8, with `--search`), value sets (A9), the closed lists of concept statuses and semantic types
+(A16), and the loaded states and the service's limits (P1, P5). For caDSR it answers a data element and its versions
+(B2), its parts (value domain, data element concept, object class, property, value meaning) and what uses each (B3), the
+values of a value domain (B4), the concepts of parts and values checked against NCIt, the lists of contexts, statuses
+and classification schemes the export uses (B7), the data elements that use an NCIt concept (B6), also with every
+concept below it, each with what it uses and the value it stores (S4), and the data elements related to one, with their
+counts (B14). It answers the mappings that NCIt itself carries to GDC and to ICD-O-3 3.2 (A10), and the search by words
+and meaning (S1, with `--meaning`). Four operations of the scope are not served yet: completion of typed text (A15), a
+search for data elements by words or long name (B5), finding the permissible value and concept of a stored value (S5),
+and the list of registry references that a release has retired or lacks (S7). There is no release yet. The milestones on
+GitHub hold the plan. This is an independent project; it is not an NCI service and holds no content of its own.
 Everything it serves is built from files that EVS and caDSR publish.
 
 ## Where things are
@@ -287,12 +287,13 @@ uv run python -m scripts.compare_registry_routes data/cadsr/2026-07-01/releasedC
   registry-routes.json --base-url http://127.0.0.1:8000
 ```
 
-S4's check runs the usage join on the two states, its query set fixed by rule, against a reading of the state files,
-timed against D5's 300 ms a page (the script's docstring has the rules; its run is in `docs/evidence/`):
+S4's check walks the use of concepts and of those below them through HTTP, for questions fixed by rule, against the
+state files, and times the pages with four callers at once (the script's docstring has the rules; its run is in
+`docs/evidence/`), with the service started on a database that holds both states:
 
 ```bash
-PGDATABASE=oncospec_full uv run --env-file .env python -m scripts.check_s4 \
-  data/states/ncit-26.09d data/states/cadsr-2026-07-01 s4.json
+uv run python -m scripts.check_s4 data/states/ncit-26.09d data/states/cadsr-2026-07-01 s4.json \
+  --base-url http://127.0.0.1:8000
 ```
 
 B6's check walks the data elements that use a concept through HTTP, for codes fixed by rule, against the same files

@@ -844,3 +844,58 @@ test('after Back the role, the switch, the added rows and the place in the list 
 	await expect(hideRetired(page)).toBeChecked();
 	await expect.poll(() => tablePane(page).evaluate((pane) => pane.scrollTop)).toBe(left);
 });
+
+test('the switch for narrower concepts lists which concept matched, by keyboard and on a narrow screen', async ({
+	page
+}) => {
+	await manyUses(page);
+
+	await page.route(/\/semantic\/usage\?concept=C15/, (route) =>
+		route.fulfill({
+			json: {
+				total: 1,
+				dataElements: [
+					{
+						id: '2006895',
+						version: '1',
+						longName: 'Patient Other Identifier Number',
+						workflowStatus: 'RELEASED',
+						usesTotal: 12,
+						uses: [
+							{ concept: { code: 'C15', name: 'Anatomy' }, match: 'exact', role: 'property' },
+							{
+								concept: { code: 'C620', name: 'Linked Lesion' },
+								match: 'narrower',
+								role: 'value meaning',
+								value: 'A'.repeat(255)
+							}
+						],
+						allUses: '/semantic/usage/2006895@1?concept=C15'
+					}
+				],
+				next: null,
+				nextCursor: null
+			}
+		})
+	);
+	await page.goto(`${at('C15')}?group=data-elements`);
+	const narrower = page.getByRole('checkbox', { name: 'Include narrower concepts (1)' });
+	await narrower.focus();
+
+	await page.keyboard.press('Space');
+
+	await expect(usedRows(page)).toHaveCount(1);
+	await expect(narrower).toBeFocused();
+	await expect(usedRows(page)).toContainText('This concept: Property');
+	await expect(usedRows(page)).toContainText('and 10 more uses');
+	expect(await findings(page), 'light').toEqual([]);
+	await page.setViewportSize({ width: 320, height: 640 });
+	await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+	await usedBy(page).getByRole('link', { name: 'Linked Lesion' }).click();
+	await expect(heading(page)).toContainText('Linked Lesion');
+
+	await page.goBack();
+
+	await expect(narrower).toBeChecked();
+	await expect(usedRows(page)).toHaveCount(1);
+});

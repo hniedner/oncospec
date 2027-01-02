@@ -2422,6 +2422,23 @@ compression, rate limits and a status page, which come with the cloud version (D
 
 ## D56 · The use of a concept and of the concepts below it (coordinator, advisor agreeing, 2027-01-01)
 
+S4 answers which data elements use a concept or, with `includeDescendants=true`, any concept below it in the hierarchy
+of a named NCIt release (#230; CRh-SSIS-01 and 02). B6 stays the list for one exact code.
+
+- **A row is a data element version, and it says why it is there:** the concept that matched, whether that is the one
+  asked for (`exact`) or a narrower one, its role, and the object class, property, representation or value meaning that
+  holds it. The uses of the concept asked for come first, so that a shortened row never hides an exact match.
+- **Three additions to the catalogue's form:**
+  - **The stored value.** A use through a value meaning names the permissible value that the data element stores for it,
+    which the SSIS queries `values-exact` and `values-descendants` give today. A meaning that stands for several values
+    gives one use for each.
+  - **The status filters of B6,** with the same names, values and refusals.
+  - **A second address, `/semantic/usage/{id}@{v}`.** A data element can have more than a thousand uses below a broad
+    concept: 1,230 at most below C20189, its stored values counted. So a row shows the first 10 with `usesTotal`, and
+    `allUses` names the second address, which gives all of them, 100 a page. Nothing is cut without its number.
+- **No answer without a release.** Without one nothing says what is narrower. A concept that the release lacks is
+  refused, also where a data element names its code; B6 lists those.
+- **Without `includeDescendants` the list is B6's,** which a test and the check hold.
 - **Table layout 7 of the registry.** The built state does not change; it is loaded again, into a new database. The
   loader derives two things more, because reading them from the export's documents does not keep D6's time limit for a
   broad concept:
@@ -2431,3 +2448,7 @@ compression, rate limits and a status page, which come with the cloud version (D
     alone. `main` says whether the export marks the code as primary in that role. The code stays text, as in the
     hierarchy it is joined with. A load ends with a `vacuum` of this table, or of NCIt's closure: without the two,
     counting the data elements of the broadest concept took twice as long (115 against 57 ms, one caller, busy Mac).
+- **The limit for the broadest concept,** the question left open at D13 (#34), needs no bound by role or depth, and the total
+  stays exact. SIZES
+- **On a concept's page** the switch "Include narrower concepts" stands in the list of data elements
+  (`docs/CONCEPT-PAGE.md`).

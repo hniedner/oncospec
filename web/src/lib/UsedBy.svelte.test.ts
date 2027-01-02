@@ -4,7 +4,7 @@ import { Api } from './api.svelte';
 import { Divided } from './divided.svelte';
 import RelationsSection from './RelationsSection.svelte';
 import { way } from './way';
-import { use, usesOf } from './uses.support';
+import { belowOf, match, use, usesOf } from './uses.support';
 
 const FIRST = '/registry/data-elements?concept=C9&terminology=ncit@26.09d';
 const ALL = [
@@ -15,11 +15,12 @@ const ALL = [
 ];
 const problem = (type: string, status: number) => Response.json({ type: `/problems/${type}` }, { status });
 
-/** The section of C9, with the group of its data elements open; `answer` answers what is asked of them. */
-function section(answer: (path: string) => Response | Promise<Response>) {
+/** The section of C9 with `narrower` children, the group of its data elements open; `answer` answers what is asked of
+ *  them. */
+function section(answer: (path: string) => Response | Promise<Response>, narrower = 0) {
 	const asked: string[] = [];
 	const fetcher = (path: string) => {
-		if (!path.startsWith('/registry/'))
+		if (!/^\/(registry|semantic)\//.test(path))
 			return Promise.resolve(Response.json({ relationships: [], total: 0, next: null }));
 		asked.push(path);
 		return Promise.resolve(answer(path));
@@ -29,7 +30,7 @@ function section(answer: (path: string) => Response | Promise<Response>) {
 		concept: { code: 'C9', name: 'Anatomy', stage: 'active' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
-		children: { items: [], total: 0, next: null },
+		children: { items: [], total: narrower, next: null },
 		api: new Api(fetcher as unknown as typeof fetch),
 		divided: new Divided(),
 		view: { group: 'data-elements', filter: '', order: '', page: 1, unknown: [] },
@@ -311,4 +312,121 @@ test('a next page that the changed export refuses is said to be that', async () 
 
 	expect((await screen.findByRole('alert')).textContent).toBe('caDSR’s export has changed since this list was read.');
 	expect(button('Load the page again')).toBeTruthy();
+});
+
+const BELOW = '/semantic/usage?concept=C9&terminology=ncit@26.09d&includeDescendants=true';
+const SWITCH = /^Include narrower concepts/;
+const element = (id: number) => ({ id: String(id), version: '1', longName: `Widget ${String(id)}` });
+const MORE = {
+	...element(2),
+	usesTotal: 1230,
+	uses: [match('C31', 'Limb', 'property')],
+	allUses: '/semantic/usage/2@1'
+};
+const MATCHED = [
+	{
+		...element(1),
+		workflowStatus: 'RELEASED',
+		usesTotal: 4,
+		uses: [
+			match('C9', 'Anatomy', 'object class'),
+			match('C31', 'Limb', 'property'),
+			match('C31', 'Limb', 'value meaning', 'arm'),
+			match('C32', undefined, 'value meaning', 'leg')
+		],
+		allUses: null
+	},
+	MORE
+];
+const below = (path: string) => {
+	if (path === BELOW) return Response.json(belowOf(MATCHED, 1500, '/semantic/next'));
+	if (path === '/semantic/next') return Response.json(belowOf([{ ...MORE, ...element(3) }], 1500));
+	if (path === '/registry/workflow-statuses')
+		return Response.json({
+			workflowStatuses: [
+				{ value: 'DRAFT NEW', count: 1 },
+				{ value: 'RETIRED ARCHIVED', count: 1 }
+			]
+		});
+	return path.startsWith(BELOW) ? Response.json(belowOf(MATCHED.slice(0, 1))) : served(path);
+};
+
+test('with narrower concepts each row says which concept matched, as what, and by which value', async () => {
+	const asked = section(below, 2);
+	const narrower = await screen.findByRole('checkbox', { name: 'Include narrower concepts (1,500)' });
+	expect(rows()).toHaveLength(100);
+
+	await fireEvent.click(narrower);
+
+	await waitFor(() => {
+		expect(rows()).toEqual([
+			'Widget 1 1@1 RELEASED This concept: Object classLimb: Property, Value “arm”C32: Value “leg”',
+			'Widget 2 2@1 Limb: Property and 1,229 more uses; the data element’s page has them all'
+		]);
+	});
+	expect(screen.getAllByRole('link', { name: 'Limb' })[0]?.getAttribute('href')).toBe('/ncit@26.09d/concepts/C31');
+	expect(screen.getByText('2 of 1,500 data elements')).toBeTruthy();
+	expect(document.body.textContent).toContain('name this concept or one below it.');
+	expect(asked).toEqual([FIRST, BELOW]); // the number and the list are one read
+
+	await fireEvent.click(button('Show 100 more'));
+	expect(await screen.findByText('Widget 3')).toBeTruthy();
+	await fireEvent.click(narrower);
+	await waitFor(() => {
+		expect(rows()).toHaveLength(100);
+	});
+	expect(asked).toEqual([FIRST, BELOW, '/semantic/next']);
+});
+
+test('with narrower concepts a role and the switch for the retired still narrow the list, without numbers', async () => {
+	const asked = section(below, 2);
+	await fireEvent.click(await screen.findByRole('checkbox', { name: SWITCH }));
+	await screen.findByText('2 of 1,500 data elements');
+	const roles = within(screen.getByRole('group', { name: 'Used as' }));
+	expect(roles.getAllByRole('button').map(words)).toEqual([
+		'All',
+		'Object class',
+		'Property',
+		'Representation',
+		'Value'
+	]);
+
+	await fireEvent.click(button('Representation'));
+	await screen.findByText('1 data element');
+	await fireEvent.click(screen.getByRole('checkbox', { name: 'Hide what caDSR has retired and archived' }));
+	await waitFor(() => {
+		expect(asked.at(-1)).toBe(`${BELOW}&roles=representation&workflowStatus=DRAFT%20NEW&workflowStatus=none`);
+	});
+});
+
+test('a concept that no data element names itself still opens its list, for those of narrower ones', async () => {
+	section((path) => (path === FIRST ? Response.json(usesOf([])) : below(path)), 2);
+	const group = await screen.findByRole('button', { name: 'Data elements (0)' });
+	expect(group.getAttribute('aria-disabled')).toBeNull();
+
+	await fireEvent.click(await screen.findByRole('checkbox', { name: SWITCH }));
+
+	expect(await screen.findByText('Widget 2')).toBeTruthy();
+});
+
+test('where the number does not come the switch stands without one, and the list can be tried again', async () => {
+	let away = true;
+	section((path) => (away && path === BELOW ? problem('store-unavailable', 503) : below(path)), 2);
+	const narrower = await screen.findByRole('checkbox', { name: 'Include narrower concepts' });
+
+	await fireEvent.click(narrower);
+	expect((await screen.findByRole('alert')).textContent).toContain('did not come');
+	away = false;
+	await fireEvent.click(button('Try again'));
+
+	expect(await screen.findByText('2 of 1,500 data elements')).toBeTruthy();
+	expect(await screen.findByRole('checkbox', { name: 'Include narrower concepts (1,500)' })).toBeTruthy();
+});
+
+test('a concept without narrower ones has no switch for them, and nothing is asked', async () => {
+	const asked = section(below);
+	await screen.findByText('Widget 1');
+
+	expect(screen.queryByRole('checkbox', { name: SWITCH })).toBeNull();
+	expect(asked).toEqual([FIRST]);
 });
