@@ -7,7 +7,7 @@ the store (D8): a reader reflects them and declares nothing twice.
 
 A state is of one of two kinds, named by its manifest: a terminology (`"terminology": "ncit"`, written by
 `oncospec.ncit.build` in format 4, loaded as table layout 5) or a registry (`"registry": "cadsr"`, written by
-`oncospec.cadsr.build` in format 2, loaded as table layout 5). `load` reads only those, opens the files the format
+`oncospec.cadsr.build` in format 3, loaded as table layout 6). `load` reads only those, opens the files the format
 names, and streams their rows to the server by client-side COPY while it hashes them, so the bytes checked are the
 bytes sent and the server never reads the directory (which the builder makes readable by its owner only). The whole
 load is one transaction: the catalogue row, the schema, the tables and the rows commit together or not at all. A state
@@ -16,7 +16,7 @@ already loaded is refused, and so is another build of the same version: a publis
 Before the transaction, every entry of the directory must be a regular file (a symbolic link, a FIFO or a directory in
 a file's place is refused), the manifest's version must be one its builder writes (`oncospec.ncit_release` for NCIt; a
 calendar day for caDSR), and the state's own record of its source must name the manifest's source and version: NCIt's
-`release.json` by its terminology and version, caDSR's `export.json` by the day its members' names carry.
+`release.json` by its terminology and version, caDSR's `export.json` by the day in its first member's name.
 
 The catalogue is created where it is missing and never altered. One of another shape, made by an earlier version of
 this module, is refused by the loader and by the service, which name the remedy: a new database (#32).
@@ -52,8 +52,9 @@ if TYPE_CHECKING:
 TERMINOLOGY_LAYOUT = 5
 """The table layout this loader writes for an NCIt state; a reader states the layouts it can read and refuses the
 others."""
-REGISTRY_LAYOUT = 5
-"""The table layout this loader writes for a caDSR state."""
+REGISTRY_LAYOUT = 6
+"""The table layout this loader writes for a caDSR state. Layout 6 has the tables of layout 5, derived from a state of
+format 3: a service that reads by D52's rule refuses what was derived by the rule before it."""
 
 _MANIFEST = 'manifest.json'
 _CURRENT = 'current'
@@ -271,7 +272,7 @@ def _release_names(record: dict[str, object]) -> tuple[object, object]:
 
 def _export_names(record: dict[str, object]) -> tuple[object, object]:
     """The registry and version a caDSR state's `export.json` records: the day its members' names carry, if they are
-    names of a caDSR export of one day."""
+    names of one run of a caDSR export."""
     try:
         names = [cast('dict[str, object]', member)['name'] for member in cast('list[object]', record['members'])]
         return 'cadsr', cadsr.export_day(cast('list[str]', names))
@@ -316,7 +317,7 @@ _KINDS: Final = {
     ),
     'registry': _Kind(
         sources=('cadsr',),
-        format=2,
+        format=3,
         layout=REGISTRY_LAYOUT,
         files={f'{table}.jsonl': table for table in (*_ITEMS, 'permissible_values', 'concept_usage')}
         | {'export.json': 'export'},

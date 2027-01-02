@@ -31,6 +31,7 @@ from oncospec.service.registry import Shape
 from oncospec.service.registry import shaped
 from oncospec.service.terminology import TERMINOLOGY
 from oncospec.service.terminology import license_of
+from oncospec.stages import STAGES
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -103,10 +104,10 @@ async def continued(
 
 
 async def checked(connection: PoolConnectionProxy, release: store.State, codes: Iterable[str]) -> Checked:
-    """What `release` says of `codes`: active, retired with what replaced it, or absent."""
+    """What `release` says of `codes`: the concept's name and stage, a retired one with what replaced it, or absent."""
     held, date = await documents(connection, release, sorted(codes))
     summaries = {code: item_summary(code, document) for code, document in held.items()}
-    retired = [code for code, summary in summaries.items() if not summary['active']]
+    retired = [code for code, summary in summaries.items() if summary['stage'] == STAGES[-1]]
     replaced: dict[str, dict[str, object]] = {}
     if retired:
         try:
@@ -114,8 +115,10 @@ async def checked(connection: PoolConnectionProxy, release: store.State, codes: 
             replaced = {code: {'replacements': merges(found[code])} for code in retired}
         except history.NoHistoryFileError:
             pass  # the release was built without the file that names them, so the answer has no `replacements`
-    checks: dict[str, dict[str, object]] = {code: {'status': 'active'} for code in held}
-    checks |= {code: {'status': 'retired', **replaced.get(code, {})} for code in retired}
+    checks: dict[str, dict[str, object]] = {
+        code: {name: summary[name] for name in ('name', 'stage') if name in summary} | replaced.get(code, {})
+        for code, summary in summaries.items()
+    }
     answer = state_answer(release, date)
     return Checked(answer, (history_license if replaced else license_of)(answer), checks)
 
@@ -136,7 +139,7 @@ def named_path(path: str, release: str | None, cursor: str | None) -> str:
 def _check(code: str, origin: object, release: Checked | None) -> dict[str, object] | None:
     if release is None or not cadsr.is_ncit(code, cast('str | None', origin)):
         return None
-    return release.checks.get(code, {'status': 'absent'})
+    return release.checks.get(code, {'stage': 'absent'})
 
 
 def _meant(meaning: Item) -> list[Item]:
@@ -154,7 +157,7 @@ def meaning_view(meaning: Item, release: Checked | None) -> dict[str, object]:
     """A value meaning with its concepts, those that refer to NCIt checked."""
     read = cast('Item', meaning.get('parsed_by_builder', {}))
     concepts = [_meant_view(concept, release) for concept in _meant(meaning)]
-    # Lists of unequal length are not paired (D4), so what the export wrote of the origins stands here, or nowhere.
+    # Lists of unequal length are not paired by place (D4, D52), so what the export wrote of the origins stands here.
     origins = meaning.get('MEANINGCONCEPTORIGIN') if read.get('limits') else None
     besides = {'limits': read.get('limits'), 'origins': origins, 'concepts': concepts}
     held = cast('dict[str, object]', shaped(meaning, _MEANING))

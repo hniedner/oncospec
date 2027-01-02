@@ -52,16 +52,16 @@ FULL: Final = 'C900013'
 FILE_NAME: Final = 'subset_cumulative_history_26.09d.zip'
 STATE: Final = {'terminology': 'ncit', 'version': '26.09d', 'date': 'September 28, 2026'}
 
-SUBJECT_ITEM: Final = {'code': SUBJECT, 'name': 'Subject', 'active': True}
-SURVIVOR_ITEM: Final = {'code': SURVIVOR, 'name': 'Survivor', 'active': True}
+SUBJECT_ITEM: Final = {'code': SUBJECT, 'name': 'Subject', 'stage': 'active'}
+SURVIVOR_ITEM: Final = {'code': SURVIVOR, 'name': 'Survivor', 'stage': 'active'}
 OLD_PARENT_ITEM: Final = {
     'code': OLD_PARENT,
     'name': 'Old Parent',
     'status': ['Retired_Concept'],
     'deprecated': True,
-    'active': False,
+    'stage': 'retired',
 }
-QUIET_ITEM: Final = {'code': QUIET, 'name': 'Quiet', 'active': True}
+QUIET_ITEM: Final = {'code': QUIET, 'name': 'Quiet', 'stage': 'active'}
 
 LINES: Final = [
     f'{SUBJECT}|create|12-Aug-03|null',
@@ -119,7 +119,7 @@ def test_a_codes_rows_are_served_once_each_in_the_files_order_with_their_referen
     """Given a code with rows of all four actions, among other codes' rows, one row written twice and one dated before
     the row above it, when its history is read, then 200 as the contract states, exactly the state, licence, concept,
     events and `notIncluded`; the events in the file's order, the repeated one once, a `null` reference as neither
-    `reference` nor `referenceText`, and each other reference (the code itself included) as the concept with `active`,
+    `reference` nor `referenceText`, and each other reference (the code itself included) as the concept with `stage`,
     or as its code alone where the release holds no concept of it."""
     response = released.get(history_path(SUBJECT))
 

@@ -1289,13 +1289,13 @@ def test_an_owl_deprecated_that_is_not_true_is_refused_naming_the_value(tmp_path
 
 def test_a_release_whose_status_list_holds_a_value_the_contract_does_not_list_is_refused(tmp_path: Path) -> None:
     """Given the fixture whose `Concept_Status-enum` lists `Fake_Concept` in place of an unused value, when it is
-    built, then the build is refused naming `Fake_Concept`: the contract's `ConceptStatus` is the list the service
-    publishes, and a release with a value outside it must be added to the contract first. No class uses the value, so
-    the per-class status check is not what refuses."""
+    built, then the build is refused naming the release and `Fake_Concept`: the contract's `ConceptStatus` is the list
+    the service publishes, and a release with a value outside it must be added to the contract first. No class uses the
+    value, so the per-class status check is not what refuses."""
     text = FIXTURE_TEXT.replace('<rdf:first>Deprecated_Concept</rdf:first>', '<rdf:first>Fake_Concept</rdf:first>', 1)
     assert text != FIXTURE_TEXT
 
-    assert_refused(tmp_path, text, 'Fake_Concept')
+    assert_refused(tmp_path, text, 'Fake_Concept', '26.09d')
 
 
 @pytest.mark.parametrize(

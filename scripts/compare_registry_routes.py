@@ -174,7 +174,7 @@ class Release:
         return body
 
     def check(self, code: str) -> Json:
-        """A reference's `check`: absent, active, or retired with what replaced it."""
+        """A reference's `check`: absent, or the concept's stage, a retired one with what replaced it."""
         if code not in self.known:
             self.known[code] = self._asked(code)
         return self.known[code]
@@ -184,12 +184,12 @@ class Release:
         status, body = self.service.get(path)
         answer = cast('Json', body)
         if status == 404 and answer.get('type') == '/problems/unknown-concept':  # noqa: PLR2004 - HTTP not found
-            return {'status': 'absent'}
+            return {'stage': 'absent'}
         if status != 200:  # noqa: PLR2004 - HTTP OK
             raise SystemExit(f'{path} answered {status}')
-        if cast('Json', answer['concept']).get('deprecated') is not True:
-            return {'status': 'active'}
-        return {'status': 'retired', **self._replacements(code)}
+        concept = cast('Json', answer['concept'])
+        known = {name: concept[name] for name in ('name', 'stage') if name in concept}
+        return known if concept['stage'] != 'retired' else known | self._replacements(code)
 
     def _replacements(self, code: str) -> Json:
         status, body = self.service.post(f'/terminology/{self.name}/concepts:replacements', {'codes': [code]})
@@ -227,7 +227,7 @@ class Run:
     def check(self, code: str) -> Json:
         found = self.release.check(code)
         with self.report.lock:
-            self.report.checks[cast('str', found['status'])] += 1
+            self.report.checks[cast('str', found['stage'])] += 1
         return found
 
     def head(self) -> Json:

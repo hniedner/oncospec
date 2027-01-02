@@ -71,15 +71,22 @@ const TIES_SAID = {
 } as const;
 export const tieOf = ({ ties: [first] = [] }: RelatedElement) => first && TIES_SAID[first];
 
+/** What is entered into a domain that has no values in the export, by its type; nothing of a list. */
+export function enteredWithout({ type, referenceTerminology }: { type?: string; referenceTerminology?: string }) {
+	if (type === 'Non-enumerated') return 'free entry';
+	if (type !== 'Enumerated by Reference') return undefined;
+	// The export writes the terminology's name, a bar and the code of its concept.
+	const named = referenceTerminology?.split('|')[0]?.trim();
+	return named ? `values of ${named}` : 'values kept elsewhere';
+}
+
 /** The line below a value domain's word: both shares, or what is entered. */
 export function domainDetail(domain: Schemas['RelatedDomain']) {
-	const { id, meanings, written, valueCount, type, datatype, unitOfMeasure } = domain;
+	const { id, meanings, written, valueCount, datatype, unitOfMeasure } = domain;
 	if (!id) return 'no value domain';
 	if (meanings && written) return `${of(meanings)} meanings, ${of(written)} written alike`;
 	if (valueCount) return `list of ${listOf(valueCount)}`;
-	return [type === 'Enumerated' ? 'list without values' : 'free entry', datatype, unitOfMeasure]
-		.filter(Boolean)
-		.join(', ');
+	return [enteredWithout(domain) ?? 'list without values', datatype, unitOfMeasure].filter(Boolean).join(', ');
 }
 const number = (count: number) => count.toLocaleString('en-US');
 const of = ({ common, together }: Schemas['Share']) => `${number(common)} of ${number(together)}`;

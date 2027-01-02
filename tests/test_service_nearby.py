@@ -80,7 +80,7 @@ def group(total: int, *concepts: dict[str, Any]) -> dict[str, Any]:
 
 def leaf(code: str, of: str, children: int = 0) -> dict[str, Any]:
     """The item of an active concept without a name."""
-    return {'code': code, 'active': True, 'childCount': children, 'of': of}
+    return {'code': code, 'stage': 'active', 'childCount': children, 'of': of}
 
 
 def told(body: dict[str, Any]) -> dict[str, tuple[int, list[tuple[str, str]]]]:
@@ -115,7 +115,7 @@ def test_one_code_answers_its_parents_children_and_siblings_over_both_kinds_of_e
 ) -> None:
     """Given a concept with parents, children and siblings held by stated edges, defining edges or both, when its
     nearby concepts are read, then 200 as the contract states, with A2's `state` and `license` and the code asked, each
-    group with its total and, by code number, each concept once: A2's summary, `active`, the number of its children and
+    group with its total and, by code number, each concept once: A2's summary, `stage`, the number of its children and
     `of`; nothing two steps away."""
     del reader
     with served(database, tmp_path, ONE_CODE) as client:
@@ -134,17 +134,17 @@ def test_one_code_answers_its_parents_children_and_siblings_over_both_kinds_of_e
                 'code': 'C9',
                 'name': 'Nine',
                 'semanticTypes': ['Some Type'],
-                'active': True,
+                'stage': 'active',
                 'childCount': 3,
                 'of': 'C50',
             },
-            {'code': 'C10', 'name': 'Ten', 'active': True, 'childCount': 3, 'of': 'C50'},
+            {'code': 'C10', 'name': 'Ten', 'stage': 'active', 'childCount': 3, 'of': 'C50'},
         ),
         'children': group(
             3,
             leaf('C60', 'C50'),
             leaf('C70', 'C50'),
-            {'code': 'C100', 'name': 'Hundred', 'active': True, 'childCount': 1, 'of': 'C50'},
+            {'code': 'C100', 'name': 'Hundred', 'stage': 'active', 'childCount': 1, 'of': 'C50'},
         ),
         'siblings': group(3, leaf('C30', 'C50'), leaf('C40', 'C50'), leaf('C45', 'C50')),
     }
@@ -304,11 +304,11 @@ def test_a_concept_with_no_parent_and_no_child_has_three_empty_groups(
     assert [body[name] for name in GROUPS] == [group(0), group(0), group(0)]
 
 
-def test_a_retired_concept_is_reached_and_says_that_it_is_not_active(
+def test_a_retired_concept_is_reached_and_says_that_it_is_retired(
     database: Database, reader: Reader, tmp_path: Path
 ) -> None:
     """Given a retired and deprecated child, when its parent is asked, then it is listed with its status, `deprecated`
-    and `active` false."""
+    and the stage `retired`."""
     del reader
     body = klass('C5') + klass('C6', parent('C5'), '<P310>Retired_Concept</P310>', DEPRECATED)
     with served(database, tmp_path, body) as client:
@@ -320,7 +320,7 @@ def test_a_retired_concept_is_reached_and_says_that_it_is_not_active(
             'code': 'C6',
             'status': ['Retired_Concept'],
             'deprecated': True,
-            'active': False,
+            'stage': 'retired',
             'childCount': 0,
             'of': 'C5',
         },

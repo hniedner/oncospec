@@ -12,8 +12,12 @@ by the words of the names (A8, with `--search`), value sets (A9), the closed lis
 types (A16), and the loaded states and the service's limits (P1, P5). For caDSR it answers a data element and its
 versions (B2), its parts (value domain, data element concept, object class, property, value meaning) and what uses
 each (B3), the values of a value domain (B4), the concepts of parts and values checked against NCIt, the lists of
-contexts, statuses and classification schemes the export uses (B7), and the data elements related to one, with their
-counts (B14). There is no completion yet and no release. The milestones on GitHub hold the plan. This is an
+contexts, statuses and classification schemes the export uses (B7), the data elements that use an NCIt concept (B6),
+and the data elements related to one, with their counts (B14). It also answers the search by words and meaning (S1,
+with `--meaning`). Six operations of the scope are not served yet: the maps of a concept to other terminologies (A10),
+completion of typed text (A15), a search for data elements by words or long name (B5), the use of a concept and its
+descendants in data elements (S4), finding the permissible value and concept of a stored value (S5), and the list of
+registry references that a release has retired or lacks (S7). There is no release yet. The milestones on GitHub hold the plan. This is an
 independent project; it is not an NCI service and holds no content of its own. Everything it serves is built from
 files that EVS and caDSR publish.
 
@@ -49,24 +53,27 @@ uv run --env-file .env oncospec activate ncit@26.09d
 uv run --env-file .env oncospec serve   # http://127.0.0.1:8000, as the read-only role, until Ctrl-C
 ```
 
+By default the service answers only this computer. Another address for `--host`, such as `0.0.0.0`, opens it to
+everybody in that network, without a login and unencrypted.
+
 In a second terminal, a concept read through `current`, the same concept read by its release with the tag of the
-first answer, and a browser's preflight (output as run on 2026-12-29, abridged):
+first answer, and a browser's preflight (output as run on 2027-01-01, abridged):
 
 ```console
 $ curl -si http://127.0.0.1:8000/terminology/ncit@current/concepts/C2991
 HTTP/1.1 200 OK
 content-type: application/json
 content-location: /terminology/ncit@26.09d/concepts/C2991
-etag: "e4158d7b865a54c8eae55981d07b83c2fca448e38f132d76d1846ef7f494956f"
+etag: "f18cb559293fad50c9a18c35baf4b76445f607d5e00f82a24701868c15aeb330"
 cache-control: no-cache
 vary: Origin
 traceparent: 00-f29b6cff5114026fd5eaa34996b3e86a-77e05ed5e6692800-00
 
 {"state":{"terminology":"ncit","version":"26.09d","date":"September 28, 2026"},"license":{"spdx":"CC-BY-4.0",…
-$ curl -si -H 'If-None-Match: "e4158d7b865a54c8eae55981d07b83c2fca448e38f132d76d1846ef7f494956f"' \
+$ curl -si -H 'If-None-Match: "f18cb559293fad50c9a18c35baf4b76445f607d5e00f82a24701868c15aeb330"' \
     http://127.0.0.1:8000/terminology/ncit@26.09d/concepts/C2991
 HTTP/1.1 304 Not Modified
-etag: "e4158d7b865a54c8eae55981d07b83c2fca448e38f132d76d1846ef7f494956f"
+etag: "f18cb559293fad50c9a18c35baf4b76445f607d5e00f82a24701868c15aeb330"
 cache-control: no-cache
 vary: Origin
 traceparent: 00-ce700242b413f52570159f5e38c41cd5-8331510358ff6365-00
@@ -136,23 +143,24 @@ after a new one; after the second new one its own is gone, and it answers 503 un
 -9`, a lost machine) can leave its unfinished index in the database; the next run for that release removes it. A
 damaged index keeps the service from starting. Make it again; if `index-meaning` refuses that too, remove its schema
 first, which holds nothing else: `drop schema meaning_<n> cascade`, with the `<n>` that the message names. After a
-restart of the database the start takes some seconds longer, as the index is counted then. A volume made before
-pgvector came with `compose.yaml` opens unchanged.
+restart of the database alone, restart the service too, so that it reads the index into memory again; that start takes
+some seconds longer. A volume made before pgvector came with `compose.yaml` opens unchanged.
 
 The read-only role is made when the server's volume is first created (`db/init/10-reader.sh`). A volume made before
 the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then recreate the volume with
 `docker compose down --volumes` and `up` again, and reload the states (the volume holds nothing that is not rebuilt
-from the state directories). Restart `oncospec serve` after that: a running one could give the old list of top
-concepts for a new state.
+from the state directories). Restart `oncospec serve` after that, so that it opens the search indexes of what is
+loaded now.
 
-The reader is read-only by privilege: in each database `db/reader.sql` runs in, it may connect, use the loader's
-schemas and read their tables, and nothing else (no temporary table, large object or advisory lock), and
-`db/reader-role.sql` bounds its temporary files and connections, settings it cannot lift. Its read-only default it can
-switch off, so the service asks for read-only sessions itself. The connection limit (16) holds one service's connections
-(at most 10, and 4 for the search by meaning) and a margin: run one service per reader role, or raise the limit to the pools' sum. A server or a database set up before these lines gets
-them by running the three files again, `db/reader-role.sql` once per server, `db/reader.sql` once per database and
-`db/server.sql` once in `template1` (with the server up again by `docker compose up --detach --wait`, which mounts
-them; name your databases in the loop):
+The reader is read-only by privilege: in each database `db/reader.sql` runs in, it may connect, use the loader's schemas
+and read their tables, and nothing else (no temporary table, large object or advisory lock), and `db/reader-role.sql`
+bounds its temporary files and connections, settings it cannot lift. Its read-only default it can switch off, so the
+service asks for read-only sessions itself. Like every PostgreSQL login role, it can also always change its own password
+and its own stored defaults and end its own sessions, so keep its password secret. The connection limit (16) holds one
+service's connections (at most 10, and 4 for the search by meaning) and a margin: run one service per reader role, or
+raise the limit to the pools' sum. A server or a database set up before these lines gets them by running the three files
+again, `db/reader-role.sql` once per server, `db/reader.sql` once per database and `db/server.sql` once in `template1`
+(with the server up again by `docker compose up --detach --wait`, which mounts them; name your databases in the loop):
 
 ```bash
 docker compose exec -T postgres bash -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
@@ -173,9 +181,9 @@ The store's table layout is 5 for NCIt (state format 4, #49; layouts 2 and 4 bef
 before it), two layouts with numbers of their own. The routes read no other: a state loaded before answers 501
 `unreadable-layout`. An NCIt state is then rebuilt from its release file (with its history file) and loaded into a new
 database, and its search index made again (it belongs to one build); a caDSR state of the present format is loaded
-again into one, without a new build. A caDSR state has state format 2 since the rule for which concepts refer to NCIt
-changed (D36): the loader refuses one built before, which is built again from its export. A database loaded with a
-caDSR state before 30 December 2026 can miss uses of a concept without saying so: do not rely on it, load the new
+again into one, without a new build. A caDSR state has state format 3 since the rule for which concepts refer to NCIt
+changed again (D36, D52): the loader refuses one built before, which is built again from its export. A database loaded
+with a caDSR state of an earlier format can miss uses of a concept without saying so: do not rely on it, load the new
 build into a new one. A change of table layout (`store.TERMINOLOGY_LAYOUT`, `store.REGISTRY_LAYOUT`) or of the
 catalogue (milestone 0.5 renamed its column `terminology` to `source` and added `kind`; the loader and the service
 refuse a catalogue of the earlier shape) means a new database, loaded from states built in the current format, for any
@@ -198,15 +206,17 @@ uv run --env-file .env oncospec activate ncit@26.09d
 
 **The search index.** `uv run oncospec index <state-dir> <directory>` writes one file of
 [terminology-semantic-index](https://github.com/hniedner/terminology-semantic-index) with the names of a built NCIt
-state, and its SHA-256 beside it (`sha256sum --check` reads it). It takes about a minute for a whole release and no
-PostgreSQL. An index is never written over: another build of a state has another name. Give the service a folder it
-may only read, with `oncospec serve --search <directory>`, and start it again after a new index came; a state without
-an index is not searched. Four searches run at once, each in a process of its own of about 110 MB;
+state and what a search can be narrowed by (stage, status, property, value set), and its SHA-256 beside it (`sha256sum
+--check` reads it). For the whole 26.09d the file has about 550 MB and took about 4 minutes, measured beside other work
+(1 January 2027), and no PostgreSQL. An index made before the filters is refused at the start: remove it and its
+`.sha256` and make it again. An index is never written over: another build of a state has another name. Give the service
+a folder it may only read, with `oncospec serve --search <directory>`, and start it again after a new index came; a
+state without an index is not searched. Four searches run at once, each in a process of its own of about 110 MB;
 `--search-processes <1 to 16>` sets another number, best no more than the computer has free processors. When more come,
-they wait half a second for a place and are then refused (503). The vectors in it are placeholders, since the package builds no index for words alone yet;
-only words are searched. A build that is stopped or fails leaves nothing behind; one that is killed (`kill -9`, a lost
-machine) can leave a folder `.index-*`, which nobody needs, or the `.sha256` alone, which the next build names: remove
-them.
+they wait half a second for a place and are then refused (503). The vectors in it are placeholders, since the package
+builds no index for words alone yet; only words are searched. A build that is stopped or fails leaves nothing behind;
+one that is killed (`kill -9`, a lost machine) can leave a folder `.index-*`, which nobody needs, or the `.sha256`
+alone, which the next build names: remove them.
 
 An NCIt build takes the release's history file, `subset_cumulative_history_<v>.zip` as the EVS file server
 publishes it with the release (issue #47 lists the files; some archived releases have none), with `--history <zip>`, or `--without-history` for a
@@ -273,6 +283,14 @@ timed against D5's 300 ms a page (the script's docstring has the rules; its run 
 ```bash
 PGDATABASE=oncospec_full uv run --env-file .env python -m scripts.check_s4 \
   data/states/ncit-26.09d data/states/cadsr-2026-07-01 s4.json
+```
+
+B6's check walks the data elements that use a concept through HTTP, for codes fixed by rule, against the same files
+(the script's docstring has the rules; its run is in `docs/evidence/`), with that service started:
+
+```bash
+uv run python -m scripts.check_b6 data/states/ncit-26.09d data/states/cadsr-2026-07-01 b6.json \
+  --base-url http://127.0.0.1:8000
 ```
 
 D5's check and the comparison with EVS's recordings run on that state (D13 records the result). They read
@@ -342,6 +360,9 @@ state's search index (`--search <directory>`, above):
 ```bash
 uv run python -m scripts.check_a8 data/states/ncit-26.09d a8.json --base-url http://127.0.0.1:8000
 ```
+
+`scripts.check_a8_filters`, called the same way, holds the narrowed searches to the files: by stage, status, property and
+value set. `scripts.check_s1_filters` does the same for the search by meaning, and needs a service that has it.
 
 ## Sources of the specification
 

@@ -26,7 +26,7 @@ for either route.
 The report gives the machine with its load averages; `rows`; `codes`, those with a row; `without_row`, concepts
 without one; `without_concept`, codes with rows alone; `most`, the ten with the most rows and their number; `replaced`,
 the codes with a replacement; `twice`, those with more than one; `active`, those the release holds as active;
-`retired_survivors`, the replacements it holds as not active; `compared`, the histories and results compared; `history`
+`retired_survivors`, the replacements it holds as retired; `compared`, the histories and results compared; `history`
 and `replacements`, the timed summary of each route; and every `failures`, each naming the code or the batch. Exit 1 if
 there is a failure.
 """
@@ -87,7 +87,7 @@ class Expected:
             if (found := reference_history.replacements(self.rows.get(code, []), code))
         }
         self.most: Final = sorted(self.rows, key=lambda code: (-len(self.rows[code]), _number(code)))
-        self.active: Final = [code for code in self.replaced if self.item(code).get('active')]
+        self.active: Final = [code for code in self.replaced if self.item(code).get('stage') == 'active']
         self.state: Final = {'terminology': 'ncit', 'version': self.release.version, 'date': self.release.date}
 
     def item(self, code: str) -> _Body:
@@ -111,7 +111,7 @@ class Expected:
             {**self.item(cast('str', row.reference)), 'action': row.action, 'date': row.date}
             for row in self.replaced.get(key, [])
         ]
-        held = {name: value for name, value in self.item(key).items() if name == 'active'}
+        held = {name: value for name, value in self.item(key).items() if name == 'stage'}
         return {'key': key, 'outcome': 'found', **held, 'replacements': merged}
 
     def replacements(self, codes: _Codes) -> _Body:
@@ -220,7 +220,9 @@ def run(options: argparse.Namespace) -> _Body:
         'replaced': len(expected.replaced),
         'twice': [code for code, found in expected.replaced.items() if len(found) > 1],
         'active': expected.active,
-        'retired_survivors': sum(expected.item(cast('str', row.reference)).get('active') is False for row in replacing),
+        'retired_survivors': [expected.item(cast('str', row.reference)).get('stage') for row in replacing].count(
+            'retired'
+        ),
         'compared': {'histories': len(codes), 'results': len(codes)},
         'history': check.judged(HISTORY, untimed=options.untimed),
         'replacements': check.judged(REPLACEMENTS, untimed=options.untimed),

@@ -56,7 +56,7 @@ const concept = (code: string, name?: string, primary = false): StructuredConcep
 	code,
 	role: 'object class',
 	primary,
-	check: { status: 'active' },
+	check: { stage: 'active' },
 	...(name === undefined ? {} : { name })
 });
 const partsOf = (concepts: StructuredConcept[], domain: Partial<Schemas['ValueDomain']> = {}): Parts => ({
@@ -233,7 +233,7 @@ test('a group of one concept leads to its page, and the middle to those of its N
 });
 
 test('the primary concept alone leads to no page where the release does not hold it', () => {
-	const foreign = { ...concept('C0392680', undefined, true), check: { status: 'absent' as const } };
+	const foreign = { ...concept('C0392680', undefined, true), check: { stage: 'absent' as const } };
 	const groups = answer({
 		total: 1,
 		objectClass: component({ samePrimary: { groups: [{ concepts: [{ code: 'C0392680' }], count: 1 }], more: left() } })
@@ -480,6 +480,30 @@ test.each([
 			choice && groupFilters(choice)
 		])
 	).toEqual(pressed);
+});
+
+test.each([
+	['HL7 FHIR Terminology|C213710', "The value domain's values are those of HL7 FHIR Terminology"],
+	[undefined, "The value domain's values are kept elsewhere"]
+])('a domain by reference (%s) gets no picture and is not called a free entry', (referenceTerminology, said) => {
+	const kept = partsOf([], {
+		type: 'Enumerated by Reference',
+		valueCount: 0,
+		...(referenceTerminology && { referenceTerminology })
+	});
+
+	expect(emptyOf(entered(1, 0, 1), kept, 'value-domain')).toBe(
+		`${said}, so there is no picture. Of the 1 related data element, 1 has one that is not related.`
+	);
+});
+
+test('a domain of no stated type and without values is not called a free entry', () => {
+	const untyped = partsOf([], { valueCount: 0 });
+	delete untyped.valueDomain?.type;
+
+	expect(emptyOf(entered(1, 0, 1), untyped, 'value-domain')).toContain(
+		'The value domain has no values in the export, so there is no picture.'
+	);
 });
 
 test('only a free entry has such groups to press', () => {

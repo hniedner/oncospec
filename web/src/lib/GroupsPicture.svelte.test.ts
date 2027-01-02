@@ -47,7 +47,7 @@ const parts = {
 				name: 'Tumour',
 				role: 'object class',
 				primary: true,
-				check: { status: 'active' }
+				check: { stage: 'active' }
 			}
 		]
 	}

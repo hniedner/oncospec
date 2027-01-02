@@ -68,7 +68,7 @@ def path(code: str, query: str = '', version: str = '26.09d') -> str:
 
 
 def item(client: TestClient, summaries: dict[str, dict[str, Any]], row: Row) -> dict[str, Any]:
-    """The item A5 holds for `row`: its direction and kind, A2's summary of the other concept with `active` (`code`
+    """The item A5 holds for `row`: its direction and kind, A2's summary of the other concept with `stage` (`code`
     alone where the state has no such concept), and for a role its place."""
     if row.other not in summaries:
         summaries[row.other] = item_of(client, row.other, {})
@@ -115,7 +115,7 @@ def test_every_fixture_concepts_relationships_are_the_references_answered_as_the
     """Given every concept of the fixture, when its relationships are read, then 200 as the contract states, with A2's
     `state` and `license` of that concept and its `code`, no `kind` or `direction`; and followed to the end, whole and
     in each direction, the items are those `scripts/reference_queries.py` reads from the state's files, each with A2's
-    summary of the other concept and `active`."""
+    summary of the other concept and `stage`."""
     del loaded
     reference = Reference(tmp_path / 'state')
 
@@ -182,22 +182,22 @@ def test_a_role_carries_its_place_an_association_none_and_each_names_the_other_c
     assert (body['total'], body['next'], body['nextCursor']) == (len(expected), None, None)
 
 
-def test_the_other_concept_says_whether_it_is_active_and_only_its_code_where_there_is_none(
+def test_the_other_concept_says_its_stage_and_only_its_code_where_there_is_none(
     synthetic: TestClient,
 ) -> None:
     """Given C40's association with a retired, deprecated concept and with a code that is no concept, then the first
-    says `active` false and the second holds `code` alone; a concept that is not deprecated says true."""
+    says the stage `retired` and the second holds `code` alone; a concept in use says `active`."""
     found = {
         entry['concept']['code']: entry['concept']
         for entry in answered(synthetic, path(HUB, 'kind=A2&direction=outgoing'))['relationships']
     }
 
-    assert found[GONE]['active'] is False
+    assert found[GONE]['stage'] == 'retired'
     assert found[NEAR] == {
         'code': NEAR,
         'name': f'Synthetic {NEAR}',
         'semanticTypes': ['Zeta Type', 'Alpha Type', 'Zeta Type'],
-        'active': True,
+        'stage': 'active',
     }
     assert found[ABSENT] == {'code': ABSENT}
 

@@ -2,7 +2,7 @@
 says each of many codes was merged into, by the rules of every batch (`keys`).
 
 A code is answered where the release holds a concept or a history row of it; where it holds rows alone, the concept
-is the code alone, as an item of A4 is, and a batch's result has no `active`. A state built without the history file
+is the code alone, as an item of A4 is, and a batch's result has no `stage`. A state built without the history file
 answers `history-not-published` for every code. Edits are not in the file (the owner's choice, #48), and the history
 says so.
 """
@@ -63,12 +63,12 @@ def _not_published(state: store.State, answer: dict[str, str], error: history.No
 
 
 def _replaced(key: str, found: dict[str, history.History]) -> dict[str, object]:
-    """The key's result: its merges into another code, and `active` where the release holds a concept of it."""
+    """The key's result: its merges into another code, and `stage` where the release holds a concept of it."""
     if key not in found:
         return unfound(key)
     document = found[key].document
-    active = {} if document is None else {'active': item_summary(key, document)['active']}
-    return {'key': key, 'outcome': 'found', **active, 'replacements': merges(found[key])}
+    stage = {} if document is None else {'stage': item_summary(key, document)['stage']}
+    return {'key': key, 'outcome': 'found', **stage, 'replacements': merges(found[key])}
 
 
 def merges(found: history.History) -> list[dict[str, object]]:

@@ -4,7 +4,13 @@ import { childrenDrawn } from './graph';
 import { GraphState, neighboursFrom, type Neighbours } from './graph.svelte';
 import { rowsOf } from './relations';
 
-const item = (code: string, childCount = 0) => ({ code, name: `Name ${code}`, active: true, childCount, edges: [] });
+const item = (code: string, childCount = 0) => ({
+	code,
+	name: `Name ${code}`,
+	stage: 'active' as const,
+	childCount,
+	edges: []
+});
 const many = (count: number, from = 1000) => Array.from({ length: count }, (_, at) => item(`C${String(from + at)}`));
 const page = { code: 'C9', name: 'Page', childCount: 2 };
 

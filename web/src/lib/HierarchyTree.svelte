@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { startPath, type Release } from './address';
 	import type { Api } from './api.svelte';
 	import { counted } from './concept';
@@ -31,6 +31,10 @@
 	});
 
 	let view = $state<TreeStand>();
+	onMount(async () => {
+		await tick(); // the panes have their heights once the whole page stands
+		view?.reveal();
+	});
 	let failed = $state(false);
 	let growing = $state(false);
 	let left = $derived(paths.total - paths.shown.length);

@@ -1,26 +1,30 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { flushSync, tick } from 'svelte';
+import { tick } from 'svelte';
 import { expect, test, vi } from 'vitest';
 import type { TableAddress } from './address';
 import { Api } from './api.svelte';
+import { Divided } from './divided.svelte';
+import { usesOf } from './uses.support';
 import RelationsSection from './RelationsSection.svelte';
 
 const release = { terminology: 'ncit', version: '26.09d', current: true };
 const item = (code: string, name: string, childCount = 0, ...types: string[]) => ({
 	code,
 	name,
-	active: true,
+	stage: 'active' as const,
 	childCount,
 	edges: [],
 	...(types.length ? { semanticTypes: types } : {})
 });
 
-/** A service that states no relation of the concept beside its parents and children; `answer` answers the rest. */
+/** A service that states no relation of the concept beside its parents and children, and no data element; `answer` answers the rest. */
 const apiOf = (answer: typeof fetch) =>
 	new Api((path, request) =>
 		(path as string).includes('/relationships?')
 			? Promise.resolve(Response.json({ relationships: [], total: 0, next: null }))
-			: answer(path, request)
+			: (path as string).startsWith('/registry/data-elements?')
+				? Promise.resolve(Response.json(usesOf([])))
+				: answer(path, request)
 	);
 
 /** The section over a parent C1 and a child C2; `away` turns the service off, `asked` holds what was asked of it. */
@@ -37,12 +41,13 @@ function section(view: Partial<TableAddress> = {}, next: string | null = null, t
 	const mount = () =>
 		render(RelationsSection, {
 			release,
-			concept: { code: 'C9', name: 'Anatomy' },
+			concept: { code: 'C9', name: 'Anatomy', stage: 'active' },
 			named: 'C9 Anatomy',
 			parents: { items: [item('C1', 'Zeta', 1, ...ofParent)], total: 1, next: null },
 			children: { items: [item('C2', 'Alpha', 0, ...ofChild)], total: next ? 2 : 1, next },
 			api,
-			view: { view: 'side', filter: '', order: '', page: 1, unknown: [], ...view },
+			divided: new Divided(),
+			view: { filter: '', order: '', page: 1, unknown: [], ...view },
 			onview
 		});
 	return { service, onview, mount };
@@ -80,7 +85,7 @@ test('an order by name or type is given at once, told to the address, and asks n
 	await fireEvent.click(header('Semantic type'));
 
 	expect(typeCells()).toEqual(['Finding', 'Virus']);
-	expect(onview).toHaveBeenLastCalledWith({ view: 'side', filter: '', order: 'type', page: 1 });
+	expect(onview).toHaveBeenLastCalledWith({ filter: '', order: 'type', page: 1 });
 	expect(service.asked).toHaveLength(before);
 	expect(batches(service.asked)).toEqual([]);
 	await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'zeta' } });
@@ -121,12 +126,13 @@ function large(view: Partial<TableAddress> = {}) {
 	const onview = vi.fn<(shown: TableAddress) => void>();
 	render(RelationsSection, {
 		release,
-		concept: { code: 'C9', name: 'Anatomy' },
+		concept: { code: 'C9', name: 'Anatomy', stage: 'active' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children: { items, total: 120, next: null },
 		api,
-		view: { view: 'side', filter: '', order: '', page: 1, unknown: [], ...view },
+		divided: new Divided(),
+		view: { filter: '', order: '', page: 1, unknown: [], ...view },
 		onview
 	});
 	return { asked, onview };
@@ -142,12 +148,13 @@ test('while a list is read on again, neither its pages nor "Try again" are offer
 	});
 	render(RelationsSection, {
 		release,
-		concept: { code: 'C9', name: 'Anatomy' },
+		concept: { code: 'C9', name: 'Anatomy', stage: 'active' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children: { items: many(120), total: 121, next: '/more' },
 		api,
-		view: { view: 'side', filter: '', order: '', page: 1, unknown: [] },
+		divided: new Divided(),
+		view: { filter: '', order: '', page: 1, unknown: [] },
 		onview: vi.fn()
 	});
 	const again = await screen.findByRole('button', { name: 'Try again' });
@@ -182,7 +189,7 @@ test('an order by type pressed on the third page starts at the first, at once', 
 
 	expect(typeCells()[0]).toBe('Anatomy');
 	expect(screen.queryByRole('navigation')).not.toBeNull();
-	expect(onview).toHaveBeenLastCalledWith({ view: 'side', filter: '', order: 'type', page: 1 });
+	expect(onview).toHaveBeenLastCalledWith({ filter: '', order: 'type', page: 1 });
 	expect(batches(asked)).toEqual([]);
 });
 
@@ -199,12 +206,13 @@ test('a row that a further page brings takes its place in an order by type, with
 	const items = Array.from({ length: 60 }, (_, at) => item(`C${String(101 + at)}`, 'Member', 0, 'Finding'));
 	render(RelationsSection, {
 		release,
-		concept: { code: 'C9', name: 'Anatomy' },
+		concept: { code: 'C9', name: 'Anatomy', stage: 'active' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children: { items, total: 61, next: '/more' },
 		api,
-		view: { view: 'side', filter: '', order: '-type', page: 1, unknown: [] },
+		divided: new Divided(),
+		view: { filter: '', order: '-type', page: 1, unknown: [] },
 		onview: vi.fn()
 	});
 	await waitFor(() => {
@@ -228,7 +236,7 @@ test('one column orders the table, also with Shift; and the filter does not look
 
 	await fireEvent.click(header('Concept'), { shiftKey: true });
 
-	expect(onview).toHaveBeenLastCalledWith({ view: 'side', filter: '', order: 'name', page: 1 });
+	expect(onview).toHaveBeenLastCalledWith({ filter: '', order: 'name', page: 1 });
 	expect(document.querySelectorAll('th[aria-sort]')).toHaveLength(1);
 	await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'anatomy' } });
 	await waitFor(() => {
@@ -237,30 +245,19 @@ test('one column orders the table, also with Shift; and the filter does not look
 	});
 });
 
-test('the pressed arrangement is told to the address, with what the table shows', () => {
-	const { mount, onview } = section({ view: 'table' });
-	mount();
-	expect(header('Table only').getAttribute('aria-pressed')).toBe('true');
-
-	header('Graph above table').click();
-	flushSync();
-
-	expect(header('Graph above table').getAttribute('aria-pressed')).toBe('true');
-	expect(onview).toHaveBeenLastCalledWith({ view: 'graph-table', filter: '', order: '', page: 1 });
-});
-
 /** The section over some of a concept's children and a filter that finds none among them. */
 function filtered(children: { items: ReturnType<typeof item>[]; total: number; next: string | null }, more: unknown) {
 	const fetcher = (path: string) =>
 		path === '/more' ? Promise.resolve(more as Response) : Promise.resolve(Response.json({ results: [] }));
 	render(RelationsSection, {
 		release,
-		concept: { code: 'C9', name: 'Anatomy' },
+		concept: { code: 'C9', name: 'Anatomy', stage: 'active' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children,
 		api: apiOf(fetcher as typeof fetch),
-		view: { view: 'table', filter: 'none of these', order: '', page: 1, unknown: [] },
+		divided: new Divided(),
+		view: { filter: 'none of these', order: '', page: 1, unknown: [] },
 		onview: vi.fn()
 	});
 }

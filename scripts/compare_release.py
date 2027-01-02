@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 
 type Item = rr.Item
 ABSENT = '<absent>'
-SCALARS = ('code', 'name', 'status', 'semanticTypes', 'deprecated')
+SCALARS = ('code', 'name', 'status', 'semanticTypes', 'deprecated', 'stage')
 ENTRY_LISTS = ('synonyms', 'definitions', 'properties')
 PAGE_MEMBERS = ('state', 'license', 'code', 'total', 'next', 'nextCursor')
 NOT_COMPARED = (
@@ -68,6 +68,8 @@ ASSUMPTIONS = (
     'An empty `synonyms`, `definitions` or `properties` may be absent or `[]`.',
     '`name` is the first P108, `status` every P310 and `semanticTypes` every P106 in file order, `deprecated` an '
     + '`owl:deprecated` of `true`.',
+    '`stage` is `retired` for an `owl:deprecated` of `true` or the status `Retired_Concept`, else `obsolete` for '
+    + '`Obsolete_Concept`, else `deprecated` for `Deprecated_Concept`, else `active` (D45).',
     'A `defining` parent is a named class directly in the intersection of an `owl:equivalentClass`; one inside a '
     + 'union is no parent.',
     "A role's `expression` numbers the class's `rdfs:subClassOf` and `owl:equivalentClass` elements together, in "
@@ -85,7 +87,7 @@ class ListRoute:
     expected: Callable[[rr.Release, str], list[Item]]
 
 
-SUMMARY_FIELDS = ('name', 'status', 'semanticTypes', 'deprecated', 'active')
+SUMMARY_FIELDS = ('name', 'status', 'semanticTypes', 'deprecated', 'stage')
 LIST_ROUTES = (
     ListRoute(
         'parents', ('code', 'edges', 'childCount', *SUMMARY_FIELDS), lambda r, c: rr.related(r, rr.parents(r, c))

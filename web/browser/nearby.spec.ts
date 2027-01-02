@@ -18,7 +18,7 @@ interface Group {
 
 /** The three best results of a search, as the API gives them, and what stands around them. */
 async function around(page: Page, text: string) {
-	const best = await page.request.get(`/terminology/ncit@99.02b/concepts:search?match=any&q=${text}`);
+	const best = await page.request.get(`/terminology/ncit@99.02b/concepts:search?match=any&stage=active&q=${text}`);
 	const { hits } = (await best.json()) as { hits: { code: string; name: string }[] };
 	const codes = hits.slice(0, 3).map(({ code }) => code);
 	const answer = await page.request.get(`/terminology/ncit@99.02b/concepts:nearby?codes=${codes.join(',')}`);

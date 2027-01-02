@@ -178,6 +178,12 @@ def _schema_of(schema: dict[str, Any]) -> dict[str, Any]:
     return contract()['components']['schemas'][reference.rsplit('/', 1)[1]]
 
 
+def _values_of(schema: dict[str, Any]) -> dict[str, Any]:
+    """The schema of one value: a list with a `maxItems` is as bounded as its items, one without is not bounded."""
+    found = _schema_of(schema)
+    return _schema_of(found['items']) if found.get('type') == 'array' and 'maxItems' in found else found
+
+
 def _url_parameters() -> Iterator[tuple[str, dict[str, Any]]]:
     """Every path and query parameter of the contract, by name, its `$ref`s resolved."""
     named = contract()['components']['parameters']
@@ -186,12 +192,13 @@ def _url_parameters() -> Iterator[tuple[str, dict[str, Any]]]:
             for parameter in item.get(method, {}).get('parameters', []):
                 found = named[parameter['$ref'].rsplit('/', 1)[1]] if '$ref' in parameter else parameter
                 if found['in'] in {'path', 'query'}:
-                    yield found['name'], _schema_of(found['schema'])
+                    yield found['name'], _values_of(found['schema'])
 
 
 def test_every_text_a_url_carries_is_bounded_by_the_contract() -> None:
     """Every path and query parameter is a closed list (`enum`), or a pattern with a `maxLength`, or a number with a
-    `maximum`: no request can ask for an answer of a value the contract does not bound."""
+    `maximum`, or a list with a `maxItems` of such values: no request can ask for an answer of a value the contract does
+    not bound."""
     unbounded = sorted(
         {
             name

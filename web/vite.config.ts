@@ -25,12 +25,15 @@ export default defineConfig({
 		}),
 		svelteTesting()
 	],
-	// What three pages or more share is one file: many small ones weigh 2 kB more, compressed (docs/CONCEPT-PAGE.md, Limits).
+	// What three pages or more share of our own code and of SvelteKit's helpers is one file: many small ones weigh 3 kB more,
+	// compressed (docs/CONCEPT-PAGE.md, Limits). No more of SvelteKit: `$app/env` and its like read what the shell hands over
+	// as they load, and in this file they load before that. Then every unknown address loads itself again without an end.
+	// The folders are SvelteKit's own: should a new version move them, the weight test shows about 1 kB more.
 	build: {
 		rolldownOptions: {
 			output: {
 				codeSplitting: {
-					groups: [{ name: 'shared', test: /\/src\/lib\//, minShareCount: 3 }]
+					groups: [{ name: 'shared', test: /\/src\/lib\/|\/kit\/src\/(utils|exports)\//, minShareCount: 3 }]
 				}
 			}
 		}

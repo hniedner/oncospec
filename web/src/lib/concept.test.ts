@@ -9,26 +9,47 @@ import {
 	successorsOf,
 	synonymsOf,
 	typeWords,
+	type Concept,
 	type Event
 } from './concept';
 
 const entry = (type: string, value: string) => ({ code: 'P1', type, value });
-const sarcoma = { code: 'C14', name: 'Sarcoma', active: true };
+const sarcoma = { code: 'C14', name: 'Sarcoma', stage: 'active' as const };
+
+const header = 'Header, not for coding';
 
 test.each([
-	['no word of the release', {}, ['In use']],
-	['its words', { status: ['Obsolete_Concept' as const] }, ['Obsolete']],
+	['no word of the release', { stage: 'active' as const }, ['Active']],
+	['the status Deprecated', { stage: 'deprecated' as const, status: ['Deprecated_Concept' as const] }, ['Deprecated']],
+	['the status Obsolete', { stage: 'obsolete' as const, status: ['Obsolete_Concept' as const] }, ['Obsolete']],
+	['the mark deprecated', { stage: 'retired' as const, deprecated: true as const }, ['Retired']],
+	['a header', { stage: 'active' as const, status: ['Header_Concept' as const] }, ['Active', header]],
 	[
-		'each of its words',
-		{ status: ['Header_Concept' as const, 'Provisional_Concept' as const] },
-		['Header', 'Provisional']
+		'a provisional header',
+		{ stage: 'active' as const, status: ['Header_Concept' as const, 'Provisional_Concept' as const] },
+		['Active', header, 'Provisional']
 	],
-	['a word written the other way round', { status: ['Concept_Pending_Approval' as const] }, ['Pending Approval']],
-	['deprecated without a word', { deprecated: true as const }, ['Retired']],
-	['deprecated with other words', { deprecated: true as const, status: ['Header_Concept' as const] }, ['Retired']]
-])('the standing of a concept with %s', (_case, concept, words) => {
-	expect(statusWords(concept)).toEqual(words);
-});
+	[
+		'an approval pending',
+		{ stage: 'active' as const, status: ['Concept_Pending_Approval' as const] },
+		['Active', 'Pending Approval']
+	],
+	[
+		'an obsolete header',
+		{ stage: 'obsolete' as const, status: ['Obsolete_Concept' as const, 'Header_Concept' as const] },
+		['Obsolete', header]
+	],
+	[
+		'a retired header',
+		{ stage: 'retired' as const, deprecated: true as const, status: ['Header_Concept' as const] },
+		['Retired', header]
+	]
+])(
+	'the stage of a concept with %s is its first word, and a second mark follows',
+	(_case, concept: Pick<Concept, 'stage' | 'status' | 'deprecated'>, words) => {
+		expect(statusWords(concept)).toEqual(words);
+	}
+);
 
 test("NCI's definitions stand apart from the others, and each names its sources", () => {
 	const own = {
@@ -37,8 +58,11 @@ test("NCI's definitions stand apart from the others, and each names its sources"
 	};
 	const other = entry('ALT_DEFINITION', 'A cancer.');
 
-	expect(definitionsOf({ code: 'C15', definitions: [other, own] })).toEqual({ own: [own], others: [other] });
-	expect(definitionsOf({ code: 'C15' })).toEqual({ own: [], others: [] });
+	expect(definitionsOf({ code: 'C15', stage: 'active', definitions: [other, own] })).toEqual({
+		own: [own],
+		others: [other]
+	});
+	expect(definitionsOf({ code: 'C15', stage: 'active' })).toEqual({ own: [], others: [] });
 	expect(sourcesOf(own)).toEqual(['NCI']);
 	expect(sourcesOf(other)).toEqual([]);
 });
@@ -46,15 +70,17 @@ test("NCI's definitions stand apart from the others, and each names its sources"
 test('a synonym the release repeats for each source is given once, in the order of the alphabet', () => {
 	const synonyms = ['tumor', 'Sarcoma', 'ES', 'Sarcoma'].map((value) => entry('FULL_SYN', value));
 
-	expect(synonymsOf({ code: 'C15', synonyms })).toEqual(['ES', 'Sarcoma', 'tumor']);
-	expect(synonymsOf({ code: 'C15' })).toEqual([]);
+	expect(synonymsOf({ code: 'C15', stage: 'active', synonyms })).toEqual(['ES', 'Sarcoma', 'tumor']);
+	expect(synonymsOf({ code: 'C15', stage: 'active' })).toEqual([]);
 });
 
 test('the semantic types of a list are told once each, "none" only of a concept the release holds', () => {
 	const word = 'Neoplastic Process';
 
-	expect(typeWords({ active: true, semanticTypes: [word, 'Finding', word] })).toBe('Neoplastic Process, Finding');
-	expect(typeWords({ active: false })).toBe('none');
+	expect(typeWords({ stage: 'active' as const, semanticTypes: [word, 'Finding', word] })).toBe(
+		'Neoplastic Process, Finding'
+	);
+	expect(typeWords({ stage: 'retired' as const })).toBe('none');
 	expect(typeWords({})).toBe('not in this release');
 });
 
@@ -80,11 +106,11 @@ test("merges and splits into others replace a code: not its own row, nor a retir
 });
 
 test.each([
-	[{ active: true }, 'which is in use'],
-	[{ active: false, deprecated: true as const, status: ['Retired_Concept' as const] }, 'which is retired'],
-	[{ active: true, status: ['Obsolete_Concept' as const] }, 'which the release has marked Obsolete'],
+	[{ stage: 'active' as const }, 'which is active'],
+	[{ stage: 'retired' as const, deprecated: true as const, status: ['Retired_Concept' as const] }, 'which is retired'],
+	[{ stage: 'active' as const, status: ['Obsolete_Concept' as const] }, 'which the release has marked Obsolete'],
 	[
-		{ active: true, status: ['Header_Concept' as const, 'Provisional_Concept' as const] },
+		{ stage: 'active' as const, status: ['Header_Concept' as const, 'Provisional_Concept' as const] },
 		'which the release has marked Header and Provisional'
 	],
 	[{}, 'which this release does not hold']

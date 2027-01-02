@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Release } from '#lib/address.ts';
+import { way } from '#lib/way.ts';
 import { load } from './[release]/data-elements/[item]/+page';
 import Route from './[release]/data-elements/[item]/+page.svelte';
 import Layout from './+layout.svelte';
@@ -18,6 +19,7 @@ import {
 	GROUPS,
 	ITEM,
 	objectClassAnswer,
+	property,
 	propertyAnswer,
 	related,
 	relatedAnswer,
@@ -25,6 +27,8 @@ import {
 	state,
 	valueDomain,
 	valueDomainAnswer,
+	VALUES,
+	valuesAnswer,
 	type ComponentWord,
 	type DomainWord,
 	type List,
@@ -49,6 +53,7 @@ vi.mock('$app/navigation', () => ({
 
 const now: Release = { terminology: 'ncit', version: '26.09d', current: true };
 const past: Release = { terminology: 'ncit', version: '26.08e', current: false };
+const VALUES_AT = '/registry/value-domains/830001@1/permissible-values';
 const PAGE = `/ncit@26.09d/data-elements/${ITEM}`;
 
 beforeEach(() => {
@@ -64,6 +69,7 @@ beforeEach(() => {
 	kit.goto.mockClear();
 	kit.replaceState.mockClear();
 	kit.navigating.to = null;
+	way.back = false;
 });
 
 afterEach(() => {
@@ -84,6 +90,7 @@ function service(list: List = listed, changed: Record<string, Answer> = {}) {
 		'/registry/object-classes/810001@1': () => Response.json(objectClassAnswer),
 		'/registry/properties/820001@1': () => Response.json(propertyAnswer),
 		'/registry/value-domains/830001@1': () => Response.json(valueDomainAnswer),
+		[VALUES_AT]: () => Response.json(valuesAnswer),
 		[`${ELEMENT}/related-counts`]: () => Response.json(countsAnswer(list)),
 		[`${ELEMENT}/related`]: (url) => Response.json(relatedAnswer(list, url.searchParams)),
 		...changed
@@ -156,11 +163,13 @@ const names = () =>
 	within(table())
 		.queryAllByRole('link')
 		.map((link) => words(link.textContent));
+/** The tables of the related elements; that of the values is another. */
+const relatedTables = () => within(box('Related data elements')).queryAllByRole('table');
 /** The rows and the grid stand: two answers, and either can come first. */
 const rowsStand = () =>
 	waitFor(() => {
 		expect(names().length).toBeGreaterThan(0);
-		expect(screen.queryAllByRole('table')).toHaveLength(2);
+		expect(relatedTables()).toHaveLength(2);
 	});
 
 /** A field of the grid, by the start of its name. */
@@ -228,19 +237,19 @@ test('the element copies its id with its name, and the address of its page', asy
 	expect(writeText.mock.calls).toEqual([[`${ITEM} Widget Colour Category`], [`http://localhost${PAGE}`]]);
 });
 
-test('the element has a box for the object class, the primary concept first, each with what the release says of it', async () => {
+test('the element has a box for the object class, its concepts in the order of the export, each with what the release says of it', async () => {
 	await open();
 	const oc = await screen.findByRole('region', { name: 'Object class' });
 
 	expect(oc.textContent).toContain('Painted Widget');
 	// A concept the release lacks and a code that is not NCIt's are no links.
 	expect(links('Object class')).toEqual([
-		['Widget', concepts('C1001')],
 		['Painted', concepts('C1002')],
+		['Widget', concepts('C1001')],
 		['Bygone Widget', concepts('C1003')]
 	]);
-	expect(text(oc)).toMatch(/Widget[^]*primary[^]*Painted/);
-	expect(text(oc)).toMatch(/Bygone Widget[^]*Retired[^]*Vanished Widget/);
+	expect(text(oc)).toMatch(/Painted[^]*Widget[^]*primary/);
+	expect(text(oc)).toMatch(/Retired[^]*Bygone Widget[^]*history of this release is not published[^]*Vanished Widget/);
 	expect(text(oc)).toContain('MedDRA');
 	expect(text(oc)).not.toContain('NCI Thesaurus'); // a checked concept needs no system word
 	expect(text(oc)).toContain('10000001');
@@ -254,7 +263,7 @@ test('the element has a box for the property and one for the value domain, with 
 
 	expect(links('Property')).toEqual([['Colour', concepts('C2001')]]);
 	expect(links('Value domain')).toEqual([['Category', concepts('C3001')]]);
-	for (const told of ['Colour List', 'Enumerated', 'CHARACTER', '7 permissible values']) {
+	for (const told of ['Colour List', 'Enumerated', 'CHARACTER', '23 permissible values']) {
 		expect(text(box('Value domain'))).toContain(told);
 	}
 	expect(text(box('Value domain'))).not.toContain('free entry');
@@ -281,6 +290,100 @@ test('a part without a long name has its preferred name, a code is linked withou
 	expect(text(box('Property'))).not.toContain('unknown');
 });
 
+const entries = () =>
+	within(box('Permissible values'))
+		.getAllByRole('row')
+		.slice(1)
+		.map((row) => text(row));
+
+test('a concept that is no longer for new use stands apart, with its stage and what took its place', async () => {
+	await open();
+	await screen.findByText('red');
+
+	const [red = '', mauve = ''] = entries();
+	expect(red).toBe(
+		'red Meaning of red Name of C4001 C4001 Retired Name of C4002 C4002 Replaced by Modern Shade C4003 Retired'
+	);
+	expect(mauve).toBe(
+		'mauve Meaning of mauve Obsolete Name of C4004 C4004 The release names no concept in its place. ' +
+			'Retired Name of C4005 C4005 The release names no concept in its place. C4006 not in NCIt 26.09d'
+	);
+	expect(links('Permissible values').slice(0, 5)).toEqual([
+		['Name of C4001', concepts('C4001')],
+		['Name of C4002', concepts('C4002')],
+		['Modern Shade', concepts('C4003')],
+		['Name of C4004', concepts('C4004')],
+		['Name of C4005', concepts('C4005')]
+	]);
+});
+
+test('a concept that the export names otherwise than the release has both names', async () => {
+	const held = {
+		...property,
+		concepts: [
+			{ ...concept('property', 'C2001', 'Colour'), check: { stage: 'active' as const, name: 'Hue' } },
+			{ ...concept('property', 'C2002', 'Shade '), check: { stage: 'active' as const, name: 'shade' } }
+		]
+	};
+	await open(listed, { '/registry/properties/820001@1': () => Response.json({ ...propertyAnswer, property: held }) });
+	await screen.findByRole('region', { name: 'Property' });
+
+	expect(text(box('Property'))).toContain('Colour C2001 in NCIt 26.09d: Hue');
+	expect(text(box('Property'))).not.toContain(': shade');
+});
+
+test('without a published history a retired concept says that its replacement is not known', async () => {
+	const values = [
+		{
+			value: 'red',
+			meaning: {
+				id: '1',
+				version: '1',
+				concepts: [{ system: 'NCI Thesaurus', code: 'C4002', role: 'value meaning', check: { stage: 'retired' } }]
+			}
+		}
+	];
+	await open(listed, { [VALUES_AT]: () => Response.json({ ...valuesAnswer, total: 1, values }) });
+
+	expect(await screen.findByText(/^The history of this release is not published/)).toBeTruthy();
+});
+
+test('the values stand in the order of the export, 20 at first and the rest on request, each with its codes', async () => {
+	const { askedFor } = await open();
+	await screen.findByText('red');
+	expect(askedFor('/permissible-values').map(({ search }) => search)).toEqual(['?terminology=ncit@26.09d']);
+	expect(entries()).toHaveLength(20);
+	expect(text(box('Permissible values'))).toContain('20 of 23, in the order of the export');
+	expect(entries().slice(2, 4)).toEqual([
+		'foreign until 2009-05-31 Meaning of foreign 10000002 MedDRA',
+		'plain Meaning of plain none named'
+	]);
+
+	await fireEvent.click(within(box('Permissible values')).getByRole('button', { name: 'Show 3 more' }));
+
+	await waitFor(() => {
+		expect(entries().map((row) => row.split(' Meaning')[0])).toEqual(
+			VALUES.map(({ value, endDate }) => (endDate ? `${value} until ${endDate}` : value))
+		);
+	});
+	expect(within(box('Permissible values')).queryByRole('button')).toBeNull();
+});
+
+test('values that do not come are said to have failed, the page stays, and a new try reads them', async () => {
+	let away = true;
+	await open(listed, {
+		[VALUES_AT]: () => (away ? problem('store-unavailable', 503) : Response.json(valuesAnswer))
+	});
+	expect(await screen.findByText('The values did not come.')).toBeTruthy();
+	expect(box('Object class')).toBeTruthy();
+	away = false;
+
+	await fireEvent.click(within(box('Permissible values')).getByRole('button', { name: 'Try again' }));
+
+	expect(await screen.findByText('red')).toBeTruthy();
+	expect(document.activeElement?.textContent).toBe('Permissible values');
+});
+
 test('an element with a value domain of free entries says so, with the unit', async () => {
 	const free = { ...valueDomain, type: 'Non-enumerated', datatype: 'NUMBER', unitOfMeasure: 'mg', valueCount: 0 };
 	await open(listed, {
@@ -290,6 +393,7 @@ test('an element with a value domain of free entries says so, with the unit', as
 
 	for (const told of ['free entry', 'NUMBER', 'mg']) expect(text(box('Value domain'))).toContain(told);
 	expect(text(box('Value domain'))).not.toContain('permissible value');
+	expect(screen.queryByRole('region', { name: 'Permissible values' })).toBeNull();
 });
 
 test('the element reads its concepts with the release of the address', async () => {
@@ -322,7 +426,7 @@ test('the element stands while the related ones are still being read', async () 
 
 	expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Widget Colour Category');
 	expect(await screen.findByRole('region', { name: 'Property' })).toBeTruthy();
-	expect(screen.queryAllByRole('table')).toEqual([]);
+	expect(relatedTables()).toEqual([]);
 });
 
 test('until the first page of the list is there, the table says that it is loading', async () => {
@@ -430,7 +534,7 @@ test('related elements that are none have neither table nor grid', async () => {
 	await waitFor(() => {
 		expect(shown()).toContain('No related data element.');
 	});
-	expect(screen.queryAllByRole('table')).toEqual([]);
+	expect(relatedTables()).toEqual([]);
 	expect(screen.queryByRole('button', { name: /data elements?:/ })).toBeNull();
 });
 
@@ -448,7 +552,7 @@ test('the related elements are rows in the order of the service, each a link wit
 	expect(within(table()).getByRole('link', { name: 'Zeta Colour' }).getAttribute('href')).toBe(
 		'/ncit@26.09d/data-elements/700201@1'
 	);
-	expect(text(cell('Zeta Colour', 0))).toContain('700201@1 · Qualified');
+	expect(text(cell('Zeta Colour', 0))).toContain('700201@1 · RELEASED · Qualified');
 	expect(text(cell('700202', 0))).toContain('700202@2.1 · RELEASED');
 	for (const column of [/^Data element/, /^Object class/, /^Property/, /^Value domain/]) {
 		expect(within(table()).getByRole('columnheader', { name: column })).toBeTruthy();
@@ -906,6 +1010,73 @@ test('a list without values is no free entry, on the page and in a row', async (
 	expect(shown()).not.toContain('free entry');
 });
 
+test('a row shows both statuses, a retired workflow status marked', async () => {
+	const rows = [
+		related('700201', 'Zeta Colour', { workflowStatus: 'DRAFT MOD', registrationStatus: 'Standard' }),
+		related('700202', 'Old Colour', { workflowStatus: 'RETIRED ARCHIVED' })
+	];
+	await open({ rows, counts: COUNTS });
+	await rowsStand();
+
+	expect(text(cell('Zeta Colour', 0))).toContain('700201@1 · DRAFT MOD · Standard');
+	expect(within(cell('Old Colour', 0) as HTMLElement).getByText('RETIRED ARCHIVED').className).toContain('retired');
+	expect(within(cell('Zeta Colour', 0) as HTMLElement).getByText(/DRAFT MOD/).className).not.toContain('retired');
+});
+
+test("a row marks each concept of its object class and property that is past use, with the concept's link", async () => {
+	const checked = (code: string, stage: 'active' | 'deprecated' | 'obsolete' | 'retired' | 'absent') => ({
+		system: 'NCI Thesaurus',
+		code,
+		role: 'object class' as const,
+		check: { stage, ...(stage !== 'absent' && { name: `Name of ${code}` }) }
+	});
+	const row = related('700201', 'Zeta Colour', {
+		objectClass: {
+			word: 'same-concepts',
+			longName: 'Painted Widget',
+			concepts: [checked('C1', 'retired'), checked('C2', 'active'), checked('C3', 'absent')]
+		},
+		property: { word: 'same-concepts', longName: 'Outer Colour', concepts: [checked('C4', 'obsolete')] }
+	});
+	await open({ rows: [row], counts: COUNTS });
+	await rowsStand();
+
+	for (const [column, word, code] of [
+		[1, 'Retired', 'C1'],
+		[2, 'Obsolete', 'C4']
+	] as const) {
+		const held = cell('Zeta Colour', column) as HTMLElement;
+		expect(within(held).getByText(word).className).toContain(word.toLowerCase());
+		expect(
+			within(held)
+				.getByRole('link', { name: `Name of ${code}` })
+				.getAttribute('href')
+		).toContain(code);
+		expect(within(held).getAllByRole('link')).toHaveLength(1);
+	}
+});
+
+test.each([
+	['HL7 FHIR Terminology|C213710', 'values of HL7 FHIR Terminology'],
+	[undefined, 'values kept elsewhere']
+])('a domain whose values are kept elsewhere (%s) is no free entry', async (referenceTerminology, said) => {
+	const kept = {
+		type: 'Enumerated by Reference',
+		valueCount: 0,
+		...(referenceTerminology && { referenceTerminology })
+	};
+	const row = related('700201', 'Zeta Colour', {
+		valueDomain: { ...freeDomain('same-kind-of-entry', 'CHARACTER'), ...kept }
+	});
+	const own = { ...valueDomainAnswer, valueDomain: { ...valueDomain, ...kept } };
+	await open({ rows: [row], counts: COUNTS }, { '/registry/value-domains/830001@1': () => Response.json(own) });
+	await rowsStand();
+
+	expect(text(box('Value domain'))).toContain(said);
+	expect(text(cell('Zeta Colour', 3))).toBe(`same kind of entry ${said}, CHARACTER`);
+	expect(shown()).not.toContain('free entry');
+});
+
 test.each([['related'], ['related-counts']])('after "Try again" for %s the focus is on the heading', async (route) => {
 	let failing = true;
 	await open(listed, {
@@ -969,13 +1140,13 @@ test('a page of the list that is asked for twice, with a choice between, is adde
 		}
 	});
 	await rowsStand();
-	await fireEvent.click(screen.getByRole('button', { name: /^Show \d+ more$/ }));
+	await fireEvent.click(within(box('Related data elements')).getByRole('button', { name: /^Show \d+ more$/ }));
 	await fireEvent.click(field('same', 'same'));
 	await waitFor(() => {
 		expect(names()).toEqual(['Widget Colour Type']);
 	});
 	await fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
-	await fireEvent.click(await screen.findByRole('button', { name: /^Show \d+ more$/ }));
+	await fireEvent.click(await within(box('Related data elements')).findByRole('button', { name: /^Show \d+ more$/ }));
 
 	for (const { resolve } of slow) resolve(Response.json(second));
 
@@ -1149,7 +1320,7 @@ test("a picture takes the grid's place beside the table, and the groups are read
 	const held = await pictured('Object class');
 	await screen.findByRole('heading', { name: BY_CLASS });
 
-	expect(screen.getAllByRole('table')).toEqual([table()]);
+	expect(relatedTables()).toEqual([table()]);
 	expect(pressed(by('Object class'))).toBe('true');
 	expect(pressed(by('All'))).toBe('false');
 	await fireEvent.click(by('Property'));
@@ -1342,7 +1513,7 @@ test.each([
 	expect(pressed(by(name))).toBe('true');
 	expect(screen.queryByRole('heading', { name: BY_CLASS })).toBeNull();
 	if (heading) expect(headed(heading)).toBeTruthy();
-	else expect(screen.getAllByRole('table')).toHaveLength(2);
+	else expect(relatedTables()).toHaveLength(2);
 });
 
 test('without an NCIt release the groups stand without broader and narrower, and the page says so', async () => {
@@ -1419,4 +1590,344 @@ test.each([
 
 	expect(shown()).toMatch(new RegExp(`(does not know|not followed)[^.]*: ${name}\\.`));
 	expect(pressed(by(name === 'by' ? 'All' : 'Object class'))).toBe('true');
+});
+
+test.each<[string, string, string[], string[]]>([
+	[
+		'/registry/object-classes/810001@1',
+		'Object class',
+		['The object class did not come.'],
+		['Property', 'Value domain']
+	],
+	['/registry/properties/820001@1', 'Property', ['The property did not come.'], ['Object class', 'Value domain']],
+	[
+		'/registry/value-domains/830001@1',
+		'Value domain',
+		['The value domain did not come.'],
+		['Object class', 'Property']
+	],
+	[
+		'/registry/data-element-concepts/800001@1',
+		'Object class',
+		['The object class did not come.', 'The property did not come.'],
+		['Value domain']
+	]
+])('%s that does not come costs its own box alone, and is read again', async (path, title, said, others) => {
+	let down = true;
+	const answer = {
+		'/registry/object-classes/810001@1': objectClassAnswer,
+		'/registry/properties/820001@1': propertyAnswer,
+		'/registry/value-domains/830001@1': valueDomainAnswer,
+		'/registry/data-element-concepts/800001@1': conceptAnswer
+	}[path];
+	const { askedFor, asked } = await open(listed, {
+		[path]: () => (down ? problem('store-unavailable', 503) : Response.json(answer))
+	});
+
+	expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Widget Colour Category');
+	for (const one of said) expect(shown()).toContain(one);
+	expect(shown()).not.toContain('The export names none.');
+	for (const other of others) expect(box(other).textContent).not.toContain('did not come');
+	const before = asked.length;
+	down = false;
+
+	const button = within(box(title)).getByRole('button', { name: 'Try again' });
+	button.focus();
+	await fireEvent.click(button);
+
+	await waitFor(() => {
+		expect(within(box(title)).queryByRole('button', { name: 'Try again' })).toBeNull();
+		expect(box(title).textContent).not.toContain('Reading');
+	});
+	expect(document.activeElement).not.toBe(document.body);
+	expect(askedFor(path)).toHaveLength(2);
+	const more = asked.slice(before).filter(({ pathname }) => !/related|permissible/.test(pathname));
+	expect(more).toHaveLength(path.includes('data-element-concepts') ? 2 : 1);
+});
+
+test('the data element itself fails the page', async () => {
+	await expect(open(listed, { [ELEMENT]: () => problem('store-unavailable', 503) })).rejects.toMatchObject({
+		type: '/problems/store-unavailable'
+	});
+});
+
+// The related ones that caDSR has retired and archived: the API lists and counts them only where `retired` asks.
+
+const GONE = related('700900', 'Old Widget Colour', {
+	workflowStatus: 'RETIRED ARCHIVED',
+	registrationStatus: 'Retired'
+});
+const WITH_GONE: List = {
+	rows: [...ROWS, GONE],
+	counts: [
+		...COUNTS,
+		{ objectClass: 'same-concepts', property: 'same-concepts', valueDomain: 'same-meanings', count: 2 }
+	]
+};
+const asksRetired = (url: URL) => url.searchParams.get('retired') === 'include';
+const nothing: List = { rows: [], counts: [] };
+/** A service that has retired related elements beside those of `current`. */
+const retiring = (current: List = listed, all: List = WITH_GONE): Record<string, Answer> => ({
+	[`${ELEMENT}/related-counts`]: (url) => Response.json(countsAnswer(asksRetired(url) ? all : current)),
+	[`${ELEMENT}/related`]: (url) => Response.json(relatedAnswer(asksRetired(url) ? all : current, url.searchParams)),
+	[GROUPED]: (url) => Response.json(asksRetired(url) ? { ...GROUPS, total: 28 } : GROUPS)
+});
+const HIDE = /^Hide what caDSR has retired and archived/;
+const hide = () => screen.getByRole<HTMLInputElement>('checkbox', { name: HIDE });
+const hideSays = (label: string) =>
+	waitFor(() => {
+		expect(words(hide().closest('label')?.textContent)).toBe(label);
+	});
+
+test('the related ones that are retired and archived are left out, counted, and shown on demand', async () => {
+	const held = await open(listed, retiring());
+	await rowsStand();
+	await hideSays('Hide what caDSR has retired and archived (2)');
+	expect(hide().checked).toBe(true);
+	expect(shown()).toContain('26 related data elements');
+	expect(names()).not.toContain('Old Widget Colour');
+	expect(held.askedFor('/related').every((url) => !asksRetired(url))).toBe(true);
+	hide().focus();
+
+	await fireEvent.click(hide());
+
+	await waitFor(() => {
+		expect(names()).toContain('Old Widget Colour');
+		expect(shown()).toContain('28 related data elements');
+	});
+	expect(document.activeElement).toBe(hide());
+	expect(hide().checked).toBe(false);
+	await hideSays('Hide what caDSR has retired and archived (2)');
+	expect(within(cell('Old Widget Colour', 0) as HTMLElement).getByText('RETIRED ARCHIVED').className).toMatch(
+		/\bretired\b/
+	);
+	expect(text(cell('Old Widget Colour', 0))).toContain('700900@1 · RETIRED ARCHIVED · Retired');
+
+	await fireEvent.click(hide());
+	await waitFor(() => {
+		expect(names()).not.toContain('Old Widget Colour');
+	});
+});
+
+test('where only retired ones are related the page says so, and shows them on demand', async () => {
+	await open(listed, retiring(nothing, { rows: [GONE], counts: WITH_GONE.counts.slice(-1) }));
+
+	await waitFor(() => {
+		expect(shown()).toContain('No related data element that is not retired and archived.');
+	});
+	expect(shown()).not.toContain('No related data element.');
+	expect(relatedTables()).toEqual([]);
+
+	await fireEvent.click(hide());
+
+	await waitFor(() => {
+		expect(names()).toEqual(['Old Widget Colour']);
+	});
+});
+
+test('where none is related, retired or not, there is nothing to switch', async () => {
+	await open(listed, retiring(nothing, nothing));
+
+	await waitFor(() => {
+		expect(shown()).toContain('No related data element.');
+		expect(screen.queryByRole('checkbox', { name: HIDE })).toBeNull();
+	});
+});
+
+test('the count of the retired ones holds nothing up, and where it does not come it is said to be not counted', async () => {
+	const count = later();
+	await open(listed, {
+		...retiring(),
+		[`${ELEMENT}/related-counts`]: (url) => (asksRetired(url) ? count.promise : Response.json(countsAnswer(listed)))
+	});
+	await rowsStand();
+	await hideSays('Hide what caDSR has retired and archived');
+
+	count.resolve(problem('store-unavailable', 503));
+
+	await hideSays('Hide what caDSR has retired and archived (not counted)');
+	expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('the groups of a picture follow the switch', async () => {
+	const held = await open(listed, retiring());
+	await rowsStand();
+	await fireEvent.click(by('Object class'));
+	await screen.findByRole('heading', { name: BY_CLASS });
+
+	await fireEvent.click(hide());
+
+	await screen.findByRole('heading', { name: '28 related data elements, grouped by object class' });
+	expect(held.askedFor('/related-groups').map(asksRetired)).toEqual([false, true]);
+	await fireEvent.click(hide());
+	await screen.findByRole('heading', { name: BY_CLASS });
+	expect(held.askedFor('/related-groups')).toHaveLength(2);
+});
+
+test('Back brings back the values that were opened, and the switch and rows of the related list', async () => {
+	const next = `${ELEMENT}/related?terminology=ncit@26.09d&retired=include&cursor=second`;
+	const changed: Record<string, Answer> = {
+		...retiring(),
+		[`${ELEMENT}/related`]: (url) => {
+			if (url.searchParams.has('cursor'))
+				return Response.json({ ...relatedAnswer(listed, new URLSearchParams()), total: 7, related: [GONE] });
+			const first = relatedAnswer(listed, url.searchParams);
+			return Response.json(asksRetired(url) ? { ...first, total: 7, next, nextCursor: 'second' } : first);
+		}
+	};
+	const values = () => within(box('Permissible values')).getAllByRole('row');
+	const first = await open(listed, changed);
+	await rowsStand();
+	await fireEvent.click(await screen.findByRole('button', { name: /^Show \d+ more$/ }));
+	await waitFor(() => {
+		expect(values().length).toBeGreaterThan(21);
+	});
+	const opened = values().length;
+	await fireEvent.click(hide());
+	await fireEvent.click(await screen.findByRole('button', { name: 'Show 2 more' }));
+	await waitFor(() => {
+		expect(names()).toContain('Old Widget Colour');
+	});
+	const listedRows = names();
+	first.unmount();
+
+	way.back = true;
+	const back = await open(listed, changed);
+	await rowsStand();
+
+	expect(values()).toHaveLength(opened);
+	expect(hide().checked).toBe(false);
+	expect(names()).toEqual(listedRows);
+	expect(back.askedFor('/related')).toEqual([]);
+	expect(back.askedFor('/permissible-values')).toEqual([]);
+	back.unmount();
+
+	way.back = false;
+	await open(listed, changed);
+	await rowsStand();
+	expect(values()).toHaveLength(21);
+	expect(hide().checked).toBe(true);
+	expect(names()).not.toContain('Old Widget Colour');
+});
+
+// What a fresh reader of these pages found.
+
+test('where the counts fail and the list is empty, the page says so and reads the counts again', async () => {
+	let away = true;
+	await open(nothing, {
+		...retiring(nothing, WITH_GONE),
+		[`${ELEMENT}/related-counts`]: (url) =>
+			away ? problem('store-unavailable', 503) : Response.json(countsAnswer(asksRetired(url) ? WITH_GONE : nothing))
+	});
+
+	await screen.findByText('The number of the retired and archived ones did not come.');
+	expect(shown()).toContain('No related data element that is not retired and archived.');
+	away = false;
+	await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+	await hideSays('Hide what caDSR has retired and archived (28)');
+	expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('a list of the other kind is not taken for "none" while the new one is on its way', async () => {
+	const late = later();
+	await open(nothing, {
+		[`${ELEMENT}/related-counts`]: (url) =>
+			asksRetired(url) ? problem('store-unavailable', 503) : Response.json(countsAnswer(nothing)),
+		[`${ELEMENT}/related`]: (url) =>
+			asksRetired(url) ? late.promise : Response.json(relatedAnswer(nothing, url.searchParams))
+	});
+	await hideSays('Hide what caDSR has retired and archived (not counted)');
+
+	await fireEvent.click(hide());
+
+	expect(shown()).not.toContain('No related data element.');
+	late.resolve(Response.json(relatedAnswer(WITH_GONE, new URLSearchParams())));
+	await waitFor(() => {
+		expect(names()).toContain('Old Widget Colour');
+	});
+});
+
+test.each([
+	['value-domain', 'value domain', '/registry/value-domains/830001@1'],
+	['object-class', 'object class', '/registry/object-classes/810001@1']
+])(
+	'a part that did not come has no picture by %s, and the page does not say that nothing is shared',
+	async (...row) => {
+		const [part, named, path] = row;
+		kit.page.url = new URL(`${PAGE}?by=${part}`, 'http://localhost');
+		await open(listed, grouped({ [path]: () => problem('store-unavailable', 503) }));
+
+		await screen.findByText(`The ${named} of this data element did not come, so there is no picture.`);
+		expect(shown()).not.toContain('something in common');
+		expect(screen.queryByRole('button', { name: /^with / })).toBeNull();
+	}
+);
+
+test('after a new export Back shows nothing of the former one', async () => {
+	const first = await open();
+	first.unmount();
+
+	way.back = true;
+	const later = { ...elementAnswer, state: { ...state, version: '2026-08-01' } };
+	const back = await open(listed, { [ELEMENT]: () => Response.json(later) });
+	await rowsStand();
+
+	expect(back.askedFor('/permissible-values')).toHaveLength(1);
+	expect(back.askedFor('/related')).toHaveLength(1);
+});
+
+test('a next page that the changed export refuses is said to be that, for values and related ones', async () => {
+	const refused = { next: '/registry/gone', nextCursor: 'x', total: 33 };
+	await open(listed, {
+		[VALUES_AT]: () => Response.json({ ...valuesAnswer, ...refused }),
+		[`${ELEMENT}/related`]: (url) =>
+			Response.json({ ...relatedAnswer(listed, url.searchParams), ...refused, total: 99 }),
+		'/registry/gone': () => problem('invalid-request', 400)
+	});
+	await rowsStand();
+
+	await fireEvent.click(await screen.findByRole('button', { name: 'Show 13 more' })); // values
+	await fireEvent.click(screen.getByRole('button', { name: /^Show (?!13 )\d+ more$/ }));
+
+	await waitFor(() => {
+		expect(screen.getAllByText('caDSR’s export has changed since this list was read.')).toHaveLength(2);
+	});
+	expect(screen.getAllByRole('button', { name: 'Load the page again' })).toHaveLength(2);
+	expect(shown()).not.toContain('Try once more');
+});
+
+test('the last press of "Show more" goes on at the first value it brought', async () => {
+	const many = Array.from({ length: 23 }, (_, at) => ({ value: `shade ${String(at)}`, meaning: {} }));
+	await open(listed, {
+		[VALUES_AT]: () => Response.json({ ...valuesAnswer, values: many, total: 23 })
+	});
+	const more = await screen.findByRole('button', { name: 'Show 3 more' });
+	more.focus();
+
+	await fireEvent.click(more);
+
+	await waitFor(() => {
+		expect(document.activeElement?.textContent.trim()).toBe('shade 20');
+	});
+});
+
+test('after Back "Show the API requests" names what the kept lists asked, and what they ask now', async () => {
+	const first = await open(listed, retiring());
+	await rowsStand();
+	await hideSays('Hide what caDSR has retired and archived (2)');
+	first.unmount();
+
+	way.back = true;
+	const back = await open(listed, retiring());
+	await rowsStand();
+	await fireEvent.click(hide());
+	await waitFor(() => {
+		expect(names()).toContain('Old Widget Colour');
+	});
+
+	const told = (back.data as { asked: string[] }).asked;
+	expect(told.some((path) => path.includes('/permissible-values'))).toBe(true);
+	expect(told.filter((path) => path.includes('/related-counts'))).toHaveLength(2);
+	expect(told.some((path) => path.includes('/related?') && path.includes('retired=include'))).toBe(true);
 });

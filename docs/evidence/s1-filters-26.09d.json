@@ -1,0 +1,384 @@
+{
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpus": 16,
+    "load": {
+      "start": [
+        3.689453125,
+        4.05419921875,
+        4.46484375
+      ],
+      "before": [
+        3.5537109375,
+        4.02001953125,
+        4.4501953125
+      ],
+      "after": [
+        2.16015625,
+        2.61669921875,
+        3.3994140625
+      ]
+    }
+  },
+  "state": {
+    "terminology": "ncit",
+    "version": "26.09d"
+  },
+  "passes": 5,
+  "timed": true,
+  "limit_ms": 1000.0,
+  "filters": {
+    "stage=active": {
+      "concepts": 204706,
+      "walks": [
+        {
+          "q": "OTC Monograph Drug",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        },
+        {
+          "q": "ajcc cancer bone",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        },
+        {
+          "q": "ajcc cacner bone",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        }
+      ]
+    },
+    "stage=deprecated": {
+      "concepts": 0,
+      "walks": [
+        {
+          "q": "OTC Monograph Drug",
+          "offered": 0,
+          "pages": 1,
+          "served": 0
+        },
+        {
+          "q": "ajcc cancer bone",
+          "offered": 0,
+          "pages": 1,
+          "served": 0
+        },
+        {
+          "q": "ajcc cacner bone",
+          "offered": 0,
+          "pages": 1,
+          "served": 0
+        }
+      ]
+    },
+    "stage=obsolete": {
+      "concepts": 3180,
+      "walks": [
+        {
+          "q": "OTC Monograph Drug",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        },
+        {
+          "q": "ajcc cancer bone",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        },
+        {
+          "q": "ajcc cacner bone",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        }
+      ]
+    },
+    "stage=retired": {
+      "concepts": 5638,
+      "walks": [
+        {
+          "q": "OTC Monograph Drug",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        },
+        {
+          "q": "ajcc cancer bone",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        },
+        {
+          "q": "ajcc cacner bone",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        }
+      ]
+    },
+    "stage=deprecated&stage=obsolete&stage=retired": {
+      "concepts": 8818,
+      "walks": [
+        {
+          "q": "OTC Monograph Drug",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        },
+        {
+          "q": "ajcc cancer bone",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        },
+        {
+          "q": "ajcc cacner bone",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        }
+      ]
+    },
+    "status=Concept_Pending_Approval": {
+      "concepts": 1,
+      "walks": [
+        {
+          "q": "OTC Monograph Drug",
+          "offered": 1,
+          "pages": 1,
+          "served": 1
+        },
+        {
+          "q": "ajcc cancer bone",
+          "offered": 1,
+          "pages": 1,
+          "served": 1
+        },
+        {
+          "q": "ajcc cacner bone",
+          "offered": 1,
+          "pages": 1,
+          "served": 1
+        }
+      ]
+    },
+    "property=P310%3AConcept_Pending_Approval": {
+      "concepts": 1,
+      "walks": [
+        {
+          "q": "OTC Monograph Drug",
+          "offered": 1,
+          "pages": 1,
+          "served": 1
+        },
+        {
+          "q": "ajcc cancer bone",
+          "offered": 1,
+          "pages": 1,
+          "served": 1
+        },
+        {
+          "q": "ajcc cacner bone",
+          "offered": 1,
+          "pages": 1,
+          "served": 1
+        }
+      ]
+    },
+    "property=P108": {
+      "concepts": 213524,
+      "walks": [
+        {
+          "q": "OTC Monograph Drug",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        },
+        {
+          "q": "ajcc cancer bone",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        },
+        {
+          "q": "ajcc cacner bone",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        }
+      ]
+    },
+    "valueSet=C61410": {
+      "concepts": 33183,
+      "walks": [
+        {
+          "q": "OTC Monograph Drug",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        },
+        {
+          "q": "ajcc cancer bone",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        },
+        {
+          "q": "ajcc cacner bone",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        }
+      ]
+    },
+    "valueSet=*": {
+      "concepts": 138660,
+      "walks": [
+        {
+          "q": "OTC Monograph Drug",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        },
+        {
+          "q": "ajcc cancer bone",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        },
+        {
+          "q": "ajcc cacner bone",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        }
+      ]
+    },
+    "stage=active&valueSet=C61410": {
+      "concepts": 33178,
+      "walks": [
+        {
+          "q": "OTC Monograph Drug",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        },
+        {
+          "q": "ajcc cancer bone",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        },
+        {
+          "q": "ajcc cacner bone",
+          "offered": 100,
+          "pages": 5,
+          "served": 100
+        }
+      ]
+    }
+  },
+  "speed": {
+    "property=P310%3AConcept_Pending_Approval": {
+      "three words of the name, any order, four people with pauses": {
+        "n": 40,
+        "p50": 132.72,
+        "p95": 146.42,
+        "p99": 153.15,
+        "max": 153.15,
+        "within": 40,
+        "refused": 0,
+        "limit_ms": 1000.0
+      },
+      "definitions of 8 to 19 words, four people with pauses": {
+        "n": 40,
+        "p50": 283.56,
+        "p95": 349.46,
+        "p99": 421.66,
+        "max": 421.66,
+        "within": 40,
+        "refused": 0,
+        "limit_ms": 1500.0
+      },
+      "definitions of 20 to 40 words, four people with pauses": {
+        "n": 40,
+        "p50": 365.42,
+        "p95": 469.78,
+        "p99": 484.72,
+        "max": 484.72,
+        "within": 40,
+        "refused": 0,
+        "limit_ms": 1500.0
+      }
+    },
+    "property=P108": {
+      "three words of the name, any order, four people with pauses": {
+        "n": 40,
+        "p50": 424.57,
+        "p95": 473.11,
+        "p99": 483.63,
+        "max": 483.63,
+        "within": 40,
+        "refused": 0,
+        "limit_ms": 1000.0
+      },
+      "definitions of 8 to 19 words, four people with pauses": {
+        "n": 40,
+        "p50": 945.48,
+        "p95": 1076.74,
+        "p99": 1192.65,
+        "max": 1192.65,
+        "within": 40,
+        "refused": 0,
+        "limit_ms": 1500.0
+      },
+      "definitions of 20 to 40 words, four people with pauses": {
+        "n": 40,
+        "p50": 1085.36,
+        "p95": 1382.28,
+        "p99": 1451.2,
+        "max": 1451.2,
+        "within": 40,
+        "refused": 0,
+        "limit_ms": 1500.0
+      }
+    },
+    "valueSet=C61410": {
+      "three words of the name, any order, four people with pauses": {
+        "n": 40,
+        "p50": 369.28,
+        "p95": 411.31,
+        "p99": 549.66,
+        "max": 549.66,
+        "within": 40,
+        "refused": 0,
+        "limit_ms": 1000.0
+      },
+      "definitions of 8 to 19 words, four people with pauses": {
+        "n": 40,
+        "p50": 611.02,
+        "p95": 698.5,
+        "p99": 979.09,
+        "max": 979.09,
+        "within": 40,
+        "refused": 0,
+        "limit_ms": 1500.0
+      },
+      "definitions of 20 to 40 words, four people with pauses": {
+        "n": 40,
+        "p50": 728.02,
+        "p95": 895.19,
+        "p99": 947.63,
+        "max": 947.63,
+        "within": 40,
+        "refused": 0,
+        "limit_ms": 1500.0
+      }
+    }
+  },
+  "failures": []
+}

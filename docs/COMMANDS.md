@@ -36,6 +36,12 @@ Every command of the project with its explanation. Those needed each time are al
   public XML export; `oncospec load` and `oncospec activate cadsr@<version>` load it and make it current.
 - `uv run --env-file .env oncospec serve` serves the loaded states at http://127.0.0.1:8000 as the reader role
   (`ONCOSPEC_READER_USER`, `ONCOSPEC_READER_PASSWORD` in `.env`; never the loader's `PGUSER`).
+- `uv run oncospec index <state-dir> <directory>` writes the index for the search by words, and
+  `uv run --env-file .env oncospec serve --search <directory>` serves it; `--search-processes <1 to 16>` sets how many
+  searches run at once (README, "The search index"). Without it every search by words is `/problems/search-not-built`.
+- `uv run --env-file .env oncospec index-meaning <state-dir> <model-dir>` makes the index for the search by meaning of
+  a loaded state, and `oncospec serve --meaning <model-dir>` serves it. The database needs more memory for it:
+  `docker compose -f compose.yaml -f compose.meaning.yaml up --detach --wait` (README, "The search by meaning").
 - The web pages (`web/`, Node 26 or later), in `web/`: `npm ci --ignore-scripts` installs the locked packages (no
   install script runs) and `npm run build` builds the pages into `web/build`, which
   `uv run --env-file .env oncospec serve --pages web/build`, in the repository's root, serves beside the API.

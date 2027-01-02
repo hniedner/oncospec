@@ -1,32 +1,40 @@
 <script lang="ts">
 	import '@coding_doc/sveltedt/styles.css';
 	import { DataTable, type DataTableColumn } from '@coding_doc/sveltedt';
-	import { setContext, tick } from 'svelte';
-	import { releaseName, type Release, type View } from './address';
+	import { tick } from 'svelte';
+	import { releaseName, STAGES, type Release, type Switches } from './address';
 	import { ProblemError } from './api.svelte';
-	import { ARRANGEMENT, type Arrangement } from './arrangement';
-	import { counted, statusWords, typeWords } from './concept';
+	import { counted, typeWords } from './concept';
 	import ConceptLink from './ConceptLink.svelte';
+	import Marks from './Marks.svelte';
 	import NearbyConcepts from './NearbyConcepts.svelte';
 	import Requests from './Requests.svelte';
+	import Stages from './Stages.svelte';
 	import { STEP, type Hit, type Search } from './search.svelte';
 
 	interface Props {
 		release: Release;
 		text: string;
 		search: Search;
-		view: View;
-		/** Whether the concepts around the best results are shown too. */
-		nearby: boolean;
+		switches: Switches;
 	}
-	let { release, text, search, view, nearby }: Props = $props();
-	setContext<Arrangement>(ARRANGEMENT, () => view);
+	let { release, text, search, switches }: Props = $props();
+	let nearby = $derived(switches.nearby);
 
 	let found = $derived(search.found);
 	let hits = $derived(found?.hits.shown ?? []);
 	let total = $derived(found?.hits.total ?? 0);
 	let step = $derived(Math.min(STEP, total - hits.length));
 	let heading = $derived(text ? `Search for “${text}”` : 'Find a concept');
+	/** Whether the words stand in no name at all, as far as the numbers say. */
+	let nowhere = $derived(
+		Object.values((search.found && search.left.numbers) ?? { retired: 1 }).every((number) => number === 0)
+	);
+	let nothing = $derived(
+		nowhere
+			? 'No name holds any of these words.'
+			: `No ${STAGES.slice(0, STAGES.indexOf(switches.upto) + 1).join(' or ')} concept has any of these words in a name.`
+	);
 	let box = $state<HTMLElement>();
 	let growing = $state(false);
 	/** Why the next rows did not come: the service failed, or refuses the search, as after its index was made anew. */
@@ -56,11 +64,14 @@
 	/** A definition can be a page long; its beginning says what it is about. */
 	const brief = (all: string) => (all.length > 160 ? `${all.slice(0, 160).trimEnd()} …` : all);
 
+	const childrenOf = ({ row }: { row: Hit }) =>
+		row.childCount === undefined ? '' : counted(row.childCount, 'child', 'children');
+
 	const columns: DataTableColumn<Hit>[] = [
 		{ id: 'name', label: 'Concept', cell: concept, rowHeader: true },
-		{ id: 'status', label: 'Status', value: ({ row }) => statusWords(row).join(', ') },
+		{ id: 'status', label: 'Status', cell: standing },
 		{ id: 'type', label: 'Semantic type', value: ({ row }) => typeWords(row) },
-		{ id: 'children', label: 'Children', value: ({ row }) => counted(row.childCount ?? 0, 'child', 'children') }
+		{ id: 'children', label: 'Children', value: childrenOf }
 	];
 </script>
 
@@ -72,10 +83,28 @@
 	{:else if row.matched === 'P90'}<br /><span class="quiet">found by another of its names</span>{/if}
 {/snippet}
 
+{#snippet standing({ row }: { row: Hit })}{row.stage === 'active' ? 'Active' : ''}
+	<Marks concept={row} />{/snippet}
+
 <svelte:head><title>{heading} · OncoSpec</title></svelte:head>
 
 <h1 tabindex="-1">{heading}</h1>
 {#if search.found}
+	<Stages {release} {text} {switches} byMeaning={!!search.meaning} left={search.left} {hits} />
+	{#if search.byWords}
+		<p role="status">
+			The search by meaning did not answer just now, so only the words were searched.
+			<button
+				type="button"
+				class="plain"
+				onclick={() => {
+					location.reload();
+				}}
+			>
+				Try again
+			</button>
+		</p>
+	{/if}
 	{#if search.meaning}
 		<p class="quiet">Best match first, by words and meaning together, in OncoSpec's order, not NCIt's.</p>
 		<details>
@@ -87,7 +116,7 @@
 			</p>
 		</details>
 	{:else}
-		{#if total === 0}<p><strong>No name holds any of these words.</strong></p>{/if}
+		{#if total === 0}<p><strong>{nothing}</strong></p>{/if}
 		<p class="quiet">
 			Concepts with any of these words in one of their names, best match first in OncoSpec's order, not NCIt's.
 		</p>
