@@ -36,7 +36,9 @@ A failure is:
   to walk (of the other questions only the first page is read, so their totals are not held against the files);
 - with `match=all`, asked of the texts with a sign (`SIGNED`) and of the three-word questions: an answer that is not
   200; a first page that fails as above, where the `matched` kind must have a name with every word of the question; a
-  `total` that is not the number of concepts with a name that holds every word. Their speed is reported, never judged;
+  `total` that is not the number of concepts with a name that holds every word; the texts with a sign walked to their
+  end, where a walk fails as above, its concepts being those with a name that holds every word. Their speed is
+  reported, never judged;
 - unless `--untimed`, fewer than 95 of 100 answers within 1 s (D21), judged apart for the three-word questions and for
   20 texts of very common words (the 1 to 20 words that stand in the most names, joined), each asked `--passes` times
   by one client, and again over four connections at once, after each was asked once. A 503 counts as not answered
@@ -47,8 +49,9 @@ The report gives the machine with its load averages; the state, the passes, whet
 with `n`, `first` and `in_ten` (counts), their percents and floors; `reported`, each text with the code wanted, its
 `place` on the first page (from 1; none where not on it) and the `total`; `walks`, each with `q`, `total`, `pages` and
 `served`; `speed` (empty if untimed), each part with the timed summary in milliseconds, `within` 1 s and `refused`
-(503); `all_words`, with the number of `texts` asked with `match=all`, how many found `nothing` and their `speed` (one
-client, each once; empty if untimed); and every `failures`. Exit 1 if there is a failure.
+(503); `all_words`, with the number of `texts` asked with `match=all`, how many found `nothing`, the `walks` of those
+with a sign and the `speed` (one client, each text once; empty if untimed); and every `failures`. Exit 1 if there is a
+failure.
 """
 
 from collections import Counter
@@ -400,19 +403,21 @@ class Check:
         self.failures[before:] = [f'all words: {failure}' for failure in self.failures[before:]]
 
     def all_words(self, texts: list[str], *, timed: bool) -> dict[str, Any]:
-        """The texts asked with `match=all`, and then, where `timed`, once more by one client for their times."""
+        """The texts asked with `match=all`, those with a sign walked whole, and then, where `timed`, all once more by
+        one client for their times."""
         nothing = 0
         for text in texts:
             self.with_all(text)
             nothing += self.totals.get(text) == 0
-        speed: dict[str, Any] = {}
-        if timed:
-            self.match = 'all'
-            try:
-                speed = self._timed('all words, one client', self._alone(texts))
-            finally:
-                self.match = 'any'
-        return {'texts': len(texts), 'nothing': nothing, 'speed': speed}
+        before = len(self.failures)
+        self.match = 'all'
+        try:
+            walks = [self._walk(text) for text in SIGNED]
+            self.failures[before:] = [f'all words: {failure}' for failure in self.failures[before:]]
+            speed = self._timed('all words, one client', self._alone(texts)) if timed else {}
+        finally:
+            self.match = 'any'
+        return {'texts': len(texts), 'nothing': nothing, 'walks': walks, 'speed': speed}
 
     def walks(self, questions: _Questions) -> list[dict[str, Any]]:
         drawn = dict.fromkeys(text for some in questions.values() for _, text in some)
@@ -426,7 +431,8 @@ class Check:
         name = f'walk of {text!r}'
         pages, ended = self.pages(name, text)
         if ended:
-            expected = self.state.having(words_of(text))
+            concepts = self.state.having_all if self.match == 'all' else self.state.having
+            expected = concepts(words_of(text))
             self.failures.extend(f'{name}: {failure}' for failure in walk_failures(pages, expected))
         return figures(text, pages)
 

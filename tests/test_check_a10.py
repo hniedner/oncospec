@@ -54,7 +54,7 @@ CONCEPTS: Final = (
 
 class Run(NamedTuple):
     front: Front
-    main: Callable[[], tuple[int, str]]
+    main: Callable[..., tuple[int, str]]
 
 
 @pytest.fixture
@@ -65,17 +65,17 @@ def checked(database: Database, reader: Reader, tmp_path: Path) -> Iterator[Run]
     front = Front(create_app())
     with serving(front) as port:
 
-        def main() -> tuple[int, str]:
+        def main(*extra: str) -> tuple[int, str]:
             report = tmp_path / 'report.json'
             base = f'http://127.0.0.1:{port}'
-            status = check_a10.main([str(state), str(report), '--base-url', base, '--passes', '1'])
+            status = check_a10.main([str(state), str(report), '--base-url', base, '--passes', '1', *extra])
             return status, report.read_text(encoding='utf-8')
 
         yield Run(front, main)
 
 
 def test_both_sets_and_the_widest_reads_agree_and_the_report_holds_counts_only(checked: Run) -> None:
-    status, text = checked.main()
+    status, text = checked.main('--untimed')
     report = json.loads(text)
 
     assert (status, report['failures']) == (0, [])
@@ -133,7 +133,22 @@ def test_a_fault_in_an_answer_fails_the_check(
 ) -> None:
     checked.front.change = _changing(part, change)
 
-    status, text = checked.main()
+    status, text = checked.main('--untimed')
 
     assert status == 1
     assert any(said in failure for failure in json.loads(text)['failures']), text
+
+
+@pytest.mark.parametrize(('limit', 'extra', 'status_wanted'), [(0.0, [], 1), (0.0, ['--untimed'], 0), (1e9, [], 0)])
+def test_a_widest_read_over_the_limit_fails_unless_untimed(
+    checked: Run, monkeypatch: pytest.MonkeyPatch, limit: float, extra: list[str], status_wanted: int
+) -> None:
+    monkeypatch.setattr(check_a10, 'LIMIT_MS', limit)
+
+    status, text = checked.main(*extra)
+
+    report = json.loads(text)
+    over = [failure for failure in report['failures'] if f'over the limit of {limit} ms' in failure]
+    assert (status, len(over)) == (status_wanted, 5 if status_wanted else 0), report['failures']
+    assert report['failures'] == over
+    assert report['limit_ms'] == limit

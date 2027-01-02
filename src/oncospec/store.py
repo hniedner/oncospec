@@ -216,7 +216,7 @@ analyze {schema}.concepts, {schema}.parents, {schema}.roles, {schema}.associatio
     {schema}.past_concepts;
 """
 
-# Layout 5 (caDSR), with an index for each list of where an item is used (B3) and the tables of `related` (B14): the
+# Layout 6 (caDSR), with an index for each list of where an item is used (B3) and the tables of `related` (B14): the
 # line as `document`, the columns a read queries generated from it. An item is keyed by its public id and version, as
 # text, as the export writes them. A permissible value's `position` is its line's place in the file, so a value domain's
 # values keep the export's order.

@@ -913,8 +913,39 @@ def test_the_signed_texts_and_the_three_word_questions_are_asked_with_all_too(ch
     asked = [text_of(url) for url in check.front.urls() if 'match=all' in url]
     three = [text for _, text in drawn(check.directory)[KINDS[3]]]
     assert (status, report['failures']) == (0, [])
-    assert asked == [*check_a8.SIGNED, *three]
-    assert report['all_words'] == {'texts': len(asked), 'nothing': len(check_a8.SIGNED), 'speed': {}}
+    assert asked == [*check_a8.SIGNED, *three, *check_a8.SIGNED]  # the last ones are walked
+    walks = [{'q': text, 'total': 0, 'pages': 1, 'served': 0} for text in check_a8.SIGNED]
+    assert report['all_words'] == {
+        'texts': len(check_a8.SIGNED) + len(three),
+        'nothing': len(check_a8.SIGNED),
+        'walks': walks,
+        'speed': {},
+    }
+
+
+@pytest.mark.parametrize(
+    ('fault', 'said'), [(None, ''), (repeated, 'a concept is served twice'), (lost, 'served, total')]
+)
+def test_a_text_with_a_sign_is_walked_to_its_end_with_all_words(
+    check: Run, monkeypatch: pytest.MonkeyPatch, fault: Callable[[Body], object] | None, said: str
+) -> None:
+    """Given a text that every concept holds whole, when a page after the first is at fault, then the walk names it."""
+    monkeypatch.setattr(check_a8, 'SIGNED', ('thing',))
+
+    def change(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        if fault and text_of(url) == 'thing' and 'match=all' in url and 'cursor=40' in url:
+            _ = fault(body)
+        return 200, body
+
+    check.front.change = change
+
+    status, report = check('--untimed')
+
+    [walk] = report['all_words']['walks']
+    assert walk['pages'] > 2
+    assert status == bool(fault), report['failures']
+    assert all(failure.startswith("all words: walk of 'thing': ") for failure in report['failures'])
+    assert any(said in failure for failure in report['failures']) is bool(fault)
 
 
 def _every_concept(code: str, text: str) -> bool:

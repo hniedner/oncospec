@@ -171,7 +171,10 @@ const made: Record<string, Search | undefined> = {};
 const wordsPath = ({ terminology, version }: Release, text: string, match: Match) =>
 	`/terminology/${terminology}@${version}/concepts:search?q=${encodeURIComponent(text)}&match=${match}`;
 
-/** Whether the text has more than one word, as the search splits it: every sign but a letter or digit separates. */
+/**
+ * Whether the text has more than one word, as the search splits it: every sign but a letter or digit separates. It is
+ * a second copy of the index's rule; where the two differ on one word, `all` and `any` find the same.
+ */
 const severalWords = (text: string) => (text.normalize('NFC').match(/[\p{L}\p{N}]+/gu)?.length ?? 0) > 1;
 
 /** What a search by words asks first. */

@@ -117,6 +117,24 @@ test('a history that does not come says so, claims nothing, and is read again by
 	expect(screen.getByRole('heading', { name: 'History (1)' })).toBeTruthy();
 });
 
+test('where the script of what it took the place of does not come, the history says so, and both come again', async () => {
+	vi.doMock('#lib/Predecessors.svelte', () => {
+		throw new Error('no network');
+	});
+	const merged = { code: 'C7', name: 'Older part', stage: 'retired', date: '2010-01-01' };
+	const history = { license, events: [{ action: 'create', date: '2003-08-12' }], predecessors: [merged] };
+	const held = await open([], { ...answers(), [`${AT}/history`]: history });
+	expect(heading()).toBe('Anatomy');
+	expect(told()).toContain('The history did not come.');
+	expect(told()).not.toContain('Took the place of');
+	vi.doUnmock('#lib/Predecessors.svelte');
+
+	expect(await retry(held)).toEqual([`${AT}/history`]);
+
+	expect(told()).toContain('Took the place of: Older part');
+	expect(screen.getByRole('heading', { name: 'History (1)' })).toBeTruthy();
+});
+
 test('the licence names the history file once the history has come', async () => {
 	const held = await open(['/history']);
 	kit.page.data = held.data;

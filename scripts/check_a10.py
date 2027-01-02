@@ -17,8 +17,8 @@ a set whose `rows`, target or version, or whose `leftOut`, is not the files'; an
 
 The widest reads are fixed by rule from the files: the concept with the most rows in both sets (its maps), and for each
 set the target code and the term with the most rows (a tie to the first in code-point order). Each is compared, then
-walked `--passes` times by four callers at once; the times are reported, not judged. The report holds counts and times
-only: no target code and no term.
+walked `--passes` times by four callers at once; unless `--untimed`, a p95 over `LIMIT_MS` (D6) is a failure. The
+report holds counts and times only: no target code and no term.
 """
 
 from collections import Counter
@@ -46,6 +46,7 @@ if TYPE_CHECKING:
 
 SETS: Final = {'ncit-gdc': ('GDC', None), 'ncit-icdo3-3.2': ('ICDO3', '3.2')}
 CALLERS: Final = 4
+LIMIT_MS: Final = 300.0
 _FIELDS: Final = {'targetCode': 'P395', 'relation': 'P393', 'termType': 'P394'}
 
 type _Row = dict[str, str]
@@ -215,7 +216,10 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     widest = []
     for rule, path, expected in check.widest():
         times = check.timed(path, expected, rule, cast('int', options.passes))
-        widest.append({'read': rule, 'rows': len(expected), **timed_summary(times)})
+        part = timed_summary(times)
+        widest.append({'read': rule, 'rows': len(expected), **part})
+        if not options.untimed and part['p95'] > LIMIT_MS:
+            check.failures.append(f'{rule}: p95 {part["p95"]} ms, over the limit of {LIMIT_MS} ms')
     left = [
         {'target': target, 'targetVersion': version, 'rows': rows}
         for (target, version), rows in sorted(files.left_out.items(), key=str)
@@ -229,6 +233,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
         'states': {'ncit': release},
         'passes': options.passes,
         'callers': CALLERS,
+        'limit_ms': LIMIT_MS,
         'sets': sets,
         'leftOut': left,
         'widest': widest,
