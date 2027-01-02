@@ -55,7 +55,13 @@ _LABELS: Final = {
     'P325': 'ALT_DEFINITION',
     'P378': 'Definition Source',
 }
-_STATUSES: Final = ('Header_Concept', 'Obsolete_Concept', 'Provisional_Concept', 'Retired_Concept')
+_STATUSES: Final = (
+    'Deprecated_Concept',
+    'Header_Concept',
+    'Obsolete_Concept',
+    'Provisional_Concept',
+    'Retired_Concept',
+)
 _LIST: Final = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#'
 
 HOSTILE: Final = '<img src=x onerror="document.documentElement.dataset.ran=1"> & <b>bold</b>'
@@ -233,6 +239,22 @@ def _searched() -> str:
     )
 
 
+def _lanterns(place: str) -> str:
+    """The stages of D45, in both releases: "lantern" finds two active concepts, two deprecated, three obsolete and
+    four retired, C861 to C871. The numbers differ, so that one stage's is not taken for another's."""
+    retired = _status('Retired_Concept') + DEPRECATED
+    stages = (
+        ('', ('Amber Lantern', 'Dim Lantern')),
+        (_status('Deprecated_Concept'), ('Faded Lantern', 'Fading Lantern')),
+        (_status('Obsolete_Concept'), ('Stale Lantern', 'Stale Bent Lantern', 'Stale Cracked Lantern')),
+        (retired, ('Lost Lantern', 'Broken Lantern', 'Burnt Lantern', 'Sunken Lantern')),
+    )
+    named = ((name, extra) for extra, names in stages for name in names)
+    return ''.join(
+        _concept(f'C{code}', name, parent(place), extra=extra) for code, (name, extra) in enumerate(named, 861)
+    )
+
+
 _ROLES: Final = {
     'R100': 'Disease_Has_Finding',
     'R101': 'Disease_Has_Associated_Anatomic_Site',
@@ -349,9 +371,9 @@ def build_releases(directory: Path) -> tuple[Path, Path]:
     current.mkdir()
     history = write_history(current, *HISTORY, version=CURRENT)
     whole = _WALK + _SPECIAL + _many_paths() + _listed() + _large_family() + _very_large_family()
-    whole += _searched() + _related()
+    whole += _searched() + _related() + _lanterns('C6000')
     return (
-        build_document(earlier, release(EARLIER, _WALK)),
+        build_document(earlier, release(EARLIER, _WALK + _lanterns('C9'))),
         build_document(current, release(CURRENT, whole), history=history),
     )
 

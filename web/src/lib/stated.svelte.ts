@@ -1,5 +1,5 @@
 import type { components } from './api-types';
-import type { Group, Release } from './address';
+import type { StatedGroup, Release } from './address';
 import { ProblemError, type Api } from './api.svelte';
 import type { ListPage } from './growing.svelte';
 import { byCode, distinct, readOn, within, type Kinds, type ReadList, type Relationship } from './relations';
@@ -16,7 +16,7 @@ const pageOf = ({ relationships, total, next }: Schemas['RelationshipList']): Li
 });
 
 type List = 'own' | 'others';
-const listOf = (group: Group): List => (group === 'others' ? 'others' : 'own');
+const listOf = (group: StatedGroup): List => (group === 'others' ? 'others' : 'own');
 
 /** What a release states of a concept beside its parents and children, and what it states of others that name it. */
 export class Stated {
@@ -47,18 +47,18 @@ export class Stated {
 	}
 
 	/** The list a group is in, once a page of it came. */
-	list(group: Group): ReadList<Relationship> | undefined {
+	list(group: StatedGroup): ReadList<Relationship> | undefined {
 		const list = this[listOf(group)];
 		return list?.items.length === 0 && list.next !== null ? undefined : list;
 	}
 
 	/** Whether what the table of a group needs is being read. */
-	reading(group: Group): boolean {
+	reading(group: StatedGroup): boolean {
 		return this.#opening[listOf(group)] > 0;
 	}
 
 	/** How many relations a group has, as far as that is known. The API gives the roles before the associations. */
-	number(group: Group): number | undefined {
+	number(group: StatedGroup): number | undefined {
 		const list = this.list(group);
 		if (!list) return undefined;
 		const { items, next, total } = list;
@@ -66,11 +66,11 @@ export class Stated {
 		if (group === 'others') return total;
 		const first = items.findIndex(({ kind }) => kind.type === 'association');
 		if (first === -1) return undefined;
-		return group === 'roles' ? first : total - first;
+		return group === 'roles' ? distinct(items.slice(0, first)).length : total - first;
 	}
 
 	/** Reads what the table of a group needs: all of its list, and the kinds. A second call reads what did not come. */
-	async open(group: Group): Promise<void> {
+	async open(group: StatedGroup): Promise<void> {
 		const list = listOf(group);
 		this.#opening[list] += 1;
 		await Promise.all([this.#read(list, MOST), this.#readKinds()]);

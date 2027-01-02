@@ -123,6 +123,53 @@ test('axe finds nothing on the page of a data element, with a choice, light and 
 	expect(await findings(page), 'dark').toEqual([]);
 });
 
+/** Answers the values of a domain as the service does, with its first value's concept retired or obsolete. */
+async function withPast(page: Page, stage: 'retired' | 'obsolete') {
+	await page.route(/\/permissible-values/, async (route) => {
+		const answer = await route.fetch();
+		const body = (await answer.json()) as { values: { meaning: { concepts?: object[] } }[] };
+		const replacements = [{ code: 'C15', name: 'Ewing Sarcoma', action: 'merge', date: '2020-01-31' }];
+		const check = { stage, name: 'Former Contact', ...(stage === 'retired' && { replacements }) };
+		const concept = { system: 'NCI Thesaurus', code: 'C21', role: 'value meaning', check };
+		const [first] = body.values;
+		if (first) first.meaning.concepts = [concept];
+		await route.fulfill({ response: answer, json: body });
+	});
+}
+const values = (page: Page) => region(page, 'Permissible values');
+
+test('the values of a data element lead to their concepts, and a retired one to what took its place', async ({
+	page
+}) => {
+	await withPast(page, 'retired');
+	await page.goto(address('5035838@1'));
+
+	await expect(values(page).getByRole('row')).toHaveCount(4);
+	await expect(values(page).getByRole('link', { name: 'Former Contact' })).toHaveAttribute('href', at('C21'));
+	await values(page).getByRole('link', { name: 'Ewing Sarcoma' }).click();
+
+	await expect(page).toHaveURL(at('C15'));
+	await expect(heading(page)).toHaveText('Ewing Sarcoma');
+});
+
+for (const stage of ['retired', 'obsolete'] as const) {
+	test(`axe finds nothing where a value's concept is ${stage}, light and dark, and at 320 px nothing scrolls sideways`, async ({
+		page
+	}) => {
+		await withPast(page, stage);
+		await page.goto(address('5035838@1'));
+		await expect(values(page)).toContainText(stage === 'retired' ? 'Replaced by' : 'names no concept in its place');
+
+		expect(await findings(page), 'light').toEqual([]);
+		await page.emulateMedia({ colorScheme: 'dark' });
+		expect(await findings(page), 'dark').toEqual([]);
+		await page.setViewportSize({ width: 320, height: 640 });
+		await expect
+			.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
+			.toBe(0);
+	});
+}
+
 test('at 320 px the page does not scroll sideways, and the grid can be reached', async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
 	await page.goto(address());
@@ -180,4 +227,48 @@ test('no column of the table is cut off beside or above the grid', async ({ page
 			)
 			.toBeLessThanOrEqual(0);
 	}
+});
+
+test('a value domain that does not come costs its own box alone, and is read again there', async ({ page }) => {
+	const read = /\/registry\/value-domains\/[^/]+\?/;
+	await page.route(read, (route) => route.abort());
+	await page.goto(address('5035838@1'));
+
+	const box = region(page, 'Value domain');
+	await expect(box).toContainText('The value domain did not come.');
+	await expect(region(page, 'Object class')).not.toContainText('did not come');
+	await expect(values(page)).toHaveCount(0);
+	expect(await findings(page)).toEqual([]);
+	await page.unroute(read);
+	await box.getByRole('button', { name: 'Try again' }).click();
+
+	await expect(values(page).getByRole('row')).toHaveCount(4);
+	await expect(box).not.toContainText('did not come');
+	await expect(box.getByRole('heading')).toBeFocused();
+});
+
+const hideRetired = (page: Page) => page.getByRole('checkbox', { name: /^Hide what caDSR has retired and archived/ });
+
+test('related elements that are retired and archived are counted, shown on demand, and kept with Back', async ({
+	page
+}) => {
+	await page.goto(address());
+	await expect(rows(page)).toHaveCount(3);
+	await expect(page.getByText('Hide what caDSR has retired and archived (1)')).toBeVisible();
+
+	await hideRetired(page).focus();
+	await page.keyboard.press('Space');
+
+	await expect(rows(page)).toHaveCount(4);
+	await expect(hideRetired(page)).toBeFocused();
+	await expect(page.getByRole('main')).toContainText('4 related data elements');
+	await expect(rows(page).filter({ hasText: 'RETIRED ARCHIVED' })).toHaveCount(1);
+	expect(await findings(page), 'light').toEqual([]);
+
+	await names(page).filter({ hasText: CONTACT }).click();
+	await expect(heading(page)).toHaveText(CONTACT);
+	await page.goBack();
+
+	await expect(rows(page)).toHaveCount(4);
+	await expect(hideRetired(page)).not.toBeChecked();
 });

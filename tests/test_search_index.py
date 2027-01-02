@@ -19,7 +19,15 @@ from typing import cast
 
 import asyncpg
 import pytest
+from terminology_semantic_index.embeddings import HashingEmbeddingProvider
+from terminology_semantic_index.engine import SemanticIndex
 from terminology_semantic_index.errors import IndexCompatibilityError
+from terminology_semantic_index.ingest import SourceRecord
+from terminology_semantic_index.ingest import SourceRelease
+from terminology_semantic_index.profile import Profile
+from terminology_semantic_index.profile import TextKind
+from terminology_semantic_index.profile import TextPolicy
+from terminology_semantic_index.sqlite_store import SqliteStore
 
 from oncospec.search import Found
 from oncospec.search import Index
@@ -337,6 +345,18 @@ def test_a_row_without_a_code_is_refused_by_its_line(words_state: Path, tmp_path
     assert _files(tmp_path / 'index') == []
 
 
+def test_a_name_of_a_concept_that_the_concepts_file_does_not_hold_is_refused(words_state: Path, tmp_path: Path) -> None:
+    state = tmp_path / 'unmatched-state'
+    _ = shutil.copytree(words_state, state)
+    names = (state / 'names.jsonl').read_bytes()
+    replace_file(state, 'names.jsonl', names + b'{"code":"C99","kind":"P90","text":"Nobody"}\n')
+
+    with pytest.raises(SearchError, match=r'names\.jsonl names C99'):
+        _ = build(state, tmp_path / 'index')
+
+    assert _files(tmp_path / 'index') == []
+
+
 def test_an_index_is_made_in_its_own_directory_whose_disk_may_be_another_than_the_systems(
     words_state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -388,7 +408,60 @@ def test_a_concept_without_a_name_is_not_in_the_index_and_does_not_stop_the_buil
     assert _everything(index, 'label C2') == Found(total=0, hits=())
 
 
+def test_a_property_value_over_200_characters_is_not_in_the_index_neither_cut_nor_whole(tmp_path: Path) -> None:
+    """Given a concept with a short and a long value of a property, when its index is built, then the file holds the
+    short one, which a filter asks for, and no part of the long one. The file's bytes are read, whatever its layout."""
+    declared = association('P108', 'Preferred_Name') + association('P97', 'DEFINITION')
+    held = klass('C1', '<P108>Gamma</P108>', '<P97>Keptvalue</P97>', f'<P97>{"Toolongvalue" * 20}</P97>')
+    (tmp_path / 'release').mkdir()
+    state = build_document(tmp_path / 'release', document(declared + held))
+
+    data = build(state, tmp_path / 'index').read_bytes()
+
+    assert b'Keptvalue' in data
+    assert b'Toolongvalue' not in data
+
+
 # --- open_index -----------------------------------------------------------------------------------------------------
+
+
+def _made_without_the_filters(state_dir: Path, directory: Path) -> Path:
+    """The index of `state_dir` as it was made before the filters (#203): the names alone, no attribute, under the same
+    file name, with its digest."""
+    state = _loaded(state_dir)
+    made = SemanticIndex(SqliteStore(directory / _file_name(state_dir)), HashingEmbeddingProvider(2))
+    names: dict[str, list[tuple[str, str]]] = {}
+    for line in (state_dir / 'names.jsonl').read_text(encoding='utf-8').splitlines():
+        row = cast('dict[str, str]', json.loads(line))
+        names.setdefault(row['code'], []).append((row['kind'], row['text']))
+    profile = Profile(
+        kinds=(TextKind(name='P108', exact=True), TextKind(name='P90', exact=True)),
+        policies={'ncit': TextPolicy(name='names', digest=state.manifest_sha256)},
+    )
+    records = (SourceRecord(code, tuple(fields)) for code, fields in names.items())
+    manifest = made.build(records, [SourceRelease('ncit', VERSION)], profile, kind='sample')
+    _ = made.activate(manifest.build_id)
+    path = directory / _file_name(state_dir)
+    _ = path.with_name(f'{path.name}.sha256').write_text(
+        f'{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n'
+    )
+    return path
+
+
+def test_an_index_made_without_the_filters_is_refused_saying_to_make_it_again(
+    words_state: Path, tmp_path: Path
+) -> None:
+    path = _made_without_the_filters(words_state, tmp_path)
+
+    with pytest.raises(SearchError) as refusal:
+        _ = open_index(tmp_path, _loaded(words_state))
+
+    said = str(refusal.value)
+    assert path.name in said
+    assert 'without the filters' in said
+    assert 'remove' in said
+    assert 'again' in said
+    assert 'another state' not in said
 
 
 def _other_build(directory: Path) -> Path:
@@ -647,6 +720,19 @@ def test_a_text_that_equals_a_name_case_aside_puts_that_concept_first(exact_inde
     assert _codes(found) == ['C9', 'C1']
 
 
+def test_of_the_concepts_with_a_name_equal_to_the_text_the_one_it_is_the_preferred_name_of_comes_first(
+    tmp_path: Path,
+) -> None:
+    """Aspirin before "Aspirin Given for Kawasaki Disease", which has the synonym Aspirin and a lower code."""
+    state = _state(tmp_path / 'release', {'C1': ('Lambda Given', 'Lambda'), 'C2': ('Lambda', 'Mu')})
+    _ = build(state, tmp_path / 'index')
+    index = _opened(tmp_path / 'index', _loaded(state))
+
+    assert _codes(_everything(index, 'lambda')) == ['C2', 'C1']
+    assert index.search('lambda', limit=1, offset=1).hits[0].code == 'C1'
+    assert 'preferred name first' in index.ranking
+
+
 # The text, the concept it should give first, and which of its names matched best.
 MATCHED: Final = {
     'equal to the preferred name': ('phi upsilon', 'C3', 'P108'),
@@ -694,8 +780,53 @@ def test_the_words_past_the_64th_are_counted_as_not_searched(words_index: Index)
     assert _everything(words_index, f'{others} word63 alpha beta') == Found(total=0, hits=(), words_not_searched=2)
 
 
-def test_a_search_takes_a_text_and_a_page_and_no_way_to_ask_for_meaning() -> None:
-    assert list(inspect.signature(Index.search).parameters) == ['self', 'text', 'limit', 'offset']
+@pytest.mark.parametrize(
+    ('text', 'codes'),
+    [('gamma delta', ['C1', 'C2', 'C3']), ('eta beta', ['C4']), ('zeta gamma', [])],
+    ids=['in several names', 'one concept has them apart', 'only apart'],
+)
+def test_with_all_only_a_concept_with_every_word_in_one_name_is_found(
+    words_index: Index, text: str, codes: list[str]
+) -> None:
+    """Given a concept that has one word in one name and the other in another, when all words are asked, then it is not
+    among those found, though it is among those with any of them."""
+    found = words_index.search(text, limit=EVERY, offset=0, match='all')
+
+    assert (sorted(_codes(found)), found.total) == (codes, len(codes))
+    assert found.total < _everything(words_index, text).total
+
+
+def test_with_all_a_sign_separates_the_words_and_the_hit_names_the_name_that_holds_them(tmp_path: Path) -> None:
+    names = {'C1': ('Interleukin', 'IL-2 Receptor'), 'C2': ('Two',), 'C3': ('IL', 'Factor 2')}
+    state_dir = _state(tmp_path / 'release', names)
+    _ = build(state_dir, tmp_path / 'index')
+    index = _opened(tmp_path / 'index', _loaded(state_dir))
+
+    found = index.search('IL-2', limit=EVERY, offset=0, match='all')
+
+    assert [(hit.code, hit.kind) for hit in found.hits] == [('C1', 'P90')]
+
+
+def test_with_all_a_text_of_more_than_64_words_is_not_searched_and_says_how_many_are_too_many(
+    words_index: Index,
+) -> None:
+    text = ' '.join(['alpha'] * 66)
+
+    found = words_index.search(text, limit=EVERY, offset=0, match='all')
+
+    assert (found.total, found.hits, found.words_not_searched) == (0, (), 2)
+    assert words_index.search(' '.join(['alpha'] * 64), limit=EVERY, offset=0, match='all').total > 0
+
+
+def test_the_ranking_says_which_way_the_words_must_match(words_index: Index) -> None:
+    assert 'any word' in words_index.ranking_of('any')
+    assert words_index.ranking_of('any') == words_index.ranking
+    assert 'all words in one name' in words_index.ranking_of('all')
+    assert 'any word' not in words_index.ranking_of('all')
+
+
+def test_a_search_takes_a_text_a_page_and_filters_and_no_way_to_ask_for_meaning() -> None:
+    assert list(inspect.signature(Index.search).parameters) == ['self', 'text', 'limit', 'offset', 'filters', 'match']
 
 
 def _removed(path: Path, _: Path) -> None:

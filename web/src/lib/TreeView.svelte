@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { getContext, tick } from 'svelte';
+	import { tick } from 'svelte';
 	import { conceptPath, type Release } from './address';
-	import { ARRANGEMENT, type Arrangement } from './arrangement';
 	import { counted } from './concept';
+	import Marks from './Marks.svelte';
 	import { nameOf, target, type Place, type Tree, type TreeRow } from './tree.svelte';
 
 	interface Props {
@@ -17,7 +17,6 @@
 	}
 	let { release, tree, heading, code, chosen = [] }: Props = $props();
 
-	const arrangement = getContext<Arrangement | undefined>(ARRANGEMENT);
 	let box = $state<HTMLElement>();
 
 	export async function focus(row: Pick<TreeRow, 'place' | 'rest'>) {
@@ -26,6 +25,14 @@
 		const element = box?.querySelector<HTMLElement>('[tabindex="0"]');
 		element?.focus({ preventScroll: true });
 		element?.scrollIntoView({ block: 'nearest' });
+	}
+
+	/** Brings the concept's own line into sight within the tree's box; the page does not move. */
+	export function reveal() {
+		const line = box?.querySelector('[aria-current]')?.getBoundingClientRect();
+		const around = box?.getBoundingClientRect();
+		if (!box || !line || !around || line.bottom <= around.bottom) return;
+		box.scrollTop += line.top + line.height / 2 - (around.top + around.height / 2);
 	}
 
 	/** Whether the focus went with the row or the button that had it, or is in the tree: nobody uses anything else. */
@@ -105,7 +112,7 @@
 		...(own && level === 1 && !concept.deprecated ? ['a top concept'] : []),
 		...(place.open || concept.childCount === undefined ? [] : [counted(concept.childCount, 'child', 'children')])
 	])}
-	{#if concept.deprecated}<span class="tag retired">Retired</span>{/if}
+	<Marks {concept} />
 	<span class="quiet">{words.join(' · ')}</span>
 	{#if chosen.includes(concept.code)}<span class="sr-only">chosen</span>{/if}
 {/snippet}
@@ -138,7 +145,7 @@
 				{/if}
 				<a
 					{...item}
-					href={conceptPath(release, place.concept.code, arrangement?.())}
+					href={conceptPath(release, place.concept.code)}
 					aria-expanded={place.opens ? place.open : undefined}
 					aria-current={row === tree.marked[0] ? 'true' : undefined}
 				>

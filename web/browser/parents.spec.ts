@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
 	at,
 	bodyRows,
@@ -56,21 +56,15 @@ function withParents(count: number): World {
 
 // Under the title
 
-test('under the title the page names its two parents as links that keep the arrangement', async ({ page }) => {
-	await page.goto(`${at('C15')}?view=graph-table`);
+test('under the title the page names its two parents as links', async ({ page }) => {
+	await page.goto(at('C15'));
 	const nav = parents(page);
 
 	await expect(nav).toHaveText(/^\s*Parents:\W*Sarcoma\W*C14\W*Small Cell Tumor\W*C17\W*$/);
 	await expect(nav.getByRole('link')).toHaveCount(2);
-	await expect(nav.getByRole('link', { name: named('Sarcoma') })).toHaveAttribute(
-		'href',
-		`${at('C14')}?view=graph-table`
-	);
-	await expect(nav.getByRole('link', { name: named('Small Cell Tumor') })).toHaveAttribute(
-		'href',
-		`${at('C17')}?view=graph-table`
-	);
-	const status = page.getByRole('main').getByText('In use', { exact: true }).first();
+	await expect(nav.getByRole('link', { name: named('Sarcoma') })).toHaveAttribute('href', at('C14'));
+	await expect(nav.getByRole('link', { name: named('Small Cell Tumor') })).toHaveAttribute('href', at('C17'));
+	const status = page.getByRole('main').getByText('Active', { exact: true }).first();
 	await expect.poll(async () => (await top(nav)) - (await bottom(heading(page)))).toBeGreaterThanOrEqual(0);
 	await expect.poll(async () => (await top(status)) - (await bottom(nav))).toBeGreaterThanOrEqual(0);
 });
@@ -253,8 +247,8 @@ const FROM_LESION: Step[] = [
 	...FROM_BONE.slice(-2)
 ];
 
-/** From the page of the first step to the tree of the top concepts; each page keeps the arrangement. */
-async function climb(page: Page, steps: Step[], view = ''): Promise<void> {
+/** From the page of the first step to the tree of the top concepts. */
+async function climb(page: Page, steps: Step[]): Promise<void> {
 	for (const [place, { name, above }] of steps.entries()) {
 		await expect(heading(page)).toHaveText(name);
 		const nav = parents(page);
@@ -264,7 +258,7 @@ async function climb(page: Page, steps: Step[], view = ''): Promise<void> {
 			await expect(nav.getByRole('link', { name: named(parent) })).toBeInViewport({ ratio: 0.99 });
 		}
 		await nav.getByRole('link', { name: named(first) }).click();
-		await expect(page).toHaveURL(`${at(steps[place + 1]?.code ?? '')}${view}`);
+		await expect(page).toHaveURL(at(steps[place + 1]?.code ?? ''));
 	}
 	await expect(topsLink(parents(page))).toBeInViewport({ ratio: 0.99 });
 	await topsLink(parents(page)).click();
@@ -272,74 +266,55 @@ async function climb(page: Page, steps: Step[], view = ''): Promise<void> {
 	await expect(region(page, 'Browse all concepts').getByRole('treeitem', { name: /Disorder/ })).toBeVisible();
 }
 
-const WAYS: Record<string, { view: string; reach: (page: Page, info: TestInfo) => Promise<void> }> = {
-	'a search': {
-		view: '',
-		reach: async (page) => {
-			await page.goto('/');
-			await openCode(page, 'Bone Ewing Sarcoma');
-			await table(page).getByRole('link', { name: 'Bone Ewing Sarcoma', exact: true }).click();
-		}
+const WAYS: Record<string, (page: Page) => Promise<void>> = {
+	'a search': async (page) => {
+		await page.goto('/');
+		await openCode(page, 'Bone Ewing Sarcoma');
+		await table(page).getByRole('link', { name: 'Bone Ewing Sarcoma', exact: true }).click();
 	},
-	'a link in the tree': {
-		view: '',
-		reach: async (page) => {
-			await page.goto(at('C15'));
-			await treeRows(page).filter({ hasText: 'this concept' }).first().press('ArrowRight');
-			await treeRow(page, 'Bone Ewing Sarcoma').getByText('Bone Ewing Sarcoma', { exact: true }).click();
-		}
+	'a link in the tree': async (page) => {
+		await page.goto(at('C15'));
+		await treeRows(page).filter({ hasText: 'this concept' }).first().press('ArrowRight');
+		await treeRow(page, 'Bone Ewing Sarcoma').getByText('Bone Ewing Sarcoma', { exact: true }).click();
 	},
-	'a link in the table': {
-		view: '',
-		reach: async (page) => {
-			await page.goto(at('C15'));
-			await bodyRows(page).getByRole('link', { name: 'Bone Ewing Sarcoma', exact: true }).click();
-		}
+	'a link in the table': async (page) => {
+		await page.goto(at('C15'));
+		await bodyRows(page).getByRole('link', { name: 'Bone Ewing Sarcoma', exact: true }).click();
 	},
-	'the page link of a node chosen in the graph': {
-		view: '?view=graph',
-		reach: async (page) => {
-			await page.goto(`${at('C15')}?view=graph`);
-			const graph = page.getByRole('region', { name: 'Graph', exact: true });
-			await graph.getByText(/^Graph as text: /).click();
-			// The package names its graph as text by its public class `skg-text`.
-			await graph
-				.locator('.skg-text')
-				.getByRole('button', { name: /^Bone Ewing Sarcoma,/ })
-				.click();
-			await graph.getByRole('link', { name: 'Bone Ewing Sarcoma', exact: true }).click();
-		}
+	'the page link of a node chosen in the graph': async (page) => {
+		await page.goto(at('C15'));
+		const graph = page.getByRole('region', { name: 'Graph', exact: true });
+		await graph.getByText(/^Graph as text: /).click();
+		// The package names its graph as text by its public class `skg-text`.
+		await graph
+			.locator('.skg-text')
+			.getByRole('button', { name: /^Bone Ewing Sarcoma,/ })
+			.click();
+		await graph.getByRole('link', { name: 'Bone Ewing Sarcoma', exact: true }).click();
 	},
-	'an address opened directly': {
-		view: '',
-		reach: async (page) => {
-			await page.goto(at('C18'));
-		}
+	'an address opened directly': async (page) => {
+		await page.goto(at('C18'));
 	}
 };
 
-for (const [way, { view, reach }] of Object.entries(WAYS)) {
-	test(`reached by ${way}, a deep concept leads up to the top concepts by links`, async ({ page }, info) => {
+for (const [way, reach] of Object.entries(WAYS)) {
+	test(`reached by ${way}, a deep concept leads up to the top concepts by links`, async ({ page }) => {
 		await page.setViewportSize({ width: 1280, height: 800 });
-		await reach(page, info);
-		await expect(page).toHaveURL(`${at('C18')}${view}`);
+		await reach(page);
+		await expect(page).toHaveURL(at('C18'));
 
-		await climb(page, FROM_BONE, view);
+		await climb(page, FROM_BONE);
 	});
 }
 
 for (const width of [1280, 390]) {
-	for (const view of ['', '?view=graph-table', '?view=table-graph', '?view=table', '?view=graph']) {
-		test(`at ${String(width)} px the climb to the top is by links in the arrangement ${view || 'side'}`, async ({
-			page
-		}) => {
-			await page.setViewportSize({ width, height: 800 });
-			await page.goto(`${at('C18')}${view}`);
-			await expect(heading(page)).toHaveText('Bone Ewing Sarcoma');
+	test(`at ${String(width)} px the climb to the top is by links`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 800 });
+		await page.goto(at('C18'));
+		await expect(heading(page)).toHaveText('Bone Ewing Sarcoma');
 
-			await climb(page, FROM_BONE, view);
-		});
-	}
+		await climb(page, FROM_BONE);
+	});
 }
 
 test('with another group of relations chosen the climb to the top is by links', async ({ page }) => {

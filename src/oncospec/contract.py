@@ -33,5 +33,8 @@ def max_length(parameter: str) -> int:
 
 
 def _schema(parameter: str) -> dict[str, object]:
-    components = cast('dict[str, dict[str, dict[str, dict[str, object]]]]', document()['components'])
-    return components['parameters'][parameter]['schema']
+    components = cast('dict[str, dict[str, dict[str, object]]]', document()['components'])
+    schema = cast('dict[str, object]', components['parameters'][parameter]['schema'])
+    if '$ref' not in schema:
+        return schema
+    return components['schemas'][cast('str', schema['$ref']).rsplit('/', 1)[1]]

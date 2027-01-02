@@ -54,7 +54,6 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
 from typing import cast
-from typing import final
 from typing import override
 from urllib.parse import quote
 
@@ -85,7 +84,7 @@ _LONGEST: Final = 200
 _SENTENCE: Final = range(20, 41)
 _SENTENCES: Final = 20
 _LONGER_MS: Final = 1500.0
-_DEFINITIONS: Final = {
+DEFINITIONS: Final = {
     'definitions of 6 and 7 words': (range(6, 8), check_a8.LIMIT_MS),
     'definitions of 8 to 19 words': (range(8, 20), _LONGER_MS),
     'definitions of 20 to 40 words': (_SENTENCE, _LONGER_MS),
@@ -109,16 +108,16 @@ def texts_of(concepts: Iterable[dict[str, Any]]) -> Texts:
     }
 
 
-@final
-class _Check(check_a8.Check):
-    """The requests of one run of S1 and their failures."""
+class Check(check_a8.Check):
+    """The requests of one run of S1 and their failures. The check of the filters (`check_s1_filters`) asks through this
+    too."""
 
     floors: Mapping[str, tuple[int, int]] = FLOORS
 
     def __init__(self, base_url: str, release: str, state: check_a8.State, texts: Texts) -> None:
         super().__init__(base_url, release, state)
         self.texts: Final = texts
-        self.offered: Final = min(OFFERED, sum(bool(some) for some in texts.values()))
+        self.offered: int = min(OFFERED, sum(bool(some) for some in texts.values()))
         self.named: dict[str, Any] = {}
         """The model and ranking of the first answer."""
         self.answers: Final[dict[str, Any]] = {}
@@ -233,7 +232,7 @@ class _Check(check_a8.Check):
             pages.append(body)
             path = body['next']
         else:
-            self.failures.extend(f'{name}: {failure}' for failure in self._walk_failures(pages))
+            self.failures.extend(f'{name}: {failure}' for failure in self.walk_failures(pages))
         served = [hit['code'] for page in pages for hit in page['hits']]
         offered = pages[0]['offered'] if pages else None
         return {'q': text, 'offered': offered, 'pages': len(pages), 'served': len(served)}
@@ -281,7 +280,7 @@ class _Check(check_a8.Check):
         ways = (('one client', self._alone), ('four at once', self._at_once))
         return {f'sentences, {way}': self._timed(f'sentences, {way}', ask(asked)) for way, ask in ways}
 
-    def _walk_failures(self, pages: list[dict[str, Any]]) -> list[str]:
+    def walk_failures(self, pages: list[dict[str, Any]]) -> list[str]:
         """Failures of a list walked to its end."""
         failures = [
             f'offered {page["offered"]} on page {number}, expected {self.offered}'
@@ -315,7 +314,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     texts = texts_of(check_a8.lines_of(state_dir / 'concepts.jsonl'))
     questions = check_a8.questions_of(state)
     release = f'{manifest["terminology"]}@{manifest["version"]}'
-    check = _Check(cast('str', options.base_url), release, state, texts)
+    check = Check(cast('str', options.base_url), release, state, texts)
     try:
         drawn = [text for some in questions.values() for _, text in some]
         first_after_start = check.start(drawn[0]) if drawn else None
@@ -326,8 +325,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
         speed: dict[str, Any] = {}
         if not options.untimed:
             definitions = {
-                sort: (definitions_of(texts, words, _EACH), limit_ms)
-                for sort, (words, limit_ms) in _DEFINITIONS.items()
+                sort: (definitions_of(texts, words, _EACH), limit_ms) for sort, (words, limit_ms) in DEFINITIONS.items()
             }
             speed |= check.people({'three words of a name': (longer[:_EACH], check_a8.LIMIT_MS), **definitions})
             speed |= check.speed(longer, state.common_texts(), options.passes)

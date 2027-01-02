@@ -10,7 +10,8 @@ The history is read by `reference_history`, whose author had not seen the builde
 rule is timed.
 
 Compared, over every code that has a row in the file or is a concept of the release, by number:
-- `/history`, code by code: `state`, `concept`, `events`, `notIncluded`, and no other member but `license`;
+- `/history`, code by code: `state`, `concept`, `events`, `predecessors` (the merges of the file, read from the code
+  that remains), `notIncluded`, and no other member but `license`;
 - `:replacements`, `BOUND` codes at a time: `state`, `results`, and no other member but `license`;
 - `MIXED`, one batch of a code of the file, the code past the highest number (`not-found`) and keys of no code form
   (`malformed`), and that code's history: 404 `/problems/unknown-concept`.
@@ -26,7 +27,8 @@ for either route.
 The report gives the machine with its load averages; `rows`; `codes`, those with a row; `without_row`, concepts
 without one; `without_concept`, codes with rows alone; `most`, the ten with the most rows and their number; `replaced`,
 the codes with a replacement; `twice`, those with more than one; `active`, those the release holds as active;
-`retired_survivors`, the replacements it holds as not active; `compared`, the histories and results compared; `history`
+`retired_survivors`, the replacements it holds as retired; `preceded`, the codes that others were merged into and the
+most into one; `compared`, the histories and results compared; `history`
 and `replacements`, the timed summary of each route; and every `failures`, each naming the code or the batch. Exit 1 if
 there is a failure.
 """
@@ -86,8 +88,15 @@ class Expected:
             for code in self.codes
             if (found := reference_history.replacements(self.rows.get(code, []), code))
         }
+        self.preceded: Final[dict[str, list[tuple[str, str]]]] = {}
+        """For each code that another was merged into: the date and code of each such merge, by date, then number."""
+        for old, found in self.replaced.items():
+            for row in found:
+                self.preceded.setdefault(cast('str', row.reference), []).append((row.date, old))
+        for merged in self.preceded.values():
+            merged.sort(key=lambda entry: (entry[0], _number(entry[1])))
         self.most: Final = sorted(self.rows, key=lambda code: (-len(self.rows[code]), _number(code)))
-        self.active: Final = [code for code in self.replaced if self.item(code).get('active')]
+        self.active: Final = [code for code in self.replaced if self.item(code).get('stage') == 'active']
         self.state: Final = {'terminology': 'ncit', 'version': self.release.version, 'date': self.release.date}
 
     def item(self, code: str) -> _Body:
@@ -100,7 +109,16 @@ class Expected:
             | ({} if row.text is None else {'referenceText': row.text})
             for row in self.rows.get(code, [])
         ]
-        return {'state': self.state, 'concept': self.item(code), 'events': events, 'notIncluded': ['modify']}
+        predecessors = [
+            {**self.item(old), 'action': 'merge', 'date': date} for date, old in self.preceded.get(code, [])
+        ]
+        return {
+            'state': self.state,
+            'concept': self.item(code),
+            'events': events,
+            'predecessors': predecessors,
+            'notIncluded': ['modify'],
+        }
 
     def result(self, key: str) -> _Body:
         if key in MALFORMED:
@@ -111,7 +129,7 @@ class Expected:
             {**self.item(cast('str', row.reference)), 'action': row.action, 'date': row.date}
             for row in self.replaced.get(key, [])
         ]
-        held = {name: value for name, value in self.item(key).items() if name == 'active'}
+        held = {name: value for name, value in self.item(key).items() if name == 'stage'}
         return {'key': key, 'outcome': 'found', **held, 'replacements': merged}
 
     def replacements(self, codes: _Codes) -> _Body:
@@ -220,7 +238,10 @@ def run(options: argparse.Namespace) -> _Body:
         'replaced': len(expected.replaced),
         'twice': [code for code, found in expected.replaced.items() if len(found) > 1],
         'active': expected.active,
-        'retired_survivors': sum(expected.item(cast('str', row.reference)).get('active') is False for row in replacing),
+        'retired_survivors': [expected.item(cast('str', row.reference)).get('stage') for row in replacing].count(
+            'retired'
+        ),
+        'preceded': {'codes': len(expected.preceded), 'most': max(map(len, expected.preceded.values()), default=0)},
         'compared': {'histories': len(codes), 'results': len(codes)},
         'history': check.judged(HISTORY, untimed=options.untimed),
         'replacements': check.judged(REPLACEMENTS, untimed=options.untimed),

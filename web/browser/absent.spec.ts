@@ -33,6 +33,16 @@ test('a code that only the history knows says where it went, with its history', 
 	]);
 });
 
+test('a concept names what it took the place of, each code once, and leads there', async ({ page }) => {
+	await page.goto(at('C14'));
+
+	const line = page.getByRole('main').getByRole('paragraph').filter({ hasText: 'Took the place of:' });
+	await expect(line).toContainText(holding('C22', 'not in this release', 'C28', 'C21'));
+	await expect(line.getByRole('link')).toHaveCount(3);
+	await line.getByRole('link', { name: 'C22' }).click();
+	await expect(heading(page)).toHaveText('C22');
+});
+
 test('the code that only the history knows, and a link to what it says, can be taken along', async ({
 	page,
 	baseURL
@@ -74,9 +84,9 @@ test('a page that is none keeps the release of its address in the header', async
 });
 
 test('an address with an encoded "@" leads to the plain one', async ({ page }) => {
-	await page.goto('/ncit%40current/concepts/C15?view=table');
+	await page.goto('/ncit%40current/concepts/C15?filter=Bone');
 
-	await expect(page).toHaveURL(`${at('C15')}?view=table`);
+	await expect(page).toHaveURL(`${at('C15')}?filter=Bone`);
 	await expect(heading(page)).toHaveText('Ewing Sarcoma');
 });
 

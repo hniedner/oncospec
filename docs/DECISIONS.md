@@ -18,12 +18,12 @@ face of the brief, generated from the catalogue.
 Not a goal: deriving atomic concepts automatically. That work stays in the ONTOPRISM
 repository, which is left as it is.
 
-**What the first version does not give the MCP server.** Of its 28 tools, 9 depend on
+**What the first version does not give the MCP server.** Of its 28 tools, 8 depend on
 operations that are not `in`:
 
 | Tool | Depends on | Reason |
 |---|---|---|
-| `get_concept_mappings`, `resolve_stored_value` | A10, B10 | maps not yet confirmed in the release file; no source for code maps |
+| `resolve_stored_value` | B10 | no source for code maps (A10, the maps in the release, is in since D50) |
 | `match_data_elements`, `match_value_meanings`, `harmonize_data_dictionary` | S2, S3 | caDSR's matching models cannot be mirrored |
 | `get_form` | B8 | no source for forms |
 | `get_code_map` | B10 | no source for collections |
@@ -126,12 +126,12 @@ XML export. The live EVS and caDSR APIs are not harvested.
 
 - Forms, collections and models have no source (`needs-source` in the catalogue).
 - Only the item versions the export contains can be served.
-- Only a standalone code whose origin is NCI Thesaurus is checked against NCIt. Everything
-  else is passed through with its source label, or as `unknown`.
+- Only a standalone code whose origin is NCI Thesaurus or CTCAE (the second since D52) is checked against NCIt.
+  Everything else is passed through with its source label, or as `unknown`.
   - A standalone code is `C` followed by digits and nothing else, after the text is trimmed. A compound code
     (`C45255::22`) is not one, and neither is free text.
   - The rule is the same for structured concepts (of an object class, property or representation) and value meaning
-    tokens: an NCIt reference has the origin NCI Thesaurus and a standalone code. Until 2026-12-29 a structured
+    tokens: an NCIt reference has the origin NCI Thesaurus or CTCAE (D52) and a standalone code. Until 2026-12-29 a structured
     concept also needed the `EVS_SOURCE` `NCI_CONCEPT_CODE`; D36 took that back.
   - A structured concept's code in concept usage is trimmed, as a value meaning's tokens are. Its item keeps the
     export's text. A compound structured code has the limit `compound`, as a value meaning's has. The build's count
@@ -1323,6 +1323,8 @@ so it is set by the owner here, keyed by stable code (#39). The owner chose on 2
 
 ## D23 · A4 states whether a concept is active, by one rule (advisor's ruling, 2026-12-23; the owner may overrule)
 
+**Replaced on 1 January 2027 by D45:** `stage` stands in place of `active`.
+
 D16 said: "`deprecated` is served as the file writes `owl:deprecated`, and whether a concept is active is the
 reader's conclusion from it". This entry replaces the part after "and" for A4's lists. Catalogue A4 asks for an
 active flag on each descendant (CRh-EVS-13, "Out of scope: guessing activity from names, treating active as
@@ -1772,7 +1774,7 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
   use these concepts. An export loaded before this is built and loaded again, into a new database; a state is not changed.
   Since 30 December 2026 the builder writes format 2 for this rule and the loader refuses format 1, which it had taken
   without a word.
-- **What stays out,** because the export does not say NCI Thesaurus: 49 uses whose code and name also agree with 26.09d
+- **What stays out** (D52 has since counted the codes labelled CTCAE in)**,** because the export does not say NCI Thesaurus: 49 uses whose code and name also agree with 26.09d
   (`UMLS_CUI` 18: C3099 15, C118701 2, C148560 1; no source 12, CTCAE 14, `VA_NDF` 3, `NCI_CONCEPT_CODE` without an origin 2), and the value
   meanings' codes labelled CTCAE.
 
@@ -2063,6 +2065,7 @@ The owner decided that it belongs into the first version (D43). This entry says 
   pgvector's type of half precision, not tried here.
 - **Not in this version:** the filters `property` and `valueSet` (refused by name; status and value sets are in the
   index already), `semantic` alone, data elements, and access from other origins (D19's list stays as the owner set it).
+  (Note of 1 January 2027: since D45 the search by meaning has the filters `property` and `valueSet`.)
 - **How fast** (1 January 2027, the owner's Mac, NCIt 26.09d, 2 GB of `shared_buffers`, the package's version 1.1.0).
   **The owner's goal** (31 December 2026) is this: four people with pauses between their searches, on a computer that is
   not otherwise busy, get an ordinary question answered within one second. An ordinary question has up to 7 words; for
@@ -2095,13 +2098,45 @@ The owner decided that it belongs into the first version (D43). This entry says 
   and the service itself. Four searches at once keep twelve processes busy: about 8 cores and 16 GB for four people.
 - **After a restart of the database** the service counts every row of the index before it starts, which also brings the
   vectors into memory: ready after 6 s with an emptied disk cache, and the first search took 0.5 s. That count has a
-  limit of its own, two minutes.
+  limit of its own, two minutes. (Note of 1 January 2027: only a start of the service does this. After a restart of the
+  database alone, restart the service too.)
 - **On the disk** the index of 26.09d takes 4.5 GB, and making it took 39 to 53 minutes.
 - **Shared memory of the container:** at the usual 64 MB the server refuses helpers when dozens of searches run at once;
   the package then asks again without them, and none of 1,219 searches failed. 256 MB held 90 at once.
 - **For the cloud (D33)** this is the part to choose the machine for: many cores and the vectors in memory at the same
   time. A managed PostgreSQL chooses its version of pgvector and has no such setting for shared memory. The index can be
   made again elsewhere in under an hour; the contract, which names the model only as a value, stays.
+
+## D45 · Every concept has a stage, and a search can leave the later ones out (owner, 2027-01-01)
+
+The owner's words, 1 January 2027, to the executive project supervisor, who relayed them: "both obsolete and deprecated
+concepts should be recognizable by the user (filter). In my understanding the sequence is likely: active -> deprecated ->
+obsolete -> retired. anything below active should not be used for new applications", and "so we should be able to
+progressively hide/exclude them". The names and the form of the contract are the advisor's ruling of the same day.
+
+- **The stage** is the furthest that a concept has reached: `retired`, where the release marks it `owl:deprecated` or gives
+  it the status `Retired_Concept`; else `obsolete` (`Obsolete_Concept`); else `deprecated` (`Deprecated_Concept`); else
+  `active`. In 26.09d these are 5,638, 3,180, 0 and 204,706 of 213,524 concepts. One function decides it, for the
+  answers and for the indexes of the searches.
+- **The order is NCIt's own.** Its concepts C43634 to C43637 describe the statuses: a deprecated concept "is being phased
+  out, but is still used", an obsolete one "should not be used except as encountered in mappings and old data", a
+  provisional one asks for "caution in its use", and a header "is not intended for coding". Headers, provisional and
+  pending concepts are active by this rule and keep their own status beside it.
+- **Two things are called deprecated.** The mark `owl:deprecated` stands on the retired concepts of 26.09d and on the 15
+  folders under which NCIt files them (C83479 "Retired Concept 2003" and its like), which have no status. The status
+  `Deprecated_Concept` means being phased out; no concept of 26.09d has it.
+- **It is this project's reading,** an exception to serving only what the source holds: 96 of 100 concepts have no status,
+  and the answer says `active` for them. `status` stays what the release gives, absent where it gives none.
+- **The member `active` is gone,** which D23 had defined as "not marked `owl:deprecated`". It was true for obsolete
+  concepts and would contradict the stage. This breaks the contract; no version was released. The check of a data
+  element's codes against a release (`ReferenceCheck`) names the stage as well, where it said `active` for an obsolete
+  one. Its member is `stage` now and not `status`, which means the release's own words everywhere else.
+- **The filters of a search** (#203): `stage`, which may be repeated and is an addition to the catalogue's form; `status`,
+  one of the release's own words; `property`, a code alone or with an exact value of at most 200 characters, since longer
+  ones are not in the index; `valueSet`. They narrow before the order is made. What the release does not have is refused;
+  a stage or a value that no concept has is an empty answer.
+  Both searches have them, by words and by meaning. By meaning, the answer offers the nearest 100 of the concepts that
+  pass, and not those of the nearest 100 that happen to pass.
 
 ## D46 · Every parent is in reach on a concept's page (owner, 2027-01-01)
 
@@ -2137,7 +2172,7 @@ and back or even from an NCIt mapped terminology to NCIt and or to caDSR and bac
 - **A data element's record leaves no concept out** (the owner, the same day: "for a CDE record we always have to show all
   associated concept and cannot hide anything but we can highlight the retired, obsolete, deprecated concepts"). Every
   concept of its object class, property, representation and value meanings stands there in the source's order, also a code
-  that the release does not hold. What a reader shows or hides by stage (D45, in #203) are the rows of a result list, never the
+  that the release does not hold. What a reader shows or hides by stage (D45) are the rows of a result list, never the
   content of a record, in the API and in an export as on a page (#205).
 - **Mapped codes: first those in the NCIt release itself** (`Maps_To`, P375), and of these GDC and ICD-O-3 in version 3.2
   (the owner: "MedDRA will have to wait - ICD-O-3 is fine (should be 3.2)"). A mapped code that is searched for leads to
@@ -2159,5 +2194,140 @@ are great"). Built with #206: the tree first, by the owner's wish, and the panes
 - **Each of the four inner edges has a grip.** The upper and the lower pair divide on their own, and the line between
   above and below moves as one: with two heights the panes would overlap or leave gaps. At the start 40 % of the height is
   above the line, so that the table and the graph have more room; "Reset the panes" brings that back.
-- **The five arrangement buttons of D31 go.** A pane fills the window by the button in its corner, and links with an old
-  arrangement still work.
+- **The five arrangement buttons of D31 go.** A pane fills the window by the button in its corner. Links with an old
+  arrangement still work: they open the four panes, also where they asked for the table or the graph alone, and `view`
+  leaves the address.
+
+## D49 · A fault in a single record is shown at that record (owner, 2027-01-01)
+
+The owner's rule for all their projects, 1 January 2027, by way of the executive project supervisor: "a fault in a single
+record is shown at that record; it never turns a whole answer, page or list into an error". In OncoSpec such a fault is
+mostly a code that something names and the release holds no concept of. The code then stands at its place alone, without
+a name, a stage or a number of children, and everything beside it is as usual.
+
+| Place | The test that holds it |
+| --- | --- |
+| Search by words, search by meaning | `test_a_found_concept_that_the_release_lacks_stands_with_its_code_alone_among_the_others` in `test_service_search.py` and `test_index_meaning.py` |
+| Parents and children | `test_each_parent_and_child_states_how_many_children_its_own_list_has` |
+| Ancestors and descendants | `test_following_next_walks_the_reached_concepts_by_depth_keeping_max_depth` |
+| Paths | `test_a_page_of_paths_lists_the_code_lists_and_each_concept_on_them_once` |
+| Nearby concepts | `test_a_parent_code_without_a_concept_is_listed_with_its_code_alone` |
+| Relations | `test_the_other_concept_says_its_stage_and_only_its_code_where_there_is_none` |
+| Members of a value set | `test_a_deprecated_member_is_retired_and_a_member_without_a_concept_is_its_code_alone` |
+| History, replacements | `test_a_codes_rows_are_served_once_each_in_the_files_order_with_their_references_as_the_release_holds_them`, `test_every_key_has_one_result_at_its_position_with_the_members_of_its_outcome` |
+
+- **Until now both searches answered 500** for a whole page where one hit was missing in the release. This can only
+  follow a fault in the index, so the log names the code and says to make the index again.
+- **A build may still refuse.** A concept status that the contract does not know stops the build of a release, and the
+  message names the release and the status.
+- **Not checked yet:** the lists and pages of data elements. This is part of #205.
+
+## D50 · The walk as in the picture, and which terminologies take part in the first version (owner, 2027-01-01)
+
+The owner approved a picture of the whole walk of D47, 1 January 2027, by way of the executive project supervisor: "yes
+let OncoSpec build the walk as in the picture". The plan is on the issues of milestone M3.1.
+
+- **A concept that is no longer for new use is set apart** in the record of a data element: its stage as a word, an
+  outline and a tint, and the concept that took its place as a link. The other way in the picture, a tag beside the
+  name, is not used. A replacement in turn names what it took the place of.
+- **The check of a reference names the concept** (`ReferenceCheck.name`), since a value's meaning holds codes alone, and
+  since the registry can use another name than the release does: caDSR calls C15368 "Therapy" and NCIt "Treatment".
+- **MedDRA:** "wrt to medra waits, we can show the cde associated values just not the entire terminology". So a value that
+  caDSR's export codes in MedDRA is shown like any other, with its code and the word MedDRA (D25); in the export of 1
+  July 2026 that concerns 8 data elements. There is no tree, no list and no search of MedDRA, and none of its files.
+- **The first version has the mappings that NCIt itself carries** to GDC and to ICD-O-3 in version 3.2, and a search by a
+  mapped code. The picture shows both, and the owner had named the terminologies the same day ("MedDRA will have to wait -
+  ICD-O-3 is fine (should be 3.2)"). So A10 moves from `later` to `in` for the maps carried in the NCIt release (D32, point 1; D47). All
+  mappings have one table form.
+- **ICD-O-3.2 and ICD-O-4 as terminologies of their own come after the first version.** At about 15:20 PST the owner
+  wished that "icd-o-4 could also be part of the first oncospec release but only if it is relatively small additional
+  effort". Shown the estimate with the recommendation to begin with the mappings alone, they answered at about 15:35:
+  "okay, but we later want the feature to brows any terminology and then go to NCIt and or caDSR via the NCIt mappings".
+  That their files are used only once the publisher's terms are read, and only from the publisher, is this project's own
+  reading of its rule on published and licensed content.
+- **After the first version a reader can browse any terminology** and go on from there, by the same words. The common form of the terminologies has
+  to allow this from the start: the page of a code, its place in a tree or a list, and a mapping work without anything
+  that only NCIt has.
+
+## D52 · A code labelled CTCAE is a reference to NCIt (owner, 2027-01-01)
+
+Asked whether OncoSpec shall count data elements whose NCIt codes are labelled "CTCAE" in caDSR, and show that label, the
+owner answered on 1 January 2027, about 16:40 PST: "yes to the lCTCAE" data elements". This replaces the part of D4 and
+D36 that left every other origin than NCI Thesaurus out. A code with no origin, or with any other, stays out.
+
+- **The rule:** a standalone code whose origin is `NCI Thesaurus` or `CTCAE`, of a structured concept or a value
+  meaning, is a reference to NCIt, in both directions: it is listed under the concept, and it is checked against the
+  release. The label is served as written. A structured one whose `EVS_SOURCE` is not `NCI_CONCEPT_CODE` has the limit
+  `other-source`, as before (D36).
+- **Lists of unequal length** (a value meaning). This rule is the project's own inference, not the owner's words and not
+  caDSR's statement; the contract says so at the limit `unequal-lists`. Where every origin written is `NCI Thesaurus` and
+  they are as many as the codes of NCIt's form (`C` and digits without a leading zero, alone or compound), those codes
+  have that origin. The other codes have none, and the limit `unequal-lists` stays. Nothing else is paired.
+- **The answer that lists the data elements of a concept** (B6) numbers in `otherwiseLabelled` those that name the code
+  only without such a label. They are not listed, and compound codes that begin with the code are not among them.
+- **A new state.** The builder writes format 3 and the loader refuses formats 1 and 2. The tables are layout 6, and the
+  service refuses an export of layout 5, which was derived by the rule before: never a mix of both. It is built again and
+  loaded into a new database.
+
+**The counts,** from the files of the export of 1 July 2026 built before and after, against NCIt 26.09d:
+
+| | Before | After |
+| --- | --- | --- |
+| Codes with a counted use | 61,702 | 62,541 |
+| Of these in the release | 61,692 | 62,531 |
+| Pairs of code and data element | 982,727 | 989,949 |
+| Codes of the release that some data element names only without a label that counts | 1,011 | 27 |
+| Of these with no data element listed | 859 | 20 |
+| Data elements that name such a code | 410 | 102 |
+| C143205 "Sinusoidal Obstruction Syndrome, CTCAE": data elements listed | 0 | 25 |
+| C3099 "Hepatocellular Carcinoma": data elements listed (it has no origin there) | 0 | 0, and 63 numbered |
+
+- All 79,835 data elements had a counted use before. 7,222 pairs are new, in 311 data elements, for 985 codes, 839 of
+  which had no data element before. No pair is lost.
+- **By CTCAE:** 6,865 new pairs, 837 codes, 110 data elements. Every one of the codes is in the release.
+- **By the unequal lists:** 152 value meanings; 335 standalone codes (231 distinct), all in the release, and 3 compound
+  ones have an origin now; 357 new pairs in 202 data elements. `no-origin` falls from 1,066 to 728.
+- **Are they the NCIt concepts?** Of the 908 value meanings with one code, labelled CTCAE, 879 have NCIt's preferred
+  name, once its ending ", CTCAE" is left off and case is ignored; some of the rest differ only in spelling
+  ("Hypernatraemia"). The 14 structured uses labelled CTCAE all have the preferred name.
+- `other-source` rises from 1,422 to 1,436.
+
+## D53 · Of several concepts with the name that was typed, the one called so comes first (2027-01-01)
+
+A search puts the concepts that have a name equal to the text before all others. Among them the package's default goes by the
+code alone, so "aspirin" gave "Aspirin Given for Kawasaki Disease", which has Aspirin as a synonym, before the concept
+Aspirin (C287), and No (C49487) stood at place 121. Counted over 26.09d by a reader of the code: 3,053 of 4,851 active
+preferred names that another active concept also has did not find the concept called so first.
+
+- **Both searches now put a preferred name before a synonym there** (`preferred_name_first` of `terminology-semantic-index`
+  1.1). `ranking` says so, and a cursor of the former order is refused. No index has to be made again.
+- **The bound (D26):** the package then reads every concept with that name for each page. In 26.09d at most 139 concepts
+  share one name ("EC 2.7.11.1"); "unknown" has 130, "no" 123 and "yes" 113.
+- **The time by words:** four people at once, active concepts only, eight such names, 219 questions at a load of 12: the
+  middle one 0.14 s, 95 of 100 within 0.18 s, the slowest 0.21 s.
+- **The time by words and meaning:** `scripts/check_s1.py` on 1 January 2027 from 19:00 PST, four people with pauses, keeps
+  every limit of D44 (`docs/evidence/s1-order-26.09d.json`): questions of up to 7 words 200 of 200 within 1 s, longer ones 199
+  of 200 within 1.5 s. The Mac was kept free for it, yet its load was 13.5 as the timed part began.
+- **With the order and without it, in turn:** with pauses 95 of 100 within 0.66 s with it and 0.67 s without. Four at once
+  without a pause, at a load of 9 to 14, three words of a name: the middle one 1.01 s and 1.03 s; very common words: 1.71 s
+  and 1.76 s, 19 and 26 of 180 refused after the 2 s of the database. So the order costs no time, and where the check was
+  slower without pauses than the one of D44, that was the load. A first try of this comparison is not counted: a third
+  server had used up the connections the reader role may have.
+
+## D54 · A search by words asks for all of them first (2027-01-01)
+
+A search found the concepts with any of the words, and a sign splits a word, so "IL-2" found 16,710 concepts. With
+`word_match='all'` of `terminology-semantic-index` 1.1 a concept needs one name that holds every word. Measured on
+26.09d, ten hits, the middle of three runs, **on a Mac under a load of about 90**, so the times compare the ways and are
+no measure of speed: "IL-2" 216 concepts in 10 ms instead of 16,710 in 117 ms; "non-small cell lung cancer" 44 in 11 ms
+instead of 18,133 in 106 ms. In 2 of 30 texts `all` found nothing ("HER2/neu positive breast cancer", where the concept
+meant exists, and "5-FU toxicity", which is no concept of NCIt).
+
+- **The API takes `match=all` beside `any`** (A8). Words spread over several names do not count. Both refuse more than 64
+  words. The cursor of one is refused with the other.
+- **The page asks `all` first** for a text of several words, and `any` where that finds nothing, which it says. Where
+  `all` finds some, a link gives those with some of the words, so that every hit of `any` stays in reach
+  (`docs/CONCEPT-PAGE.md`, Search).
+- **The search by meaning stays:** the package's hybrid search has no `all`.
+- **Not done: `phrase`,** the words next to each other in their order. It finds a little less than `all` and lost one
+  more of the 30 texts ("anti-PD-1 antibody").

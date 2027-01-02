@@ -4,9 +4,9 @@ several (A18), which are not paged.
 
 A list's answer names its content state (X1), carries the licence statement (X8) and its total, and names the next
 page by a path pinned to the release read and by the bare cursor, both null on the last page. An item is A2's summary
-of its concept with `active` (true exactly when the release does not mark it `owl:deprecated`, D23), or its code alone
-where the state holds no concept of it; parents and children add their edges and, as a top concept does, the number of
-their children (`childCount`); ancestors and descendants their depth.
+of its concept, its `stage` among it (D45), or its code alone where the state holds no concept of it; parents and
+children add their edges and, as a top concept does, the number of their children (`childCount`); ancestors and
+descendants their depth.
 A page of paths holds each path's codes, from the concept up, and every concept on them once, as such an item with
 its `childCount`.
 
@@ -48,6 +48,7 @@ from oncospec.service.answers import tagged
 from oncospec.service.problems import ProblemError
 from oncospec.service.reads import Read
 from oncospec.service.reads import Store
+from oncospec.service.reads import loaded_digest
 from oncospec.service.reads import readable
 from oncospec.service.reads import release_date
 from oncospec.service.reads import state_answer
@@ -55,6 +56,7 @@ from oncospec.service.reads import within
 from oncospec.service.terminology import TERMINOLOGY
 from oncospec.service.terminology import concept_view
 from oncospec.service.terminology import license_of
+from oncospec.service.tracing import LOG
 
 if TYPE_CHECKING:
     from asyncpg.pool import PoolConnectionProxy
@@ -103,16 +105,29 @@ class _Asked:
 
 
 def item_summary(code: str, document: dict[str, object] | None) -> dict[str, object]:
-    """An A4 item's concept: A2's summary with `active`, or its code alone where the state holds no concept of it."""
+    """An A4 item's concept: A2's summary or its code alone where the state holds no concept of it."""
     if document is None:
         return {'code': code}
-    view = concept_view(document, 'summary')
-    return {**view, 'active': 'deprecated' not in view}
+    return concept_view(document, 'summary')
 
 
 def _counted(children: int | None) -> dict[str, object]:
     """An item's `childCount`, absent where the state holds no concept of its code."""
     return {} if children is None else {'childCount': children}
+
+
+def counted_item(concept: hierarchy.Top) -> dict[str, object]:
+    """A concept as an item with its `childCount`; its code alone where the state does not hold it."""
+    return {**item_summary(concept.code, concept.document), **_counted(concept.children)}
+
+
+def found_items(found: list[hierarchy.Top], index: str) -> list[dict[str, object]]:
+    """The items of the concepts a search found in `index`. One the release lacks, as after a fault in the index, stands
+    at its place with its code alone, so that the others are still shown; the log says what to do."""
+    for concept in found:
+        if concept.document is None:
+            LOG.warning('%s names %s, which the release does not: make it again', index, concept.code)
+    return [counted_item(concept) for concept in found]
 
 
 async def _page(
@@ -224,18 +239,22 @@ def _after(cursor: str, asked: _Asked, state: store.State, answer: dict[str, str
 class Hierarchy:
     """The hierarchy routes over the reader's store. A state's top concepts are found once, by the first request for
     them, and their codes kept: finding them reads every edge of the release, which no small request may ask for again
-    and again (D26), and a state never changes."""
+    and again (D26), and a loaded state never changes. It is known by its manifest's SHA-256: a store made anew can give
+    another content the same names."""
 
     def __init__(self, reads: Store) -> None:
         self.reads: Final = reads
-        self._tops: Final[dict[store.State, tuple[str, ...]]] = {}
+        self._tops: Final[dict[str, tuple[str, ...]]] = {}
         self._finding: Final = asyncio.Lock()
 
-    async def _top_codes(self, connection: PoolConnectionProxy, state: store.State) -> tuple[str, ...]:
+    async def _top_codes(self, read: Read, state: store.State) -> tuple[str, ...]:
+        digest = await loaded_digest(read, state, 'the release')
         async with self._finding:  # requests that come together wait for one search, not one each
-            if state not in self._tops:
-                self._tops[state] = await hierarchy.top_codes(connection, state)
-            return self._tops[state]
+            if digest not in self._tops:
+                codes = await hierarchy.top_codes(read.connection, state)
+                _ = await loaded_digest(read, state, 'the release', digest)  # else another content was read
+                self._tops[digest] = codes
+            return self._tops[digest]
 
     async def get_parents(
         self, request: Request, t: TerminologyParam, v: VersionParam, code: CodeParam, cursor: CursorParam = None
@@ -308,7 +327,7 @@ class Hierarchy:
         async with within(self.reads, 'A17') as read:
             state, answer = await resolved(read, t, v)
             after = None if cursor is None else cast('str', _after(cursor, asked, state, answer))
-            codes = await self._top_codes(read.connection, state)
+            codes = await self._top_codes(read, state)
             if after is not None and after not in codes[:-1]:  # no row of the list, or one with none after it
                 raise ProblemError('invalid-request', NOT_ISSUED, answer)
             start = 0 if after is None else codes.index(after) + 1
@@ -319,7 +338,7 @@ class Hierarchy:
         body = {
             'state': answer,
             'license': license_of(answer),
-            'topConcepts': [{**item_summary(it.code, it.document), **_counted(it.children)} for it in found],
+            'topConcepts': [counted_item(it) for it in found],
             'total': len(codes),
             'next': None if next_cursor is None else f'{pinned}?cursor={next_cursor}',
             'nextCursor': next_cursor,

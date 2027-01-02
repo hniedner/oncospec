@@ -33,12 +33,15 @@ CodeParam = Annotated[str, Path(pattern=pattern('code'), max_length=max_length('
 CursorParam = Annotated[str | None, Query(pattern=pattern('cursor'), max_length=max_length('cursor'))]
 
 
-def check_query(request: Request, allowed: frozenset[str]) -> None:
-    """A problem unless the query names only `allowed` parameters, each at most once, and has no empty part (`?&`):
-    each is one URL more for the same answer."""
+_NONE: Final[frozenset[str]] = frozenset()
+
+
+def check_query(request: Request, allowed: frozenset[str], repeated: frozenset[str] = _NONE) -> None:
+    """A problem unless the query names only `allowed` parameters, each at most once but the `repeated` ones, and has
+    no empty part (`?&`): each is one URL more for the same answer."""
     names = [name for name, _value in request.query_params.multi_items()]
     empty = request.url.query != '' and '' in request.url.query.split('&')
-    if empty or set(names) - allowed or len(names) != len(set(names)):
+    if empty or set(names) - allowed or any(names.count(name) > 1 for name in set(names) - repeated):
         takes = f'only {", ".join(sorted(allowed))}, each at most once' if allowed else 'no parameters'
         raise ProblemError('invalid-request', f'the query takes {takes}')
 

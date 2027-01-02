@@ -94,14 +94,14 @@ def _definition_rows(entry: dict[str, Any]) -> list[dict[str, Any]]:
 
 def to_evs(concept: dict[str, Any]) -> dict[str, Any]:
     """A2's full view in EVS's shape: P108 and P107 among the synonyms, one synonym and one definition row per axiom,
-    `DEFAULT` for no status, `active` as not deprecated, properties as code, type and value."""
+    `DEFAULT` for no status, `active` as a stage that is not `retired`, properties as code, type and value."""
     assert len(concept.get('status', [])) <= 1, 'EVS has one status; the file holds several'
     properties = concept['properties']
     return {
         'code': concept['code'],
         'name': concept['name'],
         'conceptStatus': concept['status'][0] if 'status' in concept else 'DEFAULT',
-        'active': not concept.get('deprecated', False),
+        'active': concept['stage'] != 'retired',
         'synonyms': [row for entry in concept['synonyms'] for row in _rows(entry)]
         + [row for entry in properties if entry['code'] in ('P107', 'P108') for row in _rows(entry)],
         'definitions': [row for entry in concept['definitions'] for row in _definition_rows(entry)],

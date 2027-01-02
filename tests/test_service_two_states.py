@@ -149,6 +149,7 @@ NOT_CRAWLED: Final = {
         [
             f'/registry/{path}'
             for path in (
+                'data-elements',
                 'data-elements/{id}@{v}',
                 'data-elements/{id}/versions',
                 'data-elements/{id}@{v}/related',

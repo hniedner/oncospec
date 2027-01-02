@@ -32,7 +32,9 @@ if TYPE_CHECKING:
     from multiprocessing.synchronize import Barrier
     from pathlib import Path
 
+    from oncospec.search import Filters
     from oncospec.search import Found
+    from oncospec.search import WordMatch
 
 _START: Final = 60.0
 """The longest a start of the processes takes, in seconds: none waits for ever, nor does the service for one."""
@@ -91,7 +93,9 @@ def _open(builds: dict[Path, str]) -> None:  # pragma: no cover
     _ = together.wait(_START)
 
 
-def _search(path: Path, text: str, page: tuple[int, int], until: float) -> Found:  # pragma: no cover
+def _search(  # noqa: PLR0913, PLR0917 - the index and the search's five parts, handed to a process
+    path: Path, text: str, page: tuple[int, int], until: float, filters: Filters | None, match: WordMatch
+) -> Found:  # pragma: no cover
     """The search, a page of limit and offset, ended with TimeoutError at `until`, on the clock all processes share: a
     process that takes it late has only what is left, and does not begin it when nothing is."""
     limit, offset = page
@@ -101,7 +105,7 @@ def _search(path: Path, text: str, page: tuple[int, int], until: float) -> Found
         try:
             _searching.set()
             _ = signal.setitimer(signal.ITIMER_REAL, max(left, 0.001))  # one of 0 sets none
-            return _indexes[path].search(text, limit=limit, offset=offset)
+            return _indexes[path].search(text, limit=limit, offset=offset, filters=filters, match=match)
         finally:
             _searching.clear()
             _ = signal.setitimer(signal.ITIMER_REAL, 0)
@@ -175,14 +179,25 @@ class SearchProcesses:
         goes on until `close` calls it off: only then is it known what there is to end."""
         _ = await asyncio.shield(cast('asyncio.Task[ProcessPoolExecutor]', self._pool))
 
-    async def search(self, path: Path, text: str, page: tuple[int, int], begin_by: float, until: float) -> Found:
-        """The search of `text` in the index at `path`, a page of limit and offset, begun by `begin_by` and ended by
-        `until` on the loop's clock; else TimeoutError. ProcessEndedError where its process ended meanwhile."""
+    async def search(  # noqa: PLR0913 - the search's four parts and its two times
+        self,
+        path: Path,
+        text: str,
+        page: tuple[int, int],
+        begin_by: float,
+        until: float,
+        *,
+        filters: Filters | None = None,
+        match: WordMatch = 'any',
+    ) -> Found:
+        """The search of `text` in the index at `path` by `match`, narrowed by `filters`, a page of limit and offset,
+        begun by `begin_by` and ended by `until` on the loop's clock; else TimeoutError. ProcessEndedError where its
+        process ended meanwhile."""
         async with asyncio.timeout_at(begin_by):
             _ = await self._free.acquire()
         pool = cast('asyncio.Task[ProcessPoolExecutor]', self._pool)
         try:
-            running = await self._begun(pool, path, text, page, begin_by, until)
+            running = await self._begun(pool, path, text, page, begin_by, until, filters, match)
             return await asyncio.wrap_future(running)
         except BrokenExecutor as error:
             self._start_anew(pool, 'a search process has ended; the searches that ran have no answer')
@@ -193,7 +208,7 @@ class SearchProcesses:
                 raise ProcessEndedError(str(error)) from error
             raise
 
-    async def _begun(  # noqa: PLR0913, PLR0917 - the pool, the search's three parts and its two times
+    async def _begun(  # noqa: PLR0913, PLR0917 - the pool, the search's four parts and its two times
         self,
         pool: asyncio.Task[ProcessPoolExecutor],
         path: Path,
@@ -201,13 +216,15 @@ class SearchProcesses:
         page: tuple[int, int],
         begin_by: float,
         until: float,
+        filters: Filters | None,
+        match: WordMatch,
     ) -> Future[Found]:
         """The search handed to a process, with the place it keeps until it has ended there."""
         loop = asyncio.get_running_loop()
         try:
             async with asyncio.timeout_at(begin_by):
                 processes = await asyncio.shield(pool)
-            running = processes.submit(_search, path, text, page, until)
+            running = processes.submit(_search, path, text, page, until, filters, match)
         except BaseException:
             self._free.release()
             raise

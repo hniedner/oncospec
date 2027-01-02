@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { expect, test, vi } from 'vitest';
 import { Api } from './api.svelte';
+import { Divided } from './divided.svelte';
 import RelationsSection from './RelationsSection.svelte';
 
 // The table and the graph together. A stand-in for the drawing records what it is given.
@@ -14,25 +15,28 @@ vi.mock('@coding_doc/sveltekg', () => ({
 	GraphLegend: () => ({})
 }));
 
-const item = (code: string, name: string) => ({ code, name, active: true, childCount: 0, edges: [] });
+const item = (code: string, name: string) => ({ code, name, stage: 'active' as const, childCount: 0, edges: [] });
 const given = (name: string) => drawing.props?.[name];
 
-async function section() {
+async function section(stage: 'active' | 'obsolete' = 'active') {
 	drawing.props = undefined; // the last test's graph is not this one's
 	render(RelationsSection, {
 		release: { terminology: 'ncit', version: '26.09d', current: true },
-		concept: { code: 'C9', name: 'Middle' },
+		concept: { code: 'C9', name: 'Middle', stage },
 		named: 'C9 Middle',
 		parents: { items: [item('C1', 'Above')], total: 1, next: null },
 		children: { items: [item('C2', 'Below')], total: 1, next: null },
 		api: new Api((path) =>
 			Promise.resolve(
 				Response.json(
-					(path as string).includes('/relationships?') ? { relationships: [], total: 0, next: null } : { results: [] }
+					(path as string).includes('/relationships?')
+						? { relationships: [], total: 0, next: null }
+						: { results: [], dataElements: [], total: 0, next: null }
 				)
 			)
 		),
-		view: { view: 'side', filter: '', order: '', page: 1, unknown: [] },
+		divided: new Divided(),
+		view: { filter: '', order: '', page: 1, unknown: [] },
 		onview: vi.fn()
 	});
 	await waitFor(() => {
@@ -92,12 +96,13 @@ test("the table's losing its pointed row does not take away the mark of the node
 	});
 });
 
-/** The section of C9 with a second parent, C7, which the release names and does not hold: no `active`, no name. */
+/** The section of C9 with a second parent, C7, which the release names and does not hold: no `stage`, no name. */
 async function withMissingParent() {
 	drawing.props = undefined;
 	const asked: string[] = [];
 	const answer = (path: string) => {
 		if (path.includes('/relationships?')) return { relationships: [], total: 0, next: null };
+		if (path.startsWith('/registry/')) return { dataElements: [], total: 0, next: null };
 		if (path.endsWith('/parents')) return { parents: [], total: 0, next: null };
 		if (path.endsWith('/children')) return { children: [], total: 0, next: null };
 		return {
@@ -110,7 +115,7 @@ async function withMissingParent() {
 	};
 	render(RelationsSection, {
 		release: { terminology: 'ncit', version: '26.09d', current: true },
-		concept: { code: 'C9', name: 'Middle' },
+		concept: { code: 'C9', name: 'Middle', stage: 'active' },
 		named: 'C9 Middle',
 		parents: { items: [item('C1', 'Above'), { code: 'C7', edges: [] }], total: 2, next: null },
 		children: { items: [item('C2', 'Below')], total: 1, next: null },
@@ -118,7 +123,8 @@ async function withMissingParent() {
 			asked.push(path as string);
 			return Promise.resolve(Response.json(answer(path as string)));
 		}),
-		view: { view: 'side', filter: '', order: '', page: 1, unknown: [] },
+		divided: new Divided(),
+		view: { filter: '', order: '', page: 1, unknown: [] },
 		onview: vi.fn()
 	});
 	await waitFor(() => {
@@ -168,4 +174,11 @@ test('the graph offers to open a parent that the release holds, not one that it 
 		expect(asked).toContain('/terminology/ncit@26.09d/concepts/C1/parents');
 	});
 	expect(asked.filter((path) => path.includes('/concepts/C7/'))).toEqual([]);
+});
+
+test('the concept of the page is marked in the graph too where it is not active', async () => {
+	await section('obsolete');
+
+	const nodes = given('nodes') as { id: string; label: string }[];
+	expect(nodes.find(({ id }) => id === 'C9')?.label).toBe('Middle (Obsolete)');
 });

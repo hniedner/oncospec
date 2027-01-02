@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
-	import { searchPath, spaced, type Release, type Switches, type View } from './address';
+	import { sameSearch, searchPath, spaced, type Release, type Switches } from './address';
 
 	interface Props {
 		release: Release;
@@ -9,17 +9,17 @@
 		open: string | undefined;
 		/** What the open page has searched for, where it is that of a search. */
 		searched: string;
-		arrangement: View;
 		/** How the switches of the open search stand. */
 		switches: Switches;
 	}
-	let { release, open, searched, arrangement, switches }: Props = $props();
+	let { release, open, searched, switches }: Props = $props();
 	let without = $derived(!release.meaning);
 	let text = $state('');
 	let refusal = $state('');
 
-	afterNavigate(({ type, shallow }) => {
-		if (type === 'goto' && shallow) return; // the table wrote the address: what is being typed stays
+	afterNavigate(({ from, to, type, shallow }) => {
+		// The table wrote the address, or a switch or a stage searched the same text: what is being typed stays.
+		if (type === 'goto' && (shallow || (from?.url && to?.url && sameSearch(from.url, to.url)))) return;
 		text = searched;
 		refusal = '';
 	});
@@ -37,11 +37,12 @@
 			document.querySelector<HTMLElement>('main h1')?.focus();
 		} else {
 			// The page of the search leads on to a concept where the text is the code of one.
-			await goto(searchPath(release, wanted, arrangement, switches));
+			// Which words a concept has to have is chosen for one text, not for the next.
+			await goto(searchPath(release, wanted, { ...switches, some: false }));
 		}
 	}
 
-	const turned = (change: Partial<Switches>) => searchPath(release, searched, arrangement, { ...switches, ...change });
+	const turned = (change: Partial<Switches>) => searchPath(release, searched, { ...switches, ...change });
 
 	/** Writes the switch into the address; what is searched stays, and so does what is being typed. */
 	async function turnNearby() {

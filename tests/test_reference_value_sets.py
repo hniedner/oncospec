@@ -88,15 +88,15 @@ def test_the_members_are_paged_by_number_after_the_last_code_served(sets: ValueS
     assert (third.total, third.after) == (205, None)
 
 
-def test_each_member_is_a4s_item_inactive_where_deprecated_and_its_code_alone_where_no_concept(
+def test_each_member_is_a4s_item_retired_where_deprecated_and_its_code_alone_where_no_concept(
     sets: ValueSets,
 ) -> None:
     """Given a deprecated member and one the state holds no concept of, then each member is the item `summary` states:
-    A2's summary with `active` false for the deprecated, the code alone for the absent one."""
+    A2's summary with the stage `retired` for the deprecated, the code alone for the absent one."""
     items = [item for page in (sets.members(FIXED), sets.members(FIXED, after='C200')) for item in page.members]
 
     assert items == [summary(code) for code in SETS[FIXED][:100] + SETS[FIXED][151:]]
-    assert summary(DEPRECATED)['active'] is False
+    assert summary(DEPRECATED)['stage'] == 'retired'
     assert summary(ABSENT) == {'code': ABSENT}
     assert sets.member_codes(FIXED).count(TWICE) == 1
 

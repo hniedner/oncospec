@@ -32,12 +32,11 @@ async function ordered(page: Page): Promise<void> {
 	await expect(bodyRows(page)).toHaveCount(50);
 }
 
-async function arranged(page: Page, view: string, name: string): Promise<void> {
-	await opened(page, `${at('C400')}?view=${view}`, 'Large Family');
-	await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
-	// The rows are there, or the check would read a page half made.
-	if (view !== 'graph') await expect(bodyRows(page).first()).toBeVisible();
-	if (view !== 'table') await expect(graphText(page)).toBeVisible();
+async function fourPanes(page: Page): Promise<void> {
+	await opened(page, at('C400'), 'Large Family');
+	// The rows and the graph are there, or the check would read a page half made.
+	await expect(bodyRows(page).first()).toBeVisible();
+	await expect(graphText(page)).toBeVisible();
 }
 
 const graphText = (page: Page) =>
@@ -64,18 +63,7 @@ const pages: readonly { called: string; open: (page: Page) => Promise<void> }[] 
 	{ called: "C15's page with everything unfolded", open: unfolded },
 	{ called: 'a table of several pages, ordered and filtered', open: ordered },
 	{ called: 'a graph with a concept chosen and opened, and its text open', open: grown },
-	...(
-		[
-			['side', 'Side by side'],
-			['graph-table', 'Graph above table'],
-			['table-graph', 'Table above graph'],
-			['table', 'Table only'],
-			['graph', 'Graph only']
-		] as const
-	).map(([view, name]) => ({
-		called: `a concept's page in the arrangement "${name}"`,
-		open: (page: Page) => arranged(page, view, name)
-	})),
+	{ called: "a concept's page with its table and graph", open: fourPanes },
 	{
 		called: "a retired code's page",
 		open: async (page) => {

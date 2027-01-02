@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { createRawSnippet, tick } from 'svelte';
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { Divided } from './divided.svelte';
 import Panes from './Panes.svelte';
 
 const navigation = vi.hoisted(() => ({ moves: [] as ((move: { shallow: boolean }) => void)[] }));
@@ -22,7 +23,8 @@ beforeAll(() => {
 let shown: ReturnType<typeof render>;
 beforeEach(async () => {
 	shown = render(Panes, {
-		view: 'side',
+		divided: new Divided(),
+		heading: 'relations',
 		table: snippet('<div><input type="search" aria-label="Filter"><input aria-label="Other"></div>'),
 		graph: snippet('<p>graph</p>')
 	});

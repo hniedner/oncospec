@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { expect, test, vi } from 'vitest';
 import { Api } from './api.svelte';
+import { Divided } from './divided.svelte';
+import { usesOf } from './uses.support';
 import RelationsSection from './RelationsSection.svelte';
 
 // The groups of relations beside a concept's parents and children, over a service whose answers a test can change.
@@ -11,7 +13,7 @@ const own = `${list}?direction=outgoing`;
 const others = `${list}?direction=incoming`;
 const KINDS = '/terminology/ncit@26.09d/relationship-kinds';
 
-const held = (code: string, name: string) => ({ code, name, active: true });
+const held = (code: string, name: string) => ({ code, name, stage: 'active' as const });
 const stated = (code: string, concept: object, more = {}) => ({
 	kind: { code, type: code.startsWith('R') ? 'role' : 'association' },
 	concept,
@@ -45,21 +47,27 @@ function later(answer: object) {
 function section(answers: Record<string, object | Promise<object>>, group?: 'roles' | 'associations' | 'others') {
 	const onview = vi.fn();
 	const fetcher = vi.fn(async (path: string) => {
+		if (path.startsWith('/registry/data-elements?')) return Response.json(usesOf([]));
 		const answer = await answers[path];
 		if (!answer) throw new Error('away');
 		return Response.json(answer);
 	});
 	const { unmount } = render(RelationsSection, {
 		release,
-		concept: { code: 'C9', name: 'Anatomy' },
+		concept: { code: 'C9', name: 'Anatomy', stage: 'active' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children: { items: [], total: 0, next: null },
 		api: new Api(fetcher as unknown as typeof fetch),
-		view: { view: 'side', group, filter: '', order: '', page: 1, unknown: [] },
+		divided: new Divided(),
+		view: { group, filter: '', order: '', page: 1, unknown: [] },
 		onview
 	});
-	return { onview, unmount, asked: () => fetcher.mock.calls.map(([path]) => path) };
+	return {
+		onview,
+		unmount,
+		asked: () => fetcher.mock.calls.flatMap(([path]) => (path.startsWith('/registry/') ? [] : [path]))
+	};
 }
 const rows = () =>
 	screen
@@ -80,7 +88,9 @@ test('each group tells its number, and one without a relation cannot be opened',
 	const { onview } = section(answers);
 
 	await waitFor(() => {
-		expect(groupNames()).toBe('Parents and children (0) Roles (1) Associations (1) Stated by other concepts (0)');
+		expect(groupNames()).toBe(
+			'Parents and children (0) Roles (1) Associations (1) Stated by other concepts (0) Data elements (0)'
+		);
 	});
 	await fireEvent.click(screen.getByRole('button', { name: /Stated by other/ }));
 
@@ -96,44 +106,48 @@ test('numbers are told from the first page where it shows them, and left out whe
 	});
 	await waitFor(() => {
 		expect(groupNames()).toBe(
-			'Parents and children (0) Roles (1) Associations (1,499) Stated by other concepts (33,183)'
+			'Parents and children (0) Roles (1) Associations (1,499) Stated by other concepts (33,183) Data elements (0)'
 		);
 	});
 	unmount();
 
 	section({ [own]: page([role], 1500, '/more') });
 	await waitFor(() => {
-		expect(groupNames()).toBe('Parents and children (0) Roles Associations Stated by other concepts');
+		expect(groupNames()).toBe('Parents and children (0) Roles Associations Stated by other concepts Data elements (0)');
 	});
 });
 
-test('roles are told in words; what is excluded, an alternative, retired or not held is said', async () => {
+test('roles are told in words; what is excluded, an alternative, no longer active or not held is said', async () => {
 	const relations = [
 		stated('R1', held('C1', 'Pain'), UNION),
 		stated('R1', held('C2', 'Cough'), UNION),
 		stated('R1', held('C2', 'Cough')),
-		stated('R2', { ...held('C3', 'Fever'), deprecated: true }),
+		stated('R2', { ...held('C3', 'Fever'), stage: 'retired', deprecated: true }),
 		stated('R3', { code: 'C4' }),
+		stated('R4', { ...held('C6', 'Ache'), stage: 'obsolete' }),
+		stated('R5', { ...held('C7', 'Itch'), stage: 'deprecated' }),
 		stated('A1', held('C5', 'Set'))
 	];
 	const { onview } = section({ [own]: page(relations), [others]: page([]), [KINDS]: kinds });
 	await waitFor(() => {
-		expect(groupNames()).toContain('Roles (4)');
+		expect(groupNames()).toContain('Roles (6)');
 	});
 
-	await fireEvent.click(screen.getByRole('button', { name: 'Roles (4)' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Roles (6)' }));
 
 	await waitFor(() => {
 		expect(rows()).toEqual([
 			'has finding one of several alternatives Pain C1',
 			'has finding Cough C2',
 			'Excludes finding Fever C3 Retired',
-			'R3 C4 not in this release'
+			'R3 C4 not in this release',
+			'R4 Ache C6 Obsolete',
+			'R5 Itch C7 Deprecated'
 		]);
 	});
 	expect(screen.getAllByTitle('Disease_Has_Finding')).toHaveLength(2);
 	await waitFor(() => {
-		expect(document.querySelector('[aria-live="polite"]')?.textContent).toMatch(/of 4 rows$/); // for a screen reader
+		expect(document.querySelector('[aria-live="polite"]')?.textContent).toMatch(/of 6 rows$/); // for a screen reader
 	});
 	expect(onview).toHaveBeenLastCalledWith(expect.objectContaining({ group: 'roles' }));
 });

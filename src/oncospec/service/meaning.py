@@ -8,7 +8,7 @@ has ended, not when its request has. A search ends by itself: the server stops e
 server that says nothing for longer loses the connection.
 
 A cursor is the JSON array ['near', terminology, version, the search, the number of hits served], where the search is
-the first half of a SHA-256 over the text, the index's build, its ranking and its model.
+the first half of a SHA-256 over the text, the filters, the index's build, its ranking and its model.
 """
 
 import asyncio
@@ -45,9 +45,14 @@ from oncospec.search import SearchError
 from oncospec.service.answers import CursorParam
 from oncospec.service.answers import check_query
 from oncospec.service.answers import tagged
+from oncospec.service.filters import FILTERS
+from oncospec.service.filters import REPEATED
+from oncospec.service.filters import Narrowed
+from oncospec.service.filters import as_kept
+from oncospec.service.filters import as_query
 from oncospec.service.hierarchy import NOT_ISSUED
 from oncospec.service.hierarchy import cursor_text
-from oncospec.service.hierarchy import item_summary
+from oncospec.service.hierarchy import found_items
 from oncospec.service.hierarchy import resolved
 from oncospec.service.problems import ProblemError
 from oncospec.service.reads import RETRY_AFTER
@@ -59,7 +64,6 @@ from oncospec.service.references import ReleaseParam  # noqa: TC001 (FastAPI res
 from oncospec.service.search import PAGE
 from oncospec.service.search import WAIT
 from oncospec.service.search import TextParam
-from oncospec.service.search import refuse_filters
 from oncospec.service.search import served_before
 from oncospec.service.terminology import TERMINOLOGY
 from oncospec.service.terminology import license_of
@@ -70,13 +74,14 @@ if TYPE_CHECKING:
     from terminology_semantic_index.embeddings import EmbeddingProvider
     from terminology_semantic_index.postgres_store import PostgresStore
 
+    from oncospec.search import Filters
+    from oncospec.service.filters import Checked
     from oncospec.service.reads import Store
 
 PLACES: Final = 4
 """The searches at once: each takes three processes of the server (D44)."""
 _ROUTE: Final = '/semantic/search'
-_QUERY: Final = frozenset({'q', 'types', 'mode', 'terminology', 'cursor'})
-_FILTERS: Final = ('property', 'valueSet')
+_QUERY: Final = frozenset({'q', 'types', 'mode', 'terminology', 'cursor'}) | FILTERS
 _ELSEWHERE: Final = {
     'lexical': 'the mode lexical is not built here: /terminology/{t}@{v}/concepts:search is the search by words',
     'semantic': 'the mode semantic is not built: hybrid searches by words and by meaning',
@@ -162,55 +167,56 @@ class Meaning:
         types: Annotated[Literal['concept'], Query()],
         mode: Annotated[Literal['hybrid', 'lexical', 'semantic'], Query()],
         terminology: ReleaseParam = None,
+        narrowed: Narrowed,
         cursor: CursorParam = None,
     ) -> Response:
-        """S1: a page of the concepts nearest to `text`, by its words and its meaning, best first."""
-        refuse_filters(request, _FILTERS)
-        check_query(request, _QUERY)
+        """S1: a page of the concepts nearest to `text` of those that pass the filters, by its words and its meaning,
+        best first."""
+        check_query(request, _QUERY, REPEATED)
         if mode in _ELSEWHERE:
             raise ProblemError('invalid-request', _ELSEWHERE[mode])
         asked = terminology or 'ncit@current'
         until = asyncio.get_running_loop().time() + TIME_LIMITS['S1']
         async with within(self._reads, 'S1', until=until) as read:
             state, answer = await resolved(read, *asked.split('@', 1))
+            filters = await narrowed.checked(read.connection, state, answer)
         index = self._indexes.get(state)
         if index is None:
             detail = f'no index by meaning of {state.source}@{state.version} is served'
             raise ProblemError('search-not-built', detail, answer)
-        search = _search_id(text, index)
+        search = _search_id(text, filters, index)
         offset = 0 if cursor is None else served_before(cursor, ('near', search), state, answer, most=OFFERED - 1)
-        found = await self._found(index, text, offset, until, answer)
+        found = await self._found(index, text, offset, until, answer, filters=as_kept(filters))
         if offset and offset >= found.offered:
             raise ProblemError('invalid-request', NOT_ISSUED, answer)
         async with within(self._reads, 'S1', until=until, state=answer) as read:
-            items = await hierarchy.counted(read.connection, state, [hit.code for hit in found.hits])
-        if len(items) != len(found.hits):
-            reason = f'the index by meaning of {state.source}@{state.version} names a concept that the release does not'
-            raise _no_answer(f'{reason}: make it again', answer)
+            held = await hierarchy.counted(read.connection, state, [hit.code for hit in found.hits])
+        items = found_items(held, f'the index by meaning of {state.source}@{state.version}')
         served = offset + PAGE
         next_cursor = (
             cursor_text(['near', state.source, state.version, search, served]) if served < found.offered else None
         )
         path = f'{_ROUTE}?q={quote(text, safe="")}&types={types}&mode={mode}&terminology={state.source}@{state.version}'
+        path += as_query(filters)
         body = {
             'state': answer,
             'license': license_of(answer),
             'q': text,
             'types': [types],
             'mode': mode,
+            'filters': filters,
             'ranking': index.ranking,
             'model': index.model,
             'texts': index.texts,
             'hits': [
                 {
                     'type': 'concept',
-                    **item_summary(it.code, it.document),
-                    'childCount': it.children,
-                    'found': 'words-and-meaning' if index.holds_a_word(it.document, text) else 'meaning',
+                    **item,
+                    'found': 'words-and-meaning' if index.holds_a_word(it.document, hit, text) else 'meaning',
                     'matched': hit.kind,
                     'text': hit.text,
                 }
-                for it, hit in zip(items, found.hits, strict=True)
+                for it, item, hit in zip(held, items, found.hits, strict=True)
             ],
             'offered': found.offered,
             'next': None if next_cursor is None else f'{path}&cursor={next_cursor}',
@@ -218,12 +224,12 @@ class Meaning:
         }
         return tagged(request, body, _located(asked, path, cursor))
 
-    async def _found(
-        self, index: MeaningIndex, text: str, offset: int, until: float, answer: dict[str, str]
+    async def _found(  # noqa: PLR0913 - the search's four parts, its end and what a problem names
+        self, index: MeaningIndex, text: str, offset: int, until: float, answer: dict[str, str], *, filters: Filters
     ) -> Nearest:
         await self._place(text, until, answer)
         try:
-            searching = asyncio.get_running_loop().run_in_executor(self._threads, _search, index, text, offset)
+            searching = asyncio.get_running_loop().run_in_executor(self._threads, _search, index, text, offset, filters)
             searching.add_done_callback(self._ended)
             async with asyncio.timeout_at(until):
                 found = await asyncio.shield(searching)
@@ -267,12 +273,12 @@ def _limited(user: str, password: str, limit: float) -> Connections:
     return Connections(user, password, settings, silence=limit + _SILENCE)
 
 
-def _search(index: MeaningIndex, text: str, offset: int) -> Nearest:
-    return index.search(text, limit=PAGE, offset=offset)
+def _search(index: MeaningIndex, text: str, offset: int, filters: Filters) -> Nearest:
+    return index.search(text, limit=PAGE, offset=offset, filters=filters)
 
 
-def _search_id(text: str, index: MeaningIndex) -> str:
-    asked = json.dumps([text, index.build_id, index.ranking, index.model]).encode()
+def _search_id(text: str, filters: Checked, index: MeaningIndex) -> str:
+    asked = json.dumps([text, filters, index.build_id, index.ranking, index.model], sort_keys=True).encode()
     return hashlib.sha256(asked).hexdigest()[:32]
 
 

@@ -92,12 +92,12 @@ class Fake(a8.Fake):
         return sorted(self.held, key=lambda code: (-len(asked & self.held[code]), int(code[1:])))[:100]
 
     @override
-    def hit(self, code: str, asked: set[str]) -> Body:
+    def hit(self, code: str, asked: set[str], *, every: bool = False) -> Body:
         texts = self.texts(code)
         held = [(kind, value) for kind, value in texts if a8.split(value) & asked]
         kind, value = max(held, key=lambda text: len(a8.split(text[1]) & asked)) if held else texts[0]
         found = 'words-and-meaning' if held else 'meaning'
-        item = super().hit(code, asked)
+        item = super().hit(code, asked, every=every)
         return {**item, 'type': 'concept', 'found': found, 'matched': kind, 'text': value}
 
     def page(self, text: str, codes: list[str], offset: int, path: str) -> Body:
@@ -134,15 +134,21 @@ def _no_time(_seconds: float) -> None:
     pass
 
 
-@pytest.fixture
-def check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Run]:
-    fake = Fake()
-    fake.state(tmp_path, state())
+def front_of(fake: Fake, monkeypatch: pytest.MonkeyPatch) -> Front:
+    """The service in front of `fake`, and a check that draws few questions and takes no pause."""
     front = Front(fake)
     front.MOST = 10_000  # pyright: ignore[reportAttributeAccessIssue] - a run here asks more than the other checks do
     monkeypatch.setattr(check_a8, 'SAMPLE', a8.FEW)
     monkeypatch.setattr(check_a8, 'PLURALS', a8.FEW)
     monkeypatch.setattr(check_s1, 'sleep', _no_time)
+    return front
+
+
+@pytest.fixture
+def check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Run]:
+    fake = Fake()
+    fake.state(tmp_path, state())
+    front = front_of(fake, monkeypatch)
     get = check_a4.Client.get
 
     def clocked(client: check_a4.Client, path: str) -> tuple[int, Any, float]:

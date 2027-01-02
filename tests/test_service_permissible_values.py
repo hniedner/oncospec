@@ -22,8 +22,8 @@ import schemathesis
 
 from oncospec import store
 from tests.ncit_support import DEPRECATED
-from tests.ncit_support import STATUS_LIST
 from tests.ncit_support import build_document
+from tests.ncit_support import closed_list
 from tests.ncit_support import declaration
 from tests.ncit_support import document
 from tests.ncit_support import klass
@@ -167,7 +167,7 @@ def meant(number: int, *concepts: dict[str, Any], **rest: object) -> dict[str, A
 
 
 def replacement(code: str, name: str, date: str) -> dict[str, Any]:
-    return {'code': code, 'name': name, 'active': True, 'action': 'merge', 'date': date}
+    return {'code': code, 'name': name, 'stage': 'active', 'action': 'merge', 'date': date}
 
 
 MERGED_INTO: Final = [
@@ -180,28 +180,29 @@ HISTORY: Final = [
     'C900003|retire|30-Nov-20|C900001',  # no merge: no replacement
     'C900010|merge|01-Feb-15|C900001',
 ]
-ACTIVE: Final = {'status': 'active'}
-ABSENT: Final = {'status': 'absent'}
+ACTIVE: Final = {'name': 'Alpha', 'stage': 'active'}
+ABSENT: Final = {'stage': 'absent'}
 
 
 def expected_checked(*, history: bool = True) -> list[dict[str, Any]]:
     """The values of `CHECKED` against the current release, with or without its history file."""
 
-    def retired(replacements: list[dict[str, Any]]) -> dict[str, Any]:
-        return {'status': 'retired'} | ({'replacements': replacements} if history else {})
+    def retired(name: str | None, replacements: list[dict[str, Any]]) -> dict[str, Any]:
+        named = {} if name is None else {'name': name}
+        return named | {'stage': 'retired'} | ({'replacements': replacements} if history else {})
 
     unequal: dict[str, object] = {'limits': ['no-origin']}
     meanings = [
         meant(1, spoken('C900001', check=ACTIVE)),
-        meant(2, spoken('C900002', check=retired(MERGED_INTO))),
-        meant(3, spoken('C900003', check=retired([]))),
+        meant(2, spoken('C900002', check=retired('Merged', MERGED_INTO))),
+        meant(3, spoken('C900003', check=retired('Alone', []))),
         meant(4, spoken('C900009', check=ABSENT)),
         meant(5, spoken('C900010', check=ABSENT)),
-        meant(6, spoken('C900005', check=ACTIVE)),
+        meant(6, spoken('C900005', check=retired(None, []))),
         meant(
             7,
             spoken('C1000093', order='4', check=ABSENT),
-            spoken('C900002', 'CTCAE', '3'),
+            spoken('C900002', 'CTCAE', '3', check=retired('Merged', MERGED_INTO)),
             spoken('C900001::22', order='2', limits=['compound']),
             spoken('C900002', 'unknown', '1', limits=['no-origin']),
             spoken('Free text', order='0'),
@@ -226,22 +227,24 @@ def expected_checked(*, history: bool = True) -> list[dict[str, Any]]:
 # --- synthetic releases ---------------------------------------------------------------------------------------------
 
 
-def release(version: str, retired: tuple[str, ...], filler: int = 0) -> str:
-    """A release holding Alpha, Merged, Alone, Status and Gamma, those in `retired` deprecated, and `filler` more
-    concepts no value domain names."""
+STATUSES: Final = {'C900005': 'Retired_Concept'}
+
+
+def release(version: str, retired: tuple[str, ...], filler: int = 0, statuses: dict[str, str] = STATUSES) -> str:
+    """A release holding Alpha, Merged, Alone, Gamma and a concept without a name, those in `retired` deprecated, and
+    `filler` more concepts no value domain names; `statuses` of some of them."""
     declarations = (
         declaration('owl:AnnotationProperty', 'P108', 'Preferred_Name')
         + declaration('owl:AnnotationProperty', 'P310', 'Concept_Status')
-        + STATUS_LIST
+        + closed_list('Concept_Status-enum', *sorted({*STATUSES.values(), *statuses.values()}))
     )
-    names = {'C900001': 'Alpha', 'C900002': 'Merged', 'C900003': 'Alone', 'C900005': 'Status', 'C900007': 'Gamma'}
+    names = {'C900001': 'Alpha', 'C900002': 'Merged', 'C900003': 'Alone', 'C900005': '', 'C900007': 'Gamma'}
     names |= {f'C{800_000 + number}': f'Filler {number}' for number in range(filler)}
-    status = '<P310>Retired_Concept</P310>'
     concepts = ''.join(
         klass(
             code,
-            f'<P108>{name}</P108>',
-            status if code == 'C900005' else '',
+            f'<P108>{name}</P108>' if name else '',
+            f'<P310>{statuses[code]}</P310>' if code in statuses else '',
             DEPRECATED if code in retired else '',
         )
         for code, name in names.items()
@@ -262,7 +265,9 @@ def built(
     filler: int = 0,
 ) -> Path:
     directory.mkdir()
-    lines = [*HISTORY, *(f'C{800_000 + number}|merge|01-Jan-20|C900001' for number in range(filler))]
+    # Every 25th row is a merge into a named survivor, so that a release's bound on the merges into one code holds.
+    actions = ('split' if number % 25 else 'merge' for number in range(filler))
+    lines = [*HISTORY, *(f'C{800_000 + number}|{action}|01-Jan-20|C900001' for number, action in enumerate(actions))]
     file = write_history(directory, *lines, version=version) if history else None
     return build_document(directory, release(version, retired, filler), history=file)
 
@@ -314,9 +319,9 @@ def plain(values: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return values
 
 
-def statuses(body: dict[str, Any]) -> list[str | None]:
-    """The status of each value's first concept."""
-    return [each['meaning']['concepts'][0].get('check', {}).get('status') for each in body['values'][:4]]
+def stages(body: dict[str, Any]) -> list[str | None]:
+    """The stage of each value's first concept."""
+    return [each['meaning']['concepts'][0].get('check', {}).get('stage') for each in body['values'][:4]]
 
 
 # --- the fixture export ---------------------------------------------------------------------------------------------
@@ -334,14 +339,21 @@ def present(**fields: object) -> dict[str, Any]:
 
 def expected_concepts(item: Element) -> tuple[list[dict[str, Any]], bool]:
     """The concepts of a permissible value's meaning by D4: its three comma-joined lists, origin and display order
-    paired by place only where that list has the codes' length; and whether a list's length differs."""
+    paired by place only where that list has the codes' length; by D52 a shorter list of NCI Thesaurus alone belongs to
+    the codes of NCIt's form where they are as many; and whether a list's length differs."""
     codes, origins, orders = (
         [token.strip() for token in held.split(',')] if (held := text_of(item, tag)) else []
         for tag in ('MEANINGCONCEPTS', 'MEANINGCONCEPTORIGIN', 'MEANINGCONCEPTDISPLAYORDER')
     )
+    formed = [
+        code
+        for code in codes
+        if code[:1] == 'C' and code[1:2] in set('123456789') and code[1:].partition(':')[0].isdigit()
+    ]
+    shared = NCIT if origins == [NCIT] * len(formed) else ''
     concepts: list[dict[str, Any]] = []
     for place, code in enumerate(codes):
-        origin = origins[place] if len(origins) == len(codes) else ''
+        origin = origins[place] if len(origins) == len(codes) else shared if code in formed else ''
         order = orders[place] if len(orders) == len(codes) else ''
         limits = [name for name, holds in (('no-origin', not origin), ('compound', ':' in code)) if holds]
         concepts.append(
@@ -438,7 +450,7 @@ def test_a_code_in_umls_cui_form_labelled_nci_thesaurus_is_told_absent_beside_it
         'Nongerminomatous germ cell tumor of the CNS',
     )
     concepts = held['meaning']['concepts']
-    assert [(each['system'], each['code'], each['order'], each['check']['status']) for each in concepts] == [
+    assert [(each['system'], each['code'], each['order'], each['check']['stage']) for each in concepts] == [
         (NCIT, 'C3708', '0', 'absent'),
         (NCIT, 'C1000093', '1', 'absent'),
         (NCIT, 'C9293', '2', 'absent'),
@@ -485,7 +497,28 @@ def test_the_replacements_are_what_the_replacements_route_answers(checked: TestC
     assert served == [result['replacements'] for result in route.json()['results']]
 
 
-def test_a_release_built_without_its_history_file_has_statuses_and_no_replacements(
+def test_an_obsolete_reference_says_so_and_names_no_replacement(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given a release in which Merged is obsolete and not retired, and whose history says what Merged was merged into,
+    when the values are read, then the check says `obsolete` and nothing of a replacement, as it does of C900005, which
+    is retired."""
+    del reader
+    obsolete = release(FIXTURE_VERSION, ('C900003',), statuses={**STATUSES, 'C900002': 'Obsolete_Concept'})
+    history = write_history(tmp_path, *HISTORY, version=FIXTURE_VERSION)
+    (tmp_path / 'release').mkdir()
+    _ = load_current(database, build_document(tmp_path / 'release', obsolete, history=history))
+    load_export(database, tmp_path / 'export', *ROWS)
+
+    with running_service() as client:
+        values = answered(client, values_path('700@1'))['values']
+
+    first = {value['value']: value['meaning']['concepts'][0]['check'] for value in values[:6]}
+    assert first['merged'] == {'name': 'Merged', 'stage': 'obsolete'}
+    assert first['status alone'] == {'stage': 'retired', 'replacements': []}
+
+
+def test_a_release_built_without_its_history_file_has_stages_and_no_replacements(
     database: Database, reader: Reader, tmp_path: Path
 ) -> None:
     del reader
@@ -525,7 +558,7 @@ def test_the_release_is_the_one_named_else_the_current_one_and_a_content_locatio
 
     assert response.status_code == 200, response.text
     assert response.json()['checkedAgainst']['version'] == version
-    assert statuses(response.json()) == found
+    assert stages(response.json()) == found
     assert 'notChecked' not in response.json()
     assert location(response) == ((CHECKED, {'terminology': [f'ncit@{version}']}) if located else None)
 
@@ -622,7 +655,7 @@ def test_a_walk_begun_without_a_release_stays_on_its_release_after_another_is_ac
     second = answered(checked, following)
 
     assert second['checkedAgainst']['version'] == FIXTURE_VERSION
-    assert statuses(second) == AGAINST_CURRENT
+    assert stages(second) == AGAINST_CURRENT
     assert answered(checked, LONG)['checkedAgainst']['version'] == SYNTHETIC_VERSION
 
 

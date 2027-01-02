@@ -10,6 +10,7 @@ import {
 	readTableAddress,
 	releaseName,
 	releasesOf,
+	sameSearch,
 	startPath,
 	searchedText,
 	tableSearch,
@@ -52,7 +53,6 @@ test.each([
 
 test('a concept keeps its release in the address; the start page only where it is not the current one', () => {
 	expect(conceptPath(now, 'C4817')).toBe('/ncit@26.09d/concepts/C4817');
-	expect(conceptPath(now, 'C4817', 'graph')).toBe('/ncit@26.09d/concepts/C4817?view=graph');
 	expect(startPath(now)).toBe('/');
 	expect(startPath(earlier)).toBe('/ncit@26.08e');
 });
@@ -85,7 +85,7 @@ test.each([
 	expect(isCode(text)).toBe(is);
 });
 
-const DEFAULTS = { view: 'side', filter: '', order: '', page: 1 } as const;
+const DEFAULTS = { filter: '', order: '', page: 1 } as const;
 const read = (search: string) => readTableAddress(new URLSearchParams(search));
 
 test.each([
@@ -97,10 +97,10 @@ test.each([
 	['order=name&page=3', { order: 'name', page: 3 }],
 	['order=-type', { order: '-type' }],
 	['view=side', {}],
-	['view=graph-table', { view: 'graph-table' }],
-	['view=table-graph', { view: 'table-graph' }],
-	['view=table', { view: 'table' }],
-	['view=graph', { view: 'graph' }]
+	['view=graph-table', {}],
+	['view=table-graph', {}],
+	['view=table&filter=bone', { filter: 'bone' }],
+	['view=graph', {}]
 ])('"%s" of an address is followed', (search, part) => {
 	expect(read(search)).toEqual({ ...DEFAULTS, ...part, unknown: [] });
 });
@@ -136,14 +136,8 @@ test('what is not followed leaves the rest of the address followed', () => {
 test('only what differs from the default is written, and reads back as it was', () => {
 	expect(tableSearch(DEFAULTS)).toBe('');
 	expect(tableSearch({ ...DEFAULTS, page: 2 })).toBe('?page=2');
-	const state = { view: 'table-graph', filter: 'a&b = #c+d', order: '-name', page: 4 } as const;
+	const state = { filter: 'a&b = #c+d', order: '-name', page: 4 } as const;
 	expect(read(tableSearch(state).slice(1))).toEqual({ ...state, unknown: [] });
-});
-
-test('the arrangement is written first, before filter, order and page', () => {
-	const state = { page: 2, order: 'name', filter: 'bone', view: 'graph' } as const;
-
-	expect(tableSearch(state)).toBe('?view=graph&filter=bone&order=name&page=2');
 });
 
 test('an unknown part of an address is named where its name is a word, and never quoted at length', () => {
@@ -152,17 +146,40 @@ test('an unknown part of an address is named where its name is a word, and never
 });
 
 test.each([
-	['', { meaning: true, nearby: false }, ['q']],
-	['&meaning=off', { meaning: false, nearby: false }, ['q', 'meaning']],
-	['&nearby=on', { meaning: true, nearby: true }, ['q', 'nearby']],
-	['&meaning=off&nearby=on', { meaning: false, nearby: true }, ['q', 'meaning', 'nearby']],
-	['&meaning=on&nearby=yes', { meaning: true, nearby: false }, ['q']]
+	['', { meaning: true, nearby: false, upto: 'active' as const, some: false }, ['q']],
+	['&meaning=off', { meaning: false, nearby: false, upto: 'active' as const, some: false }, ['q', 'meaning']],
+	['&nearby=on', { meaning: true, nearby: true, upto: 'active' as const, some: false }, ['q', 'nearby']],
+	[
+		'&meaning=off&nearby=on',
+		{ meaning: false, nearby: true, upto: 'active' as const, some: false },
+		['q', 'meaning', 'nearby']
+	],
+	[
+		'&nearby=on&upto=retired',
+		{ meaning: true, nearby: true, upto: 'retired' as const, some: false },
+		['q', 'nearby', 'upto']
+	],
+	['&meaning=on&nearby=yes&upto=gone', { meaning: true, nearby: false, upto: 'active' as const, some: false }, ['q']],
+	['&view=table', { meaning: true, nearby: false, upto: 'active' as const, some: false }, ['q', 'view']],
+	['&upto=obsolete', { meaning: true, nearby: false, upto: 'obsolete' as const, some: false }, ['q', 'upto']],
+	['&words=some', { meaning: true, nearby: false, upto: 'active' as const, some: true }, ['q', 'words']],
+	['&words=all', { meaning: true, nearby: false, upto: 'active' as const, some: false }, ['q']]
 ])('the switches of a search stand in its address: %s', (written, switches, known) => {
 	const url = new URL(`http://localhost/ncit@26.09d/search?q=kin${written}`);
 
 	expect(switchesOf(url)).toEqual(switches);
 	expect(searchKnows(url)).toEqual(known);
-	if (known.length === written.split('&').length) {
-		expect(searchPath(now, 'kin', 'side', switches)).toBe(`/ncit@26.09d/search?q=kin${written}`);
+	if (known.length === written.split('&').length && !known.includes('view')) {
+		expect(searchPath(now, 'kin', switches)).toBe(`/ncit@26.09d/search?q=kin${written}`);
 	}
+});
+
+test.each([
+	['/ncit@26.09d/search?q=kin', '/ncit@26.09d/search?q=%20kin&upto=retired', true],
+	['/ncit@26.09d/search?q=kin', '/ncit@26.09d/search?q=skin', false],
+	['/ncit@26.09d/search?q=kin', '/ncit@26.08e/search?q=kin', false],
+	['/ncit@26.09d/search?q=', '/ncit@26.09d/search?q=', false],
+	['/ncit@26.09d/concepts/C4817', '/ncit@26.09d/concepts/C4817', false]
+])('whether %s and %s search one release for one text: %s', (one, other, same) => {
+	expect(sameSearch(new URL(one, 'http://localhost'), new URL(other, 'http://localhost'))).toBe(same);
 });

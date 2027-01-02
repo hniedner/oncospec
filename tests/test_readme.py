@@ -526,8 +526,10 @@ def test_a_script_command_of_the_readme_is_accepted_by_the_script(
     module = importlib.import_module(name)
     parse = argparse.ArgumentParser.parse_args
 
-    def accepted(parser: argparse.ArgumentParser, args: list[str] | None = None) -> NoReturn:
-        _ = parse(parser, args)
+    def accepted(
+        parser: argparse.ArgumentParser, args: list[str] | None = None, namespace: argparse.Namespace | None = None
+    ) -> NoReturn:
+        _ = parse(parser, args, namespace)
         raise _Accepted
 
     def worked(*_args: object) -> NoReturn:

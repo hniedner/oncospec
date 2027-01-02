@@ -83,7 +83,7 @@ async function large(page: Page, request: APIRequestContext): Promise<void> {
 	await invent(page, request, world);
 	const real = await request.get('/terminology/ncit@99.02b/top-concepts');
 	const { state, license } = (await real.json()) as { state: object; license: object };
-	const group = { code: 'C90000', name: 'Group', active: true, childCount: 339 };
+	const group = { code: 'C90000', name: 'Group', stage: 'active', childCount: 339 };
 	const answer = { state, license, topConcepts: [group], total: 1, next: null, nextCursor: null };
 	await page.route(/\/terminology\/ncit@99\.02b\/top-concepts/, (route) => route.fulfill({ json: answer }));
 }

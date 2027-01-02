@@ -4,9 +4,9 @@
 	import { navigating, page } from '$app/state';
 	import '../app.css';
 	import {
+		hasOldView,
 		namedRelease,
 		partsTold,
-		readTableAddress,
 		sameSearch,
 		searchedText,
 		searchKnows,
@@ -23,20 +23,18 @@
 		named === undefined ? data.releases.find(({ current }) => current) : namedRelease(data.releases, named)
 	);
 	// Whose content the page beside it shows.
-	let { attribution, exportedBy } = $derived(page.data as { attribution?: string; exportedBy?: string });
+	let shows = $derived(page.data as { attribution?: string; credit?: () => string | undefined; exportedBy?: string });
+	// A part that comes later can bring its licence with it: a page with parts is asked for it each time.
+	let attribution = $derived(shows.credit ? shows.credit() : shows.attribution);
+	let exportedBy = $derived(shows.exportedBy);
 	// The code in the address of a page that opened, if the release or its history knows it: "C3" is also a name.
 	let open = $derived.by(() => {
-		const { kind, history } = page.data as { kind?: string; history?: { events?: unknown } };
-		return page.error || (kind === 'absent' && !history?.events) ? undefined : page.params.code;
+		const { kind, history } = page.data as { kind?: string; history?: { value?: { events?: unknown } } };
+		return page.error || (kind === 'absent' && !history?.value?.events) ? undefined : page.params.code;
 	});
 	// What the page of a search searches for, also where it failed.
 	let searched = $derived(searchedText(page.url));
-	// What a concept's address says of the arrangement, or that of a search, which carries it on; no other page has one.
-	// `page.shallow` as on the concept's page.
-	let arrangement = $derived(
-		page.params.code || searched ? readTableAddress((page.shallow?.url ?? page.url).searchParams).view : 'side'
-	);
-	// The switches of the page of a search, as they stand in the address now.
+	// The switches of the page of a search, as they stand in the address now: `page.shallow` as on the concept's page.
 	let switches = $derived(switchesOf(page.shallow?.url ?? page.url));
 	// A search that is on its way for longer than most says so; the page before it stays until then. Not on the way back:
 	// the browser returns to a place on the page, and there is none while the page is hidden.
@@ -54,17 +52,17 @@
 			awaited = undefined;
 		};
 	});
-	// The pages of a concept and of a data element read their parameters themselves and say which they do not know. The page of a code that the release
-	// does not hold and the page of a search keep a known `view`, to carry it on.
+	// The pages of a concept and of a data element read their parameters themselves and say which they do not know. The
+	// page of a code that the release does not hold and the page of a search pass over an old `view`.
 	let unknown = $derived.by(() => {
 		const { kind } = page.data as { kind?: string };
 		if (kind === 'concept' || page.params.item) return [];
-		const searches = page.url.pathname.endsWith('/search');
-		const known = searches ? searchKnows(page.url) : [];
-		const names = [...new Set(page.url.searchParams.keys())].filter((name) => !known.includes(name));
-		if ((kind !== 'absent' && !searches) || readTableAddress(page.url.searchParams).unknown.includes('view'))
-			return names;
-		return names.filter((name) => name !== 'view');
+		const known = page.url.pathname.endsWith('/search')
+			? searchKnows(page.url)
+			: kind === 'absent' && hasOldView(page.url.searchParams)
+				? ['view']
+				: [];
+		return [...new Set(page.url.searchParams.keys())].filter((name) => !known.includes(name));
 	});
 
 	beforeNavigate(({ type }) => {
@@ -85,14 +83,13 @@
 
 <header>
 	<a class="home" href="/" data-sveltekit-reload={data.away ? '' : 'off'}>OncoSpec</a>
-	{#if release}<FindForm {release} {open} {searched} {arrangement} {switches} />{/if}
+	{#if release}<FindForm {release} {open} {searched} {switches} />{/if}
 	{#if data.releases.length}<ReleaseChoice
 			releases={data.releases}
 			{release}
 			code={page.params.code}
 			item={page.params.item}
 			{searched}
-			{arrangement}
 			{switches}
 		/>{/if}
 </header>

@@ -2,17 +2,18 @@
 	import { DataTable, Pagination, type DataTableColumn } from '@coding_doc/sveltedt';
 	import { createLocalSource } from '@coding_doc/sveltedt/local';
 	import { untrack } from 'svelte';
-	import type { Group, Release } from './address';
+	import type { StatedGroup, Release } from './address';
 	import ConceptLink from './ConceptLink.svelte';
 	import { alternatives, distinct, within } from './relations';
 	import type { Stated } from './stated.svelte';
 	import { relationWords } from './words';
+	import Marks from './Marks.svelte';
 
 	interface Props {
 		release: Release;
 		/** The concept, with its name. */
 		named: string;
-		group: Group;
+		group: StatedGroup;
 		stated: Stated;
 		/** Called as "Try again" is pressed, whose button goes. */
 		onretry: () => void;
@@ -98,11 +99,11 @@
 {/snippet}
 
 {#snippet concept({ row }: { row: Row })}
-	{const held = $derived(row.concept.active !== undefined)}
+	{const held = $derived(row.concept.stage !== undefined)}
 	{#if held}
 		<ConceptLink {release} concept={row.concept} />
 		{#if row.concept.name}<code>{row.concept.code}</code>{/if}
-		{#if row.concept.deprecated}<span class="tag retired">Retired</span>{/if}
+		<Marks concept={row.concept} />
 	{:else}
 		<code>{row.concept.code}</code> <span class="quiet">not in this release</span>
 	{/if}

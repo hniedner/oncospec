@@ -22,7 +22,7 @@ const nextHits = /concepts(:|%3A)search\?.*cursor=/;
 const batch = /concepts(:|%3A)batchGet/;
 
 const wholeWords = 'Words are compared as NCIt writes them: “neoplasm” does not find “neoplasms”.';
-const noIndex = 'The names of this release cannot be searched: it has no search index.';
+const noIndex = 'The names of this release cannot be searched: the service has no search index of this release open.';
 
 /** Types into the header's field, which takes names and codes, and presses "Find". */
 const find = openCode;
@@ -54,7 +54,7 @@ const targets = (page: Page) => () =>
 /** Every code the API finds for the text, in the order of its answers. */
 async function answered(request: APIRequestContext, text: string): Promise<string[]> {
 	const codes: string[] = [];
-	let next: string | null = `/terminology/ncit@99.02b/concepts:search?q=${text}&match=any`;
+	let next: string | null = `/terminology/ncit@99.02b/concepts:search?q=${text}&match=any&stage=active`;
 	while (next) {
 		const answer = await request.get(next);
 		const body = (await answer.json()) as { hits: { code: string }[]; next: string | null };
@@ -192,7 +192,7 @@ for (const [called, query, target] of [
 	['a code of the release', 'q=C15', at('C15')],
 	['a code with its name', 'q=c15%20Ewing%20Sarcoma', at('C15')],
 	['a code that only the history knows', 'q=C22', at('C22')],
-	['a code, in an arrangement', 'q=C15&view=table', `${at('C15')}?view=table`]
+	['a code, from an old address with an arrangement', 'q=C15&view=table', at('C15')]
 ] as const) {
 	test(`a search's address with ${called} ends at the concept, and Back leaves it`, async ({ page }) => {
 		await page.goto('/');
@@ -232,19 +232,6 @@ test('a tab in a pasted text is a blank', async ({ page }) => {
 	await expect(bodyRows(page)).toHaveCount(20);
 });
 
-// The arrangement
-
-test('the arrangement goes along from a concept, through a search, to the concept found', async ({ page }) => {
-	await page.goto(`${at('C15')}?view=table`);
-
-	await find(page, 'shelf');
-	await expect(heading(page)).toHaveText('Search for “shelf”');
-	await links(page).first().click();
-
-	await expect(heading(page)).toHaveText(/^Shelf Item \d\d$/);
-	await expect(page).toHaveURL(/\/concepts\/C9\d\d\?view=table$/);
-});
-
 // The page
 
 test('a search is headed by its text, names it in the title and says how it matches', async ({ page }) => {
@@ -258,6 +245,18 @@ test('a search is headed by its text, names it in the title and says how it matc
 	await expect(main(page).getByText(wholeWords)).toBeHidden();
 	await main(page).getByText('How is this ordered?').click();
 	await expect(main(page).getByText(wholeWords)).toBeVisible();
+});
+
+test('the page says how typed words are read: "IL-2" as "IL" and "2"', async ({ page }) => {
+	await page.goto(address('IL-2'));
+	const said = main(page).getByText(
+		'Letter case and accents make no difference, and signs separate words, so “IL-2” is searched as “IL” and “2”.'
+	);
+	await expect(said).toBeHidden();
+
+	await main(page).getByText('How is this ordered?').click();
+
+	await expect(said).toBeVisible();
 });
 
 test('the table holds the first 20 concepts in the order of the answer, without sorting or filter', async ({
@@ -276,15 +275,15 @@ test('the table holds the first 20 concepts in the order of the answer, without 
 });
 
 for (const [text, code, name, status, types, children] of [
-	['ewing', 'C15', 'Ewing Sarcoma', 'In use', 'Neoplastic Process', '2 children'],
-	['ewing', 'C18', 'Bone Ewing Sarcoma', 'In use', 'Neoplastic Process', 'no children'],
-	['sarcoma', 'C14', 'Sarcoma', 'In use', 'Neoplastic Process', '1 child'],
+	['ewing', 'C15', 'Ewing Sarcoma', 'Active', 'Neoplastic Process', '2 children'],
+	['ewing', 'C18', 'Bone Ewing Sarcoma', 'Active', 'Neoplastic Process', 'no children'],
+	['sarcoma', 'C14', 'Sarcoma', 'Active', 'Neoplastic Process', '1 child'],
 	['case', 'C4004', 'Retired Case', 'Retired', 'Neoplastic Process', 'no children'],
-	['case', 'C4002', 'Typeless Case', 'In use', 'none', 'no children'],
-	['member 005', 'C4005', 'Member 005', 'In use', 'Finding, Neoplastic Process', 'no children']
+	['case', 'C4002', 'Typeless Case', 'Active', 'none', 'no children'],
+	['member 005', 'C4005', 'Member 005', 'Active', 'Finding, Neoplastic Process', 'no children']
 ] as const) {
 	test(`the row of ${name} says its name, code, status "${status}", types and ${children}`, async ({ page }) => {
-		await page.goto(address(text));
+		await page.goto(`${address(text)}&upto=retired`);
 
 		await expect(cells(page, code)).toHaveText([holding(name, code), status, types, children]);
 		await expect(table(page).getByRole('link', { name, exact: true })).toHaveAttribute('href', at(code));
@@ -673,8 +672,8 @@ test('the API requests of a search are listed, also that for more rows', async (
 	await page.getByText('Show the API requests').click();
 
 	const asked = page.getByRole('listitem').filter({ hasText: '/terminology/ncit@99.02b/concepts' });
-	await expect(asked.filter({ hasText: /concepts:search\?q=shelf&match=any(?!&cursor)/ })).toHaveCount(1);
-	await expect(asked.filter({ hasText: /concepts:search\?q=shelf&match=any&cursor=/ })).toHaveCount(1);
+	await expect(asked.filter({ hasText: /concepts:search\?q=shelf&match=any&stage=active(?!&cursor)/ })).toHaveCount(1);
+	await expect(asked.filter({ hasText: /concepts:search\?q=shelf&match=any.*cursor=/ })).toHaveCount(1);
 	await expect(asked.filter({ hasText: 'concepts:batchGet' })).toHaveCount(0);
 });
 

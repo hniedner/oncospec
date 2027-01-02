@@ -47,8 +47,8 @@ twice is walked once:
 
 Each walk is warmed up, compared and timed as above, by `next` from the first page, against
 `Reference.ancestors`/`descendants` (with the walk's `max_depth`; limit 100): an item is A2's summary of the
-reference's document with `active`, true exactly when it holds no `owl:deprecated` true (D23, read here apart from
-the service's own), or its `code` alone, and its `depth`; `next` is None with `nextCursor`, and else holds that cursor
+reference's document with `stage` (D45, computed by `release_reader.stage`, apart from the service's own), or its
+`code` alone, and its `depth`; `next` is None with `nextCursor`, and else holds that cursor
 and the walk's `maxDepth` (`?cursor=...` or `?maxDepth=N&cursor=...`). The other failures of a walk are those
 above. Unless `--untimed`, these are failures too, each over `LIMIT_MS` at p95:
 
@@ -108,6 +108,7 @@ from oncospec.hierarchy import ReachedPage
 from oncospec.service.hierarchy import PAGE
 from oncospec.service.terminology import concept_view
 from scripts.reference_queries import Reference
+from scripts.release_reader import stage
 from scripts.reports import finish
 from scripts.reports import summary
 
@@ -250,18 +251,19 @@ class Client:
 
 def reference_item(code: str, document: dict[str, Any] | None) -> dict[str, Any]:
     """An A4 or A5 item's concept, read apart from the service's own: A2's summary of the reference's document, its
-    semantic types (P106) read here, with `active` (D23), true exactly when the document holds no `owl:deprecated`
-    true; its `code` alone where the state has none."""
+    semantic types (P106) read here, with `stage` (D45) from its `owl:deprecated` true and its concept statuses (P310);
+    its `code` alone where the state has none."""
     if document is None:
         return {'code': code}
     deprecated = any(
         annotation['code'] == 'owl:deprecated' and annotation['value'] == 'true'
         for annotation in document['annotations']
     )
+    statuses = [annotation['value'] for annotation in document['annotations'] if annotation['code'] == 'P310']
     summary = concept_view(document, 'summary')
     _ = summary.pop('semanticTypes', None)
     types = [annotation['value'] for annotation in document['annotations'] if annotation['code'] == 'P106']
-    return {**summary, **({'semanticTypes': types} if types else {}), 'active': not deprecated}
+    return {**summary, **({'semanticTypes': types} if types else {}), 'stage': stage(statuses, deprecated=deprecated)}
 
 
 def _expected(page: RelatedPage | ReachedPage) -> list[dict[str, Any]]:

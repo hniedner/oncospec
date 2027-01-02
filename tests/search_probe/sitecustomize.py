@@ -21,7 +21,15 @@ if _FOLDER is not None:
         with (folder / 'searches').open('a', encoding='ascii') as log:
             _ = log.write(f'{word}\n')
 
-    def _watched(index: search.Index, text: str, *, limit: int, offset: int) -> search.Found:
+    def _watched(  # noqa: PLR0913 - the signature of the search it watches
+        index: search.Index,
+        text: str,
+        *,
+        limit: int,
+        offset: int,
+        filters: search.Filters | None = None,
+        match: search.WordMatch = 'any',
+    ) -> search.Found:
         folder = _probe
         _said(folder, 'began')
         try:
@@ -33,7 +41,7 @@ if _FOLDER is not None:
                 if not (folder / 'hold').exists():
                     break
                 time.sleep(0.02)
-            return _real(index, text, limit=limit, offset=offset)
+            return _real(index, text, limit=limit, offset=offset, filters=filters, match=match)
         finally:
             _said(folder, 'ended')
 

@@ -40,8 +40,8 @@ MAX_UNREAD_LINES = 100
 """The most lines read as no row, each repeat counted (a UUID's create; 26.09d writes 5); past it the build fails, so
 a file of a new form cannot pass as mostly unread, and the line numbers listed stay few."""
 MAX_ROWS = 100
-"""The most rows one code may have (26.09d: 58): the contract's bound on the list A7 serves whole. Past it the build
-fails, so the list is never cut."""
+"""The most rows one code may have (26.09d: 58), and the most merges of other codes into one (26.09d: 4): the
+contract's bounds on the two lists A7 serves whole. Past either the build fails, so no list is cut."""
 
 _MONTHS: Final = (
     'January',
@@ -160,7 +160,8 @@ class _Reading:
 def _read(handle: IO[bytes], name: str, version: str, bounds: tuple[date, re.Pattern[str]]) -> _Reading:
     """The rows of the history file `name` of the release `version`, open as `handle`, each dated no later than the
     first of `bounds`, each code and reference one that the second matches; at least one, and at most `MAX_ROWS` of one
-    code. An encrypted member, or one compressed by a method zipfile lacks, is as unreadable as a damaged one."""
+    code and of merges into one. An encrypted member, or one compressed by a method zipfile lacks, is as unreadable as
+    a damaged one."""
     member = _member(version)
     check_zip_start(handle, name)
     try:
@@ -185,6 +186,14 @@ def _check_rows(rows: list[dict[str, object]], name: str) -> None:
     [(code, count)] = Counter(str(row['code']) for row in rows).most_common(1)
     if count > MAX_ROWS:
         raise BuildError(f'{name}: holds {count} rows of {code}, more than the {MAX_ROWS} a code may have')
+    merged = Counter(
+        str(row['reference'])
+        for row in rows
+        if row['action'] == 'merge' and 'reference' in row and row['reference'] != row['code']
+    )
+    for code, count in merged.most_common(1):
+        if count > MAX_ROWS:
+            raise BuildError(f'{name}: holds {count} merges into {code}, more than the {MAX_ROWS} a code may have')
 
 
 # A create line of a UUID: no concept's history, read as no row and listed (26.09d writes five, from 2017 and 2018).

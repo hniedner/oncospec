@@ -653,8 +653,9 @@ def expected_structured(role: str, *, alpha: Mapping[str, object] = ACTIVE) -> l
         named = {} if source is None else {'source': source}
         return {'system': system, 'code': code, 'role': role} | named | rest
 
-    merged = {'status': 'retired', 'replacements': MERGED_INTO}
-    foreign: dict[str, Any] = {'limits': ['other-source'], 'check': {'status': 'retired', 'replacements': []}}
+    merged = {'name': 'Merged', 'stage': 'retired', 'replacements': MERGED_INTO}
+    alone: dict[str, Any] = {'name': 'Alone', 'stage': 'retired', 'replacements': []}
+    foreign: dict[str, Any] = {'limits': ['other-source'], 'check': alone}
     first = held('C900001', name=' Alpha ', primary=True, order='0', conceptId='11', definitionSource='NCI')
     return [
         first | {'check': alpha},
@@ -664,7 +665,7 @@ def expected_structured(role: str, *, alpha: Mapping[str, object] = ACTIVE) -> l
         held('C900003', source='CTCAE_CODE', **foreign),
         held(' C900001 ', check=alpha),
         held('C900002', 'unknown'),
-        held('C900002', 'CTCAE'),
+        held('C900002', 'CTCAE', check=merged),
         held('C900001', source=None, limits=['other-source'], check=alpha),
         held('C900003 ', source='CTCAE_CODE', **foreign),
     ]
@@ -735,9 +736,9 @@ def test_a_value_meaning_is_checked_as_the_permissible_values_check_it(checked: 
 def _checked_item(kind: str) -> tuple[str, Callable[[dict[str, Any]], str]]:
     """An item of `kind` whose first concept is C900001, and how to read that concept's status from an answer."""
     if kind == 'value-meanings':
-        return '1@1', lambda body: body['valueMeaning']['concepts'][0]['check']['status']
+        return '1@1', lambda body: body['valueMeaning']['concepts'][0]['check']['stage']
     ref, _, holder = HOLDERS[kind]
-    return ref, lambda body: holder(body)['concepts'][0]['check']['status']
+    return ref, lambda body: holder(body)['concepts'][0]['check']['stage']
 
 
 # A query, the release it chooses, C900001's status there, and whether a `Content-Location` names the release.
