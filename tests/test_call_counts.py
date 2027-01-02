@@ -40,6 +40,7 @@ REG: Final = '/registry'
 MAPS: Final = '/terminology/maps/{id}@{v}'
 GDC: Final = f'ncit-gdc@{ncit.VERSION}'
 # The contract's path: the statements, what stands for `{code}` or `{id}@{v}`, and the query or the first code posted.
+# Of B6's 9, asyncpg sends 3 once for each connection, to learn the type of a list of statuses.
 # S1's 54 are 4 of asyncpg and 50 that `terminology-semantic-index` sends through pg8000.
 # fmt: off
 SENT: Final[dict[str, tuple[int, str, str]]] = {
@@ -57,8 +58,8 @@ SENT: Final[dict[str, tuple[int, str, str]]] = {
     '/semantic/usage': (10, '', 'concept=C101&includeDescendants=true'),
     '/semantic/usage/{id}@{v}': (7, '9001@1', 'concept=C101&includeDescendants=true'),
     f'{REG}/data-elements/{{id}}@{{v}}': (3, '9001@1', 'view=full'),
-    f'{REG}/data-elements/{{id}}/versions': (3, '9000@1', ''), f'{REG}/data-elements': (6, '', 'concept=C101'),
-    f'{MAPS}': (4, GDC, ''), f'{MAPS}/maps': (4, GDC, 'target=field'), f'{ONE}/maps': (4, 'C1', ''),
+    f'{REG}/data-elements/{{id}}/versions': (3, '9000@1', ''), f'{REG}/data-elements': (9, '', 'concept=C101'),
+    f'{MAPS}': (4, GDC, ''), f'{MAPS}/maps': (5, GDC, 'target=field'), f'{ONE}/maps': (5, 'C1', ''),
     f'{REG}/data-elements/{{id}}@{{v}}/related': (11, '9001@1', ''),
     f'{REG}/data-elements/{{id}}@{{v}}/related-counts': (7, '9001@1', ''), f'{REG}/contexts': (7, '', ''),
     f'{REG}/workflow-statuses': (7, '', ''), f'{REG}/registration-statuses': (7, '', ''),
