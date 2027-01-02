@@ -41,6 +41,7 @@ type Check = Callable[[str], dict[str, object]]
 ROW: Final = 'DataElement'
 PAGE: Final = 100
 _NCIT: Final = 'NCI Thesaurus'
+_REFERRING: Final = (_NCIT, 'CTCAE')
 _STANDALONE: Final = re.compile(r'C[0-9]+')
 _MEMBER: Final = re.compile(r'cde_xml_(\d{4})(\d{2})(\d{2})\d{6}_\d+\.xml')
 
@@ -258,9 +259,20 @@ class Meant:
         return each if len(each) == len(self.codes) else [''] * len(self.codes)
 
 
+def placed_origins(codes: list[str], origins: list[str]) -> list[str]:
+    """Each code's origin, '' for none: by place, or, of lists of unequal length, NCI Thesaurus for the codes of NCIt's
+    form where every origin written is that and they are as many (D52)."""
+    if len(origins) == len(codes):
+        return origins
+    formed = [re.fullmatch(r'C[1-9]\d*(:.*)?', code, re.DOTALL) is not None for code in codes]
+    if origins == [_NCIT] * sum(formed):
+        return [_NCIT if each else '' for each in formed]
+    return [''] * len(codes)
+
+
 def is_reference(code: str, origin: str | None) -> bool:
-    """D4, D36: a reference to NCIt."""
-    return origin == _NCIT and _STANDALONE.fullmatch(code) is not None
+    """D4, D36, D52: a reference to NCIt."""
+    return origin in _REFERRING and _STANDALONE.fullmatch(code) is not None
 
 
 def _compound(code: str) -> bool:
@@ -280,7 +292,7 @@ def _meant_concept(code: str, origin: str, display: str, check: Check) -> dict[s
 def meaning(value: Element, check: Check) -> dict[str, object]:
     """The value meaning a permissible value holds."""
     lists = Meant.of(value)
-    paired = zip(lists.codes, lists.placed(lists.origins), lists.placed(lists.orders), strict=True)
+    paired = zip(lists.codes, placed_origins(lists.codes, lists.origins), lists.placed(lists.orders), strict=True)
     besides = {
         'limits': ['unequal-lists'] * lists.unequal,
         'origins': text(value, 'MEANINGCONCEPTORIGIN') if lists.unequal else None,
@@ -616,9 +628,9 @@ def _value_cases(export: Export, lists: Meant, pair: Pair) -> None:
     _offer(export, 'most-concepts: value meaning', pair, len(lists.codes))
     if lists.unequal:
         _offer(export, 'unequal-lists', pair)
-    for code, origin in zip(lists.codes, lists.placed(lists.origins), strict=True):
+    for code, origin in zip(lists.codes, placed_origins(lists.codes, lists.origins), strict=True):
         _code_cases(export, 'value meaning', code, pair)
-        if _STANDALONE.fullmatch(code) and origin not in {'', _NCIT}:
+        if _STANDALONE.fullmatch(code) and origin not in {'', *_REFERRING}:
             _offer(export, 'code-of-another-source: value meaning', pair)
 
 

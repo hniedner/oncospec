@@ -126,12 +126,12 @@ XML export. The live EVS and caDSR APIs are not harvested.
 
 - Forms, collections and models have no source (`needs-source` in the catalogue).
 - Only the item versions the export contains can be served.
-- Only a standalone code whose origin is NCI Thesaurus is checked against NCIt. Everything
-  else is passed through with its source label, or as `unknown`.
+- Only a standalone code whose origin is NCI Thesaurus or CTCAE (the second since D52) is checked against NCIt.
+  Everything else is passed through with its source label, or as `unknown`.
   - A standalone code is `C` followed by digits and nothing else, after the text is trimmed. A compound code
     (`C45255::22`) is not one, and neither is free text.
   - The rule is the same for structured concepts (of an object class, property or representation) and value meaning
-    tokens: an NCIt reference has the origin NCI Thesaurus and a standalone code. Until 2026-12-29 a structured
+    tokens: an NCIt reference has the origin NCI Thesaurus or CTCAE (D52) and a standalone code. Until 2026-12-29 a structured
     concept also needed the `EVS_SOURCE` `NCI_CONCEPT_CODE`; D36 took that back.
   - A structured concept's code in concept usage is trimmed, as a value meaning's tokens are. Its item keeps the
     export's text. A compound structured code has the limit `compound`, as a value meaning's has. The build's count
@@ -1774,7 +1774,7 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
   use these concepts. An export loaded before this is built and loaded again, into a new database; a state is not changed.
   Since 30 December 2026 the builder writes format 2 for this rule and the loader refuses format 1, which it had taken
   without a word.
-- **What stays out,** because the export does not say NCI Thesaurus: 49 uses whose code and name also agree with 26.09d
+- **What stays out** (D52 has since counted the codes labelled CTCAE in)**,** because the export does not say NCI Thesaurus: 49 uses whose code and name also agree with 26.09d
   (`UMLS_CUI` 18: C3099 15, C118701 2, C148560 1; no source 12, CTCAE 14, `VA_NDF` 3, `NCI_CONCEPT_CODE` without an origin 2), and the value
   meanings' codes labelled CTCAE.
 
@@ -2249,6 +2249,49 @@ let OncoSpec build the walk as in the picture". The plan is on the issues of mil
   to allow this from the start: the page of a code, its place in a tree or a list, and a mapping work without anything
   that only NCIt has.
 
+## D52 · A code labelled CTCAE is a reference to NCIt (owner, 2027-01-01)
+
+Asked whether OncoSpec shall count data elements whose NCIt codes are labelled "CTCAE" in caDSR, and show that label, the
+owner answered on 1 January 2027, about 16:40 PST: "yes to the lCTCAE" data elements". This replaces the part of D4 and
+D36 that left every other origin than NCI Thesaurus out. A code with no origin, or with any other, stays out.
+
+- **The rule:** a standalone code whose origin is `NCI Thesaurus` or `CTCAE`, of a structured concept or a value
+  meaning, is a reference to NCIt, in both directions: it is listed under the concept, and it is checked against the
+  release. The label is served as written. A structured one whose `EVS_SOURCE` is not `NCI_CONCEPT_CODE` has the limit
+  `other-source`, as before (D36).
+- **Lists of unequal length** (a value meaning). This rule is the project's own inference, not the owner's words and not
+  caDSR's statement; the contract says so at the limit `unequal-lists`. Where every origin written is `NCI Thesaurus` and
+  they are as many as the codes of NCIt's form (`C` and digits without a leading zero, alone or compound), those codes
+  have that origin. The other codes have none, and the limit `unequal-lists` stays. Nothing else is paired.
+- **The answer that lists the data elements of a concept** (B6) numbers in `otherwiseLabelled` those that name the code
+  only without such a label. They are not listed, and compound codes that begin with the code are not among them.
+- **A new state.** The builder writes format 3 and the loader refuses formats 1 and 2. The tables are layout 6, and the
+  service refuses an export of layout 5, which was derived by the rule before: never a mix of both. It is built again and
+  loaded into a new database.
+
+**The counts,** from the files of the export of 1 July 2026 built before and after, against NCIt 26.09d:
+
+| | Before | After |
+| --- | --- | --- |
+| Codes with a counted use | 61,702 | 62,541 |
+| Of these in the release | 61,692 | 62,531 |
+| Pairs of code and data element | 982,727 | 989,949 |
+| Codes of the release that some data element names only without a label that counts | 1,011 | 27 |
+| Of these with no data element listed | 859 | 20 |
+| Data elements that name such a code | 410 | 102 |
+| C143205 "Sinusoidal Obstruction Syndrome, CTCAE": data elements listed | 0 | 25 |
+| C3099 "Hepatocellular Carcinoma": data elements listed (it has no origin there) | 0 | 0, and 63 numbered |
+
+- All 79,835 data elements had a counted use before. 7,222 pairs are new, in 311 data elements, for 985 codes, 839 of
+  which had no data element before. No pair is lost.
+- **By CTCAE:** 6,865 new pairs, 837 codes, 110 data elements. Every one of the codes is in the release.
+- **By the unequal lists:** 152 value meanings; 335 standalone codes (231 distinct), all in the release, and 3 compound
+  ones have an origin now; 357 new pairs in 202 data elements. `no-origin` falls from 1,066 to 728.
+- **Are they the NCIt concepts?** Of the 908 value meanings with one code, labelled CTCAE, 879 have NCIt's preferred
+  name, once its ending ", CTCAE" is left off and case is ignored; some of the rest differ only in spelling
+  ("Hypernatraemia"). The 14 structured uses labelled CTCAE all have the preferred name.
+- `other-source` rises from 1,422 to 1,436.
+
 ## D53 · Of several concepts with the name that was typed, the one called so comes first (2027-01-01)
 
 A search puts the concepts that have a name equal to the text before all others. Among them the package's default goes by the
@@ -2258,10 +2301,13 @@ preferred names that another active concept also has did not find the concept ca
 
 - **Both searches now put a preferred name before a synonym there** (`preferred_name_first` of `terminology-semantic-index`
   1.1). `ranking` says so, and a cursor of the former order is refused. No index has to be made again.
-- **The cost:** the package then reads every concept with that name, not a page of them. On a busy Mac (load 30 to 40), four
-  searches by words at once, active concepts only, medians with and without: No 620 and 387 ms, Unknown 529 and 382,
-  Other 487 and 483, Melanoma 343 and 301. The two sets ran one after the other, under unlike load; the times of S1 are measured again with
-  the next full check.
+- **The bound (D26):** the package then reads every concept with that name for each page. In 26.09d at most 139 concepts
+  share one name ("EC 2.7.11.1"); "unknown" has 130, "no" 123 and "yes" 113.
+- **The time by words:** four people at once, active concepts only, eight such names, 219 questions at a load of 12: the
+  middle one 0.14 s, 95 of 100 within 0.18 s, the slowest 0.21 s.
+- **The time by words and meaning:** the same with the order and without it, in turn, on a Mac whose database was busy
+  with other work (load 12 to 16): the middle one 1.11 s with it and 1.20 s without, so the order adds nothing that could
+  be seen there. Whether 95 of 100 come within a second is for `scripts/check_s1.py` on a quiet Mac.
 
 ## D54 · A search by words asks for all of them first (2027-01-01)
 

@@ -28,7 +28,7 @@
 
 	interface Props {
 		release: Release;
-		concept: Pick<Concept, 'code' | 'name' | 'deprecated'>;
+		concept: Pick<Concept, 'code' | 'name' | 'stage' | 'deprecated'>;
 		named: string;
 		/** Nothing where the list did not come; `lost` then says so. */
 		parents: ListPage<Item> | undefined;
@@ -75,6 +75,9 @@
 	// With what was chosen and read of the data elements, and the table's place, as they were left, after Back.
 	const here = untrack(() => conceptPath(release, of.code));
 	const uses = untrack(() => kept(`${here} uses`, () => new Uses(api, release, of.code)));
+	untrack(() => {
+		uses.asking.by(api);
+	});
 	const place = scrollPlace(`${here} table`);
 	onMount(() => {
 		void stated.count();
@@ -86,6 +89,7 @@
 				{
 					code: of.code,
 					name: of.name,
+					stage: of.stage,
 					deprecated: of.deprecated,
 					get childCount() {
 						return children?.total;
@@ -236,13 +240,14 @@
 		<div role="group" aria-label="Relations shown" class="row groups">
 			{#each groups as one (one.name)}
 				{const number = $derived(numberOf(one.of))}
+				{const empty = $derived(number === 0 && !(one.of === 'data-elements' && uses.all?.page.otherwiseLabelled))}
 				<button
 					type="button"
 					class="plain"
 					aria-pressed={one.of === group}
-					aria-disabled={number === 0 || undefined}
+					aria-disabled={empty || undefined}
 					onclick={() => {
-						if (number !== 0) group = one.of;
+						if (!empty) group = one.of;
 					}}
 				>
 					{one.name}{number === undefined ? '' : ` (${number.toLocaleString('en-US')})`}{one.of === 'data-elements' &&

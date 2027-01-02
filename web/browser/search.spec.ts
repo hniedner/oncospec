@@ -22,7 +22,7 @@ const nextHits = /concepts(:|%3A)search\?.*cursor=/;
 const batch = /concepts(:|%3A)batchGet/;
 
 const wholeWords = 'Words are compared as NCIt writes them: “neoplasm” does not find “neoplasms”.';
-const noIndex = 'The names of this release cannot be searched: it has no search index.';
+const noIndex = 'The names of this release cannot be searched: the service has no search index of this release open.';
 
 /** Types into the header's field, which takes names and codes, and presses "Find". */
 const find = openCode;

@@ -1,7 +1,7 @@
 import type { components } from './api-types';
 import type { Release } from './address';
 import { Api, ProblemError, unless } from './api.svelte';
-import type { Event, Item } from './concept';
+import type { Event, Item, Predecessor } from './concept';
 import { Growing, type ListPage } from './growing.svelte';
 import { Part } from './part.svelte';
 import { readOn } from './relations';
@@ -12,6 +12,8 @@ export type Path = Schemas['PathConcept'][];
 /** A code's events as the release's history file gives them; nothing where this release was built without the file. */
 export interface History {
 	events: Event[] | undefined;
+	/** The codes merged into this one. */
+	predecessors?: Predecessor[] | undefined;
 	attribution: string | undefined;
 }
 
@@ -73,8 +75,8 @@ export async function loadConcept(fetcher: typeof fetch, release: Release, code:
 /** The history of the code at `at`; nothing where neither the release nor its history file knows the code. */
 export async function loadHistory(api: Api, at: string): Promise<History | undefined> {
 	try {
-		const { events, license } = await api.read<Schemas['HistoryAnswer']>(`${at}/history`);
-		return { events, attribution: license.attribution };
+		const { events, predecessors, license } = await api.read<Schemas['HistoryAnswer']>(`${at}/history`);
+		return { events, predecessors, attribution: license.attribution };
 	} catch (error) {
 		if (!(error instanceof ProblemError)) throw error;
 		if (error.type === '/problems/history-not-published') return { events: undefined, attribution: undefined };

@@ -26,7 +26,7 @@ function section(answer: (path: string) => Response | Promise<Response>) {
 	};
 	render(RelationsSection, {
 		release: { terminology: 'ncit', version: '26.09d', current: true },
-		concept: { code: 'C9', name: 'Anatomy' },
+		concept: { code: 'C9', name: 'Anatomy', stage: 'active' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children: { items: [], total: 0, next: null },
@@ -240,4 +240,53 @@ test('Back brings the list back with its role, switch and added rows; a link fol
 	expect(rows()).toHaveLength(100);
 	expect(pressed('All')).toBe('true');
 	expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(false);
+});
+
+test.each([
+	[
+		63,
+		[],
+		'63 data elements write the code C9 without saying that it is NCI Thesaurus’s, so they are not listed here.'
+	],
+	[
+		1,
+		[use(1, ['property'])],
+		'Another 1 data element writes the code C9 without saying that it is NCI Thesaurus’s, so it is not listed here.'
+	]
+])(
+	'data elements that name the code without the label are told (%i), also where none is listed',
+	async (number, all, told) => {
+		section(() => Response.json({ ...usesOf(all), otherwiseLabelled: number }));
+
+		await waitFor(() => {
+			expect(words(document.body)).toContain(told);
+		});
+		expect(screen.queryAllByRole('table')).toHaveLength(all.length);
+		const group = button(`Data elements (${String(all.length)})`);
+		expect(group.getAttribute('aria-disabled')).toBeNull();
+		await fireEvent.click(button(/^Parents and children/));
+		await fireEvent.click(group);
+		expect(group.getAttribute('aria-pressed')).toBe('true');
+	}
+);
+
+test('the last press of "Show more" goes on at the first data element it brought', async () => {
+	section(served);
+	const more = await screen.findByRole('button', { name: 'Show 23 more' });
+	more.focus();
+
+	await fireEvent.click(more);
+
+	await waitFor(() => {
+		expect(document.activeElement?.textContent).toBe('Widget 101');
+	});
+});
+
+test('a next page that the changed export refuses is said to be that', async () => {
+	section((path) => (path === '/registry/next' ? problem('invalid-request', 400) : served(path)));
+
+	await fireEvent.click(await screen.findByRole('button', { name: 'Show 23 more' }));
+
+	expect((await screen.findByRole('alert')).textContent).toBe('caDSR’s export has changed since this list was read.');
+	expect(button('Load the page again')).toBeTruthy();
 });

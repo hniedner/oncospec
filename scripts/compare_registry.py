@@ -39,14 +39,16 @@ the export cannot have (`<path>#<type>`, `<path>#empty`).
 Concept usage is derived by D4's rules. A standalone code is `C` followed by digits and nothing else, after the text
 is trimmed; a compound code holds a `:` (`C45255::22`). A structured concept (of an object class, property or
 representation) gives its code (`PREFERRED_NAME`) trimmed, its `ORIGIN`, `EVS_SOURCE`, `PRIMARY_FLAG_IND` and
-`DISPLAY_ORDER` where they hold text, `ncit` true only for a standalone code of the origin NCI Thesaurus, the limit
+`DISPLAY_ORDER` where they hold text, `ncit` true only for a standalone code of the origin NCI Thesaurus or CTCAE,
+the limit
 `other-source` for such a code whose `EVS_SOURCE` is none or another than `NCI_CONCEPT_CODE`, and the limit `compound`
 for a compound code. A value meaning's codes are split on commas and
-trimmed, an origin or display order paired with a code by place only when its list has the codes' length, `ncit` true
-only for a standalone code labelled NCI Thesaurus, and the limits `no-origin`, `compound` and `unequal-lists`. Limits
-are compared as sets. The count of `compound` takes each distinct value meaning's compound tokens and each distinct
-object class's, property's and representation's compound codes, each concept once; that of `other-source` the latter
-alone.
+trimmed, an origin or display order paired with a code by place only when its list has the codes' length
+(`registry_reader.placed_origins` says when origins of another length are paired all the same), `ncit` true
+only for a standalone code labelled NCI Thesaurus or CTCAE, and the limits `no-origin`, `compound` and `unequal-lists`.
+Limits are compared as sets. The count of `compound` takes each distinct value meaning's compound tokens and each
+distinct object class's, property's and representation's compound codes, each concept once; that of `other-source` the
+latter alone.
 
 The report holds keys, paths, tags and counts, never the export's text, so it can be committed whatever the export
 holds. At most `SHOWN` differences of one kind are named; all are counted. Exit 1 if there is a failure.
@@ -75,6 +77,7 @@ import asyncpg
 from defusedxml import ElementTree
 
 from oncospec import store
+from scripts.registry_reader import placed_origins
 from scripts.reports import finish
 
 if TYPE_CHECKING:
@@ -104,6 +107,7 @@ not ask for; their concept usage is compared with the rest."""
 
 _MEMBER = re.compile(r'cde_xml_(\d{4})(\d{2})(\d{2})\d{6}_\d+\.xml')
 _NCIT = 'NCI Thesaurus'
+_REFERRING = (_NCIT, 'CTCAE')
 _ROW = 'DataElement'
 _KEY = ('PublicId', 'Version')
 _TABLES = (
@@ -270,7 +274,9 @@ class _Lists:
     def concepts(self) -> list[dict[str, Any]]:
         """The codes, each with the origin and display order at its place and its own limits."""
         found: list[dict[str, Any]] = []
-        for code, origin, order in zip(self.codes, self.placed(self.origins), self.placed(self.orders), strict=True):
+        for code, origin, order in zip(
+            self.codes, placed_origins(self.codes, self.origins), self.placed(self.orders), strict=True
+        ):
             limits = ['no-origin'] * (not origin) + ['compound'] * _compound(code)
             entries = (('origin', origin), ('display_order', order), ('limits', limits))
             found.append({'code': code} | {name: entry for name, entry in entries if entry})
@@ -283,14 +289,14 @@ class _Lists:
 
 def _other_source(concept: Element, code: str) -> bool:
     """Whether a structured concept is a reference to NCIt (D4) whose source is none or another."""
-    ncit = _text(concept, 'ORIGIN') == _NCIT and _standalone(code)
+    ncit = _text(concept, 'ORIGIN') in _REFERRING and _standalone(code)
     return ncit and _text(concept, 'EVS_SOURCE') != 'NCI_CONCEPT_CODE'
 
 
 def _structured(concept: Element, code: str, role: str, item: Pair, element: Pair) -> dict[str, Any]:
     line: dict[str, Any] = {'code': code, 'role': role, 'item': list(item), 'data_element': list(element)}
     line |= {name: text for name, tag in _STRUCTURED.items() if (text := _text(concept, tag)) is not None}
-    line['ncit'] = _text(concept, 'ORIGIN') == _NCIT and _standalone(code)
+    line['ncit'] = _text(concept, 'ORIGIN') in _REFERRING and _standalone(code)
     limits = ['compound'] * _compound(code) + ['other-source'] * _other_source(concept, code)
     return line | ({'limits': limits} if limits else {})
 
@@ -299,7 +305,7 @@ def _meant(concept: dict[str, Any], lists: _Lists, item: Pair, element: Pair) ->
     line: dict[str, Any] = {'role': 'value meaning', 'item': list(item), 'data_element': list(element)}
     limits = [*concept.get('limits', []), *(['unequal-lists'] if lists.unequal else [])]
     line |= {name: held for name, held in concept.items() if name != 'limits'}
-    line['ncit'] = concept.get('origin') == _NCIT and _standalone(concept['code'])
+    line['ncit'] = concept.get('origin') in _REFERRING and _standalone(concept['code'])
     return line | ({'limits': limits} if limits else {})
 
 

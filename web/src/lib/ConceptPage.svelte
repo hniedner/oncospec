@@ -27,6 +27,7 @@
 	import type { History, Path } from './page';
 	import type { Part } from './part.svelte';
 	import PartLost from './PartLost.svelte';
+	import Predecessors from './Predecessors.svelte';
 	import RelationsSection from './RelationsSection.svelte';
 	import Requests from './Requests.svelte';
 	import { Tile } from './tile.svelte';
@@ -112,6 +113,7 @@
 	<Marks {concept} />
 	{#each typesOf(concept) as type (type)}<span class="tag">{type}</span>{/each}
 </p>
+<Predecessors {release} predecessors={history.value?.predecessors} {api} />
 
 {#if concept.deprecated}
 	<div role="note" class="notice" tabindex="-1">

@@ -52,6 +52,8 @@ PAGED: Final = 'C900007'
 MERGED: Final = 'C900002'
 ABSENT: Final = 'C900009'
 UNUSED: Final = 'C900005'
+ONLY_OTHER: Final = 'C900006'
+"""Named by one data element, under another label."""
 NONE: Final = {'object class': 0, 'property': 0, 'representation': 0, 'value meaning': 0}
 
 
@@ -77,6 +79,7 @@ def element(  # noqa: PLR0913 (one argument for each thing a row may state)
     representation: tuple[str, ...] = (),
     meanings: tuple[str, ...] = (),
     origin: str = NCIT,
+    meant_origin: str | None = None,
 ) -> str:
     """A data element whose parts are its own (their ids begin with its id) and hold the codes given."""
     stated = {'LONGNAME': name, 'WORKFLOWSTATUS': workflow, 'REGISTRATIONSTATUS': registration}
@@ -85,7 +88,12 @@ def element(  # noqa: PLR0913 (one argument for each thing a row may state)
         'Property', f'{public_id}2', 'property', details(property_, origin), version
     )
     values = ''.join(
-        pv(f'value {place}', f'{public_id}{place + 5}', version, **coded(code, origin, '0'))
+        pv(
+            f'value {place}',
+            f'{public_id}{place + 5}',
+            version,
+            **coded(code, origin if meant_origin is None else meant_origin, '0'),
+        )
         for place, code in enumerate(meanings)
     )
     domain = (f'<PermissibleValues>\n{values}</PermissibleValues>\n' if values else '') + part(
@@ -114,10 +122,14 @@ ROWS: Final = (
         registration='Standard',
     ),
     element('99', property_=(USED,), name='first', workflow=ARCHIVED, registration='Retired'),
-    element('101', object_class=(USED,), origin='CTCAE'),
+    element('101', object_class=(USED,), origin='NCI Metathesaurus'),
     element('102', object_class=(PAGED,)),
-    element('103', property_=(MERGED,)),
+    element('103', property_=(MERGED,), meanings=(MERGED,), meant_origin=''),
     element('104', property_=(ABSENT,)),
+    element('105', meanings=(USED,), origin=''),
+    element('106', object_class=(USED,), property_=(USED,), origin='UMLS_CUI', workflow=ARCHIVED),
+    element('107', property_=(f'{USED}::5', ONLY_OTHER), origin='UMLS_CUI'),
+    element('108', property_=(f'{USED}::5',)),
     *(
         element(str(2000 + number), property_=(PAGED,), workflow=ARCHIVED if number % 5 == 0 else None)
         for number in range(250)
@@ -171,6 +183,47 @@ def test_every_data_element_that_uses_the_code_is_listed_in_order_with_its_roles
     assert body['checkedAgainst']['version'] == FIXTURE_VERSION
     assert body['concept'] == {'code': USED, 'check': {'stage': 'active', 'name': 'Alpha'}}
     assert 'role' not in body
+
+
+@pytest.mark.parametrize(
+    ('path', 'total', 'otherwise'),
+    [
+        (uses(USED), 5, 3),
+        (uses(USED, 'role=representation'), 1, 3),
+        (uses(USED, 'retired=exclude'), 3, 3),
+        (uses(ONLY_OTHER), 0, 1),
+        (uses(MERGED), 1, 0),
+        (uses(UNUSED), 0, 0),
+    ],
+    ids=['all', 'a role', 'without the retired', 'only under another label', 'counted and also not', 'unused'],
+)
+def test_the_data_elements_that_name_the_code_only_in_lines_that_do_not_count_are_numbered(
+    client: TestClient, path: str, total: int, otherwise: int
+) -> None:
+    """Given data elements that name a code without a label or with another one, then the answer numbers them,
+    whatever `role` and `retired` ask; one that also names it as NCIt's is listed and not numbered, and a compound code
+    is not the code."""
+    body = answered(client, path)
+
+    assert (body['total'], body['otherwiseLabelled']) == (total, otherwise)
+
+
+def test_a_concept_labelled_ctcae_is_used_like_one_labelled_nci_thesaurus(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    del reader
+    load_releases(database, tmp_path)
+    rows = (element('101', object_class=(USED,), origin='CTCAE'), element('102', meanings=(USED,), origin='CTCAE'))
+    load_export(database, tmp_path / 'export', *rows)
+
+    with running_service() as running:
+        body = answered(running, uses(USED))
+
+    assert [(each['id'], each['roles']) for each in body['dataElements']] == [
+        ('101', ['object class']),
+        ('102', ['value meaning']),
+    ]
+    assert (body['total'], body['otherwiseLabelled']) == (2, 0)
 
 
 @pytest.mark.parametrize(

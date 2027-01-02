@@ -35,7 +35,9 @@ apart below the tree, found by that name.
 
 1. Name, code, semantic type, and its stage (D45): "Active", "Deprecated", "Obsolete" or "Retired", with a mark for all but
    the first, and a second mark for a header and for a provisional or pending concept. For a retired code a notice says
-   when and into what. Under the name stand links to the parents, the first five and the rest on request, and the same
+   when and into what. A concept that others were merged
+   into says under its status what it "took the place of", each code once with its mark and a link, and, for up to five
+   of them, how many data elements still use each, as a link to that list (#205). Under the name stand links to the parents, the first five and the rest on request, and the same
    at the top of a part that fills the window (D46).
    **Below it stand four panes (#206, D48):** the details (point 2), the hierarchy (3), the relations (4) and their graph.
    In a window of 900 by 600 px or more each scrolls by itself. The reader divides them with three grips, by mouse, finger
@@ -71,11 +73,12 @@ apart below the tree, found by that name.
    "one of several alternatives", unless it stands in every member of the union and so always holds (four roles in
    26.09d). Only what the release states of the concept itself is shown, not what holds for it through its parents, and
    the page says so.
-   **Data elements** (#205) are a fifth group: those of caDSR's current export that name exactly this concept, with their
+   **Data elements** (#205) are a fifth group: those of caDSR's current export that name exactly this concept, labelled NCI Thesaurus or CTCAE (D52), with their
    statuses and what they use it as, 100 at a time, each a link. The export is named. All are listed at first, also
    those that caDSR has retired and archived; one button for each role and a switch for the retired ones narrow the list.
    The related data elements on a data element's own page start the other way round, with the retired ones left out.
-   The number on the button is read after the page stands and never holds it up. Without an export the group says so.
+   Data elements that write the code without such a label are not listed; their number is told (63 for C3099), and the
+   button can be pressed for that alone. The number on the button is read after the page stands and never holds it up. Without an export the group says so.
    Until the list of another role or of the switch is there, the one before stands with its buttons, so the focus stays
    on the pressed one; where it does not come, the page says so there and offers "Try again".
    "Every member" is every member that has a role: the API numbers the members and does not say how many there are.

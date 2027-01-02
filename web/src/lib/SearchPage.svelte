@@ -103,7 +103,7 @@
 	<Stages {release} {text} {switches} byMeaning={!!search.meaning} left={search.left} {hits} />
 	{#if search.byWords}
 		<p role="status">
-			The search by meaning did not answer just now. These concepts were found by words alone.
+			The search by meaning did not answer just now, so only the words were searched.
 			<button
 				type="button"
 				class="plain"
@@ -146,7 +146,8 @@
 	{/if}
 {:else if search.reason === 'not built'}
 	<p>
-		The names of this release cannot be searched: it has no search index. The code of a concept, typed above, opens it.
+		The names of this release cannot be searched: the service has no search index of this release open. The code of a
+		concept, typed above, opens it.
 	</p>
 {:else if search.reason === 'refused'}
 	<p>This text cannot be searched: at most 200 characters and 64 words, and no control characters.</p>

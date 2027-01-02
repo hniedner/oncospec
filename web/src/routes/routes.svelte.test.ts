@@ -400,7 +400,9 @@ describe('a search by meaning', () => {
 		const data = await load();
 		render(SearchRoute, { props: { data: data as never, params: {} as never } });
 
-		expect(document.body.textContent).toContain('The search by meaning did not answer just now.');
+		expect(document.body.textContent).toContain(
+			'The search by meaning did not answer just now, so only the words were searched.'
+		);
 		expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
 		expect(screen.getAllByText('C1')).toHaveLength(1);
 		away = false;
@@ -857,6 +859,16 @@ test('the results do not wait for the numbers of what is left out, which then st
 	await waitFor(() => {
 		expect(told()).toContain('Left out: 7 obsolete and 119 retired concepts with at least one of the words');
 	});
+});
+
+test('a release whose index the service has not open says that, not that it has none', async () => {
+	const unbuilt = () => Promise.resolve(problem('search-not-built', 404));
+
+	await shown('q=kin', vi.fn(unbuilt));
+
+	expect(told()).toContain(
+		'The names of this release cannot be searched: the service has no search index of this release open.'
+	);
 });
 
 test.each([

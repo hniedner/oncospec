@@ -18,11 +18,11 @@ vi.mock('@coding_doc/sveltekg', () => ({
 const item = (code: string, name: string) => ({ code, name, stage: 'active' as const, childCount: 0, edges: [] });
 const given = (name: string) => drawing.props?.[name];
 
-async function section() {
+async function section(stage: 'active' | 'obsolete' = 'active') {
 	drawing.props = undefined; // the last test's graph is not this one's
 	render(RelationsSection, {
 		release: { terminology: 'ncit', version: '26.09d', current: true },
-		concept: { code: 'C9', name: 'Middle' },
+		concept: { code: 'C9', name: 'Middle', stage },
 		named: 'C9 Middle',
 		parents: { items: [item('C1', 'Above')], total: 1, next: null },
 		children: { items: [item('C2', 'Below')], total: 1, next: null },
@@ -115,7 +115,7 @@ async function withMissingParent() {
 	};
 	render(RelationsSection, {
 		release: { terminology: 'ncit', version: '26.09d', current: true },
-		concept: { code: 'C9', name: 'Middle' },
+		concept: { code: 'C9', name: 'Middle', stage: 'active' },
 		named: 'C9 Middle',
 		parents: { items: [item('C1', 'Above'), { code: 'C7', edges: [] }], total: 2, next: null },
 		children: { items: [item('C2', 'Below')], total: 1, next: null },
@@ -174,4 +174,11 @@ test('the graph offers to open a parent that the release holds, not one that it 
 		expect(asked).toContain('/terminology/ncit@26.09d/concepts/C1/parents');
 	});
 	expect(asked.filter((path) => path.includes('/concepts/C7/'))).toEqual([]);
+});
+
+test('the concept of the page is marked in the graph too where it is not active', async () => {
+	await section('obsolete');
+
+	const nodes = given('nodes') as { id: string; label: string }[];
+	expect(nodes.find(({ id }) => id === 'C9')?.label).toBe('Middle (Obsolete)');
 });

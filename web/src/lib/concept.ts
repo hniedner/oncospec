@@ -4,6 +4,7 @@ type Schemas = components['schemas'];
 export type Concept = Schemas['Concept'];
 export type Entry = NonNullable<Concept['definitions']>[number];
 export type Event = Schemas['HistoryEvent'];
+export type Predecessor = Schemas['Predecessor'];
 export type Item = Schemas['Related'] | Schemas['TopConcept'];
 
 export const STAGE_WORDS = { active: 'Active', deprecated: 'Deprecated', obsolete: 'Obsolete', retired: 'Retired' };

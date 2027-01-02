@@ -172,7 +172,8 @@ async def usage(  # noqa: PLR0913 - the two states, the code, its filters and th
 ) -> UsagePage:
     """S4: the data element versions of the registry state that use `code` (with `descendants`, `code` or any concept
     below it in the terminology state's closure) in one of `roles`, through a concept usage line that is an NCIt
-    reference (`ncit`, D4: a standalone code whose origin is NCI Thesaurus); a line that is not is never joined.
+    reference (`ncit`, D4, D52: a standalone code whose origin is NCI Thesaurus or CTCAE); a line that is not is
+    never joined.
 
     Each entry holds the data element's matching uses, a use once however often the registry repeats it (D4 keeps a
     line per display order). Entries are ordered by the data element's public id as a number, then its version as the
@@ -180,7 +181,7 @@ async def usage(  # noqa: PLR0913 - the two states, the code, its filters and th
     order, then the item's id and version in the same way. `after` is the previous page's last data element (keyset).
 
     Refused (`QueryError`): a role not in `ROLES`, no role, a limit below one, a terminology state not in layout 5 or
-    a registry state not in layout 5, and, as in A4, a code the terminology state has no concept for. So the uses of a
+    a registry state not in layout 6, and, as in A4, a code the terminology state has no concept for. So the uses of a
     code the registry marks as an NCIt reference but the release lacks cannot be read here."""
     readable(terminology, limit)
     _check_roles(roles)
@@ -215,12 +216,14 @@ class ConceptUser:
 @dataclass(frozen=True)
 class ConceptUsers:
     """A page of the data elements that use a code: `total` those the filters keep and `archived` those of them that
-    caDSR calls retired and archived; `by_role` those in each role, whatever role is asked for. `listed` says whether
-    the `after` given is one of the list."""
+    caDSR calls retired and archived; `by_role` those in each role, whatever role is asked for; `otherwise` those that
+    name the code only in lines that are no NCIt reference (D52), whatever the filters. `listed` says whether the
+    `after` given is one of the list."""
 
     total: int
     archived: int
     by_role: dict[str, int]
+    otherwise: int
     listed: bool
     users: list[ConceptUser]
 
@@ -255,7 +258,8 @@ async def concept_users(  # noqa: PLR0913 - the state, the code, its two filters
     ]
     by_role = {name: cast('int', head[f'role_{place}']) for place, name in enumerate(ROLES)}
     total, archived_too = cast('int', head['total']), cast('int', head['archived'])
-    return ConceptUsers(total, archived_too, by_role, cast('bool', head['listed']), users)
+    otherwise = cast('int', head['otherwise'])
+    return ConceptUsers(total, archived_too, by_role, otherwise, cast('bool', head['listed']), users)
 
 
 def _check_roles(roles: frozenset[str]) -> None:
@@ -534,10 +538,12 @@ order by shown.number, shown.decimal, shown.version collate "C",
 # four of `ROLES` $7 to $10. The lines are found by the code index; whether a data element is retired comes from the
 # narrow table the loader derives for the related ones, and only a page's are read from their documents.
 _CONCEPT_USERS = """
-with used as (
-    select u.data_element_id as id, u.data_element_version as version, array_agg(distinct u.role) as roles
-    from {registry}.concept_usage u where u.code = $1 and u.ncit group by 1, 2
+with named as (
+    select u.data_element_id as id, u.data_element_version as version,
+        array_agg(distinct u.role) filter (where u.ncit) as roles
+    from {registry}.concept_usage u where u.code = $1 group by 1, 2
 ),
+used as (select * from named where roles is not null),
 kept as materialized (
     select used.*, used.id::bigint as number, used.version::numeric as decimal, e.live is false as retired
     from used left join {registry}.related_elements e on e.public_id = used.id and e.version = used.version
@@ -551,6 +557,7 @@ page as (
 )
 select (select count(*) from listed) as total,
     (select count(*) from listed where retired) as archived,
+    (select count(*) from named where roles is null) as otherwise,
     (select count(*) from kept where $7 = any(roles)) as role_0,
     (select count(*) from kept where $8 = any(roles)) as role_1,
     (select count(*) from kept where $9 = any(roles)) as role_2,
