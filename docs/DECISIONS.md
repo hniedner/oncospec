@@ -2465,7 +2465,7 @@ of a named NCIt release (#230; CRh-SSIS-01 and 02). B6 stays the list for one ex
 - **On a concept's page** the switch "Include narrower concepts" stands in the list of data elements
   (`docs/CONCEPT-PAGE.md`).
 
-## D57 · What a stored value means: four outcomes, compared exactly (built to the advisor's conditions, 2027-01-01)
+## D57 · What a stored value means: four outcomes, compared exactly (coordinator, advisor agreeing, 2027-01-01)
 
 S5 (`POST /semantic/values:resolve`, #231) takes up to 100 questions, each a data element, its version and a value as
 a data file holds it. Measured on the caDSR export of 1 July 2026 and NCIt 26.09d.
