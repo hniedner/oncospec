@@ -15,6 +15,8 @@ Every command of the project with its explanation. Those needed each time are al
   the uncommitted `.env` (README, "Run it locally"). The tests need it and fail without it.
 - `uv run --env-file .env pytest --cov` runs the tests with branch coverage (at least 95 %); CI also runs
   `uv run diff-cover coverage.xml --compare-branch=<base> --fail-under=95` on a pull request.
+- `tests/test_call_counts.py` records how many SQL statements each route sends, over N and 2N rows; a change of a number
+  is made in its table `SENT`, where a reviewer sees it.
 - `uv run --env-file .env mutmut run`, then `uv run mutmut results`: stock mutation testing of `src/` and
   `scripts/`, run before a pull request that changes them merges; its survivors are triaged
   in the pull request. It forks each mutant from a fork server (`process_isolation` in
@@ -36,6 +38,9 @@ Every command of the project with its explanation. Those needed each time are al
   public XML export; `oncospec load` and `oncospec activate cadsr@<version>` load it and make it current.
 - `uv run --env-file .env oncospec serve` serves the loaded states at http://127.0.0.1:8000 as the reader role
   (`ONCOSPEC_READER_USER`, `ONCOSPEC_READER_PASSWORD` in `.env`; never the loader's `PGUSER`).
+  `--without-maps <id>` (or `ONCOSPEC_WITHOUT_MAPS`, ids separated by commas) leaves a map set out (README).
+- A change of the table layout (`store.TERMINOLOGY_LAYOUT`, 6 since the mappings of A10; `store.REGISTRY_LAYOUT`, 7
+  since D56) needs the built state loaded again, into a new database; the service answers a state of another layout with 501.
 - `uv run oncospec index <state-dir> <directory>` writes the index for the search by words, and
   `uv run --env-file .env oncospec serve --search <directory>` serves it; `--search-processes <1 to 16>` sets how many
   searches run at once (README, "The search index"). Without it every search by words is `/problems/search-not-built`.
@@ -66,3 +71,20 @@ Every command of the project with its explanation. Those needed each time are al
 - `uv run python scripts/cut_cadsr_fixture.py <releasedCDEsXML-OD.zip> tests/fixtures/cadsr/fixture-ids.txt
   <empty-dir>` re-cuts the committed caDSR fixture `tests/fixtures/cadsr/2026-07-01/` from the export of
   1 July 2026 (the result is byte-identical).
+
+## Changing to a new release
+
+The sequence is in the README ("Changing to a new release"). What is behind it:
+
+- `oncospec load` and `oncospec activate` end with one line naming the state, the database, its host and port, and
+  what is current there. Without `PGDATABASE=<name>` before the command, the database is the one `.env` names.
+- A service opens the search indexes when it starts. A release that was loaded or indexed later is shown but not
+  searched until the service is started again.
+- The reader role holds 16 connections, and one service takes up to 14 under load. While two services run on one
+  server, the one being checked can be refused connections and so can the one that serves. Check at a quiet hour.
+- `scripts/compare_release.py` reads `Thesaurus.owl` itself, so it holds for any release. On 26.09d it took 29 minutes
+  with four services (a base URL each); one takes longer. `--sample <N> --seed <S>` reads a draw of `N` concepts.
+- These hold for release 26.09d only, since they compare with EVS's recordings of it: `scripts/compare_recordings.py`,
+  `scripts/check_a4.py`, `scripts/check_a5.py` and `scripts/check_d5.py`. `scripts/compare_registry.py` with the
+  committed `tests/fixtures/cadsr/fixture-ids.txt` holds for the export of 1 July 2026 only. On another release or
+  export their failures do not show a fault.

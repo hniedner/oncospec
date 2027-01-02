@@ -19,6 +19,8 @@ import pytest
 
 from oncospec import hierarchy
 from oncospec import queries
+from oncospec import usage
+from oncospec.usage import Asked
 from tests.hierarchy_support import Sized
 from tests.hierarchy_support import load_sized
 from tests.usage_support import OBJECT_CLASS
@@ -37,8 +39,8 @@ if TYPE_CHECKING:
     from oncospec.hierarchy import RelatedPage
     from oncospec.queries import Connection
     from oncospec.queries import SearchPage
-    from oncospec.queries import UsagePage
     from oncospec.store import State
+    from oncospec.usage import UsagePage
     from tests.store_support import Database
 
     type Page = RelatedPage | ReachedPage | SearchPage | UsagePage
@@ -190,14 +192,14 @@ def test_a_usage_page_hands_the_service_at_most_one_row_beyond_its_limit_however
 
     def asked(sized: Sized) -> Ask:
         return lambda last: (
-            lambda c: queries.usage(
+            lambda c: usage.usage(
                 c,
                 terminology,
                 registry,
-                sized.hub,
-                descendants=False,
+                Asked(sized.hub, descendants=False),
                 after=cast('UsagePage', last).after if last else None,
                 limit=LIMIT,
+                most=LIMIT,
             )
         )
 

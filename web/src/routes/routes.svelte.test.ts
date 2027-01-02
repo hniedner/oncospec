@@ -1,5 +1,5 @@
 import { isHttpError, isRedirect } from '@sveltejs/kit';
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { handleError } from '../hooks.client.ts';
 import { ProblemError } from '#lib/api.svelte.ts';
@@ -162,7 +162,8 @@ test('the route of a concept shows it, with the whole address to copy', async ()
 		relationships: [],
 		dataElements: [],
 		license,
-		events: []
+		events: [],
+		predecessors: []
 	};
 	const fetcher = (path: string) => Promise.resolve(Response.json(path.endsWith('?view=full') ? concept : lists));
 	const data = await run(loadConcept, { fetch: fetcher, parent: parent({ release: now }), params: { code: 'C9' } });
@@ -421,6 +422,8 @@ describe('a search by meaning', () => {
 	});
 });
 
+const unchanged = () => Response.json({ license, events: [], predecessors: [] });
+
 describe('a search', () => {
 	test.each([
 		['a concept', 'c9 anatomy', { [`${concepts}/C9`]: () => Response.json({ concept: { name: 'Anatomy' } }) }, true],
@@ -431,7 +434,7 @@ describe('a search', () => {
 			false
 		],
 		['a concept without a name', 'c9 b', { [`${concepts}/C9`]: () => Response.json({ concept: {} }) }, false],
-		['the history', 'c9', { [`${concepts}/C9/history`]: () => Response.json({ license, events: [] }) }, true],
+		['the history', 'c9', { [`${concepts}/C9/history`]: unchanged }, true],
 		['nothing', 'c9', {}, false],
 		['no published history', 'c9', { [`${concepts}/C9/history`]: () => problem('history-not-published', 404) }, false]
 	])('for a code that %s knows', async (_who, text, known, opens) => {
@@ -660,7 +663,7 @@ test('after a move the reader stands at the heading; an address the table writes
 test('a concept follows its address, and writes what the reader changes back without a new step', async () => {
 	const concept = { license, concept: { code: 'C9', name: 'Anatomy' } };
 	const none = { total: 0, next: null, paths: [], concepts: [], relationships: [], results: [], dataElements: [] };
-	const lists = { ...none, license, events: [] };
+	const lists = { ...none, license, events: [], predecessors: [] };
 	const parents = { ...lists, total: 1, parents: [{ code: 'C1', name: 'Part', edges: [] }] };
 	const fetcher = (path: string) =>
 		Promise.resolve(
@@ -698,6 +701,7 @@ test.each([
 		concepts: [],
 		license,
 		events: [],
+		predecessors: [],
 		children: [],
 		relationships: [],
 		dataElements: []
@@ -760,7 +764,12 @@ test.each([
 		{ '/history': () => problem('history-not-published', 404) },
 		[['/ncit@26.09d/search?q=C3']]
 	],
-	['only the history knows', 'goes nowhere', { '/history': () => Response.json({ license, events: [] }) }, []]
+	[
+		'only the history knows',
+		'goes nowhere',
+		{ '/history': () => Response.json({ license, events: [], predecessors: [] }) },
+		[]
+	]
 ])('on the page of a code that %s, the same text typed into Find %s', async (_which, _then, known, moves) => {
 	const fetcher = answers(
 		Object.fromEntries(Object.entries(known).map(([end, body]) => [`${concepts}/C3${end}`, body]))
@@ -859,6 +868,16 @@ test('the results do not wait for the numbers of what is left out, which then st
 	await waitFor(() => {
 		expect(told()).toContain('Left out: 7 obsolete and 119 retired concepts with at least one of the words');
 	});
+});
+
+test('a release whose index the service has not open says that, not that it has none', async () => {
+	const unbuilt = () => Promise.resolve(problem('search-not-built', 404));
+
+	await shown('q=kin', vi.fn(unbuilt));
+
+	expect(told()).toContain(
+		'The names of this release cannot be searched: the service has no search index of this release open.'
+	);
 });
 
 test.each([
@@ -963,4 +982,184 @@ test('another value of the stage is not followed, and the page says so', () => {
 	layout({ release: 'ncit@26.09d' }, 'ncit@26.09d/search?q=kin&upto=gone', { kind: 'search', text: 'kin' });
 
 	expect(screen.getByRole('main').textContent).toContain('without them: upto.');
+});
+
+/** A service that has `all` concepts with all of the words and `any` with some, whatever stages are asked. */
+const ofWords = (all: number, any: number) =>
+	vi.fn((asked: string) => {
+		if (!asked.startsWith(`${concepts}:search`)) return Promise.resolve(problem('unknown-concept', 404));
+		const total = at(asked).searchParams.get('match') === 'all' ? all : any;
+		return Promise.resolve(answer(total ? [named(total, `Kin ${String(total)}`)] : [], total));
+	});
+const matchesOf = (fetch: ReturnType<typeof ofWords>) =>
+	fetch.mock.calls
+		.map(([path]) => path)
+		.filter((path) => path.includes(':search') && stagesOf(path).join() === 'active')
+		.map((path) => at(path).searchParams.get('match'));
+const offer = () => screen.queryByRole('link', { name: /Show also those with some of the words/ });
+
+describe('a search of several words', () => {
+	test('asks for all of them first, says so, and offers those with some, with their number', async () => {
+		const fetch = ofWords(2, 1005);
+
+		await shown('q=kin%20bone', fetch);
+
+		await waitFor(() => {
+			expect(offer()?.textContent).toContain('1,005 concepts');
+		});
+		const link = at(offer()?.getAttribute('href') ?? '');
+		expect([link.pathname, link.searchParams.get('q'), link.searchParams.get('words')]).toEqual([
+			'/ncit@26.09d/search',
+			'kin bone',
+			'some'
+		]);
+		expect(told()).toContain('Concepts with all of these words in one of their names');
+		expect(told()).toContain('1 of 2 concepts with all of the words');
+		expect(told()).not.toContain('These have some of them');
+		expect(matchesOf(fetch)).toEqual(['all', 'any']);
+		await waitFor(() => {
+			expect(told()).toContain('Left out: 2 deprecated, 2 obsolete and 2 retired concepts with all of the words');
+		});
+		const left = fetch.mock.calls.map(([path]) => path).filter((path) => leftOut(path));
+		expect(left.map((path) => at(path).searchParams.get('match'))).toEqual(['all', 'all', 'all']);
+	});
+
+	test('offers nothing more where those with some are no more', async () => {
+		await shown('q=kin%20bone', ofWords(2, 2));
+
+		await waitFor(() => {
+			expect(offer()).toBeNull();
+		});
+		expect(told()).toContain('with all of the words');
+	});
+});
+
+describe('a search of several words that no concept has all of', () => {
+	test.each([
+		['', 'No active concept has all of these words in one name. These have some of them.'],
+		['&upto=obsolete', 'No active or deprecated or obsolete concept has all of these words in one name.'],
+		['&upto=retired', 'No concept has all of these words in one name. These have some of them.']
+	])('that finds none with all of them "%s" shows those with some and says so', async (upto, said) => {
+		const fetch = ofWords(0, 7);
+
+		await shown(`q=kin%20bone${upto}`, fetch);
+
+		expect(told()).toContain(said);
+		expect(told()).toContain('Concepts with any of these words in one of their names');
+		expect(told()).toContain('1 of 7 concepts with at least one of the words');
+		expect(offer()).toBeNull();
+		const asked = fetch.mock.calls.map(([path]) => at(path).searchParams).filter((query) => query.has('match'));
+		expect(asked.filter((query) => query.get('match') === 'all')).toHaveLength(1);
+		if (upto !== '&upto=retired') {
+			await waitFor(() => {
+				expect(told()).toMatch(/Left out: [^.]*concepts? with at least one of the words/);
+			});
+		}
+	});
+
+	test('that finds nothing either way says that no name holds any of them', async () => {
+		await shown('q=kin%20bone', ofWords(0, 0));
+
+		await waitFor(() => {
+			expect(told()).toContain('No name holds any of these words.');
+		});
+		expect(told()).not.toContain('These have some of them');
+		expect(offer()).toBeNull();
+	});
+
+	test('with `words=some` in the address asks for those with some alone, and says so', async () => {
+		const fetch = ofWords(2, 7);
+
+		await shown('q=kin%20bone&words=some', fetch);
+
+		expect(matchesOf(fetch)).toEqual(['any']);
+		expect(told()).toContain('Concepts with any of these words in one of their names');
+		expect(told()).toContain('1 of 7 concepts with at least one of the words');
+		expect(told()).not.toContain('These have some of them');
+		expect(offer()).toBeNull();
+	});
+});
+
+describe('the words of a search, as they are split', () => {
+	test.each(['kin', 'Kin%C3%A9', '%28kin%29'])('a text of one word, "%s", needs none of this', async (text) => {
+		const fetch = ofWords(0, 7);
+
+		await shown(`q=${text}`, fetch);
+
+		expect(matchesOf(fetch)).toEqual(['any']);
+		expect(told()).toContain('with any of these words');
+		expect(told()).not.toContain('These have some of them');
+		expect(offer()).toBeNull();
+	});
+
+	test.each(['HER2%2Fneu', 'CD8%2B%20cell'])('signs separate words, so "%s" has several', async (text) => {
+		const fetch = ofWords(2, 7);
+
+		await shown(`q=${text}`, fetch);
+
+		expect(matchesOf(fetch)[0]).toBe('all');
+	});
+
+	test('for "IL-2" says that it was searched as "IL" and "2", since signs separate words', async () => {
+		const fetch = ofWords(2, 7);
+
+		await shown('q=IL-2', fetch);
+
+		expect(matchesOf(fetch)[0]).toBe('all');
+		expect(told()).toContain(
+			'Letter case and accents make no difference, and signs separate words, so “IL-2” is searched as “IL” and “2”.'
+		);
+	});
+});
+
+describe('the words of a search, by its other ways', () => {
+	test('is held for the way back apart from the one with some of the words', async () => {
+		const fetch = ofWords(2, 7);
+		const load = (query: string) =>
+			run(loadSearch, { fetch, parent: parent({ release: now }), url: at(`/ncit@26.09d/search?${query}`) });
+		const all = (await load('q=held%20words')) as unknown as { search: object };
+		const any = (await load('q=held%20words&words=some')) as unknown as { search: object };
+		const asked = fetch.mock.calls.length;
+
+		way.back = true;
+		const again = [await load('q=held%20words'), await load('q=held%20words&words=some')] as unknown as {
+			search: object;
+		}[];
+		way.back = false;
+
+		expect(again.map(({ search }) => search)).toEqual([all.search, any.search]);
+		expect(fetch.mock.calls).toHaveLength(asked);
+	});
+
+	test('by meaning that does not answer follows the same rule', async () => {
+		const byWords = ofWords(2, 7);
+		const away = vi.fn((asked: string) =>
+			asked.startsWith('/semantic/search') ? Promise.resolve(problem('search-unavailable', 503)) : byWords(asked)
+		);
+
+		await shown('q=kin%20bone', away, true);
+
+		expect(matchesOf(byWords)[0]).toBe('all');
+		expect(told()).toContain('with all of the words');
+		expect(offer()).not.toBeNull();
+		cleanup();
+	});
+
+	test('by meaning compares any word, says so, and counts what is left out that way', async () => {
+		const fetch = service(() => answer([named(2, 'Old', 'retired')], 3));
+
+		await shown('q=kin%20bone', fetch, true);
+
+		await waitFor(() => {
+			expect(told()).toContain('with at least one of the words');
+		});
+		expect(told()).toContain('A concept need not have all of the words.');
+		expect(told()).toContain('so “IL-2” is searched as “IL” and “2”.');
+		expect(fetch.mock.calls.map(([path]) => at(path).searchParams.get('match')).filter(Boolean)).toEqual([
+			'any',
+			'any',
+			'any'
+		]);
+		expect(offer()).toBeNull();
+	});
 });

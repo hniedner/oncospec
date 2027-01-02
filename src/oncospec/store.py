@@ -5,9 +5,12 @@ the state `current` names; each state is a schema of its own, `state_<id>`, name
 so no request or release text ever becomes an identifier. The catalogue and the tables below are the declaration of
 the store (D8): a reader reflects them and declares nothing twice.
 
+Beside the files' rows, a terminology state holds what `oncospec.maps` derives from its concepts: the map sets and
+mappings that the release carries, what of them is left out, and the concepts that are past use.
+
 A state is of one of two kinds, named by its manifest: a terminology (`"terminology": "ncit"`, written by
-`oncospec.ncit.build` in format 4, loaded as table layout 5) or a registry (`"registry": "cadsr"`, written by
-`oncospec.cadsr.build` in format 3, loaded as table layout 6). `load` reads only those, opens the files the format
+`oncospec.ncit.build` in format 4, loaded as table layout 6) or a registry (`"registry": "cadsr"`, written by
+`oncospec.cadsr.build` in format 3, loaded as table layout 7). `load` reads only those, opens the files the format
 names, and streams their rows to the server by client-side COPY while it hashes them, so the bytes checked are the
 bytes sent and the server never reads the directory (which the builder makes readable by its owner only). The whole
 load is one transaction: the catalogue row, the schema, the tables and the rows commit together or not at all. A state
@@ -35,6 +38,7 @@ from typing import cast
 import asyncpg
 
 from oncospec import cadsr
+from oncospec import maps
 from oncospec import ncit_release
 from oncospec import related
 from oncospec.sources import quoted
@@ -49,12 +53,14 @@ if TYPE_CHECKING:
 
     from asyncpg.pool import PoolConnectionProxy
 
-TERMINOLOGY_LAYOUT = 5
+TERMINOLOGY_LAYOUT = 6
 """The table layout this loader writes for an NCIt state; a reader states the layouts it can read and refuses the
 others."""
-REGISTRY_LAYOUT = 6
-"""The table layout this loader writes for a caDSR state. Layout 6 has the tables of layout 5, derived from a state of
-format 3: a service that reads by D52's rule refuses what was derived by the rule before it."""
+REGISTRY_LAYOUT = 7
+"""The table layout this loader writes for a caDSR state. Layout 7 adds `used_by` and the statuses in
+`related_elements` (D56)."""
+ROLES: Final = ('object class', 'property', 'representation', 'value meaning')
+"""The roles a data element uses a concept in, in the order lists give them. `used_by` holds a role's place, from 1."""
 
 _MANIFEST = 'manifest.json'
 _CURRENT = 'current'
@@ -95,11 +101,11 @@ where n.nspname = 'oncospec' and c.relname in ('states', 'current') and a.attnum
 group by 1
 """
 
-# Layout 5 (NCIt; caDSR has layouts of its own): the tables of layout 4, whose `release` lacks the semantic types
-# (#49). Each table keeps the line as `document` and the columns a reader queries, generated from it, so PostgreSQL
-# checks every value's type. `names.tsv` holds the line's words (oncospec.words) with their positions, built without
-# PostgreSQL's text parser: a query builds its tsquery by cast from the same words. The word rule is part of the
-# layout.
+# Layout 6 (NCIt; caDSR has layouts of its own): the tables of layout 5 (#49) and those derived from the concepts
+# (`oncospec.maps`, #205): `map_sets`, `maps_left_out`, `mappings` and `past_concepts`. Each table of a file keeps the
+# line as `document` and the columns a reader queries, generated from it, so PostgreSQL checks every value's type.
+# `names.tsv` holds the line's words (oncospec.words) with their positions, built without PostgreSQL's text parser: a
+# query builds its tsquery by cast from the same words. The word rule is part of the layout.
 _TABLES = """
 create schema {schema};
 create function {schema}.positional_tsvector(words jsonb) returns tsvector
@@ -162,6 +168,34 @@ create table {schema}.names (
     position integer generated always as ((document->'position')::integer) stored not null,
     tsv tsvector generated always as ({schema}.positional_tsvector(document->'words')) stored not null
 );
+create table {schema}.map_sets (
+    id text primary key,
+    target text not null,
+    target_version text,
+    rows integer not null
+);
+create table {schema}.maps_left_out (
+    target text,
+    target_version text,
+    rows integer not null,
+    why text not null
+);
+create table {schema}.mappings (
+    set_id text not null references {schema}.map_sets,
+    position integer not null,
+    source_code text not null,
+    target_code text,
+    target_name text not null,
+    name_plain text not null,
+    name_key text not null,
+    relation text,
+    term_type text,
+    primary key (set_id, position)
+);
+create table {schema}.past_concepts (
+    code text primary key,
+    stage text not null
+);
 """
 # Built after the rows are in, then the planner's statistics, so a query's plan does not wait for autovacuum.
 _INDEXES = """
@@ -175,14 +209,19 @@ alter table {schema}.closure add primary key (ancestor, depth, descendant);
 create index on {schema}.closure (descendant);
 create index on {schema}.names (code);
 create index on {schema}.names using gin (tsv);
+create index on {schema}.history ((document->>'reference')) where document->>'action' = 'merge';
+create index on {schema}.mappings (set_id, source_code);
+create index on {schema}.mappings (set_id, name_key);
+create index on {schema}.mappings (set_id, target_code);
 analyze {schema}.concepts, {schema}.parents, {schema}.roles, {schema}.associations, {schema}.closure, {schema}.names,
-    {schema}.kinds, {schema}.history;
+    {schema}.kinds, {schema}.history, {schema}.map_sets, {schema}.maps_left_out, {schema}.mappings,
+    {schema}.past_concepts;
 """
 
-# Layout 5 (caDSR), with an index for each list of where an item is used (B3) and the tables of `related` (B14): the
-# line as `document`, the columns a read queries generated from it. An item is keyed by its public id and version, as
-# text, as the export writes them. A permissible value's `position` is its line's place in the file, so a value domain's
-# values keep the export's order.
+# Layout 7 (caDSR), with an index for each list of where an item is used (B3), the tables of `related` (B14) and
+# `used_by`: the line as `document`, the columns a read queries generated from it. An item is keyed by its public id
+# and version, as text, as the export writes them. A permissible value's `position` is its line's place in the file,
+# so a value domain's values keep the export's order.
 _ITEMS = {
     'data_elements': ('PUBLICID', 'VERSION'),
     'data_element_concepts': ('PublicId', 'Version'),
@@ -247,11 +286,27 @@ analyze """
 )
 
 
+# The uses of NCIt's codes, one row for each code, role and data element; `main` where the export marks the code as
+# primary in that role. Read by index alone, so that a broad concept's data elements are counted within the time limit
+# (D56).
+_USED_BY = """
+create table {schema}.used_by as
+select u.code, array_position(array[ROLES], u.role)::smallint as role, e.element,
+    bool_or(u.document->>'primary' is not distinct from 'Yes') as main
+from {schema}.concept_usage u
+join {schema}.related_elements e on e.public_id = u.data_element_id and e.version = u.data_element_version
+where u.ncit group by 1, 2, 3 order by 1, 2, 3;
+alter table {schema}.used_by add primary key (code, role, element) include (main);
+analyze {schema}.used_by;
+""".replace('ROLES', ', '.join(f"'{role}'" for role in ROLES))
+
+
 @dataclass(frozen=True)
 class _Kind:
     """What a state of one kind is: the sources it may name, the manifest format and table layout, each file with its
     table, the file whose lines must carry a code, the file that holds one row (the state's record of its source), and
-    its tables' SQL; why its builder would refuse a version, and the source and version its record names."""
+    its tables' SQL, the table whose index counts a broad concept's rows; why its builder would refuse a version, and
+    the source and version its record names."""
 
     sources: tuple[str, ...]
     format: int
@@ -261,6 +316,7 @@ class _Kind:
     single: str
     tables: str
     indexes: str
+    counted: str
     version_fault: Callable[[str], str | None]
     recorded: Callable[[dict[str, object]], tuple[object, object]]
 
@@ -312,6 +368,7 @@ _KINDS: Final = {
         single='release.json',
         tables=_TABLES,
         indexes=_INDEXES,
+        counted='closure',
         version_fault=ncit_release.version_fault,
         recorded=_release_names,
     ),
@@ -324,7 +381,8 @@ _KINDS: Final = {
         keyed=None,
         single='export.json',
         tables=_REGISTRY_TABLES,
-        indexes=_REGISTRY_INDEXES,
+        indexes=_REGISTRY_INDEXES + _USED_BY,
+        counted='used_by',
         version_fault=_day_fault,
         recorded=_export_names,
     ),
@@ -357,8 +415,9 @@ class _Manifest:
     """Whether it names a history file that the state was built with."""
 
 
-async def load(connection: asyncpg.Connection, state_dir: Path) -> None:
-    """Load the built state in `state_dir` into a schema of its own, in one transaction; never activates it."""
+async def load(connection: asyncpg.Connection, state_dir: Path, *, say: Callable[[str], object] = str) -> None:
+    """Load the built state in `state_dir` into a schema of its own, in one transaction; never activates it. Once it is
+    loaded, `say` is told what a reader of the state should be told: a line for each map set that has no rows."""
     data = _read_manifest(state_dir)
     manifest = _check_manifest(state_dir, data)
     _check_record(state_dir, manifest)
@@ -395,7 +454,27 @@ async def load(connection: asyncpg.Connection, state_dir: Path) -> None:
         for name, table in kind.files.items():
             stream = _Stream(state_dir, name, keyed=name == kind.keyed, single=name == kind.single)
             await _copy(connection, stream, table, schema, manifest)
+        try:
+            said = await maps.derive(connection, schema) if manifest.kind == 'terminology' else []
+        except maps.MapsError as error:
+            raise StoreError(f'{state_dir}: {error}') from error
         _ = await connection.execute(kind.indexes.format(schema=f'"{schema}"'))
+    await _settle(connection, f'"{schema}".{kind.counted}')
+    for line in said:
+        _ = say(f'{manifest.source}@{manifest.version}: {line}')
+
+
+async def _settle(connection: asyncpg.Connection, table: str) -> None:
+    """Vacuum the loaded `table`, so that its index alone answers, without a look at each row. PostgreSQL does so itself
+    some time later; within a caller's transaction it is left to it, as no vacuum can run there."""
+    if not connection.is_in_transaction():
+        _ = await connection.execute(f'vacuum {table}')
+
+
+def named(state_dir: Path) -> tuple[str, str]:
+    """The source and version that the manifest of `state_dir` names."""
+    manifest = _check_manifest(state_dir, _read_manifest(state_dir))
+    return manifest.source, manifest.version
 
 
 @dataclass(frozen=True)

@@ -1,6 +1,6 @@
 # pyright: reportAny=false, reportExplicitAny=false
-"""S4's join (#34): the data element versions that use a concept, from `queries.usage` over two loaded states and from
-`reference_queries.UsageReference` over their files.
+"""S4's join (#34, #230): the data element versions that use a concept, from `oncospec.usage` over two loaded states
+and from `reference_queries.UsageReference` over their files.
 
 Both are held to the hand-worked answers of `tests/usage_support.py` (which says why the usage lines are the tests'
 own), then to each other on the caDSR fixture's usage lines moved onto concepts of the NCIt fixture, and on the two
@@ -8,6 +8,7 @@ fixtures unaltered.
 """
 
 from dataclasses import replace
+from itertools import product
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -15,9 +16,12 @@ from typing import Protocol
 
 import pytest
 
-from oncospec import queries
+from oncospec import usage
 from oncospec.queries import QueryError
-from oncospec.queries import UsagePage
+from oncospec.queries import UnlistedKeyError
+from oncospec.store import ROLES
+from oncospec.usage import Asked
+from oncospec.usage import UsagePage
 from scripts.reference_queries import Reference
 from scripts.reference_queries import UsageReference
 from tests.store_support import build_registry_state
@@ -35,6 +39,7 @@ from tests.usage_support import usage_lines
 from tests.usage_support import use_line
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     import asyncpg
@@ -44,7 +49,7 @@ if TYPE_CHECKING:
 
 
 class Ask(Protocol):
-    def __call__(
+    def __call__(  # noqa: PLR0913 - what a usage read takes
         self,
         code: str,
         *,
@@ -52,7 +57,17 @@ class Ask(Protocol):
         roles: frozenset[str] = ALL,
         after: tuple[str, str] | None = None,
         limit: int,
+        most: int = 100,
     ) -> UsagePage: ...
+
+
+def asking(read: Callable[..., UsagePage]) -> Ask:
+    """`read`, a usage read that takes an `Asked`, asked in the tests' words."""
+
+    def ask(code: str, *, descendants: bool, roles: frozenset[str] = ALL, most: int = 100, **page: Any) -> UsagePage:  # noqa: ANN401
+        return read(Asked(code, descendants, roles), most=most, **page)
+
+    return ask
 
 
 @pytest.fixture
@@ -64,10 +79,10 @@ def states(database: Database, tmp_path: Path) -> tuple[State, State]:
 
 
 def stored(database: Database, terminology: State, registry: State) -> Ask:
-    def ask(code: str, **options: Any) -> UsagePage:  # noqa: ANN401
-        return database.run(lambda connection: queries.usage(connection, terminology, registry, code, **options))
+    def read(asked: Asked, **page: Any) -> UsagePage:  # noqa: ANN401
+        return database.run(lambda connection: usage.usage(connection, terminology, registry, asked, **page))
 
-    return ask
+    return asking(read)
 
 
 @pytest.fixture(params=['store', 'reference'])
@@ -83,7 +98,7 @@ def ask(side: str, request: pytest.FixtureRequest, tmp_path: Path) -> Ask:
         terminology, registry = request.getfixturevalue('states')
         return stored(database, terminology, registry)
     reference = Reference(build_state(tmp_path / 'ncit'))
-    return UsageReference(reference, build_usage_state(tmp_path / 'cadsr', LINES)).usage
+    return asking(UsageReference(reference, build_usage_state(tmp_path / 'cadsr', LINES)).usage)
 
 
 @pytest.mark.parametrize('name', CASES)
@@ -137,9 +152,8 @@ def test_the_pages_of_the_versions_of_one_data_element_are_in_order_and_miss_non
         # Grouped by hashing, so that no order by text comes about by itself where the query asks for none.
         for order in ('sort', 'indexscan', 'indexonlyscan'):
             _ = await connection.execute(f'set enable_{order} = off')
-        return await queries.usage(
-            connection, terminology, registry, 'C4835', descendants=False, after=after, limit=limit
-        )
+        asked = Asked('C4835', descendants=False)
+        return await usage.usage(connection, terminology, registry, asked, after=after, limit=limit, most=1)
 
     found: list[str] = []
     after = None
@@ -157,6 +171,19 @@ def test_a_key_after_the_last_data_element_answers_an_empty_last_page_with_the_t
     page = ask('C4835', descendants=True, after=WHOLE[-1].data_element, limit=2)
 
     assert page == UsagePage(6, [], None)
+
+
+def test_a_key_that_is_no_data_element_of_the_list_is_refused(ask: Ask) -> None:
+    with pytest.raises(UnlistedKeyError):
+        _ = ask('C4835', descendants=True, after=('100', '1'), limit=2)
+
+
+def test_an_entry_shows_its_first_uses_and_says_how_many_there_are(ask: Ask) -> None:
+    """Given a data element with seven uses, when at most three are asked for, then its entry holds the first three in
+    order, which are of the concept asked for, and says seven."""
+    [first] = ask('C4835', descendants=True, limit=1, most=3).entries
+
+    assert (first.uses, first.total) == (WHOLE[0].uses[:3], 7)
 
 
 REFUSED: Final[list[tuple[str, dict[str, Any], list[str]]]] = [
@@ -237,74 +264,100 @@ def test_the_reference_reads_the_usage_file_once(tmp_path: Path) -> None:
     reference = UsageReference(Reference(build_state(tmp_path / 'ncit')), registry)
     (registry / 'concept_usage.jsonl').unlink()
 
-    assert reference.usage('C4835', descendants=True, limit=10) == UsagePage(6, WHOLE, None)
+    assert reference.usage(Asked('C4835', descendants=True), limit=10, most=100) == UsagePage(6, WHOLE, None)
 
 
 # --- the store against the reference ---
 
-ROLE_SETS: Final = [ALL, *(frozenset({role}) for role in queries.ROLES)]
+ROLE_SETS: Final = [ALL, *(frozenset({role}) for role in ROLES)]
 PAGE_SIZES: Final = [1, 2, 1000]
+MOST: Final = 2
 
-type Query = tuple[str, bool, frozenset[str], int]
 
-
-async def differences(  # noqa: PLR0913 - both sides and what to ask them
+async def differences(
     connection: asyncpg.Connection,
     states: tuple[State, State],
     reference: UsageReference,
-    codes: list[str],
-    *,
-    role_sets: list[frozenset[str]],
-    sizes: list[int],
-) -> tuple[list[tuple[Query, object, object]], list[UsagePage]]:
-    """Each page of each query walked to the end on the store, against the reference's: the differences, and the
+    questions: list[Asked],
+) -> tuple[list[tuple[Asked, object, object]], list[UsagePage]]:
+    """Each page of each question walked to the end on the store, against the reference's: the differences, and the
     pages."""
-    found: list[tuple[Query, object, object]] = []
+    found: list[tuple[Asked, object, object]] = []
     pages: list[UsagePage] = []
-    queries_asked = [
-        (code, below, roles, size) for code in codes for below in (True, False) for roles in role_sets for size in sizes
-    ]
-    for query in queries_asked:
-        code, below, roles, size = query
+    for asked, size in product(questions, PAGE_SIZES):
         after = None
         for _ in range(1000):
-            options: dict[str, Any] = {'descendants': below, 'roles': roles, 'after': after, 'limit': size}
-            ours = await queries.usage(connection, *states, code, **options)
-            theirs = reference.usage(code, **options)
+            ours = await usage.usage(connection, *states, asked, after=after, limit=size, most=MOST)
+            theirs = reference.usage(asked, after=after, limit=size, most=MOST)
             pages.append(ours)
             if ours != theirs:
-                found.append((query, ours, theirs))
+                found.append((asked, ours, theirs))
             after = ours.after
             if after is None:
                 break
-        assert after is None, f'{query}: the pages do not end'
+        assert after is None, f'{asked}: the pages do not end'
     return found, pages
 
 
-def test_store_and_reference_agree_on_the_cadsr_fixtures_usage_moved_onto_ncit_fixture_concepts(
-    database: Database, tmp_path: Path
-) -> None:
-    """Given every usage line of the caDSR fixture with its code replaced by a concept of the NCIt fixture (the
-    distinct codes in turn), so its roles, items, data elements, versions and `ncit` flags are the export's, when every
-    concept is asked with and without descendants, for all roles and each one, in pages of 1, 2 and all, then the store
-    and the reference give the same pages."""
+@pytest.fixture
+def moved(database: Database, tmp_path: Path) -> tuple[tuple[State, State], UsageReference, list[str]]:
+    """The caDSR fixture with each code of its usage lines replaced by a concept of the NCIt fixture (the distinct codes
+    in turn), so that its roles, items, data elements, values and `ncit` flags are the export's: loaded, and as the
+    reference reads it, with the concepts."""
     ncit_dir = build_state(tmp_path / 'ncit')
     reference = Reference(ncit_dir)
     concepts = sorted(reference.concepts, key=lambda code: int(code[1:]))
     original = usage_lines(build_registry_state(tmp_path / 'original'))
     codes = sorted({line['code'] for line in original})
-    moved = {code: concepts[place % len(concepts)] for place, code in enumerate(codes)}
-    cadsr_dir = build_usage_state(tmp_path / 'cadsr', [{**line, 'code': moved[line['code']]} for line in original])
+    given = {code: concepts[place % len(concepts)] for place, code in enumerate(codes)}
+    cadsr_dir = build_usage_state(tmp_path / 'cadsr', [{**line, 'code': given[line['code']]} for line in original])
     states = load_state(database, ncit_dir), load_state(database, cadsr_dir)
-    files = UsageReference(reference, cadsr_dir)
+    return states, UsageReference(reference, cadsr_dir), concepts
 
-    found, pages = database.run(
-        lambda connection: differences(connection, states, files, concepts, role_sets=ROLE_SETS, sizes=PAGE_SIZES)
-    )
+
+def test_store_and_reference_agree_on_the_cadsr_fixtures_usage_moved_onto_ncit_fixture_concepts(
+    database: Database, moved: tuple[tuple[State, State], UsageReference, list[str]]
+) -> None:
+    """When every concept is asked with and without descendants, for all roles and each one, and for some statuses, in
+    pages of 1, 2 and all, then the store and the reference give the same pages."""
+    states, files, concepts = moved
+    questions = [Asked(code, below, roles) for code in concepts for below in (True, False) for roles in ROLE_SETS]
+    narrowed = [(('RELEASED',), ()), (('RELEASED', None), ('Standard',)), ((), ('Qualified', None))]
+    questions += [Asked(code, True, ALL, *statuses) for code in concepts for statuses in narrowed]
+
+    found, pages = database.run(lambda connection: differences(connection, states, files, questions))
 
     assert found[:3] == []
+    entries = [entry for page in pages for entry in page.entries]
     assert max(page.total for page in pages) > 2, 'no query has more than two pages of one'
-    assert any(len(entry.uses) > 1 for page in pages for entry in page.entries), 'no entry has two uses to order'
+    assert any(entry.total > MOST for entry in entries), 'no entry has more uses than it shows'
+    assert any(use.value for entry in entries for use in entry.uses), 'no use has a stored value'
+
+
+def test_store_and_reference_agree_on_every_use_in_each_data_element(
+    database: Database, moved: tuple[tuple[State, State], UsageReference, list[str]]
+) -> None:
+    """When the uses in each data element of each concept are read three at a time, then the store and the reference
+    give the same, and together they are as many as the entry says."""
+    states, files, concepts = moved
+    asked = [Asked(code, descendants=True) for code in concepts]
+    size = 3
+
+    async def walks(connection: asyncpg.Connection) -> list[int]:
+        totals: list[int] = []
+        for one, entry in [(each, entry) for each in asked for entry in files.whole(each)]:
+            held: list[usage.Use] = []
+            while len(held) < entry.total:
+                key = entry.data_element
+                ours = await usage.element_uses(connection, *states, one, key, after=len(held), limit=size)
+                assert ours is not None
+                assert ours == files.element_uses(one, key, after=len(held), limit=size)
+                held += ours.uses
+            assert held == entry.uses
+            totals.append(entry.total)
+        return totals
+
+    assert max(database.run(walks)) > size
 
 
 def test_on_the_unaltered_fixtures_one_concept_is_used_and_every_code_the_release_lacks_is_refused_by_both(
@@ -322,15 +375,16 @@ def test_on_the_unaltered_fixtures_one_concept_is_used_and_every_code_the_releas
 
     async def answers(connection: asyncpg.Connection) -> None:
         for code in sorted(reference.concepts):
-            ours = await queries.usage(connection, *states, code, descendants=True, limit=9)
-            assert ours == files.usage(code, descendants=True, limit=9), code
-            own = await queries.usage(connection, *states, code, descendants=False, limit=9)
+            for below in (True, False):
+                asked = Asked(code, below)
+                ours = await usage.usage(connection, *states, asked, limit=9, most=9)
+                assert ours == files.usage(asked, limit=9, most=9), code
             expected = [('4337066', '1.1'), ('4337095', '1.1')] if code == 'C2991' else []
-            assert [entry.data_element for entry in own.entries] == expected, code
+            assert [entry.data_element for entry in ours.entries] == expected, code
         for code in used:
             with pytest.raises(QueryError):
-                _ = await queries.usage(connection, *states, code, descendants=True, limit=1)
+                _ = await usage.usage(connection, *states, Asked(code, descendants=True), limit=1, most=1)
             with pytest.raises(QueryError):
-                _ = files.usage(code, descendants=True, limit=1)
+                _ = files.usage(Asked(code, descendants=True), limit=1, most=1)
 
     database.run(answers)

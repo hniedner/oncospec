@@ -81,6 +81,12 @@ CLOSED_LISTS: Final = {
 """A16's pinned reads."""
 SEARCH: Final = {'search': '/terminology/ncit@26.09d/concepts:search?q=neoplasm&match=any'}
 """A8's pinned read."""
+MAPS: Final = {
+    'map set': '/terminology/maps/ncit-gdc@26.09d',
+    'maps': '/terminology/maps/ncit-gdc@26.09d/maps?source=C4835',
+    'maps of a concept': f'{concept_path("C4835")}/maps',
+}
+"""A10's pinned reads: the fixture states no mapping, so each answers its empty form."""
 CURRENT_CHILDREN: Final = f'{concept_path("C4835", "current")}/children'
 TERMINOLOGY_ROUTES: Final = {
     'pinned': C,
@@ -95,6 +101,7 @@ TERMINOLOGY_ROUTES: Final = {
     **NEARBY,
     **CLOSED_LISTS,
     **SEARCH,
+    **MAPS,
     'current children': CURRENT_CHILDREN,
 }
 """The routes under `/terminology`."""

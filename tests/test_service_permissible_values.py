@@ -265,7 +265,9 @@ def built(
     filler: int = 0,
 ) -> Path:
     directory.mkdir()
-    lines = [*HISTORY, *(f'C{800_000 + number}|merge|01-Jan-20|C900001' for number in range(filler))]
+    # Every 25th row is a merge into a named survivor, so that a release's bound on the merges into one code holds.
+    actions = ('split' if number % 25 else 'merge' for number in range(filler))
+    lines = [*HISTORY, *(f'C{800_000 + number}|{action}|01-Jan-20|C900001' for number, action in enumerate(actions))]
     file = write_history(directory, *lines, version=version) if history else None
     return build_document(directory, release(version, retired, filler), history=file)
 

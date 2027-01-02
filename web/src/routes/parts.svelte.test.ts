@@ -28,7 +28,11 @@ const empty = { total: 0, next: null };
 
 const answers = (concept: object = {}): Record<string, object> => ({
 	[`${AT}?view=full`]: { license, concept: { code: 'C9', name: 'Anatomy', stage: 'active', ...concept } },
-	[`${AT}/history`]: { license: { attribution: 'NCIt; history' }, events: [{ action: 'create', date: '2003-08-12' }] },
+	[`${AT}/history`]: {
+		license: { attribution: 'NCIt; history' },
+		events: [{ action: 'create', date: '2003-08-12' }],
+		predecessors: []
+	},
 	[`${AT}/paths`]: { total: 1, next: null, paths: [{ codes: ['C9', 'C1'] }], concepts: [parent] },
 	[`${AT}/parents`]: { total: 1, next: null, parents: [parent] },
 	[`${AT}/children`]: { total: 1, next: null, children: [child] }
@@ -110,6 +114,24 @@ test('a history that does not come says so, claims nothing, and is read again by
 	expect(told()).not.toContain('is not published');
 	expect(within(parents()).getByRole('link', { name: 'Whole' })).toBeTruthy();
 	expect(await retry(held)).toEqual([`${AT}/history`]);
+	expect(screen.getByRole('heading', { name: 'History (1)' })).toBeTruthy();
+});
+
+test('where the script of what it took the place of does not come, the history says so, and both come again', async () => {
+	vi.doMock('#lib/Predecessors.svelte', () => {
+		throw new Error('no network');
+	});
+	const merged = { code: 'C7', name: 'Older part', stage: 'retired', date: '2010-01-01' };
+	const history = { license, events: [{ action: 'create', date: '2003-08-12' }], predecessors: [merged] };
+	const held = await open([], { ...answers(), [`${AT}/history`]: history });
+	expect(heading()).toBe('Anatomy');
+	expect(told()).toContain('The history did not come.');
+	expect(told()).not.toContain('Took the place of');
+	vi.doUnmock('#lib/Predecessors.svelte');
+
+	expect(await retry(held)).toEqual([`${AT}/history`]);
+
+	expect(told()).toContain('Took the place of: Older part');
 	expect(screen.getByRole('heading', { name: 'History (1)' })).toBeTruthy();
 });
 

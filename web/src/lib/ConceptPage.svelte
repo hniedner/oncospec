@@ -30,6 +30,7 @@
 	import RelationsSection from './RelationsSection.svelte';
 	import Requests from './Requests.svelte';
 	import { Tile } from './tile.svelte';
+	import { Uses } from './uses.svelte';
 	import { scrollPlace } from './way';
 
 	interface Props {
@@ -115,6 +116,13 @@
 	<Marks {concept} />
 	{#each typesOf(concept) as type (type)}<span class="tag">{type}</span>{/each}
 </p>
+{#if history.value?.line}
+	<history.value.line
+		{release}
+		predecessors={history.value.predecessors}
+		usesOf={(from: string) => new Uses(api, release, from)}
+	/>
+{/if}
 
 {#if concept.deprecated}
 	<div role="note" class="notice" tabindex="-1">

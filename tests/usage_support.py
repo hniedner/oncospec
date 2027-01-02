@@ -16,9 +16,10 @@ from typing import Final
 from typing import NamedTuple
 
 from oncospec import store
-from oncospec.queries import ROLES
-from oncospec.queries import UsageEntry
-from oncospec.queries import Use
+from oncospec.store import ROLES
+from oncospec.usage import Asked
+from oncospec.usage import UsageEntry
+from oncospec.usage import Use
 from tests.store_support import build_registry_state
 from tests.store_support import replace_file
 
@@ -59,11 +60,21 @@ def usage_lines(state_dir: Path) -> list[Line]:
     return [json.loads(line) for line in (state_dir / 'concept_usage.jsonl').read_text(encoding='utf-8').splitlines()]
 
 
+def _written(lines: Iterable[Line]) -> bytes:
+    return ''.join(json.dumps(line) + '\n' for line in lines).encode()
+
+
 def build_usage_state(directory: Path, lines: Iterable[Line]) -> Path:
-    """The caDSR fixture built into `directory`, its concept usage replaced by `lines`."""
+    """The caDSR fixture built into `directory`, its concept usage replaced by `lines`, with a data element that states
+    nothing for each that the fixture does not have."""
     state_dir = build_registry_state(directory)
-    data = ''.join(json.dumps(line) + '\n' for line in lines).encode()
-    replace_file(state_dir, 'concept_usage.jsonl', data)
+    lines = list(lines)
+    replace_file(state_dir, 'concept_usage.jsonl', _written(lines))
+    held = [json.loads(line) for line in (state_dir / 'data_elements.jsonl').read_text(encoding='utf-8').splitlines()]
+    known = {(each['PUBLICID'], each['VERSION']) for each in held}
+    made = dict.fromkeys(key for line in lines if (key := tuple(line['data_element'])) not in known)
+    held += [{'PUBLICID': public_id, 'VERSION': version} for public_id, version in made]
+    replace_file(state_dir, 'data_elements.jsonl', _written(held))
     return state_dir
 
 
@@ -122,7 +133,7 @@ LINES: Final = [
 
 
 def entry(data_element: Key, *uses: tuple[str, str, Key]) -> UsageEntry:
-    return UsageEntry(data_element, [Use(code, role, item) for code, role, item in uses])
+    return UsageEntry(data_element, [Use(code, role, item) for code, role, item in uses], len(uses), {}, None)
 
 
 A_OWN: Final = (
@@ -152,6 +163,10 @@ class Case(NamedTuple):
     descendants: bool
     roles: frozenset[str]
     entries: list[UsageEntry]
+
+    @property
+    def asked(self) -> Asked:
+        return Asked(self.code, self.descendants, self.roles)
 
 
 CASES: Final = {

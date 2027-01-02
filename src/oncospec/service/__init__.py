@@ -1,14 +1,14 @@
-"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A9, A16 to A18, B2 to B4, B14, P1, P5, S1),
-as `spec/openapi.yaml` states them.
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A10, A16 to A18, B2 to B4, B6, B7, B14, P1,
+P5, S1, S4), as `spec/openapi.yaml` states them.
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, encoded slashes, CORS,
 internal errors, D17; the trace and the logger in `tracing`), `reads` (the reader role, the time limits, a read within
 its limit and the listing of states), `answers` (the parameters, the query check, caching and tags), `keys` (the body of
 a batch: its rules and bounds), and the routes by area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4, A17,
 A18), `relationships` (A5), `kinds` (A6), `history` (A7), `search` (A8), `meaning` (S1), `value_sets` (A9),
-`closed_lists` (A16), `registry` (B2), `registry_parts` (B3), `permissible_values` (B4) and `related` (B14), these three
-with `references` (the concepts an item holds, checked), and `platform` (P1, P5); and `pages`, the web pages' built
-files, only when asked for.
+`closed_lists` (A16), `maps` (A10), `registry` (B2), `registry_lists` (B7), `registry_parts` (B3), `permissible_values`
+(B4), `concept_uses` (B6), `related` (B14) and `usage` (S4), those from B3 on with `references` (the concepts an item
+holds, checked), and `platform` (P1, P5); and `pages`, the web pages' built files, only when asked for.
 """
 
 import asyncio
@@ -16,6 +16,7 @@ from contextlib import asynccontextmanager
 import copy
 import logging
 from typing import TYPE_CHECKING
+from typing import Final
 from typing import cast
 from typing import override
 
@@ -25,6 +26,7 @@ from starlette.exceptions import HTTPException
 import uvicorn
 from uvicorn.config import LOGGING_CONFIG
 
+from oncospec.maps import SETS as MAP_SETS
 from oncospec.service import batch
 from oncospec.service.closed_lists import ClosedLists
 from oncospec.service.concept_uses import PATH
@@ -33,6 +35,7 @@ from oncospec.service.hierarchy import Hierarchy
 from oncospec.service.history import REPLACEMENTS
 from oncospec.service.history import Histories
 from oncospec.service.kinds import Kinds
+from oncospec.service.maps import Maps
 from oncospec.service.meaning import Meaning
 from oncospec.service.middleware import EncodedSlashes
 from oncospec.service.middleware import InternalErrors
@@ -58,6 +61,8 @@ from oncospec.service.relationships import Relationships
 from oncospec.service.search import SEARCH_PROCESSES
 from oncospec.service.search import Search
 from oncospec.service.terminology import Terminology
+from oncospec.service.usage import PATH as USAGE
+from oncospec.service.usage import Usage
 from oncospec.service.value_sets import ValueSets
 
 if TYPE_CHECKING:
@@ -69,6 +74,8 @@ if TYPE_CHECKING:
     from terminology_semantic_index.embeddings import EmbeddingProvider
 
 __all__ = ['SEARCH_PROCESSES', 'TIME_LIMITS', 'ServiceError', 'create_app', 'serve']
+
+_NO_SETS: Final[frozenset[str]] = frozenset()
 
 
 def _answer_failures(app: FastAPI) -> None:
@@ -86,8 +93,12 @@ def _answer_failures(app: FastAPI) -> None:
 def _registry_routes(reads: Store) -> dict[str, Callable[..., object]]:
     """Every registry route (D37), by its path."""
     registry = Registry(reads)
+    lists = RegistryLists(reads)
+    usage = Usage(reads, lists)
     routes: dict[str, Callable[..., object]] = {
-        PATH: ConceptUses(reads).list_uses,
+        PATH: ConceptUses(reads, lists).list_uses,
+        USAGE: usage.list_usage,
+        f'{USAGE}/{{id}}@{{v}}': usage.list_element_uses,
         '/registry/data-elements/{id}@{v}': registry.get_data_element,
         '/registry/data-elements/{id}/versions': registry.list_data_element_versions,
         '/registry/value-domains/{id}@{v}/permissible-values': PermissibleValues(reads).list_values,
@@ -98,7 +109,6 @@ def _registry_routes(reads: Store) -> dict[str, Callable[..., object]]:
         '/registry/data-elements/{id}@{v}/related-counts': related.count_related,
         '/registry/data-elements/{id}@{v}/related-groups': related.group_related,
     }
-    lists = RegistryLists(reads)
     routes |= {
         '/registry/contexts': lists.list_contexts,
         '/registry/workflow-statuses': lists.list_workflow_statuses,
@@ -143,16 +153,21 @@ def create_app(
     *,
     search_processes: int = SEARCH_PROCESSES,
     model: EmbeddingProvider | None = None,
+    without_maps: frozenset[str] = _NO_SETS,
 ) -> FastAPI:
     """The service as an ASGI app; its lifespan opens the reader's connection pool and checks the role. With `pages`, it
     also answers the web pages built in that folder; with `search`, it searches by the indexes in that one, as many
-    searches at once as there are `search_processes`; with `model`, it also searches by meaning."""
+    searches at once as there are `search_processes`; with `model`, it also searches by meaning. The map sets named in
+    `without_maps` are not served (A10); a name that is no set's is a ServiceError."""
+    if unknown := sorted(without_maps - set(MAP_SETS)):
+        raise ServiceError(f'{", ".join(unknown)}: no such map set; the sets are {", ".join(MAP_SETS)}')
     reads = Store()
     searches = Search(reads, search, search_processes)
     meaning = Meaning(reads, model)
 
     terminology = Terminology(reads)
-    platform = Platform(reads, {'words': searches.holds, 'meaning': meaning.holds})
+    platform = Platform(reads, {'words': searches.holds, 'meaning': meaning.holds}, without_maps)
+    mapped = Maps(reads, without_maps)
     hierarchy = Hierarchy(reads)
     lifespan = _lifespan(reads, searches, meaning)
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False, lifespan=lifespan)
@@ -178,6 +193,9 @@ def create_app(
         f'{concepts}/paths': hierarchy.get_paths,
         f'{concepts}/relationships': Relationships(reads).get_relationships,
         f'{concepts}/history': histories.get_history,
+        f'{concepts}/maps': mapped.get_concept_maps,
+        '/terminology/maps/{id}@{v}': mapped.get_set,
+        '/terminology/maps/{id}@{v}/maps': mapped.get_maps,
         '/terminology/{t}@{v}/top-concepts': hierarchy.get_top_concepts,
         '/terminology/{t}@{v}/concepts:nearby': hierarchy.get_nearby,
         '/terminology/{t}@{v}/relationship-kinds': Kinds(reads).get_relationship_kinds,
@@ -215,12 +233,13 @@ def serve(  # noqa: PLR0913 - where it listens, and each part it serves
     *,
     search_processes: int = SEARCH_PROCESSES,
     model: EmbeddingProvider | None = None,
+    without_maps: frozenset[str] = _NO_SETS,
 ) -> None:
     """Run the service with uvicorn until it is stopped. Before anything starts, the pages are read, and the reader's
     connection and the search indexes are opened and checked once, so a refusal is a ServiceError to the caller and not
     a failed startup inside uvicorn. Forwarded headers are not read (`FORWARDED_ALLOW_IPS` notwithstanding): the client
     logged is the connection's peer."""
-    app = create_app(pages, search, search_processes=search_processes, model=model)
+    app = create_app(pages, search, search_processes=search_processes, model=model, without_maps=without_maps)
     asyncio.run(_check(search, model))
     uvicorn.run(app, host=host, port=port, log_config=_log_config(), proxy_headers=False)
 

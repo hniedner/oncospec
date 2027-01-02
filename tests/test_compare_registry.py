@@ -971,7 +971,7 @@ def test_an_export_whose_state_is_not_loaded_stops_the_run(database: Database, t
     with pytest.raises(SystemExit) as stopped:
         _ = compare_registry.main([str(export), str(CASES), str(tmp_path / 'report.json')])
 
-    assert stopped.value.code == f'cadsr@{REGISTRY_VERSION} is not loaded in this database in table layout 6'
+    assert stopped.value.code == f'cadsr@{REGISTRY_VERSION} is not loaded in this database in table layout 7'
 
 
 def test_a_state_in_another_table_layout_stops_the_run(loaded_registry: Loaded) -> None:
@@ -981,7 +981,7 @@ def test_a_state_in_another_table_layout_stops_the_run(loaded_registry: Loaded) 
     with pytest.raises(SystemExit) as stopped:
         _ = loaded_registry.compare()
 
-    assert stopped.value.code == f'cadsr@{REGISTRY_VERSION} is not loaded in this database in table layout 6'
+    assert stopped.value.code == f'cadsr@{REGISTRY_VERSION} is not loaded in this database in table layout 7'
 
 
 # --- coverage and the report's content -----------------------------------------------------------------------------
@@ -1237,7 +1237,7 @@ def test_the_report_says_what_was_compared_and_how_long_each_part_took(
         'version': REGISTRY_VERSION,
         'members': 13,
     }
-    assert report['state'] == {'source': 'cadsr', 'version': REGISTRY_VERSION, 'layout': 6}
+    assert report['state'] == {'source': 'cadsr', 'version': REGISTRY_VERSION, 'layout': 7}
     assert report['seconds'] == {'export': 1.3, 'store': 2.4}
     assert run.text == json.dumps(report, indent=2) + '\n'
 
