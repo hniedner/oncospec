@@ -19,18 +19,24 @@ const words = (element: Element | null | undefined) => (element?.textContent ?? 
 test('the codes stand with their terminology, field, relation and kind of term; what is left out is counted', () => {
 	const fields = Array.from({ length: 10 }, (_, at) => qualifiers('GDC', `field_${String(at)}`, ''));
 	render(MappedCodes, {
-		concept: concept(...fields, qualifiers('ICDO3', '0000/2', '3.2', 'SY'), qualifiers('ICDO3', '0000/1', '3.1'))
+		concept: concept(
+			...fields,
+			qualifiers('ICDO3', '0000/2', '3.2', 'SY'),
+			qualifiers('ICDO3', '0000/2', '3.2'),
+			qualifiers('ICDO3', '0000/1', '3.1')
+		)
 	});
 
 	expect(words(screen.getByRole('heading', { level: 2, hidden: true }))).toBe(
 		'Mapped codes: 1 GDC value, 1 code of ICD-O-3.2'
 	);
-	const [gdc, icdo] = screen.getAllByRole('listitem', { hidden: true }).map(words);
+	const [gdc, icdo, again] = screen.getAllByRole('listitem', { hidden: true }).map(words);
 	expect(gdc).toBe(
 		'Widget Related To, fields field_0, field_1, field_2, field_3, field_4, field_5, field_6, field_7 ' +
 			'2 more fields field_8, field_9'
 	);
 	expect(icdo).toBe('0000/2 Widget Related To, SY');
+	expect(again).toBe('0000/2 Widget Related To, PT'); // another term of the same code, which counts once
 	expect(words(document.body)).toContain('does not say that the code means the same');
 	expect(words(document.body)).toContain('Not shown: 1 entry of the earlier ICD-O-3.1.');
 });

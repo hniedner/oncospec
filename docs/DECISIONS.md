@@ -2246,3 +2246,17 @@ let OncoSpec build the walk as in the picture". The plan is on the issues of mil
 - **After the first version a reader can browse any terminology** and go on from there, by the same words. The common form of the terminologies has
   to allow this from the start: the page of a code, its place in a tree or a list, and a mapping work without anything
   that only NCIt has.
+
+## D53 · Of several concepts with the name that was typed, the one called so comes first (2027-01-01)
+
+A search puts the concepts that have a name equal to the text before all others. Among them the package's default goes by the
+code alone, so "aspirin" gave "Aspirin Given for Kawasaki Disease", which has Aspirin as a synonym, before the concept
+Aspirin (C287), and No (C49487) stood at place 121. Counted over 26.09d by a reader of the code: 3,053 of 4,851 active
+preferred names that another active concept also has did not find the concept called so first.
+
+- **Both searches now put a preferred name before a synonym there** (`preferred_name_first` of `terminology-semantic-index`
+  1.1). `ranking` says so, and a cursor of the former order is refused. No index has to be made again.
+- **The cost:** the package then reads every concept with that name, not a page of them. On a busy Mac (load 30 to 40), four
+  searches by words at once, active concepts only, medians with and without: No 620 and 387 ms, Unknown 529 and 382,
+  Other 487 and 483, Melanoma 343 and 301. The two sets ran one after the other, under unlike load; the times of S1 are measured again with
+  the next full check.

@@ -836,7 +836,8 @@ paths:
         say so.
 
         The match and the order are computed by this project, not published by the source: `ranking` names the
-        package, its version and its rules. A name equal to `q` comes before the others; how the rest is ordered is
+        package, its version and its rules. A name equal to `q` comes before the others, and among the concepts with such a name
+        those whose preferred name it is; how the rest is ordered is
         the package's and may change with the package, never within one index.
 
         The index is a file the service opens at its start. A release without one is `/problems/search-not-built`. The

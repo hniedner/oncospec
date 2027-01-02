@@ -123,7 +123,15 @@ type Meant = Pick<Schemas['MeaningPage'], 'model' | 'texts'>;
 
 /** What stands on the page of a search: what was found, or why nothing was searched. */
 export type Outcome =
-	| { found: Found; left: LeftOut; ranking: string; attribution: string; meaning?: Meant | undefined }
+	| {
+			found: Found;
+			left: LeftOut;
+			ranking: string;
+			attribution: string;
+			meaning?: Meant | undefined;
+			/** The search by meaning was asked for and did not answer, so this one is by words alone. */
+			byWords?: boolean;
+	  }
 	| { found?: never; reason: 'no text' | 'not built' | 'refused' };
 export type Search = Outcome & { asked: string[] };
 
@@ -152,12 +160,17 @@ export const heldSearch = (release: Release, text: string, way: Way) => made[pat
 
 export async function loadSearch(api: Api, release: Release, text: string, way: Way): Promise<Search> {
 	const path = pathOf(release, text, way);
-	const search = {
-		...(await outcome(api, text && path, () => new LeftOut(api, release, text, way.upto))),
-		asked: api.asked
-	};
-	made[path] = search.found && search;
-	return search;
+	const left = () => new LeftOut(api, release, text, way.upto);
+	try {
+		const search = { ...(await outcome(api, text && path, left)), asked: api.asked };
+		made[path] = search.found && search;
+		return search;
+	} catch (error) {
+		if (!way.meaning || !(error instanceof ProblemError) || error.type !== '/problems/search-unavailable') throw error;
+	}
+	// Not kept: the next visit asks by meaning again.
+	const found = await outcome(api, pathOf(release, text, { ...way, meaning: false }), left);
+	return { ...found, ...(found.found && { byWords: true }), asked: api.asked };
 }
 
 async function outcome(api: Api, path: string, leftOut: () => LeftOut): Promise<Outcome> {

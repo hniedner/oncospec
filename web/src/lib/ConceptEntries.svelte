@@ -2,6 +2,7 @@
 	import { releaseName, type Release } from './address';
 	import { STAGE_WORDS } from './concept';
 	import ConceptLink from './ConceptLink.svelte';
+	import Marks from './Marks.svelte';
 	import type { ReferredConcept } from './element';
 
 	interface Props {
@@ -46,6 +47,7 @@
 					{#each check?.replacements ?? [] as after, place (place)}
 						{place ? 'and' : 'Replaced by'}
 						<ConceptLink {release} concept={after} /> <code>{after.code}</code>
+						<Marks concept={after} />
 					{:else}
 						{stage === 'retired' && !check?.replacements
 							? 'The history of this release is not published, so it does not say what took its place.'

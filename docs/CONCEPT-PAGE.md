@@ -102,8 +102,11 @@ obsolete or retired, and only an active one is for new work.
   address (`&upto=retired`; nothing for active alone) and stays from one search to the next. "+ deprecated" is there only
   where this search has such a concept, or the address asks for that step: no concept of 26.09d has reached it.
 - **A line says what is left out,** by words: "Left out: 7 obsolete and 119 retired concepts with at least one of the
-  words", or "Nothing is left out." The numbers are `total` of the search by words, one request for each stage left out,
+  words", or "Nothing is left out." A search by meaning leaves out more than the words tell, so there it says "Left out:
+  deprecated, obsolete and retired concepts; none of them has one of the words." The numbers are `total` of the search by words, one request for each stage left out,
   which the results do not wait for. Where that search is not built, the line names the stages without numbers.
+- **A search by meaning that does not answer now** gives what the words find instead. The page says so above the results and
+  offers to try again; the next visit asks by meaning again.
 - **A concept whose preferred name is exactly the text typed,** letter case aside, stands above the results also where its
   stage is left out, marked and with "shown because its name is what you typed". Typing its code opens its page, as before.
   The requests of the line bring it: a name equal to the text comes first in each.

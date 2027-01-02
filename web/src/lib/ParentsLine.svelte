@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import { conceptPath, startPath, type Release } from './address';
 	import type { Concept, Item } from './concept';
+	import Marks from './Marks.svelte';
 
 	interface Props {
 		release: Release;
@@ -33,6 +34,7 @@
 				<li>
 					<a href={conceptPath(release, parent.code)}>{parent.name ?? parent.code}</a>
 					{#if parent.name}<code>{parent.code}</code>{/if}
+					<Marks concept={parent} />
 				</li>
 			{/each}
 		</ul>

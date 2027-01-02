@@ -8,9 +8,11 @@
 	const FEW = 8;
 	let { gdc, icdo, earlier, others } = $derived(mapsOf(concept));
 	let related = $derived([...gdc, ...icdo].some(({ relation }) => relation === 'Related To'));
+	// A code stands there once for each of its terms.
+	let codes = $derived(new Set(icdo.map(({ code }) => code)).size);
 	let sums = $derived([
 		...(gdc.length ? [counted(gdc.length, 'GDC value', 'GDC values')] : []),
-		...(icdo.length ? [counted(icdo.length, 'code of ICD-O-3.2', 'codes of ICD-O-3.2')] : [])
+		...(codes ? [counted(codes, 'code of ICD-O-3.2', 'codes of ICD-O-3.2')] : [])
 	]);
 	let left = $derived([
 		...(earlier ? [`${counted(earlier, 'entry', 'entries')} of the earlier ICD-O-3.1`] : []),

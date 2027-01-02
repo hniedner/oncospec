@@ -238,6 +238,13 @@ def test_a_hit_is_the_concepts_summary_with_its_children_and_its_stage(client: T
     assert (retired['stage'], retired['deprecated'], retired['status']) == ('retired', True, ['Retired_Concept'])
 
 
+def test_the_concept_that_is_called_so_comes_before_one_with_that_synonym(client: TestClient) -> None:
+    body = answered(client, semantic('heart'))
+
+    assert [hit['code'] for hit in body['hits'][:2]] == ['C11', 'C10']
+    assert 'preferred name first' in body['ranking']
+
+
 def test_an_answer_names_its_state_licence_ranking_and_model_and_conforms_to_the_contract(client: TestClient) -> None:
     """Given a search, when it is answered, then it echoes the request, names the release with its date and licence,
     the package and rules that ranked and the model with its revision, and is what the contract allows."""

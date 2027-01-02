@@ -381,8 +381,43 @@ const answers = (known: Record<string, () => Response>) =>
 		const found = Object.entries(known).find(([beginning]) => asked.startsWith(beginning));
 		return Promise.resolve(found ? found[1]() : problem('unknown-concept', 404));
 	});
-const searched = (text: string, fetch: ReturnType<typeof answers>) =>
-	run(loadSearch, { fetch, parent: parent({ release: now }), url: at(`/ncit@26.09d/search?q=${text}`) });
+const searched = (text: string, fetch: ReturnType<typeof answers>, meaning = false) =>
+	run(loadSearch, {
+		fetch,
+		parent: parent({ release: { ...now, meaning } }),
+		url: at(`/ncit@26.09d/search?q=${text}`)
+	});
+
+describe('a search by meaning', () => {
+	test('that has no answer now gives what the words find, says so, and asks by meaning the next time', async () => {
+		let away = true;
+		const fetch = answers({
+			'/semantic/search': () =>
+				away ? problem('search-unavailable', 503) : Response.json({ ...first, offered: 1, model: {}, texts: '' }),
+			[`${concepts}:search`]: () => Response.json({ ...first, total: 1 })
+		});
+		const load = () => searched('kin', fetch, true);
+		const data = await load();
+		render(SearchRoute, { props: { data: data as never, params: {} as never } });
+
+		expect(document.body.textContent).toContain('The search by meaning did not answer just now.');
+		expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+		expect(screen.getAllByText('C1')).toHaveLength(1);
+		away = false;
+		way.back = true;
+		const again = await load().finally(() => (way.back = false));
+		expect(again).toMatchObject({ search: { meaning: { texts: '' } } });
+	});
+
+	test('that fails otherwise is not answered by words', async () => {
+		const fetch = answers({
+			'/semantic/search': () => problem('internal', 500),
+			[`${concepts}:search`]: () => Response.json(first)
+		});
+
+		await expect(searched('kin', fetch, true)).rejects.toMatchObject({ type: '/problems/internal' });
+	});
+});
 
 describe('a search', () => {
 	test.each([
@@ -797,9 +832,13 @@ test.each(
 		expect(path.startsWith(`${concepts}:search?`)).toBe(true);
 		expect([at(path).searchParams.get('q'), at(path).searchParams.get('match')]).toEqual(['kin', 'any']);
 	}
+	// The numbers are of words: what a search by meaning leaves out is more than that.
 	await waitFor(() => {
-		expect(told()).toContain('Nothing is left out.');
+		expect(told()).toContain(
+			meaning && counted.length ? 'concepts; none of them has one of the words.' : 'Nothing is left out.'
+		);
 	});
+	if (meaning && counted.length) expect(told()).not.toContain('Nothing is left out');
 });
 
 test('the results do not wait for the numbers of what is left out, which then stand by stage', async () => {

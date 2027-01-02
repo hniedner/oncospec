@@ -299,7 +299,9 @@ test('a concept that is no longer for new use stands apart, with its stage and w
 	await screen.findByText('red');
 
 	const [red = '', mauve = ''] = entries();
-	expect(red).toBe('red Meaning of red Name of C4001 C4001 Retired Name of C4002 C4002 Replaced by Modern Shade C4003');
+	expect(red).toBe(
+		'red Meaning of red Name of C4001 C4001 Retired Name of C4002 C4002 Replaced by Modern Shade C4003 Retired'
+	);
 	expect(mauve).toBe(
 		'mauve Meaning of mauve Obsolete Name of C4004 C4004 The release names no concept in its place. ' +
 			'Retired Name of C4005 C4005 The release names no concept in its place. C4006 not in NCIt 26.09d'

@@ -720,6 +720,19 @@ def test_a_text_that_equals_a_name_case_aside_puts_that_concept_first(exact_inde
     assert _codes(found) == ['C9', 'C1']
 
 
+def test_of_the_concepts_with_a_name_equal_to_the_text_the_one_it_is_the_preferred_name_of_comes_first(
+    tmp_path: Path,
+) -> None:
+    """Aspirin before "Aspirin Given for Kawasaki Disease", which has the synonym Aspirin and a lower code."""
+    state = _state(tmp_path / 'release', {'C1': ('Lambda Given', 'Lambda'), 'C2': ('Lambda', 'Mu')})
+    _ = build(state, tmp_path / 'index')
+    index = _opened(tmp_path / 'index', _loaded(state))
+
+    assert _codes(_everything(index, 'lambda')) == ['C2', 'C1']
+    assert index.search('lambda', limit=1, offset=1).hits[0].code == 'C1'
+    assert 'preferred name first' in index.ranking
+
+
 # The text, the concept it should give first, and which of its names matched best.
 MATCHED: Final = {
     'equal to the preferred name': ('phi upsilon', 'C3', 'P108'),
