@@ -134,7 +134,8 @@ terminology:
       (#47): create, merge, split and retire, without edits. A release built without the file says so. The history
       gives dated events, not the releases that held a code, so CRh-EVS-04 is answered only in part. A code's
       replacements are its merges into another code, the direct one only; a split is history,
-      and so is the superconcept that a retirement names (3,708 rows in 26.09d): it is no replacement.
+      and so is the superconcept that a retirement names (3,708 rows in 26.09d): it is no replacement. A member of our
+      own in a code's history, `predecessors`, reads the same rule the other way: the codes merged into it (#205).
   - id: A8
     title: Search with defined match types and checked filters
     form:

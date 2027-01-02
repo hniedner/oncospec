@@ -73,9 +73,13 @@ def _replaced(key: str, found: dict[str, history.History]) -> dict[str, object]:
 
 def merges(found: history.History) -> list[dict[str, object]]:
     """What a code of `history.replacements` was merged into, as items of A4 with the action and its date."""
+    return _merged(found.events)
+
+
+def _merged(events: list[history.Event]) -> list[dict[str, object]]:
     return [
         {**item_summary(cast('str', event.reference), event.document), 'action': event.action, 'date': event.date}
-        for event in found.events
+        for event in events
     ]
 
 
@@ -102,6 +106,7 @@ class Histories:
             'license': history_license(answer),
             'concept': item_summary(code, found.document),
             'events': [_event(event) for event in found.events],
+            'predecessors': _merged(found.predecessors),
             'notIncluded': _NOT_INCLUDED,
         }
         return tagged(

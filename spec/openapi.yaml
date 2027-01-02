@@ -1150,7 +1150,8 @@ paths:
 
         A code is answered where the release holds a concept or a row of it. The file names codes the release holds no
         concept of: `concept` is then the code alone, which is the only sign of it. For a concept without a row,
-        `events` is empty. A code with neither is `/problems/unknown-concept`. Where the content state was built without the
+        `events` is empty. A code with neither is `/problems/unknown-concept`. `predecessors` reads the file's merges the
+        other way: the codes merged into this one. Where the content state was built without the
         history file, every code is `/problems/history-not-published`, whether or not the release holds the concept.
       parameters:
         - $ref: '#/components/parameters/terminology'
@@ -5614,7 +5615,7 @@ components:
     HistoryAnswer:
       type: 'object'
       additionalProperties: false
-      required: ['state', 'license', 'concept', 'events', 'notIncluded']
+      required: ['state', 'license', 'concept', 'events', 'predecessors', 'notIncluded']
       properties:
         state:
           $ref: '#/components/schemas/State'
@@ -5630,6 +5631,17 @@ components:
           maxItems: 100
           items:
             $ref: '#/components/schemas/HistoryEvent'
+        predecessors:
+          description: >-
+            The other codes that a `merge` row of the history file names this code as what remains of, the direct ones
+            only, one for each code and date, ordered by date and then by the number of the code. The rule is that of a
+            code's replacements, read the other way: a split, a retirement and the superconcept it names are no
+            predecessor. Empty where there is none. A release with more than 100 for one code is not built, so the list
+            is never cut.
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Predecessor'
         notIncluded:
           description: >-
             The kinds of event EVS records that `events` leaves out: edits of a concept (`modify`), which only its full
@@ -5700,6 +5712,30 @@ components:
       description: >-
         A `merge` row of the history file: its date, and the concept that remains, as a list names it (only `code` where
         the release holds no concept of it).
+      type: 'object'
+      additionalProperties: false
+      required: ['code', 'action', 'date']
+      properties:
+        code:
+          type: 'string'
+        name:
+          $ref: '#/components/schemas/Concept/properties/name'
+        status:
+          $ref: '#/components/schemas/Concept/properties/status'
+        semanticTypes:
+          $ref: '#/components/schemas/Concept/properties/semanticTypes'
+        deprecated:
+          $ref: '#/components/schemas/Concept/properties/deprecated'
+        stage:
+          $ref: '#/components/schemas/Concept/properties/stage'
+        action:
+          const: 'merge'
+        date:
+          $ref: '#/components/schemas/HistoryEvent/properties/date'
+    Predecessor:
+      description: >-
+        A `merge` row of the history file, read from the concept that remains: its date, and the code that was merged
+        into it, as a list names it (only `code` where the release holds no concept of it).
       type: 'object'
       additionalProperties: false
       required: ['code', 'action', 'date']
