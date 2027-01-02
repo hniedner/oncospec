@@ -65,7 +65,6 @@ PROBLEMS: Final = {
     '/problems/unknown-registry-item': (404, 'Unknown registry item'),
     '/problems/history-not-published': (404, 'History not published'),
     '/problems/search-not-built': (404, 'Search not built'),
-    '/problems/filter-not-built': (501, 'Filter not built'),
     '/problems/search-unavailable': (503, 'Search unavailable'),
     '/problems/method-not-allowed': (405, 'Method not allowed'),
     '/problems/internal': (500, 'Internal error'),
@@ -402,10 +401,10 @@ def with_query(url: str, query: str) -> str:
 
 
 def item_of(client: TestClient, code: str, extra: dict[str, object]) -> dict[str, Any]:
-    """The item a list holds for `code`: A2's summary of the concept, `extra` (its edges or depth) and `active`, true
-    unless the summary says `deprecated`; `code` and `extra` alone where the state has no concept of the code. The
-    summary's `semanticTypes` are read here from the full view's P106 entries, and left out where there is none, so a
-    list and A2 cannot agree by both leaving them out (#159)."""
+    """The item a list holds for `code`: A2's summary of the concept, `extra` (its edges or depth) and `stage`, D45's
+    rule read here from the summary's `deprecated` and `status`; `code` and `extra` alone where the state has no concept
+    of the code. The summary's `semanticTypes` are read here from the full view's P106 entries, and left out where there
+    is none, so a list and A2 cannot agree by both leaving them out (#159)."""
     response = client.get(concept_path(code), params={'view': 'summary'})
     if response.status_code == 404:
         return {'code': code} | extra
@@ -415,7 +414,17 @@ def item_of(client: TestClient, code: str, extra: dict[str, object]) -> dict[str
     types = [entry['value'] for entry in entries if entry['code'] == 'P106']
     summary = {key: value for key, value in summary.items() if key != 'semanticTypes'}
     summary |= {'semanticTypes': types} if types else {}
-    return summary | extra | {'active': summary.get('deprecated') is not True}
+    return summary | extra | {'stage': stage_of(summary)}
+
+
+def stage_of(summary: dict[str, Any]) -> str:
+    """The furthest stage the summary's mark and statuses reach (D45)."""
+    statuses = summary.get('status', [])
+    if summary.get('deprecated') is True or 'Retired_Concept' in statuses:
+        return 'retired'
+    if 'Obsolete_Concept' in statuses:
+        return 'obsolete'
+    return 'deprecated' if 'Deprecated_Concept' in statuses else 'active'
 
 
 def walk(client: TestClient, url: str, route: str, total: int) -> list[dict[str, Any]]:

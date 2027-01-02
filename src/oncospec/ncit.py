@@ -219,6 +219,7 @@ def build(source: Path, state_dir: Path, *, history: Path | None) -> None:
     version = ncit_release.check_version(source.name, release.versions, release.dates)
     if not release.concepts:
         raise BuildError(f'{source.name}: holds no concept (owl:Class)')
+    _check_statuses(source.name, version, release.statuses or [])
     for axiom in release.pending:
         _attach(axiom, release)
     _check_kinds(release)
@@ -327,18 +328,21 @@ def _typed(annotation: _Annotation, release: _Release) -> _Annotation:
     return annotation
 
 
+def _check_statuses(name: str, version: str, statuses: list[str]) -> None:
+    unlisted = sorted(set(statuses) - set(contract.enum('ConceptStatus')))
+    if unlisted:
+        raise BuildError(
+            f'{name}: the Concept_Status-enum of {version} lists {", ".join(map(repr, unlisted))}, which the contract'
+            + "'s ConceptStatus does not: add it to spec/openapi.yaml first"
+        )
+
+
 def _read_datatype(element: Element, release: _Release) -> None:
     name = _local(element.get(ABOUT))
     if name == _TYPE_LIST:
         release.semantic_types = ncit_release.closed_list(name, element, release.semantic_types)
     if name == 'Concept_Status-enum':
         release.statuses = ncit_release.closed_list(name, element, release.statuses)
-        unlisted = sorted(set(release.statuses) - set(contract.enum('ConceptStatus')))
-        if unlisted:
-            raise BuildError(
-                f'the release Concept_Status-enum lists {", ".join(map(repr, unlisted))}, which the contract'
-                + "'s ConceptStatus does not: add it to spec/openapi.yaml first"
-            )
 
 
 def _read_description(element: Element, release: _Release) -> None:
@@ -585,9 +589,13 @@ def _check_value(code: str, prop: str, value: str, release: _Release) -> None:
 
 def _check_status(code: str, status: str, release: _Release) -> None:
     if release.statuses is None:
-        raise BuildError(f'{code}: has status {status!r}, but the release declares no Concept_Status-enum')
+        raise BuildError(
+            f'{code}: has status {status!r}, but the release {release.version} declares no Concept_Status-enum'
+        )
     if status not in release.statuses:
-        raise BuildError(f'{code}: status {status!r} is not in the release Concept_Status-enum')
+        raise BuildError(
+            f'{code}: status {status!r} is not in the Concept_Status-enum of the release {release.version}'
+        )
 
 
 def _read_axiom(element: Element, release: _Release) -> None:

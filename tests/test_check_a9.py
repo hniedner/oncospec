@@ -201,11 +201,12 @@ def second_page(url: str) -> bool:
 
 
 def flip(body: Body) -> None:
-    body['members'][10]['active'] = not body['members'][10].get('active', True)
+    member = body['members'][10]
+    member['stage'] = 'retired' if member.get('stage') == 'active' else 'active'
 
 
 PAGE_EDITS: Final[dict[str, tuple[Edit, str]]] = {
-    'active': (flip, 'members differs'),
+    'stage': (flip, 'members differs'),
     'an item dropped': (lambda body: body['members'].pop(), 'members differs'),
     'the total': (lambda body: body.update(total=206), 'total 206'),
     'the id': (lambda body: body.update(id=LARGEST), 'id differs'),
@@ -258,7 +259,7 @@ def test_a_member_served_on_two_pages_fails_though_the_total_holds(check: Run) -
 
     def change(url: str, _times: int, body: Body) -> tuple[int, Body]:
         if second_page(url):
-            body['members'][-1] = {'code': 'C50', 'name': 'Name of C50', 'active': True}
+            body['members'][-1] = {'code': 'C50', 'name': 'Name of C50', 'stage': 'active'}
         return 200, body
 
     check.front.change = change

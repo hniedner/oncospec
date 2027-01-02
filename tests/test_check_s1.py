@@ -134,15 +134,21 @@ def _no_time(_seconds: float) -> None:
     pass
 
 
-@pytest.fixture
-def check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Run]:
-    fake = Fake()
-    fake.state(tmp_path, state())
+def front_of(fake: Fake, monkeypatch: pytest.MonkeyPatch) -> Front:
+    """The service in front of `fake`, and a check that draws few questions and takes no pause."""
     front = Front(fake)
     front.MOST = 10_000  # pyright: ignore[reportAttributeAccessIssue] - a run here asks more than the other checks do
     monkeypatch.setattr(check_a8, 'SAMPLE', a8.FEW)
     monkeypatch.setattr(check_a8, 'PLURALS', a8.FEW)
     monkeypatch.setattr(check_s1, 'sleep', _no_time)
+    return front
+
+
+@pytest.fixture
+def check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Run]:
+    fake = Fake()
+    fake.state(tmp_path, state())
+    front = front_of(fake, monkeypatch)
     get = check_a4.Client.get
 
     def clocked(client: check_a4.Client, path: str) -> tuple[int, Any, float]:

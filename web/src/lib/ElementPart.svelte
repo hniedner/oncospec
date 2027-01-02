@@ -1,49 +1,35 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { Release } from './address';
-	import ConceptLink from './ConceptLink.svelte';
-	import { primaryFirst, type StructuredConcept } from './element';
-	import { releaseName } from './address';
+	import ConceptEntries from './ConceptEntries.svelte';
+	import type { StructuredConcept } from './element';
+	import type { Part } from './part.svelte';
+	import PartLost from './PartLost.svelte';
 
 	interface Props {
 		release: Release;
 		/** What the part is: "Object class". */
 		title: string;
+		/** The read of the part; where it did not come the part says so. */
+		read: Part<unknown>;
 		/** The part; nothing where the data element has none. */
 		part: { longName?: string; preferredName?: string } | undefined;
 		concepts: readonly StructuredConcept[] | undefined;
 		children?: Snippet;
 	}
-	let { release, title, part, concepts, children }: Props = $props();
+	let { release, title, read, part, concepts, children }: Props = $props();
 	const id = $props.id();
 </script>
 
 <section class="part" aria-labelledby={id}>
-	<h2 {id}>{title}</h2>
-	{#if part}
+	<h2 {id} tabindex="-1">{title}</h2>
+	{#if !read.came}
+		<PartLost part={read} what="The {title.toLowerCase()}" />
+	{:else if part}
 		<p class="text"><strong>{part.longName ?? part.preferredName ?? 'without a name'}</strong></p>
 		{@render children?.()}
 		{#if concepts?.length}
-			<ul class="items">
-				{#each primaryFirst(concepts) as concept, at (at)}
-					{const { code, name, check, primary, system } = $derived(concept)}
-					<li>
-						{#if check && check.status !== 'absent'}
-							<ConceptLink {release} concept={{ code: code.trim(), name }} />
-						{:else}
-							{name ?? code}
-						{/if}
-						{#if name}<code>{code}</code>{/if}
-						{#if primary}<span class="quiet">primary</span>{/if}
-						{#if check?.status === 'retired'}<span class="tag retired">Retired</span>{/if}
-						{#if check?.status === 'absent'}
-							<span class="quiet">not in {releaseName(release)}</span>
-						{:else if !check}
-							<span class="quiet">{system === 'unknown' ? 'terminology not stated' : system}</span>
-						{/if}
-					</li>
-				{/each}
-			</ul>
+			<ConceptEntries {release} {concepts} />
 		{:else}
 			<p class="quiet">The export names no concept.</p>
 		{/if}

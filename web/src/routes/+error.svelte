@@ -35,7 +35,7 @@
 		const { code, item } = page.params;
 		const text = searchedText(page.url);
 		if (item && isItem(item)) return elementPath(release, item);
-		if (text) return searchPath(release, text, 'side', switchesOf(page.url));
+		if (text) return searchPath(release, text, switchesOf(page.url));
 		return code && isCode(code) ? conceptPath(release, code) : startPath(release);
 	};
 </script>

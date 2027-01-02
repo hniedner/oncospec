@@ -23,9 +23,9 @@ test('a data element whose record names no parts is shown without them, and none
 	expect(shown).toMatchObject({
 		kind: 'element',
 		exported: '2026-07-01',
-		parts: { objectClass: undefined, property: undefined, valueDomain: undefined },
-		attribution: undefined
+		parts: { objectClass: { came: true }, property: { came: true }, valueDomain: { came: true } }
 	});
+	expect(shown.kind === 'element' && [shown.parts.objectClass.value, shown.credit()]).toEqual([undefined, undefined]);
 	expect(asked).toEqual(['/registry/data-elements/1@1?view=full']);
 });
 

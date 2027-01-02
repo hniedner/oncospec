@@ -325,7 +325,7 @@ def _renamed(body: Body) -> None:
 
 
 def _not_active(body: Body) -> None:
-    _first(body)['concept']['active'] = False
+    _first(body)['concept']['stage'] = 'retired'
 
 
 def _invented_name(body: Body) -> None:
@@ -762,15 +762,15 @@ type Summary = Callable[[str, dict[str, object] | None], dict[str, object]]
 
 
 def _all_active(summary: Summary) -> Summary:
-    return lambda code, document: {**summary(code, document), **({} if document is None else {'active': True})}
+    return lambda code, document: {**summary(code, document), **({} if document is None else {'stage': 'active'})}
 
 
 def _none_active(summary: Summary) -> Summary:
-    return lambda code, document: {**summary(code, document), **({} if document is None else {'active': False})}
+    return lambda code, document: {**summary(code, document), **({} if document is None else {'stage': 'retired'})}
 
 
 def _active_without_a_concept(summary: Summary) -> Summary:
-    return lambda code, document: {**summary(code, document), **({'active': True} if document is None else {})}
+    return lambda code, document: {**summary(code, document), **({'stage': 'active'} if document is None else {})}
 
 
 WRONG_FLAGS: Final[dict[str, Callable[[Summary], Summary]]] = {
@@ -781,13 +781,13 @@ WRONG_FLAGS: Final[dict[str, Callable[[Summary], Summary]]] = {
 
 
 @pytest.mark.parametrize('wrong', WRONG_FLAGS.values(), ids=WRONG_FLAGS.keys())
-def test_an_active_flag_that_disagrees_with_the_release_fails_though_the_services_own_summary_says_so(
+def test_a_stage_that_disagrees_with_the_release_fails_though_the_services_own_summary_says_so(
     check: Run, monkeypatch: pytest.MonkeyPatch, wrong: Callable[[Summary], Summary]
 ) -> None:
-    """Given the service's item summary giving `active` otherwise than D23 reads it from the release (true exactly
-    without `owl:deprecated`, and no flag where the state holds no concept), for every code that imports it, when the
-    check runs, then it exits 1 with failures: the check's expected flag is its own reading, not the service's. The
-    state's other ends include the deprecated GONE and the code ABSENT without a concept."""
+    """Given the service's item summary giving `stage` otherwise than D45 reads it from the release (`retired` for
+    `owl:deprecated`, `active` without it, and none where the state holds no concept), for every code that imports it,
+    when the check runs, then it exits 1 with failures: the check's expected flag is its own reading, not the
+    service's. The state's other ends include the deprecated GONE and the code ABSENT without a concept."""
     broken = wrong(hierarchy.item_summary)
     for module in (hierarchy, relationships, check_a5):
         monkeypatch.setattr(module, 'item_summary', broken, raising=False)

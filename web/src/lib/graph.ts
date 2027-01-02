@@ -1,4 +1,4 @@
-import type { Item } from './concept';
+import { STAGE_WORDS, type Item } from './concept';
 
 /** How many of a concept's children are drawn at first and by an opening: with these every name is written (#118). */
 export const FIRST_CHILDREN = 40;
@@ -6,7 +6,7 @@ export const FIRST_CHILDREN = 40;
 export const MOST = 500;
 
 /** What the graph knows of a concept. */
-export type Subject = Readonly<Pick<Item, 'code' | 'name' | 'active' | 'deprecated' | 'childCount'>>;
+export type Subject = Readonly<Pick<Item, 'code' | 'name' | 'stage' | 'deprecated' | 'childCount'>>;
 
 export type Look = 'this' | 'parent' | 'branch' | 'leaf';
 export interface Node {
@@ -47,7 +47,8 @@ function lookOf({ code, childCount }: Subject, home: Home): Look | undefined {
 
 export function nodeOf(concept: Subject, home: Home): Node {
 	const name = concept.name ?? concept.code;
-	const label = concept.deprecated ? `${name} (Retired)` : name;
+	const past = concept.stage && concept.stage !== 'active';
+	const label = past ? `${name} (${STAGE_WORDS[concept.stage]})` : name;
 	return { id: concept.code, label, type: lookOf(concept, home), data: concept };
 }
 

@@ -16,7 +16,6 @@ const props = {
 	),
 	release: { terminology: 'ncit', version: '26.09d', current: true },
 	named: 'C9',
-	view: 'side' as const,
 	total: 0,
 	filtered: false,
 	large: false,

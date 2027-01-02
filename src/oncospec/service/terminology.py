@@ -28,6 +28,7 @@ from oncospec.service.reads import listed
 from oncospec.service.reads import readable
 from oncospec.service.reads import state_answer
 from oncospec.service.reads import within
+from oncospec.stages import stage
 
 if TYPE_CHECKING:
     import asyncpg
@@ -73,6 +74,7 @@ def concept_view(document: dict[str, object], view: str) -> dict[str, object]:
     concept |= {member: values for member, values in lists.items() if values}
     if any(entry['code'] == _DEPRECATED for entry in entries):  # the builder serves only `true`
         concept['deprecated'] = True
+    concept['stage'] = stage((entry['code'], entry['value']) for entry in entries)
     if view == 'full':
         concept['synonyms'] = [entry for entry in entries if entry['code'] in _SYNONYMS]
         concept['definitions'] = [entry for entry in entries if entry['code'] in _DEFINITIONS]

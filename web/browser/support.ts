@@ -74,7 +74,8 @@ export const treeRow = (page: Page, name: string) =>
 		.getByRole('tree')
 		.getByRole('treeitem', { name: rowName(name) });
 
-const SAID = '(?:this concept|a top concept|chosen|Retired|[\\d,]+ child(?:ren)?|no children|Reading…)';
+const SAID =
+	'(?:this concept|a top concept|chosen|Deprecated|Obsolete|Retired|Header, not for coding|Provisional|Pending Approval|[\\d,]+ child(?:ren)?|no children|Reading…)';
 
 /** The accessible name of a concept's row in the tree. */
 export const rowName = (name: string) => {
@@ -163,7 +164,7 @@ function indexed({ concepts }: World) {
 			code,
 			...(name === undefined ? {} : { name }),
 			...(retired ? { deprecated: true as const } : {}),
-			active: !retired,
+			stage: retired ? ('retired' as const) : ('active' as const),
 			childCount: below.get(code)?.length ?? 0
 		};
 	};

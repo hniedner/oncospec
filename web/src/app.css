@@ -9,6 +9,8 @@
 	--accent: light-dark(#006a9e, #6fc0ea);
 	--on-accent: light-dark(#ffffff, #121212);
 	--retired: light-dark(#a3261c, #f49a92);
+	--included: light-dark(#d5e7f1, #173a4d);
+	--phased: light-dark(#7a4b00, #e8b45c);
 	--retired-soft: light-dark(#fdecea, #3a1d1b);
 
 	/* SvelteDT's colours and shapes, from the page's own */
@@ -182,6 +184,13 @@ button {
 	font-size: 0.85rem;
 }
 
+.deprecated,
+.obsolete {
+	border-color: var(--phased);
+	color: var(--phased);
+	font-weight: 600;
+}
+
 .retired {
 	border-color: var(--retired);
 	color: var(--retired);
@@ -198,12 +207,6 @@ button {
 
 .text {
 	max-width: 85ch;
-}
-
-.halves {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
-	gap: 0 2rem;
 }
 
 /* The parts of a data element, of equal rank. */
@@ -226,10 +229,6 @@ button {
 }
 
 /* Folded, the hierarchy is its heading alone, below the rest. It stays in the page, so what was opened in it stays so. */
-.halves.folded {
-	display: block;
-}
-
 .folded > .hierarchy > :not(h2) {
 	display: none;
 }
@@ -273,6 +272,10 @@ button {
 	border: 1px solid var(--line);
 	border-radius: 0.5rem;
 	background: var(--surface);
+}
+
+.pane .tree {
+	border: 0;
 }
 
 /* On the start page the window scrolls, and no box in it. */
@@ -402,6 +405,73 @@ summary h2 {
 	display: inline;
 }
 
+/* A concept that is no longer for new use, in a record that names it: the word first, then an outline and a colour. */
+.items .past {
+	margin: 0.2rem 0;
+	padding: 0.3rem 0.6rem;
+	border: 2px solid var(--phased);
+	border-radius: 0.4rem;
+	color: inherit;
+	font-weight: 400;
+}
+
+.items .past.retired {
+	border-color: var(--retired);
+	background: var(--retired-soft);
+}
+
+.past > .stage {
+	display: block;
+	color: var(--phased);
+}
+
+.past.retired > .stage {
+	color: var(--retired);
+}
+
+.past > .next {
+	display: block;
+	margin-top: 0.2rem;
+	font-size: 0.9rem;
+}
+
+.uses {
+	overflow: auto;
+}
+
+:is(.values, .uses) table {
+	width: 100%;
+	border-collapse: collapse;
+	background: var(--surface);
+}
+
+:is(.values, .uses) :is(th, td) {
+	padding: 0.3rem 0.75rem;
+	border: 1px solid var(--line);
+	text-align: start;
+	vertical-align: top;
+}
+
+:is(.values, .uses) tbody th {
+	font-weight: 400;
+}
+
+.values th:first-child {
+	width: 22%;
+}
+
+.values th:last-child {
+	width: 36%;
+}
+
+.values .items {
+	margin: 0;
+}
+
+.values .items li:not(.past) {
+	padding: 0;
+}
+
 .inline li:not(:last-child)::after {
 	content: ' · ';
 }
@@ -419,7 +489,7 @@ summary h2 {
 }
 
 /* Beside it stands the button that makes the part small again. */
-.large > .parents {
+.large > .above {
 	flex: none;
 	margin-inline-end: 2.5rem;
 }
@@ -536,7 +606,7 @@ summary h2 {
 	scroll-margin-block: 0.5rem; /* brought into view, its focus ring is not cut */
 }
 
-.relations .row {
+.pane .row {
 	align-items: baseline;
 }
 
@@ -556,14 +626,7 @@ summary h2 {
 	font-weight: 700;
 }
 
-.stated {
-	padding: 0.75rem;
-	border: 1px solid var(--line);
-	border-radius: 0.5rem;
-	background: var(--surface);
-}
-
-.relations code {
+.pane.table code {
 	margin-inline-start: 0.5rem;
 }
 
@@ -612,20 +675,24 @@ summary h2 {
 	z-index: 1; /* its ring lies over the neighbours */
 }
 
-/* The chosen one is told by more than colour: a thick line under its picture. */
-.arrangements svg {
-	display: block;
-	width: 1.5rem;
-	height: 1.4rem;
-	padding-bottom: calc(0.1rem + 3px);
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 1.4;
+.steps {
+	flex-wrap: wrap;
+	margin-inline-start: 0;
 }
 
-.arrangements [aria-pressed='true'] svg {
-	padding-bottom: 0.1rem;
-	border-bottom: 3px solid;
+.steps button {
+	padding: 0.3rem 0.75rem;
+}
+
+/* A step shows the ones before it too. */
+.steps .included {
+	background: var(--included);
+}
+
+/* The chosen one is told by more than colour. */
+.steps button[aria-pressed='true'] {
+	font-weight: 600;
+	text-decoration: underline;
 }
 
 /* Seen only while it has the focus. */
@@ -713,25 +780,16 @@ button[aria-disabled='true'] {
 	margin-inline-end: 2.5rem;
 }
 
-.hierarchy > .enlarge {
-	inset: 1rem 0 auto auto;
-}
-
-/* Beside the filter stands the button. */
-.pane.table .sdt > :where(.sdt-search, span, button) {
-	margin-inline-end: 2.5rem;
-}
-
 /* Small windows: the panes stand one below the other at their own height, and the page scrolls. */
-.panes {
+.panes,
+.pair {
 	display: flex;
 	flex-direction: column;
 	gap: 0.75rem;
-	margin-top: 0.5rem;
 }
 
-.panes[data-view='graph-table'] {
-	flex-direction: column-reverse; /* the page's order, and Tab's, stays table before graph */
+.panes {
+	margin-top: 0.5rem;
 }
 
 .pane {
@@ -743,30 +801,127 @@ button[aria-disabled='true'] {
 	background: var(--surface);
 }
 
+.pane > h2,
+.pane h3,
+.pane > section:first-child > h2 {
+	margin-top: 0;
+}
+
+/* The pane's button stands at the end of its first line. */
+.pane > h2,
+.pane > .row:has(h2),
 .pane h3 {
-	margin: 0 2.5rem 0 0;
+	margin-inline-end: 2.5rem;
+}
+
+.pane .row > h2,
+.pane h3 {
+	margin-block: 0;
+}
+
+.pane h3 {
 	font-size: 1rem;
 }
 
-.panes[data-view='table'] > .graph,
-.panes[data-view='graph'] > .table,
-.divider {
+/* The relations of a group stand in the pane as the parents and children do. */
+.stated {
+	display: contents;
+}
+
+.grip,
+.reset {
 	display: none;
 }
 
-@media (width >= 900px) and (height >= 600px) {
+@media screen and (width >= 900px) and (height >= 600px) {
+	/* What the window leaves below the header and a title of the usual three lines. In a low window the page scrolls. */
 	.panes {
-		height: min(35rem, 100vh);
+		height: max(34rem, 100dvh - 12.5rem);
 		gap: 0;
+		font-size: 0.875rem; /* four panes share one window: each line that is saved shows a row more */
+		--sdt-cell-padding-block: 0.2rem;
 	}
 
-	.panes[data-view='side'] {
+	.pane :is(h2, .quiet, code) {
+		font-size: inherit;
+	}
+
+	.pane > section > h2,
+	.pane > .row > h2,
+	.pane > h2 {
+		font-size: 1rem;
+	}
+
+	.pane :is(button, input[type='search']):not(.fold, .skip) {
+		min-height: 1.75rem;
+		padding-block: 0.05rem;
+	}
+
+	/* The filter stands in the heading's line where that has room for both. */
+	.pane.table {
+		container-type: inline-size;
+	}
+
+	@container (width >= 36rem) {
+		.pane.table:not(.large) .sdt {
+			position: static;
+		}
+
+		.pane.table:not(.large) .sdt > .sdt-search {
+			position: absolute;
+			inset: 0.4rem 2.75rem auto auto;
+			margin: 0;
+		}
+
+		.pane.table:not(.large) .sdt input[type='search'] {
+			width: 8rem;
+		}
+	}
+
+	@container (width >= 42rem) {
+		.pane.table:not(.large) .sdt input[type='search'] {
+			width: 13rem;
+		}
+	}
+
+	.groups {
+		flex-basis: 100%;
+		margin-inline-end: -2.5rem; /* below the pane's button, not beside it */
+	}
+
+	.groups button {
+		padding-inline: 0.45rem;
+	}
+
+	.pane .enlarge {
+		width: 1.75rem;
+	}
+
+	.pane .row {
+		gap: 0.25rem 0.4rem;
+	}
+
+	.pane .sdt-pager {
+		margin-block: 0.35rem 0;
+	}
+
+	/* Narrow panes wrap their lines: with the height of the others they would show no row of the table. */
+	@media (width < 1100px) {
+		.panes {
+			height: max(44rem, 100dvh - 12.5rem);
+		}
+	}
+
+	/* Each grip writes its share on its parent (Grip.svelte): `--above` on `.panes`, `--left` on its `.pair`. */
+	.pair {
+		flex: calc(1 - var(--above)) 1 0;
 		flex-direction: row;
+		gap: 0;
+		min-height: 0;
 	}
 
-	.panes[data-view='graph-table'],
-	.panes[data-view='table-graph'] {
-		height: min(47.5rem, 100vh);
+	.pair:first-child {
+		flex-grow: var(--above);
 	}
 
 	.pane {
@@ -774,40 +929,73 @@ button[aria-disabled='true'] {
 		overflow: auto;
 	}
 
-	/* The left or upper pane has its share of what the divider leaves, the other the rest. */
+	/* The left pane has its share of what the grip leaves, the other the rest. */
 	.pane.first {
-		flex: 0 0 calc((100% - 1.5rem) * var(--first));
+		flex: 0 0 calc((100% - 1.5rem) * var(--left));
 	}
 
-	/* The table scrolls within its pane, between its filter and its pager. */
+	.pair.folded {
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+
+	.folded > .hierarchy {
+		flex: none;
+	}
+
+	/* The tree and the table scroll within their panes, below what stands over them. */
+	.hierarchy,
 	.pane.table {
 		display: flex;
 		flex-direction: column;
+	}
+
+	.hierarchy > *,
+	.pane.table > * {
+		flex: none;
+	}
+
+	.hierarchy > .tree {
+		flex: 1 1 0;
+		min-height: 5rem;
+		max-height: none;
+	}
+
+	.hierarchy > p {
+		margin-block: 0.25rem;
+	}
+
+	.pane.table {
 		padding-inline: 0.25rem; /* at its narrowest it leaves the table 240 px */
 	}
 
-	.pane.table > .sdt {
+	.pane.table > :not(.sdt, .stated) {
+		margin-inline-start: 0.5rem;
+	}
+
+	.pane.table .sdt {
 		flex: 1 1 0;
 		flex-flow: column;
 		min-height: 0;
 	}
 
-	.pane.table > .sdt > * {
+	.pane.table .sdt > * {
 		flex: none;
 		align-self: stretch;
 	}
 
-	.pane.table > .sdt > :where(.sdt-search, .sdt-button, span, button) {
+	.pane.table .sdt > :where(.sdt-search, .sdt-button, span, button) {
 		align-self: flex-end;
 	}
 
-	.pane.table > .sdt > .sdt-region {
+	.pane.table .sdt > .sdt-region {
 		flex: 1 1 0;
 		min-height: 3rem;
-		overflow-anchor: none; /* rows that wrap anew as the divider moves do not move the place */
+		overflow-anchor: none; /* rows that wrap anew as the grip moves do not move the place */
 	}
 
-	.pane.table .sdt-region:focus-visible {
+	.pane.table .sdt-region:focus-visible,
+	.details:focus-visible {
 		outline-offset: -3px; /* the pane would cut a ring outside */
 	}
 
@@ -828,13 +1016,13 @@ button[aria-disabled='true'] {
 	.concept-graph > .legend {
 		order: -1;
 		min-height: 1.75rem;
-		margin: -1.75rem 2.5rem 0 4rem;
-		font-size: 0.8rem;
+		margin: -1.75rem 2.5rem 0 3.5rem;
+		font-size: 0.75rem;
 	}
 
 	.concept-graph > .told {
 		flex: none;
-		min-height: 5rem;
+		min-height: 3.75rem;
 	}
 
 	/* In half a pane the names need smaller letters: with the usual ones a third of 16 large concepts lost names (#118). */
@@ -844,43 +1032,63 @@ button[aria-disabled='true'] {
 		}
 	}
 
-	/* In a wide pane what is told of a chosen concept is one line. */
-	@container (width >= 50rem) {
-		.concept-graph > .told {
-			min-height: 3.75rem;
-		}
-	}
-
 	.concept-graph > .drawing {
 		--skg-height: 100%;
 		flex: 1 1 0;
 		min-height: 14rem;
 	}
 
-	.divider {
-		display: grid;
+	.reset {
+		display: inline-block;
+	}
+
+	.grip {
+		display: flex;
 		flex: 0 0 1.5rem;
-		place-items: center;
+		align-items: center;
+		justify-content: space-around; /* the line has a mark under each of the two pairs */
 		cursor: row-resize;
 		touch-action: none; /* a finger moves it, and does not scroll */
 		user-select: none;
 	}
 
-	.divider::after {
-		content: '';
+	.grip::before,
+	.grip::after {
 		width: 2.75rem;
 		height: 4px;
 		border-radius: 2px;
 		background: var(--edge);
+		content: '';
 	}
 
-	.panes[data-view='side'] > .divider {
+	@media (forced-colors: active) {
+		.grip::before,
+		.grip::after {
+			background: CanvasText;
+		}
+	}
+
+	.grip.upright {
+		justify-content: center;
 		cursor: col-resize;
 	}
 
-	.panes[data-view='side'] > .divider::after {
+	.grip.upright::before {
+		content: none;
+	}
+
+	.grip.upright::after {
 		width: 4px;
 		height: 2.75rem;
+	}
+}
+
+/* Printed, nothing is cut. */
+@media print {
+	.pane .tree,
+	.pane .sdt-region {
+		overflow: visible;
+		max-height: none;
 	}
 }
 
@@ -911,22 +1119,18 @@ button[aria-disabled='true'] {
 	inset: 0.4rem 0.75rem auto auto;
 }
 
-.pane.table > .enlarge {
-	top: 1rem; /* on the filter's line */
-}
-
-.large > .sdt {
+.large .sdt {
 	flex: 1 1 0;
 	flex-flow: column;
 	min-height: 15rem; /* in a low window the tile scrolls */
 }
 
-.large > .sdt > * {
+.large .sdt > * {
 	flex: none;
 	align-self: stretch;
 }
 
-.large > .sdt > .sdt-region {
+.large .sdt > .sdt-region {
 	flex: 1 1 0;
 	min-height: 6rem;
 }

@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
 import { complaints } from './support';
@@ -85,12 +86,19 @@ function weighed(page: Page): (kind: 'script' | 'stylesheet') => Promise<number>
 
 test('scripts and styles stay within the design sheet: 100 kB and 20 kB, compressed', async ({ page }) => {
 	const total = weighed(page);
+	// The relations of a group, where no graph is drawn: their own script, which only they load, is left out.
+	const build = new URL('../build/', import.meta.url);
+	const own = readdirSync(build, { recursive: true, encoding: 'utf8' })
+		.filter((file) => file.endsWith('.js'))
+		.map((file) => readFileSync(new URL(file, build)))
+		.filter((script) => script.includes('Table of relations'));
+	expect(own).toHaveLength(1);
 
-	await page.goto('/ncit@99.02b/concepts/C15?view=table', { waitUntil: 'networkidle' });
+	await page.goto('/ncit@99.02b/concepts/C620?group=roles', { waitUntil: 'networkidle' });
 
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ewing Sarcoma');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Linked Lesion');
 	await expect(page.getByRole('table')).toBeVisible(); // the weight is that of the page with its table
-	const scripts = await total('script');
+	const scripts = (await total('script')) - gzipSync(own[0] ?? '').length;
 	expect(scripts).toBeGreaterThan(20_000); // the scripts were seen at all
 	expect(scripts).toBeLessThanOrEqual(100_000);
 	expect(await total('stylesheet')).toBeLessThanOrEqual(20_000);
@@ -98,14 +106,14 @@ test('scripts and styles stay within the design sheet: 100 kB and 20 kB, compres
 
 test('the graph adds at most 200 kB of script, and the styles stay within 20 kB', async ({ page }) => {
 	const total = weighed(page);
-	await page.goto('/ncit@99.02b/concepts/C15?view=table', { waitUntil: 'networkidle' });
+	await page.goto('/ncit@99.02b/concepts/C620?group=roles', { waitUntil: 'networkidle' });
 	await expect(page.getByRole('table')).toBeVisible();
 	const before = await total('script');
 
-	await page.getByRole('button', { name: 'Side by side', exact: true }).click();
+	await page.getByRole('button', { name: /^Parents and children/ }).click();
 
 	// Its place is there at once; the script that draws comes after it.
-	await expect(page.getByRole('img', { name: /5 nodes, 4 edges$/ })).toHaveAttribute('aria-busy', 'false');
+	await expect(page.getByRole('img', { name: /\d+ nodes?, \d+ edges?$/ })).toHaveAttribute('aria-busy', 'false');
 	const added = (await total('script')) - before;
 	expect(added).toBeGreaterThan(20_000); // the graph's scripts were seen at all
 	expect(added).toBeLessThanOrEqual(200_000);

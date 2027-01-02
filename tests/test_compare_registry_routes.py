@@ -390,7 +390,7 @@ def test_a_scheme_a_row_names_twice_counts_once_and_one_without_a_name_stands_la
 
 
 def active(code: str) -> dict[str, object]:
-    return {'status': 'active', 'of': code}
+    return {'stage': 'active', 'of': code}
 
 
 def test_the_reader_keeps_text_as_written_and_leaves_out_what_is_blank(tmp_path: Path) -> None:
@@ -461,7 +461,7 @@ def test_a_service_that_answers_as_the_export_reads_passes(export_zip: Path, ser
         assert routes[f'B7 {name}'] == {'compared': 1, 'equal': 1}
     assert report['release'] == f'ncit@{FIXTURE_VERSION}'
     assert report['notCompared'] == list(cr.NOT_COMPARED)
-    assert report['references'] == {'absent': 448, 'active': 2}
+    assert report['references'] == {'absent': 456, 'active': 2}
     parts = {'value-domains': 31, 'data-element-concepts': 36, 'object-classes': 33, 'properties': 33}
     assert report['sample']['parts'] == {**parts, 'value-meanings': 110}
     assert (report['sample']['dataElements'], report['rows'], report['repeatedPairs']) == (36, 38, 2)
@@ -485,7 +485,7 @@ def first_concept(body: dict[str, Any]) -> dict[str, Any] | None:
 
 def checked_otherwise(body: dict[str, Any]) -> None:
     if (concept := first_concept(body)) is not None and 'check' in concept:
-        concept['check'] = {'status': 'retired'}
+        concept['check'] = {'stage': 'retired'}
 
 
 def reversed_values(body: dict[str, Any]) -> None:
@@ -830,7 +830,7 @@ class Terminology(cr.Service):
         return self.replaced
 
 
-RETIRED: tuple[int, object] = (200, {'concept': {'code': 'C1', 'deprecated': True}})
+RETIRED: tuple[int, object] = (200, {'concept': {'code': 'C1', 'deprecated': True, 'stage': 'retired'}})
 UNASKED: tuple[int, object] = (500, {})
 UNAVAILABLE: tuple[int, object] = (503, {})
 
@@ -841,9 +841,9 @@ def test_a_retired_code_is_told_with_what_replaced_it_and_the_history_s_licence(
 
     check = release.check('C1')
 
-    assert check == {'status': 'retired', 'replacements': [{'code': 'C2'}]}
+    assert check == {'stage': 'retired', 'replacements': [{'code': 'C2'}]}
     assert release.against([{'check': check}])['license'] == 'history'
-    assert release.against([{'check': {'status': 'active'}}])['license'] == 'plain'
+    assert release.against([{'check': {'stage': 'active'}}])['license'] == 'plain'
 
 
 def test_the_replacements_of_a_retired_code_are_asked_of_the_service_itself(served: str) -> None:
@@ -853,21 +853,22 @@ def test_the_replacements_of_a_retired_code_are_asked_of_the_service_itself(serv
 
     check = release.check('C15368')
 
-    assert check == {'status': 'retired', 'replacements': [{'code': 'C49236', 'action': 'merge', 'date': '2006-02-24'}]}
+    merged = {'code': 'C49236', 'action': 'merge', 'date': '2006-02-24'}
+    assert check == {'name': 'Treatment', 'stage': 'retired', 'replacements': [merged]}
     assert release.against(check)['license'] == release.history_license != release.license
 
 
 def test_a_release_without_a_history_file_names_no_replacements() -> None:
     release = cr.Release(Terminology(RETIRED, (404, {'type': '/problems/history-not-published'})))
 
-    assert release.check('C1') == {'status': 'retired'}
+    assert release.check('C1') == {'stage': 'retired'}
 
 
 def test_a_code_the_release_lacks_is_absent_and_one_it_holds_is_active() -> None:
     absent = cr.Release(Terminology((404, {'type': '/problems/unknown-concept'}), UNASKED))
-    held = cr.Release(Terminology((200, {'concept': {'code': 'C1'}}), UNASKED))
+    held = cr.Release(Terminology((200, {'concept': {'code': 'C1', 'stage': 'active'}}), UNASKED))
 
-    assert (absent.check('C1'), held.check('C1')) == ({'status': 'absent'}, {'status': 'active'})
+    assert (absent.check('C1'), held.check('C1')) == ({'stage': 'absent'}, {'stage': 'active'})
 
 
 @pytest.mark.parametrize(

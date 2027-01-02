@@ -1,0 +1,257 @@
+{
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpus": 16,
+    "load": {
+      "start": [
+        21.35498046875,
+        20.94677734375,
+        20.6123046875
+      ],
+      "before": [
+        19.0849609375,
+        20.41357421875,
+        20.4287109375
+      ],
+      "after": [
+        13.96142578125,
+        18.99072265625,
+        19.908203125
+      ]
+    }
+  },
+  "states": {
+    "ncit": "26.09d",
+    "cadsr": "2026-07-01"
+  },
+  "passes": 2,
+  "seed": 205,
+  "used_codes": 62541,
+  "queries": [
+    {
+      "code": "C16960",
+      "chosen": [
+        "widest object class"
+      ],
+      "total": 5061,
+      "pages": 51,
+      "first_ms": 58.45,
+      "n": 102,
+      "p50": 17.69,
+      "p95": 22.75,
+      "p99": 23.48,
+      "max": 23.57
+    },
+    {
+      "code": "C25338",
+      "chosen": [
+        "widest property"
+      ],
+      "total": 5793,
+      "pages": 58,
+      "first_ms": 34.09,
+      "n": 116,
+      "p50": 19.1,
+      "p95": 29.62,
+      "p99": 33.02,
+      "max": 37.35
+    },
+    {
+      "code": "C25704",
+      "chosen": [
+        "widest representation"
+      ],
+      "total": 12381,
+      "pages": 124,
+      "first_ms": 61.23,
+      "n": 248,
+      "p50": 35.02,
+      "p95": 46.91,
+      "p99": 52.04,
+      "max": 54.01
+    },
+    {
+      "code": "C49487",
+      "chosen": [
+        "widest value meaning"
+      ],
+      "total": 19002,
+      "pages": 191,
+      "first_ms": 102.98,
+      "n": 382,
+      "p50": 44.58,
+      "p95": 64.88,
+      "p99": 71.69,
+      "max": 74.61
+    },
+    {
+      "code": "C3099",
+      "chosen": [
+        "widest otherwise labelled"
+      ],
+      "total": 0,
+      "pages": 1,
+      "first_ms": 5.64,
+      "n": 2,
+      "p50": 2.92,
+      "p95": 3.07,
+      "p99": 3.07,
+      "max": 3.07
+    },
+    {
+      "code": "C97641",
+      "chosen": [
+        "median"
+      ],
+      "total": 2,
+      "pages": 1,
+      "first_ms": 4.29,
+      "n": 2,
+      "p50": 2.58,
+      "p95": 2.69,
+      "p99": 2.69,
+      "max": 2.69
+    },
+    {
+      "code": "C103001",
+      "chosen": [
+        "drawn"
+      ],
+      "total": 5,
+      "pages": 1,
+      "first_ms": 4.91,
+      "n": 2,
+      "p50": 2.6,
+      "p95": 2.72,
+      "p99": 2.72,
+      "max": 2.72
+    },
+    {
+      "code": "C114150",
+      "chosen": [
+        "drawn"
+      ],
+      "total": 1,
+      "pages": 1,
+      "first_ms": 5.04,
+      "n": 2,
+      "p50": 2.51,
+      "p95": 2.67,
+      "p99": 2.67,
+      "max": 2.67
+    },
+    {
+      "code": "C158967",
+      "chosen": [
+        "drawn"
+      ],
+      "total": 1,
+      "pages": 1,
+      "first_ms": 4.9,
+      "n": 2,
+      "p50": 2.3,
+      "p95": 2.37,
+      "p99": 2.37,
+      "max": 2.37
+    },
+    {
+      "code": "C19342",
+      "chosen": [
+        "drawn"
+      ],
+      "total": 6,
+      "pages": 1,
+      "first_ms": 5.05,
+      "n": 2,
+      "p50": 2.47,
+      "p95": 2.59,
+      "p99": 2.59,
+      "max": 2.59
+    },
+    {
+      "code": "C122165",
+      "chosen": [
+        "drawn"
+      ],
+      "total": 31,
+      "pages": 1,
+      "first_ms": 5.81,
+      "n": 2,
+      "p50": 2.78,
+      "p95": 2.88,
+      "p99": 2.88,
+      "max": 2.88
+    },
+    {
+      "code": "C191943",
+      "chosen": [
+        "drawn"
+      ],
+      "total": 1,
+      "pages": 1,
+      "first_ms": 4.58,
+      "n": 2,
+      "p50": 2.31,
+      "p95": 2.42,
+      "p99": 2.42,
+      "max": 2.42
+    },
+    {
+      "code": "C117194",
+      "chosen": [
+        "drawn"
+      ],
+      "total": 1,
+      "pages": 1,
+      "first_ms": 4.24,
+      "n": 2,
+      "p50": 2.33,
+      "p95": 2.5,
+      "p99": 2.5,
+      "max": 2.5
+    },
+    {
+      "code": "C111297",
+      "chosen": [
+        "drawn"
+      ],
+      "total": 31,
+      "pages": 1,
+      "first_ms": 5.14,
+      "n": 2,
+      "p50": 2.67,
+      "p95": 2.75,
+      "p99": 2.75,
+      "max": 2.75
+    },
+    {
+      "code": "C186204",
+      "chosen": [
+        "drawn"
+      ],
+      "total": 2,
+      "pages": 1,
+      "first_ms": 6.9,
+      "n": 2,
+      "p50": 2.33,
+      "p95": 2.51,
+      "p99": 2.51,
+      "max": 2.51
+    },
+    {
+      "code": "C155879",
+      "chosen": [
+        "drawn"
+      ],
+      "total": 1,
+      "pages": 1,
+      "first_ms": 3.75,
+      "n": 2,
+      "p50": 2.35,
+      "p95": 2.5,
+      "p99": 2.5,
+      "max": 2.5
+    }
+  ],
+  "failures": []
+}

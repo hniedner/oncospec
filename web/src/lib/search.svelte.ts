@@ -1,6 +1,7 @@
 import type { components } from './api-types';
-import { isCode, type Release } from './address';
+import { isCode, STAGES, type Release, type Stage, type Switches } from './address';
 import { ProblemError, unless, type Api } from './api.svelte';
+import { definitionsOf } from './concept';
 import { Growing, type ListPage } from './growing.svelte';
 import { loadHistory } from './page';
 
@@ -57,6 +58,60 @@ export class Found {
 	}
 }
 
+/** What a search leaves out, by words: how many concepts at each stage, and those that have the text as their name. */
+export class LeftOut {
+	readonly stages: readonly Stage[];
+	/** The concepts at each stage with at least one of the words, once all numbers came. */
+	numbers = $state.raw<Partial<Record<Stage, number>>>();
+	failed = $state(false);
+	named = $state.raw<Hit[]>([]);
+
+	/** The release's own definitions of its statuses by their codes, once the reader asked for them and they came. */
+	meanings = $state.raw<Readonly<Record<string, string | undefined>>>();
+	meaningsFailed = $state(false);
+	readonly #api: Api;
+	readonly #at: string;
+
+	constructor(api: Api, release: Release, text: string, upto: Stage) {
+		this.#api = api;
+		this.#at = `/terminology/${release.terminology}@${release.version}/concepts`;
+		this.stages = STAGES.slice(STAGES.indexOf(upto) + 1);
+		void this.#read(api, release, text);
+	}
+
+	async #read(api: Api, release: Release, text: string): Promise<void> {
+		const path = wordsPath(release, text);
+		try {
+			const pages = await Promise.all(
+				this.stages.map((stage) => api.read<Schemas['SearchPage']>(`${path}&stage=${stage}`))
+			);
+			// A name equal to the text comes first, so the first page has it.
+			this.named = pages.flatMap(({ hits }) => hits.filter(({ name }) => name?.toLowerCase() === text.toLowerCase()));
+			this.numbers = Object.fromEntries(this.stages.map((stage, place) => [stage, pages[place]?.total ?? 0]));
+		} catch {
+			this.failed = true; // the results stand without it
+		}
+	}
+
+	async readMeanings(codes: readonly string[]): Promise<void> {
+		if (this.meanings) return;
+		this.meaningsFailed = false;
+		const read = (code: string) =>
+			unless('/problems/unknown-concept', this.#api.read<Schemas['ConceptAnswer']>(`${this.#at}/${code}`));
+		try {
+			const answers = await Promise.all(codes.map(read));
+			this.meanings = Object.fromEntries(
+				codes.map((code, place) => {
+					const concept = answers[place]?.concept;
+					return [code, concept && definitionsOf(concept).own[0]?.value];
+				})
+			);
+		} catch {
+			this.meaningsFailed = true;
+		}
+	}
+}
+
 const pageOf = (page: First): ListPage<Hit> => ({
 	items: page.hits,
 	total: 'offered' in page ? page.offered : page.total,
@@ -68,7 +123,15 @@ type Meant = Pick<Schemas['MeaningPage'], 'model' | 'texts'>;
 
 /** What stands on the page of a search: what was found, or why nothing was searched. */
 export type Outcome =
-	| { found: Found; ranking: string; attribution: string; meaning?: Meant | undefined }
+	| {
+			found: Found;
+			left: LeftOut;
+			ranking: string;
+			attribution: string;
+			meaning?: Meant | undefined;
+			/** The search by meaning was asked for and did not answer, so this one is by words alone. */
+			byWords?: boolean;
+	  }
 	| { found?: never; reason: 'no text' | 'not built' | 'refused' };
 export type Search = Outcome & { asked: string[] };
 
@@ -78,26 +141,45 @@ export type Search = Outcome & { asked: string[] };
  */
 const made: Record<string, Search | undefined> = {};
 
-const pathOf = ({ terminology, version }: Release, text: string, meaning: boolean) =>
-	meaning
+const wordsPath = ({ terminology, version }: Release, text: string) =>
+	`/terminology/${terminology}@${version}/concepts:search?q=${encodeURIComponent(text)}&match=any`;
+
+/** How a text is searched. */
+type Way = Pick<Switches, 'meaning' | 'upto'>;
+
+function pathOf(release: Release, text: string, { meaning, upto }: Way): string {
+	const { terminology, version } = release;
+	const shown = upto === 'retired' ? [] : STAGES.slice(0, STAGES.indexOf(upto) + 1); // all of them are no filter
+	const path = meaning
 		? `/semantic/search?q=${encodeURIComponent(text)}&types=concept&mode=hybrid&terminology=${terminology}@${version}`
-		: `/terminology/${terminology}@${version}/concepts:search?q=${encodeURIComponent(text)}&match=any`;
-
-export const heldSearch = (release: Release, text: string, meaning: boolean) => made[pathOf(release, text, meaning)];
-
-export async function loadSearch(api: Api, release: Release, text: string, meaning: boolean): Promise<Search> {
-	const path = pathOf(release, text, meaning);
-	const search = { ...(await outcome(api, text && path)), asked: api.asked };
-	made[path] = search.found && search;
-	return search;
+		: wordsPath(release, text);
+	return path + shown.map((stage) => `&stage=${stage}`).join('');
 }
 
-async function outcome(api: Api, path: string): Promise<Outcome> {
+export const heldSearch = (release: Release, text: string, way: Way) => made[pathOf(release, text, way)];
+
+export async function loadSearch(api: Api, release: Release, text: string, way: Way): Promise<Search> {
+	const path = pathOf(release, text, way);
+	const left = () => new LeftOut(api, release, text, way.upto);
+	try {
+		const search = { ...(await outcome(api, text && path, left)), asked: api.asked };
+		made[path] = search.found && search;
+		return search;
+	} catch (error) {
+		if (!way.meaning || !(error instanceof ProblemError) || error.type !== '/problems/search-unavailable') throw error;
+	}
+	// Not kept: the next visit asks by meaning again.
+	const found = await outcome(api, pathOf(release, text, { ...way, meaning: false }), left);
+	return { ...found, ...(found.found && { byWords: true }), asked: api.asked };
+}
+
+async function outcome(api: Api, path: string, leftOut: () => LeftOut): Promise<Outcome> {
 	if (!path) return { reason: 'no text' };
 	try {
 		const first = await api.read<First>(path);
 		const meaning = 'model' in first ? { model: first.model, texts: first.texts } : undefined;
-		return { found: new Found(api, first), ranking: first.ranking, attribution: first.license.attribution, meaning };
+		const { ranking, license } = first;
+		return { found: new Found(api, first), left: leftOut(), ranking, attribution: license.attribution, meaning };
 	} catch (error) {
 		const type = error instanceof ProblemError ? error.type : undefined;
 		if (type === '/problems/search-not-built') return { reason: 'not built' };

@@ -2,7 +2,7 @@ import { ProblemError } from './api.svelte';
 import type { Item } from './concept';
 import type { ListPage } from './growing.svelte';
 import type { components } from './api-types';
-import type { Group, Order } from './address';
+import type { StatedGroup, Order } from './address';
 
 /** A row of the table of a concept's parents and children. */
 export type Row = Readonly<Item & { relation: 'Parent' | 'Child' }>;
@@ -93,6 +93,6 @@ export function distinct(relationships: readonly Relationship[]): Relationship[]
 }
 
 export const within =
-	(group: Group) =>
+	(group: StatedGroup) =>
 	({ kind }: Relationship): boolean =>
 		group === 'others' || kind.type === (group === 'roles' ? 'role' : 'association');
