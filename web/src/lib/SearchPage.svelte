@@ -93,7 +93,7 @@
 	<Stages {release} {text} {switches} byMeaning={!!search.meaning} left={search.left} {hits} />
 	{#if search.byWords}
 		<p role="status">
-			The search by meaning did not answer just now. These concepts were found by words alone.
+			The search by meaning did not answer just now, so only the words were searched.
 			<button
 				type="button"
 				class="plain"

@@ -54,7 +54,7 @@ function section(answers: Record<string, object | Promise<object>>, group?: 'rol
 	});
 	const { unmount } = render(RelationsSection, {
 		release,
-		concept: { code: 'C9', name: 'Anatomy' },
+		concept: { code: 'C9', name: 'Anatomy', stage: 'active' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children: { items: [], total: 0, next: null },

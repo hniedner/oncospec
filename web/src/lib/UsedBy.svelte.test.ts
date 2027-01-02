@@ -26,7 +26,7 @@ function section(answer: (path: string) => Response | Promise<Response>) {
 	};
 	render(RelationsSection, {
 		release: { terminology: 'ncit', version: '26.09d', current: true },
-		concept: { code: 'C9', name: 'Anatomy' },
+		concept: { code: 'C9', name: 'Anatomy', stage: 'active' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children: { items: [], total: 0, next: null },
@@ -269,3 +269,24 @@ test.each([
 		expect(group.getAttribute('aria-pressed')).toBe('true');
 	}
 );
+
+test('the last press of "Show more" goes on at the first data element it brought', async () => {
+	section(served);
+	const more = await screen.findByRole('button', { name: 'Show 23 more' });
+	more.focus();
+
+	await fireEvent.click(more);
+
+	await waitFor(() => {
+		expect(document.activeElement?.textContent).toBe('Widget 101');
+	});
+});
+
+test('a next page that the changed export refuses is said to be that', async () => {
+	section((path) => (path === '/registry/next' ? problem('invalid-request', 400) : served(path)));
+
+	await fireEvent.click(await screen.findByRole('button', { name: 'Show 23 more' }));
+
+	expect((await screen.findByRole('alert')).textContent).toBe('caDSR’s export has changed since this list was read.');
+	expect(button('Load the page again')).toBeTruthy();
+});

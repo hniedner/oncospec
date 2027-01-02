@@ -6566,7 +6566,10 @@ components:
           description: >-
             `unequal-lists`: the export's lists of codes, origins and orders are not all of one length. A list as long as
             the list of codes is still paired with it, place by place; one of another length, or none at all, is not:
-            each code then stands without an order, or with the system `unknown` and its own limit `no-origin`.
+            each code then stands without an order, or with the system `unknown` and its own limit `no-origin`. One
+            exception is this project's own reading, not caDSR's: where every origin written is `NCI Thesaurus`, and
+            they are as many as the codes of NCI Thesaurus's form (`C` and digits, without a leading zero), those codes
+            have that origin. `origins` shows what the export wrote.
           type: 'array'
           minItems: 1
           items:

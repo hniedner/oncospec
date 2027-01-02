@@ -28,7 +28,7 @@
 
 	interface Props {
 		release: Release;
-		concept: Pick<Concept, 'code' | 'name' | 'deprecated'>;
+		concept: Pick<Concept, 'code' | 'name' | 'stage' | 'deprecated'>;
 		named: string;
 		/** Nothing where the list did not come; `lost` then says so. */
 		parents: ListPage<Item> | undefined;
@@ -75,6 +75,9 @@
 	// With what was chosen and read of the data elements, and the table's place, as they were left, after Back.
 	const here = untrack(() => conceptPath(release, of.code));
 	const uses = untrack(() => kept(`${here} uses`, () => new Uses(api, release, of.code)));
+	untrack(() => {
+		uses.asking.by(api);
+	});
 	const place = scrollPlace(`${here} table`);
 	onMount(() => {
 		void stated.count();
@@ -86,6 +89,7 @@
 				{
 					code: of.code,
 					name: of.name,
+					stage: of.stage,
 					deprecated: of.deprecated,
 					get childCount() {
 						return children?.total;
