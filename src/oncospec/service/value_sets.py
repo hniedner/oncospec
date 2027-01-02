@@ -3,7 +3,7 @@ A4's lists are and answered as they are (`hierarchy.list_answer`).
 
 A value set is a concept that is the target of at least one `A8` (Concept_In_Subset) association, or that holds `P372`
 (Publish_Value_Set) `Yes`; any other code is `unknown-value-set`. Its members are the codes whose `A8` association
-targets it, by code number, each item as A4's (A2's summary with `active`).
+targets it, by code number, each item as A4's (A2's summary).
 
 A cursor is bound to the value set and the release read: the JSON array ['members', terminology, version, value set,
 the last code served], each part checked by form, the code's number bounded by PostgreSQL's integer, before any part

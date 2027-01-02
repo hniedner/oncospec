@@ -13,7 +13,11 @@ types (A16), and the loaded states and the service's limits (P1, P5). For caDSR 
 versions (B2), its parts (value domain, data element concept, object class, property, value meaning) and what uses
 each (B3), the values of a value domain (B4), the concepts of parts and values checked against NCIt, the lists of
 contexts, statuses and classification schemes the export uses (B7), the data elements that use an NCIt concept (B6),
-and the data elements related to one, with their counts (B14). There is no completion yet and no release. The milestones on GitHub hold the plan. This is an
+and the data elements related to one, with their counts (B14). It also answers the search by words and meaning (S1,
+with `--meaning`). Six operations of the scope are not served yet: the maps of a concept to other terminologies (A10),
+completion of typed text (A15), a search for data elements by words or long name (B5), the use of a concept and its
+descendants in data elements (S4), finding the permissible value and concept of a stored value (S5), and the list of
+registry references that a release has retired or lacks (S7). There is no release yet. The milestones on GitHub hold the plan. This is an
 independent project; it is not an NCI service and holds no content of its own. Everything it serves is built from
 files that EVS and caDSR publish.
 
@@ -145,8 +149,8 @@ some seconds longer. A volume made before pgvector came with `compose.yaml` open
 The read-only role is made when the server's volume is first created (`db/init/10-reader.sh`). A volume made before
 the role existed lacks it: add the two `ONCOSPEC_READER_*` lines to `.env`, then recreate the volume with
 `docker compose down --volumes` and `up` again, and reload the states (the volume holds nothing that is not rebuilt
-from the state directories). Restart `oncospec serve` after that: a running one could give the old list of top
-concepts for a new state.
+from the state directories). Restart `oncospec serve` after that, so that it opens the search indexes of what is
+loaded now.
 
 The reader is read-only by privilege: in each database `db/reader.sql` runs in, it may connect, use the loader's schemas
 and read their tables, and nothing else (no temporary table, large object or advisory lock), and `db/reader-role.sql`

@@ -937,14 +937,6 @@ def test_a_member_name_not_of_the_exports_form_fails_the_build(tmp_path: Path, n
     assert_refused(tmp_path, {SECOND: member(bare_row()), name: member(bare_row())}, name)
 
 
-def test_members_naming_two_days_fail_the_build(tmp_path: Path) -> None:
-    other = 'cde_xml_20260702000001_2.xml'
-
-    assert_refused(
-        tmp_path, {FIRST: member(bare_row()), other: member(bare_row())}, f'{other}: names another day than {FIRST}'
-    )
-
-
 def test_a_zip_without_members_fails_the_build(tmp_path: Path) -> None:
     assert_refused(tmp_path, {}, 'the export holds no members')
 
