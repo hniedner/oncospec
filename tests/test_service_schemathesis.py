@@ -120,6 +120,18 @@ def _steered_release(query: dict[str, object], version: str) -> dict[str, object
     return query | {'terminology': f'ncit@{"current" if len(named) % 3 == 1 else version}'}
 
 
+def _steered_concept(query: dict[str, object], codes: list[str]) -> dict[str, object]:
+    """The concept whose uses are asked for, steered to one the release holds, for two codes of the form in three."""
+    concept = query.get('concept')
+    if not _valid(concept, 'usageConcept') or (number := int(str(concept)[1:])) % 3 == 0:
+        return query
+    return query | {'concept': codes[number % len(codes)]}
+
+
+def _steered_query(query: dict[str, object] | None, codes: list[str], version: str) -> dict[str, object] | None:
+    return None if query is None else _steered_concept(_steered_release(steer_text(query), version), codes)
+
+
 @pytest.fixture
 def api(database: Database, loaded: State, tmp_path: Path) -> Generator[OpenApiSchema]:
     """The contract, bound to the app over the loaded state and the current export, with generated path values steered
@@ -138,12 +150,12 @@ def api(database: Database, loaded: State, tmp_path: Path) -> Generator[OpenApiS
         assert context.operation is not None
         if context.operation.path.startswith('/terminology/maps/'):
             return _steered_set(steer(path_parameters, codes, loaded.version))
-        items = {'data-elements': ITEMS, 'value-domains': DOMAINS, **PARTS}
+        items = {'data-elements': ITEMS, 'usage': ITEMS, 'value-domains': DOMAINS, **PARTS}
         return _steered_item(path_parameters, items[context.operation.path.split('/')[2]])
 
     @schema.hook
     def map_query(_context: object, query: dict[str, object] | None) -> dict[str, object] | None:
-        return None if query is None else _steered_release(steer_text(query), loaded.version)
+        return _steered_query(query, codes, loaded.version)
 
     try:
         yield schema

@@ -1,98 +1,49 @@
 import type { components } from './api-types';
 import type { Release } from './address';
 import { Asking, ProblemError, type Api } from './api.svelte';
-import { Growing } from './growing.svelte';
+import type { Choice } from './choice.svelte';
 
-type Schemas = components['schemas'];
-export type Use = Schemas['ConceptUse'];
-export type Role = Schemas['ConceptRole'];
-type Page = Schemas['ConceptUsesPage'];
+type Page = components['schemas']['ConceptUsesPage'];
 
-/** A first page of the data elements that use a concept, and the list that grows from it. */
-interface Listed {
-	page: Page;
-	list: Growing<Use>;
-}
-
-/** Which data elements are listed: those with one role, or all; without those caDSR has retired, or with them. */
-export interface Asked {
-	role?: Role | undefined;
-	current: boolean;
-}
-
-/** The data elements of the current caDSR export that use a concept (B6). */
+/** The data elements of the current caDSR export that use a concept (B6): how many, and the first page of them. */
 export class Uses {
-	/** All of them: the first page, read for the number on the button. */
-	all = $state.raw<Listed>();
+	/** The first page, read for the number on the button. */
+	all = $state.raw<Page>();
 	/** Why there is none: no export is loaded, or it did not come. */
 	lack = $state<'no export' | 'failed'>();
-	/** The choice, which may still be on its way. */
-	role = $state<Role>();
-	current = $state(false);
-	/** The list that stands: that of the choice, or of the one before until it is there. */
-	shown = $state.raw<Listed>();
-	reading = $state(false);
-	/** Whether the list of the choice did not come. */
-	failed = $state(false);
-	/** Which read is the last; the answer of an earlier one is let go. */
-	#last = 0;
+	/** What was chosen of them and is shown; its script comes as they are first looked at. */
+	choice: Choice | undefined;
 	/** The first read of all, which the button and the list share. */
-	#first: Promise<Listed> | undefined;
+	#first: Promise<Page> | undefined;
 	readonly asking: Asking;
-	readonly #from: string;
+	/** The concept and the release, as an address asks for them. */
+	readonly concept: string;
 
 	constructor(api: Api, release: Release, code: string) {
 		this.asking = new Asking(api);
-		this.#from = `/registry/data-elements?concept=${code}&terminology=${release.terminology}@${release.version}`;
+		this.concept = `concept=${code}&terminology=${release.terminology}@${release.version}`;
 	}
 
 	async count(): Promise<void> {
 		this.lack = undefined;
 		try {
-			this.all = await this.#whole();
+			this.all = await this.whole();
 		} catch (error) {
 			if (!(error instanceof ProblemError)) throw error;
 			this.lack = error.type === '/problems/unknown-state' ? 'no export' : 'failed';
 		}
 	}
 
-	/** Reads the list of the choice, as it stands or changed. */
-	async choose(change: Partial<Asked> = {}): Promise<void> {
-		if ('role' in change) this.role = change.role;
-		this.current = change.current ?? this.current;
-		this.#last += 1;
-		const read = this.#last;
-		this.reading = true;
-		this.failed = false;
-		try {
-			const listed = await this.#listed({ role: this.role, current: this.current });
-			if (this.#last !== read) return;
-			this.shown = listed;
-		} catch (error) {
-			if (!(error instanceof ProblemError)) throw error;
-			if (this.#last !== read) return;
-			this.failed = true;
-		}
-		this.reading = false;
-	}
-
-	#listed({ role, current }: Asked): Promise<Listed> {
-		if (!role && !current) return this.#whole();
-		return this.#read(`${role ? `&role=${encodeURIComponent(role)}` : ''}${current ? '&retired=exclude' : ''}`);
-	}
-
-	#whole(): Promise<Listed> {
-		this.#first ??= this.#read('').catch((error: unknown) => {
+	whole(): Promise<Page> {
+		this.#first ??= this.narrowed('').catch((error: unknown) => {
 			this.#first = undefined; // so that a new try asks again
 			throw error;
 		});
 		return this.#first;
 	}
 
-	async #read(narrowed: string): Promise<Listed> {
-		const pageOf = ({ dataElements: items, total, next }: Page) => ({ items, total, next });
-		const page = await this.asking.read<Page>(this.#from + narrowed);
-		const pageAt = async (path: string) => pageOf(await this.asking.read<Page>(path));
-		return { page, list: new Growing(pageOf(page), 100, pageAt) };
+	/** The first page with these filters, as an address holds them. */
+	narrowed(filters: string): Promise<Page> {
+		return this.asking.read<Page>(`/registry/data-elements?${this.concept}${filters}`);
 	}
 }

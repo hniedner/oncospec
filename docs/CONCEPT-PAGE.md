@@ -77,6 +77,11 @@ apart below the tree, found by that name.
    statuses and what they use it as, 100 at a time, each a link. The export is named. All are listed at first, also
    those that caDSR has retired and archived; one button for each role and a switch for the retired ones narrow the list.
    The related data elements on a data element's own page start the other way round, with the retired ones left out.
+   Where the concept has narrower ones, the switch "Include narrower concepts" (#230, D56) lists the data elements that
+   use any of them too, and has their number. Each row then says which concepts matched, each narrower one a link, and
+   what it is used as: "Limb: Property, Value “arm”", the value being the one that the data element stores. A row shows the
+   first 10 uses and the number of the others; the data element's own page lists all its concepts. The buttons for the roles
+   have no numbers then. The group can be opened also where no data element names the concept itself.
    Data elements that write the code without such a label are not listed; their number is told (63 for C3099), and the
    button can be pressed for that alone. The number on the button is read after the page stands and never holds it up. Without an export the group says so.
    Until the list of another role or of the switch is there, the one before stands with its buttons, so the focus stays

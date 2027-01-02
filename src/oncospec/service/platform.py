@@ -20,6 +20,7 @@ from oncospec.service.reads import READABLE_LAYOUTS
 from oncospec.service.reads import TIME_LIMITS
 from oncospec.service.reads import Store
 from oncospec.service.reads import within
+from oncospec.service.terminology import RETENTION
 from oncospec.service.terminology import TERMINOLOGY
 
 if TYPE_CHECKING:
@@ -39,9 +40,10 @@ class Platform:
 
     async def list_states(self, request: Request) -> Response:
         """P1: every loaded state of either kind, by source, then in load order, with its kind, its table layout, the
-        SHA-256 recorded for its manifest, whether `current` names it, how a terminology can be searched, and the map
-        sets of its release that are served, with what is left out of them (A10). Read from the catalogue, and the maps
-        of all the readable terminology states in one statement."""
+        SHA-256 recorded for its manifest, whether `current` names it, whether an address can name
+        it, so that the same question can be asked of it again (CRh-SSIS-01), how a terminology can be searched, and the
+        map sets of its release that are served, with what is left out of them (A10) and whether a set is withheld. Read
+        from the catalogue, and the maps of all the readable terminology states in one statement."""
         check_query(request, frozenset())
         async with within(self.reads, 'P1') as read:
             entries = await store.loaded(read.connection)
@@ -59,12 +61,13 @@ class Platform:
                 'layout': entry.state.layout,
                 'manifestSha256': entry.manifest_sha256,
                 'current': entry.current,
+                'addressable': entry.state.kind == TERMINOLOGY,
                 **self._searched(entry),
                 **self._maps(entry.state, stated.get(entry.state.schema)),
             }
             for entry in entries
         ]
-        return tagged(request, {'states': states})
+        return tagged(request, {'states': states, 'retention': RETENTION})
 
     def _maps(self, state: store.State, stated: map_queries.Stated | None) -> dict[str, object]:
         if stated is None:
@@ -72,6 +75,7 @@ class Platform:
         return {
             'maps': [set_item(each, state.version) for each in stated.sets if each.id not in self._without],
             'mapsLeftOut': [left_out_item(left) for left in stated.left_out],
+            'setsWithheld': bool(self._without),
         }
 
     def _searched(self, entry: store.Loaded) -> dict[str, list[str]]:

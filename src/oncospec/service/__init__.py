@@ -1,14 +1,15 @@
-"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A10, A16 to A18, B2 to B4, B14, P1, P5, S1,
-S5), as `spec/openapi.yaml` states them.
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A10, A16 to A18, B2 to B4, B6, B7, B14, P1,
+P5, S1, S4, S5), as `spec/openapi.yaml` states them.
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, encoded slashes, CORS,
 internal errors, D17; the trace and the logger in `tracing`), `reads` (the reader role, the time limits, a read within
 its limit and the listing of states), `answers` (the parameters, the query check, caching and tags), `keys` (the body of
 a batch: its rules and bounds), and the routes by area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4, A17,
 A18), `relationships` (A5), `kinds` (A6), `history` (A7), `search` (A8), `meaning` (S1), `value_sets` (A9),
-`closed_lists` (A16), `maps` (A10), `registry` (B2), `registry_parts` (B3), `permissible_values` (B4), `related`
-(B14) and `stored_values` (S5), these four with `references` (the concepts an item holds, checked), and `platform`
-(P1, P5); and `pages`, the web pages' built files, only when asked for.
+`closed_lists` (A16), `maps` (A10), `registry` (B2), `registry_lists` (B7), `registry_parts` (B3), `permissible_values`
+(B4), `concept_uses` (B6), `related` (B14), `usage` (S4) and `stored_values` (S5), those from B3 on with `references`
+(the concepts an item holds, checked), and `platform` (P1, P5); and `pages`, the web pages' built files, only when asked
+for.
 """
 
 import asyncio
@@ -62,6 +63,8 @@ from oncospec.service.relationships import Relationships
 from oncospec.service.search import SEARCH_PROCESSES
 from oncospec.service.search import Search
 from oncospec.service.terminology import Terminology
+from oncospec.service.usage import PATH as USAGE
+from oncospec.service.usage import Usage
 from oncospec.service.value_sets import ValueSets
 
 if TYPE_CHECKING:
@@ -92,8 +95,12 @@ def _answer_failures(app: FastAPI) -> None:
 def _registry_routes(reads: Store) -> dict[str, Callable[..., object]]:
     """Every registry route (D37), by its path."""
     registry = Registry(reads)
+    lists = RegistryLists(reads)
+    usage = Usage(reads, lists)
     routes: dict[str, Callable[..., object]] = {
-        PATH: ConceptUses(reads).list_uses,
+        PATH: ConceptUses(reads, lists).list_uses,
+        USAGE: usage.list_usage,
+        f'{USAGE}/{{id}}@{{v}}': usage.list_element_uses,
         '/registry/data-elements/{id}@{v}': registry.get_data_element,
         '/registry/data-elements/{id}/versions': registry.list_data_element_versions,
         '/registry/value-domains/{id}@{v}/permissible-values': PermissibleValues(reads).list_values,
@@ -104,7 +111,6 @@ def _registry_routes(reads: Store) -> dict[str, Callable[..., object]]:
         '/registry/data-elements/{id}@{v}/related-counts': related.count_related,
         '/registry/data-elements/{id}@{v}/related-groups': related.group_related,
     }
-    lists = RegistryLists(reads)
     routes |= {
         '/registry/contexts': lists.list_contexts,
         '/registry/workflow-statuses': lists.list_workflow_statuses,

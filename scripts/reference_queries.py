@@ -27,6 +27,7 @@ separators=(',', ':'))` for a role and `''` for an association; it is compared i
 
 from collections import defaultdict
 from dataclasses import astuple
+from dataclasses import replace
 from decimal import Decimal
 from itertools import chain
 from itertools import islice
@@ -43,11 +44,9 @@ from oncospec.hierarchy import Reached
 from oncospec.hierarchy import ReachedPage
 from oncospec.hierarchy import Related
 from oncospec.hierarchy import RelatedPage
-from oncospec.queries import ALL_ROLES
 from oncospec.queries import ANY_VALUE_SET
 from oncospec.queries import DIRECTIONS
 from oncospec.queries import MATCHES
-from oncospec.queries import ROLES
 from oncospec.queries import Hit
 from oncospec.queries import Match
 from oncospec.queries import Name
@@ -56,9 +55,12 @@ from oncospec.queries import Relationship
 from oncospec.queries import RelationshipPage
 from oncospec.queries import SearchKey
 from oncospec.queries import SearchPage
-from oncospec.queries import UsageEntry
-from oncospec.queries import UsagePage
-from oncospec.queries import Use
+from oncospec.queries import UnlistedKeyError
+from oncospec.store import ROLES
+from oncospec.usage import ALL_ROLES
+from oncospec.usage import UsageEntry
+from oncospec.usage import UsagePage
+from oncospec.usage import Use
 from oncospec.words import words
 
 if TYPE_CHECKING:
@@ -68,6 +70,7 @@ if TYPE_CHECKING:
     from oncospec.hierarchy import Edge
     from oncospec.queries import Direction
     from oncospec.queries import KindType
+    from oncospec.usage import Asked
 
 _STATUS: Final = 'P310'
 _PREFERRED: Final = 'P108'
@@ -553,45 +556,104 @@ def _numbers(key: tuple[str, str]) -> tuple[int, Decimal, str]:
     return int(key[0]), Decimal(key[1]), key[1]
 
 
+type _Key = tuple[str, str]
+_STATED: Final = {
+    'longName': 'LONGNAME',
+    'workflowStatus': 'WORKFLOWSTATUS',
+    'registrationStatus': 'REGISTRATIONSTATUS',
+}
+
+
 @final
 class UsageReference:
-    """`oncospec.queries.usage`, evaluated over a registry state's `concept_usage.jsonl` (read once, here) and a
-    terminology state's `Reference`."""
+    """`oncospec.usage`, evaluated over a registry state's files (read once, here) and a terminology state's
+    `Reference`. The uses come from `concept_usage.jsonl`, what the export states of a data element from
+    `data_elements.jsonl`, and a value meaning's values from `permissible_values.jsonl`."""
 
     def __init__(self, terminology: Reference, registry_dir: Path) -> None:
         self._terminology: Reference = terminology
-        self._uses: dict[str, list[tuple[tuple[str, str], Use]]] = defaultdict(list)
+        self._uses: dict[str, list[tuple[_Key, str, _Key]]] = defaultdict(list)
         for line in _lines(registry_dir / 'concept_usage.jsonl'):
             if line['ncit']:
-                use = Use(line['code'], line['role'], (line['item'][0], line['item'][1]))
-                self._uses[line['code']].append(((line['data_element'][0], line['data_element'][1]), use))
+                self._uses[line['code']].append((_pair(line['data_element']), line['role'], _pair(line['item'])))
+        self._elements: dict[_Key, tuple[dict[str, str], _Key | None]] = {}
+        for line in _lines(registry_dir / 'data_elements.jsonl'):
+            stated = {name: line[tag] for name, tag in _STATED.items() if line.get(tag)}
+            domain = line.get('VALUEDOMAIN')
+            held = None if domain is None else (domain['PublicId'], domain['Version'])
+            self._elements[line['PUBLICID'], line['VERSION']] = stated, held
+        self._values: dict[tuple[_Key, _Key], set[str]] = defaultdict(set)
+        for line in _lines(registry_dir / 'permissible_values.jsonl'):
+            domain = line['value_domain']['PublicId'], line['value_domain']['Version']
+            self._values[domain, (line['VMPUBLICID'], line['VMVERSION'])].add(line['VALIDVALUE'])
 
     @property
     def lines(self) -> dict[str, int]:
         """The number of NCIt-reference usage lines of each code that has any."""
         return {code: len(uses) for code, uses in self._uses.items()}
 
-    def usage(
-        self,
-        code: str,
-        *,
-        descendants: bool,
-        roles: frozenset[str] = ALL_ROLES,
-        after: tuple[str, str] | None = None,
-        limit: int,
-    ) -> UsagePage:
-        """`oncospec.queries.usage`, evaluated over the files."""
-        _check_usage(roles, limit)
-        below = self._terminology.below(code)  # refuses a code with no concept
-        codes = [code, *(other for _, other in below)] if descendants else [code]
-        entries: dict[tuple[str, str], set[Use]] = defaultdict(set)
-        for element, use in (found for used in codes for found in self._uses.get(used, [])):
-            if use.role in roles:
-                entries[element].add(use)
-        ordered = sorted(entries, key=_numbers)
-        later = [element for element in ordered if after is None or _numbers(element) > _numbers(after)]
-        page = [UsageEntry(element, sorted(entries[element], key=_use_order)) for element in later[:limit]]
-        return UsagePage(len(ordered), page, page[-1].data_element if len(later) > limit else None)
+    def count(self, asked: Asked) -> int:
+        """How many data elements have a use that `asked` names, whatever their statuses."""
+        below = self._terminology.below(asked.code) if asked.descendants else []
+        codes = [asked.code, *(code for _, code in below)]
+        return len({use[0] for code in codes for use in self._uses.get(code, []) if use[1] in asked.roles})
+
+    def whole(self, asked: Asked) -> list[UsageEntry]:
+        """Every data element with a use that `asked` names, in order, each with all of them."""
+        found: dict[_Key, set[Use]] = defaultdict(set)
+        below = self._terminology.below(asked.code)  # refuses a code with no concept
+        for code in [asked.code, *(other for _, other in below if asked.descendants)]:
+            for element, role, item in self._uses.get(code, []):
+                if role in asked.roles:
+                    found[element] |= {Use(code, role, item, value) for value in self._stored(element, role, item)}
+        return [
+            self._entry(element, sorted(found[element], key=lambda use: _use_order(asked.code, use)))
+            for element in sorted(found, key=_numbers)
+            if self._kept(element, asked)
+        ]
+
+    def usage(self, asked: Asked, *, after: _Key | None = None, limit: int, most: int) -> UsagePage:
+        """`oncospec.usage.usage`, evaluated over the files."""
+        _check_usage(asked.roles, limit)
+        whole = self.whole(asked)
+        places = {entry.data_element: place for place, entry in enumerate(whole, 1)}
+        if after is not None and after not in places:
+            raise UnlistedKeyError(f'after {after}: no data element of the list')
+        start = 0 if after is None else places[after]
+        page = [replace(entry, uses=entry.uses[:most]) for entry in whole[start : start + limit]]
+        return UsagePage(len(whole), page, page[-1].data_element if start + limit < len(whole) else None)
+
+    def element_uses(self, asked: Asked, data_element: _Key, *, after: int = 0, limit: int) -> UsageEntry | None:
+        """`oncospec.usage.element_uses`, evaluated over the files."""
+        _check_usage(asked.roles, limit)
+        whole = {entry.data_element: entry for entry in self.whole(replace(asked, workflow=(), registration=()))}
+        if data_element not in self._elements:
+            return None
+        entry = whole.get(data_element) or self._entry(data_element, [])
+        uses = entry.uses[after : after + limit]
+        if after and not uses:
+            raise UnlistedKeyError(f'after {after}: the data element has {entry.total} uses')
+        return replace(entry, uses=uses)
+
+    def _stored(self, element: _Key, role: str, item: _Key) -> set[str] | set[None]:
+        """The values that a use gives a row each: those of a value meaning in the data element's domain."""
+        _, domain = self._elements[element]
+        if role != 'value meaning' or domain is None:
+            return {None}
+        return self._values.get((domain, item)) or {None}
+
+    def _kept(self, element: _Key, asked: Asked) -> bool:
+        stated, _ = self._elements[element]
+        given = (('workflowStatus', asked.workflow), ('registrationStatus', asked.registration))
+        return all(stated.get(name) in kept for name, kept in given if kept)
+
+    def _entry(self, element: _Key, uses: list[Use]) -> UsageEntry:
+        stated, domain = self._elements[element]
+        return UsageEntry(element, uses, len(uses), stated, domain)
+
+
+def _pair(written: list[str]) -> _Key:
+    return written[0], written[1]
 
 
 def _check_usage(roles: frozenset[str], limit: int) -> None:
@@ -602,5 +664,5 @@ def _check_usage(roles: frozenset[str], limit: int) -> None:
         raise QueryError(f'limit {limit}: a page holds at least one result')
 
 
-def _use_order(use: Use) -> tuple[int, int, tuple[int, Decimal, str]]:
-    return number(use.code), ROLES.index(use.role), _numbers(use.item)
+def _use_order(asked: str, use: Use) -> tuple[bool, int, int, tuple[int, Decimal, str], str]:
+    return use.code != asked, number(use.code), ROLES.index(use.role), _numbers(use.item), use.value or ''

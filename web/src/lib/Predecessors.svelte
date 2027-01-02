@@ -37,7 +37,7 @@
 	<p class="row">
 		Took the place of:
 		{#each listed as { concept, uses }, at (concept.code)}
-			{const total = $derived(uses?.all?.page.total)}
+			{const total = $derived(uses?.all?.total)}
 			{#if at > 0}{BETWEEN}{/if}<span>
 				<ConceptLink {release} {concept} />{#if concept.name}{BETWEEN}<code>
 						{concept.code}

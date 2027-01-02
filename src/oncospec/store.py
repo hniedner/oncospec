@@ -10,7 +10,7 @@ mappings that the release carries, what of them is left out, and the concepts th
 
 A state is of one of two kinds, named by its manifest: a terminology (`"terminology": "ncit"`, written by
 `oncospec.ncit.build` in format 4, loaded as table layout 6) or a registry (`"registry": "cadsr"`, written by
-`oncospec.cadsr.build` in format 3, loaded as table layout 6). `load` reads only those, opens the files the format
+`oncospec.cadsr.build` in format 3, loaded as table layout 7). `load` reads only those, opens the files the format
 names, and streams their rows to the server by client-side COPY while it hashes them, so the bytes checked are the
 bytes sent and the server never reads the directory (which the builder makes readable by its owner only). The whole
 load is one transaction: the catalogue row, the schema, the tables and the rows commit together or not at all. A state
@@ -56,9 +56,11 @@ if TYPE_CHECKING:
 TERMINOLOGY_LAYOUT = 6
 """The table layout this loader writes for an NCIt state; a reader states the layouts it can read and refuses the
 others."""
-REGISTRY_LAYOUT = 6
-"""The table layout this loader writes for a caDSR state. Layout 6 has the tables of layout 5, derived from a state of
-format 3: a service that reads by D52's rule refuses what was derived by the rule before it."""
+REGISTRY_LAYOUT = 7
+"""The table layout this loader writes for a caDSR state. Layout 7 adds `used_by` and the statuses in
+`related_elements` (D56)."""
+ROLES: Final = ('object class', 'property', 'representation', 'value meaning')
+"""The roles a data element uses a concept in, in the order lists give them. `used_by` holds a role's place, from 1."""
 
 _MANIFEST = 'manifest.json'
 _CURRENT = 'current'
@@ -216,10 +218,10 @@ analyze {schema}.concepts, {schema}.parents, {schema}.roles, {schema}.associatio
     {schema}.past_concepts;
 """
 
-# Layout 6 (caDSR), with an index for each list of where an item is used (B3) and the tables of `related` (B14): the
-# line as `document`, the columns a read queries generated from it. An item is keyed by its public id and version, as
-# text, as the export writes them. A permissible value's `position` is its line's place in the file, so a value domain's
-# values keep the export's order.
+# Layout 7 (caDSR), with an index for each list of where an item is used (B3), the tables of `related` (B14) and
+# `used_by`: the line as `document`, the columns a read queries generated from it. An item is keyed by its public id
+# and version, as text, as the export writes them. A permissible value's `position` is its line's place in the file,
+# so a value domain's values keep the export's order.
 _ITEMS = {
     'data_elements': ('PUBLICID', 'VERSION'),
     'data_element_concepts': ('PublicId', 'Version'),
@@ -284,11 +286,27 @@ analyze """
 )
 
 
+# The uses of NCIt's codes, one row for each code, role and data element; `main` where the export marks the code as
+# primary in that role. Read by index alone, so that a broad concept's data elements are counted within the time limit
+# (D56).
+_USED_BY = """
+create table {schema}.used_by as
+select u.code, array_position(array[ROLES], u.role)::smallint as role, e.element,
+    bool_or(u.document->>'primary' is not distinct from 'Yes') as main
+from {schema}.concept_usage u
+join {schema}.related_elements e on e.public_id = u.data_element_id and e.version = u.data_element_version
+where u.ncit group by 1, 2, 3 order by 1, 2, 3;
+alter table {schema}.used_by add primary key (code, role, element) include (main);
+analyze {schema}.used_by;
+""".replace('ROLES', ', '.join(f"'{role}'" for role in ROLES))
+
+
 @dataclass(frozen=True)
 class _Kind:
     """What a state of one kind is: the sources it may name, the manifest format and table layout, each file with its
     table, the file whose lines must carry a code, the file that holds one row (the state's record of its source), and
-    its tables' SQL; why its builder would refuse a version, and the source and version its record names."""
+    its tables' SQL, the table whose index counts a broad concept's rows; why its builder would refuse a version, and
+    the source and version its record names."""
 
     sources: tuple[str, ...]
     format: int
@@ -298,6 +316,7 @@ class _Kind:
     single: str
     tables: str
     indexes: str
+    counted: str
     version_fault: Callable[[str], str | None]
     recorded: Callable[[dict[str, object]], tuple[object, object]]
 
@@ -349,6 +368,7 @@ _KINDS: Final = {
         single='release.json',
         tables=_TABLES,
         indexes=_INDEXES,
+        counted='closure',
         version_fault=ncit_release.version_fault,
         recorded=_release_names,
     ),
@@ -361,7 +381,8 @@ _KINDS: Final = {
         keyed=None,
         single='export.json',
         tables=_REGISTRY_TABLES,
-        indexes=_REGISTRY_INDEXES,
+        indexes=_REGISTRY_INDEXES + _USED_BY,
+        counted='used_by',
         version_fault=_day_fault,
         recorded=_export_names,
     ),
@@ -438,8 +459,16 @@ async def load(connection: asyncpg.Connection, state_dir: Path, *, say: Callable
         except maps.MapsError as error:
             raise StoreError(f'{state_dir}: {error}') from error
         _ = await connection.execute(kind.indexes.format(schema=f'"{schema}"'))
+    await _settle(connection, f'"{schema}".{kind.counted}')
     for line in said:
         _ = say(f'{manifest.source}@{manifest.version}: {line}')
+
+
+async def _settle(connection: asyncpg.Connection, table: str) -> None:
+    """Vacuum the loaded `table`, so that its index alone answers, without a look at each row. PostgreSQL does so itself
+    some time later; within a caller's transaction it is left to it, as no vacuum can run there."""
+    if not connection.is_in_transaction():
+        _ = await connection.execute(f'vacuum {table}')
 
 
 def named(state_dir: Path) -> tuple[str, str]:

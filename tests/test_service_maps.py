@@ -82,6 +82,9 @@ CONCEPTS: Final = (
 def gdc(code: str, name: str, field: str, term: str, relation: str = 'Has Synonym', **more: object) -> dict[str, Any]:
     stage = {'stage': 'active'} | more
     return {
+        'set': 'ncit-gdc',
+        'setVersion': '26.09d',
+        'target': 'GDC',
         'concept': {'code': code, 'name': name, **stage},
         'targetCode': field,
         'targetName': term,
@@ -96,6 +99,10 @@ UPPER: Final = gdc(
     'C20', 'Second Invented Concept', 'invented_site', 'INVENTED  GLAND', stage='retired', status=['Retired_Concept']
 )
 GROWTH: Final = {
+    'set': 'ncit-icdo3-3.2',
+    'setVersion': '26.09d',
+    'target': 'ICDO3',
+    'targetVersion': '3.2',
     'concept': {'code': 'C10', 'name': 'Invented Gland Concept', 'stage': 'active'},
     'targetCode': '0000/0',
     'targetName': 'Invented growth',
@@ -139,6 +146,42 @@ def test_a_set_says_its_target_its_rows_and_what_is_left_out(client: TestClient)
     }
     assert body['leftOut'] == LEFT_OUT
     assert answered(client, GDC)['set'] == {'id': 'ncit-gdc', 'version': '26.09d', 'target': 'GDC', 'rows': 105}
+
+
+def test_each_row_of_both_lists_names_its_set_set_version_target_system_and_target_version(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given a release whose GDC rows state a version, then the rows of that set carry it too."""
+    del reader
+    maps = (mapping('Invented gland', code='invented_site', version='3.1.1'), icdo('Invented growth', '0000/0'))
+    state = built_release(tmp_path / 'maps', concept('C10', 'One', *maps), version='26.09e')
+    _ = load_maps(database, state, version='26.09e')
+    gdc_named = ('ncit-gdc', '26.09e', 'GDC', '3.1.1')
+    icdo_named = ('ncit-icdo3-3.2', '26.09e', 'ICDO3', '3.2')
+
+    with TestClient(create_app(), follow_redirects=False) as running:
+        paths = (
+            '/terminology/maps/ncit-gdc@26.09e/maps?source=C10',
+            '/terminology/maps/ncit-icdo3-3.2@26.09e/maps?source=C10',
+            '/terminology/ncit@26.09e/concepts/C10/maps',
+        )
+        rows = [
+            [tuple(row.get(name) for name in ('set', 'setVersion', 'target', 'targetVersion')) for row in found]
+            for found in (answered(running, path)['maps'] for path in paths)
+        ]
+
+    assert rows == [[gdc_named], [icdo_named], [gdc_named, icdo_named]]
+
+
+@pytest.mark.parametrize('path', [GDC, ICDO], ids=['GDC', 'ICD-O'])
+def test_a_set_says_the_release_states_neither_a_value_to_store_nor_whether_letter_case_matters(
+    client: TestClient, path: str
+) -> None:
+    notes = answered(client, path)['notes']
+
+    assert all(isinstance(note, str) for note in notes)
+    said = ' '.join(notes).lower()
+    assert [word for word in ('store', 'label', 'case') if word not in said] == []
 
 
 def test_current_names_the_release_it_read(client: TestClient) -> None:
@@ -252,11 +295,7 @@ def test_a_concepts_maps_are_those_of_every_set(client: TestClient) -> None:
 
     assert body['code'] == 'C10'
     assert (body['total'], body['setsWithheld'], body['next']) == (3, False, None)
-    assert body['maps'] == [
-        {'set': 'ncit-gdc', **SITE},
-        {'set': 'ncit-gdc', **ORIGIN},
-        {'set': 'ncit-icdo3-3.2', **GROWTH},
-    ]
+    assert body['maps'] == [SITE, ORIGIN, GROWTH]
     assert answered(client, '/terminology/ncit@26.09d/concepts/C40/maps')['maps'] == []
 
 
@@ -289,6 +328,17 @@ def test_the_states_name_the_sets_that_are_served_and_what_is_left_out(client: T
         {'id': 'ncit-icdo3-3.2', 'version': '26.09d', 'target': 'ICDO3', 'targetVersion': '3.2', 'rows': 1},
     ]
     assert state['mapsLeftOut'] == LEFT_OUT
+    assert state['setsWithheld'] is False
+
+
+@pytest.mark.usefixtures('release')
+def test_a_reader_of_the_states_or_of_a_withheld_set_learns_that_a_set_is_withheld() -> None:
+    with serving_without('ncit-icdo3-3.2') as running:
+        [state] = answered(running, STATES)['states']
+        refused = assert_problem(running.get(ICDO), '/problems/unknown-map-set')
+
+    assert (state['setsWithheld'], len(state['maps'])) == (True, 1)
+    assert 'withholds' in refused['detail']
 
 
 @pytest.mark.usefixtures('release')

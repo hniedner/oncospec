@@ -28,7 +28,6 @@ from concurrent.futures import ThreadPoolExecutor
 import http
 import json
 import os
-import platform
 import re
 import sys
 from typing import TYPE_CHECKING
@@ -40,6 +39,7 @@ from scripts.check_a3 import PostingClient
 from scripts.check_a4 import command
 from scripts.check_a4 import reference_item
 from scripts.check_a4 import timed_summary
+from scripts.reports import machine
 
 if TYPE_CHECKING:
     import argparse
@@ -304,11 +304,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
         if not options.untimed and part['p95'] > LIMIT_MS:
             check.failures.append(f'{name}: p95 {part["p95"]} ms, over the limit of {LIMIT_MS} ms')
     return {
-        'machine': {
-            'platform': platform.platform(),
-            'cpus': os.cpu_count(),
-            'load': {'start': list(start), 'before': list(before), 'after': list(os.getloadavg())},
-        },
+        'machine': machine(start, before),
         'states': {'ncit': release, 'cadsr': export},
         'passes': options.passes,
         'callers': CALLERS,

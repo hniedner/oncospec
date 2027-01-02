@@ -18,8 +18,8 @@ face of the brief, generated from the catalogue.
 Not a goal: deriving atomic concepts automatically. That work stays in the ONTOPRISM
 repository, which is left as it is.
 
-**What the first version does not give the MCP server.** Of its 28 tools, 8 depend on
-operations that are not `in`:
+**What the first version does not give the MCP server.** Of its 30 tools (28 when this was written; counted again on
+1 January 2027), 8 depend on operations that are not `in`, and two are served in part:
 
 | Tool | Depends on | Reason |
 |---|---|---|
@@ -29,6 +29,7 @@ operations that are not `in`:
 | `get_code_map` | B10 | no source for collections |
 | `get_permissible_value` | B4 | the export has no permissible-value identifier |
 | `resolve_registry_release` | B1 | excluded by tracker D-1 |
+| `list_mapsets`, `list_mapset_entries` | A10 | the two sets of D50; the others need a licence or a source each (D47, D51) |
 
 ## D2 · Local installation first, cloud second (owner, 2026-12-19)
 
@@ -2379,6 +2380,88 @@ meant exists, and "5-FU toxicity", which is no concept of NCIt).
 - **The search by meaning stays:** the package's hybrid search has no `all`.
 - **Not done: `phrase`,** the words next to each other in their order. It finds a little less than `all` and lost one
   more of the 30 texts ("anti-PD-1 antibody").
+
+## D55 · Where the specification comes from, and the small gaps against it (owner and coordinator, 2027-01-01)
+
+**The owner on the specification** that `CBIIT/nci-sip-mcp` manages (2027-01-01, word for word): "proevenacnce is as
+follows: current APIs as provided by caDSR and EVS, then API wrappers around SSIS, then requested imporvements to the
+current APIs (updates to currently exosotng operations and new operations). The API has to be a representation as the
+desired future state."
+
+So there are three layers, and a later one wins where it changes an earlier one: what the APIs of EVS and caDSR offer
+today, what the wrappers around SSIS add, and the requested improvements (the tracker's change requests). Where nobody
+asked for a change, today's behaviour is the base. The result is the desired future state, not a copy of today's
+addresses and formats. OncoSpec complies with it where each requirement is held by a test or is left out by a decision.
+
+**The small gaps** that a comparison of 153 requirements found on that day, and how each is closed (#233; coordinator,
+advisor agreeing):
+
+- **Statuses narrow the data elements of a concept** (B6; CRh-caDSR-16 and 18). `workflowStatus` and
+  `registrationStatus` take the values of the export's own lists (B7), several of them, and `none` for a data element
+  without one. A value that is not in the list is refused, so a misspelt status never gives a list that looks narrowed.
+  This replaces `retired=exclude`, the addition of 2027-01-01, whose opposite default in the list of related data
+  elements (B14) made one name mean two things. B14 keeps `retired=include`, which looks at `RETIRED ARCHIVED` alone.
+- **`primary=true`** keeps the data elements in which the export marks the concept as the primary one. The export does
+  not mark the concepts of value meanings, so that role is refused with it.
+- **The lists of B6 were compared with the export's files** (`scripts/check_b6.py`, 2027-01-01, registry layout 7): 16
+  codes, each whole and narrowed in two ways, the widest with 19,002 data elements; no difference. The slowest list had
+  a 95th percentile of 61 ms (one caller, load 10; `docs/evidence/m3.1-b6-26.09d-2026-07-01.json`).
+- **A row of a mapping names both sides** (A10; CRh-EVS-05): set, version, target and, where stated, the target's
+  version. The set says what the release leaves open (CRh-EVS-06): whether a value is one to store or a label to show,
+  and whether letter case matters.
+- **Retention is said to be not stated** (A1, P1; CRh-EVS-02, CRh-SSIS-08). An installation knows no date, so none is
+  invented; the member can gain values later.
+- **Which questions can be asked again** (P1; CRh-SSIS-01): `addressable` is true of a terminology release and false of
+  the registry export, of which an address always reads the current one (D37).
+- **The contract has a version** and says how a breaking change is announced (CRh-caDSR-06).
+- **Examples of searches and the labels of concepts** are in `docs/ANSWERS.md` (CRh-EVS-15, CRh-caDSR-21). A test holds
+  the examples, and `scripts/search_examples.py` asks them of any service.
+- **A withheld map set** can be seen in the list of states, and the refusal of its address says that it may be withheld.
+
+**Left out on purpose,** for the release notes: a score and access from other sites in the search by meaning (D44); EVS's
+monthly and weekly channels, in whose place `current` stands, since an installation loads the releases it wants; the
+filter by order of display in B6; a full view in lists, since a batch gives 100 full concepts at a time (A3, X6);
+compression, rate limits and a status page, which come with the cloud version (D2).
+
+## D56 · The use of a concept and of the concepts below it (coordinator, advisor agreeing, 2027-01-01)
+
+S4 answers which data elements use a concept or, with `includeDescendants=true`, any concept below it in the hierarchy
+of a named NCIt release (#230; CRh-SSIS-01 and 02). B6 stays the list for one exact code.
+
+- **A row is a data element version, and it says why it is there:** the concept that matched, whether that is the one
+  asked for (`exact`) or a narrower one, its role, and the object class, property, representation or value meaning that
+  holds it. The uses of the concept asked for come first, so that a shortened row never hides an exact match.
+- **Three additions to the catalogue's form:**
+  - **The stored value.** A use through a value meaning names the permissible value that the data element stores for it,
+    which the SSIS queries `values-exact` and `values-descendants` give today. A meaning that stands for several values
+    gives one use for each.
+  - **The status filters of B6,** with the same names, values and refusals.
+  - **A second address, `/semantic/usage/{id}@{v}`.** A data element can have more than a thousand uses below a broad
+    concept: 1,230 at most below C20189, its stored values counted. So a row shows the first 10 with `usesTotal`, and
+    `allUses` names the second address, which gives all of them, 100 a page. Nothing is cut without its number.
+- **No answer without a release.** Without one nothing says what is narrower. A concept that the release lacks is
+  refused, also where a data element names its code; B6 lists those.
+- **Without `includeDescendants` the list is B6's,** which a test and the check hold.
+- **Table layout 7 of the registry.** The built state does not change; it is loaded again, into a new database. The
+  loader derives two things more, because reading them from the export's documents does not keep D6's time limit for a
+  broad concept:
+  - `related_elements` holds each data element's workflow status and registration status, null where the export states
+    none, and numbers the data elements in the order of the lists (D37).
+  - `used_by` holds one row for each NCIt code, role and data element, from the lines that are references to NCIt (D52)
+    alone. `main` says whether the export marks the code as primary in that role. The code stays text, as in the
+    hierarchy it is joined with. A load ends with a `vacuum` of this table, or of NCIt's closure: without the two,
+    counting the data elements of the broadest concept took twice as long (115 against 57 ms, one caller, busy Mac).
+- **The time limit for the broadest concept,** the question left open in milestone 0.5 (#34): as measured so far it
+  needs no bound by role or depth, and every page states the exact total. `scripts/check_s4.py` walked 30 questions
+  through HTTP on `ncit@26.09d` and `cadsr@2026-07-01`, and every answer equalled the files
+  (`docs/evidence/m3.1-s4-26.09d-2026-07-01.json`, 2027-01-01). It then asked each with four callers at once, at most
+  100 pages of each. The run was not judged, since the Mac was busy (load 8 to 10); a run on a quiet one is to come.
+  - C20189 Property or Attribute, 67,628 data elements: p95 107 ms a page (p50 98, one page 663), against 300 ms.
+  - A quarter of it, C2991 with 13,127: p95 55 ms. So five times the data elements cost twice the time.
+  - With a status filter C20189's p95 was at most 121 ms, in one role at most 75 ms.
+  - The 13 pages of the 1,230 uses in one data element: p95 11 ms.
+- **On a concept's page** the switch "Include narrower concepts" stands in the list of data elements
+  (`docs/CONCEPT-PAGE.md`).
 
 ## D57 · What a stored value means: four outcomes, compared exactly (built to the advisor's conditions, 2027-01-01)
 
