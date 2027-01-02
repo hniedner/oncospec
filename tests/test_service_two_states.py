@@ -174,6 +174,12 @@ NOT_CRAWLED: Final = {
         + 'test_the_old_tag_gets_the_answer_in_full_once_another_ncit_release_is_activated',
     ),
     **dict.fromkeys(
+        ['/semantic/usage', '/semantic/usage/{id}@{v}'],
+        'read from an export and a release; two of each: tests/test_service_registry_rules.py, '
+        + 'test_no_tag_of_one_export_validates_a_read_of_another_that_holds_the_same_items and '
+        + 'test_the_old_tag_gets_the_answer_in_full_once_another_ncit_release_is_activated',
+    ),
+    **dict.fromkeys(
         [
             f'/registry/{name}'
             for name in ('contexts', 'workflow-statuses', 'registration-statuses', 'classification-schemes')

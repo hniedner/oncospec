@@ -597,21 +597,23 @@ def test_no_tag_of_one_export_validates_a_read_of_another_that_holds_the_same_it
     """Given the tags of every route's read, when an export of another day with the same rows is made current, then
     each is answered in full, by GET and HEAD."""
     del reader
+    load_releases(database, tmp_path)
+    routes = (*ROUTES, *USAGE_ROUTES)
     _ = load_registry_state(database, tmp_path)
 
     with running_service() as client:
-        tags = {route.name: client.get(route.path).headers.get('etag') for route in ROUTES}
+        tags = {route.name: client.get(route.path).headers.get('etag') for route in routes}
         _load_the_fixture_of_another_day(database, tmp_path / 'later')
         after = {
             route.name: [
                 client.request(method, route.path, headers={'If-None-Match': tags[route.name] or '"none"'}).status_code
                 for method in ('GET', 'HEAD')
             ]
-            for route in ROUTES
+            for route in routes
         }
 
     assert None not in tags.values(), tags
-    assert after == {route.name: [200, 200] for route in ROUTES}
+    assert after == {route.name: [200, 200] for route in routes}
 
 
 @every_checked_route
