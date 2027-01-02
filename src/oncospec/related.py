@@ -8,6 +8,8 @@ hierarchy is joined from a release when it is asked. A meaning is the set of its
 
 from typing import Final
 
+from oncospec.cadsr import NCIT_ORIGINS
+
 # Derived in the load, so that no state file changes: `related_sets` the concept set of each item that holds concepts,
 # `related_elements` one row for each data element with its keys, `related_domains` one for each value domain,
 # `related_meanings` and `related_values` one for each domain and meaning, and each domain and written value.
@@ -17,15 +19,13 @@ _BLANKS: Final = (
 )
 """What is trimmed at both ends of a code and of a written value: every blank of Unicode, as the builder trims."""
 
-RETIRED_ARCHIVED: Final = 'RETIRED ARCHIVED'
-"""The workflow status of a data element that caDSR calls retired and archived."""
-
+_ORIGINS: Final = ', '.join(f"'{origin}'" for origin in NCIT_ORIGINS)  # as SQL lists them
 TABLES: Final = r"""
 create table {schema}.related_sets as
 select kind, public_id, version,
     string_agg(distinct code, '|' order by code) as codes,
     (array_agg(code order by place) filter (where main))[1] collate "default" as main,
-    coalesce((array_agg(origin = 'NCI Thesaurus' and code ~ '^C[0-9]+$' order by place)
+    coalesce((array_agg(origin in (NCIT_ORIGINS) and code ~ '^C[0-9]+$' order by place)
         filter (where main))[1], false) as ncit
 from (
     select i.kind, i.public_id, i.version, place, btrim(c->>'PREFERRED_NAME', BLANKS) collate "C" as code,
@@ -54,7 +54,7 @@ alter table {schema}.related_domains add primary key (domain);
 
 create table {schema}.related_elements as
 select row_number() over (order by e.public_id, e.version)::int as element, e.public_id, e.version,
-    e.document->>'LONGNAME' as long_name, (e.document->>'WORKFLOWSTATUS') is distinct from 'STATUS_ARCHIVED' as live,
+    e.document->>'LONGNAME' as long_name, (e.document->>'WORKFLOWSTATUS') is distinct from 'RETIRED ARCHIVED' as live,
     c.public_id || '@' || c.version as concept, d.domain,
     o.codes as class_codes, o.main as class_main, coalesce(o.ncit, false) as class_ncit,
     p.codes as property_codes, p.main as property_main, coalesce(p.ncit, false) as property_ncit,
@@ -115,7 +115,7 @@ create index on {schema}.related_values (domain, value);
 create index on {schema}.related_values (value, domain);
 analyze {schema}.related_sets, {schema}.related_domains, {schema}.related_elements,
     {schema}.related_meanings, {schema}.related_values;
-""".replace('BLANKS', _BLANKS).replace('STATUS_ARCHIVED', RETIRED_ARCHIVED)
+""".replace('BLANKS', _BLANKS).replace('NCIT_ORIGINS', _ORIGINS)
 
 COMPONENT_WORDS: Final = (
     'same-concepts',
@@ -331,13 +331,13 @@ left join lateral (
         when g.side <> 'samePrimary' or exists (
             select from jsonb_array_elements(
                 case g.part when 'objectClass' then o.document else r.document end->'ConceptDetails') held
-            where btrim(held->>'PREFERRED_NAME', BLANKS) = k.code and held->>'ORIGIN' = 'NCI Thesaurus'
+            where btrim(held->>'PREFERRED_NAME', BLANKS) = k.code and held->>'ORIGIN' in (NCIT_ORIGINS)
         ) then {name} end)) order by k.place) as concepts
     from unnest(string_to_array(g.key, '|')) with ordinality k(code, place)
     where g.part <> 'valueDomain'
 ) named on true
 where g.place <= {shown}
-order by g.part, g.side, g.place""".replace('BLANKS', _BLANKS).replace('STATUS_ARCHIVED', RETIRED_ARCHIVED)
+order by g.part, g.side, g.place""".replace('BLANKS', _BLANKS).replace('NCIT_ORIGINS', _ORIGINS)
 
 # A concept's preferred name in the release, as its own read gives it; none where the release lacks the code. A code of
 # a key sorts as "C": compared as the release sorts its codes, or the lookup reads every concept.

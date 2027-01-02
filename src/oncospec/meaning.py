@@ -37,6 +37,7 @@ from terminology_semantic_index.words import split_words
 
 from oncospec import store
 from oncospec.search import ATTRIBUTES
+from oncospec.search import RANKING
 from oncospec.search import QueryError
 from oncospec.search import SearchError
 from oncospec.search import attributes_of
@@ -129,12 +130,13 @@ class MeaningIndex:
         self.state: Final = state.state
         self.texts: Final = recipe.name
         self._recipe: Final = recipe
-        self._index: Final = SemanticIndex(tables, model)
+        self._index: Final = SemanticIndex(tables, model, ranking=RANKING)
         manifest = self._checked(state)
         self.build_id: Final = manifest.build_id
         self.model: Final = {'name': model.model, 'revision': model.revision or ''}
         self.ranking: Final = (
-            f'{_PACKAGE} {version(_PACKAGE)}, words and meaning, {self._index.store.ranking}, {manifest.words}'
+            f'{_PACKAGE} {version(_PACKAGE)}, words and meaning, preferred name first, '
+            f'{self._index.store.ranking}, {manifest.words}'
         )
 
     def _checked(self, state: store.Loaded) -> Manifest:

@@ -38,6 +38,7 @@ from oncospec.service.references import checked
 from oncospec.service.references import chosen
 from oncospec.service.references import continued
 from oncospec.service.references import refuse_registry
+from oncospec.service.references import structured_codes
 from oncospec.service.references import structured_view
 from oncospec.service.registry import ITEM
 from oncospec.service.registry import REFERENCE
@@ -53,10 +54,12 @@ from oncospec.service.registry import unknown_item
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from collections.abc import Iterable
 
     from oncospec import store
     from oncospec.service.reads import Read
     from oncospec.service.reads import Store
+    from oncospec.service.references import Checked
 
 PAGE: Final = 100
 COMMON_MEANING: Final = 1000
@@ -72,7 +75,13 @@ _ENTRY: Final = {
     'workflowStatus': 'WORKFLOWSTATUS',
     'registrationStatus': 'REGISTRATIONSTATUS',
 }
-_DOMAIN: Final = {**REFERENCE, 'type': 'ValueDomainType', 'datatype': 'Datatype', 'unitOfMeasure': 'UnitOfMeasure'}
+_DOMAIN: Final = {
+    **REFERENCE,
+    'type': 'ValueDomainType',
+    'datatype': 'Datatype',
+    'unitOfMeasure': 'UnitOfMeasure',
+    'referenceTerminology': 'ReferenceTerminology',
+}
 
 _RetiredParam = Annotated[Literal['include'] | None, Query()]
 _ComponentParam = Annotated[Literal['object-class', 'property', 'value-domain'] | None, Query()]
@@ -95,7 +104,8 @@ def _own() -> dict[str, str]:
             'Worked out by OncoSpec, not stated by caDSR. Listed is an element that the registry ties to this one, one '
             'whose object class and property are both related to it, one with the same concepts in either, or one that '
             'shares at least half of the meanings of both value domains, one of them on at most '
-            f'{COMMON_MEANING} elements that are not retired.'
+            f'{COMMON_MEANING} elements that are not retired. A retired concept is compared as it is, not by the '
+            'concept that replaced it, so the two can be called not related.'
         ),
     }
 
@@ -226,16 +236,21 @@ def _document(row: Item, name: str) -> Item:
     return document_of(cast('str | None', row[f'{name}_document'])) or {}
 
 
-def _component(row: Item, name: str, role: str) -> dict[str, object]:
+def _component(row: Item, name: str, role: str, found: Checked | None) -> dict[str, object]:
     held = _document(row, name)
     fields = cast('dict[str, object]', shaped(held, {**REFERENCE}))
     fields['word'] = related.COMPONENT_WORDS[cast('int', row[f'{name}_word'])]
-    besides = {'steps': row[f'{name}_steps'], 'concepts': structured_view(held, role, None)}
+    besides = {'steps': row[f'{name}_steps'], 'concepts': structured_view(held, role, found)}
     return fields | {field: value for field, value in besides.items() if value}
 
 
-def _entry(row: Item) -> dict[str, object]:
-    """An element of the list, from its row of the page's query."""
+def _codes(rows: list[Item]) -> set[str]:
+    """The codes of NCIt that the object classes and properties of `rows` name."""
+    return {code for row in rows for name in ('class', 'property') for code in structured_codes(_document(row, name))}
+
+
+def _entry(row: Item, found: Checked | None) -> dict[str, object]:
+    """An element of the list, from its row of the page's query, its concepts checked as `found` says."""
     ties = [
         name
         for name, column in zip(related.TIES, ('other_version', 'same_concept', 'divided'), strict=True)
@@ -251,8 +266,8 @@ def _entry(row: Item) -> dict[str, object]:
     return {
         **cast('dict[str, object]', shaped(_document(row, 'element'), {**_ENTRY})),
         **({'ties': ties} if ties else {}),
-        'objectClass': _component(row, 'class', 'object class'),
-        'property': _component(row, 'property', 'property'),
+        'objectClass': _component(row, 'class', 'object class', found),
+        'property': _component(row, 'property', 'property', found),
         'valueDomain': value_domain,
     }
 
@@ -356,19 +371,20 @@ class RelatedElements:
                 *place,
                 *keys,
             )
-        answer = cast('dict[str, str]', begun.head['state'])
-        found: list[Item] = [dict(row) for row in rows]
-        listed = [row for row in found if row['place'] is not None]  # with none, one row that holds the total
+            found: list[Item] = [dict(row) for row in rows]
+            listed = [row for row in found if row['place'] is not None]  # with none, one row that holds the total
+            head, release = await _against(read, begun, _codes(listed[:PAGE]))
+        answer = cast('dict[str, str]', head['state'])
         if not found[0]['known'] or (last is not None and not listed):
             raise ProblemError('invalid-request', NOT_ISSUED, answer)
-        entries = [_entry(row) for row in listed[:PAGE]]
+        entries = [_entry(row, release) for row in listed[:PAGE]]
         following = None
         if len(listed) > PAGE:
             reached = f'{entries[-1]["id"]}@{entries[-1]["version"]}'
             following = cursor_text([_LIST, begun.export.version, asked.item, _digest(asked), begun.named, reached])
         path = f'/registry/data-elements/{asked.item}/{_LIST}'
         body = {
-            **begun.head,
+            **head,
             'total': found[0]['total'],
             _LIST: entries,
             'next': None if following is None else _located(path, begun.named, _query(asked), following),
@@ -393,6 +409,7 @@ class RelatedElements:
             begun, _ = await self._begin(read, asked, terminology, None)
             query = related.counts_query(*begun.schemas)
             rows = await read.connection.fetch(query, public_id, version, COMMON_MEANING, asked.retired)
+            head, _ = await _against(read, begun, ())
         found = [cast('tuple[int, int, int, int]', tuple(row)) for row in rows]
         counts = [
             {
@@ -403,7 +420,7 @@ class RelatedElements:
             }
             for class_word, property_word, domain_word, count in found
         ]
-        body = {**begun.head, 'total': sum(count for *_, count in found), 'counts': counts}
+        body = {**head, 'total': sum(count for *_, count in found), 'counts': counts}
         return _tagged(request, body, begun, terminology, asked.of_whole('related-counts', begun.named))
 
     async def group_related(
@@ -422,13 +439,14 @@ class RelatedElements:
             begun, _ = await self._begin(read, asked, terminology, None)
             query = related.groups_query(*begun.schemas)
             rows = await read.connection.fetch(query, public_id, version, COMMON_MEANING, asked.retired)
-        body = {**begun.head, **_groups([dict(row) for row in rows])}
+            head, _ = await _against(read, begun, ())
+        body = {**head, **_groups([dict(row) for row in rows])}
         return _tagged(request, body, begun, terminology, asked.of_whole('related-groups', begun.named))
 
     async def _begin(
         self, read: Read, asked: _Asked, terminology: str | None, cursor: str | None
     ) -> tuple[_Read, str | None]:
-        """What the answer begins with, and the element its page comes after."""
+        """What the answer begins with, but for the release of its hierarchy, and the element its page comes after."""
         state = await current_export(read)
         answer = state_answer(state)
         public_id, version = asked.item.split('@')
@@ -441,14 +459,10 @@ class RelatedElements:
         else:
             began, last = _continued(cursor, asked, answer)
             release = await continued(read.connection, terminology, began, answer)
+        hierarchy: dict[str, object] = {}
         if release is None:
             there = 'is there' if cursor is None else 'was there when this walk began'
-            hierarchy: dict[str, object] = {
-                'noHierarchy': f'no NCIt release {there} to say what is narrower or broader'
-            }
-        else:
-            found = await checked(read.connection, release, [])
-            hierarchy = {'hierarchyOf': {**found.answer, 'license': found.license}}
+            hierarchy = {'noHierarchy': f'no NCIt release {there} to say what is narrower or broader'}
         name = cast('str | None', row[0])
         head = {
             'state': answer,
@@ -458,6 +472,15 @@ class RelatedElements:
             'dataElement': {'id': public_id, 'version': version} | ({} if name is None else {'longName': name}),
         }
         return _Read(state, release, head), last
+
+
+async def _against(read: Read, begun: _Read, codes: Iterable[str]) -> tuple[dict[str, object], Checked | None]:
+    """The whole of what the answer begins with, and what the release of its hierarchy says of `codes`, where there is
+    one."""
+    if begun.release is None:
+        return begun.head, None
+    found = await checked(read.connection, begun.release, codes)
+    return begun.head | {'hierarchyOf': {**found.answer, 'license': found.license}}, found
 
 
 def _located(path: str, release: str | None, query: str, cursor: str | None) -> str:

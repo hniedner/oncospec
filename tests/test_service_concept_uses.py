@@ -19,6 +19,7 @@ from tests.service_support import assert_problem
 from tests.service_support import cursor_holding
 from tests.service_support import cursor_of
 from tests.service_support import parts_of
+from tests.service_support import rows_read
 from tests.service_support import walk
 from tests.store_support import FIXTURE_VERSION
 from tests.store_support import SYNTHETIC_VERSION
@@ -51,6 +52,8 @@ PAGED: Final = 'C900007'
 MERGED: Final = 'C900002'
 ABSENT: Final = 'C900009'
 UNUSED: Final = 'C900005'
+ONLY_OTHER: Final = 'C900006'
+"""Named by one data element, under another label."""
 NONE: Final = {'object class': 0, 'property': 0, 'representation': 0, 'value meaning': 0}
 
 
@@ -76,6 +79,7 @@ def element(  # noqa: PLR0913 (one argument for each thing a row may state)
     representation: tuple[str, ...] = (),
     meanings: tuple[str, ...] = (),
     origin: str = NCIT,
+    meant_origin: str | None = None,
 ) -> str:
     """A data element whose parts are its own (their ids begin with its id) and hold the codes given."""
     stated = {'LONGNAME': name, 'WORKFLOWSTATUS': workflow, 'REGISTRATIONSTATUS': registration}
@@ -84,7 +88,12 @@ def element(  # noqa: PLR0913 (one argument for each thing a row may state)
         'Property', f'{public_id}2', 'property', details(property_, origin), version
     )
     values = ''.join(
-        pv(f'value {place}', f'{public_id}{place + 5}', version, **coded(code, origin, '0'))
+        pv(
+            f'value {place}',
+            f'{public_id}{place + 5}',
+            version,
+            **coded(code, origin if meant_origin is None else meant_origin, '0'),
+        )
         for place, code in enumerate(meanings)
     )
     domain = (f'<PermissibleValues>\n{values}</PermissibleValues>\n' if values else '') + part(
@@ -113,10 +122,14 @@ ROWS: Final = (
         registration='Standard',
     ),
     element('99', property_=(USED,), name='first', workflow=ARCHIVED, registration='Retired'),
-    element('101', object_class=(USED,), origin='CTCAE'),
+    element('101', object_class=(USED,), origin='NCI Metathesaurus'),
     element('102', object_class=(PAGED,)),
-    element('103', property_=(MERGED,)),
+    element('103', property_=(MERGED,), meanings=(MERGED,), meant_origin=''),
     element('104', property_=(ABSENT,)),
+    element('105', meanings=(USED,), origin=''),
+    element('106', object_class=(USED,), property_=(USED,), origin='UMLS_CUI', workflow=ARCHIVED),
+    element('107', property_=(f'{USED}::5', ONLY_OTHER), origin='UMLS_CUI'),
+    element('108', property_=(f'{USED}::5',)),
     *(
         element(str(2000 + number), property_=(PAGED,), workflow=ARCHIVED if number % 5 == 0 else None)
         for number in range(250)
@@ -168,8 +181,49 @@ def test_every_data_element_that_uses_the_code_is_listed_in_order_with_its_roles
     assert body['state'] == STATE
     assert body['license']['stated'] is False
     assert body['checkedAgainst']['version'] == FIXTURE_VERSION
-    assert body['concept'] == {'code': USED, 'check': {'stage': 'active'}}
+    assert body['concept'] == {'code': USED, 'check': {'stage': 'active', 'name': 'Alpha'}}
     assert 'role' not in body
+
+
+@pytest.mark.parametrize(
+    ('path', 'total', 'otherwise'),
+    [
+        (uses(USED), 5, 3),
+        (uses(USED, 'role=representation'), 1, 3),
+        (uses(USED, 'retired=exclude'), 3, 3),
+        (uses(ONLY_OTHER), 0, 1),
+        (uses(MERGED), 1, 0),
+        (uses(UNUSED), 0, 0),
+    ],
+    ids=['all', 'a role', 'without the retired', 'only under another label', 'counted and also not', 'unused'],
+)
+def test_the_data_elements_that_name_the_code_only_in_lines_that_do_not_count_are_numbered(
+    client: TestClient, path: str, total: int, otherwise: int
+) -> None:
+    """Given data elements that name a code without a label or with another one, then the answer numbers them,
+    whatever `role` and `retired` ask; one that also names it as NCIt's is listed and not numbered, and a compound code
+    is not the code."""
+    body = answered(client, path)
+
+    assert (body['total'], body['otherwiseLabelled']) == (total, otherwise)
+
+
+def test_a_concept_labelled_ctcae_is_used_like_one_labelled_nci_thesaurus(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    del reader
+    load_releases(database, tmp_path)
+    rows = (element('101', object_class=(USED,), origin='CTCAE'), element('102', meanings=(USED,), origin='CTCAE'))
+    load_export(database, tmp_path / 'export', *rows)
+
+    with running_service() as running:
+        body = answered(running, uses(USED))
+
+    assert [(each['id'], each['roles']) for each in body['dataElements']] == [
+        ('101', ['object class']),
+        ('102', ['value meaning']),
+    ]
+    assert (body['total'], body['otherwiseLabelled']) == (2, 0)
 
 
 @pytest.mark.parametrize(
@@ -271,7 +325,7 @@ def test_a_release_named_is_the_one_checked_and_the_current_one_is_said_to_be_ch
 def test_a_retired_code_says_what_it_was_merged_into(client: TestClient) -> None:
     body = answered(client, uses(MERGED))
 
-    assert body['concept']['check'] == {'stage': 'retired', 'replacements': MERGED_INTO}
+    assert body['concept']['check'] == {'stage': 'retired', 'name': 'Merged', 'replacements': MERGED_INTO}
     assert [each['id'] for each in body['dataElements']] == ['103']
 
 
@@ -322,3 +376,31 @@ def test_a_filter_of_the_catalogue_that_is_not_built_is_refused_by_name(client: 
     body = assert_problem(client.get(uses(USED, f'{name}=x')), '/problems/invalid-request')
 
     assert f'{name} is not built' in body['detail']
+
+
+def test_the_rows_read_for_a_page_do_not_grow_with_the_data_elements_that_use_the_code(
+    database: Database, reader: Reader, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given two codes, used by N and by 4N data elements, when a first and a second page of each are asked, then as
+    many rows come from the database for the one as for the other: D26's "a small request causes huge work"."""
+    del reader
+    load_releases(database, tmp_path)
+    few, many = 210, 840
+    used = [(5000, few, USED), (6000, many, PAGED)]
+    rows = [element(str(start + number), property_=(code,)) for start, count, code in used for number in range(count)]
+    load_export(database, tmp_path / 'export', *rows)
+    counts: dict[str, list[list[int]]] = {}
+    with running_service() as client, monkeypatch.context() as patch:
+        _ = answered(client, uses(USED))  # what the first request alone reads
+        handed = rows_read(patch)
+        for _, count, code in used:
+            handed.clear()
+            first = answered(client, uses(code))
+            pages = [handed.copy()]
+            handed.clear()
+            second = answered(client, first['next'])
+            counts[code] = [*pages, handed.copy()]
+            assert (first['total'], len(first['dataElements']), len(second['dataElements'])) == (count, 100, 100)
+
+    assert counts[USED] == counts[PAGED]
+    assert max(counts[PAGED][0]) == 101

@@ -7,7 +7,7 @@ on this page: findings stay private until a release holds their fixes (the owner
 
 ## What a caller controls
 
-- **Routes:** every path of the contract, A1, A2, A4 to A10, A16 to A18, B2, B3, B4, B7, B14, S1, P1 and P5, by GET
+- **Routes:** every path of the contract, A1, A2, A4 to A10, A16 to A18, B2, B3, B4, B6, B7, B14, S1, P1 and P5, by GET
   and HEAD, A3 and A7's replacements by POST, and any other method; any path that is not in the contract (a trailing or
   doubled slash, dot segments, a docs path).
 - **The web pages' paths,** only where `oncospec serve --pages <dir>` was asked for (it is off otherwise): `/`, any path
@@ -20,8 +20,9 @@ on this page: findings stay private until a release holds their fixes (the owner
 - **Path parts:** `{t}`, `{v}` (with `@`), `{code}` and `{id}` (of caDSR's items digits, with `@{v}`), written any
   way: encoded (`%00`, `%2F`, non-ASCII,
   overlong), empty, long.
-- **Query:** `q`, `match`, `types`, `mode`, `view`, `terminology`, `cursor`, `maxDepth`, `codes`, `kind`, `direction`, `retired`, `source`,
-  `target`, `targetTerm` and the filters of the related data elements and of the search by words, unknown parameters, a parameter given twice.
+- **Query:** `q`, `match`, `types`, `mode`, `view`, `terminology`, `cursor`, `maxDepth`, `codes`, `kind`, `direction`, `retired`,
+  `concept` and `role` (B6), `source`, `target` and `targetTerm` (A10), the filters of the related data elements and of both searches (`stage`, `status`,
+  `property`, `valueSet`), unknown parameters, a parameter given twice.
 - **Body:** the JSON of a batch (A3, A7's replacements, one set of rules): its codes, their number, its size and its
   media type.
 - **Headers:** `If-None-Match`, `traceparent`, `Origin` and preflight headers, and any other header.
@@ -47,7 +48,7 @@ only on a quiet machine; its row counts do not depend on load.
 
 | Row | Checked by | Held by |
 | --- | --- | --- |
-| 1. Cost | **Open:** no independent check (D28, #107) | `test_service_search.py` (searches at once, and one that hangs), `test_queries_cost.py`, `test_queries_value_sets.py`, `test_service_history.py`, `test_service_replacements.py`, `test_service_closed_lists.py`, `test_service_permissible_values.py`, `test_service_registry_parts.py`, `test_service_related.py`, `test_service_nearby.py` (rows at N and 4N), `test_service_meaning_load.py` (searches at once, and a server that is slow, silent or gone); the bounds on a data element's line and versions (`test_build_cadsr.py`); the contract's bounds (`test_contract.py`); `test_service_top_concepts.py` (one search for eight requests at once); the mappings (A10): the same statements however many rows match, 100 a page, a concept's document read once for a page (`test_service_maps.py`), and the widest reads with four callers (`scripts/check_a10.py`); the timed checks `scripts/check_a3.py` to `check_a9.py`, `check_a16.py` and `check_a17.py` |
+| 1. Cost | **Open:** no independent check (D28, #107) | `test_service_search.py` (searches at once, and one that hangs), `test_queries_cost.py`, `test_queries_value_sets.py`, `test_service_history.py`, `test_service_replacements.py`, `test_service_closed_lists.py`, `test_service_permissible_values.py`, `test_service_registry_parts.py`, `test_service_related.py`, `test_service_nearby.py`, `test_service_concept_uses.py` (rows handed over at N and 4N; what the database counts inside one statement grows with the data elements that use a concept, and only `check_b6.py` holds its time), `test_service_meaning_load.py` (searches at once, and a server that is slow, silent or gone); the bounds on a data element's line and versions (`test_build_cadsr.py`); the contract's bounds (`test_contract.py`); `test_service_top_concepts.py` (one search for eight requests at once); the mappings (A10): the same statements however many rows match, 100 a page, a concept's document read once for a page (`test_service_maps.py`), and the widest reads with four callers (`scripts/check_a10.py`); the timed checks `scripts/check_a3.py` to `check_a9.py`, `check_a16.py`, `check_a17.py` and `check_b6.py` |
 | 2. Cursors and forged values | two testers; the registry routes one | `test_service_cursors.py`, `test_service_related.py`, `test_service_related_groups.py`, `test_service_concept_uses.py`, `test_service_permissible_values.py`, `test_service_registry_parts.py`, `test_service_search.py`, `test_service_meaning.py`, `test_service_problems.py`, `test_service_schemathesis.py`, `test_service_batch.py`, `test_service_value_sets.py`, `test_service_history.py`, `test_service_replacements.py` |
 | 3. Caches | two testers; the registry routes one | `test_service_two_states.py`, `test_service_http.py`, `test_service_registry_rules.py` (another export or release activated), `test_service_meaning.py` (two releases, and an index made again) |
 | 4. Errors and logs | two testers; the registry routes one | `test_service_problems.py`, `test_service_serve.py`, `test_index_meaning.py` (an index that is damaged, unfinished or of another model); the reader's rights: `test_service_reader.py` |
@@ -95,8 +96,10 @@ only on a quiet machine; its row counts do not depend on load.
   address but this machine's, and no library leaves a file to be sent. What a library would send by itself, and
   without a file, it cannot see, so each new version of ONNX Runtime is looked at again.
 - **An index by meaning is checked for what is missing, not for what was changed.** Lost rows or tables stop the start.
-  Changed numbers of a vector are not noticed and rank wrongly; a changed code of a concept is refused when it is found
-  (503). Only the loader's role can write there.
+  Changed numbers of a vector are not noticed and rank wrongly. A changed code of a concept is not refused. A code that
+  the release lacks is shown alone at its place (200), and the log says so. A code changed into another concept's code is
+  not noticed: that concept's name and stage stand beside the found text of the first, and nothing is logged. Only the
+  loader's role can write there.
 - **The texts that are searched stand in the access log,** of A8 and of S1, since they are part of the address. People
   may type a description of a patient. Whoever runs the service for others decides how long that log is kept.
 - **The database's image** in `compose.yaml` is pgvector's, not the official one of PostgreSQL, also for who never
@@ -104,7 +107,7 @@ only on a quiet machine; its row counts do not depend on load.
 - **A cursor names the version of the caDSR export, not its build.** Where an operator replaces the build of a version
   in the database, which `oncospec load` refuses, a reader in the middle of a list can miss rows or see some twice.
 - **The testers saw A1, A2, A4, A5, P1 and P5**, and later, one for each row, the registry routes (B2, B3, B4, B7, B14;
-  D42). A3, A6, A7, A8, A9, A16, A17, A18 and S1 were merged after them. Those are held by
+  D42). A3, A6, A7, A8, A9, A16, A17, A18, B6 and S1 were merged after them. Those are held by
   their tests, their checks and the shared rules (the two-states crawl, the bound on every text of a URL, the problem
   types) until M1.3's close, when fresh testers attack them too (#108).
 - What a contract-only attacker cannot see is held by tests: that the reader role cannot write

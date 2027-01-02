@@ -2,6 +2,7 @@ import type { components } from './api-types';
 import type { Release } from './address';
 import { Api, ProblemError } from './api.svelte';
 import { Growing } from './growing.svelte';
+import { Part } from './part.svelte';
 
 type Schemas = components['schemas'];
 export type DataElement = Schemas['DataElement'];
@@ -129,6 +130,13 @@ export interface Parts {
 	valueDomain: Schemas['ValueDomain'] | undefined;
 }
 
+/** The reads of the parts, each of which came or did not. */
+export interface PartsRead {
+	objectClass: Part<Schemas['ObjectClassAnswer'] | undefined>;
+	property: Part<Schemas['PropertyAnswer'] | undefined>;
+	valueDomain: Part<Schemas['ValueDomainAnswer'] | undefined>;
+}
+
 /** What the page of the data element `item` shows, or why it shows none. */
 export async function loadElement(fetcher: typeof fetch, release: Release, item: string) {
 	const api = new Api(fetcher);
@@ -144,34 +152,48 @@ export async function loadElement(fetcher: typeof fetch, release: Release, item:
 		throw error;
 	}
 	const { dataElement: element, license, state } = held;
-	const { parts, attribution } = await loadParts(api, release, element);
+	const { parts, credit } = await loadParts(api, release, element);
 	const exportedBy = license.attribution;
-	return { kind: 'element' as const, ...common, element, parts, attribution, exportedBy, exported: state.version };
+	return { kind: 'element' as const, ...common, element, parts, credit, exportedBy, exported: state.version };
 }
 
-async function loadParts(api: Api, release: Release, element: DataElement) {
+async function loadParts(
+	api: Api,
+	release: Release,
+	element: DataElement
+): Promise<{ parts: PartsRead; credit: () => string | undefined }> {
 	const checked = `?terminology=${release.terminology}@${release.version}`;
 	const read = async <T>(kind: string, reference: Schemas['ItemReference'] | undefined, query = checked) =>
 		reference && (await api.read<T>(`/registry/${kind}/${itemOf(reference)}${query}`));
-	const [concept, domain] = await Promise.all([
-		read<Schemas['DataElementConceptAnswer']>('data-element-concepts', element.dataElementConcept, ''),
-		read<Schemas['ValueDomainAnswer']>('value-domains', element.valueDomain)
-	]);
-	const [objectClass, property] = await Promise.all([
-		read<Schemas['ObjectClassAnswer']>('object-classes', concept?.dataElementConcept.objectClass),
-		read<Schemas['PropertyAnswer']>('properties', concept?.dataElementConcept.property)
-	]);
-	const parts: Parts = {
-		objectClass: objectClass?.objectClass,
-		property: property?.property,
-		valueDomain: domain?.valueDomain
-	};
-	const against = [objectClass, property, domain].find((answer) => answer?.checkedAgainst)?.checkedAgainst;
-	return { parts, attribution: against?.license.attribution };
+	// The data element concept names the object class and the property: where it did not come, reading either asks again.
+	let held: Promise<Schemas['DataElementConceptAnswer'] | undefined> | undefined;
+	const concept = () =>
+		(held ??= read<Schemas['DataElementConceptAnswer']>('data-element-concepts', element.dataElementConcept, '').catch(
+			(error: unknown) => {
+				held = undefined;
+				throw error;
+			}
+		));
+	const above = concept();
+	const domain = Part.of(() => read<Schemas['ValueDomainAnswer']>('value-domains', element.valueDomain));
+	const objectClass = Part.of(async () =>
+		read<Schemas['ObjectClassAnswer']>('object-classes', (await concept())?.dataElementConcept.objectClass)
+	);
+	const property = Part.of(async () =>
+		read<Schemas['PropertyAnswer']>('properties', (await concept())?.dataElementConcept.property)
+	);
+	above.catch(() => undefined); // the two parts that wait for it say that it did not come
+	const [objects, properties, values] = await Promise.all([objectClass, property, domain]);
+	const parts = { objectClass: objects, property: properties, valueDomain: values };
+	/** NCIt's attribution, of any part that was checked against it; a part that comes later brings it too. */
+	const credit = () =>
+		[objects.value, properties.value, values.value].find((answer) => answer?.checkedAgainst)?.checkedAgainst?.license
+			.attribution;
+	return { parts, credit };
 }
 
 /** The first values of a value domain, 20 of them shown; the list grows by the API's pages of 100. */
-export async function loadValues(api: Api, release: Release, domain: Schemas['ItemReference']) {
+export async function loadValues(api: Pick<Api, 'read'>, release: Release, domain: Schemas['ItemReference']) {
 	const page = async (path: string) => {
 		const { values: items, total, next } = await api.read<Schemas['PermissibleValuesPage']>(path);
 		return { items, total, next };

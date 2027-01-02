@@ -21,6 +21,7 @@ from typing import Any
 from typing import Final
 from typing import TypedDict
 from typing import Unpack
+from typing import cast
 from urllib.parse import quote
 
 from defusedxml import ElementTree
@@ -175,7 +176,11 @@ def _component(element: Element | None, role: str) -> Component:
     details = [] if element is None else element.findall('ConceptDetails/ConceptDetails_ITEM')
     marked = [each for each in details if each.findtext('PRIMARY_FLAG_IND') == 'Yes']
     primary = (marked[0].findtext('PREFERRED_NAME') or '').strip() if marked else None
-    ncit = bool(marked) and marked[0].findtext('ORIGIN') == NCIT and re.fullmatch(r'C\d+', primary or '') is not None
+    ncit = (
+        bool(marked)
+        and marked[0].findtext('ORIGIN') in {NCIT, 'CTCAE'}
+        and re.fullmatch(r'C\d+', primary or '') is not None
+    )
     listed = element.find('ConceptDetails') if element is not None else None
     concepts = [] if listed is None else concepts_of(role)(listed)
     return Component(_named(element), _trimmed_codes(details), primary or None, ncit, concepts)
@@ -216,7 +221,13 @@ def _domain(element: Element | None) -> Domain:
     written = (each.findtext('VALIDVALUE') or '' for each in values)
     return Domain(
         _named(element),
-        _held(element, type='ValueDomainType', datatype='Datatype', unitOfMeasure='UnitOfMeasure'),
+        _held(
+            element,
+            type='ValueDomainType',
+            datatype='Datatype',
+            unitOfMeasure='UnitOfMeasure',
+            referenceTerminology='ReferenceTerminology',
+        ),
         len(values),
         frozenset(map(_meaning, values)),
         frozenset(text.strip().lower() for text in written if text.strip()),
@@ -465,7 +476,8 @@ class Row(TypedDict, total=False):
 
 class Export:
     """Writes data element rows whose parts keep one id for one content. A component is written as its concept codes:
-    `*` marks the primary one, `~` a code of another origin, `_` a blank the export writes beside the code."""
+    `*` marks the primary one, `~` a code of another origin, `^` one labelled CTCAE, `_` a blank the export
+    writes beside the code."""
 
     def __init__(self) -> None:
         self.ids: dict[str, str] = {}
@@ -477,9 +489,9 @@ class Export:
     def _concepts(self, codes: str) -> str:
         items = ''
         for place, token in enumerate(codes.split()):
-            origin = 'CTCAE' if '~' in token else NCIT
+            origin = 'NCI Metathesaurus' if '~' in token else 'CTCAE' if '^' in token else NCIT
             flag = 'Yes' if '*' in token else 'No'
-            code = token.rstrip('*~').replace('_', ' ')
+            code = token.rstrip('*~^').replace('_', ' ')
             items += (
                 f'<ConceptDetails_ITEM><PREFERRED_NAME>{code}</PREFERRED_NAME><ORIGIN>{origin}</ORIGIN>'
                 f'<EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE><PRIMARY_FLAG_IND>{flag}</PRIMARY_FLAG_IND>'
@@ -509,7 +521,7 @@ class Export:
             + f'{domain}</DataElement>\n'
         )
 
-    def domain(
+    def domain(  # noqa: PLR0913 (one for each part of a value domain that a test sets)
         self,
         key: str,
         values: Sequence[tuple[int, str]] = (),
@@ -517,10 +529,13 @@ class Export:
         datatype: str | None = None,
         unit: str | None = None,
         representation: str | None = None,
+        reference: str | None = None,
     ) -> str:
-        """A value domain named `key`: with `values` (value meaning number and written text) a list, else a free
-        entry."""
-        inner = f'<ValueDomainType>{"Enumerated" if values else "Non-enumerated"}</ValueDomainType>\n'
+        """A value domain named `key`: with `values` (value meaning number and written text) a list, with `reference`
+        one whose values the named terminology holds, else a free entry."""
+        kind = 'Enumerated' if values else 'Enumerated by Reference' if reference else 'Non-enumerated'
+        inner = f'<ValueDomainType>{kind}</ValueDomainType>\n'
+        inner += '' if reference is None else f'<ReferenceTerminology>{reference}</ReferenceTerminology>\n'
         inner += '' if datatype is None else f'<Datatype>{datatype}</Datatype>\n'
         inner += '' if unit is None else f'<UnitOfMeasure>{unit}</UnitOfMeasure>\n'
         if representation is not None:
@@ -778,8 +793,18 @@ def listed_by(client: TestClient, ref: str, query: str = '') -> list[Entry]:
     return walk(client, url, 'related', answered(client, url)['total'])
 
 
+def _unchecked(field: object) -> object:
+    if not isinstance(field, dict) or 'concepts' not in field:
+        return cast('object', field)
+    fields = cast('dict[str, object]', field)
+    listed = cast('list[dict[str, object]]', fields['concepts'])
+    held = [{name: each for name, each in concept.items() if name != 'check'} for concept in listed]
+    return {**fields, 'concepts': held}
+
+
 def cleaned(entries: list[Entry]) -> list[Entry]:
-    return plain(entries)
+    """The entries as the second reading writes them: it reads the XML alone, not what a release says of a code."""
+    return plain([{name: _unchecked(field) for name, field in entry.items()} for entry in entries])
 
 
 def assert_same_as_reading(client: TestClient, reading: Reading, ref: str, *, retired: bool) -> None:
@@ -1014,6 +1039,7 @@ def test_an_answer_names_the_export_its_licence_the_element_the_release_and_that
     note = body['own'].pop('note')
     assert 'half' in note
     assert '1,000' in note or '1000' in note
+    assert 'retired concept is compared as it is' in note
     assert body['own'] == {'rule': 'related data elements', 'version': '1'}
     hierarchy = body['hierarchyOf']
     assert set(hierarchy) == {'terminology', 'version', 'date', 'license'}
@@ -1055,6 +1081,7 @@ def test_an_entry_of_the_list_holds_each_of_its_fields(wide: Served) -> None:
             'source': 'NCI_CONCEPT_CODE',
             'primary': True,
             'order': '0',
+            'check': {'stage': 'active', 'name': 'C900111'},
         }
     ]
     assert entry['property']['word'] == 'same-concepts'
@@ -1284,6 +1311,86 @@ def test_with_no_release_current_nothing_is_narrower_or_broader_and_the_answer_s
         assert 'content-location' not in response.headers
     words = {row[name] for row in responses[1].json()['counts'] for name in ('objectClass', 'property')}
     assert words.isdisjoint({'narrower', 'broader'})
+    checks = [
+        concept.get('check')
+        for entry in responses[0].json()['related']
+        for part in ('objectClass', 'property')
+        for concept in entry[part].get('concepts', [])
+    ]
+    assert checks
+    assert set(checks) == {None}
+
+
+# --- the concepts of a row -------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ('number', 'code', 'check'),
+    [
+        ('125', 'C900111', {'stage': 'active', 'name': 'C900111'}),
+        ('131', 'C900130', {'stage': 'retired', 'name': 'C900130'}),
+        ('132', 'C900999', {'stage': 'absent'}),
+        ('133', 'C900111', None),
+    ],
+    ids=['active', 'retired', 'not in the release', 'another origin than NCIt'],
+)
+def test_a_rows_references_to_ncit_are_checked_against_the_release_of_the_hierarchy(
+    wide: Served, number: str, code: str, check: dict[str, str] | None
+) -> None:
+    """Given a release current, when the list of 100@1 is read, then each reference to NCIt of a row's object class
+    and property says what that release holds of it, and another reference says nothing."""
+    entry = next(e for e in listed_by(wide.client, '100@1') if e['id'] == number)
+
+    (concept,) = entry['objectClass']['concepts']
+    assert (concept['code'], concept.get('check')) == (code, check)
+    assert [each['check']['stage'] for each in entry['property']['concepts']] == ['active']
+
+
+def test_reading_a_page_takes_as_many_statements_with_forty_rows_as_with_one(
+    database: Database, reader: Reader, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given one element related to one and one related to forty, each row with a retired concept and one of its own,
+    when their lists are read, then both take the same number of statements."""
+    del reader
+    _ = load_releases(database, tmp_path)
+    export = Export()
+    free = export.domain('free')
+    for asked, first, count in ((1, 100, 1), (2, 200, 40)):
+        codes = (f'C900130* C9008{asked:02}', f'C9009{asked:02}*')
+        export.add(asked, codes, free)
+        for number in range(first, first + count):
+            export.add(number, (f'{codes[0]} C90{number:04}', codes[1]), free)
+    load_export(database, tmp_path / 'export', *export.rows)
+    taken: list[int] = []
+
+    with running_service() as client:
+        for ref, count in (('1@1', 1), ('2@1', 40)):
+            with monkeypatch.context() as patch:
+                handed = rows_read(patch)
+                body = answered(client, related_path(ref))
+                taken.append(len(handed))
+            assert [e['objectClass']['concepts'][0]['check']['stage'] for e in body['related']] == ['retired'] * count
+
+    assert taken[0] == taken[1], taken
+
+
+def test_a_row_whose_values_another_terminology_holds_names_it(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given a related element whose value domain is enumerated by reference, then its row says so and names the
+    terminology as the export writes it."""
+    del reader
+    export = Export()
+    export.add(300, (OC, PR), export.domain('free'))
+    export.add(301, (OC, PR), export.domain('kept', reference='Invented Terms|C900999'))
+    load_export(database, tmp_path / 'export', *export.rows)
+
+    with running_service() as client:
+        (entry,) = listed_by(client, '300@1')
+
+    domain = entry['valueDomain']
+    assert (domain['type'], domain['valueCount']) == ('Enumerated by Reference', 0)
+    assert domain['referenceTerminology'] == 'Invented Terms|C900999'
 
 
 # --- pages and cursors -----------------------------------------------------------------------------------------------
@@ -1668,3 +1775,30 @@ def test_an_answer_is_one_the_contract_allows(
     schema = schemathesis.openapi.from_path(CONTRACT)  # pyright: ignore[reportUnknownMemberType]
     for response in responses:
         _ = schema[route]['GET'].validate_response(response)  # pyright: ignore[reportUnknownMemberType]
+
+
+def test_a_component_labelled_ctcae_is_ncits_in_the_hierarchy_and_named_in_its_group(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given an object class labelled CTCAE, then it is narrower than and broader than concepts as one labelled NCI
+    Thesaurus is, and a group of its primary concept names its concepts (D52)."""
+    del reader
+    parents, _ = load_releases(database, tmp_path)
+    export = Export()
+    domain = export.domain('listed', numbered(1, 2))
+    export.add(100, ('C900111*', PR), domain)
+    export.add(201, ('C900113*^', PR), domain)
+    export.add(202, ('C900111*^ C900500^', PR), domain)
+    load_export(database, tmp_path / 'export', *export.rows)
+    reading = Reading(rows_of(export.rows), parents)
+
+    with running_service() as client:
+        for ref in ('100@1', '201@1'):
+            assert_same_as_reading(client, reading, ref, retired=False)
+        groups = answered(client, '/registry/data-elements/100@1/related-groups')['objectClass']
+
+    assert [group['concept']['code'] for group in groups['narrower']['groups']] == ['C900113']
+    assert groups['samePrimary']['groups'][0]['concepts'] == [
+        {'code': 'C900111', 'name': 'C900111'},
+        {'code': 'C900500'},
+    ]

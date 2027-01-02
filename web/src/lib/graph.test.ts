@@ -28,10 +28,12 @@ test("a node's look: the page's concept, a parent of it, one with children, one 
 	expect(look('C3')).toBeUndefined(); // the release does not say, so neither does the graph
 });
 
-test('a label is the name, or the code where there is none, with "Retired" after it for a retired concept', () => {
+test('a label is the name, or the code where there is none, with its stage after it where it is not active', () => {
 	expect(nodeOf(of('C3'), home).label).toBe('Name C3');
 	expect(nodeOf({ code: 'C3' }, home).label).toBe('C3');
-	expect(nodeOf({ ...of('C3'), deprecated: true }, home).label).toBe('Name C3 (Retired)');
+	expect(nodeOf({ ...of('C3'), stage: 'active' }, home).label).toBe('Name C3');
+	expect(nodeOf({ ...of('C3'), stage: 'retired' }, home).label).toBe('Name C3 (Retired)');
+	expect(nodeOf({ ...of('C3'), stage: 'obsolete' }, home).label).toBe('Name C3 (Obsolete)');
 });
 
 test('merging adds what is new, no node and no edge twice, and keeps the looks that stand', () => {

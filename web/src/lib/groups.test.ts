@@ -482,6 +482,30 @@ test.each([
 	).toEqual(pressed);
 });
 
+test.each([
+	['HL7 FHIR Terminology|C213710', "The value domain's values are those of HL7 FHIR Terminology"],
+	[undefined, "The value domain's values are kept elsewhere"]
+])('a domain by reference (%s) gets no picture and is not called a free entry', (referenceTerminology, said) => {
+	const kept = partsOf([], {
+		type: 'Enumerated by Reference',
+		valueCount: 0,
+		...(referenceTerminology && { referenceTerminology })
+	});
+
+	expect(emptyOf(entered(1, 0, 1), kept, 'value-domain')).toBe(
+		`${said}, so there is no picture. Of the 1 related data element, 1 has one that is not related.`
+	);
+});
+
+test('a domain of no stated type and without values is not called a free entry', () => {
+	const untyped = partsOf([], { valueCount: 0 });
+	delete untyped.valueDomain?.type;
+
+	expect(emptyOf(entered(1, 0, 1), untyped, 'value-domain')).toContain(
+		'The value domain has no values in the export, so there is no picture.'
+	);
+});
+
 test('only a free entry has such groups to press', () => {
 	expect(freeEntries(entered(5, 2, 1), parts, 'value-domain')).toEqual([]);
 	expect(freeEntries(entered(5, 2, 1), free, 'property')).toEqual([]);

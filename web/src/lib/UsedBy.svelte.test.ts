@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { expect, test, vi } from 'vitest';
 import { Api } from './api.svelte';
 import { Divided } from './divided.svelte';
 import RelationsSection from './RelationsSection.svelte';
+import { way } from './way';
 import { use, usesOf } from './uses.support';
 
 const FIRST = '/registry/data-elements?concept=C9&terminology=ncit@26.09d';
@@ -15,7 +16,7 @@ const ALL = [
 const problem = (type: string, status: number) => Response.json({ type: `/problems/${type}` }, { status });
 
 /** The section of C9, with the group of its data elements open; `answer` answers what is asked of them. */
-function section(answer: (path: string) => Response) {
+function section(answer: (path: string) => Response | Promise<Response>) {
 	const asked: string[] = [];
 	const fetcher = (path: string) => {
 		if (!path.startsWith('/registry/'))
@@ -25,7 +26,7 @@ function section(answer: (path: string) => Response) {
 	};
 	render(RelationsSection, {
 		release: { terminology: 'ncit', version: '26.09d', current: true },
-		concept: { code: 'C9', name: 'Anatomy' },
+		concept: { code: 'C9', name: 'Anatomy', stage: 'active' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children: { items: [], total: 0, next: null },
@@ -96,7 +97,7 @@ test('a role narrows the list, a role that none has does not; what caDSR has ret
 	expect(button('Value (3)').getAttribute('aria-pressed')).toBe('true');
 
 	await fireEvent.click(button('All'));
-	await fireEvent.click(await screen.findByRole('checkbox', { name: 'Hide what caDSR has retired (1)' }));
+	await fireEvent.click(await screen.findByRole('checkbox', { name: 'Hide what caDSR has retired and archived (1)' }));
 
 	await waitFor(() => {
 		expect(rows().map((row) => row.split(' RELEASED')[0])).toEqual(['Widget 1 1@1', '3@2.1 Value', 'Widget 4 4@1']);
@@ -118,4 +119,174 @@ test('without a loaded export the part says so; where the service fails it can b
 	expect(await screen.findByText('Widget 1')).toBeTruthy();
 	expect(words(button(/^Data elements/))).toBe('Data elements (123)');
 	expect(document.activeElement?.textContent).toBe('Relations');
+});
+
+/** A service that answers the first list at once and every other one when the test says. */
+function held() {
+	const waiting: ((answer: Response) => void)[] = [];
+	const asked = section((path) =>
+		path === FIRST ? served(path) : new Promise<Response>((resolve) => waiting.push(resolve))
+	);
+	return { asked, answer: (at: number, answer: Response) => waiting[at]?.(answer) };
+}
+const pressed = (name: string) => button(name).getAttribute('aria-pressed');
+const values = () => Response.json({ ...usesOf(ALL, ALL.slice(0, 3)), total: 3 });
+const objects = () => Response.json({ ...usesOf(ALL, ALL.slice(0, 1)), total: 1 });
+
+test('until the list of a choice is there the one before stands, and the focus stays on the pressed button', async () => {
+	const { answer } = held();
+	await screen.findByText('Widget 1');
+	const value = button('Value (3)');
+	value.focus();
+
+	await fireEvent.click(value);
+
+	expect(document.activeElement).toBe(value);
+	expect(value.isConnected).toBe(true);
+	expect(pressed('Value (3)')).toBe('true');
+	expect(rows()).toHaveLength(100);
+	expect(screen.getByText('Loading the data elements…')).toBeTruthy();
+
+	answer(0, values());
+	await waitFor(() => {
+		expect(rows()).toHaveLength(3);
+	});
+	expect(document.activeElement).toBe(value);
+	expect(screen.queryByText('Loading the data elements…')).toBeNull();
+});
+
+test('a choice that does not come is said in place, can be tried again, and another one can be taken', async () => {
+	let away = true;
+	section((path) => (away && path !== FIRST ? problem('store-unavailable', 503) : served(path)));
+	await screen.findByText('Widget 1');
+
+	await fireEvent.click(button('Value (3)'));
+
+	expect((await screen.findByRole('alert')).textContent).toContain('did not come');
+	expect(rows()).toHaveLength(100);
+	await fireEvent.click(button('All'));
+	await waitFor(() => {
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+	expect(pressed('All')).toBe('true');
+
+	await fireEvent.click(button('Value (3)'));
+	await screen.findByRole('alert');
+	away = false;
+	await fireEvent.click(button('Try again'));
+
+	await waitFor(() => {
+		expect(rows()).toHaveLength(3);
+	});
+	expect(screen.queryByRole('alert')).toBeNull();
+	expect(document.activeElement?.textContent).toBe('Relations');
+});
+
+test.each([
+	['its rows', values],
+	['a problem', () => problem('store-unavailable', 503)]
+])('an answer with %s that a newer choice has overtaken is let go', async (_, late) => {
+	const { answer } = held();
+	await screen.findByText('Widget 1');
+
+	await fireEvent.click(button('Value (3)'));
+	await fireEvent.click(button('Object class (1)'));
+	answer(1, objects());
+	await waitFor(() => {
+		expect(rows()).toHaveLength(1);
+	});
+	answer(0, late());
+	await new Promise((resolve) => setTimeout(resolve));
+
+	expect(rows()).toHaveLength(1);
+	expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('Back brings the list back with its role, switch and added rows; a link followed begins fresh', async () => {
+	const answer = (path: string) =>
+		path.startsWith(`${FIRST}&role=property`)
+			? Response.json(usesOf(ALL, ALL.slice(0, 100), '/registry/more'))
+			: path === '/registry/more'
+				? Response.json(usesOf(ALL, ALL.slice(100)))
+				: served(path);
+	const leave = async () => {
+		cleanup();
+		await new Promise((resolve) => setTimeout(resolve));
+	};
+	section(answer);
+	await screen.findByText('Widget 1');
+	await fireEvent.click(button('Property (120)'));
+	await fireEvent.click(screen.getByRole('checkbox'));
+	await screen.findByRole('button', { name: 'Show 23 more' });
+	await fireEvent.click(button('Show 23 more'));
+	await waitFor(() => {
+		expect(rows()).toHaveLength(123);
+	});
+	await leave();
+
+	way.back = true;
+	const asked = section(answer);
+	await screen.findByRole('group', { name: 'Used as' });
+
+	expect(rows()).toHaveLength(123);
+	expect(pressed('Property (120)')).toBe('true');
+	expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(true);
+	expect(asked).toEqual([]);
+	await leave();
+
+	way.back = false;
+	section(answer);
+	await screen.findByText('Widget 1');
+	expect(rows()).toHaveLength(100);
+	expect(pressed('All')).toBe('true');
+	expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(false);
+});
+
+test.each([
+	[
+		63,
+		[],
+		'63 data elements write the code C9 without saying that it is NCI Thesaurus’s, so they are not listed here.'
+	],
+	[
+		1,
+		[use(1, ['property'])],
+		'Another 1 data element writes the code C9 without saying that it is NCI Thesaurus’s, so it is not listed here.'
+	]
+])(
+	'data elements that name the code without the label are told (%i), also where none is listed',
+	async (number, all, told) => {
+		section(() => Response.json({ ...usesOf(all), otherwiseLabelled: number }));
+
+		await waitFor(() => {
+			expect(words(document.body)).toContain(told);
+		});
+		expect(screen.queryAllByRole('table')).toHaveLength(all.length);
+		const group = button(`Data elements (${String(all.length)})`);
+		expect(group.getAttribute('aria-disabled')).toBeNull();
+		await fireEvent.click(button(/^Parents and children/));
+		await fireEvent.click(group);
+		expect(group.getAttribute('aria-pressed')).toBe('true');
+	}
+);
+
+test('the last press of "Show more" goes on at the first data element it brought', async () => {
+	section(served);
+	const more = await screen.findByRole('button', { name: 'Show 23 more' });
+	more.focus();
+
+	await fireEvent.click(more);
+
+	await waitFor(() => {
+		expect(document.activeElement?.textContent).toBe('Widget 101');
+	});
+});
+
+test('a next page that the changed export refuses is said to be that', async () => {
+	section((path) => (path === '/registry/next' ? problem('invalid-request', 400) : served(path)));
+
+	await fireEvent.click(await screen.findByRole('button', { name: 'Show 23 more' }));
+
+	expect((await screen.findByRole('alert')).textContent).toBe('caDSR’s export has changed since this list was read.');
+	expect(button('Load the page again')).toBeTruthy();
 });

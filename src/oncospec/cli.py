@@ -30,6 +30,7 @@ from oncospec import search
 from oncospec import service
 from oncospec import store
 from oncospec.connections import Connections
+from oncospec.service.terminology import TERMINOLOGY
 from oncospec.states import BuildError
 
 if TYPE_CHECKING:
@@ -109,7 +110,12 @@ def _parser() -> argparse.ArgumentParser:
 
 def _add_serve(server: argparse.ArgumentParser) -> None:
     server.set_defaults(command='serve')
-    _ = server.add_argument('--host', default='127.0.0.1')
+    _ = server.add_argument(
+        '--host',
+        default='127.0.0.1',
+        help="""the address to listen on (default: %(default)s, only this computer); another one opens the service,
+        without a login and unencrypted, to everybody in that network""",
+    )
     _ = server.add_argument('--port', type=int, default=8000)
     _ = server.add_argument('--pages', type=Path, help='also answer the web pages built in this folder (web/build)')
     _ = server.add_argument('--search', type=Path, help='also search, with the index files (`index`) in this folder')
@@ -277,12 +283,35 @@ async def _store(args: _Arguments) -> None:
     try:
         if args.command == 'load':
             await store.load(connection, args.state_dir, say=lambda line: sys.stderr.write(f'{line}\n'))
+            source, version = store.named(args.state_dir)
         else:
-            await store.activate(connection, *args.state)
+            source, version = args.state
+            await store.activate(connection, source, version)
+        database = cast('str', await connection.fetchval('select current_database()'))
+        states = await store.loaded(connection)
     except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) as error:  # the server's, or a read cut short
         raise _refused(target, error) from error
     finally:
         await connection.close()
+    _ = sys.stdout.write(f'{_done(args.command, source, version, database, states)}\n')
+
+
+def _done(command: str, source: str, version: str, database: str, states: Sequence[store.Loaded]) -> str:
+    """The one line of a `load` or `activate` that succeeded: what was done, where, and what is current now."""
+    did = 'loaded into' if command == 'load' else 'activated in'
+    of_source = [entry for entry in states if entry.state.source == source]
+    current = next((f'current is {source}@{entry.state.version}' for entry in of_source if entry.current), None)
+    where = f'the database {database} on {_server()}'
+    line = f'{source}@{version} {did} {where}; {current or f"no {source} release is current"}'
+    searched = any(entry.state.kind == TERMINOLOGY for entry in of_source)
+    if command == 'activate' and searched:  # a running service opened its search indexes at its start
+        line += '. A service that was started before this release was loaded and indexed does not search it: '
+        line += 'start it again.'
+    return line
+
+
+def _server() -> str:
+    return f'{os.environ.get("PGHOST", "localhost")}:{os.environ.get("PGPORT", "5432")}'
 
 
 def _refused(target: str, error: Exception) -> store.StoreError:
@@ -293,5 +322,4 @@ async def _connect() -> asyncpg.Connection:
     try:
         return await asyncpg.connect()
     except (OSError, ValueError, asyncpg.PostgresError) as error:  # ValueError: a PG* variable it cannot use
-        server = f'{os.environ.get("PGHOST", "localhost")}:{os.environ.get("PGPORT", "5432")}'
-        raise store.StoreError(f'cannot connect to PostgreSQL at {server}: {error}') from error
+        raise store.StoreError(f'cannot connect to PostgreSQL at {_server()}: {error}') from error

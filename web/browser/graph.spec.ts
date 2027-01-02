@@ -180,7 +180,7 @@ test('each of the four looks is told in words, in the legend and in the graph as
 	await expect(entry(page, 'Neoplasm, This concept')).toBeVisible();
 	await expect(entry(page, 'Disorder, Parent')).toBeVisible();
 	await expect(entry(page, 'Large Family, Has children')).toBeVisible();
-	await expect(entry(page, 'Obsolete Tumor, No children')).toBeVisible();
+	await expect(entry(page, 'Obsolete Tumor (Obsolete), No children')).toBeVisible();
 });
 
 test("a concept without a name has its code, and a release's text is a name and no page code", async ({ page }) => {

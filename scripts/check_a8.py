@@ -34,6 +34,9 @@ A failure is:
 - a walk that serves a concept twice, does not serve its total, changes its total, serves other concepts than those with
   a word of the question in a name, or whose `next` goes on past the pages its total needs; fewer than three questions
   to walk (of the other questions only the first page is read, so their totals are not held against the files);
+- with `match=all`, asked of the texts with a sign (`SIGNED`) and of the three-word questions: an answer that is not
+  200; a first page that fails as above, where the `matched` kind must have a name with every word of the question; a
+  `total` that is not the number of concepts with a name that holds every word. Their speed is reported, never judged;
 - unless `--untimed`, fewer than 95 of 100 answers within 1 s (D21), judged apart for the three-word questions and for
   20 texts of very common words (the 1 to 20 words that stand in the most names, joined), each asked `--passes` times
   by one client, and again over four connections at once, after each was asked once. A 503 counts as not answered
@@ -44,7 +47,8 @@ The report gives the machine with its load averages; the state, the passes, whet
 with `n`, `first` and `in_ten` (counts), their percents and floors; `reported`, each text with the code wanted, its
 `place` on the first page (from 1; none where not on it) and the `total`; `walks`, each with `q`, `total`, `pages` and
 `served`; `speed` (empty if untimed), each part with the timed summary in milliseconds, `within` 1 s and `refused`
-(503); and every `failures`. Exit 1 if there is a failure.
+(503); `all_words`, with the number of `texts` asked with `match=all`, how many found `nothing` and their `speed` (one
+client, each once; empty if untimed); and every `failures`. Exit 1 if there is a failure.
 """
 
 from collections import Counter
@@ -120,6 +124,9 @@ REPORTED: Final = (
     ('ewing sarcoma', 'C4817'),
 )
 
+SIGNED: Final = ('IL-2', 'IL-2 receptor', '5-FU', 'HER2/neu', 'CD8+ T-cell', 'non-small cell lung cancer')
+"""Texts whose signs separate words, asked with `match=all`."""
+
 type _Names = dict[str, list[dict[str, Any]]]
 """Each concept's rows of `names.jsonl`, in their order."""
 type _Questions = dict[str, list[tuple[str, str]]]
@@ -177,6 +184,10 @@ class State:
     def having(self, asked: set[str]) -> set[str]:
         """The concepts with one of the words `asked` in a name."""
         return {code for word in asked for code in self._by_word.get(word, ())}
+
+    def having_all(self, asked: set[str]) -> set[str]:
+        """The concepts with one name that holds every word of `asked`."""
+        return {code for code in self.having(asked) if any(asked <= words_of(row['text']) for row in self.names[code])}
 
     @cached_property
     def _by_word(self) -> dict[str, set[str]]:
@@ -254,8 +265,8 @@ def questions_of(state: State) -> _Questions:
     return questions
 
 
-def _hit_failures(state: State, hit: dict[str, Any], asked: set[str]) -> list[str]:
-    """Failures of one hit of a question of the words `asked`."""
+def _hit_failures(state: State, hit: dict[str, Any], asked: set[str], *, every: bool) -> list[str]:
+    """Failures of one hit of a question of the words `asked`, of which a name must hold `every` one, or some."""
     code = hit['code']
     if code not in state.items:
         return [f'{code} is no concept of the state']
@@ -267,12 +278,13 @@ def _hit_failures(state: State, hit: dict[str, Any], asked: set[str]) -> list[st
     if hit.get('childCount') != children:
         failures.append(f'{code}: childCount {hit.get("childCount")}, expected {children}')
     named = (row['text'] for row in state.names.get(code, ()) if row['kind'] == hit.get('matched'))
-    if not any(words_of(name) & asked for name in named):
-        failures.append(f'{code}: no {hit.get("matched")} name of it has a word of the question')
+    if not any(asked <= words_of(name) if every else words_of(name) & asked for name in named):
+        word = 'every word' if every else 'a word'
+        failures.append(f'{code}: no {hit.get("matched")} name of it has {word} of the question')
     return failures
 
 
-def _page_failures(state: State, body: dict[str, Any], text: str) -> list[str]:
+def _page_failures(state: State, body: dict[str, Any], text: str, *, every: bool) -> list[str]:
     """Failures of the first page of the question `text`."""
     failures: list[str] = []
     hits = body['hits']
@@ -282,7 +294,7 @@ def _page_failures(state: State, body: dict[str, Any], text: str) -> list[str]:
         failures.append('a concept is served twice on the first page')
     asked = words_of(text)
     for hit in hits:
-        failures.extend(_hit_failures(state, hit, asked))
+        failures.extend(_hit_failures(state, hit, asked, every=every))
     return [f'{text!r}: {failure}' for failure in failures]
 
 
@@ -324,6 +336,8 @@ class Check:
     `floors`."""
 
     floors: Mapping[str, tuple[int, int]] = FLOORS
+    match: str = 'any'
+    """The `match` asked."""
 
     def __init__(self, base_url: str, root: str, state: State) -> None:
         self.base_url: Final = base_url
@@ -335,7 +349,7 @@ class Check:
         """The total of each question answered, in the order asked."""
 
     def path(self, text: str) -> str:
-        return f'{self.root}/concepts:search?q={quote(text, safe="")}&match=any'
+        return f'{self.root}/concepts:search?q={quote(text, safe="")}&match={self.match}'
 
     def first(self, text: str) -> list[str]:
         """The codes of the first page of the question `text`, compared with the state."""
@@ -344,7 +358,7 @@ class Check:
             self.failures.append(f'{text!r}: HTTP {status}')
             return []
         self.totals[text] = body['total']
-        self.failures.extend(_page_failures(self.state, body, text))
+        self.failures.extend(_page_failures(self.state, body, text, every=self.match == 'all'))
         return [hit['code'] for hit in body['hits']]
 
     def kind(self, kind: str, questions: list[tuple[str, str]]) -> dict[str, Any]:
@@ -369,6 +383,36 @@ class Check:
         codes = self.first(text)
         place = codes.index(code) + 1 if code in codes else None
         return {'q': text, 'code': code, 'place': place, 'total': self.totals.get(text)}
+
+    def with_all(self, text: str, passing: set[str] | None = None) -> None:
+        """The first page and the total of `text` with `match=all`, of the concepts `passing` a filter where given."""
+        before = len(self.failures)
+        _ = self.totals.pop(text, None)  # an answer that is not 200 leaves none
+        self.match = 'all'
+        try:
+            _ = self.first(text)
+        finally:
+            self.match = 'any'
+        expected = self.state.having_all(words_of(text))
+        count = len(expected if passing is None else expected & passing)
+        if text in self.totals and self.totals[text] != count:
+            self.failures.append(f'{text!r}: total {self.totals[text]}, the files give {count}')
+        self.failures[before:] = [f'all words: {failure}' for failure in self.failures[before:]]
+
+    def all_words(self, texts: list[str], *, timed: bool) -> dict[str, Any]:
+        """The texts asked with `match=all`, and then, where `timed`, once more by one client for their times."""
+        nothing = 0
+        for text in texts:
+            self.with_all(text)
+            nothing += self.totals.get(text) == 0
+        speed: dict[str, Any] = {}
+        if timed:
+            self.match = 'all'
+            try:
+                speed = self._timed('all words, one client', self._alone(texts))
+            finally:
+                self.match = 'any'
+        return {'texts': len(texts), 'nothing': nothing, 'speed': speed}
 
     def walks(self, questions: _Questions) -> list[dict[str, Any]]:
         drawn = dict.fromkeys(text for some in questions.values() for _, text in some)
@@ -491,6 +535,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
         before = os.getloadavg()
         longer = [text for _, text in questions[THREE]]
         speed = {} if options.untimed else check.speed(longer, state.common_texts(), options.passes)
+        all_words = check.all_words([*SIGNED, *longer], timed=not options.untimed)
     finally:
         check.client.connection.close()
     return {
@@ -499,6 +544,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
         'reported': reported,
         'walks': walks,
         'speed': speed,
+        'all_words': all_words,
         'failures': check.failures,
     }
 

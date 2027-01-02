@@ -21,6 +21,7 @@ import pytest
 
 from oncospec import service
 from oncospec.service import create_app
+from oncospec.service import reads
 from tests.service_support import PROBLEMS
 from tests.service_support import Proxy
 from tests.service_support import administer
@@ -37,6 +38,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
     from pathlib import Path
 
+    from asyncpg.pool import PoolConnectionProxy
     from httpx2 import Response
     from starlette.types import ASGIApp
     from starlette.types import Message
@@ -526,6 +528,54 @@ def test_a_store_that_goes_away_is_an_unavailable_problem_that_names_nothing_of_
     assert detail == 'the content store cannot be reached; try again later'
     for leak in (reader.user, os.environ['PGHOST'], os.environ['PGPORT'], 'select', 'asyncpg', 'Error', 'Exception'):
         assert leak not in detail
+
+
+@pytest.mark.usefixtures('loaded', 'reader')
+def test_a_connection_lost_between_two_statements_of_a_read_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Given a read that has made one statement, when the server ends the read's session before the next one (the
+    client then refuses it with an error of its own, not the server's), then 503 `store-unavailable` with
+    `Retry-After`, logged, and the next request is answered."""
+    dated = reads.release_date
+    ended: list[int] = []
+
+    async def cut_first(connection: PoolConnectionProxy, state: State) -> str | None:
+        if not ended:
+            gone = asyncio.Event()
+            connection.add_termination_listener(lambda _: gone.set())
+            ended.append(connection.get_server_pid())
+            await asyncio.to_thread(administer, f'select pg_terminate_backend({ended[0]}, 5000)')
+            _ = await asyncio.wait_for(gone.wait(), 5)
+        return await dated(connection, state)
+
+    monkeypatch.setattr(reads, 'release_date', cut_first)
+    with TestClient(create_app(), raise_server_exceptions=False, follow_redirects=False) as running:
+        with caplog.at_level(logging.WARNING, logger='oncospec.service'):
+            response = running.get(VERSIONS)
+        following = running.get(VERSIONS)
+
+    body = assert_problem(response, '/problems/store-unavailable')
+    assert body.get('detail') == 'the content store cannot be reached; try again later'
+    assert response.headers['Retry-After'] == reads.RETRY_AFTER
+    [line] = [record.getMessage() for record in caplog.records if record.name == 'oncospec.service']
+    assert 'InterfaceError: ' in line
+    assert following.status_code == 200
+
+
+@pytest.mark.usefixtures('loaded', 'reader')
+def test_a_client_error_on_an_open_connection_is_an_internal_problem(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Given a read that asks the store wrongly (one argument too many, which the client refuses and the connection
+    stays open), when it is read, then 500 `internal`, not 503 `store-unavailable`, with no detail."""
+
+    async def misuse(connection: PoolConnectionProxy, _state: State) -> str | None:
+        return cast('str | None', await connection.fetchval('select $1::text', 'a', 'b'))
+
+    monkeypatch.setattr(reads, 'release_date', misuse)
+    with TestClient(create_app(), raise_server_exceptions=False, follow_redirects=False) as running:
+        body = assert_problem(running.get(VERSIONS), '/problems/internal')
+
+    assert 'detail' not in body
 
 
 def test_the_contract_lists_exactly_the_problem_types_the_service_answers_with() -> None:

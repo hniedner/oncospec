@@ -22,6 +22,7 @@ import sqlite3
 import tempfile
 from typing import TYPE_CHECKING
 from typing import Final
+from typing import Literal
 from typing import cast
 from typing import final
 
@@ -30,13 +31,16 @@ from terminology_semantic_index.embeddings import HashingEmbeddingProvider
 from terminology_semantic_index.engine import SemanticIndex
 from terminology_semantic_index.errors import IndexQueryError
 from terminology_semantic_index.errors import SemanticIndexError
+from terminology_semantic_index.fusion import Ranking
 from terminology_semantic_index.ingest import SourceRecord
 from terminology_semantic_index.ingest import SourceRelease
 from terminology_semantic_index.profile import Profile
 from terminology_semantic_index.profile import TextKind
 from terminology_semantic_index.profile import TextPolicy
+from terminology_semantic_index.searching import MAX_QUERY_WORDS
 from terminology_semantic_index.sqlite_store import SqliteStore
 from terminology_semantic_index.store import Filter
+from terminology_semantic_index.words import find_words
 
 from oncospec import store
 from oncospec.stages import stage
@@ -53,6 +57,9 @@ _KINDS: Final = (TextKind(name='P108', exact=True), TextKind(name='P90', exact=T
 """The preferred name before the synonyms: the kind that a hit names where a text stands as both."""
 ATTRIBUTES: Final = ('stage', 'status', 'property', 'valueSet')
 """What a search can be narrowed by (#203), under the names of the route's filters."""
+RANKING: Final = Ranking(preferred_name_first=True)
+"""Of the concepts with a name equal to the text, those whose preferred name it is come first; the package's default
+orders them by code alone, which puts "Aspirin Given for Kawasaki Disease" before Aspirin."""
 LONGEST_VALUE: Final = 200
 """The most characters of a property's value that can be asked for: longer ones, mostly definitions, are left out."""
 _KEPT: Final = (
@@ -69,6 +76,11 @@ class QueryError(Exception):
     """A search that cannot be answered as it is asked; the message names no file."""
 
 
+type WordMatch = Literal['any', 'all']
+"""Which words of a text a concept has to have in its names: at least one of them in any, or all of them in one."""
+_WAYS: Final[dict[WordMatch, str]] = {'any': 'any word', 'all': 'all words in one name'}
+
+
 type Filters = Mapping[str, tuple[str, ...]]
 """For each filter that is asked, its values: a concept passes with any one of them, and must pass every filter."""
 
@@ -83,8 +95,8 @@ class Match:
 
 @dataclass(frozen=True)
 class Found:
-    """A page of the concepts with at least one of the words in one of their names, best first; `total` counts all.
-    The package searches the first 64 words of a text; `words_not_searched` counts the others."""
+    """A page of the concepts whose names have the words of a text, as the search's `match` asks, best first; `total`
+    counts all. The package searches the first 64 words of a text; `words_not_searched` counts the others."""
 
     total: int
     hits: tuple[Match, ...]
@@ -97,12 +109,15 @@ class Index:
 
     def __init__(self, path: Path) -> None:
         self.path: Final = path
-        self._index: Final = SemanticIndex(SqliteStore(path))
+        self._index: Final = SemanticIndex(SqliteStore(path), ranking=RANKING)
         self._manifest: Final = self._index.verify_active().manifest
         self.build_id: Final = self._manifest.build_id
-        self.ranking: Final = (
-            f'{_PACKAGE} {version(_PACKAGE)}, any word, {self._index.store.ranking}, {self._manifest.words}'
-        )
+        self.ranking: Final = self.ranking_of('any')
+
+    def ranking_of(self, match: WordMatch) -> str:
+        """What finds and orders the concepts of a search by `match`, in words."""
+        way = f'{_PACKAGE} {version(_PACKAGE)}, {_WAYS[match]}, preferred name first'
+        return f'{way}, {self._index.store.ranking}, {self._manifest.words}'
 
     def holds(self, source: str, release: str, digest: str) -> bool:
         """Whether the index was made from the names of this very state."""
@@ -113,9 +128,16 @@ class Index:
         """Whether the index was made from this state's names alone, as before a search could be narrowed."""
         return self._manifest.profile == replace(_profile(source, digest), attributes=())
 
-    def search(self, text: str, *, limit: int, offset: int, filters: Filters | None = None) -> Found:
-        """The concepts with any of the words of `text` in one of their names that pass `filters`. SearchError where the
-        file is not the one that was opened, QueryError where the text or the page is none that can be searched."""
+    def search(
+        self, text: str, *, limit: int, offset: int, filters: Filters | None = None, match: WordMatch = 'any'
+    ) -> Found:
+        """The concepts with any of the words of `text` in their names, or with all of them in one name, that pass
+        `filters`. SearchError where the file is not the one that was opened, QueryError where the text or the page is
+        none that can be searched."""
+        if match == 'all':  # the package refuses such a text without saying how many words are too many
+            words, too_long = find_words(text)
+            if left_out := max(0, len(words) - MAX_QUERY_WORDS) + too_long:
+                return Found(0, (), left_out)
         try:
             page = self._index.search_page(
                 text,
@@ -124,6 +146,7 @@ class Index:
                 offset=offset,
                 condition=Filter(any_of=filters or {}),
                 pin=Pin(build_id=self.build_id),
+                word_match=match,
             )
         except IndexQueryError as error:
             raise QueryError(str(error)) from error

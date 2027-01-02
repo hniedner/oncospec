@@ -4,25 +4,27 @@
 	import HistoryList from './HistoryList.svelte';
 	import Merges from './Merges.svelte';
 	import type { History } from './page';
+	import type { Part } from './part.svelte';
 	import Requests from './Requests.svelte';
 
 	interface Props {
 		release: Release;
 		code: string;
 		/** What the release's history file knows of the code, if it does. */
-		history: History | undefined;
+		history: Part<History | undefined>;
 		asked: string[];
 		address: string;
 	}
 	let { release, code, history, asked, address }: Props = $props();
-	let events = $derived(history?.events);
+	let events = $derived(history.value?.events);
 	let heading = $derived(events ? code : `No concept ${code}`);
+	let title = $state<HTMLHeadingElement>();
 </script>
 
 <svelte:head><title>{heading} · OncoSpec</title></svelte:head>
 
 <div class="row title">
-	<h1 tabindex="-1">{heading}</h1>
+	<h1 tabindex="-1" bind:this={title}>{heading}</h1>
 	{#if events}<CopyButtons named={code} {address} />{/if}
 </div>
 {#if events}
@@ -32,11 +34,20 @@
 		</p>
 		<Merges {release} {code} {events} />
 	</div>
-	<HistoryList {release} {code} {events} />
 {:else}
 	<p>{releaseName(release)} holds no concept with this code.</p>
-	{#if history}
+	{#if history.value}
 		<p>The history of this release is not published, so it cannot say whether the code was ever used.</p>
 	{/if}
+{/if}
+{#if events !== undefined || !history.came}
+	<!-- What the history brings changes the heading: there the reader stands. -->
+	<HistoryList
+		{release}
+		{code}
+		{history}
+		so="so this page cannot say whether the code was ever used"
+		stand={() => title ?? null}
+	/>
 {/if}
 <Requests {asked} />

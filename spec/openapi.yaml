@@ -16,15 +16,19 @@ info:
     `deprecated` are projections of entries; all of them stay in
     `properties`. An entry's `type` is the label the release declares for its property; a property the release does
     not declare (in 26.09d `rdfs:label`, `rdfs:comment` and `owl:deprecated`) is typed by its local name. Nothing
-    is defaulted: what the release does not hold is absent, never null.
+    is defaulted but `stage`, which is this project's reading of the release: it says `active` of every concept that the
+    release does not mark as deprecated, obsolete or retired, also one without any status. What the release does not
+    hold is absent, never null.
     The closed lists of values (a concept's status, the source of a hierarchy) and the order of codes are those of the
     terminology named in `state`: another terminology may add values, and orders its codes its own way.
     A path is matched as decoded (`%40` reads as `@`), but one that holds an encoded slash (`%2F`) is
     `/problems/unknown-route`: an encoded slash never stands for a separator of the path.
 
 
-    Paging (X4). A list of A4, and the top concepts (A17), are read in pages of 100, a search (A8, S1) in pages of 20, by an opaque
-    cursor, and state their `total`. Parents, children and top concepts are ordered by code number; ancestors and descendants by depth, then code number; paths as
+    Paging (X4). A list of A4, and the top concepts (A17), are read in pages of 100, a search by words (A8) in pages of 20,
+    by an opaque cursor, and state their `total`. The search by meaning (S1) is read in pages of 20 too, but has no
+    number of matches: it states `offered`, how many hits its pages hold together, at most 100. Parents, children and top
+    concepts are ordered by code number; ancestors and descendants by depth, then code number; paths as
     `PathList` says. Its `next` and `nextCursor` name the next page and are null on the last
     one, so a list never ends silently. A cursor is bound to its list, its concept, the release read and, for
     descendants, its `maxDepth`, so a walk that began on `current` stays on that release. It is taken only as
@@ -828,22 +832,27 @@ paths:
     get:
       operationId: 'searchConcepts'
       x-operation: 'A8'
-      summary: 'A page of the concepts with a word of a text in one of their names, best first.'
+      summary: 'A page of the concepts with the words of a text in their names, best first.'
       description: >-
-        A search by words. A concept is found where one of its names, its preferred name (`P108`) or a synonym (`P90`), holds
-        at least one of the words of `q`. Case and accents are set aside, and nothing else: words are compared whole
-        and as the release spells them, so `neoplasm` does not find `neoplasms`. Retired concepts are found too, and
-        say so.
+        A search by words. The names of a concept are its preferred name (`P108`) and its synonyms (`P90`). `match` says
+        which words of `q` a concept has to have. `any`: at least one of them, in any of its names. `all`: every one of
+        them in one and the same name, in whatever order; words spread over several names of a concept do not count.
+        Retired concepts are found too, and say so.
+
+        A word is a run of letters and digits. Case and accents are set aside, every sign other than a letter or digit
+        separates words, so `IL-2` is searched as `il` and `2` (a sign that never shows, such as a soft hyphen, counts as
+        not there). Words are compared whole and as the release spells them, so `neoplasm` does not find `neoplasms`.
 
         The match and the order are computed by this project, not published by the source: `ranking` names the
-        package, its version and its rules. A name equal to `q` comes before the others; how the rest is ordered is
+        package, its version and its rules. A name equal to `q` comes before the others, and among the concepts with such a name
+        those whose preferred name it is; how the rest is ordered is
         the package's and may change with the package, never within one index.
 
         The index is a file the service opens at its start. A release without one is `/problems/search-not-built`. The
         filters `stage`, `status`, `property` and `valueSet` must all hold where they are given; they narrow the search
         before its order, its total and its pages are made, and `filters` in the answer repeats them. A status, property or
         value set that the release does not have is `/problems/invalid-request`, never an empty answer. A text of more than 64 words is
-        `/problems/invalid-request`.
+        `/problems/invalid-request`, with either `match`.
 
         Few searches run at once. One that finds no free place, and still has none when a quarter of the operation's
         time limit has passed since the request began, or that has no answer within the whole, is
@@ -1150,7 +1159,8 @@ paths:
 
         A code is answered where the release holds a concept or a row of it. The file names codes the release holds no
         concept of: `concept` is then the code alone, which is the only sign of it. For a concept without a row,
-        `events` is empty. A code with neither is `/problems/unknown-concept`. Where the content state was built without the
+        `events` is empty. A code with neither is `/problems/unknown-concept`. `predecessors` reads the file's merges the
+        other way: the codes merged into this one. Where the content state was built without the
         history file, every code is `/problems/history-not-published`, whether or not the release holds the concept.
       parameters:
         - $ref: '#/components/parameters/terminology'
@@ -2521,10 +2531,11 @@ paths:
       x-operation: 'B6'
       summary: 'The data elements of the current caDSR export that use an NCIt concept, with their roles for it.'
       description: >-
-        Every data element with a reference to exactly this code, not to a concept below it, that the export marks as
-        NCI Thesaurus's, whatever its workflow status: those with the status `RETIRED ARCHIVED` are left out only
+        Every data element with a reference to exactly this code, not to a concept below it, that the export labels
+        NCI Thesaurus or CTCAE, whatever its workflow status: those with the status `RETIRED ARCHIVED` are left out only
         where `retired` asks, and `retiredArchived` says how many of `total` carry it. `byRole` counts the data
-        elements in each role, whatever `role` asks for; one element can count in several. An item names every role it
+        elements in each role, whatever `role` asks for; one element can count in several. `otherwiseLabelled` says how
+        many more name the code without such a label; they are not listed. An item names every role it
         uses the concept in, also when `role` narrows the list. A page of 100, by public id as a number, then the
         decimal number the version is. The release that `terminology` names, or else the current one, which
         `Content-Location` then names, only says what the code is there: `concept.check`. A code the release lacks is
@@ -4445,7 +4456,9 @@ components:
       name: 'view'
       in: 'query'
       required: false
-      description: '`summary` (the default): code, name, status, semantic types, deprecated. `full`: also every annotation.'
+      description: >-
+        `summary` (the default): code, name, status, semantic types, deprecated, and `stage`, this project's reading.
+        `full`: also every annotation.
       schema:
         $ref: '#/components/schemas/View'
     valueSet:
@@ -4533,11 +4546,11 @@ components:
       in: 'query'
       required: true
       description: >-
-        How the words must match, always said. `any`: at least one of them. Further values are added when they are
-        built; what a value means never changes.
+        How the words must match, always said. `any`: a concept has at least one of them in a name. `all`: one of its
+        names holds every one of them. Further values are added when they are built; what a value means never changes.
       schema:
         type: 'string'
-        enum: ['any']
+        enum: ['any', 'all']
     stage:
       name: 'stage'
       in: 'query'
@@ -4564,7 +4577,9 @@ components:
       description: >-
         Keeps the concepts that have this property, as a P code of the release (`P363`), or have it with exactly this value,
         letter case included, after the first colon (`P363:Malignant`). A value has at most 200 characters; longer ones
-        cannot be searched for.
+        cannot be searched for. Only what stands on the concept itself is read. A property that a release writes only
+        as a note on another entry (a name, a definition or a mapping), such as Term Source (`P384`) in NCIt 26.09d,
+        finds nothing: a `total` of 0 then does not say that no concept has it.
       schema:
         $ref: '#/components/schemas/PropertyFilter'
     searchedValueSet:
@@ -4787,6 +4802,7 @@ components:
       required: false
       description: >-
         `exclude`: without the data elements with the workflow status `RETIRED ARCHIVED`, which are listed otherwise.
+        The list of related data elements does the opposite: it leaves them out unless its own `retired` asks.
       schema:
         type: 'string'
         enum: ['exclude']
@@ -5430,14 +5446,15 @@ components:
           description: 'The text as it was read.'
           type: 'string'
         match:
+          description: 'The `match` asked.'
           type: 'string'
-          enum: ['any']
+          enum: ['any', 'all']
         filters:
           $ref: '#/components/schemas/SearchFilters'
         ranking:
           description: >-
-            What computed the match and the order, in words: the package, its version, the way of matching, its
-            ranking and its rule for words. A text to show and to compare, not to parse.
+            What computed the match and the order, in words: the package, its version, the way of matching (`any word`
+            or `all words in one name`), its ranking and its rule for words. A text to show and to compare, not to parse.
           type: 'string'
         hits:
           type: 'array'
@@ -5446,8 +5463,9 @@ components:
             $ref: '#/components/schemas/SearchHit'
         total:
           description: >-
-            The number of concepts with at least one of the words in one of their names. It is no measure of how many
-            are of use: every word more finds more.
+            The number of concepts found that pass the filters: with `match=any`, those with at least one of the words in a
+            name, where every word more finds more; with `match=all`, those with a name that holds every word, where every
+            word more finds fewer. It is no measure of how many are of use.
           type: 'integer'
           minimum: 0
         next:
@@ -6078,7 +6096,7 @@ components:
     HistoryAnswer:
       type: 'object'
       additionalProperties: false
-      required: ['state', 'license', 'concept', 'events', 'notIncluded']
+      required: ['state', 'license', 'concept', 'events', 'predecessors', 'notIncluded']
       properties:
         state:
           $ref: '#/components/schemas/State'
@@ -6094,6 +6112,17 @@ components:
           maxItems: 100
           items:
             $ref: '#/components/schemas/HistoryEvent'
+        predecessors:
+          description: >-
+            The other codes that a `merge` row of the history file names this code as what remains of, the direct ones
+            only, one for each code and date, ordered by date and then by the number of the code. The rule is that of a
+            code's replacements, read the other way: a split, a retirement and the superconcept it names are no
+            predecessor. Empty where there is none. A release with more than 100 for one code is not built, so the list
+            is never cut.
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Predecessor'
         notIncluded:
           description: >-
             The kinds of event EVS records that `events` leaves out: edits of a concept (`modify`), which only its full
@@ -6164,6 +6193,30 @@ components:
       description: >-
         A `merge` row of the history file: its date, and the concept that remains, as a list names it (only `code` where
         the release holds no concept of it).
+      type: 'object'
+      additionalProperties: false
+      required: ['code', 'action', 'date']
+      properties:
+        code:
+          type: 'string'
+        name:
+          $ref: '#/components/schemas/Concept/properties/name'
+        status:
+          $ref: '#/components/schemas/Concept/properties/status'
+        semanticTypes:
+          $ref: '#/components/schemas/Concept/properties/semanticTypes'
+        deprecated:
+          $ref: '#/components/schemas/Concept/properties/deprecated'
+        stage:
+          $ref: '#/components/schemas/Concept/properties/stage'
+        action:
+          const: 'merge'
+        date:
+          $ref: '#/components/schemas/HistoryEvent/properties/date'
+    Predecessor:
+      description: >-
+        A `merge` row of the history file, read from the concept that remains: its date, and the code that was merged
+        into it, as a list names it (only `code` where the release holds no concept of it).
       type: 'object'
       additionalProperties: false
       required: ['code', 'action', 'date']
@@ -7001,7 +7054,7 @@ components:
             enum: ['no-origin', 'compound']
         check:
           description: >-
-            Only of a reference to NCIt: origin NCI Thesaurus and a code of `C` and digits (D4).
+            Only of a reference to NCIt: origin NCI Thesaurus or CTCAE and a code of `C` and digits (D4, D52).
           $ref: '#/components/schemas/ReferenceCheck'
     ValueMeaning:
       description: >-
@@ -7022,7 +7075,10 @@ components:
           description: >-
             `unequal-lists`: the export's lists of codes, origins and orders are not all of one length. A list as long as
             the list of codes is still paired with it, place by place; one of another length, or none at all, is not:
-            each code then stands without an order, or with the system `unknown` and its own limit `no-origin`.
+            each code then stands without an order, or with the system `unknown` and its own limit `no-origin`. One
+            exception is this project's own reading, not caDSR's: where every origin written is `NCI Thesaurus`, and
+            they are as many as the codes of NCI Thesaurus's form (`C` and digits, without a leading zero), those codes
+            have that origin. `origins` shows what the export wrote.
           type: 'array'
           minItems: 1
           items:
@@ -7175,7 +7231,8 @@ components:
             enum: ['compound', 'other-source']
         check:
           description: >-
-            Only of a reference to NCIt: origin NCI Thesaurus and a code of `C` and digits (D36), read without the spaces
+            Only of a reference to NCIt: origin NCI Thesaurus or CTCAE and a code of `C` and digits (D36, D52), read without
+            the spaces
             around it.
           $ref: '#/components/schemas/ReferenceCheck'
     NamedItem:
@@ -7272,7 +7329,8 @@ components:
           $ref: '#/components/schemas/Representation'
         valueCount:
           description: >-
-            How many permissible values it has, counted by this project; 0 of a domain of free entries.
+            How many permissible values it has, counted by this project; 0 where the export lists none, as of a free
+            entry and of most domains whose values another terminology holds (`referenceTerminology`).
           type: 'integer'
           minimum: 0
     DataElementConcept:
@@ -7628,7 +7686,8 @@ components:
         How another element's object class or property stands to this one's; the first that is true. `same-concepts`:
         the same set of concept codes. `no-primary-concept`: one of the two has none. `same-primary-concept`: the same
         primary code. `narrower`, `broader`: its primary concept lies below or above this one's in NCIt.
-        `not-related`: anything else.
+        `not-related`: anything else. A retired concept is compared as it is, not by the concept that replaced it, so
+        the two can be called `not-related`.
       type: 'string'
       enum:
         - 'same-concepts'
@@ -7645,7 +7704,8 @@ components:
         `same-words`, fewer are, but at least half of the values are written alike; `some-in-common`. Between two free
         entries `same-kind-of-entry`: the same type and unit, without a unit also a representation with the same
         concepts. `not-related`: anything else, a list beside a free entry included. A meaning is the set of its
-        concepts' codes, or itself without any.
+        concepts' codes, or itself without any. A domain without values in the export counts as a free entry, whatever
+        its `type`, also one whose values another terminology holds.
 
         The type is OncoSpec's own reading of the name of the datatype, in capitals or not: a date where it holds
         `DATE`, `TIME`, `ISO21090TS` or `HL7TS`; else a number where it holds `NUMBER`, `INT`, `REAL`, `DOUBLE`,
@@ -7690,7 +7750,8 @@ components:
           type: 'string'
     HierarchyRelease:
       description: >-
-        The NCIt release whose hierarchy gave `narrower` and `broader`, with the licence of what comes from it.
+        The NCIt release whose hierarchy gave `narrower` and `broader`, and against which the list of related elements
+        checked its concepts, with the licence of what comes from it.
       type: 'object'
       additionalProperties: false
       required: ['terminology', 'version', 'license']
@@ -7725,6 +7786,9 @@ components:
           type: 'integer'
           minimum: 1
         concepts:
+          description: >-
+            In the export's order. In the list each reference to NCIt is checked against the release `hierarchyOf`
+            names, whose `license` covers what `check` says; with `noHierarchy` they come unchecked.
           type: 'array'
           minItems: 1
           items:
@@ -7750,6 +7814,9 @@ components:
         datatype:
           type: 'string'
         unitOfMeasure:
+          type: 'string'
+        referenceTerminology:
+          description: 'The terminology that holds the values, as the export writes it.'
           type: 'string'
         valueCount:
           type: 'integer'
@@ -7800,6 +7867,7 @@ components:
         - 'total'
         - 'retiredArchived'
         - 'byRole'
+        - 'otherwiseLabelled'
         - 'dataElements'
         - 'next'
         - 'nextCursor'
@@ -7840,6 +7908,13 @@ components:
             property: {type: 'integer', minimum: 0}
             representation: {type: 'integer', minimum: 0}
             value meaning: {type: 'integer', minimum: 0}
+        otherwiseLabelled:
+          description: >-
+            How many data elements name exactly this code only without a label of `NCI Thesaurus` or `CTCAE`: with none
+            or with another one. They are not in `total`, and `role` and `retired` do not change the number. A compound
+            code that begins with this one, such as `C45255::+120`, is another code and is not counted.
+          type: 'integer'
+          minimum: 0
         dataElements:
           type: 'array'
           maxItems: 100
@@ -7970,7 +8045,8 @@ components:
     GroupConcept:
       description: >-
         A concept by the code the export writes, without blanks at its ends; its preferred name where the
-        release of the answer holds the code and the export marks it as NCIt's.
+        release of the answer holds the code and the export marks it as NCIt's. A group's concepts are not checked:
+        they carry no stage and no replacement, which the concept's own read gives.
       type: 'object'
       additionalProperties: false
       required: ['code']
