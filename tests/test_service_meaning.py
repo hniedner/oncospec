@@ -182,6 +182,15 @@ def test_each_hit_says_whether_a_word_of_the_text_stands_in_it(client: TestClien
     assert [code for code, how in found.items() if how == 'words-and-meaning'] == ['C4']
 
 
+def test_a_word_in_another_text_of_the_concept_than_the_one_shown_counts(client: TestClient) -> None:
+    """Given `neoplasm kind`, whose `kind` stands in a definition of C4 alone, when it is searched, then C4 is said to
+    be found by `words-and-meaning`, though the text shown for it is its name, which holds no word of the question."""
+    hits = answered(client, semantic('neoplasm kind'))['hits']
+
+    [four] = [hit for hit in hits if hit['code'] == 'C4']
+    assert (four['text'], four['found']) == ('plain four', 'words-and-meaning')
+
+
 def test_also_the_concept_with_the_weakest_match_of_words_is_found_by_words(client: TestClient) -> None:
     """Given `neoplasm kidney brain nineteen`, each word in a text of another concept, when it is searched, then exactly
     these four are found by `words-and-meaning`, also the one whose word weighs least."""
@@ -740,7 +749,8 @@ UNANSWERABLE: Final[dict[str, tuple[str, str | list[str], str]]] = {
     'a value of 201 characters': ('property', 'P363:' + 'e' * 201, '200'),
     'a value set the release lacks': ('valueSet', 'C999999', 'valueSet'),
     'a concept that is no value set': ('valueSet', 'C1', 'valueSet'),
-    'a malformed value set': ('valueSet', 'lumps', 'valueSet'),
+    'a malformed value set': ('valueSet', 'lumps', 'valueSet takes the code'),
+    'a value set longer than a code may be': ('valueSet', f'C{"1" * 40}', 'valueSet takes the code'),
 }
 
 
