@@ -19,6 +19,7 @@ from tests.service_support import assert_problem
 from tests.service_support import cursor_holding
 from tests.service_support import cursor_of
 from tests.service_support import parts_of
+from tests.service_support import rows_read
 from tests.service_support import walk
 from tests.store_support import FIXTURE_VERSION
 from tests.store_support import SYNTHETIC_VERSION
@@ -322,3 +323,31 @@ def test_a_filter_of_the_catalogue_that_is_not_built_is_refused_by_name(client: 
     body = assert_problem(client.get(uses(USED, f'{name}=x')), '/problems/invalid-request')
 
     assert f'{name} is not built' in body['detail']
+
+
+def test_the_rows_read_for_a_page_do_not_grow_with_the_data_elements_that_use_the_code(
+    database: Database, reader: Reader, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given two codes, used by N and by 4N data elements, when a first and a second page of each are asked, then as
+    many rows come from the database for the one as for the other: D26's "a small request causes huge work"."""
+    del reader
+    load_releases(database, tmp_path)
+    few, many = 210, 840
+    used = [(5000, few, USED), (6000, many, PAGED)]
+    rows = [element(str(start + number), property_=(code,)) for start, count, code in used for number in range(count)]
+    load_export(database, tmp_path / 'export', *rows)
+    counts: dict[str, list[list[int]]] = {}
+    with running_service() as client, monkeypatch.context() as patch:
+        _ = answered(client, uses(USED))  # what the first request alone reads
+        handed = rows_read(patch)
+        for _, count, code in used:
+            handed.clear()
+            first = answered(client, uses(code))
+            pages = [handed.copy()]
+            handed.clear()
+            second = answered(client, first['next'])
+            counts[code] = [*pages, handed.copy()]
+            assert (first['total'], len(first['dataElements']), len(second['dataElements'])) == (count, 100, 100)
+
+    assert counts[USED] == counts[PAGED]
+    assert max(counts[PAGED][0]) == 101

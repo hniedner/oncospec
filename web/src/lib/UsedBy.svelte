@@ -90,7 +90,7 @@
 					narrow({ current: currentTarget.checked });
 				}}
 			/>
-			Hide what caDSR has retired{current ? '' : ` (${number(page.retiredArchived)})`}
+			Hide what caDSR has retired and archived{current ? '' : ` (${number(page.retiredArchived)})`}
 		</label>
 	</div>
 	<p class="quiet" role="status">

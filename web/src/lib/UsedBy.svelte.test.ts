@@ -96,7 +96,7 @@ test('a role narrows the list, a role that none has does not; what caDSR has ret
 	expect(button('Value (3)').getAttribute('aria-pressed')).toBe('true');
 
 	await fireEvent.click(button('All'));
-	await fireEvent.click(await screen.findByRole('checkbox', { name: 'Hide what caDSR has retired (1)' }));
+	await fireEvent.click(await screen.findByRole('checkbox', { name: 'Hide what caDSR has retired and archived (1)' }));
 
 	await waitFor(() => {
 		expect(rows().map((row) => row.split(' RELEASED')[0])).toEqual(['Widget 1 1@1', '3@2.1 Value', 'Widget 4 4@1']);

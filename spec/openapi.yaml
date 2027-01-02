@@ -4461,6 +4461,7 @@ components:
       required: false
       description: >-
         `exclude`: without the data elements with the workflow status `RETIRED ARCHIVED`, which are listed otherwise.
+        The list of related data elements does the opposite: it leaves them out unless its own `retired` asks.
       schema:
         type: 'string'
         enum: ['exclude']

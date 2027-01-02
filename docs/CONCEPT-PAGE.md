@@ -191,7 +191,8 @@ A page's address is the API's address of the same thing, without `/terminology`:
 - **Group, filter, order and page do not go along** to the next concept, through a search, or to another release. Filter, order and page are those of the parents and children; the other groups' own are not in the address.
 - **The switch of a search goes along** to the next search and to another release, and not to a concept's page. Turning it
   writes the address without a step in the browser's history; the results stay as they are.
-- **Not in it:** the places of the grips, and what was opened or moved in the graph.
+- **Not in it:** the places of the grips, what was opened or moved in the graph, and the role and the switch of the list
+  of data elements that use a concept.
 - **While the reader types a filter** the address is written at most four times a second: WebKit refuses more than 100
   writes in 10 seconds, and then follows no link (#119).
 - **What the server answers.** A page is one built shell. The server gives it for `/` and for a GET whose first part has
