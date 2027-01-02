@@ -34,7 +34,7 @@
 				<li>
 					<a href={conceptPath(release, parent.code)}>{parent.name ?? parent.code}</a>
 					{#if parent.name}<code>{parent.code}</code>{/if}
-					<Marks concept={{ stage: parent.stage }} />
+					<Marks concept={parent.stage ? { stage: parent.stage } : {}} />
 				</li>
 			{/each}
 		</ul>
