@@ -395,3 +395,25 @@ def test_a_page_reads_a_concepts_document_once_however_many_of_its_rows_it_holds
         maps = answered(client, url)['maps']
         assert {row['concept']['name'] for row in maps} == {'Wide Concept'}
         assert stored.count(held) == 1
+
+
+def test_no_tag_of_one_release_validates_a_read_of_the_maps_of_another(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given two loaded releases, when a read of `current` or of the first is repeated with its tag after the second is
+    made current or against the second, then it is answered in full, from the second."""
+    del reader
+    rows = mapping('Invented gland', code='invented_site')
+    _ = load_maps(database, built_release(tmp_path / 'first', concept('C10', 'One', rows)))
+    reads = ('/terminology/maps/ncit-gdc@{}', '/terminology/maps/ncit-gdc@{}/maps?source=C10')
+    reads += ('/terminology/ncit@{}/concepts/C10/maps',)
+
+    with TestClient(create_app(), follow_redirects=False) as running:
+        before = [running.get(read.format('current')).headers['etag'] for read in reads]
+        second = built_release(tmp_path / 'second', concept('C10', 'One', rows), version='26.09e')
+        _ = load_maps(database, second, version='26.09e')
+        for read, tag in zip(reads, before, strict=True):
+            for url in (read.format('current'), read.format('26.09e')):
+                answer = running.get(url, headers={'If-None-Match': tag})
+                assert (answer.status_code, answer.json()['state']['version']) == (200, '26.09e'), url
+            assert running.get(read.format('26.09d'), headers={'If-None-Match': tag}).status_code == 304
