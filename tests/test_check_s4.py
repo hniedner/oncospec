@@ -80,6 +80,8 @@ def test_the_questions_fixed_by_rule_are_walked_whole_agree_and_are_timed_with_f
     assert (broadest['code'], broadest['total'], broadest['pages'], broadest['n']) == (ABOVE, USING, 3, 12)
     assert broadest['most_uses'] == 250
     assert asked['a quarter of it']['code'] != ABOVE
+    longest = report['longest_uses']
+    assert (longest['uses'], longest['pages'], longest['n']) == (250, 3, 12)
     assert asked['the broadest root, released']['query'] == '&includeDescendants=true&workflowStatus=RELEASED'
     assert asked['the broadest root, released']['total'] == 81
     assert {(question['code'], question['query']) for question in report['questions']} >= {

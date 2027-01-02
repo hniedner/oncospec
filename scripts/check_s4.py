@@ -26,7 +26,8 @@ data element missing, served twice, out of place, or with other statements, uses
 release or total; without descendants, other data elements than `/registry/data-elements` lists (B6).
 
 Then four callers at once walk each list `--passes` times; for more than `TIMED` pages the first, the last and others
-evenly between are asked, each by its own cursor. Unless `--untimed`, a p95 over `LIMIT_MS` (D6) is a failure.
+evenly between are asked, each by its own cursor. So are the pages of all uses of the data element that has the most.
+Unless `--untimed`, a p95 over `LIMIT_MS` (D6) is a failure.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -137,6 +138,8 @@ class _Check:
         self.export: Final = export
         self.release: Final = release
         self.failures: Final[list[str]] = []
+        self.longest: tuple[int, list[str]] = (0, [])
+        """The longest whole list of uses: how many, and the path of each page."""
 
     def _walked(self, path: str, name: str, where: str) -> list[dict[str, Any]]:
         answers, _, failure = walk_list(self.client, path, name)
@@ -200,6 +203,8 @@ class _Check:
         if [use for page in answers for use in page['uses']] != [self._use(use, asked.code) for use in uses]:
             self.failures.append(f'{where}: the whole list of the uses of one data element is not the files')
         self._heads(answers, asked, len(uses), f'{where}, all uses')
+        if path is not None and len(uses) > self.longest[0]:
+            self.longest = len(uses), [path, *(page['next'] for page in answers if page['next'] is not None)]
 
     def _heads(self, answers: list[dict[str, Any]], asked: Asked, total: int, where: str) -> None:
         said = (self.export, self.release, asked.code, asked.descendants, total)
@@ -216,6 +221,13 @@ class _Check:
         answers = self._walked(path, 'dataElements', f'{where}, B6')
         if [(entry['id'], entry['version']) for page in answers for entry in page['dataElements']] != expected:
             self.failures.append(f'{where}: not the data elements that /registry/data-elements lists')
+
+    def judged(self, paths: list[str], where: str, options: argparse.Namespace) -> dict[str, Any]:
+        """The times of the pages in short; a failure where they are over the limit, unless untimed."""
+        part = timed_summary(self.timed(paths, cast('int', options.passes), where))
+        if not options.untimed and part.get('p95', 0) > LIMIT_MS:
+            self.failures.append(f'{where}: p95 {part["p95"]} ms a page, over the limit of {LIMIT_MS} ms')
+        return part
 
     def timed(self, paths: list[str], passes: int, where: str) -> list[float]:
         """The seconds of the pages asked by four callers at once, each on a connection of its own."""
@@ -255,10 +267,10 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     reported: list[dict[str, Any]] = []
     for question, (counts, paths) in zip(asked, compared, strict=True):
         where = f'{question.rule}, {question.asked.code}{question.query}'
-        part = timed_summary(check.timed(paths, cast('int', options.passes), where))
+        part = check.judged(paths, where, options)
         reported.append({'rule': question.rule, 'code': question.asked.code, 'query': question.query, **counts, **part})
-        if not options.untimed and part['p95'] > LIMIT_MS:
-            check.failures.append(f'{where}: p95 {part["p95"]} ms a page, over the limit of {LIMIT_MS} ms')
+    most, paths = check.longest
+    longest = {'uses': most, 'pages': len(paths), **check.judged(paths, 'the longest list of uses', options)}
     return {
         'machine': {
             'platform': platform.platform(),
@@ -271,6 +283,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
         'limit_ms': LIMIT_MS,
         'judged': not options.untimed,
         'questions': reported,
+        'longest_uses': longest,
         'failures': check.failures,
     }
 

@@ -62,15 +62,15 @@
 </script>
 
 {#if choice.shown}
-	{const { page, list, total } = $derived(choice.shown)}
+	{const { page, day, list, total } = $derived(choice.shown)}
 	{const all = $derived(choice.shown.narrower)}
 	{const left = $derived(total - list.shown.length)}
 	<p class="quiet">
-		Data elements of the caDSR export of {page.state.version} that name this concept{all
+		Data elements of the caDSR export of {day} that name this concept{all
 			? ' or one below it'
 			: ', not those below it'}.
 	</p>
-	{#if page.otherwiseLabelled}
+	{#if page.otherwiseLabelled && page.state.version === day}
 		<p>
 			{page.total ? 'Another ' : ''}{counted(page.otherwiseLabelled, 'data element writes', 'data elements write')} the code
 			{page.concept.code} without saying that it is NCI Thesaurus’s, so {page.otherwiseLabelled === 1
@@ -144,7 +144,7 @@
 		{/if}
 		<div class="uses">
 			<table>
-				<caption class="sr-only">Data elements that use {named}</caption>
+				<caption class="sr-only">Data elements that use {named}{all ? ' or a narrower concept' : ''}</caption>
 				<thead>
 					<tr><th scope="col">Data element</th><th scope="col">Status</th><th scope="col">Uses it as</th></tr>
 				</thead>
@@ -175,7 +175,7 @@
 										{#if use.usesTotal > use.uses.length}
 											<li class="quiet">
 												and {counted(use.usesTotal - use.uses.length, 'more use', 'more uses')}; the data element’s page
-												has them all
+												lists all its concepts
 											</li>
 										{/if}
 									</ul>

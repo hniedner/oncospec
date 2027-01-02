@@ -14,6 +14,8 @@ type PageBelow = Schemas['UsagePage'];
 /** A list of data elements that grows, and what is said of those that use the concept itself. */
 interface Listed {
 	page: Page;
+	/** The day of the export that the list was read from. */
+	day: string;
 	total: number;
 	list: Growing<Use | UseBelow>;
 	/** Whether it has those that use a narrower concept too. */
@@ -104,7 +106,7 @@ export class Choice {
 		// Where caDSR has retired them all, `none` asks for those without a status, and there are none.
 		const narrowed = filters('role', role, kept?.length === 0 ? ['none'] : (kept ?? []));
 		const page = narrowed ? await this.#uses.narrowed(narrowed) : whole;
-		return { page, total: page.total, list: this.#growing(page), narrower: false };
+		return { page, day: page.state.version, total: page.total, list: this.#growing(page), narrower: false };
 	}
 
 	async #listedBelow(): Promise<Listed> {
@@ -118,7 +120,7 @@ export class Choice {
 		}
 		const narrowed = filters('roles', role, statuses);
 		const first = narrowed ? await this.#readBelow(narrowed) : await this.#wholeBelow();
-		return { page, total: first.total, list: this.#growing(first), narrower: true };
+		return { page, day: first.state.version, total: first.total, list: this.#growing(first), narrower: true };
 	}
 
 	#wholeBelow(): Promise<PageBelow> {

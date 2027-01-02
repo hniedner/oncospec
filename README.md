@@ -4,21 +4,22 @@ A local implementation of the target-state API for NCI Thesaurus (EVS) and caDSR
 terminology, registry, the bridge between them, and the platform functions they share. The
 target is the one the NCI SIP MCP project specifies.
 
-**Status:** the foundations and milestone 1.1 are built, and part of 1.3. An NCIt release and a caDSR export build into
-content states and load into PostgreSQL. `oncospec serve` answers for NCIt: its terminologies and versions (A1), a
-concept (A2) and a batch of them (A3), the hierarchy (A4), its top concepts (A17) and what stands one step around up to
-three concepts (A18), relationships (A5) and their kinds (A6), a code's history and its replacements (A7), a search by
-the words of the names (A8, with `--search`), value sets (A9), the closed lists of concept statuses and semantic types
-(A16), and the loaded states and the service's limits (P1, P5). For caDSR it answers a data element and its versions
-(B2), its parts (value domain, data element concept, object class, property, value meaning) and what uses each (B3), the
-values of a value domain (B4), the concepts of parts and values checked against NCIt, the lists of contexts, statuses
-and classification schemes the export uses (B7), the data elements that use an NCIt concept (B6), also with every
-concept below it, each with what it uses and the value it stores (S4), and the data elements related to one, with their
-counts (B14). It answers the mappings that NCIt itself carries to GDC and to ICD-O-3 3.2 (A10), and the search by words
-and meaning (S1, with `--meaning`). Four operations of the scope are not served yet: completion of typed text (A15), a
-search for data elements by words or long name (B5), finding the permissible value and concept of a stored value (S5),
-and the list of registry references that a release has retired or lacks (S7). There is no release yet. The milestones on
-GitHub hold the plan. This is an independent project; it is not an NCI service and holds no content of its own.
+**Status:** the foundations and milestone 1.1 are built, and part of 1.3. An NCIt release and a caDSR export build
+into content states and load into PostgreSQL. `oncospec serve` answers for NCIt: its terminologies and versions (A1),
+a concept (A2) and a batch of them (A3), the hierarchy (A4), its top concepts (A17) and what stands one step around up
+to three concepts (A18), relationships (A5) and their kinds (A6), a code's history and its replacements (A7), a search
+by the words of the names (A8, with `--search`), value sets (A9), the closed lists of concept statuses and semantic
+types (A16), and the loaded states and the service's limits (P1, P5). For caDSR it answers a data element and its
+versions (B2), its parts (value domain, data element concept, object class, property, value meaning) and what uses
+each (B3), the values of a value domain (B4), the concepts of parts and values checked against NCIt, the lists of
+contexts, statuses and classification schemes the export uses (B7), the data elements that use an NCIt concept (B6),
+also with every concept below it, each with what it uses and the value it stores (S4),
+and the data elements related to one, with their counts (B14). It answers the mappings that NCIt itself carries to GDC
+and to ICD-O-3 3.2 (A10), and the search by words and meaning (S1, with `--meaning`). Four operations of the scope are
+not served yet: completion of typed text (A15), a search for data elements by words or long name (B5),
+finding the permissible value and concept of a stored value (S5),
+and the list of registry references that a release has retired or lacks (S7). There is no release yet. The milestones
+on GitHub hold the plan. This is an independent project; it is not an NCI service and holds no content of its own.
 Everything it serves is built from files that EVS and caDSR publish.
 
 ## Where things are

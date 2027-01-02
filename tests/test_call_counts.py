@@ -54,6 +54,8 @@ SENT: Final[dict[str, tuple[int, str, str]]] = {
     f'{AT}/concept-statuses': (4, '', ''), f'{AT}/semantic-types': (4, '', ''),
     f'{AT}/value-sets/{{id}}': (4, 'C3000', ''), f'{AT}/value-sets/{{id}}/members': (4, 'C3000', ''),
     '/semantic/search': (54, '', 'q=heart&types=concept&mode=hybrid'),
+    '/semantic/usage': (10, '', 'concept=C101&includeDescendants=true'),
+    '/semantic/usage/{id}@{v}': (7, '9001@1', 'concept=C101&includeDescendants=true'),
     f'{REG}/data-elements/{{id}}@{{v}}': (3, '9001@1', 'view=full'),
     f'{REG}/data-elements/{{id}}/versions': (3, '9000@1', ''), f'{REG}/data-elements': (6, '', 'concept=C101'),
     f'{MAPS}': (4, GDC, ''), f'{MAPS}/maps': (4, GDC, 'target=field'), f'{ONE}/maps': (4, 'C1', ''),

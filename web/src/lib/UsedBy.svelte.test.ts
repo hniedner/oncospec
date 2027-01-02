@@ -361,7 +361,7 @@ test('with narrower concepts each row says which concept matched, as what, and b
 	await waitFor(() => {
 		expect(rows()).toEqual([
 			'Widget 1 1@1 RELEASED This concept: Object classLimb: Property, Value “arm”C32: Value “leg”',
-			'Widget 2 2@1 Limb: Property and 1,229 more uses; the data element’s page has them all'
+			'Widget 2 2@1 Limb: Property and 1,229 more uses; the data element’s page lists all its concepts'
 		]);
 	});
 	expect(screen.getAllByRole('link', { name: 'Limb' })[0]?.getAttribute('href')).toBe('/ncit@26.09d/concepts/C31');
@@ -429,4 +429,18 @@ test('a concept without narrower ones has no switch for them, and nothing is ask
 
 	expect(screen.queryByRole('checkbox', { name: SWITCH })).toBeNull();
 	expect(asked).toEqual([FIRST]);
+});
+
+test('the day told is that of the export the list came from, also where a new one came in between', async () => {
+	const later = { ...belowOf(MATCHED), state: { registry: 'cadsr', version: '2026-08-01' } };
+	const first = { ...usesOf(ALL), otherwiseLabelled: 7 };
+	section((path) => Response.json(path === BELOW ? later : first), 2);
+	await screen.findByText(/caDSR export of 2026-07-01/);
+	expect(words(document.body)).toContain('7 data elements write');
+
+	await fireEvent.click(await screen.findByRole('checkbox', { name: SWITCH }));
+
+	expect(await screen.findByText(/caDSR export of 2026-08-01/)).toBeTruthy();
+	expect(words(document.body)).not.toContain('7 data elements write');
+	expect(screen.getByRole('table', { name: 'Data elements that use C9 Anatomy or a narrower concept' })).toBeTruthy();
 });
