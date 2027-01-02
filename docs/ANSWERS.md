@@ -36,12 +36,13 @@ them on the excerpt of the release in this repository.
 
 caDSR labels the concepts of its items in two ways, and OncoSpec serves both as the export writes them: `system` names the
 terminology a code comes from (the export's `ORIGIN`), `source` the kind of code (its `EVS_SOURCE`). Which of them point
-to NCI Thesaurus is this project's rule (D36, D52): `system` decides, not `source`.
+to NCI Thesaurus is this project's rule (D36, D52): `system` is NCI Thesaurus or CTCAE, and the code is a single NCIt
+code, `C` and digits. `source` does not decide. A combined code such as `C45255::+120` is no reference.
 
 | `source` as written | What it means | Read as an NCIt reference |
 | --- | --- | --- |
-| `NCI_CONCEPT_CODE` | the code is a concept code of NCI Thesaurus | where `system` is NCI Thesaurus or CTCAE |
-| `CTCAE_CODE` | the concept is a term of CTCAE, which NCI Thesaurus holds; the code is NCIt's | as above |
+| `NCI_CONCEPT_CODE` | the code is a concept code of NCI Thesaurus | by that rule |
+| `CTCAE_CODE` | a term of CTCAE, which NCI Thesaurus holds; some codes are NCIt's, others CTCAE's own, such as `E10002` | as above, where the code is NCIt's |
 | `RADLEX_CODE` | a term of the radiology terminology RadLex; with the system NCI Thesaurus the code is NCIt's | as above |
 | `UMLS_CUI` | a concept identifier of the Unified Medical Language System, such as `C0012634` | in two uses only, whose `system` is NCI Thesaurus |
 | `NCI_META_CUI` | a concept identifier of the NCI Metathesaurus | no |
@@ -52,5 +53,6 @@ to NCI Thesaurus is this project's rule (D36, D52): `system` decides, not `sourc
 | `VA_NDF_CODE` | a code of the National Drug File of the US Department of Veterans Affairs | no |
 | `GO_CODE` | a code of the Gene Ontology | no |
 
-The meanings are this project's reading of the labels; the export does not explain them. A code without either is served
-without them and is no reference. `check` at a reference says what the named release holds of the code.
+The meanings are this project's reading of the labels; the export does not explain them. A code without a `system` is
+served without one and is no reference; one without a `source` can be. `check` at a reference says what the named
+release holds of the code.

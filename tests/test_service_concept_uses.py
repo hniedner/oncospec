@@ -630,6 +630,12 @@ def test_a_cursor_continues_only_the_list_it_was_issued_for(client: TestClient, 
     _ = assert_problem(client.get(f'{other}{joined}cursor={cursor}'), '/problems/invalid-request')
 
 
+def test_a_refusal_says_which_parameters_may_be_repeated(client: TestClient) -> None:
+    body = assert_problem(client.get(uses(USED, 'retired=exclude')), '/problems/invalid-request')
+
+    assert 'each at most once but registrationStatus, workflowStatus' in body['detail']
+
+
 def test_a_cursor_continues_the_list_whatever_the_order_of_the_values(client: TestClient) -> None:
     first = answered(client, uses(PAGED, TWO))
 
@@ -640,14 +646,16 @@ def test_a_cursor_continues_the_list_whatever_the_order_of_the_values(client: Te
 
 @pytest.mark.parametrize(
     ('place', 'held'),
-    [(1, '2026-01-01'), (-1, '999999@1'), (-1, '2249@1'), (-1, 7)],
-    ids=['another export', 'a row that is not listed', 'the last row', 'not a text'],
+    [(0, 'maps'), (1, '2026-01-01'), (3, 'ncit'), (-1, '999999@1'), (-1, '2249@1'), (-1, 7)],
+    ids=['another list', 'another export', 'no release', 'a row that is not listed', 'the last row', 'not a text'],
 )
 def test_a_forged_cursor_is_refused(client: TestClient, place: int, held: object) -> None:
     parts = parts_of(cursor_of(client, uses(PAGED)))
     parts[place] = held
 
-    _ = assert_problem(client.get(uses(PAGED, f'cursor={cursor_holding(parts)}')), '/problems/invalid-request')
+    body = assert_problem(client.get(uses(PAGED, f'cursor={cursor_holding(parts)}')), '/problems/invalid-request')
+
+    assert body['state'] == STATE
 
 
 def test_a_release_named_is_the_one_checked_and_the_current_one_is_said_to_be_chosen(client: TestClient) -> None:
@@ -690,8 +698,10 @@ def test_with_no_release_current_the_list_is_served_unchecked(
 
     with running_service() as running:
         response = running.get(uses(USED))
+        walked = walk(running, uses(PAGED), 'dataElements', 252)
 
     body = response.json()
+    assert len(walked) == 252
     assert body['dataElements'] == EVERY
     assert body['concept'] == {'code': USED}
     assert body['notChecked']

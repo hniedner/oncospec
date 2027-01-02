@@ -107,6 +107,25 @@ test('a role narrows the list, a role that none has does not; what caDSR has ret
 	expect(words(button(/^Data elements/))).toBe('Data elements (123)'); // the button counts all
 });
 
+test('where caDSR has retired every data element, hiding them leaves none, with a role or without', async () => {
+	const all = [1, 2].map((id) => use(id, ['property'], { workflowStatus: 'RETIRED ARCHIVED' }));
+	const asked = section((path) =>
+		Response.json(path.includes('&workflowStatus=none') ? { ...usesOf(all, []), total: 0 } : usesOf(all))
+	);
+	await screen.findByText('Widget 1');
+
+	await fireEvent.click(screen.getByRole('checkbox', { name: 'Hide what caDSR has retired and archived (2)' }));
+	await screen.findByText('no data elements');
+	expect(rows()).toEqual([]);
+	await fireEvent.click(button('Property (2)'));
+	await waitFor(() => {
+		expect(pressed('Property (2)')).toBe('true');
+	});
+
+	expect(rows()).toEqual([]);
+	expect(asked).toEqual([FIRST, `${FIRST}&workflowStatus=none`, `${FIRST}&role=property&workflowStatus=none`]);
+});
+
 test('without a loaded export the part says so; where the service fails it can be tried again', async () => {
 	section(() => problem('unknown-state', 404));
 	expect(await screen.findByText(/^No export of caDSR is loaded/)).toBeTruthy();

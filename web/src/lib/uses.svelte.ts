@@ -26,11 +26,13 @@ const ARCHIVED = 'RETIRED ARCHIVED';
 export const archivedIn = ({ byWorkflowStatus }: Page) =>
 	byWorkflowStatus.find(({ value }) => value === ARCHIVED)?.count ?? 0;
 
-/** The filters that keep every status of these data elements but that one; none where there is nothing to hide. */
-const statusesInUse = (page: Page) =>
-	(archivedIn(page) ? page.byWorkflowStatus : [])
-		.filter(({ value }) => value !== ARCHIVED)
-		.map(({ value }) => ['workflowStatus', value] as const);
+/** The filters that keep every status of these data elements but that one; no filter where there is nothing to hide. */
+function statusesInUse(page: Page) {
+	if (!archivedIn(page)) return [];
+	const kept = page.byWorkflowStatus.map(({ value }) => value).filter((value) => value !== ARCHIVED);
+	// Where caDSR has retired them all, `none` asks for those without a status, and there are none.
+	return (kept.length ? kept : ['none']).map((value) => ['workflowStatus', value] as const);
+}
 
 /** The data elements of the current caDSR export that use a concept (B6). */
 export class Uses {

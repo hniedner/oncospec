@@ -178,20 +178,21 @@ async def concept_users(  # noqa: PLR0913 - the state, the code, its filters and
     key = after or (None, None)
     query = _CONCEPT_USERS.format(registry=quoted(registry))
     kept = [list(filters.workflow) or None, list(filters.registration) or None]
-    rows = await connection.fetch(query, code, filters.role, *kept, filters.primary, *key, limit, *ROLES)
+    role = None if filters.role is None else ROLES.index(filters.role) + 1
+    rows = await connection.fetch(query, code, role, *kept, filters.primary, *key, limit)
     found = [dict(row) for row in rows]
     head = found[0]
     users = [
         ConceptUser(
             (row['id'], row['version']),
-            [each for each in ROLES if each in row['roles']],
-            [each for each in ROLES if each in (row['main'] or [])],
+            [ROLES[place - 1] for place in cast('list[int]', row['roles'])],
+            [ROLES[place - 1] for place in cast('list[int]', row['main'])],
             {name: row[name] for name in ('longName', 'workflowStatus', 'registrationStatus') if row[name]},
         )
         for row in found
         if row['id'] is not None
     ]
-    by_role = {name: cast('int', head[f'role_{place}']) for place, name in enumerate(ROLES)}
+    by_role: dict[str, int] = dict(zip(ROLES, cast('list[int]', head['by_role']), strict=True))
     counted = cast('list[tuple[str | None, int]]', json.loads(cast('str', head['by_workflow'])))
     total, otherwise = cast('int', head['total']), cast('int', head['otherwise'])
     return ConceptUsers(total, by_role, dict(counted), otherwise, cast('bool', head['listed']), users)
@@ -423,61 +424,53 @@ from (select) as one left join lateral (
 # whose kind $12 and place $13 (null for an association) `held` looks up by an index on the subject's code; the page
 # size plus one $14. An association's place is ('', 0, ''), so only rows of one type ever compare it. The
 # page is picked and ordered first, and only its rows are joined with their concepts.
-# The data elements that use a code: the code $1, the role $2 (null for any), the workflow and the registration statuses
-# kept $3 and $4 (null for any; a null in them for those without one), whether the code is to be primary $5, the keyset
-# $6 and $7 (the id, the version; null for the first page), the page size $8 and the four of `ROLES` $9 to $12. The
-# lines are found by the code index. `counted` are the roles the filters look at: with $5 those in which it is primary.
+# The data elements that use a code: the code $1, the role $2 (its place in `ROLES`, null for any), the workflow and the
+# registration statuses kept $3 and $4 (null for any; a null in them for those without one), whether the code is to be
+# primary $5, the keyset $6 and $7 (the id, the version; null for the first page) and the page size $8. The uses come
+# from `used_by`, whose `element` is numbered in the order of the list. `counted` are the roles the filters look at:
+# with $5 those in which the code is primary. A page's own statuses and names are those of its elements.
 _CONCEPT_USERS = """
-with named as (
-    select u.data_element_id as id, u.data_element_version as version,
-        array_agg(distinct u.role) filter (where u.ncit) as roles,
-        array_agg(distinct u.role) filter (where u.ncit and u.document->>'primary' = 'Yes') as main
-    from {registry}.concept_usage u where u.code = $1 group by 1, 2
-),
-used as (
-    select named.*, case when $5::boolean then main else roles end as counted from named where roles is not null
-),
-stated as materialized (
-    select used.*, used.id::bigint as number, used.version::numeric as decimal,
-        nullif(e.document->>'WORKFLOWSTATUS', '') as workflow,
-        nullif(e.document->>'REGISTRATIONSTATUS', '') as registration
-    from used left join {registry}.data_elements e on e.public_id = used.id and e.version = used.version
-    where counted is not null
+with used as (
+    select element, array_agg(role order by role) as roles,
+        coalesce(array_agg(role order by role) filter (where main), '{{}}') as main
+    from {registry}.used_by where code = $1 group by element
 ),
 registered as materialized (
-    select * from stated where $4::text[] is null or registration = any($4)
-        or (registration is null and array_position($4, null) is not null)
+    select used.*, case when $5::boolean then main else roles end as counted,
+        e.public_id as id, e.version, e.long_name, e.workflow_status as workflow, e.registration_status as registration
+    from used join {registry}.related_elements e using (element)
+    where (not $5 or main <> '{{}}') and ($4::text[] is null or e.registration_status = any($4)
+        or (e.registration_status is null and array_position($4, null) is not null))
 ),
 kept as materialized (
     select * from registered where $3::text[] is null or workflow = any($3)
         or (workflow is null and array_position($3, null) is not null)
 ),
-listed as materialized (select * from kept where $2::text is null or $2 = any(counted)),
+listed as materialized (select * from kept where $2::smallint is null or $2 = any(counted)),
+reached as (select element from listed where id = $6 and version = $7),
 page as (
-    select * from listed
-    where $6::text is null or (number, decimal, version collate "C") > ($6::bigint, $7::text::numeric, $7::text)
-    order by number, decimal, version collate "C" limit $8
+    select * from listed where $6::text is null or element > (select element from reached) order by element limit $8
 )
 select (select count(*) from listed) as total,
     (
         select coalesce(jsonb_agg(jsonb_build_array(workflow, count)), '[]')::text from (
-            select workflow, count(*) from registered where $2::text is null or $2 = any(counted) group by 1
+            select workflow, count(*) from registered where $2 is null or $2 = any(counted) group by 1
         ) as each
     ) as by_workflow,
-    (select count(*) from named where roles is null) as otherwise,
-    (select count(*) from kept where $9 = any(counted)) as role_0,
-    (select count(*) from kept where $10 = any(counted)) as role_1,
-    (select count(*) from kept where $11 = any(counted)) as role_2,
-    (select count(*) from kept where $12 = any(counted)) as role_3,
-    $6::text is null or exists (select from listed where id = $6 and version = $7) as listed,
-    shown.*
-from (select) as one left join lateral (
-    select page.id, page.version, page.roles, page.main, page.number, page.decimal,
-        e.document->>'LONGNAME' as "longName", page.workflow as "workflowStatus",
-        page.registration as "registrationStatus"
-    from page left join {registry}.data_elements e on e.public_id = page.id and e.version = page.version
-) as shown on true
-order by shown.number, shown.decimal, shown.version collate "C"
+    (
+        select count(*) from (
+            select from {registry}.concept_usage u where u.code = $1
+            group by u.data_element_id, u.data_element_version having not bool_or(u.ncit)
+        ) as named
+    ) as otherwise,
+    (select array_agg(count order by role) from (
+        select role, count(kept.element)
+        from generate_series(1, 4) role left join kept on role = any(counted) group by 1
+    ) as each) as by_role,
+    $6::text is null or exists (select from reached) as listed,
+    page.id, page.version, page.roles, page.main, page.long_name as "longName", page.workflow as "workflowStatus",
+    page.registration as "registrationStatus"
+from (select) as one left join page on true order by page.element
 """
 type _SearchRow = tuple[
     int, str | None, str | None, int | None, str | None, int | None, int | None, int | None, int | None

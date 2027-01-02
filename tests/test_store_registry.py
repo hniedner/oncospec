@@ -393,7 +393,7 @@ def test_the_data_elements_are_numbered_in_the_order_of_the_lists_and_hold_their
         ('99', '1', 'RETIRED ARCHIVED', 'Retired'),
         ('100', '2', None, None),
         ('100', '2.5', 'RELEASED', 'Standard'),
-        ('100', '10', None, None),
+        ('100', '10', 'DRAFT NEW', 'Standard'),
         ('101', '1', None, None),
     ]
 
