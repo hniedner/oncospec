@@ -1589,3 +1589,62 @@ test.each([
 	expect(shown()).toMatch(new RegExp(`(does not know|not followed)[^.]*: ${name}\\.`));
 	expect(pressed(by(name === 'by' ? 'All' : 'Object class'))).toBe('true');
 });
+
+test.each<[string, string, string[], string[]]>([
+	[
+		'/registry/object-classes/810001@1',
+		'Object class',
+		['The object class did not come.'],
+		['Property', 'Value domain']
+	],
+	['/registry/properties/820001@1', 'Property', ['The property did not come.'], ['Object class', 'Value domain']],
+	[
+		'/registry/value-domains/830001@1',
+		'Value domain',
+		['The value domain did not come.'],
+		['Object class', 'Property']
+	],
+	[
+		'/registry/data-element-concepts/800001@1',
+		'Object class',
+		['The object class did not come.', 'The property did not come.'],
+		['Value domain']
+	]
+])('%s that does not come costs its own box alone, and is read again', async (path, title, said, others) => {
+	let down = true;
+	const answer = {
+		'/registry/object-classes/810001@1': objectClassAnswer,
+		'/registry/properties/820001@1': propertyAnswer,
+		'/registry/value-domains/830001@1': valueDomainAnswer,
+		'/registry/data-element-concepts/800001@1': conceptAnswer
+	}[path];
+	const { askedFor, asked } = await open(listed, {
+		[path]: () => (down ? problem('store-unavailable', 503) : Response.json(answer))
+	});
+
+	expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Widget Colour Category');
+	for (const one of said) expect(shown()).toContain(one);
+	expect(shown()).not.toContain('The export names none.');
+	for (const other of others) expect(box(other).textContent).not.toContain('did not come');
+	const before = asked.length;
+	down = false;
+
+	const button = within(box(title)).getByRole('button', { name: 'Try again' });
+	button.focus();
+	await fireEvent.click(button);
+
+	await waitFor(() => {
+		expect(within(box(title)).queryByRole('button', { name: 'Try again' })).toBeNull();
+		expect(box(title).textContent).not.toContain('Reading');
+	});
+	expect(document.activeElement).not.toBe(document.body);
+	expect(askedFor(path)).toHaveLength(2);
+	const more = asked.slice(before).filter(({ pathname }) => !/related|permissible/.test(pathname));
+	expect(more).toHaveLength(path.includes('data-element-concepts') ? 2 : 1);
+});
+
+test('the data element itself fails the page', async () => {
+	await expect(open(listed, { [ELEMENT]: () => problem('store-unavailable', 503) })).rejects.toMatchObject({
+		type: '/problems/store-unavailable'
+	});
+});
