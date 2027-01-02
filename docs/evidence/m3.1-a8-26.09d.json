@@ -1,0 +1,243 @@
+{
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpus": 16,
+    "load": {
+      "start": [
+        10.24560546875,
+        13.365234375,
+        14.2001953125
+      ],
+      "before": [
+        7.2412109375,
+        12.2783203125,
+        13.77001953125
+      ],
+      "after": [
+        4.8125,
+        10.580078125,
+        13.02001953125
+      ]
+    }
+  },
+  "state": {
+    "terminology": "ncit",
+    "version": "26.09d"
+  },
+  "passes": 5,
+  "timed": true,
+  "limit_ms": 1000.0,
+  "kinds": {
+    "its preferred name": {
+      "n": 200,
+      "first": 200,
+      "in_ten": 200,
+      "first_percent": 100.0,
+      "floor_first_percent": 95,
+      "in_ten_percent": 100.0,
+      "floor_in_ten_percent": 97
+    },
+    "another of its names": {
+      "n": 200,
+      "first": 189,
+      "in_ten": 200,
+      "first_percent": 94.5,
+      "floor_first_percent": 93,
+      "in_ten_percent": 100.0,
+      "floor_in_ten_percent": 97
+    },
+    "a short form in capitals": {
+      "n": 200,
+      "first": 148,
+      "in_ten": 200,
+      "first_percent": 74.0,
+      "floor_first_percent": 72,
+      "in_ten_percent": 100.0,
+      "floor_in_ten_percent": 97
+    },
+    "three words of the name, any order": {
+      "n": 200,
+      "first": 77,
+      "in_ten": 158,
+      "first_percent": 38.5,
+      "floor_first_percent": 35,
+      "in_ten_percent": 79.0,
+      "floor_in_ten_percent": 76
+    },
+    "the same, last word only begun": {
+      "n": 200,
+      "first": 26,
+      "in_ten": 106,
+      "first_percent": 13.0,
+      "floor_first_percent": 10,
+      "in_ten_percent": 53.0,
+      "floor_in_ten_percent": 50
+    },
+    "the same, one word misspelled": {
+      "n": 200,
+      "first": 21,
+      "in_ten": 100,
+      "first_percent": 10.5,
+      "floor_first_percent": 7,
+      "in_ten_percent": 50.0,
+      "floor_in_ten_percent": 47
+    },
+    "a preferred name in the plural": {
+      "n": 145,
+      "first": 85,
+      "in_ten": 122,
+      "first_percent": 58.6,
+      "floor_first_percent": 56,
+      "in_ten_percent": 84.1,
+      "floor_in_ten_percent": 81
+    }
+  },
+  "reported": [
+    {
+      "q": "malignant neoplasms",
+      "code": "C9305",
+      "place": null,
+      "total": 2678
+    },
+    {
+      "q": "sarcomas",
+      "code": "C9118",
+      "place": null,
+      "total": 4
+    },
+    {
+      "q": "ewings sarcoma",
+      "code": "C4817",
+      "place": null,
+      "total": 1268
+    },
+    {
+      "q": "leukaemia",
+      "code": "C3161",
+      "place": null,
+      "total": 11
+    },
+    {
+      "q": "cancer of the lung",
+      "code": "C7377",
+      "place": null,
+      "total": 27308
+    },
+    {
+      "q": "ewing sarcoma",
+      "code": "C4817",
+      "place": 1,
+      "total": 1276
+    }
+  ],
+  "walks": [
+    {
+      "q": "Interferon Alfa/Isotretinoin/Paclitaxel",
+      "total": 988,
+      "pages": 50,
+      "served": 988
+    },
+    {
+      "q": "hanlding section trial",
+      "total": 986,
+      "pages": 50,
+      "served": 986
+    },
+    {
+      "q": "log10 plauqe unit",
+      "total": 973,
+      "pages": 49,
+      "served": 973
+    }
+  ],
+  "speed": {
+    "longer questions, one client": {
+      "n": 1000,
+      "p50": 13.5,
+      "p95": 33.67,
+      "p99": 43.96,
+      "max": 61.36,
+      "within": 1000,
+      "refused": 0
+    },
+    "longer questions, four at once": {
+      "n": 1000,
+      "p50": 14.9,
+      "p95": 36.5,
+      "p99": 47.57,
+      "max": 57.78,
+      "within": 1000,
+      "refused": 0
+    },
+    "very common words, one client": {
+      "n": 100,
+      "p50": 216.76,
+      "p95": 287.79,
+      "p99": 291.01,
+      "max": 297.27,
+      "within": 100,
+      "refused": 0
+    },
+    "very common words, four at once": {
+      "n": 100,
+      "p50": 226.36,
+      "p95": 296.97,
+      "p99": 303.27,
+      "max": 305.45,
+      "within": 100,
+      "refused": 0
+    }
+  },
+  "all_words": {
+    "texts": 206,
+    "nothing": 0,
+    "walks": [
+      {
+        "q": "IL-2",
+        "total": 216,
+        "pages": 11,
+        "served": 216
+      },
+      {
+        "q": "IL-2 receptor",
+        "total": 18,
+        "pages": 1,
+        "served": 18
+      },
+      {
+        "q": "5-FU",
+        "total": 259,
+        "pages": 13,
+        "served": 259
+      },
+      {
+        "q": "HER2/neu",
+        "total": 79,
+        "pages": 4,
+        "served": 79
+      },
+      {
+        "q": "CD8+ T-cell",
+        "total": 26,
+        "pages": 2,
+        "served": 26
+      },
+      {
+        "q": "non-small cell lung cancer",
+        "total": 44,
+        "pages": 3,
+        "served": 44
+      }
+    ],
+    "speed": {
+      "n": 206,
+      "p50": 5.32,
+      "p95": 7.16,
+      "p99": 9.31,
+      "max": 9.57,
+      "within": 206,
+      "refused": 0
+    }
+  },
+  "failures": []
+}

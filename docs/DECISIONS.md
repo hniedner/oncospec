@@ -2282,6 +2282,10 @@ again into a new database.
   D16's list names it too.
 - **Additions to the catalogue's form:** `targetTerm` on the mappings of a set, and `cursor` on a concept's maps, which
   are paged as the other lists are.
+- **Checked on the full release** (26.09d, 2027-01-01, 21:57 to 22:08 PST, load 4 to 12): `check_a10` found both sets as
+  the release states them, and its slowest group of reads, the 4,480 rows of the widest GDC target, had a p95 of 25 ms
+  against the limit of 300 ms (`docs/evidence/m3.1-a10-26.09d.json`). `check_a7` compared all 214,851 histories and
+  replacements with the files and found no difference; p95 3 and 11 ms (`docs/evidence/m3.1-a7-26.09d.json`).
 
 ## D52 · A code labelled CTCAE is a reference to NCIt (owner, 2027-01-01)
 
@@ -2368,6 +2372,10 @@ meant exists, and "5-FU toxicity", which is no concept of NCIt).
 - **The number of words is the package's own count.** The service counts with `find_words` of the package's module `words`
   and compares with `MAX_QUERY_WORDS` of `searching`, both among the public names of `terminology-semantic-index`, so a
   refusal can name the number.
+- **Checked on the full release** (the same run as in D51): `check_a8` walked texts with all words and with any to their
+  last page, and every kind of question reached its floor; with four callers every question was answered within a
+  second, the longer ones at a p95 of 37 ms, very common words at 297 ms (`docs/evidence/m3.1-a8-26.09d.json`). With
+  filters the slowest group had a p95 of 359 ms (`docs/evidence/m3.1-a8-filters-26.09d.json`).
 - **The search by meaning stays:** the package's hybrid search has no `all`.
 - **Not done: `phrase`,** the words next to each other in their order. It finds a little less than `all` and lost one
   more of the 30 texts ("anti-PD-1 antibody").
