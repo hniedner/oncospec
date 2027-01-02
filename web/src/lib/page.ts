@@ -4,6 +4,7 @@ import { Api, ProblemError, unless } from './api.svelte';
 import type { Event, Item, Predecessor } from './concept';
 import { Growing, type ListPage } from './growing.svelte';
 import { Part } from './part.svelte';
+import type Predecessors from './Predecessors.svelte';
 import { readOn } from './relations';
 
 type Schemas = components['schemas'];
@@ -14,6 +15,8 @@ export interface History {
 	events: Event[] | undefined;
 	/** The codes merged into this one. */
 	predecessors?: Predecessor[] | undefined;
+	/** The script that shows them, which comes only where there are some. */
+	line?: typeof Predecessors | undefined;
 	attribution: string | undefined;
 }
 
@@ -34,6 +37,12 @@ export const parentsOf = ({ parents, total, next }: Schemas['ParentList']): List
 	total,
 	next
 });
+
+/** A script of a part of the page; one that does not come is a part that does not, and can be read again. */
+const scriptOf = <T>(read: () => Promise<T>) =>
+	read().catch((error: unknown) => {
+		throw new ProblemError(`a script of the page: no answer (${String(error)})`);
+	});
 
 /** What the page of the concept `code` shows, or what stands in its place where the release holds no such concept. */
 export async function loadConcept(fetcher: typeof fetch, release: Release, code: string) {
@@ -60,7 +69,11 @@ export async function loadConcept(fetcher: typeof fetch, release: Release, code:
 		parentsAt(`${at}/parents`).then((list) => readOn(list, Infinity, parentsAt, () => true))
 	);
 	const children = Part.of(() => api.read<Schemas['ChildList']>(`${at}/children`).then(childrenOf));
-	const [way, above, below] = await Promise.all([paths, parents, children]);
+	// Few concepts have mapped codes: the script for them comes only then, and before the page, which so does not move.
+	const mapped = held.concept.properties?.some((entry) => entry.code === 'P375')
+		? Part.of(() => scriptOf(() => import('./MappedCodes.svelte')))
+		: undefined;
+	const [way, above, below, maps] = await Promise.all([paths, parents, children, mapped]);
 	return {
 		kind: 'concept' as const,
 		...common,
@@ -68,7 +81,8 @@ export async function loadConcept(fetcher: typeof fetch, release: Release, code:
 		concept: held.concept,
 		paths: way,
 		parents: above,
-		children: below
+		children: below,
+		maps
 	};
 }
 
@@ -76,7 +90,8 @@ export async function loadConcept(fetcher: typeof fetch, release: Release, code:
 export async function loadHistory(api: Api, at: string): Promise<History | undefined> {
 	try {
 		const { events, predecessors, license } = await api.read<Schemas['HistoryAnswer']>(`${at}/history`);
-		return { events, predecessors, attribution: license.attribution };
+		const line = predecessors.length ? await scriptOf(() => import('./Predecessors.svelte')) : undefined;
+		return { events, predecessors, line: line?.default, attribution: license.attribution };
 	} catch (error) {
 		if (!(error instanceof ProblemError)) throw error;
 		if (error.type === '/problems/history-not-published') return { events: undefined, attribution: undefined };

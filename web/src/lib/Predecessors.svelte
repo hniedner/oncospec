@@ -1,18 +1,18 @@
 <script lang="ts">
 	import { conceptPath, tableSearch, type Release } from './address';
-	import type { Api } from './api.svelte';
 	import { counted, type Predecessor } from './concept';
 	import ConceptLink from './ConceptLink.svelte';
 	import Marks from './Marks.svelte';
-	import { Uses } from './uses.svelte';
+	import type { Uses } from './uses.svelte';
 
 	interface Props {
 		release: Release;
 		/** The codes merged into the concept, as its history names them; nothing where the history did not come. */
 		predecessors: Predecessor[] | undefined;
-		api: Api;
+		/** The data elements that use a concept. Made by the page, which has the script for it anyway. */
+		usesOf: (code: string) => Uses;
 	}
-	let { release, predecessors = [], api }: Props = $props();
+	let { release, predecessors = [], usesOf }: Props = $props();
 
 	/** Of more, no data elements are counted: each count is a request of its own (26.09d has at most 4). */
 	const MOST_COUNTED = 5;
@@ -24,7 +24,7 @@
 	let listed = $derived(
 		merged.map((concept) => ({
 			concept,
-			uses: merged.length > MOST_COUNTED ? undefined : new Uses(api, release, concept.code)
+			uses: merged.length > MOST_COUNTED ? undefined : usesOf(concept.code)
 		}))
 	);
 	// The page stands without the counts, which come when they come.

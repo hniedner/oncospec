@@ -162,7 +162,8 @@ test('the route of a concept shows it, with the whole address to copy', async ()
 		relationships: [],
 		dataElements: [],
 		license,
-		events: []
+		events: [],
+		predecessors: []
 	};
 	const fetcher = (path: string) => Promise.resolve(Response.json(path.endsWith('?view=full') ? concept : lists));
 	const data = await run(loadConcept, { fetch: fetcher, parent: parent({ release: now }), params: { code: 'C9' } });
@@ -421,6 +422,8 @@ describe('a search by meaning', () => {
 	});
 });
 
+const unchanged = () => Response.json({ license, events: [], predecessors: [] });
+
 describe('a search', () => {
 	test.each([
 		['a concept', 'c9 anatomy', { [`${concepts}/C9`]: () => Response.json({ concept: { name: 'Anatomy' } }) }, true],
@@ -431,7 +434,7 @@ describe('a search', () => {
 			false
 		],
 		['a concept without a name', 'c9 b', { [`${concepts}/C9`]: () => Response.json({ concept: {} }) }, false],
-		['the history', 'c9', { [`${concepts}/C9/history`]: () => Response.json({ license, events: [] }) }, true],
+		['the history', 'c9', { [`${concepts}/C9/history`]: unchanged }, true],
 		['nothing', 'c9', {}, false],
 		['no published history', 'c9', { [`${concepts}/C9/history`]: () => problem('history-not-published', 404) }, false]
 	])('for a code that %s knows', async (_who, text, known, opens) => {
@@ -660,7 +663,7 @@ test('after a move the reader stands at the heading; an address the table writes
 test('a concept follows its address, and writes what the reader changes back without a new step', async () => {
 	const concept = { license, concept: { code: 'C9', name: 'Anatomy' } };
 	const none = { total: 0, next: null, paths: [], concepts: [], relationships: [], results: [], dataElements: [] };
-	const lists = { ...none, license, events: [] };
+	const lists = { ...none, license, events: [], predecessors: [] };
 	const parents = { ...lists, total: 1, parents: [{ code: 'C1', name: 'Part', edges: [] }] };
 	const fetcher = (path: string) =>
 		Promise.resolve(
@@ -698,6 +701,7 @@ test.each([
 		concepts: [],
 		license,
 		events: [],
+		predecessors: [],
 		children: [],
 		relationships: [],
 		dataElements: []
@@ -760,7 +764,12 @@ test.each([
 		{ '/history': () => problem('history-not-published', 404) },
 		[['/ncit@26.09d/search?q=C3']]
 	],
-	['only the history knows', 'goes nowhere', { '/history': () => Response.json({ license, events: [] }) }, []]
+	[
+		'only the history knows',
+		'goes nowhere',
+		{ '/history': () => Response.json({ license, events: [], predecessors: [] }) },
+		[]
+	]
 ])('on the page of a code that %s, the same text typed into Find %s', async (_which, _then, known, moves) => {
 	const fetcher = answers(
 		Object.fromEntries(Object.entries(known).map(([end, body]) => [`${concepts}/C3${end}`, body]))

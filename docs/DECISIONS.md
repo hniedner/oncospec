@@ -2336,9 +2336,14 @@ preferred names that another active concept also has did not find the concept ca
   share one name ("EC 2.7.11.1"); "unknown" has 130, "no" 123 and "yes" 113.
 - **The time by words:** four people at once, active concepts only, eight such names, 219 questions at a load of 12: the
   middle one 0.14 s, 95 of 100 within 0.18 s, the slowest 0.21 s.
-- **The time by words and meaning:** the same with the order and without it, in turn, on a Mac whose database was busy
-  with other work (load 12 to 16): the middle one 1.11 s with it and 1.20 s without, so the order adds nothing that could
-  be seen there. Whether 95 of 100 come within a second is for `scripts/check_s1.py` on a quiet Mac.
+- **The time by words and meaning:** `scripts/check_s1.py` on 1 January 2027 from 19:00 PST, four people with pauses, keeps
+  every limit of D44 (`docs/evidence/s1-order-26.09d.json`): questions of up to 7 words 200 of 200 within 1 s, longer ones 199
+  of 200 within 1.5 s. The Mac was kept free for it, yet its load was 13.5 as the timed part began.
+- **With the order and without it, in turn:** with pauses 95 of 100 within 0.66 s with it and 0.67 s without. Four at once
+  without a pause, at a load of 9 to 14, three words of a name: the middle one 1.01 s and 1.03 s; very common words: 1.71 s
+  and 1.76 s, 19 and 26 of 180 refused after the 2 s of the database. So the order costs no time, and where the check was
+  slower without pauses than the one of D44, that was the load. A first try of this comparison is not counted: a third
+  server had used up the connections the reader role may have.
 
 ## D54 · A search by words asks for all of them first (2027-01-01)
 
