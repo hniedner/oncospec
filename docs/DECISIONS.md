@@ -2251,21 +2251,23 @@ let OncoSpec build the walk as in the picture". The plan is on the issues of mil
 
 ## D52 · A code labelled CTCAE is a reference to NCIt (owner, 2027-01-01)
 
-Data elements whose NCIt codes caDSR labels `CTCAE` count as users of the concept, and the label is shown. This replaces
-the part of D4 and D36 that left every other origin than NCI Thesaurus out. A code with no origin, or with any other,
-stays out.
+Asked whether OncoSpec shall count data elements whose NCIt codes are labelled "CTCAE" in caDSR, and show that label, the
+owner answered on 1 January 2027, about 16:40 PST: "yes to the lCTCAE" data elements". This replaces the part of D4 and
+D36 that left every other origin than NCI Thesaurus out. A code with no origin, or with any other, stays out.
 
 - **The rule:** a standalone code whose origin is `NCI Thesaurus` or `CTCAE`, of a structured concept or a value
   meaning, is a reference to NCIt, in both directions: it is listed under the concept, and it is checked against the
   release. The label is served as written. A structured one whose `EVS_SOURCE` is not `NCI_CONCEPT_CODE` has the limit
   `other-source`, as before (D36).
-- **Lists of unequal length** (a value meaning): where every origin written is `NCI Thesaurus` and they are as many as
-  the codes of NCIt's form (`C` and digits without a leading zero, alone or compound), those codes have that origin. The
-  other codes have none, and the limit `unequal-lists` stays. Nothing else is paired.
+- **Lists of unequal length** (a value meaning). This rule is the project's own inference, not the owner's words and not
+  caDSR's statement; the contract says so at the limit `unequal-lists`. Where every origin written is `NCI Thesaurus` and
+  they are as many as the codes of NCIt's form (`C` and digits without a leading zero, alone or compound), those codes
+  have that origin. The other codes have none, and the limit `unequal-lists` stays. Nothing else is paired.
 - **The answer that lists the data elements of a concept** (B6) numbers in `otherwiseLabelled` those that name the code
   only without such a label. They are not listed, and compound codes that begin with the code are not among them.
-- **A new state.** The builder writes format 3 and the loader refuses formats 1 and 2. An export loaded before is built
-  again and loaded into a new database.
+- **A new state.** The builder writes format 3 and the loader refuses formats 1 and 2. The tables are layout 6, and the
+  service refuses an export of layout 5, which was derived by the rule before: never a mix of both. It is built again and
+  loaded into a new database.
 
 **The counts,** from the files of the export of 1 July 2026 built before and after, against NCIt 26.09d:
 
@@ -2299,7 +2301,10 @@ preferred names that another active concept also has did not find the concept ca
 
 - **Both searches now put a preferred name before a synonym there** (`preferred_name_first` of `terminology-semantic-index`
   1.1). `ranking` says so, and a cursor of the former order is refused. No index has to be made again.
-- **The cost:** the package then reads every concept with that name, not a page of them. On a busy Mac (load 30 to 40), four
-  searches by words at once, active concepts only, medians with and without: No 620 and 387 ms, Unknown 529 and 382,
-  Other 487 and 483, Melanoma 343 and 301. The two sets ran one after the other, under unlike load; the times of S1 are measured again with
-  the next full check.
+- **The bound (D26):** the package then reads every concept with that name for each page. In 26.09d at most 139 concepts
+  share one name ("EC 2.7.11.1"); "unknown" has 130, "no" 123 and "yes" 113.
+- **The time by words:** four people at once, active concepts only, eight such names, 219 questions at a load of 12: the
+  middle one 0.14 s, 95 of 100 within 0.18 s, the slowest 0.21 s.
+- **The time by words and meaning:** the same with the order and without it, in turn, on a Mac whose database was busy
+  with other work (load 12 to 16): the middle one 1.11 s with it and 1.20 s without, so the order adds nothing that could
+  be seen there. Whether 95 of 100 come within a second is for `scripts/check_s1.py` on a quiet Mac.
