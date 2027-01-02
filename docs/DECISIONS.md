@@ -2414,7 +2414,8 @@ advisor agreeing):
   invented; the member can gain values later.
 - **Which questions can be asked again** (P1; CRh-SSIS-01): `addressable` is true of a terminology release and false of
   the registry export, of which an address always reads the current one (D37).
-- **The contract has a version** and says how a breaking change is announced (CRh-caDSR-06).
+- **The contract has a version** and says how a breaking change is announced (CRh-caDSR-06). It is `1.0.0-beta.1` while
+  operations are still added, and `1.0.0-rc.1` once all in scope are served and the specification is checked again.
 - **Examples of searches and the labels of concepts** are in `docs/ANSWERS.md` (CRh-EVS-15, CRh-caDSR-21). A test holds
   the examples, and `scripts/search_examples.py` asks them of any service.
 - **A withheld map set** can be seen in the list of states, and the refusal of its address says that it may be withheld.

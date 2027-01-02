@@ -1,7 +1,7 @@
 openapi: '3.2.1'
 info:
   title: 'OncoSpec'
-  version: '1.0.0-rc.1'
+  version: '1.0.0-beta.1'
   summary: 'The target-state API for NCI Thesaurus and caDSR content, served from published release files.'
   description: >-
     Written by hand from spec/operations.yaml (docs/DECISIONS.md, D6); the service serves this file at
