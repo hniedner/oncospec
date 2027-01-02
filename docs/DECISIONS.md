@@ -2419,3 +2419,16 @@ advisor agreeing):
 monthly and weekly channels, in whose place `current` stands, since an installation loads the releases it wants; the
 filter by order of display in B6; a full view in lists, since a batch gives 100 full concepts at a time (A3, X6);
 compression, rate limits and a status page, which come with the cloud version (D2).
+||||||| 96f9a1a
+
+## D56 · The use of a concept and of the concepts below it (coordinator, advisor agreeing, 2027-01-01)
+
+- **Table layout 7 of the registry.** The built state does not change; it is loaded again, into a new database. The
+  loader derives two things more, because reading them from the export's documents does not keep D6's time limit for a
+  broad concept:
+  - `related_elements` holds each data element's workflow status and registration status, null where the export states
+    none, and numbers the data elements in the order of the lists (D37).
+  - `used_by` holds one row for each NCIt code, role and data element, from the lines that are references to NCIt (D52)
+    alone. `main` says whether the export marks the code as primary in that role. The code stays text, as in the
+    hierarchy it is joined with. A load ends with a `vacuum` of this table, or of NCIt's closure: without the two,
+    counting the data elements of the broadest concept took twice as long (115 against 57 ms, one caller, busy Mac).

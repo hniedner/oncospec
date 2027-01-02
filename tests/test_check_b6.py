@@ -69,7 +69,7 @@ def test_the_widest_code_of_each_role_the_median_and_the_drawn_are_walked_and_ag
     chosen = {query['code']: query for query in report['queries']}
     rules = [rule for query in report['queries'] for rule in query['chosen']]
     assert {'widest object class', 'widest property', 'widest representation', 'widest value meaning'} <= set(rules)
-    assert 'median' in rules
+    assert 'median' in chosen[USED]['chosen']  # two codes have fewer data elements, one has more
     assert rules.count('drawn') == report['used_codes'] == 4
     assert 'widest property' in chosen[PAGED]['chosen']
     assert (chosen[PAGED]['total'], chosen[PAGED]['pages'], chosen[PAGED]['n']) == (252, 3, 3)

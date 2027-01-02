@@ -27,6 +27,7 @@ from typing import final
 import pytest
 
 from oncospec import queries
+from oncospec.store import ROLES
 from scripts import check_s4
 from scripts.reference_queries import UsageReference
 from tests.service_support import sql
@@ -84,7 +85,7 @@ FIXED: Final[set[Query]] = {
     (NO_DESCENDANTS, True, ALL),
     (WORST_ROOT, True, ALL),
     (NEOPLASM, True, ALL),
-    *((NEOPLASM, True, frozenset({role})) for role in queries.ROLES),
+    *((NEOPLASM, True, frozenset({role})) for role in ROLES),
     *((code, below, ALL) for code in TEN for below in (True, False)),
 }
 """The whole query set."""

@@ -96,7 +96,7 @@ def test_the_states_say_that_only_a_terminology_release_can_be_asked_for_again_b
                 'kind': 'registry',
                 'source': 'cadsr',
                 'version': '2026-07-01',
-                'layout': 6,
+                'layout': 7,
                 'manifestSha256': digest(registry),
                 'current': True,
             },

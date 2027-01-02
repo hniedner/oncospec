@@ -11,8 +11,9 @@ from typing import Final
 from oncospec.cadsr import NCIT_ORIGINS
 
 # Derived in the load, so that no state file changes: `related_sets` the concept set of each item that holds concepts,
-# `related_elements` one row for each data element with its keys, `related_domains` one for each value domain,
-# `related_meanings` and `related_values` one for each domain and meaning, and each domain and written value.
+# `related_elements` one row for each data element with its keys and statuses, numbered in the order of the lists (D37),
+# `related_domains` one for each value domain, `related_meanings` and `related_values` one for each domain and meaning,
+# and each domain and written value.
 _BLANKS: Final = (
     r"E' \t\n\v\f\r\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
     r"\u2028\u2029\u202f\u205f\u3000'"
@@ -53,8 +54,11 @@ left join {schema}.related_sets r on r.kind = 'representation'
 alter table {schema}.related_domains add primary key (domain);
 
 create table {schema}.related_elements as
-select row_number() over (order by e.public_id, e.version)::int as element, e.public_id, e.version,
-    e.document->>'LONGNAME' as long_name, (e.document->>'WORKFLOWSTATUS') is distinct from 'RETIRED ARCHIVED' as live,
+select row_number() over (order by e.public_id::bigint, e.version::numeric, e.version collate "C")::int as element,
+    e.public_id, e.version, e.document->>'LONGNAME' as long_name,
+    (e.document->>'WORKFLOWSTATUS') is distinct from 'RETIRED ARCHIVED' as live,
+    nullif(e.document->>'WORKFLOWSTATUS', '') as workflow_status,
+    nullif(e.document->>'REGISTRATIONSTATUS', '') as registration_status,
     c.public_id || '@' || c.version as concept, d.domain,
     o.codes as class_codes, o.main as class_main, coalesce(o.ncit, false) as class_ncit,
     p.codes as property_codes, p.main as property_main, coalesce(p.ncit, false) as property_ncit,

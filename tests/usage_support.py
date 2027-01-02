@@ -16,9 +16,9 @@ from typing import Final
 from typing import NamedTuple
 
 from oncospec import store
-from oncospec.queries import ROLES
 from oncospec.queries import UsageEntry
 from oncospec.queries import Use
+from oncospec.store import ROLES
 from tests.store_support import build_registry_state
 from tests.store_support import replace_file
 

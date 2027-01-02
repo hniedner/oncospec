@@ -47,7 +47,6 @@ from oncospec.queries import ALL_ROLES
 from oncospec.queries import ANY_VALUE_SET
 from oncospec.queries import DIRECTIONS
 from oncospec.queries import MATCHES
-from oncospec.queries import ROLES
 from oncospec.queries import Hit
 from oncospec.queries import Match
 from oncospec.queries import Name
@@ -59,6 +58,7 @@ from oncospec.queries import SearchPage
 from oncospec.queries import UsageEntry
 from oncospec.queries import UsagePage
 from oncospec.queries import Use
+from oncospec.store import ROLES
 from oncospec.words import words
 
 if TYPE_CHECKING:

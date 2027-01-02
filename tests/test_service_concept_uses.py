@@ -640,14 +640,16 @@ def test_a_cursor_continues_the_list_whatever_the_order_of_the_values(client: Te
 
 @pytest.mark.parametrize(
     ('place', 'held'),
-    [(1, '2026-01-01'), (-1, '999999@1'), (-1, '2249@1'), (-1, 7)],
-    ids=['another export', 'a row that is not listed', 'the last row', 'not a text'],
+    [(0, 'maps'), (1, '2026-01-01'), (3, 'ncit'), (-1, '999999@1'), (-1, '2249@1'), (-1, 7)],
+    ids=['another list', 'another export', 'no release', 'a row that is not listed', 'the last row', 'not a text'],
 )
 def test_a_forged_cursor_is_refused(client: TestClient, place: int, held: object) -> None:
     parts = parts_of(cursor_of(client, uses(PAGED)))
     parts[place] = held
 
-    _ = assert_problem(client.get(uses(PAGED, f'cursor={cursor_holding(parts)}')), '/problems/invalid-request')
+    body = assert_problem(client.get(uses(PAGED, f'cursor={cursor_holding(parts)}')), '/problems/invalid-request')
+
+    assert body['state'] == STATE
 
 
 def test_a_release_named_is_the_one_checked_and_the_current_one_is_said_to_be_chosen(client: TestClient) -> None:

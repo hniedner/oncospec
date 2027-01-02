@@ -16,6 +16,7 @@ from typing import Protocol
 import pytest
 
 from oncospec import queries
+from oncospec import store
 from oncospec.queries import QueryError
 from oncospec.queries import UsagePage
 from scripts.reference_queries import Reference
@@ -242,7 +243,7 @@ def test_the_reference_reads_the_usage_file_once(tmp_path: Path) -> None:
 
 # --- the store against the reference ---
 
-ROLE_SETS: Final = [ALL, *(frozenset({role}) for role in queries.ROLES)]
+ROLE_SETS: Final = [ALL, *(frozenset({role}) for role in store.ROLES)]
 PAGE_SIZES: Final = [1, 2, 1000]
 
 type Query = tuple[str, bool, frozenset[str], int]

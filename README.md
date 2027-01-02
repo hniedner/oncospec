@@ -178,7 +178,7 @@ runs there, every role may connect to a new database and fill the disk with temp
 does not count, and the service refuses to serve one. On a server other projects share,
 every role may connect to their databases unless their owners withdraw it, which this project does not do for them.
 
-The store's table layout is 5 for NCIt (state format 4, #49; layouts 2 and 4 before it) and 5 for caDSR (#171; 3
+The store's table layout is 6 for NCIt (state format 4; 5 before it) and 7 for caDSR (state format 3, D56; 6
 before it), two layouts with numbers of their own. The routes read no other: a state loaded before answers 501
 `unreadable-layout`. An NCIt state is then rebuilt from its release file (with its history file) and loaded into a new
 database, and its search index made again (it belongs to one build); a caDSR state of the present format is loaded
@@ -207,7 +207,7 @@ uv run --env-file .env oncospec activate ncit@26.09d
 
 **The mappings (A10)** are derived by `oncospec load` from the release's `Maps_To` values, which takes table layout 6
 for NCIt. A database that holds an NCIt state of layout 5 is answered 501 for it: load the same built state into a new
-database, as above (the built state does not change). caDSR's layout is unchanged. `oncospec load` says on standard error
+database, as above (the built state does not change). `oncospec load` says on standard error
 when a set has no rows. To leave a set out of an installation, start the service with `--without-maps <id>`, once for
 each (`ncit-gdc`, `ncit-icdo3-3.2`), or set `ONCOSPEC_WITHOUT_MAPS` to the ids, separated by commas; the two add up,
 and a name that is no set's stops the start. The set is then not listed, its address answers as unknown, and a
