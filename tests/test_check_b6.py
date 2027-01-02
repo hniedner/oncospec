@@ -69,7 +69,7 @@ def test_the_widest_code_of_each_role_the_median_and_the_drawn_are_walked_and_ag
     chosen = {query['code']: query for query in report['queries']}
     rules = [rule for query in report['queries'] for rule in query['chosen']]
     assert {'widest object class', 'widest property', 'widest representation', 'widest value meaning'} <= set(rules)
-    assert 'median' in rules
+    assert 'median' in chosen[USED]['chosen']  # two codes have fewer data elements, one has more
     assert rules.count('drawn') == report['used_codes'] == 4
     assert 'widest property' in chosen[PAGED]['chosen']
     assert (chosen[PAGED]['total'], chosen[PAGED]['pages'], chosen[PAGED]['n']) == (252, 3, 3)
@@ -91,7 +91,8 @@ FAULTS: Final[dict[str, tuple[Callable[[Body], object], str]]] = {
     'a data element left out': (lambda body: body['dataElements'].pop(1), 'first difference at 1'),
     'another status': (lambda body: body['dataElements'][0].update(workflowStatus='x'), 'first difference at 0'),
     'another total': (lambda body: body.update(total=6), 'total 6, the files 5'),
-    'another count of the archived': (lambda body: body.update(retiredArchived=0), 'retiredArchived 0'),
+    'another count by workflow status': (lambda body: body['byWorkflowStatus'][0].update(count=9), 'byWorkflowStatus'),
+    'other primary roles': (lambda body: body['dataElements'][0].update(primaryRoles=[]), 'first difference at 0'),
     'another count by role': (lambda body: body['byRole'].update(property=3), 'byRole'),
     'a cursor without a next page': (lambda body: body.update(nextCursor='x'), 'nextCursor does not agree'),
     'another export': (lambda body: body['state'].update(version='2026-01-01'), 'another export'),

@@ -706,8 +706,11 @@ test('from a concept the reader goes to a data element that uses it, and Back le
 				state: { registry: 'cadsr', version: '2026-07-01' },
 				concept: { code: 'C15' },
 				total: 2,
-				retiredArchived: 1,
 				byRole: { 'object class': 1, property: 0, representation: 0, 'value meaning': 1 },
+				byWorkflowStatus: [
+					{ value: 'RELEASED', count: 1 },
+					{ value: 'RETIRED ARCHIVED', count: 1 }
+				],
 				dataElements: [
 					{
 						id: '2006895',
@@ -755,8 +758,8 @@ async function manyUses(page: Page) {
 	await page.route(/\/registry\/data-elements\?concept=/, (route) => {
 		const asked = new URL(route.request().url()).searchParams;
 		const kept =
-			asked.get('retired') === 'exclude'
-				? all.filter(({ workflowStatus }) => workflowStatus !== 'RETIRED ARCHIVED')
+			asked.get('workflowStatus') === 'RELEASED'
+				? all.filter(({ workflowStatus }) => workflowStatus === 'RELEASED')
 				: all;
 		const from = Number(asked.get('from') ?? 0);
 		asked.set('from', String(from + 100));
@@ -766,7 +769,10 @@ async function manyUses(page: Page) {
 				state: { registry: 'cadsr', version: '2026-07-01' },
 				concept: { code: 'C15' },
 				total: kept.length,
-				retiredArchived: all.length - kept.length || 5,
+				byWorkflowStatus: [
+					{ value: 'RELEASED', count: 245 },
+					{ value: 'RETIRED ARCHIVED', count: 5 }
+				],
 				byRole: { 'object class': 0, property: kept.length, representation: 0, 'value meaning': 0 },
 				dataElements: kept.slice(from, from + 100),
 				next,

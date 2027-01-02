@@ -26,6 +26,7 @@ from typing import Literal
 from typing import cast
 
 from oncospec.store import REGISTRY_LAYOUT
+from oncospec.store import ROLES
 from oncospec.store import TERMINOLOGY_LAYOUT as LAYOUT
 from oncospec.words import words
 
@@ -125,9 +126,6 @@ class RelationshipPage:
     after: tuple[str, str, str, str, str] | None
 
 
-ROLES = ('object class', 'property', 'representation', 'value meaning')
-"""The roles a data element uses a concept in, in the order of an entry's uses."""
-
 ALL_ROLES = frozenset(ROLES)
 
 
@@ -181,7 +179,7 @@ async def usage(  # noqa: PLR0913 - the two states, the code, its filters and th
     order, then the item's id and version in the same way. `after` is the previous page's last data element (keyset).
 
     Refused (`QueryError`): a role not in `ROLES`, no role, a limit below one, a terminology state not in layout 5 or
-    a registry state not in layout 6, and, as in A4, a code the terminology state has no concept for. So the uses of a
+    a registry state not in layout 7, and, as in A4, a code the terminology state has no concept for. So the uses of a
     code the registry marks as an NCIt reference but the release lacks cannot be read here."""
     readable(terminology, limit)
     _check_roles(roles)
@@ -205,61 +203,75 @@ async def usage(  # noqa: PLR0913 - the two states, the code, its filters and th
 
 @dataclass(frozen=True)
 class ConceptUser:
-    """A data element that uses a code, with every role it uses it in, in `ROLES` order; `stated` holds those of its
-    long name, workflow status and registration status that the export writes."""
+    """A data element that uses a code, with every role it uses it in, in `ROLES` order, and those of them in which the
+    export marks the code as primary; `stated` holds those of its long name, workflow status and registration status
+    that the export writes."""
 
     data_element: tuple[str, str]
     roles: list[str]
+    primary_roles: list[str]
     stated: dict[str, str]
 
 
 @dataclass(frozen=True)
+class UseFilters:
+    """What narrows the data elements that use a code: a role, the statuses kept (none given keeps all; None among them
+    keeps those without a status), and whether only those in which the code is marked as primary."""
+
+    role: str | None = None
+    workflow: tuple[str | None, ...] = ()
+    registration: tuple[str | None, ...] = ()
+    primary: bool = False
+
+
+@dataclass(frozen=True)
 class ConceptUsers:
-    """A page of the data elements that use a code: `total` those the filters keep and `archived` those of them that
-    caDSR calls retired and archived; `by_role` those in each role, whatever role is asked for; `otherwise` those that
-    name the code only in lines that are no NCIt reference (D52), whatever the filters. `listed` says whether the
-    `after` given is one of the list."""
+    """A page of the data elements that use a code: `total` those the filters keep; `by_role` those in each role,
+    whatever role is asked for, and `by_workflow` those with each workflow status (None where the export gives none),
+    whatever statuses of it are asked for; `otherwise` those that name the code only in lines that are no NCIt reference
+    (D52), whatever the filters. `listed` says whether the `after` given is one of the list."""
 
     total: int
-    archived: int
     by_role: dict[str, int]
+    by_workflow: dict[str | None, int]
     otherwise: int
     listed: bool
     users: list[ConceptUser]
 
 
-async def concept_users(  # noqa: PLR0913 - the state, the code, its two filters and the page: each one of its own
+async def concept_users(  # noqa: PLR0913 - the state, the code, its filters and the page: each one of its own
     connection: Connection,
     registry: State,
     code: str,
+    filters: UseFilters,
     *,
-    role: str | None = None,
-    archived: bool = True,
     after: tuple[str, str] | None = None,
     limit: int,
 ) -> ConceptUsers:
-    """B6: the data elements of the registry state that use exactly `code` through a line that is an NCIt reference,
-    in the order of `usage`, after the keyset `after`. With `role`, those that use it in that role; without
-    `archived`, not those that caDSR calls retired and archived (`related`'s rule, as the loader derived it). No
-    terminology is read, so a code that no release holds is answered like any other. One statement."""
+    """B6: the data elements of the registry state that use exactly `code` through a line that is an NCIt reference and
+    that `filters` keep, in the order of `usage`, after the keyset `after`. No terminology is read, so a code that no
+    release holds is answered like any other. One statement."""
     key = after or (None, None)
     query = _CONCEPT_USERS.format(registry=quoted(registry))
-    rows = await connection.fetch(query, code, role, archived, *key, limit, *ROLES)
+    kept = [list(filters.workflow) or None, list(filters.registration) or None]
+    role = None if filters.role is None else ROLES.index(filters.role) + 1
+    rows = await connection.fetch(query, code, role, *kept, filters.primary, *key, limit)
     found = [dict(row) for row in rows]
     head = found[0]
     users = [
         ConceptUser(
             (row['id'], row['version']),
-            [each for each in ROLES if each in row['roles']],
+            [ROLES[place - 1] for place in cast('list[int]', row['roles'])],
+            [ROLES[place - 1] for place in cast('list[int]', row['main'])],
             {name: row[name] for name in ('longName', 'workflowStatus', 'registrationStatus') if row[name]},
         )
         for row in found
         if row['id'] is not None
     ]
-    by_role = {name: cast('int', head[f'role_{place}']) for place, name in enumerate(ROLES)}
-    total, archived_too = cast('int', head['total']), cast('int', head['archived'])
-    otherwise = cast('int', head['otherwise'])
-    return ConceptUsers(total, archived_too, by_role, otherwise, cast('bool', head['listed']), users)
+    by_role: dict[str, int] = dict(zip(ROLES, cast('list[int]', head['by_role']), strict=True))
+    counted = cast('list[tuple[str | None, int]]', json.loads(cast('str', head['by_workflow'])))
+    total, otherwise = cast('int', head['total']), cast('int', head['otherwise'])
+    return ConceptUsers(total, by_role, dict(counted), otherwise, cast('bool', head['listed']), users)
 
 
 def _check_roles(roles: frozenset[str]) -> None:
@@ -533,44 +545,53 @@ order by shown.number, shown.decimal, shown.version collate "C",
     substr(shown.code, 2)::integer, array_position($7::text[], shown.role),
     shown.item::bigint, shown.item_version::numeric, shown.item_version collate "C"
 """
-# The data elements that use a code: the code $1, the role $2 (null for any), whether those retired and archived are
-# counted and listed $3, the keyset $4 and $5 (the id, the version; null for the first page), the page size $6 and the
-# four of `ROLES` $7 to $10. The lines are found by the code index; whether a data element is retired comes from the
-# narrow table the loader derives for the related ones, and only a page's are read from their documents.
+# The data elements that use a code: the code $1, the role $2 (its place in `ROLES`, null for any), the workflow and the
+# registration statuses kept $3 and $4 (null for any; a null in them for those without one), whether the code is to be
+# primary $5, the keyset $6 and $7 (the id, the version; null for the first page) and the page size $8. The uses come
+# from `used_by`, whose `element` is numbered in the order of the list. `counted` are the roles the filters look at:
+# with $5 those in which the code is primary. A page's own statuses and names are those of its elements.
 _CONCEPT_USERS = """
-with named as (
-    select u.data_element_id as id, u.data_element_version as version,
-        array_agg(distinct u.role) filter (where u.ncit) as roles
-    from {registry}.concept_usage u where u.code = $1 group by 1, 2
+with used as (
+    select element, array_agg(role order by role) as roles,
+        coalesce(array_agg(role order by role) filter (where main), '{{}}') as main
+    from {registry}.used_by where code = $1 group by element
 ),
-used as (select * from named where roles is not null),
+registered as materialized (
+    select used.*, case when $5::boolean then main else roles end as counted,
+        e.public_id as id, e.version, e.long_name, e.workflow_status as workflow, e.registration_status as registration
+    from used join {registry}.related_elements e using (element)
+    where (not $5 or main <> '{{}}') and ($4::text[] is null or e.registration_status = any($4)
+        or (e.registration_status is null and array_position($4, null) is not null))
+),
 kept as materialized (
-    select used.*, used.id::bigint as number, used.version::numeric as decimal, e.live is false as retired
-    from used left join {registry}.related_elements e on e.public_id = used.id and e.version = used.version
-    where $3::boolean or e.live is not false
+    select * from registered where $3::text[] is null or workflow = any($3)
+        or (workflow is null and array_position($3, null) is not null)
 ),
-listed as materialized (select * from kept where $2::text is null or $2 = any(roles)),
+listed as materialized (select * from kept where $2::smallint is null or $2 = any(counted)),
+reached as (select element from listed where id = $6 and version = $7),
 page as (
-    select * from listed
-    where $4::text is null or (number, decimal, version collate "C") > ($4::bigint, $5::text::numeric, $5::text)
-    order by number, decimal, version collate "C" limit $6
+    select * from listed where $6::text is null or element > (select element from reached) order by element limit $8
 )
 select (select count(*) from listed) as total,
-    (select count(*) from listed where retired) as archived,
-    (select count(*) from named where roles is null) as otherwise,
-    (select count(*) from kept where $7 = any(roles)) as role_0,
-    (select count(*) from kept where $8 = any(roles)) as role_1,
-    (select count(*) from kept where $9 = any(roles)) as role_2,
-    (select count(*) from kept where $10 = any(roles)) as role_3,
-    $4::text is null or exists (select from listed where id = $4 and version = $5) as listed,
-    shown.*
-from (select) as one left join lateral (
-    select page.id, page.version, page.roles, page.number, page.decimal,
-        e.document->>'LONGNAME' as "longName", e.document->>'WORKFLOWSTATUS' as "workflowStatus",
-        e.document->>'REGISTRATIONSTATUS' as "registrationStatus"
-    from page left join {registry}.data_elements e on e.public_id = page.id and e.version = page.version
-) as shown on true
-order by shown.number, shown.decimal, shown.version collate "C"
+    (
+        select coalesce(jsonb_agg(jsonb_build_array(workflow, count)), '[]')::text from (
+            select workflow, count(*) from registered where $2 is null or $2 = any(counted) group by 1
+        ) as each
+    ) as by_workflow,
+    (
+        select count(*) from (
+            select from {registry}.concept_usage u where u.code = $1
+            group by u.data_element_id, u.data_element_version having not bool_or(u.ncit)
+        ) as named
+    ) as otherwise,
+    (select array_agg(count order by role) from (
+        select role, count(kept.element)
+        from generate_series(1, 4) role left join kept on role = any(counted) group by 1
+    ) as each) as by_role,
+    $6::text is null or exists (select from reached) as listed,
+    page.id, page.version, page.roles, page.main, page.long_name as "longName", page.workflow as "workflowStatus",
+    page.registration as "registrationStatus"
+from (select) as one left join page on true order by page.element
 """
 type _SearchRow = tuple[
     int, str | None, str | None, int | None, str | None, int | None, int | None, int | None, int | None

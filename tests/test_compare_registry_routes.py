@@ -725,7 +725,9 @@ def related(pages: Pages) -> cr.Report:
     service_ = Paged(pages)
     export = rd.Export(version='2026-07-01')
     export.entries['data elements'] = {('1', '1'): {'id': '1', 'version': '1'}}
-    run_ = cr.Run(export, service_, cr.Release(service_))
+    release = cr.Release(service_)
+    release.history_license = 'with the history file'
+    run_ = cr.Run(export, service_, release)
     cr.check_related(run_, ('1', '1'), '')
     return run_.report
 
@@ -735,6 +737,18 @@ def test_the_related_data_elements_of_three_pages_agree_with_their_counts() -> N
 
     assert report.failures == []
     assert set(report.compared) == {'B14 related', 'B14 related paging', 'B14 related-counts'}
+
+
+def test_a_page_of_related_data_elements_that_gives_replacements_names_the_history_file() -> None:
+    pages = related_pages()
+    second = pages[f'{RELATED}?cursor=c1']
+    second['related'][0]['concepts'] = [{'code': 'C1', 'replacements': []}]
+
+    [failure] = related(pages).failures
+    assert 'page 2 .hierarchyOf.license' in failure
+
+    second['hierarchyOf'] = {**second['hierarchyOf'], 'license': 'with the history file'}
+    assert related(pages).failures == []
 
 
 def test_a_wording_counted_otherwise_than_listed_is_told_with_both_numbers() -> None:

@@ -1912,6 +1912,15 @@ def test_an_export_with_more_than_a_thousand_values_of_a_list_is_refused_naming_
     assert_refused(tmp_path, {FIRST: member(*rows)}, kind, '1001')
 
 
+@pytest.mark.parametrize('tag', ['CONTEXTNAME', 'WORKFLOWSTATUS', 'REGISTRATIONSTATUS'])
+def test_an_export_whose_own_value_is_the_word_none_is_refused(tmp_path: Path, tag: str) -> None:
+    """The filters ask by `none` for the data elements without a value, so as a value it would mean two things (D55)."""
+    other, row = bare_row(f'<{tag}>None</{tag}>\n', '20001'), bare_row(f'<{tag}>none</{tag}>\n', '20002')
+
+    assert_refused(tmp_path, {FIRST: member(other, row)}, "'none'")
+    assert len(jsonl(build_rows(tmp_path, other), 'data_elements.jsonl')) == 1
+
+
 def test_a_data_element_without_a_value_is_none_of_the_thousand(tmp_path: Path) -> None:
     rows = [bare_row(_held('WORKFLOWSTATUS', value), str(20_000 + value)) for value in range(1, 1001)]
 

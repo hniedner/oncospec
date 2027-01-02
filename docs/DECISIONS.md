@@ -18,8 +18,8 @@ face of the brief, generated from the catalogue.
 Not a goal: deriving atomic concepts automatically. That work stays in the ONTOPRISM
 repository, which is left as it is.
 
-**What the first version does not give the MCP server.** Of its 28 tools, 8 depend on
-operations that are not `in`:
+**What the first version does not give the MCP server.** Of its 30 tools (28 when this was written; counted again on
+1 January 2027), 8 depend on operations that are not `in`, and two are served in part:
 
 | Tool | Depends on | Reason |
 |---|---|---|
@@ -29,6 +29,7 @@ operations that are not `in`:
 | `get_code_map` | B10 | no source for collections |
 | `get_permissible_value` | B4 | the export has no permissible-value identifier |
 | `resolve_registry_release` | B1 | excluded by tracker D-1 |
+| `list_mapsets`, `list_mapset_entries` | A10 | the two sets of D50; the others need a licence or a source each (D47, D51) |
 
 ## D2 · Local installation first, cloud second (owner, 2026-12-19)
 
@@ -941,7 +942,7 @@ A2 (pages 10, 11 and 17), so these are this project's.
 - **Problem types.** RFC 9457 problems with a closed list of types, each with one fixed title and one status,
   published as an enum in the contract (tracker #1217, CRh-EVS-21): `invalid-request` 400, `unknown-route` 404,
   `unknown-state` 404, `unknown-concept` 404, `unknown-value-set` 404 (A9, #45), `unknown-registry-item` 404
-  (B2, #166; B3, #163; B4, #162; D37), `method-not-allowed` 405, `internal`
+  (B2, #166; B3, #163; B4, #162; D37), `unknown-map-set` 404 (A10; D51), `method-not-allowed` 405, `internal`
   500, `unreadable-layout` 501 and `store-unavailable` 503. The list grows only by decision: a route that needs a type
   of its own adds it here and to the contract's enum, in the pull request that builds the route. A type is the relative
   reference `/problems/<name>`, compared as the string given. RFC 9457 (section 3.1.1) allows relative references and
@@ -2249,6 +2250,44 @@ let OncoSpec build the walk as in the picture". The plan is on the issues of mil
   to allow this from the start: the page of a code, its place in a tree or a list, and a mapping work without anything
   that only NCIt has.
 
+## D51 · The mappings that NCIt carries, as they are stored and served (coordinator, advisor agreeing, 2027-01-01)
+
+A10 is built for the maps inside the NCIt release (D50). These are the choices made while building it. The release file
+and the built state do not change; the database's table layout for NCIt goes from 5 to 6, so a built state is loaded
+again into a new database.
+
+- **What is stored.** The loader derives two map sets from the `Maps_To` values (P375) and their qualifiers, one row for
+  each set of qualifiers: the NCIt code, the target code, the target's term, the relation and the term type, as the
+  release writes them. What the release does not state stays absent. GDC has no codes, so the target code is the GDC
+  field and the term is the value; the two are a pair and are never joined into one text. Beside the sets the loader
+  stores which concepts are no longer in use, with their stage (D45), for a later list of the data elements that use
+  one, and it indexes the history by the concept a merge went into, for the line "Took the place of" of a concept's page (A7's
+  `predecessors`).
+- **Ids and versions.** The sets are `ncit-gdc` and `ncit-icdo3-3.2`. The release names no version of a set, so a set's
+  version is the NCIt release that carries it (`ncit-gdc@26.09d`). The target's version is what the rows state: 3.2 for
+  ICD-O-3, and none for GDC in 26.09d. Should every GDC row one day state the same version, it is stored as the target's
+  version and the id stays. Rows of different versions stop the load, since the id would then lack a part.
+- **Letter case.** A lookup by term finds one whole written value, whatever its letter case, with blanks at the ends
+  removed and runs of blanks taken as one. No part of a value is found and nothing is ranked beyond this: rows that
+  write the value as it was asked for come first. A target code or a GDC field is matched exactly.
+- **What is left out is counted,** not dropped silently: ICD-O-3 in version 3.1, MedDRA, and the ICD-9 and ICD-10
+  families, by terminology and version, with the reason. The counts are answered by the read of a set and by the list
+  of states. NCIt's property P334 is no source of mappings.
+- **Withholding a set.** An installation can be started without a set (`--without-maps` or `ONCOSPEC_WITHOUT_MAPS`),
+  for a public one before the question of D32, point 2, is answered. The set is then not in A10's three reads or the
+  list of states, and so not in the pages that read them. **This does not cover everything:** the concept's full view
+  (A2) and the search by a property still hold the release's `Maps_To` values, including the ICD-O codes. An
+  installation that must not publish them at all needs more than this option.
+- **A mapping whose concept the release lacks** stands with its code alone (D49).
+- **A problem type of its own,** `unknown-map-set` 404: the release has no such set, or the installation withholds it.
+  D16's list names it too.
+- **Additions to the catalogue's form:** `targetTerm` on the mappings of a set, and `cursor` on a concept's maps, which
+  are paged as the other lists are.
+- **Checked on the full release** (26.09d, 2027-01-01, 21:57 to 22:08 PST, load 4 to 12): `check_a10` found both sets as
+  the release states them, and its slowest group of reads, the 4,480 rows of the widest GDC target, had a p95 of 25 ms
+  against the limit of 300 ms (`docs/evidence/m3.1-a10-26.09d.json`). `check_a7` compared all 214,851 histories and
+  replacements with the files and found no difference; p95 3 and 11 ms (`docs/evidence/m3.1-a7-26.09d.json`).
+
 ## D52 · A code labelled CTCAE is a reference to NCIt (owner, 2027-01-01)
 
 Asked whether OncoSpec shall count data elements whose NCIt codes are labelled "CTCAE" in caDSR, and show that label, the
@@ -2313,3 +2352,87 @@ preferred names that another active concept also has did not find the concept ca
   and 1.76 s, 19 and 26 of 180 refused after the 2 s of the database. So the order costs no time, and where the check was
   slower without pauses than the one of D44, that was the load. A first try of this comparison is not counted: a third
   server had used up the connections the reader role may have.
+
+## D54 · A search by words asks for all of them first (owner, 2027-01-01)
+
+The owner said yes to it on 2027-01-01, 21:31 PST, with its cost named: a concept whose words are spread over two names,
+or a text with a misspelled word, is found one link further on. In 2 of the 30 texts measured below no concept had all.
+
+A search found the concepts with any of the words, and a sign splits a word, so "IL-2" found 16,710 concepts. With
+`word_match='all'` of `terminology-semantic-index` 1.1 a concept needs one name that holds every word. Measured on
+26.09d, ten hits, the middle of three runs, **on a Mac under a load of about 90**, so the times compare the ways and are
+no measure of speed: "IL-2" 216 concepts in 10 ms instead of 16,710 in 117 ms; "non-small cell lung cancer" 44 in 11 ms
+instead of 18,133 in 106 ms. In 2 of 30 texts `all` found nothing ("HER2/neu positive breast cancer", where the concept
+meant exists, and "5-FU toxicity", which is no concept of NCIt).
+
+- **The API takes `match=all` beside `any`** (A8). Words spread over several names do not count. Both refuse more than 64
+  words. The cursor of one is refused with the other.
+- **The page asks `all` first** for a text of several words, and `any` where that finds nothing, which it says. Where
+  `all` finds some, a link gives those with some of the words, so that every hit of `any` stays in reach
+  (`docs/CONCEPT-PAGE.md`, Search).
+- **The number of words is the package's own count.** The service counts with `find_words` of the package's module `words`
+  and compares with `MAX_QUERY_WORDS` of `searching`, both among the public names of `terminology-semantic-index`, so a
+  refusal can name the number.
+- **Checked on the full release** (the same run as in D51): `check_a8` walked texts with all words and with any to their
+  last page, and every kind of question reached its floor; with four callers every question was answered within a
+  second, the longer ones at a p95 of 37 ms, very common words at 297 ms (`docs/evidence/m3.1-a8-26.09d.json`). With
+  filters the slowest group had a p95 of 359 ms (`docs/evidence/m3.1-a8-filters-26.09d.json`).
+- **The search by meaning stays:** the package's hybrid search has no `all`.
+- **Not done: `phrase`,** the words next to each other in their order. It finds a little less than `all` and lost one
+  more of the 30 texts ("anti-PD-1 antibody").
+
+## D55 · Where the specification comes from, and the small gaps against it (owner and coordinator, 2027-01-01)
+
+**The owner on the specification** that `CBIIT/nci-sip-mcp` manages (2027-01-01, word for word): "proevenacnce is as
+follows: current APIs as provided by caDSR and EVS, then API wrappers around SSIS, then requested imporvements to the
+current APIs (updates to currently exosotng operations and new operations). The API has to be a representation as the
+desired future state."
+
+So there are three layers, and a later one wins where it changes an earlier one: what the APIs of EVS and caDSR offer
+today, what the wrappers around SSIS add, and the requested improvements (the tracker's change requests). Where nobody
+asked for a change, today's behaviour is the base. The result is the desired future state, not a copy of today's
+addresses and formats. OncoSpec complies with it where each requirement is held by a test or is left out by a decision.
+
+**The small gaps** that a comparison of 153 requirements found on that day, and how each is closed (#233; coordinator,
+advisor agreeing):
+
+- **Statuses narrow the data elements of a concept** (B6; CRh-caDSR-16 and 18). `workflowStatus` and
+  `registrationStatus` take the values of the export's own lists (B7), several of them, and `none` for a data element
+  without one. A value that is not in the list is refused, so a misspelt status never gives a list that looks narrowed.
+  An export that itself has the word `none` as a status or a context is not built, since the word would mean two things.
+  This replaces `retired=exclude`, the addition of 2027-01-01, whose opposite default in the list of related data
+  elements (B14) made one name mean two things. B14 keeps `retired=include`, which looks at `RETIRED ARCHIVED` alone.
+- **`primary=true`** keeps the data elements in which the export marks the concept as the primary one. The export does
+  not mark the concepts of value meanings, so that role is refused with it.
+- **The lists of B6 were compared with the export's files** (`scripts/check_b6.py`, 2027-01-01, registry layout 7): 16
+  codes, each whole and narrowed in two ways, the widest with 19,002 data elements; no difference. The slowest list had
+  a 95th percentile of 61 ms (one caller, load 10; `docs/evidence/m3.1-b6-26.09d-2026-07-01.json`).
+- **A row of a mapping names both sides** (A10; CRh-EVS-05): set, version, target and, where stated, the target's
+  version. The set says what the release leaves open (CRh-EVS-06): whether a value is one to store or a label to show,
+  and whether letter case matters.
+- **Retention is said to be not stated** (A1, P1; CRh-EVS-02, CRh-SSIS-08). An installation knows no date, so none is
+  invented; the member can gain values later.
+- **Which questions can be asked again** (P1; CRh-SSIS-01): `addressable` is true of a terminology release and false of
+  the registry export, of which an address always reads the current one (D37).
+- **The contract has a version** and says how a breaking change is announced (CRh-caDSR-06). It is `1.0.0-beta.1` while
+  operations are still added, and `1.0.0-rc.1` once all in scope are served and the specification is checked again.
+- **Examples of searches and the labels of concepts** are in `docs/ANSWERS.md` (CRh-EVS-15, CRh-caDSR-21). A test holds
+  the examples, and `scripts/search_examples.py` asks them of any service.
+- **A withheld map set** can be seen in the list of states, and the refusal of its address says that it may be withheld.
+
+**Left out on purpose,** for the release notes: a score and access from other sites in the search by meaning (D44); EVS's
+monthly and weekly channels, in whose place `current` stands, since an installation loads the releases it wants; the
+filter by order of display in B6; a full view in lists, since a batch gives 100 full concepts at a time (A3, X6);
+compression, rate limits and a status page, which come with the cloud version (D2).
+
+## D56 · The use of a concept and of the concepts below it (coordinator, advisor agreeing, 2027-01-01)
+
+- **Table layout 7 of the registry.** The built state does not change; it is loaded again, into a new database. The
+  loader derives two things more, because reading them from the export's documents does not keep D6's time limit for a
+  broad concept:
+  - `related_elements` holds each data element's workflow status and registration status, null where the export states
+    none, and numbers the data elements in the order of the lists (D37).
+  - `used_by` holds one row for each NCIt code, role and data element, from the lines that are references to NCIt (D52)
+    alone. `main` says whether the export marks the code as primary in that role. The code stays text, as in the
+    hierarchy it is joined with. A load ends with a `vacuum` of this table, or of NCIt's closure: without the two,
+    counting the data elements of the broadest concept took twice as long (115 against 57 ms, one caller, busy Mac).

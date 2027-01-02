@@ -7,7 +7,11 @@ const license = { attribution: 'NCIt' };
 const pages = { total: 0, next: null };
 const HELD = {
 	[`${AT}?view=full`]: { license, concept: { code: 'C15' } },
-	[`${AT}/history`]: { license: { attribution: 'NCIt; history' }, events: [{ action: 'create', date: '2003-08-12' }] },
+	[`${AT}/history`]: {
+		license: { attribution: 'NCIt; history' },
+		events: [{ action: 'create', date: '2003-08-12' }],
+		predecessors: []
+	},
 	[`${AT}/paths`]: {
 		...pages,
 		total: 1,

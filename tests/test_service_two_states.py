@@ -181,6 +181,15 @@ NOT_CRAWLED: Final = {
         'read from an export and kept in memory; two exports: tests/test_service_registry_lists.py, '
         + 'test_after_an_activation_each_list_is_the_new_exports_and_an_old_tag_gets_it_in_full',
     ),
+    **dict.fromkeys(
+        [
+            '/terminology/maps/{id}@{v}',
+            '/terminology/maps/{id}@{v}/maps',
+            '/terminology/{t}@{v}/concepts/{code}/maps',
+        ],
+        'the hierarchy of this file maps no concept; two releases: tests/test_service_maps.py, '
+        + 'test_no_tag_of_one_release_validates_a_read_of_the_maps_of_another',
+    ),
     '/terminology/{t}@{v}/concepts:replacements': 'a POST, never stored; two states: '
     + 'tests/test_service_replacements.py, test_current_reads_the_current_releases_rows_and_names_it',
 }

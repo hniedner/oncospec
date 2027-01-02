@@ -17,7 +17,8 @@
 # form:   one literal route per line. The conformance suite checks each line.
 # mcp_tools: the tools of nci-sip-mcp (spec/tools.yaml at ce4e1f0a, 28 tools) that the
 #         operation is meant to serve. Mapped by tool purpose; each tool's requirements are
-#         checked when its operation is built.
+#         checked when its operation is built. On 1 January 2027 there were 30; the two new ones, `list_mapsets` and
+#         `list_mapset_entries`, belong to A10.
 # `terminology=` on a registry or bridge route names the NCIt release that concept references
 #         are checked against (docs/DECISIONS.md, D37).
 
@@ -134,7 +135,8 @@ terminology:
       (#47): create, merge, split and retire, without edits. A release built without the file says so. The history
       gives dated events, not the releases that held a code, so CRh-EVS-04 is answered only in part. A code's
       replacements are its merges into another code, the direct one only; a split is history,
-      and so is the superconcept that a retirement names (3,708 rows in 26.09d): it is no replacement.
+      and so is the superconcept that a retirement names (3,708 rows in 26.09d): it is no replacement. A member of our
+      own in a code's history, `predecessors`, reads the same rule the other way: the codes merged into it (#205).
   - id: A8
     title: Search with defined match types and checked filters
     form:
@@ -156,8 +158,8 @@ terminology:
     title: Map sets and maps, by exact source or target code
     form:
       - GET /terminology/maps/{id}@{v}
-      - GET /terminology/maps/{id}@{v}/maps?source=&target=&cursor=
-      - GET /terminology/{t}@{v}/concepts/{code}/maps
+      - GET /terminology/maps/{id}@{v}/maps?source=&target=&targetTerm=&cursor=
+      - GET /terminology/{t}@{v}/concepts/{code}/maps?cursor=
     requests: [CRh-EVS-05, CRh-EVS-06]
     mcp_tools: [get_concept_mappings, resolve_stored_value]
     scope: in
@@ -166,6 +168,8 @@ terminology:
       The maps carried inside the NCIt release (`Maps_To`, P375), to GDC and to ICD-O-3 in version 3.2 (docs/DECISIONS.md,
       D47 and D50; owner, 2027-01-01). Map sets published separately, and maps to other licensed code systems, need a
       source and a licence decision each (tracker D-6, #1164, open).
+      This project's additions to the form (docs/DECISIONS.md, D51): `targetTerm`, a GDC value or a term looked up whole,
+      letter case apart, and `cursor` on a concept's maps, which are paged as the other lists are.
   - id: A11
     title: Validate a code and display; test subsumption
     form:
@@ -320,15 +324,15 @@ registry:
     title: Data elements that use a concept (exact code), with role and status filters
     form:
       - GET /registry/data-elements?concept=&role=&workflowStatus=&registrationStatus=&primary=&cursor=
-    requests: [CRh-caDSR-16]
+    requests: [CRh-caDSR-16, CRh-caDSR-18]
     mcp_tools: [find_data_elements_for_concept]
     scope: in
     source: derived
     note: >-
-      Built as `?concept=&terminology=&role=&retired=&cursor=`. `workflowStatus`, `registrationStatus` and `primary` are
-      not built and are refused by name; `primary` cannot be had for value meanings, whose concepts the export does not
-      mark as primary or not. `retired=exclude` is our own addition: it leaves out the data elements with the workflow
-      status `RETIRED ARCHIVED`, which are listed otherwise. `otherwiseLabelled` is our own addition too: how many data
+      Built with `terminology` besides. The status filters are repeated for several values and take those of B7, and
+      `none` for a data element without one (D55). `primary` cannot be had for value meanings, whose concepts the export
+      does not mark as primary or not. A filter by the order of display (CRh-caDSR-16) is left out: the order says how a
+      name was put together, not what a reader looks for (D55). `otherwiseLabelled` is our own addition: how many data
       elements name the code only without the label NCI Thesaurus or CTCAE.
   - id: B7
     title: Contexts, workflow statuses, registration statuses, classification schemes
@@ -496,7 +500,9 @@ platform:
     mcp_tools: [get_release_alignment]
     scope: in
     source: derived
-    note: Lists the NCIt releases and the registry export that are loaded, each with its checksum.
+    note: >-
+      Lists the NCIt releases and the registry export that are loaded, each with its checksum and whether an address can
+      name it again (CRh-SSIS-01). A period for which a state is kept is said to be not stated (D55).
   - id: P2
     title: Bulk files for each content state
     form:

@@ -363,7 +363,7 @@ def test_the_rows_handed_to_the_service_are_those_of_the_keys_sent_however_many_
             version,
             own + [f'C{number}|merge|12-Aug-03|{ALPHA}' for number in range(5_000_000, 5_000_000 + others)],
         )
-        for version, others in ((FIXTURE_VERSION, 250), (SYNTHETIC_VERSION, 1000))
+        for version, others in ((FIXTURE_VERSION, 10), (SYNTHETIC_VERSION, 40))  # within a release's bound
     ]
     _ = load_current(database, *states)
     versions = (FIXTURE_VERSION, SYNTHETIC_VERSION)

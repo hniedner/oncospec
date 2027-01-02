@@ -105,14 +105,17 @@ def test_a_database_where_nothing_was_ever_loaded_lists_no_terminology() -> None
     assert response.json() == {'terminologies': []}
 
 
-def test_the_versions_list_the_loaded_state_with_its_release_date_and_that_it_is_current(client: TestClient) -> None:
+def test_the_versions_list_the_loaded_state_and_state_no_retention_period_or_planned_withdrawal(
+    client: TestClient,
+) -> None:
     """Given the fixture loaded and current, when its versions are read, then 200 with 26.09d, the release's own date
-    and `current: true`."""
+    and `current: true`, and `retention: not-stated`: no period a release is kept for and no withdrawal."""
     response = client.get(VERSIONS)
 
     assert response.status_code == 200
     assert response.json() == {
         'terminology': 'ncit',
+        'retention': 'not-stated',
         'versions': [{'version': '26.09d', 'date': DATE, 'current': True}],
     }
 
@@ -125,6 +128,7 @@ def test_the_versions_list_every_loaded_state_in_load_order_and_mark_only_the_cu
     current with `current: false`."""
     assert two_states.get(VERSIONS).json() == {
         'terminology': 'ncit',
+        'retention': 'not-stated',
         'versions': [
             {'version': '26.09d-synthetic', 'date': DATE, 'current': False},
             {'version': '26.09d', 'date': DATE, 'current': True},
@@ -141,6 +145,7 @@ def test_when_no_state_is_current_every_version_is_listed_as_not_current(databas
     with TestClient(create_app(), follow_redirects=False) as running:
         assert running.get(VERSIONS).json() == {
             'terminology': 'ncit',
+            'retention': 'not-stated',
             'versions': [{'version': '26.09d', 'date': DATE, 'current': False}],
         }
 
@@ -148,7 +153,7 @@ def test_when_no_state_is_current_every_version_is_listed_as_not_current(databas
 def test_a_state_in_a_layout_the_service_cannot_read_is_listed_without_a_date(
     client: TestClient, database: Database
 ) -> None:
-    """Given a catalogue row whose layout is 1 (the service reads layout 5), when the versions are read, then the state
+    """Given a catalogue row whose layout is 1 (the service reads layout 6), when the versions are read, then the state
     is still listed, current, with no `date`: what cannot be read is reported as absent, not defaulted and not a
     problem."""
     sql(database, 'update oncospec.states set layout = 1')
@@ -156,7 +161,11 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_listed_without_a_date(
     response = client.get(VERSIONS)
 
     assert response.status_code == 200
-    assert response.json() == {'terminology': 'ncit', 'versions': [{'version': '26.09d', 'current': True}]}
+    assert response.json() == {
+        'terminology': 'ncit',
+        'retention': 'not-stated',
+        'versions': [{'version': '26.09d', 'current': True}],
+    }
 
 
 def test_the_channels_list_current_with_the_version_it_names(client: TestClient) -> None:

@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 
     from oncospec.search import Filters
     from oncospec.search import Found
+    from oncospec.search import WordMatch
 
 _START: Final = 60.0
 """The longest a start of the processes takes, in seconds: none waits for ever, nor does the service for one."""
@@ -92,8 +93,8 @@ def _open(builds: dict[Path, str]) -> None:  # pragma: no cover
     _ = together.wait(_START)
 
 
-def _search(
-    path: Path, text: str, page: tuple[int, int], until: float, filters: Filters | None
+def _search(  # noqa: PLR0913, PLR0917 - the index and the search's five parts, handed to a process
+    path: Path, text: str, page: tuple[int, int], until: float, filters: Filters | None, match: WordMatch
 ) -> Found:  # pragma: no cover
     """The search, a page of limit and offset, ended with TimeoutError at `until`, on the clock all processes share: a
     process that takes it late has only what is left, and does not begin it when nothing is."""
@@ -104,7 +105,7 @@ def _search(
         try:
             _searching.set()
             _ = signal.setitimer(signal.ITIMER_REAL, max(left, 0.001))  # one of 0 sets none
-            return _indexes[path].search(text, limit=limit, offset=offset, filters=filters)
+            return _indexes[path].search(text, limit=limit, offset=offset, filters=filters, match=match)
         finally:
             _searching.clear()
             _ = signal.setitimer(signal.ITIMER_REAL, 0)
@@ -187,15 +188,16 @@ class SearchProcesses:
         until: float,
         *,
         filters: Filters | None = None,
+        match: WordMatch = 'any',
     ) -> Found:
-        """The search of `text` in the index at `path`, narrowed by `filters`, a page of limit and offset, begun
-        by `begin_by` and ended by `until` on the loop's clock; else TimeoutError. ProcessEndedError where its process
-        ended meanwhile."""
+        """The search of `text` in the index at `path` by `match`, narrowed by `filters`, a page of limit and offset,
+        begun by `begin_by` and ended by `until` on the loop's clock; else TimeoutError. ProcessEndedError where its
+        process ended meanwhile."""
         async with asyncio.timeout_at(begin_by):
             _ = await self._free.acquire()
         pool = cast('asyncio.Task[ProcessPoolExecutor]', self._pool)
         try:
-            running = await self._begun(pool, path, text, page, begin_by, until, filters)
+            running = await self._begun(pool, path, text, page, begin_by, until, filters, match)
             return await asyncio.wrap_future(running)
         except BrokenExecutor as error:
             self._start_anew(pool, 'a search process has ended; the searches that ran have no answer')
@@ -215,13 +217,14 @@ class SearchProcesses:
         begin_by: float,
         until: float,
         filters: Filters | None,
+        match: WordMatch,
     ) -> Future[Found]:
         """The search handed to a process, with the place it keeps until it has ended there."""
         loop = asyncio.get_running_loop()
         try:
             async with asyncio.timeout_at(begin_by):
                 processes = await asyncio.shield(pool)
-            running = processes.submit(_search, path, text, page, until, filters)
+            running = processes.submit(_search, path, text, page, until, filters, match)
         except BaseException:
             self._free.release()
             raise

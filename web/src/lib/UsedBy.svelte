@@ -6,7 +6,7 @@
 	import { itemOf } from './element';
 	import type { Growing } from './growing.svelte';
 	import Outdated from './Outdated.svelte';
-	import type { Role, Use, Uses } from './uses.svelte';
+	import { archivedIn, type Role, type Use, type Uses } from './uses.svelte';
 
 	interface Props {
 		release: Release;
@@ -108,7 +108,7 @@
 						void uses.choose({ current: currentTarget.checked });
 					}}
 				/>
-				Hide what caDSR has retired and archived{uses.current ? '' : ` (${number(page.retiredArchived)})`}
+				Hide what caDSR has retired and archived ({number(archivedIn(page))})
 			</label>
 		</div>
 		<p class="quiet" role="status">

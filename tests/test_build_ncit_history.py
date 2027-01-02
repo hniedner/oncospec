@@ -209,6 +209,34 @@ def test_the_bound_on_rows_is_each_codes_own(tmp_path: Path) -> None:
     assert len(_rows(state)) == past
 
 
+def _predecessors_bound() -> int:
+    """The contract's `maxItems` of a history answer's `predecessors`, which is never cut."""
+    return contract()['components']['schemas']['HistoryAnswer']['properties']['predecessors']['maxItems']
+
+
+def _merged_into(code: str, count: int) -> list[str]:
+    return [f'C{number}|merge|12-Aug-03|{code}' for number in range(2000000, 2000000 + count)]
+
+
+def test_more_codes_merged_into_one_than_the_contract_serves_fail_the_build(tmp_path: Path) -> None:
+    """Given one merge into a code more than the contract's `maxItems` of `predecessors`, then the build fails naming
+    the file, the code and the count, and leaves nothing."""
+    past = _predecessors_bound() + 1
+    history = write_history(tmp_path, *_merged_into('C900007', past))
+
+    _refused(tmp_path, history, history.name, 'C900007', str(past))
+
+
+def test_as_many_merges_into_one_code_as_the_contract_serves_build(tmp_path: Path) -> None:
+    """Given exactly the contract's `maxItems` of merges into a code, beside its own merge row, then the build holds
+    them all."""
+    rows = [*_merged_into('C900007', _predecessors_bound()), 'C900007|merge|12-Aug-03|C900007']
+
+    state = _built(tmp_path, *rows)
+
+    assert len(_rows(state)) == _predecessors_bound() + 1
+
+
 # --- dates --------------------------------------------------------------------------------------------------------
 
 

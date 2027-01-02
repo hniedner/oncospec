@@ -3,7 +3,7 @@
 
 Usage: python -m scripts.check_s4 <ncit-state-dir> <cadsr-state-dir> <report.json> [--passes N] [--page N]
 
-Against the states the two directories' manifests name, loaded (NCIt in table layout 5, caDSR in 5) in the database the
+Against the states the two directories' manifests name, loaded (NCIt in table layout 6, caDSR in 7) in the database the
 libpq variables name; the run stops if one is not. The query set is fixed by rule, picked by the reference from the
 files before anything is timed:
 
@@ -49,7 +49,7 @@ import asyncpg
 from oncospec import queries
 from oncospec import store
 from oncospec.queries import ALL_ROLES
-from oncospec.queries import ROLES
+from oncospec.store import ROLES
 from scripts.reference_queries import Reference
 from scripts.reference_queries import UsageReference
 from scripts.reference_queries import number
