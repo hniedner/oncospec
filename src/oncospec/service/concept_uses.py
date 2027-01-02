@@ -55,13 +55,13 @@ if TYPE_CHECKING:
     from oncospec.service.registry_lists import RegistryLists
 
 PAGE: Final = 100
-_STATUSES: Final = {'workflowStatus': 'workflowStatuses', 'registrationStatus': 'registrationStatuses'}
+STATUSES: Final = {'workflowStatus': 'workflowStatuses', 'registrationStatus': 'registrationStatuses'}
 """The status filters, each with the list (B7) that has its values."""
 _LISTS: Final = {
     'workflowStatus': '/registry/workflow-statuses',
     'registrationStatus': '/registry/registration-statuses',
 }
-_QUERY: Final = frozenset({'concept', 'terminology', 'role', 'primary', 'cursor', *_STATUSES})
+_QUERY: Final = frozenset({'concept', 'terminology', 'role', 'primary', 'cursor', *STATUSES})
 PATH: Final = '/registry/data-elements'
 _LIST: Final = 'concept-uses'
 NONE: Final = 'none'
@@ -74,8 +74,8 @@ _NO_MARK: Final = f'primary: the export does not mark the concepts of a {_UNMARK
 
 _ConceptParam = Annotated[str, Query(pattern=pattern('code'), max_length=max_length('code'))]
 _RoleParam = Annotated[Literal['object class', 'property', 'representation', 'value meaning'] | None, Query()]
-_WorkflowParam = Annotated[list[str] | None, Query(alias='workflowStatus', max_length=MOST_STATUSES)]
-_RegistrationParam = Annotated[list[str] | None, Query(alias='registrationStatus', max_length=MOST_STATUSES)]
+WorkflowParam = Annotated[list[str] | None, Query(alias='workflowStatus', max_length=MOST_STATUSES)]
+RegistrationParam = Annotated[list[str] | None, Query(alias='registrationStatus', max_length=MOST_STATUSES)]
 _PrimaryParam = Annotated[Literal['true'] | None, Query()]
 
 
@@ -91,10 +91,7 @@ class _Asked:
 
     def kept(self) -> queries.UseFilters:
         """The filters as the store takes them."""
-        [workflow, registration] = [
-            tuple(None if value == NONE else value for value in values) for values in (self.workflow, self.registration)
-        ]
-        return queries.UseFilters(self.role, workflow, registration, self.primary)
+        return queries.UseFilters(self.role, as_stored(self.workflow), as_stored(self.registration), self.primary)
 
     def said(self) -> dict[str, object]:
         """The filters as the answer repeats them: those there are."""
@@ -144,6 +141,25 @@ def _continued(cursor: str, asked: _Asked, answer: dict[str, str]) -> tuple[str 
             raise ProblemError('invalid-request', NOT_ISSUED, answer)
 
 
+async def check_statuses(
+    lists: RegistryLists, read: Read, state: store.State, asked: dict[str, tuple[str, ...]], answer: dict[str, str]
+) -> None:
+    """A problem that names the filter where a value is not in the export's own list, or is given twice."""
+    for name, values in asked.items():
+        if not values:
+            continue
+        if len(set(values)) != len(values):
+            raise ProblemError('invalid-request', f'{name}: a value is given more than once', answer)
+        if not set(values) <= {NONE} | await lists.values(read, state, STATUSES[name]):
+            detail = f'{name}: a value is not in the list of this export, {_LISTS[name]}, nor {NONE}'
+            raise ProblemError('invalid-request', detail, answer)
+
+
+def as_stored(values: tuple[str, ...]) -> tuple[str | None, ...]:
+    """The values of a status filter as the store takes them."""
+    return tuple(None if value == NONE else value for value in values)
+
+
 class ConceptUses:
     """The route over the reader's store."""
 
@@ -158,22 +174,23 @@ class ConceptUses:
         *,
         terminology: ReleaseParam = None,
         role: _RoleParam = None,
-        workflow: _WorkflowParam = None,
-        registration: _RegistrationParam = None,
+        workflow: WorkflowParam = None,
+        registration: RegistrationParam = None,
         primary: _PrimaryParam = None,
         cursor: CursorParam = None,
     ) -> Response:
         """B6: a page of the data elements that use `concept`."""
-        check_query(request, _QUERY, frozenset(_STATUSES))
+        check_query(request, _QUERY, frozenset(STATUSES))
         refuse_registry(terminology)
-        statuses = (tuple(sorted(workflow or ())), tuple(sorted(registration or ())))
-        asked = _Asked(concept, role, *statuses, primary is not None)
+        narrowed = (tuple(sorted(workflow or ())), tuple(sorted(registration or ())))
+        asked = _Asked(concept, role, *narrowed, primary is not None)
         if asked.primary and role == _UNMARKED:
             raise ProblemError('invalid-request', _NO_MARK)
         async with within(self.reads, 'B6') as read:
             state = await current_export(read)
             answer = state_answer(state)
-            await self._check_statuses(read, state, asked, answer)
+            statuses = {'workflowStatus': asked.workflow, 'registrationStatus': asked.registration}
+            await check_statuses(self._lists, read, state, statuses, answer)
             last = None
             if cursor is None:
                 release = await chosen(read.connection, terminology)
@@ -217,14 +234,3 @@ class ConceptUses:
         }
         headers = {} if named in {None, terminology} else {'Content-Location': asked.path(named, cursor)}
         return tagged(request, body, headers)
-
-    async def _check_statuses(self, read: Read, state: store.State, asked: _Asked, answer: dict[str, str]) -> None:
-        """A problem that names the filter where a value is not in the export's own list, or is given twice."""
-        for (name, kept), values in zip(_STATUSES.items(), (asked.workflow, asked.registration), strict=True):
-            if not values:
-                continue
-            if len(set(values)) != len(values):
-                raise ProblemError('invalid-request', f'{name}: a value is given more than once', answer)
-            if not set(values) <= {NONE} | await self._lists.values(read, state, kept):
-                detail = f'{name}: a value is not in the list of this export, {_LISTS[name]}, nor {NONE}'
-                raise ProblemError('invalid-request', detail, answer)

@@ -2531,6 +2531,209 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/storeUnavailableHead'
+  '/semantic/usage':
+    get:
+      operationId: 'listUsage'
+      x-operation: 'S4'
+      summary: 'The data elements of the current caDSR export that use an NCIt concept or, where asked, one below it.'
+      description: >-
+        Each data element version comes once, with the uses that matched: the concept used, whether it is the one asked
+        for or a narrower one, its role, the item that holds it and, for a value meaning, the value the data element
+        stores for it. Without `includeDescendants` they are the data elements of `/registry/data-elements` for the same
+        concept and statuses. Counted are, as there, the references that the export labels NCI Thesaurus or CTCAE.
+
+        Two sources make the answer: `state` names the registry export, and `hierarchyOf` the NCIt release that says what
+        is narrower. The release is the one that `terminology` names, or else the current one, which `Content-Location`
+        then names. A concept that the release lacks is `/problems/unknown-concept`, also where a data element uses its
+        code; `/registry/data-elements` lists those.
+
+        A page of 100, by public id as a number, then the decimal number the version is. A data element can have more than
+        a thousand uses: an entry shows the first 10 and says how many there are in `usesTotal`; `allUses` is then the
+        path of the whole list. A cursor continues only a walk of the same concept with the same filters, on the same
+        release.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/usageConcept'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/includeDescendants'
+        - $ref: '#/components/parameters/usageRoles'
+        - $ref: '#/components/parameters/usedWorkflowStatus'
+        - $ref: '#/components/parameters/usedRegistrationStatus'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the data elements, with the export and the release they were read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsagePage'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headUsage'
+      x-operation: 'S4'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/usageConcept'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/includeDescendants'
+        - $ref: '#/components/parameters/usageRoles'
+        - $ref: '#/components/parameters/usedWorkflowStatus'
+        - $ref: '#/components/parameters/usedRegistrationStatus'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/semantic/usage/{id}@{v}':
+    get:
+      operationId: 'listUsesInDataElement'
+      x-operation: 'S4'
+      summary: 'Every use of an NCIt concept, or of one below it, in one data element.'
+      description: >-
+        The whole list of which an entry of `/semantic/usage` shows the first 10, in the same order: the concept asked for,
+        then the narrower ones by code number, each by role, by the item that holds it and by the stored value. A page of
+        100. A data element without such a use has an empty list; one that the export lacks is
+        `/problems/unknown-registry-item`. Concept and release are as in `/semantic/usage`. A cursor continues only the list
+        of the same data element and concept with the same filters, on the same release.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/usageConcept'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/includeDescendants'
+        - $ref: '#/components/parameters/usageRoles'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the uses, with the export and the release they were read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ElementUsesPage'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headUsesInDataElement'
+      x-operation: 'S4'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/usageConcept'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/includeDescendants'
+        - $ref: '#/components/parameters/usageRoles'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
   '/registry/data-elements':
     get:
       operationId: 'listDataElementsByConcept'
@@ -4792,6 +4995,40 @@ components:
       schema:
         type: 'string'
         enum: ['include']
+    usageConcept:
+      name: 'concept'
+      in: 'query'
+      required: true
+      description: 'The code of the NCIt concept whose use is looked for, of the form and the length of `code`.'
+      schema:
+        type: 'string'
+        pattern: '^C[1-9][0-9]*$'
+        maxLength: 10
+    includeDescendants:
+      name: 'includeDescendants'
+      in: 'query'
+      required: false
+      description: >-
+        `true`: also the uses of every concept below the one asked for, at any depth. `false`, the default: only its own.
+      schema:
+        type: 'string'
+        enum: ['true', 'false']
+        default: 'false'
+    usageRoles:
+      name: 'roles'
+      in: 'query'
+      required: false
+      explode: true
+      description: >-
+        Only uses in one of these roles; given once for each. Without it, in every role. A role that does not exist, or one
+        given twice, is refused, and the answer names it.
+      schema:
+        type: 'array'
+        minItems: 1
+        maxItems: 4
+        uniqueItems: true
+        items:
+          $ref: '#/components/schemas/ConceptRole'
     usedConcept:
       name: 'concept'
       in: 'query'
@@ -7798,8 +8035,8 @@ components:
           type: 'string'
     HierarchyRelease:
       description: >-
-        The NCIt release whose hierarchy gave `narrower` and `broader`, and against which the list of related elements
-        checked its concepts, with the licence of what comes from it.
+        The NCIt release whose hierarchy says what is narrower and broader, with the licence of what comes from it. The
+        list of related elements checked its concepts against it too.
       type: 'object'
       additionalProperties: false
       required: ['terminology', 'version', 'license']
@@ -7920,6 +8157,196 @@ components:
         type: 'string'
         pattern: '^[^\x00-\x1f\x7f-\x9f]+$'
         maxLength: 100
+    ItemKey:
+      description: >-
+        An item of the export, by public id and version.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+    MatchedUse:
+      description: >-
+        One use of a concept by a data element. A value meaning that stands for several stored values gives a use for each.
+      type: 'object'
+      additionalProperties: false
+      required: ['concept', 'match', 'role', 'item']
+      properties:
+        concept:
+          description: 'The concept used: the one asked for, or one below it.'
+          type: 'object'
+          additionalProperties: false
+          required: ['code']
+          properties:
+            code:
+              type: 'string'
+            name:
+              description: 'Its name in the release that `hierarchyOf` names; absent where that states none.'
+              $ref: '#/components/schemas/Concept/properties/name'
+        match:
+          description: >-
+            `exact`: the concept asked for. `narrower`: a concept below it in the hierarchy of the release.
+          type: 'string'
+          enum: ['exact', 'narrower']
+        role:
+          $ref: '#/components/schemas/ConceptRole'
+        item:
+          description: 'The object class, property, representation or value meaning that holds the concept.'
+          $ref: '#/components/schemas/ItemKey'
+        value:
+          description: >-
+            Of a value meaning: the permissible value with this meaning, as the data element's value domain lists it. It is
+            what a record stores. Absent for the other roles.
+          type: 'string'
+    UsageConcept:
+      description: >-
+        The concept asked for, as the release that `hierarchyOf` names holds it.
+      type: 'object'
+      additionalProperties: false
+      required: ['code', 'check']
+      properties:
+        code:
+          type: 'string'
+        check:
+          $ref: '#/components/schemas/ReferenceCheck'
+    UsingElement:
+      description: >-
+        A data element. The names and statuses are text as the export writes it; what it does not state is absent.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        workflowStatus:
+          type: 'string'
+        registrationStatus:
+          type: 'string'
+        valueDomain:
+          description: 'The value domain that lists its permissible values.'
+          $ref: '#/components/schemas/ItemKey'
+    UsageEntry:
+      description: >-
+        A data element version that uses the concept asked for or one below it, with the uses that matched. What the
+        export does not state is absent.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version', 'usesTotal', 'uses', 'allUses']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        workflowStatus:
+          type: 'string'
+        registrationStatus:
+          type: 'string'
+        valueDomain:
+          description: 'The value domain that lists its permissible values.'
+          $ref: '#/components/schemas/ItemKey'
+        usesTotal:
+          description: 'How many of its uses matched.'
+          type: 'integer'
+          minimum: 1
+        uses:
+          description: >-
+            The first 10 of them: those of the concept asked for, then those of narrower ones by code number, each by role, by
+            the item that holds it and by the stored value.
+          type: 'array'
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/MatchedUse'
+        allUses:
+          description: 'The path of the whole list; null where `uses` is the whole list.'
+          type: ['string', 'null']
+    UsagePage:
+      description: >-
+        A page of the data elements that use a concept or one below it.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'hierarchyOf', 'concept', 'includeDescendants', 'total', 'dataElements', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        hierarchyOf:
+          $ref: '#/components/schemas/HierarchyRelease'
+        concept:
+          $ref: '#/components/schemas/UsageConcept'
+        includeDescendants:
+          type: 'boolean'
+        roles:
+          description: 'The roles asked for; absent where every role was.'
+          type: 'array'
+          minItems: 1
+          maxItems: 4
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ConceptRole'
+        workflowStatus:
+          $ref: '#/components/schemas/StatusesAsked'
+        registrationStatus:
+          $ref: '#/components/schemas/StatusesAsked'
+        total:
+          $ref: '#/components/schemas/RegistryPage/properties/total'
+        dataElements:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/UsageEntry'
+        next:
+          $ref: '#/components/schemas/RegistryPage/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/RegistryPage/properties/nextCursor'
+    ElementUsesPage:
+      description: >-
+        A page of the uses of a concept, or of one below it, in one data element.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'hierarchyOf', 'concept', 'includeDescendants', 'dataElement', 'total', 'uses', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        hierarchyOf:
+          $ref: '#/components/schemas/HierarchyRelease'
+        concept:
+          $ref: '#/components/schemas/UsageConcept'
+        includeDescendants:
+          type: 'boolean'
+        roles:
+          description: 'The roles asked for; absent where every role was.'
+          type: 'array'
+          minItems: 1
+          maxItems: 4
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ConceptRole'
+        dataElement:
+          $ref: '#/components/schemas/UsingElement'
+        total:
+          $ref: '#/components/schemas/RegistryPage/properties/total'
+        uses:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/MatchedUse'
+        next:
+          $ref: '#/components/schemas/RegistryPage/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/RegistryPage/properties/nextCursor'
     ConceptUsesPage:
       description: >-
         A page of the data elements that use a concept. Either `checkedAgainst` or `notChecked` is there.

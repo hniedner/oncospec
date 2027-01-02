@@ -449,12 +449,17 @@ bridge:
   - id: S4
     title: Usage of a concept and its descendants in data elements, by role
     form:
-      - GET /semantic/usage?concept=&terminology=&includeDescendants=&roles=&cursor=
+      - GET /semantic/usage?concept=&terminology=&includeDescendants=&roles=&workflowStatus=&registrationStatus=&cursor=
+      - GET /semantic/usage/{id}@{v}?concept=&terminology=&includeDescendants=&roles=&cursor=
     requests: [CRh-SSIS-01, CRh-SSIS-02]
     mcp_tools: [find_data_elements_for_concept, ground_value]
     scope: in
     source: derived
-    note: Paged, by data element version, naming the NCIt release and the registry export.
+    note: >-
+      Paged, by data element version, naming the NCIt release and the registry export. Our own additions (D56): the
+      stored value of each use through a value meaning, which the SSIS queries `values-exact` and `values-descendants`
+      give today; the status filters of B6; and the second address, the whole list of one data element's uses, of which
+      an entry of the first shows 10.
   - id: S5
     title: Resolve a stored value to its permissible value, value meaning and concept
     form:
