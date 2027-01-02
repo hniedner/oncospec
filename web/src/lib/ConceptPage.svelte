@@ -27,10 +27,10 @@
 	import type { History, Path } from './page';
 	import type { Part } from './part.svelte';
 	import PartLost from './PartLost.svelte';
-	import Predecessors from './Predecessors.svelte';
 	import RelationsSection from './RelationsSection.svelte';
 	import Requests from './Requests.svelte';
 	import { Tile } from './tile.svelte';
+	import { Uses } from './uses.svelte';
 	import { scrollPlace } from './way';
 
 	interface Props {
@@ -116,7 +116,13 @@
 	<Marks {concept} />
 	{#each typesOf(concept) as type (type)}<span class="tag">{type}</span>{/each}
 </p>
-<Predecessors {release} predecessors={history.value?.predecessors} {api} />
+{#if history.value?.line}
+	<history.value.line
+		{release}
+		predecessors={history.value.predecessors}
+		usesOf={(from: string) => new Uses(api, release, from)}
+	/>
+{/if}
 
 {#if concept.deprecated}
 	<div role="note" class="notice" tabindex="-1">

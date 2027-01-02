@@ -28,7 +28,11 @@ const empty = { total: 0, next: null };
 
 const answers = (concept: object = {}): Record<string, object> => ({
 	[`${AT}?view=full`]: { license, concept: { code: 'C9', name: 'Anatomy', stage: 'active', ...concept } },
-	[`${AT}/history`]: { license: { attribution: 'NCIt; history' }, events: [{ action: 'create', date: '2003-08-12' }] },
+	[`${AT}/history`]: {
+		license: { attribution: 'NCIt; history' },
+		events: [{ action: 'create', date: '2003-08-12' }],
+		predecessors: []
+	},
 	[`${AT}/paths`]: { total: 1, next: null, paths: [{ codes: ['C9', 'C1'] }], concepts: [parent] },
 	[`${AT}/parents`]: { total: 1, next: null, parents: [parent] },
 	[`${AT}/children`]: { total: 1, next: null, children: [child] }
