@@ -62,9 +62,10 @@ def _where(database: Database) -> str:
 
 
 def _said(capsys: pytest.CaptureFixture[str]) -> str:
-    """What the command wrote: one line on stdout, nothing on stderr, and never the password."""
+    """What the command wrote: one line on stdout, nothing on stderr but the map sets that the invented state has no
+    rows for, and never the password."""
     captured = capsys.readouterr()
-    assert captured.err == ''
+    assert all(': the map set ' in line for line in captured.err.splitlines()), captured.err
     assert os.environ['PGPASSWORD'] not in captured.out
     [line] = captured.out.splitlines()
     return line
