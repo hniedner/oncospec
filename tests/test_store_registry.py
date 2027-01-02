@@ -356,6 +356,24 @@ def test_the_loader_derives_a_row_per_ncit_code_role_and_data_element_that_says_
     assert set(expected.values()) == {True, False}
 
 
+@pytest.mark.parametrize('table', ['used_by', 'closure'])
+def test_what_a_broad_concepts_data_elements_are_counted_from_can_be_read_from_its_index_alone(
+    database: Database, tmp_path: Path, table: str
+) -> None:
+    """Given both fixtures loaded, then PostgreSQL knows every page of the uses by code and of the hierarchy's closure
+    as visible to all. Otherwise the count looks at each row as well and takes twice the time."""
+    load(database, build_registry_state(tmp_path / 'registry'))
+    load(database, build_state(tmp_path / 'ncit'))
+
+    found = rows(
+        database,
+        'select relpages > 0, relallvisible = relpages from pg_class where relname = $1',
+        table,
+    )
+
+    assert found == [(True, True)]
+
+
 def test_the_data_elements_are_numbered_in_the_order_of_the_lists_and_hold_their_statuses(
     database: Database, tmp_path: Path
 ) -> None:

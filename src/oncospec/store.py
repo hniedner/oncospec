@@ -305,7 +305,8 @@ analyze {schema}.used_by;
 class _Kind:
     """What a state of one kind is: the sources it may name, the manifest format and table layout, each file with its
     table, the file whose lines must carry a code, the file that holds one row (the state's record of its source), and
-    its tables' SQL; why its builder would refuse a version, and the source and version its record names."""
+    its tables' SQL, the table whose index counts a broad concept's rows; why its builder would refuse a version, and
+    the source and version its record names."""
 
     sources: tuple[str, ...]
     format: int
@@ -315,6 +316,7 @@ class _Kind:
     single: str
     tables: str
     indexes: str
+    counted: str
     version_fault: Callable[[str], str | None]
     recorded: Callable[[dict[str, object]], tuple[object, object]]
 
@@ -366,6 +368,7 @@ _KINDS: Final = {
         single='release.json',
         tables=_TABLES,
         indexes=_INDEXES,
+        counted='closure',
         version_fault=ncit_release.version_fault,
         recorded=_release_names,
     ),
@@ -379,6 +382,7 @@ _KINDS: Final = {
         single='export.json',
         tables=_REGISTRY_TABLES,
         indexes=_REGISTRY_INDEXES + _USED_BY,
+        counted='used_by',
         version_fault=_day_fault,
         recorded=_export_names,
     ),
@@ -455,8 +459,16 @@ async def load(connection: asyncpg.Connection, state_dir: Path, *, say: Callable
         except maps.MapsError as error:
             raise StoreError(f'{state_dir}: {error}') from error
         _ = await connection.execute(kind.indexes.format(schema=f'"{schema}"'))
+    await _settle(connection, f'"{schema}".{kind.counted}')
     for line in said:
         _ = say(f'{manifest.source}@{manifest.version}: {line}')
+
+
+async def _settle(connection: asyncpg.Connection, table: str) -> None:
+    """Vacuum the loaded `table`, so that its index alone answers, without a look at each row. PostgreSQL does so itself
+    some time later; within a caller's transaction it is left to it, as no vacuum can run there."""
+    if not connection.is_in_transaction():
+        _ = await connection.execute(f'vacuum {table}')
 
 
 def named(state_dir: Path) -> tuple[str, str]:

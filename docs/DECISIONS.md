@@ -2389,4 +2389,5 @@ meant exists, and "5-FU toxicity", which is no concept of NCIt).
     none, and numbers the data elements in the order of the lists (D37).
   - `used_by` holds one row for each NCIt code, role and data element, from the lines that are references to NCIt (D52)
     alone. `main` says whether the export marks the code as primary in that role. The code stays text, as in the
-    hierarchy it is joined with.
+    hierarchy it is joined with. A load ends with a `vacuum` of this table, or of NCIt's closure: without the two,
+    counting the data elements of the broadest concept took twice as long (115 against 57 ms, one caller, busy Mac).
