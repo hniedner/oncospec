@@ -263,12 +263,12 @@ def test_the_state_holds_the_listed_files_and_no_other(state: Path) -> None:
 def test_the_manifest_names_the_registry_its_version_the_source_and_each_files_checksum(
     tmp_path: Path, state: Path
 ) -> None:
-    """Given the fixture, then manifest.json states format 2, registry `cadsr`, the members' day, the zip's name,
+    """Given the fixture, then manifest.json states format 3, registry `cadsr`, the members' day, the zip's name,
     size and SHA-256, and the SHA-256 of each other file's bytes."""
     source = (tmp_path / 'export.zip').read_bytes()
 
     assert read(state / 'manifest.json') == {
-        'format': 2,
+        'format': 3,
         'registry': 'cadsr',
         'version': '2026-07-01',
         'source': {'name': 'export.zip', 'bytes': len(source), 'sha256': sha256(source)},
@@ -301,7 +301,7 @@ def test_export_json_lists_the_members_and_the_builders_counts_of_the_fixture(st
             'repeated_pairs': 2,
             'items': {**FIXTURE_ITEMS, PERMISSIBLE_VALUES: 112, VALUE_MEANINGS: 110},
             'concept_usage': 457,
-            'limits': {'unequal-lists': 4, 'no-origin': 6, 'compound': 33, 'other-source': 1},
+            'limits': {'unequal-lists': 4, 'no-origin': 4, 'compound': 33, 'other-source': 1},
         },
     }
 
@@ -1165,7 +1165,7 @@ def spoken(code: str, held: str, element: str, display: str, *limits: str) -> di
         fields['origin'] = NCIT
     if limits:
         fields['limits'] = list(limits)
-    return use(code, 'value meaning', held, element, ncit=not limits, **fields)
+    return use(code, 'value meaning', held, element, ncit=set(limits) <= {'unequal-lists'}, **fields)
 
 
 def token(code: str, origin: str | None = None, display: str | None = None, *limits: str) -> dict[str, object]:
@@ -1364,9 +1364,9 @@ def test_two_copies_of_a_value_meaning_that_differ_fail_the_build_naming_both_pl
             {
                 'concepts': [
                     token('CL024863', None, '0', 'no-origin'),
-                    token('C25662', None, '1', 'no-origin'),
-                    token('C98275', None, '2', 'no-origin'),
-                    token('C25476', None, '3', 'no-origin'),
+                    token('C25662', NCIT, '1'),
+                    token('C98275', NCIT, '2'),
+                    token('C25476', NCIT, '3'),
                 ],
                 **UNEQUAL,
             },
@@ -1402,8 +1402,8 @@ def test_two_copies_of_a_value_meaning_that_differ_fail_the_build_naming_both_pl
 def test_the_builders_reading_of_a_value_meanings_concept_lists(
     tmp_path: Path, lists: dict[str, str], expected: dict[str, object]
 ) -> None:
-    """A token takes the origin and the display order at its place only from a list of the codes' length; the three
-    lists themselves are kept as given."""
+    """A token takes the origin and the display order at its place only from a list of the codes' length (but for the
+    origins of D52); the three lists themselves are kept as given."""
     built = build_rows(tmp_path, with_values(row(), pv('x', '5', **lists)))
 
     assert meaning(built, '5') == {'VMPUBLICID': '5', 'VMVERSION': '1', **lists, 'parsed_by_builder': expected}
@@ -1436,7 +1436,7 @@ def test_a_value_meaning_without_codes_has_no_reading_and_no_usage_or_limit(tmp_
         pytest.param(
             '6132805',
             {
-                'concepts': [token('C32705', None, '0', 'no-origin'), token('C0449788', None, '1', 'no-origin')],
+                'concepts': [token('C32705', NCIT, '0'), token('C0449788', None, '1', 'no-origin')],
                 **UNEQUAL,
             },
             id='6132685-one-origin-for-two-codes',
@@ -1486,7 +1486,7 @@ def test_the_fixtures_limit_cases_are_read_as_such(state: Path, public_id: str, 
                 plain('C25452', 'property', '2177590@1', '6132685@1', '0'),
                 plain('C25453', 'representation', '6132806@1', '6132685@1', '2'),
                 plain('C25480', 'representation', '6132806@1', '6132685@1', '1'),
-                spoken('C32705', '6132805@1', '6132685@1', '0', 'no-origin', 'unequal-lists'),
+                spoken('C32705', '6132805@1', '6132685@1', '0', 'unequal-lists'),
                 spoken('C43320', '6132682@1', '6132685@1', '0'),
                 spoken('C48660', '5043360@1', '6132685@1', '0'),
             ],
@@ -1594,7 +1594,10 @@ def test_a_use_two_permissible_values_give_twice_is_one_line_and_each_data_eleme
         pytest.param('C0439112', NCIT, True, NO_LIMITS, id='cui-form-labelled-nci-thesaurus'),
         pytest.param('C45255::22', NCIT, False, ['compound'], id='compound'),
         pytest.param('Exemption', NCIT, False, NO_LIMITS, id='free-text'),
+        pytest.param('C1', 'CTCAE', True, NO_LIMITS, id='ctcae'),
+        pytest.param('C45255::22', 'CTCAE', False, ['compound'], id='ctcae-compound'),
         pytest.param('C1', 'NCI Metathesaurus', False, NO_LIMITS, id='another-origin'),
+        pytest.param('C1', 'ctcae', False, NO_LIMITS, id='another-spelling'),
         pytest.param('C1', None, False, ['no-origin', 'unequal-lists'], id='no-origin'),
     ],
 )
@@ -1618,7 +1621,9 @@ def test_a_value_meanings_concept_is_ncit_by_its_origin_only_with_a_standalone_c
         pytest.param('UMLS_CUI', NCIT, True, ['other-source'], id='umls-source'),
         pytest.param(None, NCIT, True, ['other-source'], id='no-source'),
         pytest.param('NCI_CONCEPT_CODE', 'NCI Metathesaurus', False, NO_LIMITS, id='another-origin'),
-        pytest.param('CTCAE_CODE', 'CTCAE', False, NO_LIMITS, id='another-origin-and-source'),
+        pytest.param('CTCAE_CODE', 'CTCAE', True, ['other-source'], id='ctcae-origin-and-source'),
+        pytest.param('NCI_CONCEPT_CODE', 'CTCAE', True, NO_LIMITS, id='ctcae-origin'),
+        pytest.param('RADLEX_CODE', 'RadLex', False, NO_LIMITS, id='another-origin-and-source'),
         pytest.param('NCI_CONCEPT_CODE', None, False, NO_LIMITS, id='no-origin'),
         pytest.param(None, None, False, NO_LIMITS, id='neither'),
     ],
@@ -1626,8 +1631,9 @@ def test_a_value_meanings_concept_is_ncit_by_its_origin_only_with_a_standalone_c
 def test_a_structured_concept_is_ncit_by_its_origin_and_another_source_is_a_limit(
     tmp_path: Path, source: str | None, origin: str | None, ncit: bool, limits: list[str]
 ) -> None:
-    """Given a standalone code, then its use is `ncit` exactly where its origin is NCI Thesaurus (D4), keeps the source
-    as written, and has the limit `other-source`, counted, where an NCIt reference names no or another source."""
+    """Given a standalone code, then its use is `ncit` exactly where its origin is NCI Thesaurus or CTCAE (D52),
+    keeps the source as written, and has the limit `other-source`, counted, where an NCIt reference names no or another
+    source."""
     given = {name: held for name, held in {'origin': origin, 'evs_source': source}.items() if held is not None}
     fields = {'PREFERRED_NAME': 'C1', **{name.upper(): held for name, held in given.items()}}
 

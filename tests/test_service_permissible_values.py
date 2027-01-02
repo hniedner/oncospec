@@ -202,7 +202,7 @@ def expected_checked(*, history: bool = True) -> list[dict[str, Any]]:
         meant(
             7,
             spoken('C1000093', order='4', check=ABSENT),
-            spoken('C900002', 'CTCAE', '3'),
+            spoken('C900002', 'CTCAE', '3', check=retired('Merged', MERGED_INTO)),
             spoken('C900001::22', order='2', limits=['compound']),
             spoken('C900002', 'unknown', '1', limits=['no-origin']),
             spoken('Free text', order='0'),

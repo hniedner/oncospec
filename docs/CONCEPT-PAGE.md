@@ -71,7 +71,7 @@ apart below the tree, found by that name.
    "one of several alternatives", unless it stands in every member of the union and so always holds (four roles in
    26.09d). Only what the release states of the concept itself is shown, not what holds for it through its parents, and
    the page says so.
-   **Data elements** (#205) are a fifth group: those of caDSR's current export that name exactly this concept, with their
+   **Data elements** (#205) are a fifth group: those of caDSR's current export that name exactly this concept, labelled NCI Thesaurus or CTCAE (D52), with their
    statuses and what they use it as, 100 at a time, each a link. The export is named. All are listed at first, also
    those that caDSR has retired and archived; one button for each role and a switch for the retired ones narrow the list.
    The related data elements on a data element's own page leave the retired ones out. The number on the button is read

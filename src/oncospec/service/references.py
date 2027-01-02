@@ -157,7 +157,7 @@ def meaning_view(meaning: Item, release: Checked | None) -> dict[str, object]:
     """A value meaning with its concepts, those that refer to NCIt checked."""
     read = cast('Item', meaning.get('parsed_by_builder', {}))
     concepts = [_meant_view(concept, release) for concept in _meant(meaning)]
-    # Lists of unequal length are not paired (D4), so what the export wrote of the origins stands here, or nowhere.
+    # Lists of unequal length are not paired by place (D4, D52), so what the export wrote of the origins stands here.
     origins = meaning.get('MEANINGCONCEPTORIGIN') if read.get('limits') else None
     besides = {'limits': read.get('limits'), 'origins': origins, 'concepts': concepts}
     held = cast('dict[str, object]', shaped(meaning, _MEANING))

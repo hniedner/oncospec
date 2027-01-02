@@ -126,12 +126,12 @@ XML export. The live EVS and caDSR APIs are not harvested.
 
 - Forms, collections and models have no source (`needs-source` in the catalogue).
 - Only the item versions the export contains can be served.
-- Only a standalone code whose origin is NCI Thesaurus is checked against NCIt. Everything
-  else is passed through with its source label, or as `unknown`.
+- Only a standalone code whose origin is NCI Thesaurus or CTCAE (the second since D52) is checked against NCIt.
+  Everything else is passed through with its source label, or as `unknown`.
   - A standalone code is `C` followed by digits and nothing else, after the text is trimmed. A compound code
     (`C45255::22`) is not one, and neither is free text.
   - The rule is the same for structured concepts (of an object class, property or representation) and value meaning
-    tokens: an NCIt reference has the origin NCI Thesaurus and a standalone code. Until 2026-12-29 a structured
+    tokens: an NCIt reference has the origin NCI Thesaurus or CTCAE (D52) and a standalone code. Until 2026-12-29 a structured
     concept also needed the `EVS_SOURCE` `NCI_CONCEPT_CODE`; D36 took that back.
   - A structured concept's code in concept usage is trimmed, as a value meaning's tokens are. Its item keeps the
     export's text. A compound structured code has the limit `compound`, as a value meaning's has. The build's count
@@ -1774,7 +1774,7 @@ it is a synonym. So the export says itself that they come from NCIt, and its sou
   use these concepts. An export loaded before this is built and loaded again, into a new database; a state is not changed.
   Since 30 December 2026 the builder writes format 2 for this rule and the loader refuses format 1, which it had taken
   without a word.
-- **What stays out,** because the export does not say NCI Thesaurus: 49 uses whose code and name also agree with 26.09d
+- **What stays out** (D52 has since counted the codes labelled CTCAE in)**,** because the export does not say NCI Thesaurus: 49 uses whose code and name also agree with 26.09d
   (`UMLS_CUI` 18: C3099 15, C118701 2, C148560 1; no source 12, CTCAE 14, `VA_NDF` 3, `NCI_CONCEPT_CODE` without an origin 2), and the value
   meanings' codes labelled CTCAE.
 
@@ -2246,3 +2246,44 @@ let OncoSpec build the walk as in the picture". The plan is on the issues of mil
 - **After the first version a reader can browse any terminology** and go on from there, by the same words. The common form of the terminologies has
   to allow this from the start: the page of a code, its place in a tree or a list, and a mapping work without anything
   that only NCIt has.
+
+## D52 · A code labelled CTCAE is a reference to NCIt (owner, 2027-01-01)
+
+Data elements whose NCIt codes caDSR labels `CTCAE` count as users of the concept, and the label is shown. This replaces
+the part of D4 and D36 that left every other origin than NCI Thesaurus out. A code with no origin, or with any other,
+stays out.
+
+- **The rule:** a standalone code whose origin is `NCI Thesaurus` or `CTCAE`, of a structured concept or a value
+  meaning, is a reference to NCIt, in both directions: it is listed under the concept, and it is checked against the
+  release. The label is served as written. A structured one whose `EVS_SOURCE` is not `NCI_CONCEPT_CODE` has the limit
+  `other-source`, as before (D36).
+- **Lists of unequal length** (a value meaning): where every origin written is `NCI Thesaurus` and they are as many as
+  the codes of NCIt's form (`C` and digits without a leading zero, alone or compound), those codes have that origin. The
+  other codes have none, and the limit `unequal-lists` stays. Nothing else is paired.
+- **The answer that lists the data elements of a concept** (B6) numbers in `otherwiseLabelled` those that name the code
+  only without such a label. They are not listed, and compound codes that begin with the code are not among them.
+- **A new state.** The builder writes format 3 and the loader refuses formats 1 and 2. An export loaded before is built
+  again and loaded into a new database.
+
+**The counts,** from the files of the export of 1 July 2026 built before and after, against NCIt 26.09d:
+
+| | Before | After |
+| --- | --- | --- |
+| Codes with a counted use | 61,702 | 62,541 |
+| Of these in the release | 61,692 | 62,531 |
+| Pairs of code and data element | 982,727 | 989,949 |
+| Codes of the release that some data element names only without a label that counts | 1,011 | 27 |
+| Of these with no data element listed | 859 | 20 |
+| Data elements that name such a code | 410 | 102 |
+| C143205 "Sinusoidal Obstruction Syndrome, CTCAE": data elements listed | 0 | 25 |
+| C3099 "Hepatocellular Carcinoma": data elements listed (it has no origin there) | 0 | 0, and 63 numbered |
+
+- All 79,835 data elements had a counted use before. 7,222 pairs are new, in 311 data elements, for 985 codes, 839 of
+  which had no data element before. No pair is lost.
+- **By CTCAE:** 6,865 new pairs, 837 codes, 110 data elements. Every one of the codes is in the release.
+- **By the unequal lists:** 152 value meanings; 335 standalone codes (231 distinct), all in the release, and 3 compound
+  ones have an origin now; 357 new pairs in 202 data elements. `no-origin` falls from 1,066 to 728.
+- **Are they the NCIt concepts?** Of the 908 value meanings with one code, labelled CTCAE, 879 have NCIt's preferred
+  name, once its ending ", CTCAE" is left off and case is ignored; some of the rest differ only in spelling
+  ("Hypernatraemia"). The 14 structured uses labelled CTCAE all have the preferred name.
+- `other-source` rises from 1,422 to 1,436.
