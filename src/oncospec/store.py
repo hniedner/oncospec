@@ -397,6 +397,12 @@ async def load(connection: asyncpg.Connection, state_dir: Path) -> None:
         _ = await connection.execute(kind.indexes.format(schema=f'"{schema}"'))
 
 
+def named(state_dir: Path) -> tuple[str, str]:
+    """The source and version that the manifest of `state_dir` names."""
+    manifest = _check_manifest(state_dir, _read_manifest(state_dir))
+    return manifest.source, manifest.version
+
+
 @dataclass(frozen=True)
 class Built:
     """A built state as its manifest names it, with the SHA-256 the loader would record for the manifest."""

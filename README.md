@@ -129,8 +129,8 @@ service switches that off before loading it.
 **What the server needs for it.** At least 2 GB of memory of its own (`ONCOSPEC_SHARED_BUFFERS` in `.env` gives more),
 and as much again and more that the machine can keep files in: the vectors of a release are 3.6 GB. 256 MB of shared
 memory for the container, which `compose.yaml` sets; with the usual 64 MB the server can refuse its helpers, and
-searches get slower. About 5 GB of disk for each release that has an index, and as much again while one is made anew,
-because the old one stays until the next but one is made.
+searches get slower. About 5 GB of disk for each release that has an index, 10 GB from the second index of a release
+on (the one before is kept), and 5 GB more while one is made.
 
 Each loaded release needs its own index. One without it can only be searched by words (with `--search`), and so can one
 whose index was made by another model or for another build of the release: the log of the service says so at the start,
@@ -359,6 +359,61 @@ uv run python -m scripts.check_a8 data/states/ncit-26.09d a8.json --base-url htt
 
 `scripts.check_a8_filters`, called the same way, holds the narrowed searches to the files: by stage, status, property and
 value set. `scripts.check_s1_filters` does the same for the search by meaning, and needs a service that has it.
+
+## Changing to a new release
+
+Bring a new NCI Thesaurus or caDSR export in through a second database beside the one that serves. The old database is
+not changed, so you can go back to it. The example goes from `oncospec_full` to a new database `oncospec_26_10d`, with
+the release's `Thesaurus.owl` and history file in `data/ncit/26.10d/`, and keeps the caDSR export of 1 July 2026. Leave
+out `index-meaning` and `--meaning` if you do not search by meaning.
+
+```sh
+uv run oncospec build ncit data/ncit/26.10d/Thesaurus.owl data/states/ncit-26.10d \
+  --history data/ncit/26.10d/subset_cumulative_history_26.10d.zip
+# The new database, closed to all but the reader before anything is in it:
+docker compose exec -T postgres bash -c 'createdb -U "$POSTGRES_USER" oncospec_26_10d && psql -v ON_ERROR_STOP=1 \
+  -U "$POSTGRES_USER" -d oncospec_26_10d --set=loader="$POSTGRES_USER" --set=reader="$ONCOSPEC_READER_USER" \
+  --set=database=oncospec_26_10d -f /oncospec/reader.sql'
+# Load all that is to be served and make it current. Nobody reads this database yet.
+PGDATABASE=oncospec_26_10d uv run --env-file .env oncospec load data/states/ncit-26.10d
+PGDATABASE=oncospec_26_10d uv run --env-file .env oncospec activate ncit@26.10d
+PGDATABASE=oncospec_26_10d uv run --env-file .env oncospec load data/states/cadsr-2026-07-01
+PGDATABASE=oncospec_26_10d uv run --env-file .env oncospec activate cadsr@2026-07-01
+# The two search indexes; the second takes about 50 minutes:
+uv run oncospec index data/states/ncit-26.10d data/search
+PGDATABASE=oncospec_26_10d uv run --env-file .env oncospec index-meaning data/states/ncit-26.10d data/model
+# A second service, on the new database and another port. Its log must name no release as without an index.
+PGDATABASE=oncospec_26_10d uv run --env-file .env oncospec serve --port 8001 --search data/search --meaning data/model
+```
+
+In a second terminal, check the new service against the release file itself. Do this at a quiet hour: the two services
+share the reader role's connections ([`docs/COMMANDS.md`](docs/COMMANDS.md#changing-to-a-new-release)).
+
+```sh
+uv run python -m scripts.compare_release data/ncit/26.10d/Thesaurus.owl http://127.0.0.1:8001 \
+  compare-26.10d.json --workers 4
+```
+
+It holds for any release. `scripts/check_a4.py`, `check_a5.py`, `check_d5.py` and `compare_recordings.py`, shown above,
+compare with EVS's recordings of 26.09d and hold for that release only.
+
+When it ends without a difference, stop both services (Ctrl-C) and start on the new database:
+
+```sh
+PGDATABASE=oncospec_26_10d uv run --env-file .env oncospec serve --pages web/build --search data/search \
+  --meaning data/model
+```
+
+**Going back:** stop the service and start it with `PGDATABASE=oncospec_full` again. Once the new database is trusted,
+remove the old one. This cannot be undone.
+
+```sh
+docker compose exec -T postgres bash -c 'dropdb -U "$POSTGRES_USER" oncospec_full'
+```
+
+The same steps cure a release that was loaded wrongly (build it again into another directory) and are how old releases
+go: what you do not load into the new database goes with the old one. Their search files stay in `data/search` until you
+remove them, each with its `.sha256`.
 
 ## Sources of the specification
 

@@ -14,8 +14,10 @@ import pytest
 from oncospec import store
 from oncospec.cli import main
 from tests.store_support import FIXTURE_VERSION
+from tests.store_support import REGISTRY_VERSION
 from tests.store_support import SYNTHETIC_VERSION
 from tests.store_support import Database
+from tests.store_support import build_registry_state
 from tests.store_support import build_state
 from tests.store_support import build_synthetic_second_version
 from tests.store_support import snapshot
@@ -53,6 +55,72 @@ def test_activate_switches_current_and_returns_zero(database: Database, tmp_path
         current = resolve(database, 'current')
         assert current is not None
         assert current.version == version
+
+
+def _where(database: Database) -> str:
+    return f'the database {database.name} on {os.environ["PGHOST"]}:{os.environ["PGPORT"]}'
+
+
+def _said(capsys: pytest.CaptureFixture[str]) -> str:
+    """What the command wrote: one line on stdout, nothing on stderr, and never the password."""
+    captured = capsys.readouterr()
+    assert captured.err == ''
+    assert os.environ['PGPASSWORD'] not in captured.out
+    [line] = captured.out.splitlines()
+    return line
+
+
+def test_load_says_in_one_line_what_it_loaded_where_and_what_is_current(
+    database: Database, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given an empty database, when a state is loaded, then one line names the state, the database, host and port, and
+    that no release is current; once one is current, the next load names that one as still current."""
+    first = build_state(tmp_path / 'first')
+    second = build_synthetic_second_version(tmp_path / 'second')
+
+    assert main(['load', str(first)]) == 0
+    assert _said(capsys) == f'ncit@{FIXTURE_VERSION} loaded into {_where(database)}; no ncit release is current'
+
+    assert main(['activate', f'ncit@{FIXTURE_VERSION}']) == 0
+    _ = capsys.readouterr()
+    assert main(['load', str(second)]) == 0
+    assert _said(capsys) == (
+        f'ncit@{SYNTHETIC_VERSION} loaded into {_where(database)}; current is ncit@{FIXTURE_VERSION}'
+    )
+
+
+def test_activate_says_in_one_line_where_and_that_a_service_may_need_a_new_start(
+    database: Database, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given a loaded NCIt release, when it is activated, then one line names the state, the database, host and port,
+    what is current now, and that a service started before it was loaded and indexed must be started again."""
+    assert main(['load', str(build_state(tmp_path / 'state'))]) == 0
+    _ = capsys.readouterr()
+
+    assert main(['activate', f'ncit@{FIXTURE_VERSION}']) == 0
+
+    assert _said(capsys) == (
+        f'ncit@{FIXTURE_VERSION} activated in {_where(database)}; current is ncit@{FIXTURE_VERSION}. '
+        'A service that was started before this release was loaded and indexed does not search it: start it again.'
+    )
+
+
+def test_a_registry_is_loaded_and_activated_with_no_word_of_a_search_index(
+    database: Database, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given a caDSR state, which has no search index, when it is loaded and activated beside a current NCIt release,
+    then each line names caDSR's own current state alone."""
+    assert main(['load', str(build_state(tmp_path / 'ncit'))]) == 0
+    assert main(['activate', f'ncit@{FIXTURE_VERSION}']) == 0
+    _ = capsys.readouterr()
+
+    assert main(['load', str(build_registry_state(tmp_path / 'registry'))]) == 0
+    assert _said(capsys) == f'cadsr@{REGISTRY_VERSION} loaded into {_where(database)}; no cadsr release is current'
+
+    assert main(['activate', f'cadsr@{REGISTRY_VERSION}']) == 0
+    assert _said(capsys) == (
+        f'cadsr@{REGISTRY_VERSION} activated in {_where(database)}; current is cadsr@{REGISTRY_VERSION}'
+    )
 
 
 def test_a_refused_load_is_one_reason_line_on_stderr_and_returns_one(

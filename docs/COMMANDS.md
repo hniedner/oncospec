@@ -60,3 +60,20 @@ Every command of the project with its explanation. Those needed each time are al
 - `uv run python scripts/cut_cadsr_fixture.py <releasedCDEsXML-OD.zip> tests/fixtures/cadsr/fixture-ids.txt
   <empty-dir>` re-cuts the committed caDSR fixture `tests/fixtures/cadsr/2026-07-01/` from the export of
   1 July 2026 (the result is byte-identical).
+
+## Changing to a new release
+
+The sequence is in the README ("Changing to a new release"). What is behind it:
+
+- `oncospec load` and `oncospec activate` end with one line naming the state, the database, its host and port, and
+  what is current there. Without `PGDATABASE=<name>` before the command, the database is the one `.env` names.
+- A service opens the search indexes when it starts. A release that was loaded or indexed later is shown but not
+  searched until the service is started again.
+- The reader role holds 16 connections, and one service takes up to 14 under load. While two services run on one
+  server, the one being checked can be refused connections and so can the one that serves. Check at a quiet hour.
+- `scripts/compare_release.py` reads `Thesaurus.owl` itself, so it holds for any release. On 26.09d it took 29 minutes
+  with four services (a base URL each); one takes longer. `--sample <N> --seed <S>` reads a draw of `N` concepts.
+- These hold for release 26.09d only, since they compare with EVS's recordings of it: `scripts/compare_recordings.py`,
+  `scripts/check_a4.py`, `scripts/check_a5.py` and `scripts/check_d5.py`. `scripts/compare_registry.py` with the
+  committed `tests/fixtures/cadsr/fixture-ids.txt` holds for the export of 1 July 2026 only. On another release or
+  export their failures do not show a fault.
