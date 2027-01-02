@@ -171,7 +171,7 @@ for (const [width, height, floor] of [
 	[900, 700, 1],
 	[1366, 650, 1],
 	[1280, 720, 1],
-	[1440, 900, 4]
+	[1440, 900, 3]
 ] as const) {
 	test(`at ${String(width)} by ${String(height)} px the table shows ${String(floor)} or more rows, and the drawing has 140 px`, async ({
 		page

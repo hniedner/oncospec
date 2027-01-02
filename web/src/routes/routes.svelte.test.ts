@@ -160,6 +160,7 @@ test('the route of a concept shows it, with the whole address to copy', async ()
 		parents: [],
 		children: [],
 		relationships: [],
+		dataElements: [],
 		license,
 		events: []
 	};
@@ -621,7 +622,7 @@ test('after a move the reader stands at the heading; an address the table writes
 
 test('a concept follows its address, and writes what the reader changes back without a new step', async () => {
 	const concept = { license, concept: { code: 'C9', name: 'Anatomy' } };
-	const none = { total: 0, next: null, paths: [], concepts: [], relationships: [], results: [] };
+	const none = { total: 0, next: null, paths: [], concepts: [], relationships: [], results: [], dataElements: [] };
 	const lists = { ...none, license, events: [] };
 	const parents = { ...lists, total: 1, parents: [{ code: 'C1', name: 'Part', edges: [] }] };
 	const fetcher = (path: string) =>
@@ -653,7 +654,17 @@ test.each([
 	['while a move is under way', { to: {} }, 'C9'],
 	['when another concept has just taken its place', { to: null }, 'C8']
 ])('a table writes no address %s', async (_when, moving, next) => {
-	const lists = { total: 1, next: null, paths: [], concepts: [], license, events: [], children: [], relationships: [] };
+	const lists = {
+		total: 1,
+		next: null,
+		paths: [],
+		concepts: [],
+		license,
+		events: [],
+		children: [],
+		relationships: [],
+		dataElements: []
+	};
 	const answer = { ...lists, concept: { code: 'C9' }, parents: [{ code: 'C1', name: 'Part', edges: [] }], results: [] };
 	const fetcher = () => Promise.resolve(Response.json(answer));
 	const data = await run(loadConcept, { fetch: fetcher, parent: parent({ release: now }), params: { code: 'C9' } });

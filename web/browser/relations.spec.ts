@@ -20,8 +20,8 @@ import {
 	manySiblings,
 	openCode,
 	region,
-	table,
 	tabTo,
+	table,
 	twoFrames
 } from './support';
 
@@ -138,7 +138,8 @@ test('the section is headed "Relations" and its four buttons name the groups and
 		'Parents and children (1)',
 		'Roles (8)',
 		'Associations (2)',
-		'Stated by other concepts (3)'
+		'Stated by other concepts (3)',
+		'Data elements (0)'
 	]);
 	await pressed(page, 'Parents and children');
 	for (const { name } of GROUPS) await expect(button(page, name)).toHaveAttribute('aria-pressed', 'false');
@@ -693,4 +694,51 @@ test('"Show the API requests" lists what the table of a group asked for', async 
 
 	await expect(page.getByRole('link', { name: /concepts\/C620\/relationships/ }).first()).toBeVisible();
 	await expect(page.getByRole('link', { name: kinds })).toBeVisible();
+});
+
+test('from a concept the reader goes to a data element that uses it, and Back leads to the same list', async ({
+	page
+}) => {
+	// The release of this service holds no concept that its caDSR export names, so the answer of B6 is invented.
+	await page.route(/\/registry\/data-elements\?concept=/, (route) =>
+		route.fulfill({
+			json: {
+				state: { registry: 'cadsr', version: '2026-07-01' },
+				concept: { code: 'C15' },
+				total: 2,
+				retiredArchived: 1,
+				byRole: { 'object class': 1, property: 0, representation: 0, 'value meaning': 1 },
+				dataElements: [
+					{
+						id: '2006895',
+						version: '1',
+						longName: 'Patient Other Identifier Number',
+						workflowStatus: 'RELEASED',
+						roles: ['object class']
+					},
+					{ id: '5035838', version: '1', workflowStatus: 'RETIRED ARCHIVED', roles: ['value meaning'] }
+				],
+				next: null,
+				nextCursor: null
+			}
+		})
+	);
+	await page.goto(at('C15'));
+
+	await page.getByRole('button', { name: 'Data elements (2)' }).click();
+
+	await expect(page).toHaveURL(`${at('C15')}?group=data-elements`);
+	const list = page.getByRole('table', { name: /^Data elements that use/ });
+	await expect(list.getByRole('row')).toHaveCount(3);
+	expect(await findings(page), 'light').toEqual([]);
+	await page.emulateMedia({ colorScheme: 'dark' });
+	expect(await findings(page), 'dark').toEqual([]);
+	await list.getByRole('link', { name: 'Patient Other Identifier Number' }).click();
+	await expect(heading(page)).toHaveText('Patient Other Identifier Number');
+
+	await page.goBack();
+
+	await expect(list.getByRole('row')).toHaveCount(3);
+	await page.setViewportSize({ width: 320, height: 640 });
+	await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

@@ -23,6 +23,7 @@
 	import { Relations } from './relations.svelte';
 	import { orderOf, rowKey, sortOf, type Row } from './relations';
 	import { Stated } from './stated.svelte';
+	import { Uses } from './uses.svelte';
 
 	interface Props {
 		release: Release;
@@ -59,7 +60,11 @@
 	const relations = initial.relations;
 	let group = $state(initial.view.group);
 	const stated = untrack(() => new Stated(api, release, of.code));
-	onMount(() => void stated.count());
+	const uses = untrack(() => new Uses(api, release, of.code));
+	onMount(() => {
+		void stated.count();
+		void uses.count();
+	});
 	const linked = untrack(
 		() =>
 			new GraphState(
@@ -144,9 +149,13 @@
 		{ of: undefined, name: 'Parents and children' },
 		{ of: 'roles', name: 'Roles' },
 		{ of: 'associations', name: 'Associations' },
-		{ of: 'others', name: 'Stated by other concepts' }
+		{ of: 'others', name: 'Stated by other concepts' },
+		{ of: 'data-elements', name: 'Data elements' }
 	];
-	const numberOf = (one: Group | undefined) => (one ? stated.number(one) : total);
+	const numberOf = (one: Group | undefined) => {
+		if (!one) return total;
+		return one === 'data-elements' ? uses.all?.page.total : stated.number(one);
+	};
 	/** What was not read of each list, in words. */
 	let partly = $derived(
 		relations.reading
@@ -204,7 +213,10 @@
 						if (number !== 0) group = one.of;
 					}}
 				>
-					{one.name}{number === undefined ? '' : ` (${number.toLocaleString('en-US')})`}
+					{one.name}{number === undefined ? '' : ` (${number.toLocaleString('en-US')})`}{one.of === 'data-elements' &&
+					uses.lack === 'failed'
+						? ' (not counted)'
+						: ''}
 				</button>
 			{/each}
 		</div>
@@ -212,7 +224,19 @@
 	{#if view.unknown.length}
 		<p class="quiet">The address holds a part this page does not know: {partsTold(view.unknown)}.</p>
 	{/if}
-	{#if group}
+	{#if group === 'data-elements'}
+		{#if uses.lack === 'no export'}
+			<p>No export of caDSR is loaded, so this page cannot say which data elements use the concept.</p>
+		{:else}
+			{#await import('./UsedBy.svelte')}
+				<p role="status">Loading the data elements…</p>
+			{:then { default: UsedBy }}
+				<UsedBy {release} {named} {uses} onretry={() => heading?.focus()} />
+			{:catch}
+				<p role="alert">This part of the page did not come. Load the page again.</p>
+			{/await}
+		{/if}
+	{:else if group}
 		{#key group}
 			{#await import('./StatedTable.svelte')}
 				<p role="status">Loading the relations…</p>

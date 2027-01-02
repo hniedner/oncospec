@@ -2,7 +2,7 @@
 	import { DataTable, Pagination, type DataTableColumn } from '@coding_doc/sveltedt';
 	import { createLocalSource } from '@coding_doc/sveltedt/local';
 	import { untrack } from 'svelte';
-	import type { Group, Release } from './address';
+	import type { StatedGroup, Release } from './address';
 	import ConceptLink from './ConceptLink.svelte';
 	import { alternatives, distinct, within } from './relations';
 	import type { Stated } from './stated.svelte';
@@ -13,7 +13,7 @@
 		release: Release;
 		/** The concept, with its name. */
 		named: string;
-		group: Group;
+		group: StatedGroup;
 		stated: Stated;
 		/** Called as "Try again" is pressed, whose button goes. */
 		onretry: () => void;
