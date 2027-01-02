@@ -3,6 +3,7 @@ import type { Release } from './address';
 import { Api, ProblemError, unless } from './api.svelte';
 import type { Event, Item } from './concept';
 import { Growing, type ListPage } from './growing.svelte';
+import { Part } from './part.svelte';
 import { readOn } from './relations';
 
 type Schemas = components['schemas'];
@@ -38,23 +39,35 @@ export async function loadConcept(fetcher: typeof fetch, release: Release, code:
 	const at = `/terminology/${release.terminology}@${release.version}/concepts/${code}`;
 	const pageAt = async (path: string) => pathsOf(await api.read(path));
 
+	// Only the concept itself can fail the page; each part beside it says for itself that it did not come.
 	const [held, history] = await Promise.all([
 		unless('/problems/unknown-concept', api.read<Schemas['ConceptAnswer']>(`${at}?view=full`)),
-		loadHistory(api, at)
+		Part.of(() => loadHistory(api, at))
 	]);
-	const common = { release, code, asked: api.asked, history };
-	if (!held) return { kind: 'absent' as const, ...common, attribution: history?.attribution };
+	const credit = () => history.value?.attribution ?? held?.license.attribution;
+	const common = { release, code, asked: api.asked, history, credit };
+	if (!held) return { kind: 'absent' as const, ...common };
 	const parentsAt = async (path: string) => parentsOf(await api.read<Schemas['ParentList']>(path));
-	const [first, parents, children] = await Promise.all([
-		pageAt(`${at}/paths`),
-		parentsAt(`${at}/parents`).then((list) => readOn(list, Infinity, parentsAt, () => true)),
-		api.read<Schemas['ChildList']>(`${at}/children`).then(childrenOf)
-	]);
-	// The first paths are one through each parent, so that the hierarchy shows every parent (D46).
-	const shown = Math.max(3, parents.total);
-	const paths = new Growing(await readOn(first, shown, pageAt, () => true), shown, pageAt);
-	const attribution = history?.attribution ?? held.license.attribution;
-	return { kind: 'concept' as const, ...common, api, concept: held.concept, paths, parents, children, attribution };
+	const paths = Part.of(async () => {
+		const first = await pageAt(`${at}/paths`);
+		// The first paths are one through each parent, so that the hierarchy shows every parent (D46).
+		const shown = Math.max(3, (await parents).value?.total ?? 0);
+		return new Growing(await readOn(first, shown, pageAt, () => true), shown, pageAt);
+	});
+	const parents = Part.of(() =>
+		parentsAt(`${at}/parents`).then((list) => readOn(list, Infinity, parentsAt, () => true))
+	);
+	const children = Part.of(() => api.read<Schemas['ChildList']>(`${at}/children`).then(childrenOf));
+	const [way, above, below] = await Promise.all([paths, parents, children]);
+	return {
+		kind: 'concept' as const,
+		...common,
+		api,
+		concept: held.concept,
+		paths: way,
+		parents: above,
+		children: below
+	};
 }
 
 /** The history of the code at `at`; nothing where neither the release nor its history file knows the code. */

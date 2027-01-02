@@ -228,3 +228,21 @@ test('no column of the table is cut off beside or above the grid', async ({ page
 			.toBeLessThanOrEqual(0);
 	}
 });
+
+test('a value domain that does not come costs its own box alone, and is read again there', async ({ page }) => {
+	const read = /\/registry\/value-domains\/[^/]+\?/;
+	await page.route(read, (route) => route.abort());
+	await page.goto(address('5035838@1'));
+
+	const box = region(page, 'Value domain');
+	await expect(box).toContainText('The value domain did not come.');
+	await expect(region(page, 'Object class')).not.toContainText('did not come');
+	await expect(values(page)).toHaveCount(0);
+	expect(await findings(page)).toEqual([]);
+	await page.unroute(read);
+	await box.getByRole('button', { name: 'Try again' }).click();
+
+	await expect(values(page).getByRole('row')).toHaveCount(4);
+	await expect(box).not.toContainText('did not come');
+	await expect(box.getByRole('heading')).toBeFocused();
+});

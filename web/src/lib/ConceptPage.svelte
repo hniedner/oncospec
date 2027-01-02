@@ -24,6 +24,8 @@
 	import Marks from './Marks.svelte';
 	import ParentsLine from './ParentsLine.svelte';
 	import type { History, Path } from './page';
+	import type { Part } from './part.svelte';
+	import PartLost from './PartLost.svelte';
 	import RelationsSection from './RelationsSection.svelte';
 	import Requests from './Requests.svelte';
 	import { Tile } from './tile.svelte';
@@ -31,10 +33,10 @@
 	interface Props {
 		release: Release;
 		concept: Concept;
-		history: History | undefined;
-		paths: Growing<Path>;
-		parents: ListPage<Item>;
-		children: ListPage<Item>;
+		history: Part<History | undefined>;
+		paths: Part<Growing<Path>>;
+		parents: Part<ListPage<Item>>;
+		children: Part<ListPage<Item>>;
 		api: Api;
 		asked: string[];
 		address: string;
@@ -55,7 +57,27 @@
 	let chosen = $state.raw<readonly string[]>([]);
 </script>
 
-{#snippet above()}<ParentsLine {release} {concept} parents={parents.items} />{/snippet}
+{#snippet above()}
+	<div class="above" tabindex="-1">
+		{#if parents.value}
+			<ParentsLine {release} {concept} parents={parents.value.items} />
+		{:else}
+			<div class="row">
+				<PartLost part={parents} what="The parents" />
+			</div>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet lost()}
+	{#each [{ part: parents, what: 'The parents' }, { part: children, what: 'The children' }] as one (one.what)}
+		{#if !one.part.came}
+			<div class="row">
+				<PartLost {...one} />
+			</div>
+		{/if}
+	{/each}
+{/snippet}
 
 {#snippet definition(entry: Entry)}
 	{const sources = $derived(sourcesOf(entry))}
@@ -89,9 +111,13 @@
 </p>
 
 {#if concept.deprecated}
-	<div role="note" class="notice">
+	<div role="note" class="notice" tabindex="-1">
 		<p><strong>This code is retired.</strong></p>
-		<Merges {release} {code} events={history?.events} />
+		{#if history.came}
+			<Merges {release} {code} events={history.value?.events} />
+		{:else}
+			<PartLost part={history} what="What took its place" />
+		{/if}
 	</div>
 {/if}
 
@@ -125,7 +151,7 @@
 				{/if}
 			</section>
 			<MappedCodes {concept} />
-			{#if history}<HistoryList {release} {code} events={history.events} />{/if}
+			<HistoryList {release} {code} {history} />
 		</section>
 		{#if !folded}
 			<Grip {divided} edge="upper" label="Divide details and hierarchy" controls="{id}-details" />
@@ -137,7 +163,7 @@
 			aria-modal={tile.large || undefined}
 			aria-labelledby="hierarchy"
 		>
-			<h2 id="hierarchy">
+			<h2 id="hierarchy" tabindex="-1">
 				{#if tile.large}
 					Hierarchy
 				{:else}
@@ -150,13 +176,17 @@
 							storeFold(folded);
 						}}
 					>
-						Hierarchy{folded ? ` (${counted(paths.total, 'path', 'paths')})` : ''}
+						Hierarchy{folded && paths.value ? ` (${counted(paths.value.total, 'path', 'paths')})` : ''}
 					</button>
 				{/if}
 			</h2>
 			<Enlarge {tile} name="Hierarchy" />
 			{#if tile.large}{@render above()}{/if}
-			<HierarchyTree {release} {code} {paths} {api} {chosen} />
+			{#if paths.value}
+				<HierarchyTree {release} {code} paths={paths.value} {api} {chosen} />
+			{:else}
+				<PartLost part={paths} what="The paths to the top" />
+			{/if}
 		</section>
 	</div>
 	<Grip {divided} edge="above" label="Divide above and below" controls="{id}-above" />
@@ -164,8 +194,9 @@
 		{release}
 		{concept}
 		{named}
-		{parents}
-		{children}
+		parents={parents.value}
+		children={children.value}
+		{lost}
 		{api}
 		{divided}
 		{view}

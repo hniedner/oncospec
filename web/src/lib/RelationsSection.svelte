@@ -29,8 +29,10 @@
 		release: Release;
 		concept: Pick<Concept, 'code' | 'name' | 'deprecated'>;
 		named: string;
-		parents: ListPage<Item>;
-		children: ListPage<Item>;
+		/** Nothing where the list did not come; `lost` then says so. */
+		parents: ListPage<Item> | undefined;
+		children: ListPage<Item> | undefined;
+		lost?: Snippet;
 		api: Api;
 		divided: Divided;
 		view: TableAddress & { unknown: string[] };
@@ -46,6 +48,7 @@
 		named,
 		parents,
 		children,
+		lost,
 		api,
 		divided,
 		view,
@@ -55,9 +58,17 @@
 	}: Props = $props();
 
 	const LIMIT = 50;
+	const NONE: ListPage<Item> = { items: [], total: 0, next: null };
 	// The page is made anew for another concept, so what it was given is read once.
-	const initial = untrack(() => ({ view, relations: new Relations(api, parents, children) }));
+	const initial = untrack(() => ({ view, relations: new Relations(api, parents ?? NONE, children ?? NONE) }));
 	const relations = initial.relations;
+	$effect(() => {
+		const came = [parents ?? NONE, children ?? NONE] as const;
+		untrack(() => {
+			relations.take(...came);
+		});
+	});
+	let both = $derived(parents !== undefined && children !== undefined);
 	let group = $state(initial.view.group);
 	const stated = untrack(() => new Stated(api, release, of.code));
 	const uses = untrack(() => new Uses(api, release, of.code));
@@ -68,7 +79,14 @@
 	const linked = untrack(
 		() =>
 			new GraphState(
-				{ code: of.code, name: of.name, deprecated: of.deprecated, childCount: children.total },
+				{
+					code: of.code,
+					name: of.name,
+					deprecated: of.deprecated,
+					get childCount() {
+						return children?.total;
+					}
+				},
 				() => relations.rows,
 				neighboursFrom(api, release)
 			)
@@ -144,7 +162,13 @@
 		{ id: 'type', label: 'Semantic type', value: ({ row }) => typeWords(row), sortable: ['asc', 'desc'] },
 		{ id: 'children', label: 'Children', value: ({ row }) => childText(row), sortable: ['asc', 'desc'] }
 	];
-	let total = $derived(parents.total + children.total);
+	let total = $derived((parents?.total ?? 0) + (children?.total ?? 0));
+	let listed = $derived(
+		[
+			parents && counted(parents.total, 'parent', 'parents'),
+			children && counted(children.total, 'child', 'children')
+		].filter(Boolean)
+	);
 	const groups: { of: Group | undefined; name: string }[] = [
 		{ of: undefined, name: 'Parents and children' },
 		{ of: 'roles', name: 'Roles' },
@@ -153,7 +177,7 @@
 		{ of: 'data-elements', name: 'Data elements' }
 	];
 	const numberOf = (one: Group | undefined) => {
-		if (!one) return total;
+		if (!one) return both ? total : undefined;
 		return one === 'data-elements' ? uses.all?.page.total : stated.number(one);
 	};
 	/** What was not read of each list, in words. */
@@ -161,14 +185,20 @@
 		relations.reading
 			? []
 			: [
-					{ held: relations.parents, total: parents.total, one: 'parent', many: 'parents' },
-					{ held: relations.children, total: children.total, one: 'child', many: 'children' }
+					{ held: relations.parents, total: parents?.total ?? 0, one: 'parent', many: 'parents' },
+					{ held: relations.children, total: children?.total ?? 0, one: 'child', many: 'children' }
 				]
 					.filter(({ held, total }) => held < total)
 					.map(({ held, total, one, many }) => `${held.toLocaleString('en-US')} of ${counted(total, one, many)}`)
 	);
 	/** What a table without a row has to add where not all is held: it must never read as if there were none. */
-	let searched = $derived(partly.length ? ` Only ${partly.join(' and ')} are loaded and searched.` : '');
+	let searched = $derived(
+		partly.length
+			? ` Only ${partly.join(' and ')} are loaded and searched.`
+			: both
+				? ''
+				: ' Only what came is searched.'
+	);
 	let words = $derived({
 		searchLabel: 'Filter by name or code',
 		selectPage: 'Mark all rows of this page in the graph',
@@ -196,10 +226,8 @@
 {#snippet table()}
 	<div class="row">
 		<h2 id="relations" tabindex="-1" bind:this={heading}>Relations</h2>
-		{#if !group}
-			<span class="quiet">
-				{counted(parents.total, 'parent', 'parents')}, {counted(children.total, 'child', 'children')}
-			</span>
+		{#if !group && listed.length}
+			<span class="quiet">{listed.join(', ')}</span>
 		{/if}
 		<div role="group" aria-label="Relations shown" class="row groups">
 			{#each groups as one (one.name)}
@@ -221,6 +249,7 @@
 			{/each}
 		</div>
 	</div>
+	{#if !group}{@render lost?.()}{/if}
 	{#if view.unknown.length}
 		<p class="quiet">The address holds a part this page does not know: {partsTold(view.unknown)}.</p>
 	{/if}
@@ -282,7 +311,7 @@
 		graph={linked}
 		{release}
 		{named}
-		total={children.total}
+		total={children?.total ?? 0}
 		filtered={source.query.search !== ''}
 		rows={relations.rows}
 		{large}
@@ -290,4 +319,4 @@
 	/>
 {/snippet}
 
-<Panes {divided} heading="relations" {table} graph={!group && total > 0 ? graph : undefined} {above} />
+<Panes {divided} heading="relations" {table} graph={!group && both && total > 0 ? graph : undefined} {above} />

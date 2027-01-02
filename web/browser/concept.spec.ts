@@ -345,3 +345,20 @@ test('the mapped codes of a concept open under its synonyms, and axe finds nothi
 	await expect(mapped).toContainText('0000/2');
 	expect(await findings(page)).toEqual([]);
 });
+
+test('a history that does not come costs its own place alone, and is read again there', async ({ page }) => {
+	const read = /\/concepts\/C15\/history$/;
+	await page.route(read, (route) => route.abort());
+	await page.goto(at('C15'));
+
+	await expect(heading(page)).toHaveText('Ewing Sarcoma');
+	await expect(region(page, 'Definition')).toBeVisible();
+	await expect(history(page)).toContainText('The history did not come.');
+	expect(await findings(page)).toEqual([]);
+	await page.unroute(read);
+	await history(page).getByRole('button', { name: 'Try again' }).click();
+
+	await expect(history(page)).toContainText('History (1)');
+	await expect(history(page)).toBeFocused();
+	await expect(page.getByRole('contentinfo')).toContainText('history from');
+});

@@ -489,7 +489,7 @@ summary h2 {
 }
 
 /* Beside it stands the button that makes the part small again. */
-.large > .parents {
+.large > .above {
 	flex: none;
 	margin-inline-end: 2.5rem;
 }

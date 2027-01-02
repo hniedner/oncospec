@@ -129,6 +129,10 @@ Every page that shows content names its release, carries the licence with its at
 names the history file, where history is shown), and says that OncoSpec is no NCI service. What the release lacks is
 said to be absent, never filled in.
 
+Only the concept itself, or the data element itself, can fail its page. A part beside it that does not come (history,
+paths, parents, children; object class, property, value domain) says so in its own place with "Try again", and the page
+says nothing that only that part could tell: no "none", no "top concept", no count, and no graph without both lists.
+
 **The graph** shows the concept in the middle, its parents above it and its children in columns at both sides, by name
 alone. The code and the number of children of a chosen concept stand in a line under the graph. A parent has a mark of
 its own, which the legend explains, also where it stands among children after an opening. This changes the drawing
