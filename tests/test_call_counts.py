@@ -15,6 +15,7 @@ from pg8000 import dbapi
 from oncospec import search
 from oncospec import store
 from oncospec.service import create_app
+from tests import maps_support as maps
 from tests import meaning_support as meaning
 from tests import ncit_support as ncit
 from tests.service_support import contract
@@ -36,6 +37,8 @@ N: Final = 4
 AT: Final = '/terminology/{t}@{v}'
 ONE: Final = AT + '/concepts/{code}'
 REG: Final = '/registry'
+MAPS: Final = '/terminology/maps/{id}@{v}'
+GDC: Final = f'ncit-gdc@{ncit.VERSION}'
 # The contract's path: the statements, what stands for `{code}` or `{id}@{v}`, and the query or the first code posted.
 # S1's 54 are 4 of asyncpg and 50 that `terminology-semantic-index` sends through pg8000.
 # fmt: off
@@ -46,14 +49,15 @@ SENT: Final[dict[str, tuple[int, str, str]]] = {
     f'{ONE}/ancestors': (4, 'C2', ''), f'{ONE}/descendants': (4, 'C1', ''), f'{AT}/concepts:batchGet': (6, '', '100'),
     f'{AT}/concepts:search': (6, '', 'q=heart&match=any'), f'{ONE}/paths': (4, 'C2', ''),
     f'{ONE}/relationships': (4, 'C2', ''), f'{ONE}/history': (4, 'C2', ''),
-    f'{AT}/concepts:replacements': (4, '', '300'), f'{AT}/top-concepts': (5, '', ''),
+    f'{AT}/concepts:replacements': (4, '', '300'), f'{AT}/top-concepts': (9, '', ''),
     f'{AT}/concepts:nearby': (4, '', 'codes=C1,C2'), f'{AT}/relationship-kinds': (4, '', ''),
     f'{AT}/concept-statuses': (4, '', ''), f'{AT}/semantic-types': (4, '', ''),
     f'{AT}/value-sets/{{id}}': (4, 'C3000', ''), f'{AT}/value-sets/{{id}}/members': (4, 'C3000', ''),
     '/semantic/search': (54, '', 'q=heart&types=concept&mode=hybrid'),
     f'{REG}/data-elements/{{id}}@{{v}}': (3, '9001@1', 'view=full'),
-    f'{REG}/data-elements/{{id}}/versions': (3, '9000@1', ''),
-    f'{REG}/data-elements/{{id}}@{{v}}/related': (10, '9001@1', ''),
+    f'{REG}/data-elements/{{id}}/versions': (3, '9000@1', ''), f'{REG}/data-elements': (6, '', 'concept=C101'),
+    f'{MAPS}': (4, GDC, ''), f'{MAPS}/maps': (4, GDC, 'target=field'), f'{ONE}/maps': (4, 'C1', ''),
+    f'{REG}/data-elements/{{id}}@{{v}}/related': (11, '9001@1', ''),
     f'{REG}/data-elements/{{id}}@{{v}}/related-counts': (7, '9001@1', ''), f'{REG}/contexts': (7, '', ''),
     f'{REG}/workflow-statuses': (7, '', ''), f'{REG}/registration-statuses': (7, '', ''),
     f'{REG}/classification-schemes': (7, '', ''), f'{REG}/data-elements/{{id}}@{{v}}/related-groups': (7, '9001@1', ''),
@@ -65,7 +69,7 @@ SENT: Final[dict[str, tuple[int, str, str]]] = {
     f'{REG}/object-classes/{{id}}@{{v}}': (7, '200@1', ''),
     f'{REG}/object-classes/{{id}}@{{v}}/used-by': (4, '200@1', ''), f'{REG}/properties/{{id}}@{{v}}': (7, '300@1', ''),
     f'{REG}/properties/{{id}}@{{v}}/used-by': (4, '300@1', ''), f'{REG}/value-meanings/{{id}}@{{v}}': (6, '1@1', ''),
-    f'{REG}/value-meanings/{{id}}@{{v}}/used-by': (4, '1@1', ''), '/platform/states': (2, '', ''),
+    f'{REG}/value-meanings/{{id}}@{{v}}/used-by': (4, '1@1', ''), '/platform/states': (3, '', ''),
 }
 # fmt: on
 PER_STATE: Final = ('/terminology/{t}/versions', '/terminology/{t}/channels')
@@ -76,8 +80,9 @@ _contract: Final = cache(contract)
 
 
 def _release(directory: Path, n: int) -> Path:
-    """C1 with `n` children, which are all parents of C2; C2 with `n` relationships and history rows; `n` further
-    roots, retired concepts, statuses, semantic types and relationship kinds; the value set C3000 of the children."""
+    """C1 with `n` mappings and `n` children, which are all parents of C2; C2 with `n` relationships and
+    history rows; `n` further roots, retired concepts, statuses, semantic types and relationship kinds; the value set
+    C3000 of the children."""
     rows = range(1, n + 1)
     declared = ncit.closed_list(
         'Concept_Status-enum', *_contract()['components']['schemas']['ConceptStatus']['enum'][:n]
@@ -86,6 +91,7 @@ def _release(directory: Path, n: int) -> Path:
     names |= {f'A{100 + i}': f'Kind_{i}' for i in rows}
     declared += ncit.closed_list('Semantic_Type-enum', *(f'type {i}' for i in rows))
     declared += ''.join(ncit.association(code, label) for code, label in names.items())
+    declared += ''.join(ncit.declaration('owl:AnnotationProperty', f'P{i}', f'P{i}') for i in (375, *range(393, 398)))
     children = [
         ncit.klass(f'C{100 + i}', f'<P108>heart {i}</P108><P106>type {i}</P106>', ncit.parent('C1'),
                    ncit.link('A8', 'C3000'))
@@ -93,7 +99,13 @@ def _release(directory: Path, n: int) -> Path:
     ]  # fmt: skip
     leaf = ''.join(ncit.parent(f'C{100 + i}') + ncit.link(f'A{100 + i}', f'C{100 + i}') for i in rows)
     others = [ncit.klass(f'C{200 + i}') + ncit.klass(f'C{300 + i}', ncit.DEPRECATED) for i in rows]
-    body = [ncit.klass('C1', '<P108>heart</P108>'), ncit.klass('C2', leaf), ncit.klass('C3000'), *children, *others]
+    body = [
+        maps.concept('C1', 'heart', *(maps.mapping(f'value {i}', code='field') for i in rows)),
+        ncit.klass('C2', leaf),
+        ncit.klass('C3000'),
+        *children,
+        *others,
+    ]
     history = [f'C2|split|{i:02}-Jan-20|C1' for i in rows] + [f'C{300 + i}|merge|01-Jan-20|C1' for i in rows]
     directory.mkdir()
     return ncit.build_document(
