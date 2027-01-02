@@ -174,6 +174,12 @@ NOT_CRAWLED: Final = {
         + 'test_the_old_tag_gets_the_answer_in_full_once_another_ncit_release_is_activated',
     ),
     **dict.fromkeys(
+        ['/semantic/usage', '/semantic/usage/{id}@{v}'],
+        'read from an export and a release; two of each: tests/test_service_registry_rules.py, '
+        + 'test_no_tag_of_one_export_validates_a_read_of_another_that_holds_the_same_items and '
+        + 'test_the_old_tag_gets_the_answer_in_full_once_another_ncit_release_is_activated',
+    ),
+    **dict.fromkeys(
         [
             f'/registry/{name}'
             for name in ('contexts', 'workflow-statuses', 'registration-statuses', 'classification-schemes')
@@ -181,8 +187,19 @@ NOT_CRAWLED: Final = {
         'read from an export and kept in memory; two exports: tests/test_service_registry_lists.py, '
         + 'test_after_an_activation_each_list_is_the_new_exports_and_an_old_tag_gets_it_in_full',
     ),
+    **dict.fromkeys(
+        [
+            '/terminology/maps/{id}@{v}',
+            '/terminology/maps/{id}@{v}/maps',
+            '/terminology/{t}@{v}/concepts/{code}/maps',
+        ],
+        'the hierarchy of this file maps no concept; two releases: tests/test_service_maps.py, '
+        + 'test_no_tag_of_one_release_validates_a_read_of_the_maps_of_another',
+    ),
     '/terminology/{t}@{v}/concepts:replacements': 'a POST, never stored; two states: '
     + 'tests/test_service_replacements.py, test_current_reads_the_current_releases_rows_and_names_it',
+    '/semantic/values:resolve': 'a POST, never stored; two releases: tests/test_service_stored_values.py, '
+    + 'test_the_stages_and_replacements_are_those_of_the_release_named_in_checked_against',
 }
 """A contract path that the crawl of two releases cannot read, with the reason; its own pull request adds its two-states
 case."""

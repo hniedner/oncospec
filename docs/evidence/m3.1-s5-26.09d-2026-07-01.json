@@ -1,0 +1,89 @@
+{
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpus": 16,
+    "load": {
+      "start": [
+        5.48876953125,
+        4.7080078125,
+        4.70703125
+      ],
+      "before": [
+        4.9755859375,
+        4.6494140625,
+        4.68505859375
+      ],
+      "after": [
+        4.9755859375,
+        4.6494140625,
+        4.68505859375
+      ]
+    }
+  },
+  "states": {
+    "ncit": "26.09d",
+    "cadsr": "2026-07-01"
+  },
+  "passes": 5,
+  "callers": 4,
+  "limit_ms": 300.0,
+  "compared": {
+    "every value": {
+      "questions": 195118,
+      "found": 194632,
+      "ambiguous": 486
+    },
+    "written otherwise": {
+      "questions": 13051,
+      "no-such-value": 13051
+    },
+    "no listed value": {
+      "questions": 500,
+      "no-such-value": 500
+    },
+    "unknown": {
+      "questions": 457,
+      "unknown-data-element": 457
+    }
+  },
+  "largest_answer_bytes": 193173,
+  "widest": [
+    {
+      "read": "the largest domains, a value that none has",
+      "questions": 100,
+      "n": 20,
+      "p50": 62.54,
+      "p95": 64.75,
+      "p99": 65.23,
+      "max": 65.23
+    },
+    {
+      "read": "values of the largest domain",
+      "questions": 100,
+      "n": 20,
+      "p50": 20.95,
+      "p95": 31.25,
+      "p99": 31.33,
+      "max": 31.33
+    },
+    {
+      "read": "the most permissible values",
+      "questions": 100,
+      "n": 20,
+      "p50": 49.08,
+      "p95": 59.79,
+      "p99": 64.45,
+      "max": 64.45
+    },
+    {
+      "read": "the most retired concepts",
+      "questions": 100,
+      "n": 20,
+      "p50": 24.91,
+      "p95": 27.53,
+      "p99": 27.66,
+      "max": 27.66
+    }
+  ],
+  "failures": []
+}

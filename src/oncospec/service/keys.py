@@ -1,5 +1,6 @@
 """The keys a batch route reads from its body (A3, and A7's replacements): one set of rules, bounds and
-refusals for both, and the result of a key that finds nothing.
+refusals for both, and the result of a key that finds nothing. The questions of S5 share the rules of the body and its
+parts (`posted`, `only`).
 
 The checks run in the contract's order, the first that fails answering: the media type, the body's size (counted as it
 is read, so a body past the limit is never read whole), then the body's form and keys. A key sent twice is refused, so
@@ -81,9 +82,9 @@ def _parsed(body: bytes) -> object:
         raise invalid('the body is not one JSON value in UTF-8') from error
 
 
-def _codes(body: bytes) -> list[str]:
+def _codes(body: object) -> list[str]:
     """The body's `codes`: a list of 1 to `MAX_ITEMS` strings and no other member; else a problem naming the fault."""
-    codes = _only_codes(_parsed(body))
+    codes = only(body, ('codes',), of='the body')['codes']
     if not isinstance(codes, list) or not all(isinstance(key, str) for key in cast('list[object]', codes)):
         raise invalid("the body's codes is not a list of strings")
     keys = cast('list[str]', codes)
@@ -93,16 +94,17 @@ def _codes(body: bytes) -> list[str]:
     return keys
 
 
-def _only_codes(value: object) -> object:
-    """The member `codes` of a JSON object that has no other; else a problem naming the fault."""
+def only(value: object, names: tuple[str, ...], *, of: str) -> dict[str, object]:
+    """`value`, a JSON object with the members `names` and no other; else a problem naming the fault and its place."""
     if not isinstance(value, dict):
-        raise invalid('the body is not a JSON object')
+        raise invalid(f'{of} is not a JSON object')
     members = cast('dict[str, object]', value)
-    if 'codes' not in members:
-        raise invalid('the body has no member codes')
-    if len(members) > 1:
-        raise invalid('the body takes no member but codes')
-    return members['codes']
+    for name in names:
+        if name not in members:
+            raise invalid(f'{of} has no member {name}')
+    if len(members) > len(names):
+        raise invalid(f'{of} takes no member but {" and ".join(names)}')
+    return members
 
 
 def _check_keys(keys: list[str]) -> None:
@@ -119,11 +121,17 @@ def _check_keys(keys: list[str]) -> None:
         seen[key] = position
 
 
+async def posted(request: Request) -> object:
+    """The request's body as JSON, its media type and its size checked first; else the problem of the first check that
+    fails."""
+    _check_media_type(request)
+    return _parsed(await _body(request))
+
+
 async def posted_keys(request: Request) -> list[str]:
     """The keys of the request's body, checked in the contract's order; else the problem of the first check that
     fails."""
-    _check_media_type(request)
-    return _codes(await _body(request))
+    return _codes(await posted(request))
 
 
 def code_keys(keys: list[str]) -> list[str]:

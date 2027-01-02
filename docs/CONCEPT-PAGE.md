@@ -35,7 +35,9 @@ apart below the tree, found by that name.
 
 1. Name, code, semantic type, and its stage (D45): "Active", "Deprecated", "Obsolete" or "Retired", with a mark for all but
    the first, and a second mark for a header and for a provisional or pending concept. For a retired code a notice says
-   when and into what. Under the name stand links to the parents, the first five and the rest on request, and the same
+   when and into what. A concept that others were merged
+   into says under its status what it "took the place of", each code once with its mark and a link, and, for up to five
+   of them, how many data elements still use each, as a link to that list (#205). Under the name stand links to the parents, the first five and the rest on request, and the same
    at the top of a part that fills the window (D46).
    **Below it stand four panes (#206, D48):** the details (point 2), the hierarchy (3), the relations (4) and their graph.
    In a window of 900 by 600 px or more each scrolls by itself. The reader divides them with three grips, by mouse, finger
@@ -75,6 +77,11 @@ apart below the tree, found by that name.
    statuses and what they use it as, 100 at a time, each a link. The export is named. All are listed at first, also
    those that caDSR has retired and archived; one button for each role and a switch for the retired ones narrow the list.
    The related data elements on a data element's own page start the other way round, with the retired ones left out.
+   Where the concept has narrower ones, the switch "Include narrower concepts" (#230, D56) lists the data elements that
+   use any of them too, and has their number. Each row then says which concepts matched, each narrower one a link, and
+   what it is used as: "Limb: Property, Value “arm”", the value being the one that the data element stores. A row shows the
+   first 10 uses and the number of the others; the data element's own page lists all its concepts. The buttons for the roles
+   have no numbers then. The group can be opened also where no data element names the concept itself.
    Data elements that write the code without such a label are not listed; their number is told (63 for C3099), and the
    button can be pressed for that alone. The number on the button is read after the page stands and never holds it up. Without an export the group says so.
    Until the list of another role or of the switch is there, the one before stands with its buttons, so the focus stays
@@ -84,12 +91,23 @@ apart below the tree, found by that name.
    order and the page come back, the drawing's zoom and moved nodes do not.
 5. The API requests behind the page, folded.
 
-**Search** (#42; the owner agreed to it from three pictures on 2026-12-29). The concepts with any of the words typed
-in one of their names, in the order of the API: name and code, status, semantic type, number of children, and "found
-by another of its names" where a synonym matched best. Above them stands how words are compared. Twenty rows, and a
-button for twenty more; no page numbers, since the API reads a page only from the one before it, and no sorting or
-filter, which would act on the rows shown alone. The total is told as "concepts with at least one of the words",
-because it is no number of useful results. Back from a concept finds the rows as they were left.
+**Search** (#42; the owner agreed to it from three pictures on 2026-12-29). The concepts with the words typed in their
+names, in the order of the API: name and code, status, semantic type, number of children, and "found by another of its
+names" where a synonym matched best. Above them stands which way the words were matched. Twenty rows, and a button for
+twenty more; no page numbers, since the API reads a page only from the one before it, and no sorting or filter, which
+would act on the rows shown alone. Back from a concept finds the rows as they were left.
+
+- **All of the words first** (#205, D54). A text of several words finds the concepts with a name that holds all of
+  them, and the total is told as "concepts with all of the words". A link "Show also those with some of the words", with
+  their number once it has come, writes `&words=some` into the address; where they are no more, there is no link. The
+  choice belongs to its text: a stage, another release, Back and "Copy link" keep it, the next text does not.
+- **Where no concept has all of them** (at the stages shown), the page says "No active concept has all of these words in
+  one name. These have some of them." and shows those with any of them, told as "concepts with at least one of the
+  words", which is no number of useful results. A text of one word is searched so at once.
+- **A search by meaning** compares any of the words and says that a concept need not have all of them. Where it does not
+  answer, the words are searched by the two rules above.
+- **What is typed is not changed without saying so.** Under "How is this ordered?": "Letter case and accents make no
+  difference, and signs separate words, so “IL-2” is searched as “IL” and “2”."
 
 - **One field for both.** A text that begins with a code opens its concept, but only where the release or its history
   knows the code: "C3" and "C1 Esterase Inhibitor" are names in NCIt. Two names of 26.09d are the code of another
@@ -104,8 +122,8 @@ obsolete or retired, and only an active one is for new work.
   "Active", "+ deprecated", "+ obsolete" and "+ retired". Each step shows the ones before it too. The step stands in the
   address (`&upto=retired`; nothing for active alone) and stays from one search to the next. "+ deprecated" is there only
   where this search has such a concept, or the address asks for that step: no concept of 26.09d has reached it.
-- **A line says what is left out,** by words: "Left out: 7 obsolete and 119 retired concepts with at least one of the
-  words", or "Nothing is left out." A search by meaning leaves out more than the words tell, so there it says "Left out:
+- **A line says what is left out,** by words, counted as the results are (with all of the words, or with at least one):
+  "Left out: 7 obsolete and 119 retired concepts with at least one of the words", or "Nothing is left out." A search by meaning leaves out more than the words tell, so there it says "Left out:
   deprecated, obsolete and retired concepts; none of them has one of the words." The numbers are `total` of the search by words, one request for each stage left out,
   which the results do not wait for. Where that search is not built, the line names the stages without numbers.
 - **A search by meaning that does not answer now** gives what the words find instead. The page says so above the results and

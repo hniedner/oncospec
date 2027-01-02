@@ -21,7 +21,7 @@ const earlier: Release = { terminology: 'ncit', version: '26.08e', current: fals
 const now: Release = { terminology: 'ncit', version: '26.09d', current: true, meaning: true };
 
 test('only terminology states are releases, the current one first, then the later before the earlier', () => {
-	const state = { layout: 4, manifestSha256: 'a'.repeat(64), current: true };
+	const state = { layout: 4, addressable: true, manifestSha256: 'a'.repeat(64), current: true };
 	const past = { ...state, kind: 'terminology' as const, source: 'ncit', current: false };
 	const states = [
 		{ ...past, version: '26.08e' },
@@ -36,8 +36,12 @@ test('only terminology states are releases, the current one first, then the late
 		{ ...state, kind: 'registry' as const, source: 'cadsr', version: '2026-07-01' }
 	];
 
-	expect(releasesOf({ states }).map(({ version }) => version)).toEqual(['26.09d', '26.11e', '26.08e']);
-	expect(releasesOf({ states })[0]).toEqual(now);
+	expect(releasesOf({ states, retention: 'not-stated' }).map(({ version }) => version)).toEqual([
+		'26.09d',
+		'26.11e',
+		'26.08e'
+	]);
+	expect(releasesOf({ states, retention: 'not-stated' })[0]).toEqual(now);
 });
 
 test.each([
@@ -146,14 +150,24 @@ test('an unknown part of an address is named where its name is a word, and never
 });
 
 test.each([
-	['', { meaning: true, nearby: false, upto: 'active' as const }, ['q']],
-	['&meaning=off', { meaning: false, nearby: false, upto: 'active' as const }, ['q', 'meaning']],
-	['&nearby=on', { meaning: true, nearby: true, upto: 'active' as const }, ['q', 'nearby']],
-	['&meaning=off&nearby=on', { meaning: false, nearby: true, upto: 'active' as const }, ['q', 'meaning', 'nearby']],
-	['&nearby=on&upto=retired', { meaning: true, nearby: true, upto: 'retired' as const }, ['q', 'nearby', 'upto']],
-	['&meaning=on&nearby=yes&upto=gone', { meaning: true, nearby: false, upto: 'active' as const }, ['q']],
-	['&view=table', { meaning: true, nearby: false, upto: 'active' as const }, ['q', 'view']],
-	['&upto=obsolete', { meaning: true, nearby: false, upto: 'obsolete' as const }, ['q', 'upto']]
+	['', { meaning: true, nearby: false, upto: 'active' as const, some: false }, ['q']],
+	['&meaning=off', { meaning: false, nearby: false, upto: 'active' as const, some: false }, ['q', 'meaning']],
+	['&nearby=on', { meaning: true, nearby: true, upto: 'active' as const, some: false }, ['q', 'nearby']],
+	[
+		'&meaning=off&nearby=on',
+		{ meaning: false, nearby: true, upto: 'active' as const, some: false },
+		['q', 'meaning', 'nearby']
+	],
+	[
+		'&nearby=on&upto=retired',
+		{ meaning: true, nearby: true, upto: 'retired' as const, some: false },
+		['q', 'nearby', 'upto']
+	],
+	['&meaning=on&nearby=yes&upto=gone', { meaning: true, nearby: false, upto: 'active' as const, some: false }, ['q']],
+	['&view=table', { meaning: true, nearby: false, upto: 'active' as const, some: false }, ['q', 'view']],
+	['&upto=obsolete', { meaning: true, nearby: false, upto: 'obsolete' as const, some: false }, ['q', 'upto']],
+	['&words=some', { meaning: true, nearby: false, upto: 'active' as const, some: true }, ['q', 'words']],
+	['&words=all', { meaning: true, nearby: false, upto: 'active' as const, some: false }, ['q']]
 ])('the switches of a search stand in its address: %s', (written, switches, known) => {
 	const url = new URL(`http://localhost/ncit@26.09d/search?q=kin${written}`);
 

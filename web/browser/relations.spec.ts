@@ -706,8 +706,11 @@ test('from a concept the reader goes to a data element that uses it, and Back le
 				state: { registry: 'cadsr', version: '2026-07-01' },
 				concept: { code: 'C15' },
 				total: 2,
-				retiredArchived: 1,
 				byRole: { 'object class': 1, property: 0, representation: 0, 'value meaning': 1 },
+				byWorkflowStatus: [
+					{ value: 'RELEASED', count: 1 },
+					{ value: 'RETIRED ARCHIVED', count: 1 }
+				],
 				dataElements: [
 					{
 						id: '2006895',
@@ -755,8 +758,8 @@ async function manyUses(page: Page) {
 	await page.route(/\/registry\/data-elements\?concept=/, (route) => {
 		const asked = new URL(route.request().url()).searchParams;
 		const kept =
-			asked.get('retired') === 'exclude'
-				? all.filter(({ workflowStatus }) => workflowStatus !== 'RETIRED ARCHIVED')
+			asked.get('workflowStatus') === 'RELEASED'
+				? all.filter(({ workflowStatus }) => workflowStatus === 'RELEASED')
 				: all;
 		const from = Number(asked.get('from') ?? 0);
 		asked.set('from', String(from + 100));
@@ -766,7 +769,10 @@ async function manyUses(page: Page) {
 				state: { registry: 'cadsr', version: '2026-07-01' },
 				concept: { code: 'C15' },
 				total: kept.length,
-				retiredArchived: all.length - kept.length || 5,
+				byWorkflowStatus: [
+					{ value: 'RELEASED', count: 245 },
+					{ value: 'RETIRED ARCHIVED', count: 5 }
+				],
 				byRole: { 'object class': 0, property: kept.length, representation: 0, 'value meaning': 0 },
 				dataElements: kept.slice(from, from + 100),
 				next,
@@ -837,4 +843,60 @@ test('after Back the role, the switch, the added rows and the place in the list 
 	await expect(page.getByRole('button', { name: /^Property/ })).toHaveAttribute('aria-pressed', 'true');
 	await expect(hideRetired(page)).toBeChecked();
 	await expect.poll(() => tablePane(page).evaluate((pane) => pane.scrollTop)).toBe(left);
+});
+
+test('the switch for narrower concepts lists which concept matched, by keyboard and on a narrow screen', async ({
+	page
+}) => {
+	await manyUses(page);
+
+	await page.route(/\/semantic\/usage\?concept=C15/, (route) =>
+		route.fulfill({
+			json: {
+				state: { registry: 'cadsr', version: '2026-07-01' },
+				total: 1,
+				dataElements: [
+					{
+						id: '2006895',
+						version: '1',
+						longName: 'Patient Other Identifier Number',
+						workflowStatus: 'RELEASED',
+						usesTotal: 12,
+						uses: [
+							{ concept: { code: 'C15', name: 'Anatomy' }, match: 'exact', role: 'property' },
+							{
+								concept: { code: 'C620', name: 'Linked Lesion' },
+								match: 'narrower',
+								role: 'value meaning',
+								value: 'A'.repeat(255)
+							}
+						],
+						allUses: '/semantic/usage/2006895@1?concept=C15'
+					}
+				],
+				next: null,
+				nextCursor: null
+			}
+		})
+	);
+	await page.goto(`${at('C15')}?group=data-elements`);
+	const narrower = page.getByRole('checkbox', { name: 'Include narrower concepts (1)' });
+	await narrower.focus();
+
+	await page.keyboard.press('Space');
+
+	await expect(usedRows(page)).toHaveCount(1);
+	await expect(narrower).toBeFocused();
+	await expect(usedRows(page)).toContainText('This concept: Property');
+	await expect(usedRows(page)).toContainText('and 10 more uses');
+	expect(await findings(page), 'light').toEqual([]);
+	await page.setViewportSize({ width: 320, height: 640 });
+	await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+	await usedBy(page).getByRole('link', { name: 'Linked Lesion' }).click();
+	await expect(heading(page)).toContainText('Linked Lesion');
+
+	await page.goBack();
+
+	await expect(narrower).toBeChecked();
+	await expect(usedRows(page)).toHaveCount(1);
 });

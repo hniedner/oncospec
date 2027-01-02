@@ -37,6 +37,13 @@ STATES: Final = '/platform/states'
 LIMITS: Final = '/platform/limits'
 
 
+def fixture_maps(version: str = '26.09d') -> dict[str, object]:
+    """What the fixture's state, or its synthetic second version, says of its maps: it holds no `Maps_To`."""
+    icdo = {'id': 'ncit-icdo3-3.2', 'version': version, 'target': 'ICDO3', 'targetVersion': '3.2', 'rows': 0}
+    gdc = {'id': 'ncit-gdc', 'version': version, 'target': 'GDC', 'rows': 0}
+    return {'maps': [gdc, icdo], 'mapsLeftOut': [], 'setsWithheld': False}
+
+
 def digest(directory: Path) -> str:
     """The SHA-256 of the manifest file of the state built into `directory`."""
     return hashlib.sha256((directory / 'manifest.json').read_bytes()).hexdigest()
@@ -46,57 +53,65 @@ def test_the_states_list_the_loaded_state_with_its_layout_and_the_checksum_of_it
     client: TestClient, tmp_path: Path
 ) -> None:
     """Given the fixture loaded and current, when the states are read, then 200 with the one state: `ncit` 26.09d,
-    layout 5, `current`, and the SHA-256 of the manifest file it was built with."""
+    layout 6, `current`, and the SHA-256 of the manifest file it was built with."""
     response = client.get(STATES)
 
     assert response.status_code == 200
     assert response.headers['content-type'].split(';')[0] == 'application/json'
     assert response.json() == {
+        'retention': 'not-stated',
         'states': [
             {
+                'addressable': True,
                 'kind': 'terminology',
                 'source': 'ncit',
                 'version': '26.09d',
-                'layout': 5,
+                'layout': 6,
                 'manifestSha256': digest(tmp_path / 'state'),
                 'current': True,
                 'searches': [],
+                **fixture_maps(),
             }
-        ]
+        ],
     }
 
 
-def test_the_states_list_a_registry_beside_the_terminology_each_by_kind_and_source_as_the_contract_says(
+def test_the_states_say_that_only_a_terminology_release_can_be_asked_for_again_by_address(
     client: TestClient, database: Database, tmp_path: Path
 ) -> None:
     """Given the NCIt fixture loaded and current, then the caDSR fixture loaded and current, when the states are read,
     then both are listed, `cadsr` first (by source, not by load), each with its kind, source, version, layout,
-    manifest checksum and `current` (the terminology with its `searches` too), in a form the contract allows."""
+    manifest checksum and `current` (the terminology with its `searches` too), `addressable` true for the release and
+    false for the export, whose address reads whatever is current, in a form the contract allows."""
     registry = load_registry_state(database, tmp_path)
 
     response = client.get(STATES)
 
     assert response.status_code == 200
     assert response.json() == {
+        'retention': 'not-stated',
         'states': [
             {
+                'addressable': False,
                 'kind': 'registry',
                 'source': 'cadsr',
                 'version': '2026-07-01',
-                'layout': 6,
+                'layout': 7,
                 'manifestSha256': digest(registry),
                 'current': True,
             },
             {
+                'addressable': True,
                 'kind': 'terminology',
                 'source': 'ncit',
                 'version': '26.09d',
-                'layout': 5,
+                'layout': 6,
                 'manifestSha256': digest(tmp_path / 'state'),
                 'current': True,
                 'searches': [],
+                **fixture_maps(),
             },
-        ]
+        ],
     }
     contract = schemathesis.openapi.from_path(CONTRACT)  # pyright: ignore[reportUnknownMemberType]
     _ = contract[STATES]['GET'].validate_response(response)  # pyright: ignore[reportUnknownMemberType]
@@ -125,17 +140,20 @@ def test_the_states_are_ordered_by_source_in_byte_order_then_by_load_and_mark_on
 
     def state(source: str, version: str, sha: str = 'x', *, current: bool = False) -> dict[str, object]:
         return {
+            'addressable': True,
             'kind': 'terminology',
             'source': source,
             'version': version,
-            'layout': 5,
+            'layout': 6 if source == 'ncit' else 5,
             'manifestSha256': sha,
             'current': current,
             'searches': [],
+            **(fixture_maps(version) if source == 'ncit' else {}),  # a state of another layout states no maps
         }
 
     assert response.status_code == 200
     assert response.json() == {
+        'retention': 'not-stated',
         'states': [
             state('Zed', '1'),
             state('abc', '1'),
@@ -143,7 +161,7 @@ def test_the_states_are_ordered_by_source_in_byte_order_then_by_load_and_mark_on
             state('ncit', '26.09d-synthetic', digest(tmp_path / 'synthetic')),
             state('ncit', '26.09d', digest(tmp_path / 'state'), current=True),
             state('zeta', '1'),
-        ]
+        ],
     }
     assert digest(tmp_path / 'synthetic') != digest(tmp_path / 'state')
 
@@ -162,8 +180,8 @@ def test_a_state_loaded_and_never_made_current_is_listed_as_not_current(database
 def test_a_state_in_a_layout_the_service_cannot_read_is_listed_with_that_layout(
     two_states: TestClient, database: Database
 ) -> None:
-    """Given the synthetic version's catalogue row in layout 1 (the service reads layout 5), when the states are read,
-    then 200 and it is listed with `layout: 1` beside 26.09d with `layout: 5`: the layout is as stored, and the state
+    """Given the synthetic version's catalogue row in layout 1 (the service reads layout 6), when the states are read,
+    then 200 and it is listed with `layout: 1` beside 26.09d with `layout: 6`: the layout is as stored, and the state
     that answers 501 elsewhere is not hidden or made a problem here."""
     sql(database, "update oncospec.states set layout = 1 where version = '26.09d-synthetic'")
 
@@ -172,19 +190,19 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_listed_with_that_layout(
     assert response.status_code == 200
     assert [(item['version'], item['layout']) for item in response.json()['states']] == [
         ('26.09d-synthetic', 1),
-        ('26.09d', 5),
+        ('26.09d', 6),
     ]
 
 
 @pytest.mark.usefixtures('reader')
-def test_a_database_where_nothing_was_ever_loaded_lists_no_state() -> None:
+def test_a_database_where_nothing_was_ever_loaded_lists_no_state_and_still_states_no_retention() -> None:
     """Given a database with no catalogue at all, when the states are read, then 200 with an empty list, not an
     error."""
     with TestClient(create_app(), follow_redirects=False) as running:
         response = running.get(STATES)
 
     assert response.status_code == 200
-    assert response.json() == {'states': []}
+    assert response.json() == {'retention': 'not-stated', 'states': []}
 
 
 def test_a_catalogue_without_a_row_lists_no_state(client: TestClient, database: Database) -> None:
@@ -195,7 +213,7 @@ def test_a_catalogue_without_a_row_lists_no_state(client: TestClient, database: 
     response = client.get(STATES)
 
     assert response.status_code == 200
-    assert response.json() == {'states': []}
+    assert response.json() == {'retention': 'not-stated', 'states': []}
 
 
 def test_a_query_parameter_is_an_invalid_request(client: TestClient) -> None:
@@ -226,8 +244,8 @@ def test_the_tag_is_the_sha_256_of_the_body_and_moves_when_a_state_is_made_curre
 def test_the_limits_list_exactly_the_built_operations_in_order_each_with_a_time_limit(client: TestClient) -> None:
     """Given the catalogue and the contract (the built operations are worked out from `spec/operations.yaml` and the
     `x-operation` values of `spec/openapi.yaml`), when the limits are read, then 200 JSON with one entry per built
-    operation, ordered by operation id, each exactly an `operation` and a positive `timeLimitSeconds`, and for A3
-    and A7, which take a batch in a body, also `maxItems` and `maxBodyBytes`."""
+    operation, ordered by operation id, each exactly an `operation` and a positive `timeLimitSeconds`, and for A3,
+    A7 and S5, which take a batch in a body, also `maxItems` and `maxBodyBytes`."""
     response = client.get(LIMITS)
 
     assert response.status_code == 200
@@ -236,7 +254,7 @@ def test_the_limits_list_exactly_the_built_operations_in_order_each_with_a_time_
     assert [entry['operation'] for entry in limits] == built_operations()
     assert len(limits) > 1
     for entry in limits:
-        bounds: set[str] = {'maxItems', 'maxBodyBytes'} if entry['operation'] in {'A3', 'A7'} else set()
+        bounds: set[str] = {'maxItems', 'maxBodyBytes'} if entry['operation'] in {'A3', 'A7', 'S5'} else set()
         assert set(entry) == {'operation', 'timeLimitSeconds'} | bounds
         assert isinstance(entry['timeLimitSeconds'], int | float)
         assert entry['timeLimitSeconds'] > 0

@@ -77,6 +77,21 @@ def test_the_apps_routes_are_the_contracts_routes() -> None:
     assert app_routes() == contract_routes()
 
 
+def test_the_contracts_version_is_a_semantic_version_of_something_released() -> None:
+    version = contract()['info']['version']
+
+    assert re.fullmatch(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?', version)
+    assert version != '0.0.0'
+
+
+def test_the_contracts_description_says_how_a_breaking_change_of_its_version_is_announced() -> None:
+    """Only the subject is pinned: a paragraph names a breaking change and the version. The wording is the
+    spec's."""
+    paragraphs = contract()['info']['description'].lower().split('\n')
+
+    assert any('breaking' in each and 'version' in each for each in paragraphs)
+
+
 def _keys(node: object) -> Iterator[str]:
     for key, child in _children(node):
         yield key

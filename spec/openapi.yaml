@@ -1,7 +1,7 @@
 openapi: '3.2.1'
 info:
   title: 'OncoSpec'
-  version: '0.0.0'
+  version: '1.0.0-beta.1'
   summary: 'The target-state API for NCI Thesaurus and caDSR content, served from published release files.'
   description: >-
     Written by hand from spec/operations.yaml (docs/DECISIONS.md, D6); the service serves this file at
@@ -23,6 +23,12 @@ info:
     terminology named in `state`: another terminology may add values, and orders its codes its own way.
     A path is matched as decoded (`%40` reads as `@`), but one that holds an encoded slash (`%2F`) is
     `/problems/unknown-route`: an encoded slash never stands for a separator of the path.
+
+
+    Versions of this contract. `info.version` is a semantic version. Up to 1.0.0 anything may change. From then on a
+    breaking change (a member, a parameter or a value taken away or renamed, or given another meaning)
+    raises the first number, and the release notes name it with the operations it touches. New members, parameters,
+    values and operations raise the second number, so a caller passes over what it does not know.
 
 
     Paging (X4). A list of A4, and the top concepts (A17), are read in pages of 100, a search by words (A8) in pages of 20,
@@ -50,7 +56,7 @@ info:
     by public id and version as the export writes them; one the export lacks is `/problems/unknown-registry-item`. With
     no current export every one of them is `/problems/unknown-state`, without `state`. A data element's own fields are
     all in its full view, which names its data element concept and its value domain and does not embed them. The
-    registry routes grant no cross-origin access, nor does the search by meaning (S1).
+    registry routes grant no cross-origin access, nor do the routes under `/semantic` (S1, S5).
 
 
     Trace context (X13). A valid W3C Trace Context `traceparent` keeps its trace-id; a missing, invalid or repeated
@@ -832,13 +838,16 @@ paths:
     get:
       operationId: 'searchConcepts'
       x-operation: 'A8'
-      summary: 'A page of the concepts with a word of a text in one of their names, best first.'
+      summary: 'A page of the concepts with the words of a text in their names, best first.'
       description: >-
-        A search by words. A concept is found where one of its names, its preferred name (`P108`) or a synonym (`P90`), holds
-        at least one of the words of `q`. Case and accents are set aside, and nothing else: words are compared whole
-        and as the release spells them, so `neoplasm` does not find `neoplasms`. A word is a run of letters and digits.
-        Every other sign separates words, so `IL-2` is searched as the two words `il` and `2`, and `match=any` also
-        finds every name with a `2` of its own. Retired concepts are found too, and say so.
+        A search by words. The names of a concept are its preferred name (`P108`) and its synonyms (`P90`). `match` says
+        which words of `q` a concept has to have. `any`: at least one of them, in any of its names. `all`: every one of
+        them in one and the same name, in whatever order; words spread over several names of a concept do not count.
+        Retired concepts are found too, and say so.
+
+        A word is a run of letters and digits. Case and accents are set aside, every sign other than a letter or digit
+        separates words, so `IL-2` is searched as `il` and `2` (a sign that never shows, such as a soft hyphen, counts as
+        not there). Words are compared whole and as the release spells them, so `neoplasm` does not find `neoplasms`.
 
         The match and the order are computed by this project, not published by the source: `ranking` names the
         package, its version and its rules. A name equal to `q` comes before the others, and among the concepts with such a name
@@ -849,7 +858,7 @@ paths:
         filters `stage`, `status`, `property` and `valueSet` must all hold where they are given; they narrow the search
         before its order, its total and its pages are made, and `filters` in the answer repeats them. A status, property or
         value set that the release does not have is `/problems/invalid-request`, never an empty answer. A text of more than 64 words is
-        `/problems/invalid-request`.
+        `/problems/invalid-request`, with either `match`.
 
         Few searches run at once. One that finds no free place, and still has none when a quarter of the operation's
         time limit has passed since the request began, or that has no answer within the whole, is
@@ -1156,7 +1165,8 @@ paths:
 
         A code is answered where the release holds a concept or a row of it. The file names codes the release holds no
         concept of: `concept` is then the code alone, which is the only sign of it. For a concept without a row,
-        `events` is empty. A code with neither is `/problems/unknown-concept`. Where the content state was built without the
+        `events` is empty. A code with neither is `/problems/unknown-concept`. `predecessors` reads the file's merges the
+        other way: the codes merged into this one. Where the content state was built without the
         history file, every code is `/problems/history-not-published`, whether or not the release holds the concept.
       parameters:
         - $ref: '#/components/parameters/terminology'
@@ -1972,6 +1982,294 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/storeUnavailableHead'
+  '/terminology/maps/{id}@{v}':
+    get:
+      operationId: 'getMapSet'
+      x-operation: 'A10'
+      summary: 'A map set the release carries.'
+      description: >-
+        All mappings of the NCIt release `v` to one target, as its `Maps_To` rows state them: `ncit-gdc` (to GDC) and
+        `ncit-icdo3-3.2` (to ICD-O-3 in version 3.2). The release names no version of a set, so a set's version is the
+        release's. `leftOut` counts the `Maps_To` rows that are in no set. A set that the service was started without
+        (`--without-maps`) answers as one that does not exist: `/problems/unknown-map-set`. The route takes no query
+        parameter.
+      parameters:
+        - $ref: '#/components/parameters/mapSet'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The answer, in the content state it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MapSetAnswer'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headMapSet'
+      x-operation: 'A10'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/mapSet'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/terminology/maps/{id}@{v}/maps':
+    get:
+      operationId: 'getMappings'
+      x-operation: 'A10'
+      summary: 'A page of the mappings of a set, by source code, target code or term.'
+      description: >-
+        At least one of `source`, `target` and `targetTerm`; those given narrow together. 100 a page, by the concept's
+        code number and then the release's order; with `targetTerm`, the rows that write the value as it was asked for
+        come first. A query parameter the route does not take is `/problems/invalid-request`, naming it. A concept the
+        release lacks stands with its code alone.
+      parameters:
+        - $ref: '#/components/parameters/mapSet'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/mapSource'
+        - $ref: '#/components/parameters/mapTarget'
+        - $ref: '#/components/parameters/targetTerm'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The answer, in the content state it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MapList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headMappings'
+      x-operation: 'A10'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/mapSet'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/mapSource'
+        - $ref: '#/components/parameters/mapTarget'
+        - $ref: '#/components/parameters/targetTerm'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/terminology/{t}@{v}/concepts/{code}/maps':
+    get:
+      operationId: 'getConceptMappings'
+      x-operation: 'A10'
+      summary: 'A page of the mappings of a concept, over every set that is served.'
+      description: >-
+        For a reader who does not read the full view: the concept's mappings in all sets, by set id and then the
+        release's order, 100 a page. `setsWithheld` says whether this service was started without a set, whose rows are
+        then left out here; the concept's full view (A2) still holds the release's `Maps_To` values.
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The answer, in the content state it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConceptMapList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headConceptMappings'
+      x-operation: 'A10'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
   '/semantic/search':
     get:
       operationId: 'searchByMeaning'
@@ -2090,6 +2388,78 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/searchUnavailableHead'
+  '/semantic/values:resolve':
+    post:
+      operationId: 'resolveStoredValues'
+      x-operation: 'S5'
+      x-maxBodyBytes: 65536
+      summary: 'What stored values mean in the data elements they were collected with, many at once.'
+      description: >-
+        One result per question, at its position. A question is a data element, its version and a value as a data file
+        holds it. The value is looked up in the value domain of exactly that data element, in the caDSR export that is
+        current, and compared as it was sent, character by character: nothing is corrected, and no other version, data
+        element or domain is tried. `outcome` tells four cases apart: `found`; `ambiguous`, where the domain lists the
+        value more than once, each time with its own meaning, and the export does not say which one is meant;
+        `no-such-value`; and `unknown-data-element`, where the export lacks the data element or this version of it. A
+        value that the export gives an end date is found too, with that date.
+
+
+        Each reference to NCIt is checked against the release `terminology` names, or else against the one that is
+        current; `checkedAgainst` names it, and the replacements of a retired concept come from it. A replacement stands
+        beside the concept that the export names, never in its place. With no release current nothing is checked, and
+        `notChecked` says so. `terminology` naming a registry is `/problems/invalid-request`.
+
+
+        The bounds are those of `concepts:batchGet`, published at /platform/limits: more questions than `maxItems` is
+        `/problems/invalid-request` naming the bound, and a body of more bytes than `x-maxBodyBytes` is
+        `/problems/payload-too-large`. `/problems/invalid-request` naming the question's position (from 0), and never
+        echoing its texts, also answers a question that repeats an earlier one, one of another form (a value that is a
+        number, for one, since a stored value is text), a text longer than its `maxLength`, and a text with the
+        character U+0000 or a lone surrogate, which no export can hold. A control character such as a tab or a line
+        break is taken: some values have one. A member given twice in the body is refused without a position. The checks
+        run in this order and the first that fails answers: the media type, the body's size, the body's form and
+        questions, the query, then the states. The answer carries no `ETag` and is never stored. The route grants no
+        cross-origin access.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoredValueRequest'
+      responses:
+        '200':
+          description: 'One result per question, with the export and the release they were read from.'
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoredValueAnswer'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '413':
+          $ref: '#/components/responses/problem'
+        '415':
+          $ref: '#/components/responses/problem'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
   '/openapi.json':
     get:
       operationId: 'getContract'
@@ -2233,6 +2603,209 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/storeUnavailableHead'
+  '/semantic/usage':
+    get:
+      operationId: 'listUsage'
+      x-operation: 'S4'
+      summary: 'The data elements of the current caDSR export that use an NCIt concept or, where asked, one below it.'
+      description: >-
+        Each data element version comes once, with the uses that matched: the concept used, whether it is the one asked
+        for or a narrower one, its role, the item that holds it and, for a value meaning, the value the data element
+        stores for it. Without `includeDescendants` they are the data elements of `/registry/data-elements` for the same
+        concept and statuses. Counted are, as there, the references that the export labels NCI Thesaurus or CTCAE.
+
+        Two sources make the answer: `state` names the registry export, and `hierarchyOf` the NCIt release that says what
+        is narrower. The release is the one that `terminology` names, or else the current one, which `Content-Location`
+        then names. A concept that the release lacks is `/problems/unknown-concept`, also where a data element uses its
+        code; `/registry/data-elements` lists those.
+
+        A page of 100, by public id as a number, then the decimal number the version is. A data element can have more than
+        a thousand uses: an entry shows the first 10 and says how many there are in `usesTotal`; `allUses` is then the
+        path of the whole list. A cursor continues only a walk of the same concept with the same filters, on the same
+        release.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/usageConcept'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/includeDescendants'
+        - $ref: '#/components/parameters/usageRoles'
+        - $ref: '#/components/parameters/usedWorkflowStatus'
+        - $ref: '#/components/parameters/usedRegistrationStatus'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the data elements, with the export and the release they were read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsagePage'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headUsage'
+      x-operation: 'S4'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/usageConcept'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/includeDescendants'
+        - $ref: '#/components/parameters/usageRoles'
+        - $ref: '#/components/parameters/usedWorkflowStatus'
+        - $ref: '#/components/parameters/usedRegistrationStatus'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/semantic/usage/{id}@{v}':
+    get:
+      operationId: 'listUsesInDataElement'
+      x-operation: 'S4'
+      summary: 'Every use of an NCIt concept, or of one below it, in one data element.'
+      description: >-
+        The whole list of which an entry of `/semantic/usage` shows the first 10, in the same order: the concept asked for,
+        then the narrower ones by code number, each by role, by the item that holds it and by the stored value. A page of
+        100. A data element without such a use has an empty list; one that the export lacks is
+        `/problems/unknown-registry-item`. Concept and release are as in `/semantic/usage`. A cursor continues only the list
+        of the same data element and concept with the same filters, on the same release.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/usageConcept'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/includeDescendants'
+        - $ref: '#/components/parameters/usageRoles'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'A page of the uses, with the export and the release they were read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ElementUsesPage'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headUsesInDataElement'
+      x-operation: 'S4'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/itemId'
+        - $ref: '#/components/parameters/itemVersion'
+        - $ref: '#/components/parameters/usageConcept'
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/includeDescendants'
+        - $ref: '#/components/parameters/usageRoles'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Location:
+              $ref: '#/components/headers/ReleaseLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+        '304':
+          $ref: '#/components/responses/notModifiedItem'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
   '/registry/data-elements':
     get:
       operationId: 'listDataElementsByConcept'
@@ -2240,17 +2813,18 @@ paths:
       summary: 'The data elements of the current caDSR export that use an NCIt concept, with their roles for it.'
       description: >-
         Every data element with a reference to exactly this code, not to a concept below it, that the export labels
-        NCI Thesaurus or CTCAE, whatever its workflow status: those with the status `RETIRED ARCHIVED` are left out only
-        where `retired` asks, and `retiredArchived` says how many of `total` carry it. `byRole` counts the data
-        elements in each role, whatever `role` asks for; one element can count in several. `otherwiseLabelled` says how
+        NCI Thesaurus or CTCAE, whatever its status: drafts and retired data elements are listed too, unless
+        `workflowStatus` or `registrationStatus` asks for others. `byRole` counts the data
+        elements in each role, whatever `role` asks for; one element can count in several. `byWorkflowStatus` counts
+        them by workflow status, whatever `workflowStatus` asks for. `otherwiseLabelled` says how
         many more name the code without such a label; they are not listed. An item names every role it
-        uses the concept in, also when `role` narrows the list. A page of 100, by public id as a number, then the
+        uses the concept in, also when `role` narrows the list, and in which of them it is the primary concept. The
+        filters hold on every page, and are applied before the counts and the pages are made. A page of 100, by public id as a number, then the
         decimal number the version is. The release that `terminology` names, or else the current one, which
         `Content-Location` then names, only says what the code is there: `concept.check`. A code the release lacks is
         not refused: its data elements are listed and `stage` is `absent`. With no release current, `notChecked` says
         so. A cursor continues only a walk of the same concept with the same filters, on the same release.
-        The catalogue's filters `workflowStatus`, `registrationStatus` and `primary` are not built and are refused by
-        name.
+        The order of display that the export gives a concept is no filter here.
       security:
         - {}
         - registryKey: []
@@ -2258,7 +2832,9 @@ paths:
         - $ref: '#/components/parameters/usedConcept'
         - $ref: '#/components/parameters/release'
         - $ref: '#/components/parameters/usedRole'
-        - $ref: '#/components/parameters/usedRetired'
+        - $ref: '#/components/parameters/usedWorkflowStatus'
+        - $ref: '#/components/parameters/usedRegistrationStatus'
+        - $ref: '#/components/parameters/usedPrimary'
         - $ref: '#/components/parameters/cursor'
         - $ref: '#/components/parameters/ifNoneMatch'
         - $ref: '#/components/parameters/traceparent'
@@ -2303,7 +2879,9 @@ paths:
         - $ref: '#/components/parameters/usedConcept'
         - $ref: '#/components/parameters/release'
         - $ref: '#/components/parameters/usedRole'
-        - $ref: '#/components/parameters/usedRetired'
+        - $ref: '#/components/parameters/usedWorkflowStatus'
+        - $ref: '#/components/parameters/usedRegistrationStatus'
+        - $ref: '#/components/parameters/usedPrimary'
         - $ref: '#/components/parameters/cursor'
         - $ref: '#/components/parameters/ifNoneMatch'
         - $ref: '#/components/parameters/traceparent'
@@ -4201,6 +4779,44 @@ components:
         type: 'string'
         pattern: '^C[1-9][0-9]{0,8}(,C[1-9][0-9]{0,8}){0,2}$'
         maxLength: 32
+    mapSet:
+      name: 'id'
+      in: 'path'
+      required: true
+      description: 'A map set''s id: `ncit-gdc` or `ncit-icdo3-3.2`.'
+      schema:
+        type: 'string'
+        pattern: '^[a-z][a-z0-9.-]*$'
+        maxLength: 40
+    mapSource:
+      name: 'source'
+      in: 'query'
+      required: false
+      description: 'An NCIt concept code, matched exactly.'
+      schema:
+        type: 'string'
+        pattern: '^C[1-9][0-9]*$'
+        maxLength: 10
+    mapTarget:
+      name: 'target'
+      in: 'query'
+      required: false
+      description: 'A target code, or for GDC a field (`primary_site`), matched exactly.'
+      schema:
+        type: 'string'
+        pattern: '^[!-~]+$'
+        maxLength: 100
+    targetTerm:
+      name: 'targetTerm'
+      in: 'query'
+      required: false
+      description: >-
+        One whole written value or term of the target, letter case apart, with blanks trimmed and runs of them taken as
+        one; no part of a value matches. This parameter is this project's addition to the catalogue's form of A10.
+      schema:
+        type: 'string'
+        pattern: '^[^\x00-\x1F\x7F]*[^\s\x00-\x1F\x7F][^\x00-\x1F\x7F]*$'
+        maxLength: 500
     searchText:
       name: 'q'
       in: 'query'
@@ -4216,11 +4832,11 @@ components:
       in: 'query'
       required: true
       description: >-
-        How the words must match, always said. `any`: at least one of them. Further values are added when they are
-        built; what a value means never changes.
+        How the words must match, always said. `any`: a concept has at least one of them in a name. `all`: one of its
+        names holds every one of them. Further values are added when they are built; what a value means never changes.
       schema:
         type: 'string'
-        enum: ['any']
+        enum: ['any', 'all']
     stage:
       name: 'stage'
       in: 'query'
@@ -4446,10 +5062,45 @@ components:
       in: 'query'
       required: false
       description: >-
-        `include`: also elements with the workflow status `RETIRED ARCHIVED`.
+        `include`: also elements with the workflow status `RETIRED ARCHIVED`, which are left out otherwise. It is the only
+        status that this switch looks at: drafts are listed either way.
       schema:
         type: 'string'
         enum: ['include']
+    usageConcept:
+      name: 'concept'
+      in: 'query'
+      required: true
+      description: 'The code of the NCIt concept whose use is looked for, of the form and the length of `code`.'
+      schema:
+        type: 'string'
+        pattern: '^C[1-9][0-9]*$'
+        maxLength: 10
+    includeDescendants:
+      name: 'includeDescendants'
+      in: 'query'
+      required: false
+      description: >-
+        `true`: also the uses of every concept below the one asked for, at any depth. `false`, the default: only its own.
+      schema:
+        type: 'string'
+        enum: ['true', 'false']
+        default: 'false'
+    usageRoles:
+      name: 'roles'
+      in: 'query'
+      required: false
+      explode: true
+      description: >-
+        Only uses in one of these roles; given once for each. Without it, in every role. A role that does not exist, or one
+        given twice, is refused, and the answer names it.
+      schema:
+        type: 'array'
+        minItems: 1
+        maxItems: 4
+        uniqueItems: true
+        items:
+          $ref: '#/components/schemas/ConceptRole'
     usedConcept:
       name: 'concept'
       in: 'query'
@@ -4466,16 +5117,39 @@ components:
       description: 'Only the data elements that use the concept in this role.'
       schema:
         $ref: '#/components/schemas/ConceptRole'
-    usedRetired:
-      name: 'retired'
+    usedWorkflowStatus:
+      name: 'workflowStatus'
+      in: 'query'
+      required: false
+      explode: true
+      description: >-
+        Only data elements with one of these workflow statuses; given once for each. It takes the values that
+        `/registry/workflow-statuses` lists for this export, compared exactly, and `none` for the data elements to which
+        the export gives no such status. Another value, or one given twice, is refused, so a misspelt status never gives
+        a list that looks narrowed. `RELEASED` alone leaves out every draft.
+      schema:
+        $ref: '#/components/schemas/StatusesAsked'
+    usedRegistrationStatus:
+      name: 'registrationStatus'
+      in: 'query'
+      required: false
+      explode: true
+      description: >-
+        Only data elements with one of these registration statuses: as `workflowStatus`, with the values that
+        `/registry/registration-statuses` lists.
+      schema:
+        $ref: '#/components/schemas/StatusesAsked'
+    usedPrimary:
+      name: 'primary'
       in: 'query'
       required: false
       description: >-
-        `exclude`: without the data elements with the workflow status `RETIRED ARCHIVED`, which are listed otherwise.
-        The list of related data elements does the opposite: it leaves them out unless its own `retired` asks.
+        Only data elements in which the export marks the concept as the primary one of the object class, the property or
+        the representation; with `role`, of that one. The export does not mark the concepts of value meanings, so
+        together with the role `value meaning` it is refused.
       schema:
         type: 'string'
-        enum: ['exclude']
+        enum: ['true']
     itemView:
       name: 'view'
       in: 'query'
@@ -4706,6 +5380,7 @@ components:
         - '/problems/unknown-state'
         - '/problems/unknown-concept'
         - '/problems/unknown-value-set'
+        - '/problems/unknown-map-set'
         - '/problems/unknown-registry-item'
         - '/problems/history-not-published'
         - '/problems/search-not-built'
@@ -4864,16 +5539,24 @@ components:
               current:
                 description: 'The version the `current` channel names; absent where no state of the terminology is current.'
                 type: 'string'
+    Retention:
+      description: >-
+        How long the listed states are kept and when one will be withdrawn. `not-stated`, the only value: this
+        installation states no period and no planned withdrawal, which does not mean that there is none.
+      type: 'string'
+      enum: ['not-stated']
     VersionList:
       description: >-
         Every loaded content state of the terminology, in load order (X1: the answer names the states it lists), the
         current one or not. Not paged (X4). A terminology with no loaded state is `/problems/unknown-state`.
       type: 'object'
       additionalProperties: false
-      required: ['terminology', 'versions']
+      required: ['terminology', 'versions', 'retention']
       properties:
         terminology:
           type: 'string'
+        retention:
+          $ref: '#/components/schemas/Retention'
         versions:
           type: 'array'
           items:
@@ -4922,14 +5605,16 @@ components:
         empty catalogue is an empty list. The route takes no query parameter; any is `/problems/invalid-request`.
       type: 'object'
       additionalProperties: false
-      required: ['states']
+      required: ['states', 'retention']
       properties:
+        retention:
+          $ref: '#/components/schemas/Retention'
         states:
           type: 'array'
           items:
             type: 'object'
             additionalProperties: false
-            required: ['kind', 'source', 'version', 'layout', 'manifestSha256', 'current']
+            required: ['kind', 'source', 'version', 'layout', 'manifestSha256', 'current', 'addressable']
             properties:
               kind:
                 description: 'A terminology release (`ncit`) or a registry export (`cadsr`).'
@@ -4942,8 +5627,8 @@ components:
                 type: 'string'
               layout:
                 description: >-
-                  The table layout the state is stored in: 5 for a terminology and 5 for a registry, two
-                  layouts with numbers of their own. The routes read no other.
+                  The table layout the state is stored in: 6 for a terminology and 7 for a registry, two
+                  layouts that are numbered apart, so the numbers are not to be compared. The routes read no other.
                 type: 'integer'
               manifestSha256:
                 description: 'The SHA-256 the loader recorded for the manifest file the state was built with.'
@@ -4951,6 +5636,12 @@ components:
                 pattern: '^[0-9a-f]{64}$'
               current:
                 description: 'Whether the `current` channel of its source names this state.'
+                type: 'boolean'
+              addressable:
+                description: >-
+                  Whether an address can name this state, so that the same question can be asked of the same content
+                  later. True of a terminology release, whose version stands in the path or in `terminology`. False of a
+                  registry export: a registry address always reads the current one, and its answer names it.
                 type: 'boolean'
               searches:
                 description: >-
@@ -4961,6 +5652,22 @@ components:
                 items:
                   type: 'string'
                   enum: ['words', 'meaning']
+              maps:
+                description: >-
+                  The map sets of a terminology release that this service serves (A10); a set it was started without
+                  is not here. Absent for a registry export and for a state of a layout the service does not read.
+                type: 'array'
+                maxItems: 2
+                items:
+                  $ref: '#/components/schemas/MapSet'
+              mapsLeftOut:
+                description: 'The release''s `Maps_To` rows that are in no set. Present where `maps` is.'
+                type: 'array'
+                items:
+                  $ref: '#/components/schemas/MapsLeftOut'
+              setsWithheld:
+                description: 'Whether this service was started without a set of the release. Present where `maps` is.'
+                type: 'boolean'
     LimitList:
       description: >-
         The time limit, in seconds, of every built operation, ordered by operation id (X10). One entry per operation
@@ -5102,14 +5809,15 @@ components:
           description: 'The text as it was read.'
           type: 'string'
         match:
+          description: 'The `match` asked.'
           type: 'string'
-          enum: ['any']
+          enum: ['any', 'all']
         filters:
           $ref: '#/components/schemas/SearchFilters'
         ranking:
           description: >-
-            What computed the match and the order, in words: the package, its version, the way of matching, its
-            ranking and its rule for words. A text to show and to compare, not to parse.
+            What computed the match and the order, in words: the package, its version, the way of matching (`any word`
+            or `all words in one name`), its ranking and its rule for words. A text to show and to compare, not to parse.
           type: 'string'
         hits:
           type: 'array'
@@ -5118,8 +5826,9 @@ components:
             $ref: '#/components/schemas/SearchHit'
         total:
           description: >-
-            The number of concepts with at least one of the words in one of their names that pass the filters. It is no
-            measure of how many are of use: every word more finds more.
+            The number of concepts found that pass the filters: with `match=any`, those with at least one of the words in a
+            name, where every word more finds more; with `match=all`, those with a name that holds every word, where every
+            word more finds fewer. It is no measure of how many are of use.
           type: 'integer'
           minimum: 0
         next:
@@ -5750,7 +6459,7 @@ components:
     HistoryAnswer:
       type: 'object'
       additionalProperties: false
-      required: ['state', 'license', 'concept', 'events', 'notIncluded']
+      required: ['state', 'license', 'concept', 'events', 'predecessors', 'notIncluded']
       properties:
         state:
           $ref: '#/components/schemas/State'
@@ -5766,6 +6475,17 @@ components:
           maxItems: 100
           items:
             $ref: '#/components/schemas/HistoryEvent'
+        predecessors:
+          description: >-
+            The other codes that a `merge` row of the history file names this code as what remains of, the direct ones
+            only, one for each code and date, ordered by date and then by the number of the code. The rule is that of a
+            code's replacements, read the other way: a split, a retirement and the superconcept it names are no
+            predecessor. Empty where there is none. A release with more than 100 for one code is not built, so the list
+            is never cut.
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Predecessor'
         notIncluded:
           description: >-
             The kinds of event EVS records that `events` leaves out: edits of a concept (`modify`), which only its full
@@ -5836,6 +6556,30 @@ components:
       description: >-
         A `merge` row of the history file: its date, and the concept that remains, as a list names it (only `code` where
         the release holds no concept of it).
+      type: 'object'
+      additionalProperties: false
+      required: ['code', 'action', 'date']
+      properties:
+        code:
+          type: 'string'
+        name:
+          $ref: '#/components/schemas/Concept/properties/name'
+        status:
+          $ref: '#/components/schemas/Concept/properties/status'
+        semanticTypes:
+          $ref: '#/components/schemas/Concept/properties/semanticTypes'
+        deprecated:
+          $ref: '#/components/schemas/Concept/properties/deprecated'
+        stage:
+          $ref: '#/components/schemas/Concept/properties/stage'
+        action:
+          const: 'merge'
+        date:
+          $ref: '#/components/schemas/HistoryEvent/properties/date'
+    Predecessor:
+      description: >-
+        A `merge` row of the history file, read from the concept that remains: its date, and the code that was merged
+        into it, as a list names it (only `code` where the release holds no concept of it).
       type: 'object'
       additionalProperties: false
       required: ['code', 'action', 'date']
@@ -6006,6 +6750,164 @@ components:
           uniqueItems: true
           items:
             type: 'string'
+    MapSet:
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version', 'target', 'rows']
+      properties:
+        id:
+          type: 'string'
+        version:
+          description: 'The NCIt release that carries the set; the release names no version of a set.'
+          type: 'string'
+        target:
+          description: 'The release''s word for the target (`GDC`, `ICDO3`).'
+          type: 'string'
+        targetVersion:
+          description: 'The target''s version as the release writes it; absent where it states none.'
+          type: 'string'
+        rows:
+          type: 'integer'
+          minimum: 0
+    MapsLeftOut:
+      type: 'object'
+      additionalProperties: false
+      required: ['rows', 'why']
+      properties:
+        target:
+          description: 'The release''s word for the terminology; absent where a row states none.'
+          type: 'string'
+        targetVersion:
+          type: 'string'
+        rows:
+          type: 'integer'
+          minimum: 1
+        why:
+          type: 'string'
+    MapSetAnswer:
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'set', 'notes', 'leftOut']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        set:
+          $ref: '#/components/schemas/MapSet'
+        notes:
+          description: >-
+            What the release leaves open and a reader of a mapped value has to know: whether the value is one to store
+            or a label to show, and whether letter case matters in the target system.
+          type: 'array'
+          items:
+            type: 'string'
+        notice:
+          description: 'Present where the set has no rows, which it says.'
+          type: 'string'
+        leftOut:
+          type: 'array'
+          items:
+            $ref: '#/components/schemas/MapsLeftOut'
+    MappedConcept:
+      description: >-
+        The NCIt concept of a mapping, as a list names it: A2's summary. Its code alone where the release holds no
+        concept of it.
+      type: 'object'
+      additionalProperties: false
+      required: ['code']
+      properties:
+        code:
+          type: 'string'
+        name:
+          $ref: '#/components/schemas/Concept/properties/name'
+        status:
+          $ref: '#/components/schemas/Concept/properties/status'
+        semanticTypes:
+          $ref: '#/components/schemas/Concept/properties/semanticTypes'
+        deprecated:
+          $ref: '#/components/schemas/Concept/properties/deprecated'
+        stage:
+          $ref: '#/components/schemas/Concept/properties/stage'
+    Mapping:
+      type: 'object'
+      additionalProperties: false
+      required: ['set', 'setVersion', 'target', 'concept', 'targetName']
+      properties:
+        set:
+          description: 'The id of the set the row is in.'
+          type: 'string'
+        setVersion:
+          $ref: '#/components/schemas/MapSet/properties/version'
+        target:
+          $ref: '#/components/schemas/MapSet/properties/target'
+        targetVersion:
+          $ref: '#/components/schemas/MapSet/properties/targetVersion'
+        concept:
+          $ref: '#/components/schemas/MappedConcept'
+        targetCode:
+          description: 'The target''s code as the release writes it; for GDC the field. Absent where it states none.'
+          type: 'string'
+        targetName:
+          description: 'The target''s term as the release writes it; for GDC the value.'
+          type: 'string'
+        relation:
+          description: 'The release''s word for the relation (`Has Synonym`, `Related To`); absent where it states none.'
+          type: 'string'
+        termType:
+          description: 'The release''s term type of the target''s term; absent where it states none.'
+          type: 'string'
+    MapList:
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'id', 'maps', 'total', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        id:
+          type: 'string'
+        maps:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Mapping'
+        total:
+          description: 'The number of mappings in the whole list, every page together.'
+          type: 'integer'
+          minimum: 0
+        next:
+          $ref: '#/components/schemas/ChildList/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+    ConceptMapList:
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'code', 'maps', 'total', 'setsWithheld', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        code:
+          type: 'string'
+        maps:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Mapping'
+        total:
+          description: 'The number of mappings in the whole list, every page together.'
+          type: 'integer'
+          minimum: 0
+        setsWithheld:
+          description: 'Whether the service was started without a set, whose rows are then not listed.'
+          type: 'boolean'
+        next:
+          $ref: '#/components/schemas/ChildList/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/ChildList/properties/nextCursor'
     ValueSetAnswer:
       type: 'object'
       additionalProperties: false
@@ -6602,6 +7504,176 @@ components:
           description: >-
             The cursor in `next`; null on the last page. It continues this list in this export only.
           type: ['string', 'null']
+    StoredValueRequest:
+      type: 'object'
+      additionalProperties: false
+      required: ['questions']
+      properties:
+        questions:
+          type: 'array'
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/StoredValueQuestion'
+    StoredValueQuestion:
+      type: 'object'
+      additionalProperties: false
+      required: ['dataElement', 'value']
+      properties:
+        dataElement:
+          description: 'Public id and version as the export writes them, compared as text: `1.0` is not `1`.'
+          type: 'object'
+          additionalProperties: false
+          required: ['id', 'version']
+          properties:
+            id:
+              type: 'string'
+              maxLength: 64
+            version:
+              type: 'string'
+              maxLength: 64
+        value:
+          type: 'string'
+          maxLength: 1000
+    StoredValueAnswer:
+      description: >-
+        What the stored values mean. Either `checkedAgainst` or `notChecked` is there.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'primaryConcept', 'results']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        checkedAgainst:
+          $ref: '#/components/schemas/CheckedAgainst'
+        notChecked:
+          description: >-
+            Why no reference was checked.
+          type: 'string'
+        primaryConcept:
+          description: >-
+            That the export does not state which concept of a meaning is the main one and which qualify it. This project
+            does not guess it, not even from the display order.
+          type: 'object'
+          additionalProperties: false
+          required: ['stated', 'note']
+          properties:
+            stated:
+              type: 'boolean'
+              const: false
+            note:
+              type: 'string'
+        results:
+          description: 'One per question of the request, at the same position.'
+          type: 'array'
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/StoredValueResult'
+      oneOf:
+        - required: ['checkedAgainst']
+        - required: ['notChecked']
+    AskedValueDomain:
+      description: >-
+        The value domain of the data element, in which the value was looked up. `valueCount` is how many values the
+        export lists in it, counted by this project. Where that is 0, no value can be found: the domain takes free
+        entries, or its values stand elsewhere, as `type` says in the export's words.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version', 'valueCount']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        type:
+          type: 'string'
+        valueCount:
+          type: 'integer'
+          minimum: 0
+    StoredValueResult:
+      oneOf:
+        - description: 'The domain lists the value once.'
+          type: 'object'
+          additionalProperties: false
+          required: ['question', 'outcome', 'valueDomain', 'permissibleValues']
+          properties:
+            question:
+              $ref: '#/components/schemas/StoredValueQuestion'
+            outcome:
+              const: 'found'
+            valueDomain:
+              $ref: '#/components/schemas/AskedValueDomain'
+            permissibleValues:
+              description: >-
+                The permissible value. The export gives it no identifier: the domain, the value and its meaning are what
+                names it.
+              type: 'array'
+              minItems: 1
+              maxItems: 1
+              items:
+                $ref: '#/components/schemas/PermissibleValue'
+        - description: 'The domain lists the value more than once.'
+          type: 'object'
+          additionalProperties: false
+          required: ['question', 'outcome', 'valueDomain', 'permissibleValues']
+          properties:
+            question:
+              $ref: '#/components/schemas/StoredValueQuestion'
+            outcome:
+              const: 'ambiguous'
+            valueDomain:
+              $ref: '#/components/schemas/AskedValueDomain'
+            permissibleValues:
+              description: 'All of them, in the export''s order, none preferred.'
+              type: 'array'
+              minItems: 2
+              items:
+                $ref: '#/components/schemas/PermissibleValue'
+        - description: 'The domain does not list the value.'
+          type: 'object'
+          additionalProperties: false
+          required: ['question', 'outcome', 'valueDomain']
+          properties:
+            question:
+              $ref: '#/components/schemas/StoredValueQuestion'
+            outcome:
+              const: 'no-such-value'
+            valueDomain:
+              $ref: '#/components/schemas/AskedValueDomain'
+            alike:
+              description: >-
+                Values of the domain that differ from the one asked for only in letter case or in blanks, in the
+                export's order, each once. They are another value, not an answer: whether one was meant is for the
+                caller to decide, who can ask again with it. Absent where there is none.
+              type: 'array'
+              minItems: 1
+              uniqueItems: true
+              items:
+                type: 'string'
+        - description: 'The export has no such data element, or not in this version.'
+          type: 'object'
+          additionalProperties: false
+          required: ['question', 'outcome']
+          properties:
+            question:
+              $ref: '#/components/schemas/StoredValueQuestion'
+            outcome:
+              const: 'unknown-data-element'
+            versions:
+              description: >-
+                The versions of this data element that the export has, in ascending order; absent where it has none of
+                them.
+              type: 'array'
+              minItems: 1
+              maxItems: 100
+              items:
+                type: 'string'
     PermissibleValuesPage:
       description: >-
         A page of the permissible values of a value domain. Either `checkedAgainst` or `notChecked` is there.
@@ -7205,8 +8277,8 @@ components:
           type: 'string'
     HierarchyRelease:
       description: >-
-        The NCIt release whose hierarchy gave `narrower` and `broader`, and against which the list of related elements
-        checked its concepts, with the licence of what comes from it.
+        The NCIt release whose hierarchy says what is narrower and broader, with the licence of what comes from it. The
+        list of related elements checked its concepts against it too.
       type: 'object'
       additionalProperties: false
       required: ['terminology', 'version', 'license']
@@ -7292,7 +8364,7 @@ components:
         it does not state is absent.
       type: 'object'
       additionalProperties: false
-      required: ['id', 'version', 'roles']
+      required: ['id', 'version', 'roles', 'primaryRoles']
       properties:
         id:
           type: 'string'
@@ -7310,6 +8382,213 @@ components:
           uniqueItems: true
           items:
             $ref: '#/components/schemas/ConceptRole'
+        primaryRoles:
+          description: >-
+            The `roles` in which the export marks the concept as the primary one; empty where none. Never `value
+            meaning`, whose concepts the export does not mark.
+          type: 'array'
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ConceptRole'
+    StatusesAsked:
+      type: 'array'
+      minItems: 1
+      maxItems: 50
+      uniqueItems: true
+      items:
+        type: 'string'
+        pattern: '^[^\x00-\x1f\x7f-\x9f]+$'
+        maxLength: 100
+    ItemKey:
+      description: >-
+        An item of the export, by public id and version.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+    MatchedUse:
+      description: >-
+        One use of a concept by a data element. A value meaning that stands for several stored values gives a use for each.
+      type: 'object'
+      additionalProperties: false
+      required: ['concept', 'match', 'role', 'item']
+      properties:
+        concept:
+          description: 'The concept used: the one asked for, or one below it.'
+          type: 'object'
+          additionalProperties: false
+          required: ['code']
+          properties:
+            code:
+              type: 'string'
+            name:
+              description: 'Its name in the release that `hierarchyOf` names; absent where that states none.'
+              $ref: '#/components/schemas/Concept/properties/name'
+        match:
+          description: >-
+            `exact`: the concept asked for. `narrower`: a concept below it in the hierarchy of the release.
+          type: 'string'
+          enum: ['exact', 'narrower']
+        role:
+          $ref: '#/components/schemas/ConceptRole'
+        item:
+          description: 'The object class, property, representation or value meaning that holds the concept.'
+          $ref: '#/components/schemas/ItemKey'
+        value:
+          description: >-
+            Of a value meaning: the permissible value with this meaning, as the data element's value domain lists it. It is
+            what a record stores. Absent for the other roles.
+          type: 'string'
+    UsageConcept:
+      description: >-
+        The concept asked for, as the release that `hierarchyOf` names holds it.
+      type: 'object'
+      additionalProperties: false
+      required: ['code', 'check']
+      properties:
+        code:
+          type: 'string'
+        check:
+          $ref: '#/components/schemas/ReferenceCheck'
+    UsingElement:
+      description: >-
+        A data element. The names and statuses are text as the export writes it; what it does not state is absent.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        workflowStatus:
+          type: 'string'
+        registrationStatus:
+          type: 'string'
+        valueDomain:
+          description: 'The value domain that lists its permissible values.'
+          $ref: '#/components/schemas/ItemKey'
+    UsageEntry:
+      description: >-
+        A data element version that uses the concept asked for or one below it, with the uses that matched. What the
+        export does not state is absent.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version', 'usesTotal', 'uses', 'allUses']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        workflowStatus:
+          type: 'string'
+        registrationStatus:
+          type: 'string'
+        valueDomain:
+          description: 'The value domain that lists its permissible values.'
+          $ref: '#/components/schemas/ItemKey'
+        usesTotal:
+          description: 'How many of its uses matched.'
+          type: 'integer'
+          minimum: 1
+        uses:
+          description: >-
+            The first 10 of them: those of the concept asked for, then those of narrower ones by code number, each by role, by
+            the item that holds it and by the stored value.
+          type: 'array'
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/MatchedUse'
+        allUses:
+          description: 'The path of the whole list; null where `uses` is the whole list.'
+          type: ['string', 'null']
+    UsagePage:
+      description: >-
+        A page of the data elements that use a concept or one below it.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'hierarchyOf', 'concept', 'includeDescendants', 'total', 'dataElements', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        hierarchyOf:
+          $ref: '#/components/schemas/HierarchyRelease'
+        concept:
+          $ref: '#/components/schemas/UsageConcept'
+        includeDescendants:
+          type: 'boolean'
+        roles:
+          description: 'The roles asked for; absent where every role was.'
+          type: 'array'
+          minItems: 1
+          maxItems: 4
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ConceptRole'
+        workflowStatus:
+          $ref: '#/components/schemas/StatusesAsked'
+        registrationStatus:
+          $ref: '#/components/schemas/StatusesAsked'
+        total:
+          $ref: '#/components/schemas/RegistryPage/properties/total'
+        dataElements:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/UsageEntry'
+        next:
+          $ref: '#/components/schemas/RegistryPage/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/RegistryPage/properties/nextCursor'
+    ElementUsesPage:
+      description: >-
+        A page of the uses of a concept, or of one below it, in one data element.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'hierarchyOf', 'concept', 'includeDescendants', 'dataElement', 'total', 'uses', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        hierarchyOf:
+          $ref: '#/components/schemas/HierarchyRelease'
+        concept:
+          $ref: '#/components/schemas/UsageConcept'
+        includeDescendants:
+          type: 'boolean'
+        roles:
+          description: 'The roles asked for; absent where every role was.'
+          type: 'array'
+          minItems: 1
+          maxItems: 4
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ConceptRole'
+        dataElement:
+          $ref: '#/components/schemas/UsingElement'
+        total:
+          $ref: '#/components/schemas/RegistryPage/properties/total'
+        uses:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/MatchedUse'
+        next:
+          $ref: '#/components/schemas/RegistryPage/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/RegistryPage/properties/nextCursor'
     ConceptUsesPage:
       description: >-
         A page of the data elements that use a concept. Either `checkedAgainst` or `notChecked` is there.
@@ -7320,8 +8599,8 @@ components:
         - 'license'
         - 'concept'
         - 'total'
-        - 'retiredArchived'
         - 'byRole'
+        - 'byWorkflowStatus'
         - 'otherwiseLabelled'
         - 'dataElements'
         - 'next'
@@ -7347,14 +8626,19 @@ components:
               $ref: '#/components/schemas/ReferenceCheck'
         role:
           $ref: '#/components/schemas/ConceptRole'
+        workflowStatus:
+          $ref: '#/components/schemas/StatusesAsked'
+        registrationStatus:
+          $ref: '#/components/schemas/StatusesAsked'
+        primary:
+          type: 'boolean'
+          const: true
         total:
           $ref: '#/components/schemas/RegistryPage/properties/total'
-        retiredArchived:
-          description: 'How many of `total` have the workflow status `RETIRED ARCHIVED`.'
-          type: 'integer'
-          minimum: 0
         byRole:
-          description: 'The data elements in each role, with `retired` applied and `role` not.'
+          description: >-
+            The data elements in each role, with the other filters applied and `role` not. With `primary`, those in
+            which the concept is primary in the role, so `value meaning` is 0.
           type: 'object'
           additionalProperties: false
           required: ['object class', 'property', 'representation', 'value meaning']
@@ -7363,10 +8647,26 @@ components:
             property: {type: 'integer', minimum: 0}
             representation: {type: 'integer', minimum: 0}
             value meaning: {type: 'integer', minimum: 0}
+        byWorkflowStatus:
+          description: >-
+            The data elements with each workflow status, by its text, with the other filters applied and
+            `workflowStatus` not. `none` counts those to which the export gives no workflow status. Each `value` can be
+            asked for as `workflowStatus`.
+          type: 'array'
+          items:
+            type: 'object'
+            additionalProperties: false
+            required: ['value', 'count']
+            properties:
+              value:
+                type: 'string'
+              count:
+                type: 'integer'
+                minimum: 1
         otherwiseLabelled:
           description: >-
             How many data elements name exactly this code only without a label of `NCI Thesaurus` or `CTCAE`: with none
-            or with another one. They are not in `total`, and `role` and `retired` do not change the number. A compound
+            or with another one. They are not in `total`, and no filter changes the number. A compound
             code that begins with this one, such as `C45255::+120`, is another code and is not counted.
           type: 'integer'
           minimum: 0

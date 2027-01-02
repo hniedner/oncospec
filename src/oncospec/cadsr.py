@@ -685,7 +685,13 @@ def _schemes_of(items: _Items) -> set[tuple[Json, Json]]:
 
 
 def _check_lists(items: _Items) -> None:
-    counts = {kind: len(_carried(items, kind)) for kind in _LISTED}
+    carried = {kind: _carried(items, kind) for kind in _LISTED}
+    for kind, values in carried.items():
+        if any(value[0] == 'none' for value in values):
+            raise BuildError(
+                f"{kind}: a data element carries 'none', the word by which a filter asks for those without"
+            )
+    counts = {kind: len(values) for kind, values in carried.items()}
     for kind, count in (counts | {'classification scheme': len(_schemes_of(items))}).items():
         if count > MAX_LISTED:
             raise BuildError(f'{kind}: the data elements carry {count} values, more than {MAX_LISTED}')

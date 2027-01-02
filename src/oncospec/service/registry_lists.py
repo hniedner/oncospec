@@ -106,6 +106,11 @@ class RegistryLists:
         """B7: the classification schemes the data elements of the current export are classified in."""
         return await self._answer(request, 'classificationSchemes')
 
+    async def values(self, read: Read, state: store.State, name: str) -> set[str]:
+        """The values of the list of statuses `name`, for a filter that takes them."""
+        entries = cast('list[dict[str, str]]', (await self._counted(read, state, name))[name])
+        return {entry['value'] for entry in entries}
+
     async def _answer(self, request: Request, name: str) -> Response:
         check_query(request, frozenset())
         async with within(self.reads, 'B7') as read:

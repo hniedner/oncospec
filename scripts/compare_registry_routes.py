@@ -377,7 +377,8 @@ def _check_list(run: Run, request: str, head: Json, counts: list[Json], total: i
     for number, page in enumerate(pages):
         held = cast('list[Json]', page.get('related', []))
         entries += held
-        expected = {**head, 'total': total, 'related': held}
+        hierarchy = {name: value for name, value in run.release.against(held).items() if name != 'note'}
+        expected = {**head, 'hierarchyOf': hierarchy, 'total': total, 'related': held}
         served = {name: value for name, value in page.items() if name not in {'next', 'nextCursor'}}
         found = differences(expected, served) + differences(
             min(rd.PAGE, total - number * rd.PAGE), len(held), '.pageSize'

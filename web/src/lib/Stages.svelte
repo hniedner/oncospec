@@ -51,7 +51,8 @@
 		}
 		const one = some.length === 1 && some[0]?.[1] === 1;
 		const told = listed(some.map(([stage, number]) => `${number.toLocaleString('en-US')} ${stage}`));
-		return `Left out: ${told} ${one ? 'concept' : 'concepts'} with at least one of the words.`;
+		const words = left.match === 'all' ? 'all of the words' : 'at least one of the words';
+		return `Left out: ${told} ${one ? 'concept' : 'concepts'} with ${words}.`;
 	});
 
 	/** Searches the same text again, in the place of this search. */

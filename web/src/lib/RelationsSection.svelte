@@ -186,7 +186,7 @@
 	];
 	const numberOf = (one: Group | undefined) => {
 		if (!one) return both ? total : undefined;
-		return one === 'data-elements' ? uses.all?.page.total : stated.number(one);
+		return one === 'data-elements' ? uses.all?.total : stated.number(one);
 	};
 	/** What was not read of each list, in words. */
 	let partly = $derived(
@@ -240,7 +240,10 @@
 		<div role="group" aria-label="Relations shown" class="row groups">
 			{#each groups as one (one.name)}
 				{const number = $derived(numberOf(one.of))}
-				{const empty = $derived(number === 0 && !(one.of === 'data-elements' && uses.all?.page.otherwiseLabelled))}
+				{const more = $derived(
+					one.of === 'data-elements' && (uses.all?.otherwiseLabelled ?? 0) + (children?.total ?? 0) > 0
+				)}
+				{const empty = $derived(number === 0 && !more)}
 				<button
 					type="button"
 					class="plain"
@@ -269,7 +272,7 @@
 			{#await import('./UsedBy.svelte')}
 				<p role="status">Loading the data elements…</p>
 			{:then { default: UsedBy }}
-				<UsedBy {release} {named} {uses} onretry={() => heading?.focus()} />
+				<UsedBy {release} {named} {uses} narrower={(children?.total ?? 0) > 0} onretry={() => heading?.focus()} />
 			{:catch}
 				<p role="alert">This part of the page did not come. Load the page again.</p>
 			{/await}

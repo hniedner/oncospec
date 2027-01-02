@@ -92,12 +92,12 @@ class Fake(a8.Fake):
         return sorted(self.held, key=lambda code: (-len(asked & self.held[code]), int(code[1:])))[:100]
 
     @override
-    def hit(self, code: str, asked: set[str]) -> Body:
+    def hit(self, code: str, asked: set[str], *, every: bool = False) -> Body:
         texts = self.texts(code)
         held = [(kind, value) for kind, value in texts if a8.split(value) & asked]
         kind, value = max(held, key=lambda text: len(a8.split(text[1]) & asked)) if held else texts[0]
         found = 'words-and-meaning' if held else 'meaning'
-        item = super().hit(code, asked)
+        item = super().hit(code, asked, every=every)
         return {**item, 'type': 'concept', 'found': found, 'matched': kind, 'text': value}
 
     def page(self, text: str, codes: list[str], offset: int, path: str) -> Body:

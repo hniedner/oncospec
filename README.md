@@ -13,16 +13,19 @@ types (A16), and the loaded states and the service's limits (P1, P5). For caDSR 
 versions (B2), its parts (value domain, data element concept, object class, property, value meaning) and what uses
 each (B3), the values of a value domain (B4), the concepts of parts and values checked against NCIt, the lists of
 contexts, statuses and classification schemes the export uses (B7), the data elements that use an NCIt concept (B6),
-and the data elements related to one, with their counts (B14). It also answers the search by words and meaning (S1,
-with `--meaning`). Six operations of the scope are not served yet: the maps of a concept to other terminologies (A10),
-completion of typed text (A15), a search for data elements by words or long name (B5), the use of a concept and its
-descendants in data elements (S4), finding the permissible value and concept of a stored value (S5), and the list of
-registry references that a release has retired or lacks (S7). There is no release yet. The milestones on GitHub hold the plan. This is an
-independent project; it is not an NCI service and holds no content of its own. Everything it serves is built from
-files that EVS and caDSR publish.
+also with every concept below it, each with what it uses and the value it stores (S4),
+and the data elements related to one, with their counts (B14). It answers the mappings that NCIt itself carries to GDC
+and to ICD-O-3 3.2 (A10), the search by words and meaning (S1, with `--meaning`), the use of a concept and of the
+concepts below it in data elements (S4), and what a stored value means: its permissible value, meaning and concepts (S5).
+Three operations of the scope are not served yet: completion of typed text (A15), a search for data elements by words or
+long name (B5), and the list of registry references that a release has retired or lacks (S7). There is no release yet.
+The milestones on GitHub hold the plan. This is an independent project; it is not an NCI service and holds no content of
+its own.
+Everything it serves is built from files that EVS and caDSR publish.
 
 ## Where things are
 
+- [`docs/ANSWERS.md`](docs/ANSWERS.md): searches that you can repeat, and what the labels in the answers mean.
 - [`spec/operations.yaml`](spec/operations.yaml): the catalogue of target operations, the
   rules for all of them and the stated exceptions. This is the scope.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md): what was decided, by whom and why, what is still to
@@ -133,8 +136,8 @@ service switches that off before loading it.
 **What the server needs for it.** At least 2 GB of memory of its own (`ONCOSPEC_SHARED_BUFFERS` in `.env` gives more),
 and as much again and more that the machine can keep files in: the vectors of a release are 3.6 GB. 256 MB of shared
 memory for the container, which `compose.yaml` sets; with the usual 64 MB the server can refuse its helpers, and
-searches get slower. About 5 GB of disk for each release that has an index, and as much again while one is made anew,
-because the old one stays until the next but one is made.
+searches get slower. About 5 GB of disk for each release that has an index, 10 GB from the second index of a release
+on (the one before is kept), and 5 GB more while one is made.
 
 Each loaded release needs its own index. One without it can only be searched by words (with `--search`), and so can one
 whose index was made by another model or for another build of the release: the log of the service says so at the start,
@@ -177,7 +180,7 @@ runs there, every role may connect to a new database and fill the disk with temp
 does not count, and the service refuses to serve one. On a server other projects share,
 every role may connect to their databases unless their owners withdraw it, which this project does not do for them.
 
-The store's table layout is 5 for NCIt (state format 4, #49; layouts 2 and 4 before it) and 5 for caDSR (#171; 3
+The store's table layout is 6 for NCIt (state format 4; 5 before it) and 7 for caDSR (state format 3, D56; 6
 before it), two layouts with numbers of their own. The routes read no other: a state loaded before answers 501
 `unreadable-layout`. An NCIt state is then rebuilt from its release file (with its history file) and loaded into a new
 database, and its search index made again (it belongs to one build); a caDSR state of the present format is loaded
@@ -203,6 +206,15 @@ uv run oncospec build ncit tests/fixtures/ncit/ncit-26.09d-fixture.owl data/stat
 uv run --env-file .env oncospec load data/states/ncit-26.09d-fixture-layout-5
 uv run --env-file .env oncospec activate ncit@26.09d
 ```
+
+**The mappings (A10)** are derived by `oncospec load` from the release's `Maps_To` values, which takes table layout 6
+for NCIt. A database that holds an NCIt state of layout 5 is answered 501 for it: load the same built state into a new
+database, as above (the built state does not change). `oncospec load` says on standard error
+when a set has no rows. To leave a set out of an installation, start the service with `--without-maps <id>`, once for
+each (`ncit-gdc`, `ncit-icdo3-3.2`), or set `ONCOSPEC_WITHOUT_MAPS` to the ids, separated by commas; the two add up,
+and a name that is no set's stops the start. The set is then not listed, its address answers as unknown, and a
+concept's maps leave its rows out and say so. The concept's full view (A2) and the search by property still hold the
+release's `Maps_To` values (docs/DECISIONS.md, D51).
 
 **The search index.** `uv run oncospec index <state-dir> <directory>` writes one file of
 [terminology-semantic-index](https://github.com/hniedner/terminology-semantic-index) with the names of a built NCIt
@@ -277,12 +289,13 @@ uv run python -m scripts.compare_registry_routes data/cadsr/2026-07-01/releasedC
   registry-routes.json --base-url http://127.0.0.1:8000
 ```
 
-S4's check runs the usage join on the two states, its query set fixed by rule, against a reading of the state files,
-timed against D5's 300 ms a page (the script's docstring has the rules; its run is in `docs/evidence/`):
+S4's check walks the use of concepts and of those below them through HTTP, for questions fixed by rule, against the
+state files, and times the pages with four callers at once (the script's docstring has the rules; its run is in
+`docs/evidence/`), with the service started on a database that holds both states:
 
 ```bash
-PGDATABASE=oncospec_full uv run --env-file .env python -m scripts.check_s4 \
-  data/states/ncit-26.09d data/states/cadsr-2026-07-01 s4.json
+uv run python -m scripts.check_s4 data/states/ncit-26.09d data/states/cadsr-2026-07-01 s4.json \
+  --base-url http://127.0.0.1:8000
 ```
 
 B6's check walks the data elements that use a concept through HTTP, for codes fixed by rule, against the same files
@@ -291,6 +304,23 @@ B6's check walks the data elements that use a concept through HTTP, for codes fi
 ```bash
 uv run python -m scripts.check_b6 data/states/ncit-26.09d data/states/cadsr-2026-07-01 b6.json \
   --base-url http://127.0.0.1:8000
+```
+
+S5's check asks what every value of every domain means through HTTP, and what is written otherwise or is not there,
+against the two states' files, and times the widest calls with four callers (the script's docstring has the rules; its
+run is in `docs/evidence/`), with the same service:
+
+```bash
+uv run python -m scripts.check_s5 data/states/ncit-26.09d data/states/cadsr-2026-07-01 s5.json \
+  --base-url http://127.0.0.1:8000
+```
+
+A10's check walks both map sets whole through HTTP against the built state's files, counts what is left out and times
+the widest reads with four callers (the script's docstring has the rules; its run is in `docs/evidence/`), with the
+service started on a database that holds the state:
+
+```bash
+uv run python -m scripts.check_a10 data/states/ncit-26.09d a10.json --base-url http://127.0.0.1:8000
 ```
 
 D5's check and the comparison with EVS's recordings run on that state (D13 records the result). They read
@@ -363,6 +393,61 @@ uv run python -m scripts.check_a8 data/states/ncit-26.09d a8.json --base-url htt
 
 `scripts.check_a8_filters`, called the same way, holds the narrowed searches to the files: by stage, status, property and
 value set. `scripts.check_s1_filters` does the same for the search by meaning, and needs a service that has it.
+
+## Changing to a new release
+
+Bring a new NCI Thesaurus or caDSR export in through a second database beside the one that serves. The old database is
+not changed, so you can go back to it. The example goes from `oncospec_full` to a new database `oncospec_26_10d`, with
+the release's `Thesaurus.owl` and history file in `data/ncit/26.10d/`, and keeps the caDSR export of 1 July 2026. Leave
+out `index-meaning` and `--meaning` if you do not search by meaning.
+
+```sh
+uv run oncospec build ncit data/ncit/26.10d/Thesaurus.owl data/states/ncit-26.10d \
+  --history data/ncit/26.10d/subset_cumulative_history_26.10d.zip
+# The new database, closed to all but the reader before anything is in it:
+docker compose exec -T postgres bash -c 'createdb -U "$POSTGRES_USER" oncospec_26_10d && psql -v ON_ERROR_STOP=1 \
+  -U "$POSTGRES_USER" -d oncospec_26_10d --set=loader="$POSTGRES_USER" --set=reader="$ONCOSPEC_READER_USER" \
+  --set=database=oncospec_26_10d -f /oncospec/reader.sql'
+# Load all that is to be served and make it current. Nobody reads this database yet.
+PGDATABASE=oncospec_26_10d uv run --env-file .env oncospec load data/states/ncit-26.10d
+PGDATABASE=oncospec_26_10d uv run --env-file .env oncospec activate ncit@26.10d
+PGDATABASE=oncospec_26_10d uv run --env-file .env oncospec load data/states/cadsr-2026-07-01
+PGDATABASE=oncospec_26_10d uv run --env-file .env oncospec activate cadsr@2026-07-01
+# The two search indexes; the second takes about 50 minutes:
+uv run oncospec index data/states/ncit-26.10d data/search
+PGDATABASE=oncospec_26_10d uv run --env-file .env oncospec index-meaning data/states/ncit-26.10d data/model
+# A second service, on the new database and another port. Its log must name no release as without an index.
+PGDATABASE=oncospec_26_10d uv run --env-file .env oncospec serve --port 8001 --search data/search --meaning data/model
+```
+
+In a second terminal, check the new service against the release file itself. Do this at a quiet hour: the two services
+share the reader role's connections ([`docs/COMMANDS.md`](docs/COMMANDS.md#changing-to-a-new-release)).
+
+```sh
+uv run python -m scripts.compare_release data/ncit/26.10d/Thesaurus.owl http://127.0.0.1:8001 \
+  compare-26.10d.json --workers 4
+```
+
+It holds for any release. `scripts/check_a4.py`, `check_a5.py`, `check_d5.py` and `compare_recordings.py`, shown above,
+compare with EVS's recordings of 26.09d and hold for that release only.
+
+When it ends without a difference, stop both services (Ctrl-C) and start on the new database:
+
+```sh
+PGDATABASE=oncospec_26_10d uv run --env-file .env oncospec serve --pages web/build --search data/search \
+  --meaning data/model
+```
+
+**Going back:** stop the service and start it with `PGDATABASE=oncospec_full` again. Once the new database is trusted,
+remove the old one. This cannot be undone.
+
+```sh
+docker compose exec -T postgres bash -c 'dropdb -U "$POSTGRES_USER" oncospec_full'
+```
+
+The same steps cure a release that was loaded wrongly (build it again into another directory) and are how old releases
+go: what you do not load into the new database goes with the old one. Their search files stay in `data/search` until you
+remove them, each with its `.sha256`.
 
 ## Sources of the specification
 

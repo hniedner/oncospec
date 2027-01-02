@@ -392,7 +392,9 @@ def test_a_search_of_current_names_the_pinned_url_with_its_query(
 # --- the pages ---
 
 
-def _walk(client: TestClient, url: str, text: str, filters: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+def _walk(
+    client: TestClient, url: str, text: str, filters: dict[str, Any] | None = None, *, match: str = 'any'
+) -> list[dict[str, Any]]:
     """Every page of the search at `url`, `next` followed, each held to the form of `next`, to the text asked and to
     the `filters` asked, if any."""
     pages: list[dict[str, Any]] = []
@@ -400,7 +402,7 @@ def _walk(client: TestClient, url: str, text: str, filters: dict[str, Any] | Non
     while following is not None and len(pages) < 5:
         body = answered(client, following)
         pages.append(body)
-        assert (body['q'], body['match']) == (text, 'any')
+        assert (body['q'], body['match']) == (text, match)
         if filters:
             assert body['filters'] == filters
         following = body['next']
@@ -408,7 +410,7 @@ def _walk(client: TestClient, url: str, text: str, filters: dict[str, Any] | Non
         if following is not None:
             split = urlsplit(following)
             assert (split.scheme, split.netloc, split.path) == ('', '', urlsplit(searching(text)).path)
-            asked = {'cursor': body['nextCursor'], 'match': 'any', 'q': text} | (filters or {})
+            asked = {'cursor': body['nextCursor'], 'match': match, 'q': text} | (filters or {})
             assert sorted(parse_qsl(split.query)) == sorted(parse_qsl(urlencode(asked, doseq=True)))
     assert following is None
     return pages
@@ -462,6 +464,52 @@ def test_a_page_is_named_after_a_full_one_only_where_hits_remain(
     assert [len(page['hits']) for page in _walk(client, searching(text), text)] == sizes
 
 
+# --- all words ---
+
+
+def test_with_all_the_answer_holds_the_concepts_with_every_word_in_one_name_and_says_so(
+    client: TestClient, shared_database: Database, release: Release
+) -> None:
+    """Given `gamma ray`, of which one concept has only the first word, when all words are asked, then the other two
+    are the answer, as the contract states, with `match` as asked, a `ranking` that says which way and a `total` that
+    counts them."""
+    index = _index(shared_database, release.index)
+
+    response = client.get(searching('gamma ray', match='all'))
+
+    assert response.status_code == 200, response.text
+    assert_conforms(response)
+    body = response.json()
+    assert (body['match'], body['total'], sorted(_codes(body))) == ('all', 2, ['C2', 'C5'])
+    assert body['ranking'] == index.ranking_of('all') != index.ranking
+    assert answered(client, searching('gamma ray'))['total'] == 3
+
+
+def test_with_all_words_that_stand_apart_in_the_names_of_one_concept_find_nothing(client: TestClient) -> None:
+    body = answered(client, searching('delta ray', match='all'))
+
+    assert (body['total'], body['hits'], body['next']) == (0, [], None)
+    assert 'C2' in _codes(answered(client, searching('delta ray')))
+
+
+def test_with_all_following_next_walks_every_hit_once_and_keeps_the_match(client: TestClient) -> None:
+    pages = _walk(client, searching('lump forty', match='all'), 'lump forty', match='all')
+
+    codes = [code for page in pages for code in _codes(page)]
+    assert sorted(codes) == sorted(LUMPS[:40])  # `lump` is in 45 names, `forty` in 40 of them
+    assert {page['total'] for page in pages} == {40}
+
+
+def test_with_all_a_text_of_more_than_64_words_is_refused_as_with_any(client: TestClient) -> None:
+    refused = [
+        assert_problem(client.get(searching(_words(65), match=match)), '/problems/invalid-request')['detail']
+        for match in ('any', 'all')
+    ]
+
+    assert refused == [refused[0]] * 2
+    assert '64 words' in refused[0]
+
+
 # --- the cursor ---
 
 
@@ -504,6 +552,17 @@ def test_a_cursor_of_another_list_continues_no_search(client: TestClient, issued
     assert client.get(searching('lump')).status_code == 200
 
     _ = _assert_refused(client.get(searching('lump', cursor=cursor)))
+
+
+@pytest.mark.parametrize(('issued', 'sent'), [('any', 'all'), ('all', 'any')])
+def test_a_cursor_continues_only_the_search_with_its_own_match(client: TestClient, issued: str, sent: str) -> None:
+    """Given a text of one word, which both ways find the same, when the cursor of one `match` is sent with the other,
+    then it is refused, and with its own it is followed."""
+    cursor = cursor_of(client, searching('lump', match=issued))
+
+    _ = _assert_refused(client.get(searching('lump', match=sent, cursor=cursor)))
+
+    assert client.get(searching('lump', match=issued, cursor=cursor)).status_code == 200
 
 
 def test_a_cursor_of_another_build_of_the_index_for_the_same_release_is_refused(
@@ -945,7 +1004,7 @@ INVALID_QUERIES: Final = {
     'no parameter': '',
     'no q': 'match=any',
     'no match': 'q=lump',
-    'another match': 'q=lump&match=all',
+    'another match': 'q=lump&match=phrase',
     'an empty match': 'q=lump&match=',
     'match in upper case': 'q=lump&match=ANY',
     'q twice': 'q=lump&q=lump&match=any',
@@ -1089,6 +1148,30 @@ def test_one_state_without_an_index_does_not_stop_the_search_of_another(
     with TestClient(create_app(search=directory, search_processes=1), follow_redirects=False) as running:
         assert answered(running, searching('gamma'))['total'] == 3
         _not_built(running.get(searching('gamma', SYNTHETIC_VERSION)), SYNTHETIC_VERSION)
+
+
+@pytest.mark.parametrize('searching_at_all', [True, False], ids=['--search', 'no --search'])
+def test_a_loaded_release_without_a_search_index_is_named_in_the_log_at_the_start(
+    loaded_release: State,
+    release: Release,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    searching_at_all: bool,
+) -> None:
+    """Given two loaded releases and a directory with the index of one, when the service starts, then the log names the
+    other, by words, as one that is not searched; a service that searches nothing names neither."""
+    del loaded_release
+    directory = tmp_path / 'index'
+    _ = search.build(release.state, directory)
+    app = create_app(search=directory, search_processes=1) if searching_at_all else create_app()
+
+    with caplog.at_level(logging.WARNING, logger='oncospec'), TestClient(app):
+        pass
+
+    said = [record.getMessage() for record in caplog.records if 'search index' in record.getMessage()]
+    missing = f'ncit@{SYNTHETIC_VERSION} has no search index: that release is not searched by words'
+    assert said == ([missing] if searching_at_all else [])
 
 
 def test_a_state_loaded_after_the_start_has_no_index_until_the_next(

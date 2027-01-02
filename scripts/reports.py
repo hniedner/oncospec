@@ -4,6 +4,8 @@ failures said, its exit status)."""
 
 import json
 import math
+import os
+import platform
 import statistics
 import sys
 from typing import TYPE_CHECKING
@@ -19,6 +21,12 @@ def finish(path: Path, report: dict[str, Any]) -> int:
     for failure in report['failures']:
         _ = sys.stderr.write(f'{failure}\n')
     return 1 if report['failures'] else 0
+
+
+def machine(start: tuple[float, ...], before: tuple[float, ...]) -> dict[str, Any]:
+    """The machine of a run, with its load averages at the start, before the timed part and now."""
+    load = {'start': list(start), 'before': list(before), 'after': list(os.getloadavg())}
+    return {'platform': platform.platform(), 'cpus': os.cpu_count(), 'load': load}
 
 
 def percentile(times: list[float], share: float) -> float:
