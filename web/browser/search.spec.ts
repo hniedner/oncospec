@@ -247,6 +247,18 @@ test('a search is headed by its text, names it in the title and says how it matc
 	await expect(main(page).getByText(wholeWords)).toBeVisible();
 });
 
+test('the page says how typed words are read: "IL-2" as "IL" and "2"', async ({ page }) => {
+	await page.goto(address('IL-2'));
+	const said = main(page).getByText(
+		'Letter case and accents make no difference, and signs separate words, so “IL-2” is searched as “IL” and “2”.'
+	);
+	await expect(said).toBeHidden();
+
+	await main(page).getByText('How is this ordered?').click();
+
+	await expect(said).toBeVisible();
+});
+
 test('the table holds the first 20 concepts in the order of the answer, without sorting or filter', async ({
 	page,
 	request

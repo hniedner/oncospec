@@ -1,4 +1,4 @@
-"""The search route (A8): the concepts with a word of a text in one of their names, best first, paged by cursor (X4).
+"""The search route (A8): the concepts with the words of a text in their names, best first, paged by cursor (X4).
 
 `oncospec.search` finds and orders them in the index file of the state, opened at the service's start; here are the
 request, the page's items (A4's, read from the content state) and the limits. The searches run in processes of their
@@ -70,6 +70,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from oncospec.search import Filters
+    from oncospec.search import WordMatch
     from oncospec.service.filters import Checked
     from oncospec.service.reads import Store
 
@@ -145,12 +146,12 @@ class Search:
         v: VersionParam,
         *,
         text: TextParam,
-        match: Annotated[Literal['any'], Query()],
+        match: Annotated[Literal['any', 'all'], Query()],
         cursor: CursorParam = None,
         narrowed: Narrowed,
     ) -> Response:
-        """A8: a page of the concepts of the state `t@v` with a word of `text` in one of their names that pass the
-        filters, best first."""
+        """A8: a page of the concepts of the state `t@v` with any word of `text` in their names, or all its words in
+        one name, as `match` asks, that pass the filters, best first."""
         check_query(request, _QUERY, REPEATED)
         until = asyncio.get_running_loop().time() + TIME_LIMITS['A8']
         async with within(self.reads, 'A8', until=until) as read:
@@ -163,7 +164,7 @@ class Search:
             raise ProblemError('search-not-built', detail, answer)
         search = _search_id(text, match, filters, index)
         offset = 0 if cursor is None else served_before(cursor, ('search', search), state, answer)
-        found = await self._found(index, text, offset, until, answer, filters=as_kept(filters))
+        found = await self._found(index, text, offset, until, answer, filters=as_kept(filters), match=match)
         if offset and offset >= found.total:
             raise ProblemError('invalid-request', NOT_ISSUED, answer)
         async with within(self.reads, 'A8', until=until, state=answer) as read:
@@ -181,7 +182,7 @@ class Search:
             'q': text,
             'match': match,
             'filters': filters,
-            'ranking': index.ranking,
+            'ranking': index.ranking_of(match),
             'hits': [{**item, 'matched': hit.kind} for item, hit in zip(items, found.hits, strict=True)],
             'total': found.total,
             'next': None if next_cursor is None else f'{asked}&cursor={next_cursor}',
@@ -189,14 +190,24 @@ class Search:
         }
         return tagged(request, body, read_headers(request, v, pinned))
 
-    async def _found(  # noqa: PLR0913 - the search's four parts, its end and what a problem names
-        self, index: Index, text: str, offset: int, until: float, answer: dict[str, str], *, filters: Filters
+    async def _found(  # noqa: PLR0913 - the search's five parts, its end and what a problem names
+        self,
+        index: Index,
+        text: str,
+        offset: int,
+        until: float,
+        answer: dict[str, str],
+        *,
+        filters: Filters,
+        match: WordMatch,
     ) -> Found:
         try:
             async with asyncio.timeout_at(until):
                 begin_by = until - (1 - WAIT) * TIME_LIMITS['A8']
                 processes = cast('SearchProcesses', self._processes)
-                found = await processes.search(index.path, text, (PAGE, offset), begin_by, until, filters=filters)
+                found = await processes.search(
+                    index.path, text, (PAGE, offset), begin_by, until, filters=filters, match=match
+                )
         except QueryError as error:
             raise ProblemError('invalid-request', f"the query's q cannot be searched: {error}", answer) from error
         except (TimeoutError, SearchError) as error:
@@ -211,6 +222,7 @@ class Search:
 
 
 def _search_id(text: str, match: str, filters: Checked, index: Index) -> str:
+    # `index.ranking` is that of `any` whatever `match` is, so `match` alone tells the two searches apart
     asked = json.dumps([text, match, filters, index.build_id, index.ranking], sort_keys=True).encode()
     return hashlib.sha256(asked).hexdigest()[:32]
 

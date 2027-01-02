@@ -780,8 +780,53 @@ def test_the_words_past_the_64th_are_counted_as_not_searched(words_index: Index)
     assert _everything(words_index, f'{others} word63 alpha beta') == Found(total=0, hits=(), words_not_searched=2)
 
 
+@pytest.mark.parametrize(
+    ('text', 'codes'),
+    [('gamma delta', ['C1', 'C2', 'C3']), ('eta beta', ['C4']), ('zeta gamma', [])],
+    ids=['in several names', 'one concept has them apart', 'only apart'],
+)
+def test_with_all_only_a_concept_with_every_word_in_one_name_is_found(
+    words_index: Index, text: str, codes: list[str]
+) -> None:
+    """Given a concept that has one word in one name and the other in another, when all words are asked, then it is not
+    among those found, though it is among those with any of them."""
+    found = words_index.search(text, limit=EVERY, offset=0, match='all')
+
+    assert (sorted(_codes(found)), found.total) == (codes, len(codes))
+    assert found.total < _everything(words_index, text).total
+
+
+def test_with_all_a_sign_separates_the_words_and_the_hit_names_the_name_that_holds_them(tmp_path: Path) -> None:
+    names = {'C1': ('Interleukin', 'IL-2 Receptor'), 'C2': ('Two',), 'C3': ('IL', 'Factor 2')}
+    state_dir = _state(tmp_path / 'release', names)
+    _ = build(state_dir, tmp_path / 'index')
+    index = _opened(tmp_path / 'index', _loaded(state_dir))
+
+    found = index.search('IL-2', limit=EVERY, offset=0, match='all')
+
+    assert [(hit.code, hit.kind) for hit in found.hits] == [('C1', 'P90')]
+
+
+def test_with_all_a_text_of_more_than_64_words_is_not_searched_and_says_how_many_are_too_many(
+    words_index: Index,
+) -> None:
+    text = ' '.join(['alpha'] * 66)
+
+    found = words_index.search(text, limit=EVERY, offset=0, match='all')
+
+    assert (found.total, found.hits, found.words_not_searched) == (0, (), 2)
+    assert words_index.search(' '.join(['alpha'] * 64), limit=EVERY, offset=0, match='all').total > 0
+
+
+def test_the_ranking_says_which_way_the_words_must_match(words_index: Index) -> None:
+    assert 'any word' in words_index.ranking_of('any')
+    assert words_index.ranking_of('any') == words_index.ranking
+    assert 'all words in one name' in words_index.ranking_of('all')
+    assert 'any word' not in words_index.ranking_of('all')
+
+
 def test_a_search_takes_a_text_a_page_and_filters_and_no_way_to_ask_for_meaning() -> None:
-    assert list(inspect.signature(Index.search).parameters) == ['self', 'text', 'limit', 'offset', 'filters']
+    assert list(inspect.signature(Index.search).parameters) == ['self', 'text', 'limit', 'offset', 'filters', 'match']
 
 
 def _removed(path: Path, _: Path) -> None:

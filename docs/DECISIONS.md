@@ -2262,3 +2262,21 @@ preferred names that another active concept also has did not find the concept ca
   searches by words at once, active concepts only, medians with and without: No 620 and 387 ms, Unknown 529 and 382,
   Other 487 and 483, Melanoma 343 and 301. The two sets ran one after the other, under unlike load; the times of S1 are measured again with
   the next full check.
+
+## D54 · A search by words asks for all of them first (2027-01-01)
+
+A search found the concepts with any of the words, and a sign splits a word, so "IL-2" found 16,710 concepts. With
+`word_match='all'` of `terminology-semantic-index` 1.1 a concept needs one name that holds every word. Measured on
+26.09d, ten hits, the middle of three runs, **on a Mac under a load of about 90**, so the times compare the ways and are
+no measure of speed: "IL-2" 216 concepts in 10 ms instead of 16,710 in 117 ms; "non-small cell lung cancer" 44 in 11 ms
+instead of 18,133 in 106 ms. In 2 of 30 texts `all` found nothing ("HER2/neu positive breast cancer", where the concept
+meant exists, and "5-FU toxicity", which is no concept of NCIt).
+
+- **The API takes `match=all` beside `any`** (A8). Words spread over several names do not count. Both refuse more than 64
+  words. The cursor of one is refused with the other.
+- **The page asks `all` first** for a text of several words, and `any` where that finds nothing, which it says. Where
+  `all` finds some, a link gives those with some of the words, so that every hit of `any` stays in reach
+  (`docs/CONCEPT-PAGE.md`, Search).
+- **The search by meaning stays:** the package's hybrid search has no `all`.
+- **Not done: `phrase`,** the words next to each other in their order. It finds a little less than `all` and lost one
+  more of the 30 texts ("anti-PD-1 antibody").

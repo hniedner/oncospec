@@ -37,7 +37,8 @@
 			document.querySelector<HTMLElement>('main h1')?.focus();
 		} else {
 			// The page of the search leads on to a concept where the text is the code of one.
-			await goto(searchPath(release, wanted, switches));
+			// Which words a concept has to have is chosen for one text, not for the next.
+			await goto(searchPath(release, wanted, { ...switches, some: false }));
 		}
 	}
 

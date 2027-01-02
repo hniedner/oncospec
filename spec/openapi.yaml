@@ -828,12 +828,16 @@ paths:
     get:
       operationId: 'searchConcepts'
       x-operation: 'A8'
-      summary: 'A page of the concepts with a word of a text in one of their names, best first.'
+      summary: 'A page of the concepts with the words of a text in their names, best first.'
       description: >-
-        A search by words. A concept is found where one of its names, its preferred name (`P108`) or a synonym (`P90`), holds
-        at least one of the words of `q`. Case and accents are set aside, and nothing else: words are compared whole
-        and as the release spells them, so `neoplasm` does not find `neoplasms`. Retired concepts are found too, and
-        say so.
+        A search by words. The names of a concept are its preferred name (`P108`) and its synonyms (`P90`). `match` says
+        which words of `q` a concept has to have. `any`: at least one of them, in any of its names. `all`: every one of
+        them in one and the same name, in whatever order; words spread over several names of a concept do not count.
+        Retired concepts are found too, and say so.
+
+        A word is a run of letters and digits. Case and accents are set aside, every sign other than a letter or digit
+        separates words, so `IL-2` is searched as `il` and `2` (a sign that never shows, such as a soft hyphen, counts as
+        not there). Words are compared whole and as the release spells them, so `neoplasm` does not find `neoplasms`.
 
         The match and the order are computed by this project, not published by the source: `ranking` names the
         package, its version and its rules. A name equal to `q` comes before the others, and among the concepts with such a name
@@ -844,7 +848,7 @@ paths:
         filters `stage`, `status`, `property` and `valueSet` must all hold where they are given; they narrow the search
         before its order, its total and its pages are made, and `filters` in the answer repeats them. A status, property or
         value set that the release does not have is `/problems/invalid-request`, never an empty answer. A text of more than 64 words is
-        `/problems/invalid-request`.
+        `/problems/invalid-request`, with either `match`.
 
         Few searches run at once. One that finds no free place, and still has none when a quarter of the operation's
         time limit has passed since the request began, or that has no answer within the whole, is
@@ -4208,11 +4212,11 @@ components:
       in: 'query'
       required: true
       description: >-
-        How the words must match, always said. `any`: at least one of them. Further values are added when they are
-        built; what a value means never changes.
+        How the words must match, always said. `any`: a concept has at least one of them in a name. `all`: one of its
+        names holds every one of them. Further values are added when they are built; what a value means never changes.
       schema:
         type: 'string'
-        enum: ['any']
+        enum: ['any', 'all']
     stage:
       name: 'stage'
       in: 'query'
@@ -5092,14 +5096,15 @@ components:
           description: 'The text as it was read.'
           type: 'string'
         match:
+          description: 'The `match` asked.'
           type: 'string'
-          enum: ['any']
+          enum: ['any', 'all']
         filters:
           $ref: '#/components/schemas/SearchFilters'
         ranking:
           description: >-
-            What computed the match and the order, in words: the package, its version, the way of matching, its
-            ranking and its rule for words. A text to show and to compare, not to parse.
+            What computed the match and the order, in words: the package, its version, the way of matching (`any word`
+            or `all words in one name`), its ranking and its rule for words. A text to show and to compare, not to parse.
           type: 'string'
         hits:
           type: 'array'
@@ -5108,8 +5113,9 @@ components:
             $ref: '#/components/schemas/SearchHit'
         total:
           description: >-
-            The number of concepts with at least one of the words in one of their names. It is no measure of how many
-            are of use: every word more finds more.
+            The number of concepts found: with `match=any`, those with at least one of the words in a name, where every
+            word more finds more; with `match=all`, those with a name that holds every word, where every word more finds
+            fewer. It is no measure of how many are of use.
           type: 'integer'
           minimum: 0
         next:
