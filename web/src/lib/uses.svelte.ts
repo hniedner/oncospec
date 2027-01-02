@@ -1,6 +1,6 @@
 import type { components } from './api-types';
 import type { Release } from './address';
-import { ProblemError, type Api } from './api.svelte';
+import { Asking, ProblemError, type Api } from './api.svelte';
 import { Growing } from './growing.svelte';
 
 type Schemas = components['schemas'];
@@ -38,11 +38,11 @@ export class Uses {
 	#last = 0;
 	/** The first read of all, which the button and the list share. */
 	#first: Promise<Listed> | undefined;
-	readonly #api: Api;
+	readonly asking: Asking;
 	readonly #from: string;
 
 	constructor(api: Api, release: Release, code: string) {
-		this.#api = api;
+		this.asking = new Asking(api);
 		this.#from = `/registry/data-elements?concept=${code}&terminology=${release.terminology}@${release.version}`;
 	}
 
@@ -91,8 +91,8 @@ export class Uses {
 
 	async #read(narrowed: string): Promise<Listed> {
 		const pageOf = ({ dataElements: items, total, next }: Page) => ({ items, total, next });
-		const page = await this.#api.read<Page>(this.#from + narrowed);
-		const pageAt = async (path: string) => pageOf(await this.#api.read<Page>(path));
+		const page = await this.asking.read<Page>(this.#from + narrowed);
+		const pageAt = async (path: string) => pageOf(await this.asking.read<Page>(path));
 		return { page, list: new Growing(pageOf(page), 100, pageAt) };
 	}
 }

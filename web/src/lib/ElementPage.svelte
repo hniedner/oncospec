@@ -90,7 +90,7 @@
 </div>
 
 {#if element.valueDomain && valueDomain?.valueCount}
-	<PermissibleValues {release} {item} domain={element.valueDomain} {api} />
+	<PermissibleValues {release} {item} {exported} domain={element.valueDomain} {api} />
 {/if}
 
 <section aria-labelledby="related">
@@ -102,6 +102,12 @@
 			{release}
 			{item}
 			{parts}
+			came={{
+				'object-class': read.objectClass.came,
+				property: read.property.came,
+				'value-domain': read.valueDomain.came
+			}}
+			{exported}
 			inDomain={Boolean(element.valueDomain)}
 			{api}
 			{choice}

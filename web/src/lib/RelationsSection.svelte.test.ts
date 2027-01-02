@@ -41,7 +41,7 @@ function section(view: Partial<TableAddress> = {}, next: string | null = null, t
 	const mount = () =>
 		render(RelationsSection, {
 			release,
-			concept: { code: 'C9', name: 'Anatomy' },
+			concept: { code: 'C9', name: 'Anatomy', stage: 'active' },
 			named: 'C9 Anatomy',
 			parents: { items: [item('C1', 'Zeta', 1, ...ofParent)], total: 1, next: null },
 			children: { items: [item('C2', 'Alpha', 0, ...ofChild)], total: next ? 2 : 1, next },
@@ -126,7 +126,7 @@ function large(view: Partial<TableAddress> = {}) {
 	const onview = vi.fn<(shown: TableAddress) => void>();
 	render(RelationsSection, {
 		release,
-		concept: { code: 'C9', name: 'Anatomy' },
+		concept: { code: 'C9', name: 'Anatomy', stage: 'active' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children: { items, total: 120, next: null },
@@ -148,7 +148,7 @@ test('while a list is read on again, neither its pages nor "Try again" are offer
 	});
 	render(RelationsSection, {
 		release,
-		concept: { code: 'C9', name: 'Anatomy' },
+		concept: { code: 'C9', name: 'Anatomy', stage: 'active' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children: { items: many(120), total: 121, next: '/more' },
@@ -206,7 +206,7 @@ test('a row that a further page brings takes its place in an order by type, with
 	const items = Array.from({ length: 60 }, (_, at) => item(`C${String(101 + at)}`, 'Member', 0, 'Finding'));
 	render(RelationsSection, {
 		release,
-		concept: { code: 'C9', name: 'Anatomy' },
+		concept: { code: 'C9', name: 'Anatomy', stage: 'active' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children: { items, total: 61, next: '/more' },
@@ -251,7 +251,7 @@ function filtered(children: { items: ReturnType<typeof item>[]; total: number; n
 		path === '/more' ? Promise.resolve(more as Response) : Promise.resolve(Response.json({ results: [] }));
 	render(RelationsSection, {
 		release,
-		concept: { code: 'C9', name: 'Anatomy' },
+		concept: { code: 'C9', name: 'Anatomy', stage: 'active' },
 		named: 'C9 Anatomy',
 		parents: { items: [], total: 0, next: null },
 		children,

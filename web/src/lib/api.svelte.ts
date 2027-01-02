@@ -52,6 +52,33 @@ export class Api {
 	}
 }
 
+/**
+ * The reads of a part that is kept for the way back (`way.ts`). Opened again, the part reads by the new page's `Api`, whose
+ * list of requests then names the part's former ones too.
+ */
+export class Asking {
+	#api: Api;
+	readonly #asked: string[] = [];
+
+	constructor(api: Api) {
+		this.#api = api;
+	}
+
+	read<T>(path: string): Promise<T> {
+		this.#asked.push(path);
+		return this.#api.read<T>(path);
+	}
+
+	by(api: Api): void {
+		if (api === this.#api) return;
+		this.#api = api;
+		api.asked.push(...this.#asked);
+	}
+}
+
+/** Whether a page of a list was refused since the list is of an export that is no longer the current one. */
+export const outdated = (error: unknown) => error instanceof ProblemError && error.type === '/problems/invalid-request';
+
 /** What `reading` gives, or nothing where the API answers with a problem of the type `type`. */
 export async function unless<T>(type: string, reading: Promise<T>): Promise<T | undefined> {
 	try {

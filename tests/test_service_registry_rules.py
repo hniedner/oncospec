@@ -444,7 +444,7 @@ def test_without_a_current_export_the_route_is_an_unknown_state(
 def test_an_export_in_another_table_layout_is_not_implemented(
     registry: TestClient, database: Database, route: Route, layout: int
 ) -> None:
-    """The service reads caDSR states of table layout 5."""
+    """The service reads caDSR states of table layout 6."""
     sql(database, f'update oncospec.states set layout = {layout}')  # noqa: S608
 
     body = assert_problem(registry.get(route.path), '/problems/unreadable-layout')

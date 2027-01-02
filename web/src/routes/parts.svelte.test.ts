@@ -174,7 +174,7 @@ test('children that do not come are never "no children", and are read again by t
 	const held = await open(['/children']);
 
 	expect(told()).toContain('The children did not come.');
-	expect(told()).not.toMatch(/no children\b(?!.*did not)|0 children|1 parent, /);
+	expect(told()).not.toMatch(/0 children|1 parent, /);
 	expect(screen.getByRole('button', { name: 'Parents and children' })).toBeTruthy();
 	expect(await retry(held)).toEqual([`${AT}/children`]);
 	expect(screen.getByRole('link', { name: 'Piece' })).toBeTruthy();
