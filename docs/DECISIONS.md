@@ -2065,6 +2065,7 @@ The owner decided that it belongs into the first version (D43). This entry says 
   pgvector's type of half precision, not tried here.
 - **Not in this version:** the filters `property` and `valueSet` (refused by name; status and value sets are in the
   index already), `semantic` alone, data elements, and access from other origins (D19's list stays as the owner set it).
+  (Note of 1 January 2027: since D45 the search by meaning has the filters `property` and `valueSet`.)
 - **How fast** (1 January 2027, the owner's Mac, NCIt 26.09d, 2 GB of `shared_buffers`, the package's version 1.1.0).
   **The owner's goal** (31 December 2026) is this: four people with pauses between their searches, on a computer that is
   not otherwise busy, get an ordinary question answered within one second. An ordinary question has up to 7 words; for
@@ -2097,7 +2098,8 @@ The owner decided that it belongs into the first version (D43). This entry says 
   and the service itself. Four searches at once keep twelve processes busy: about 8 cores and 16 GB for four people.
 - **After a restart of the database** the service counts every row of the index before it starts, which also brings the
   vectors into memory: ready after 6 s with an emptied disk cache, and the first search took 0.5 s. That count has a
-  limit of its own, two minutes.
+  limit of its own, two minutes. (Note of 1 January 2027: only a start of the service does this. After a restart of the
+  database alone, restart the service too.)
 - **On the disk** the index of 26.09d takes 4.5 GB, and making it took 39 to 53 minutes.
 - **Shared memory of the container:** at the usual 64 MB the server refuses helpers when dozens of searches run at once;
   the package then asks again without them, and none of 1,219 searches failed. 256 MB held 90 at once.
