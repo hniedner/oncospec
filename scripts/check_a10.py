@@ -12,7 +12,8 @@ concept's rows in the file's order. It does not use the loader's or the service'
 
 Against `oncospec serve` at `--base-url`, serving the release the directory's manifest names, each set is walked whole:
 for each target code of the files by `target`, and for the concepts with a row without one by `source`. A failure is an
-answer that is not 200; a walk whose rows are not the files' rows in their order, or whose total is not their number;
+answer that is not 200; a walk whose rows, each with the set and its two sides, are not the files' in their order, or
+whose total is not their number;
 a set whose `rows`, target or version, or whose `leftOut`, is not the files'; and states that do not name the two sets.
 
 The widest reads are fixed by rule from the files: the concept with the most rows in both sets (its maps), and for each
@@ -57,9 +58,9 @@ def _plain(text: str) -> str:
 
 
 class _Files:
-    """What the built state's concepts say: each set's rows, and the rows that are in none."""
+    """What the built state's concepts say: each set's rows, which name the set's two sides, and the rows in none."""
 
-    def __init__(self, state_dir: Path) -> None:
+    def __init__(self, state_dir: Path, release: str) -> None:
         self.rows: Final[dict[str, list[_Row]]] = {name: [] for name in SETS}
         self.left_out: Final[Counter[tuple[str | None, str | None]]] = Counter()
         self.versions: Final[dict[str, set[str]]] = {name: set() for name in SETS}
@@ -67,6 +68,15 @@ class _Files:
             concepts = [json.loads(line) for line in lines]
         for concept in sorted(concepts, key=lambda each: int(each['code'][1:])):
             self._read(concept)
+        for name, rows in self.rows.items():
+            version = self.target_version(name)
+            sides = {'set': name, 'setVersion': release, 'target': SETS[name][0]}
+            for row in rows:
+                row.update(sides, **({} if version is None else {'targetVersion': version}))
+
+    def target_version(self, name: str) -> str | None:
+        """The target's version: the set's own, or for GDC the one that its rows state, if they state one."""
+        return SETS[name][1] or next(iter(self.versions[name]), None)
 
     def _read(self, concept: dict[str, Any]) -> None:
         names = [entry['value'] for entry in concept['annotations'] if entry['code'] == 'P108']
@@ -95,7 +105,7 @@ def _is(word: str, asked: str | None, target: str | None, version: str | None) -
 def _served(items: list[dict[str, Any]]) -> list[_Row]:
     return [
         {'code': item['concept']['code'], 'name': item['concept'].get('name', '')}
-        | {name: value for name, value in item.items() if name not in {'concept', 'set'}}
+        | {name: value for name, value in item.items() if name != 'concept'}
         for item in items
     ]
 
@@ -151,12 +161,10 @@ class _Check:
         if status != http.HTTPStatus.OK:
             self.failures.append(f'{name}: HTTP {status} for the set')
             return
-        target, version = SETS[name]
+        target, _ = SETS[name]
         found = body['set']
         said = (found['target'], found.get('targetVersion'), found['rows'])
-        if version is None:  # GDC: the one version its rows state, if they state one
-            version = next(iter(self.files.versions[name]), None)
-        if said != (target, version, len(self.files.rows[name])):
+        if said != (target, self.files.target_version(name), len(self.files.rows[name])):
             self.failures.append(f'{name}: the set says {said[2]} rows of {said[0]} {said[1]}, not the files')
         left = Counter({(each.get('target'), each.get('targetVersion')): each['rows'] for each in body['leftOut']})
         if left != self.files.left_out:
@@ -174,14 +182,10 @@ class _Check:
 
     def widest(self) -> list[tuple[str, str, list[_Row]]]:
         """The widest reads: what chose each, its path and the rows it must serve."""
-        every = [{**row, 'set': name} for name, rows in self.files.rows.items() for row in rows]
+        every = [row for rows in self.files.rows.values() for row in rows]
         chosen: list[tuple[str, str, list[_Row]]] = []
         if code := _widest(every, 'code', 'code'):
-            expected = [
-                {member: value for member, value in row.items() if member != 'set'}
-                for row in every
-                if row['code'] == code
-            ]
+            expected = [row for row in every if row['code'] == code]
             path = f'/terminology/ncit@{self.release}/concepts/{code}/maps'
             chosen.append(('the concept with the most rows', path, expected))
         for name, rows in self.files.rows.items():
@@ -208,7 +212,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     start = os.getloadavg()
     state_dir = cast('Path', options.state_dir)
     release = json.loads((state_dir / 'manifest.json').read_text(encoding='utf-8'))['version']
-    files = _Files(state_dir)
+    files = _Files(state_dir, release)
     check = _Check(cast('str', options.base_url), files, release)
     check.states()
     sets = {name: check.whole(name) for name in SETS}

@@ -107,6 +107,7 @@ def _changing(part: str, change: Callable[[Body], object]) -> Callable[[str, int
 FAULTS: Final[dict[str, tuple[str, Callable[[Body], object], str]]] = {
     'a row left out': ('maps?target=invented_site', lambda body: body['maps'].pop(), 'or others'),
     'another term': ('maps?target=0000', lambda body: body['maps'][0].update(targetName='x'), 'or others'),
+    'a row of another set': ('maps?target=0000', lambda body: body['maps'][0].update(setVersion='x'), 'or others'),
     'a row without a code lost': ('maps?source=C900', lambda body: body['maps'].clear(), 'ncit-gdc, source C900'),
     'another total': ('maps?target=0000', lambda body: body.update(total=3), 'a total that is not the files'),
     'another count of the set': (
