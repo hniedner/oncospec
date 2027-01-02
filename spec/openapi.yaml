@@ -50,7 +50,7 @@ info:
     by public id and version as the export writes them; one the export lacks is `/problems/unknown-registry-item`. With
     no current export every one of them is `/problems/unknown-state`, without `state`. A data element's own fields are
     all in its full view, which names its data element concept and its value domain and does not embed them. The
-    registry routes grant no cross-origin access, nor does the search by meaning (S1).
+    registry routes grant no cross-origin access, nor do the routes under `/semantic` (S1, S5).
 
 
     Trace context (X13). A valid W3C Trace Context `traceparent` keeps its trace-id; a missing, invalid or repeated
@@ -2382,6 +2382,77 @@ paths:
           $ref: '#/components/responses/problemHead'
         '503':
           $ref: '#/components/responses/searchUnavailableHead'
+  '/semantic/values:resolve':
+    post:
+      operationId: 'resolveStoredValues'
+      x-operation: 'S5'
+      x-maxBodyBytes: 65536
+      summary: 'What stored values mean in the data elements they were collected with, many at once.'
+      description: >-
+        One result per question, at its position. A question is a data element, its version and a value as a data file
+        holds it. The value is looked up in the value domain of exactly that data element, in the caDSR export that is
+        current, and compared as it was sent, character by character: nothing is corrected, and no other version, data
+        element or domain is tried. `outcome` tells four cases apart: `found`; `ambiguous`, where the domain lists the
+        value more than once, each time with its own meaning, and the export does not say which one is meant;
+        `no-such-value`; and `unknown-data-element`, where the export lacks the data element or this version of it. A
+        value that the export gives an end date is found too, with that date.
+
+
+        Each reference to NCIt is checked against the release `terminology` names, or else against the one that is
+        current; `checkedAgainst` names it, and the replacements of a retired concept come from it. A replacement stands
+        beside the concept that the export names, never in its place. With no release current nothing is checked, and
+        `notChecked` says so. `terminology` naming a registry is `/problems/invalid-request`.
+
+
+        The bounds are those of `concepts:batchGet`, published at /platform/limits: more questions than `maxItems` is
+        `/problems/invalid-request` naming the bound, and a body of more bytes than `x-maxBodyBytes` is
+        `/problems/payload-too-large`. `/problems/invalid-request` naming the question's position (from 0), and never
+        echoing its texts, also answers a question that repeats an earlier one, one of another form (a value that is a
+        number, for one, since a stored value is text), a text longer than its `maxLength`, and a text with the
+        character U+0000 or a lone surrogate, which no export can hold. A control character such as a tab or a line
+        break is taken: some values have one. The checks run in this order and the first that fails answers: the media
+        type, the body's size, the body's form and questions, the query, then the states. The answer carries no `ETag`
+        and is never stored. The route grants no cross-origin access.
+      security:
+        - {}
+        - registryKey: []
+      parameters:
+        - $ref: '#/components/parameters/release'
+        - $ref: '#/components/parameters/traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoredValueRequest'
+      responses:
+        '200':
+          description: 'One result per question, with the export and the release they were read from.'
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoredValueAnswer'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '413':
+          $ref: '#/components/responses/problem'
+        '415':
+          $ref: '#/components/responses/problem'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
   '/openapi.json':
     get:
       operationId: 'getContract'
@@ -7147,6 +7218,176 @@ components:
           description: >-
             The cursor in `next`; null on the last page. It continues this list in this export only.
           type: ['string', 'null']
+    StoredValueRequest:
+      type: 'object'
+      additionalProperties: false
+      required: ['questions']
+      properties:
+        questions:
+          type: 'array'
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/StoredValueQuestion'
+    StoredValueQuestion:
+      type: 'object'
+      additionalProperties: false
+      required: ['dataElement', 'value']
+      properties:
+        dataElement:
+          description: 'Public id and version as the export writes them, compared as text: `1.0` is not `1`.'
+          type: 'object'
+          additionalProperties: false
+          required: ['id', 'version']
+          properties:
+            id:
+              type: 'string'
+              maxLength: 64
+            version:
+              type: 'string'
+              maxLength: 64
+        value:
+          type: 'string'
+          maxLength: 1000
+    StoredValueAnswer:
+      description: >-
+        What the stored values mean. Either `checkedAgainst` or `notChecked` is there.
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'primaryConcept', 'results']
+      properties:
+        state:
+          $ref: '#/components/schemas/RegistryState'
+        license:
+          $ref: '#/components/schemas/RegistryLicense'
+        checkedAgainst:
+          $ref: '#/components/schemas/CheckedAgainst'
+        notChecked:
+          description: >-
+            Why no reference was checked.
+          type: 'string'
+        primaryConcept:
+          description: >-
+            That the export does not state which concept of a meaning is the main one and which qualify it. This project
+            does not guess it, not even from the display order.
+          type: 'object'
+          additionalProperties: false
+          required: ['stated', 'note']
+          properties:
+            stated:
+              type: 'boolean'
+              const: false
+            note:
+              type: 'string'
+        results:
+          description: 'One per question of the request, at the same position.'
+          type: 'array'
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/StoredValueResult'
+      oneOf:
+        - required: ['checkedAgainst']
+        - required: ['notChecked']
+    AskedValueDomain:
+      description: >-
+        The value domain of the data element, in which the value was looked up. `valueCount` is how many values the
+        export lists in it, counted by this project. Where that is 0, no value can be found: the domain takes free
+        entries, or its values stand elsewhere, as `type` says in the export's words.
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version', 'valueCount']
+      properties:
+        id:
+          type: 'string'
+        version:
+          type: 'string'
+        longName:
+          type: 'string'
+        type:
+          type: 'string'
+        valueCount:
+          type: 'integer'
+          minimum: 0
+    StoredValueResult:
+      oneOf:
+        - description: 'The domain lists the value once.'
+          type: 'object'
+          additionalProperties: false
+          required: ['question', 'outcome', 'valueDomain', 'permissibleValues']
+          properties:
+            question:
+              $ref: '#/components/schemas/StoredValueQuestion'
+            outcome:
+              const: 'found'
+            valueDomain:
+              $ref: '#/components/schemas/AskedValueDomain'
+            permissibleValues:
+              description: >-
+                The permissible value. The export gives it no identifier: the domain, the value and its meaning are what
+                names it.
+              type: 'array'
+              minItems: 1
+              maxItems: 1
+              items:
+                $ref: '#/components/schemas/PermissibleValue'
+        - description: 'The domain lists the value more than once.'
+          type: 'object'
+          additionalProperties: false
+          required: ['question', 'outcome', 'valueDomain', 'permissibleValues']
+          properties:
+            question:
+              $ref: '#/components/schemas/StoredValueQuestion'
+            outcome:
+              const: 'ambiguous'
+            valueDomain:
+              $ref: '#/components/schemas/AskedValueDomain'
+            permissibleValues:
+              description: 'All of them, in the export''s order, none preferred.'
+              type: 'array'
+              minItems: 2
+              items:
+                $ref: '#/components/schemas/PermissibleValue'
+        - description: 'The domain does not list the value.'
+          type: 'object'
+          additionalProperties: false
+          required: ['question', 'outcome', 'valueDomain']
+          properties:
+            question:
+              $ref: '#/components/schemas/StoredValueQuestion'
+            outcome:
+              const: 'no-such-value'
+            valueDomain:
+              $ref: '#/components/schemas/AskedValueDomain'
+            alike:
+              description: >-
+                Values of the domain that differ from the one asked for only in letter case or in blanks, in the
+                export's order, each once. They are another value, not an answer: whether one was meant is for the
+                caller to decide, who can ask again with it. Absent where there is none.
+              type: 'array'
+              minItems: 1
+              uniqueItems: true
+              items:
+                type: 'string'
+        - description: 'The export has no such data element, or not in this version.'
+          type: 'object'
+          additionalProperties: false
+          required: ['question', 'outcome']
+          properties:
+            question:
+              $ref: '#/components/schemas/StoredValueQuestion'
+            outcome:
+              const: 'unknown-data-element'
+            versions:
+              description: >-
+                The versions of this data element that the export has, in ascending order; absent where it has none of
+                them.
+              type: 'array'
+              minItems: 1
+              maxItems: 100
+              items:
+                type: 'string'
     PermissibleValuesPage:
       description: >-
         A page of the permissible values of a value domain. Either `checkedAgainst` or `notChecked` is there.

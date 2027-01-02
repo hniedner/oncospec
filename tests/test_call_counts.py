@@ -53,6 +53,7 @@ SENT: Final[dict[str, tuple[int, str, str]]] = {
     f'{AT}/concepts:nearby': (4, '', 'codes=C1,C2'), f'{AT}/relationship-kinds': (4, '', ''),
     f'{AT}/concept-statuses': (4, '', ''), f'{AT}/semantic-types': (4, '', ''),
     f'{AT}/value-sets/{{id}}': (4, 'C3000', ''), f'{AT}/value-sets/{{id}}/members': (4, 'C3000', ''),
+    '/semantic/values:resolve': (7, '', ''),
     '/semantic/search': (54, '', 'q=heart&types=concept&mode=hybrid'),
     f'{REG}/data-elements/{{id}}@{{v}}': (3, '9001@1', 'view=full'),
     f'{REG}/data-elements/{{id}}/versions': (3, '9000@1', ''), f'{REG}/data-elements': (6, '', 'concept=C101'),
@@ -164,7 +165,11 @@ def _asked(client: TestClient, path: str, rows: int) -> None:
     _, key, asked = SENT[path]
     url = path.replace('{t}@{v}', f'ncit@{ncit.VERSION}').replace('{t}', 'ncit').replace('{code}', key)
     url = url.replace('{id}@{v}', key).replace('{id}', key.partition('@')[0])
-    if 'post' in _contract()['paths'][path]:
+    if path == '/semantic/values:resolve':
+        element = {'id': '9001', 'version': '1'}
+        asks = [{'dataElement': element, 'value': f'v{i}'} for i in range(1, rows + 1)]
+        answer = client.post(url, json={'questions': asks})
+    elif 'post' in _contract()['paths'][path]:
         answer = client.post(url, json={'codes': [f'C{int(asked) + i}' for i in range(1, rows + 1)]})
     else:
         answer = client.get(f'{url}?{asked}' if asked else url)

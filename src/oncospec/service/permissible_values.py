@@ -99,7 +99,8 @@ async def _release(
     return await continued(connection, asked, place.release, answer)
 
 
-def _value(value: dict[str, object], meaning: dict[str, object], release: Checked | None) -> dict[str, object]:
+def value_view(value: dict[str, object], meaning: dict[str, object], release: Checked | None) -> dict[str, object]:
+    """A permissible value with its dates and its meaning, the concepts of the meaning checked."""
     fields = shaped(value, {'value': 'VALIDVALUE', 'beginDate': 'PVBEGINDATE', 'endDate': 'PVENDDATE'})
     return {**cast('dict[str, object]', fields), 'meaning': meaning_view(meaning, release)}
 
@@ -153,7 +154,7 @@ class PermissibleValues:
             'valueDomain': {'id': public_id, 'version': version} | ({} if name is None else {'longName': name}),
             **against(found, begun=place is not None),
             'total': total,
-            'values': [_value(value, meaning, found) for value, meaning in values],
+            'values': [value_view(value, meaning, found) for value, meaning in values],
             'next': None if following is None else named_path(path, named, following),
             'nextCursor': following,
         }

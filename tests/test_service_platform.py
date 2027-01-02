@@ -235,8 +235,8 @@ def test_the_tag_is_the_sha_256_of_the_body_and_moves_when_a_state_is_made_curre
 def test_the_limits_list_exactly_the_built_operations_in_order_each_with_a_time_limit(client: TestClient) -> None:
     """Given the catalogue and the contract (the built operations are worked out from `spec/operations.yaml` and the
     `x-operation` values of `spec/openapi.yaml`), when the limits are read, then 200 JSON with one entry per built
-    operation, ordered by operation id, each exactly an `operation` and a positive `timeLimitSeconds`, and for A3
-    and A7, which take a batch in a body, also `maxItems` and `maxBodyBytes`."""
+    operation, ordered by operation id, each exactly an `operation` and a positive `timeLimitSeconds`, and for A3,
+    A7 and S5, which take a batch in a body, also `maxItems` and `maxBodyBytes`."""
     response = client.get(LIMITS)
 
     assert response.status_code == 200
@@ -245,7 +245,7 @@ def test_the_limits_list_exactly_the_built_operations_in_order_each_with_a_time_
     assert [entry['operation'] for entry in limits] == built_operations()
     assert len(limits) > 1
     for entry in limits:
-        bounds: set[str] = {'maxItems', 'maxBodyBytes'} if entry['operation'] in {'A3', 'A7'} else set()
+        bounds: set[str] = {'maxItems', 'maxBodyBytes'} if entry['operation'] in {'A3', 'A7', 'S5'} else set()
         assert set(entry) == {'operation', 'timeLimitSeconds'} | bounds
         assert isinstance(entry['timeLimitSeconds'], int | float)
         assert entry['timeLimitSeconds'] > 0

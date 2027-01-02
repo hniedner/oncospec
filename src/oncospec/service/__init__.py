@@ -1,14 +1,14 @@
-"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A10, A16 to A18, B2 to B4, B14, P1, P5, S1),
-as `spec/openapi.yaml` states them.
+"""The HTTP service: the built operations of `spec/operations.yaml` (A1 to A10, A16 to A18, B2 to B4, B14, P1, P5, S1,
+S5), as `spec/openapi.yaml` states them.
 
 Its parts: `problems` (every failure an RFC 9457 problem, D16), `middleware` (trace context, encoded slashes, CORS,
 internal errors, D17; the trace and the logger in `tracing`), `reads` (the reader role, the time limits, a read within
 its limit and the listing of states), `answers` (the parameters, the query check, caching and tags), `keys` (the body of
 a batch: its rules and bounds), and the routes by area, `terminology` (A1, A2), `batch` (A3), `hierarchy` (A4, A17,
 A18), `relationships` (A5), `kinds` (A6), `history` (A7), `search` (A8), `meaning` (S1), `value_sets` (A9),
-`closed_lists` (A16), `maps` (A10), `registry` (B2), `registry_parts` (B3), `permissible_values` (B4) and `related`
-(B14), these three with `references` (the concepts an item holds, checked), and `platform` (P1, P5); and `pages`, the
-web pages' built files, only when asked for.
+`closed_lists` (A16), `maps` (A10), `registry` (B2), `registry_parts` (B3), `permissible_values` (B4), `related`
+(B14) and `stored_values` (S5), these four with `references` (the concepts an item holds, checked), and `platform`
+(P1, P5); and `pages`, the web pages' built files, only when asked for.
 """
 
 import asyncio
@@ -28,6 +28,7 @@ from uvicorn.config import LOGGING_CONFIG
 
 from oncospec.maps import SETS as MAP_SETS
 from oncospec.service import batch
+from oncospec.service import stored_values
 from oncospec.service.closed_lists import ClosedLists
 from oncospec.service.concept_uses import PATH
 from oncospec.service.concept_uses import ConceptUses
@@ -203,6 +204,7 @@ def create_app(
         app.add_api_route(path, route, methods=['GET', 'HEAD'])
     app.add_api_route(batch.ROUTE, batch.Batch(reads).get_concepts, methods=['POST'])
     app.add_api_route(REPLACEMENTS, histories.get_replacements, methods=['POST'])
+    app.add_api_route(stored_values.ROUTE, stored_values.StoredValues(reads).resolve, methods=['POST'])
     if pages is not None:
         add_pages(app, pages)
     return app

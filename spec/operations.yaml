@@ -457,11 +457,15 @@ bridge:
   - id: S5
     title: Resolve a stored value to its permissible value, value meaning and concept
     form:
-      - POST /semantic/values:resolve
+      - POST /semantic/values:resolve?terminology=
     requests: [CRh-SSIS-04]
     mcp_tools: [get_concept_for_permissible_value, ground_value]
     scope: in
     source: derived
+    note: >-
+      Up to 100 questions a call, each a data element, its version and a value as a file holds it, compared exactly.
+      The export gives a permissible value no identifier and does not mark the main concept of a meaning; the answer
+      says so (docs/DECISIONS.md, D57).
   - id: S6
     title: Translate a value between two data elements' value domains
     form:

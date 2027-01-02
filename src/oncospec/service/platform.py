@@ -81,9 +81,9 @@ class Platform:
 
     async def list_limits(self, request: Request) -> Response:
         """P5: each built operation's time limit, by operation id, as the service holds its reads to it (X10), and
-        the bounds on the keys and the body of A3 and A7's replacements."""
+        the bounds on the number of keys or questions and on the body of A3, A7's replacements and S5."""
         check_query(request, frozenset())
-        bounds = {name: {'maxItems': MAX_ITEMS, 'maxBodyBytes': MAX_BODY} for name in ('A3', 'A7')}
+        bounds = {name: {'maxItems': MAX_ITEMS, 'maxBodyBytes': MAX_BODY} for name in ('A3', 'A7', 'S5')}
         limits = [
             {'operation': name, 'timeLimitSeconds': seconds, **bounds.get(name, {})}
             for name, seconds in sorted(TIME_LIMITS.items())

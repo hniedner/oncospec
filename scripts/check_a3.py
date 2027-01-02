@@ -123,20 +123,25 @@ class Answer:
 
 
 class PostingClient(Client):
-    """`check_a4.Client`'s kept-alive connection, for a GET or the POST of a batch, each answer with its headers."""
+    """`check_a4.Client`'s kept-alive connection, for a GET or a POST, each answer with its headers."""
 
     def send(self, path: str, codes: Sequence[str] | None = None) -> Answer:
+        """A GET, or the POST of a batch of `codes`."""
+        return self.ask(path, None if codes is None else {'codes': list(codes)})
+
+    def ask(self, path: str, body: _Body | None) -> Answer:
+        """A GET, or the POST of `body`."""
         try:
-            return self._send(path, codes)
+            return self._ask(path, body)
         except http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError:
             self.connection.close()  # the next request opens it again
-            return self._send(path, codes)
+            return self._ask(path, body)
 
-    def _send(self, path: str, codes: Sequence[str] | None) -> Answer:
-        content = None if codes is None else json.dumps({'codes': list(codes)}).encode()
-        headers = {} if codes is None else {'Content-Type': 'application/json'}
+    def _ask(self, path: str, body: _Body | None) -> Answer:
+        content = None if body is None else json.dumps(body).encode()
+        headers = {} if body is None else {'Content-Type': 'application/json'}
         started = time.perf_counter()
-        self.connection.request('GET' if codes is None else 'POST', f'{self.prefix}{path}', content, headers)
+        self.connection.request('GET' if body is None else 'POST', f'{self.prefix}{path}', content, headers)
         response = self.connection.getresponse()
         received = response.read()
         seconds = time.perf_counter() - started

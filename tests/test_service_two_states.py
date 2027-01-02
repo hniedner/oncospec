@@ -192,6 +192,8 @@ NOT_CRAWLED: Final = {
     ),
     '/terminology/{t}@{v}/concepts:replacements': 'a POST, never stored; two states: '
     + 'tests/test_service_replacements.py, test_current_reads_the_current_releases_rows_and_names_it',
+    '/semantic/values:resolve': 'a POST, never stored; two releases: tests/test_service_stored_values.py, '
+    + 'test_the_stages_and_replacements_are_those_of_the_release_named_in_checked_against',
 }
 """A contract path that the crawl of two releases cannot read, with the reason; its own pull request adds its two-states
 case."""
