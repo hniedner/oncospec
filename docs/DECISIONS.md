@@ -2403,6 +2403,9 @@ advisor agreeing):
   elements (B14) made one name mean two things. B14 keeps `retired=include`, which looks at `RETIRED ARCHIVED` alone.
 - **`primary=true`** keeps the data elements in which the export marks the concept as the primary one. The export does
   not mark the concepts of value meanings, so that role is refused with it.
+- **The lists of B6 were compared with the export's files** (`scripts/check_b6.py`, 2027-01-01, registry layout 7): 16
+  codes, each whole and narrowed in two ways, the widest with 19,002 data elements; no difference. The slowest list had
+  a 95th percentile of 61 ms (one caller, load 10; `docs/evidence/m3.1-b6-26.09d-2026-07-01.json`).
 - **A row of a mapping names both sides** (A10; CRh-EVS-05): set, version, target and, where stated, the target's
   version. The set says what the release leaves open (CRh-EVS-06): whether a value is one to store or a label to show,
   and whether letter case matters.
