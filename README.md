@@ -14,11 +14,11 @@ versions (B2), its parts (value domain, data element concept, object class, prop
 each (B3), the values of a value domain (B4), the concepts of parts and values checked against NCIt, the lists of
 contexts, statuses and classification schemes the export uses (B7), the data elements that use an NCIt concept (B6),
 and the data elements related to one, with their counts (B14). It answers the mappings that NCIt itself carries to GDC
-and to ICD-O-3 3.2 (A10), and the search by words and meaning (S1, with `--meaning`). Five operations of the scope are
-not served yet: completion of typed text (A15), a search for data elements by words or long name (B5), the use of a
-concept and its descendants in data elements (S4), finding the permissible value and concept of a stored value (S5),
-and the list of registry references that a release has retired or lacks (S7). There is no release yet. The milestones
-on GitHub hold the plan. This is an independent project; it is not an NCI service and holds no content of its own.
+and to ICD-O-3 3.2 (A10), the search by words and meaning (S1, with `--meaning`), and what a stored value means: its
+permissible value, meaning and concepts (S5). Four operations of the scope are not served yet: completion of typed
+text (A15), a search for data elements by words or long name (B5), the use of a concept and its descendants in data
+elements (S4), and the list of registry references that a release has retired or lacks (S7). There is no release yet.
+The milestones on GitHub hold the plan. This is an independent project; it is not an NCI service and holds no content of its own.
 Everything it serves is built from files that EVS and caDSR publish.
 
 ## Where things are
@@ -299,6 +299,15 @@ B6's check walks the data elements that use a concept through HTTP, for codes fi
 
 ```bash
 uv run python -m scripts.check_b6 data/states/ncit-26.09d data/states/cadsr-2026-07-01 b6.json \
+  --base-url http://127.0.0.1:8000
+```
+
+S5's check asks what every value of every domain means through HTTP, and what is written otherwise or is not there,
+against the two states' files, and times the widest calls with four callers (the script's docstring has the rules; its
+run is in `docs/evidence/`), with the same service:
+
+```bash
+uv run python -m scripts.check_s5 data/states/ncit-26.09d data/states/cadsr-2026-07-01 s5.json \
   --base-url http://127.0.0.1:8000
 ```
 

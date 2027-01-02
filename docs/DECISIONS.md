@@ -2379,3 +2379,28 @@ meant exists, and "5-FU toxicity", which is no concept of NCIt).
 - **The search by meaning stays:** the package's hybrid search has no `all`.
 - **Not done: `phrase`,** the words next to each other in their order. It finds a little less than `all` and lost one
   more of the 30 texts ("anti-PD-1 antibody").
+
+## D57 · What a stored value means: four outcomes, compared exactly (built to the advisor's conditions, 2027-01-01)
+
+S5 (`POST /semantic/values:resolve`, #231) takes up to 100 questions, each a data element, its version and a value as
+a data file holds it. Measured on the caDSR export of 1 July 2026 and NCIt 26.09d.
+
+- **The value is compared as it was sent.** A value that differs only in letter case or in blanks is another value:
+  the outcome is `no-such-value`, and `alike` names those the domain has. In 49 groups of a domain's values this is
+  the only difference, so taking one for the other could change a meaning.
+- **Four outcomes:** `found`, `ambiguous`, `no-such-value` and `unknown-data-element`. 486 values stand more than once
+  in their domain, up to 17 times and always with another meaning; all of them are given and none is preferred, also
+  where one has an end date. Where only the version is unknown, the versions that the export has are named.
+- **A domain without listed values:** 36,840 of the 79,835 data elements have one. The outcome is `no-such-value` too,
+  but `valueCount` is 0 and `type` says in the export's words what the domain is, so nobody reads it as a wrong value.
+- **What the source lacks.** A permissible value has no identifier, so its domain, its text and its meaning name it.
+  The main concept of a meaning is not marked: `primaryConcept` says so, and the display order is served and not read
+  as a rank.
+- **Replacements** of a retired concept are those of the release in `checkedAgainst`, as in B4, beside the concept and
+  never in its place.
+- **Bounds as in A3:** 100 questions and 65,536 bytes, both at `/platform/limits`, and no question twice. A value may
+  have 1,000 characters (the longest of the export has 255). Control characters are taken, since 58 values hold one.
+- **No new index and no other table layout.** One statement reads each domain that is asked for once. The largest has
+  7,016 values, the 100 largest together 75,417. The statement alone, on a Mac under a load of 9: 100 questions on the
+  largest domain 8 ms, and 22 ms with four times the values; on the 100 largest domains 62 ms, and 216 ms.
+- **No page yet.** The pages show what a value means from the data element's side (M3.1).
