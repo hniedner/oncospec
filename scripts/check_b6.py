@@ -7,18 +7,20 @@ Usage: python -m scripts.check_b6 <ncit-state-dir> <cadsr-state-dir> <report.jso
 
 The reference takes the uses from the export's `concept_usage.jsonl` (the lines marked as NCIt references), each data
 element's names and statuses from `data_elements.jsonl`, and the release's codes from `concepts.jsonl`. It reads
-neither `reference_queries` nor the service's code.
+neither `reference_queries` nor the service's code. A data element that names a code only in lines not so marked is
+counted in `otherwiseLabelled`.
 
 The codes are fixed by rule, from the files: for each role, the code that the most data elements use in it (a tie goes
-to the lower code number); the median of all used codes by how many data elements use each; and ten drawn from all used
-codes with the seed `SEED`.
+to the lower code number); the code with the most data elements in `otherwiseLabelled`; the median of all used codes by
+how many data elements use each; and ten drawn from all used codes with the seed `SEED`.
 
 Against `oncospec serve` at `--base-url`, serving the export and the release the two directories' manifests name (the
 export current, the release named in every request), each code's whole list is walked by `next`. A failure is an
 answer that is not 200; a data element missing, not expected, served twice, out of place or with other names,
-statuses or roles; a page whose `total`, `retiredArchived` or `byRole` is not the files', whose `nextCursor` does not
-agree with `next`, which names another export or release, or which says wrongly whether the release holds the code;
-and another number of pages than the list needs. The times of `--passes` further walks are reported, not judged.
+statuses or roles; a page whose `total`, `retiredArchived`, `byRole` or `otherwiseLabelled` is not the files', whose
+`nextCursor` does not agree with `next`, which names another export or release, or which says wrongly whether the
+release holds the code; and another number of pages than the list needs. The times of `--passes` further walks are
+reported, not judged.
 """
 
 from collections import Counter
@@ -29,6 +31,7 @@ import math
 import os
 import platform
 import random
+import re
 import sys
 from typing import TYPE_CHECKING
 from typing import Any
@@ -57,6 +60,7 @@ _FIELDS: Final = {
     'registrationStatus': 'REGISTRATIONSTATUS',
 }
 _PAGE: Final = 100
+_CODE: Final = re.compile(r'C[1-9][0-9]*')  # a code the route takes
 _LIST: Final = 'dataElements'
 
 type _Key = tuple[str, str]
@@ -82,10 +86,15 @@ class _Files:
     def __init__(self, ncit: Path, cadsr: Path) -> None:
         self.concepts: Final = frozenset(row['code'] for row in _lines(ncit / 'concepts.jsonl'))
         self.uses: Final[dict[str, dict[_Key, set[str]]]] = {}
+        named: dict[str, set[_Key]] = {}
         for line in _lines(cadsr / 'concept_usage.jsonl'):
+            element = cast('_Key', tuple(line['data_element']))
+            named.setdefault(line['code'], set()).add(element)
             if line['ncit']:
-                element = cast('_Key', tuple(line['data_element']))
                 self.uses.setdefault(line['code'], {}).setdefault(element, set()).add(line['role'])
+        self.otherwise: Final = Counter(
+            {code: len(elements - self.uses.get(code, {}).keys()) for code, elements in named.items()}
+        )
         self.elements: Final[dict[_Key, dict[str, str]]] = {
             (row['PUBLICID'], row['VERSION']): {name: row[tag] for name, tag in _FIELDS.items() if row.get(tag)}
             for row in _lines(cadsr / 'data_elements.jsonl')
@@ -108,6 +117,9 @@ class _Files:
         codes = sorted(self.uses, key=_number)
         counted = {code: Counter(role for roles in self.uses[code].values() for role in roles) for code in codes}
         picked = [(f'widest {role}', max(codes, key=lambda code: counted[code][role])) for role in ROLES]
+        others = sorted((code for code in +self.otherwise if _CODE.fullmatch(code)), key=_number)
+        if others:
+            picked.append(('widest otherwise labelled', max(others, key=self.otherwise.__getitem__)))
         by_count = sorted(codes, key=lambda code: len(self.uses[code]))
         picked.append(('median', by_count[len(by_count) // 2]))
         drawn = random.Random(SEED).sample(codes, min(DRAWN, len(codes)))  # noqa: S311 (a fixed draw, no secret)
@@ -160,6 +172,7 @@ class _Check:
             'total': len(expected),
             'retiredArchived': sum(item.get('workflowStatus') == _ARCHIVED for item in expected),
             'byRole': {role: sum(role in item['roles'] for item in expected) for role in ROLES},
+            'otherwiseLabelled': self.files.otherwise[code],
         }
         for number, answer in enumerate(answers, 1):
             where = f'{code}, page {number}'

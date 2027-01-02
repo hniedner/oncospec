@@ -47,6 +47,7 @@ from tests.service_support import cursor_of
 from tests.service_support import encoded
 from tests.service_support import parts_of
 from tests.service_support import rows_read
+from tests.service_support import sql
 from tests.service_support import with_query
 from tests.store_support import SYNTHETIC_VERSION
 from tests.store_support import load_current
@@ -385,6 +386,8 @@ def test_a_query_parameter_the_route_does_not_take_is_an_invalid_request(tree: T
 SLACK: Final = 10
 """Rows a page's read may hand back besides the page itself: the state, its date, the key."""
 SIZES: Final = (150, 600)
+LOOK: Final = 2
+"""The queries of one look for the loaded content's digest, by which the kept list is known."""
 
 
 @pytest.mark.parametrize('size', SIZES, ids=['N', '4N'])
@@ -393,8 +396,9 @@ def test_the_top_concepts_are_searched_for_once_and_every_later_read_costs_a_pag
 ) -> None:
     """Given N or 4N top concepts, the first with as many children and each other of the first page with two, when the
     list is read twice, then its second page, then with a cursor of no top concept, then only the first read makes the
-    search that reads every edge: one query more than a page of children takes. Each later read takes no more queries
-    than that page and hands the service at most a page and a few rows, none per item or child (D26)."""
+    search that reads every edge: beside it, the first read looks for the content's digest before and after it. Each
+    later read takes no more queries than a page of children and one look, and hands the service at most a page and a
+    few rows, none per item or child (D26)."""
     del reader
     roots = [f'C{100_000 + index}' for index in range(size)]
     counts = {roots[0]: size} | dict.fromkeys(roots[1:PAGE], 2)
@@ -421,9 +425,9 @@ def test_the_top_concepts_are_searched_for_once_and_every_later_read_costs_a_pag
     assert [item['childCount'] for item in first['topConcepts']] == [size] + [2] * (PAGE - 1)
     assert [item['code'] for item in second['topConcepts']] == roots[PAGE : 2 * PAGE]
     assert searching.count(size) == 1
-    assert len(searching) == a_list + 1
+    assert len(searching) == a_list + 1 + 2 * LOOK
     for later in (again, following, refused):
-        assert len(later) <= a_list
+        assert len(later) <= a_list + LOOK
         assert sum(later) <= PAGE + SLACK
 
 
@@ -478,3 +482,66 @@ def test_requests_that_come_together_make_one_search(
     assert {answer.status_code for answer in answers} == {200}
     assert len({answer.text for answer in answers}) == 1
     assert len(searches) == 1
+
+
+_EMPTIED: Final = 'drop schema state_1 cascade; truncate oncospec.states, oncospec.current restart identity'
+"""The store made anew: the next state loaded gets the same names and the same schema."""
+
+
+def _listed(response: Response) -> list[str]:
+    assert response.status_code == 200, response.text
+    return [concept['code'] for concept in response.json()['topConcepts']]
+
+
+def test_another_build_of_the_release_in_the_place_of_the_first_has_its_own_top_concepts(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given a running service that has listed the top concepts, when the store is emptied and another build of the
+    same release is loaded, whose schema gets the same name, then the list is that build's."""
+    del reader
+    _ = load_current(database, _build(tmp_path / 'first', klass('C1')))
+    other = _build(tmp_path / 'second', klass('C2') + klass('C3'))
+
+    with TestClient(create_app(), follow_redirects=False) as client:
+        before = _listed(client.get(top()))
+        sql(database, _EMPTIED)
+        _ = load_current(database, other)
+        after = _listed(client.get(top()))
+
+    assert (before, after) == (['C1'], ['C2', 'C3'])
+
+
+def test_a_release_replaced_while_its_top_concepts_are_found_is_not_answered_nor_kept_as_the_first(
+    database: Database, reader: Reader, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Given a first request for the top concepts, when another build is loaded in the store's place before they are
+    found, then the request is 503; and when the first build is loaded again, then the list is the first one's."""
+    del reader
+    first = _build(tmp_path / 'first', klass('C1'))
+    other = _build(tmp_path / 'second', klass('C2') + klass('C3'))
+    find = hierarchy.top_codes
+    replaced = False
+
+    def replace(build: Path) -> None:
+        sql(database, _EMPTIED)
+        _ = load_current(database, build)
+
+    async def meanwhile(connection: Connection, state: State) -> tuple[str, ...]:
+        nonlocal replaced
+        if not replaced:
+            replaced = True
+            await asyncio.to_thread(replace, other)
+        return await find(connection, state)
+
+    _ = load_current(database, first)
+    monkeypatch.setattr(hierarchy, 'top_codes', meanwhile)
+
+    with TestClient(create_app(), follow_redirects=False) as client:
+        during = client.get(top())
+        replace(first)
+        after = _listed(client.get(top()))
+
+    _ = assert_problem(during, '/problems/store-unavailable')
+    assert during.headers['retry-after'].isdigit()
+    assert_conforms(during)
+    assert after == ['C1']

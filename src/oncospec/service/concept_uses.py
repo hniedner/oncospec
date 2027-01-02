@@ -1,5 +1,6 @@
 """The data elements of the current caDSR export that use an NCIt concept (B6, D47): exactly that code, through the
-references the export marks as NCI Thesaurus's, 100 a page.
+references the export labels NCI Thesaurus or CTCAE (D52), 100 a page. The data elements that name the code only
+without such a label are numbered, not listed.
 
 The release the code is checked against is chosen as `references` says. It changes nothing in the list: a code the
 release lacks keeps its data elements, and the answer says that the release does not hold it.
@@ -143,6 +144,7 @@ class ConceptUses:
             'total': page.total,
             'retiredArchived': page.archived,
             'byRole': page.by_role,
+            'otherwiseLabelled': page.otherwise,
             'dataElements': shown,
             'next': None if following is None else _path(named, concept, role, retired, following),
             'nextCursor': following,

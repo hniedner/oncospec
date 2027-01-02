@@ -665,7 +665,7 @@ def expected_structured(role: str, *, alpha: Mapping[str, object] = ACTIVE) -> l
         held('C900003', source='CTCAE_CODE', **foreign),
         held(' C900001 ', check=alpha),
         held('C900002', 'unknown'),
-        held('C900002', 'CTCAE'),
+        held('C900002', 'CTCAE', check=merged),
         held('C900001', source=None, limits=['other-source'], check=alpha),
         held('C900003 ', source='CTCAE_CODE', **foreign),
     ]

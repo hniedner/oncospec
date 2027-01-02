@@ -116,6 +116,7 @@ class Search:
             }
         except SearchError as error:
             raise ServiceError(str(error)) from error
+        _name_unindexed(states, opened)
         self._indexes.update({digest: index for digest, index in opened.items() if index is not None})
 
     def holds(self, entry: store.Loaded) -> bool:
@@ -208,6 +209,14 @@ class Search:
             detail = "the query's q holds more than 64 words"
             raise ProblemError('invalid-request', detail, answer)
         return found
+
+
+def _name_unindexed(states: list[store.Loaded], opened: dict[str, Index | None]) -> None:
+    """The log names each loaded release that no index file was found for."""
+    for entry in states:
+        if opened[entry.manifest_sha256] is None:
+            source, version = entry.state.source, entry.state.version
+            LOG.warning('%s@%s has no search index: that release is not searched by words', source, version)
 
 
 def _search_id(text: str, match: str, filters: Checked, index: Index) -> str:

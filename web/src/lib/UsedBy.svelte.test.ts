@@ -241,3 +241,31 @@ test('Back brings the list back with its role, switch and added rows; a link fol
 	expect(pressed('All')).toBe('true');
 	expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(false);
 });
+
+test.each([
+	[
+		63,
+		[],
+		'63 data elements write the code C9 without saying that it is NCI Thesaurus’s, so they are not listed here.'
+	],
+	[
+		1,
+		[use(1, ['property'])],
+		'Another 1 data element writes the code C9 without saying that it is NCI Thesaurus’s, so it is not listed here.'
+	]
+])(
+	'data elements that name the code without the label are told (%i), also where none is listed',
+	async (number, all, told) => {
+		section(() => Response.json({ ...usesOf(all), otherwiseLabelled: number }));
+
+		await waitFor(() => {
+			expect(words(document.body)).toContain(told);
+		});
+		expect(screen.queryAllByRole('table')).toHaveLength(all.length);
+		const group = button(`Data elements (${String(all.length)})`);
+		expect(group.getAttribute('aria-disabled')).toBeNull();
+		await fireEvent.click(button(/^Parents and children/));
+		await fireEvent.click(group);
+		expect(group.getAttribute('aria-pressed')).toBe('true');
+	}
+);

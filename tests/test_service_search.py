@@ -1091,6 +1091,30 @@ def test_one_state_without_an_index_does_not_stop_the_search_of_another(
         _not_built(running.get(searching('gamma', SYNTHETIC_VERSION)), SYNTHETIC_VERSION)
 
 
+@pytest.mark.parametrize('searching_at_all', [True, False], ids=['--search', 'no --search'])
+def test_a_loaded_release_without_a_search_index_is_named_in_the_log_at_the_start(
+    loaded_release: State,
+    release: Release,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    searching_at_all: bool,
+) -> None:
+    """Given two loaded releases and a directory with the index of one, when the service starts, then the log names the
+    other, by words, as one that is not searched; a service that searches nothing names neither."""
+    del loaded_release
+    directory = tmp_path / 'index'
+    _ = search.build(release.state, directory)
+    app = create_app(search=directory, search_processes=1) if searching_at_all else create_app()
+
+    with caplog.at_level(logging.WARNING, logger='oncospec'), TestClient(app):
+        pass
+
+    said = [record.getMessage() for record in caplog.records if 'search index' in record.getMessage()]
+    missing = f'ncit@{SYNTHETIC_VERSION} has no search index: that release is not searched by words'
+    assert said == ([missing] if searching_at_all else [])
+
+
 def test_a_state_loaded_after_the_start_has_no_index_until_the_next(
     database: Database, reader: Reader, release: Release
 ) -> None:

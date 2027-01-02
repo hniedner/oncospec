@@ -74,6 +74,8 @@ def test_the_widest_code_of_each_role_the_median_and_the_drawn_are_walked_and_ag
     assert 'widest property' in chosen[PAGED]['chosen']
     assert (chosen[PAGED]['total'], chosen[PAGED]['pages'], chosen[PAGED]['n']) == (252, 3, 3)
     assert chosen[USED]['total'] == 5
+    [most] = [code for code, query in chosen.items() if 'widest otherwise labelled' in query['chosen']]
+    assert most == USED
 
 
 def _of(code: str, change: Callable[[Body], object]) -> Callable[[str, int, Body], tuple[int, Body]]:
@@ -94,6 +96,10 @@ FAULTS: Final[dict[str, tuple[Callable[[Body], object], str]]] = {
     'a cursor without a next page': (lambda body: body.update(nextCursor='x'), 'nextCursor does not agree'),
     'another export': (lambda body: body['state'].update(version='2026-01-01'), 'another export'),
     'another release': (lambda body: body['checkedAgainst'].update(version='1'), 'another release'),
+    'another number otherwise labelled': (
+        lambda body: body.update(otherwiseLabelled=0),
+        'otherwiseLabelled 0, the files 3',
+    ),
     'said to be absent': (lambda body: body['concept'].update(check={'stage': 'absent'}), 'says wrongly'),
 }
 

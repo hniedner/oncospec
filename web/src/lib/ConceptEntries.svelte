@@ -41,6 +41,7 @@
 				{:else if !check}
 					<span class="quiet">{system === 'unknown' ? 'terminology not stated' : system}</span>
 				{/if}
+				{#if check && system === 'CTCAE'}<span class="quiet">labelled CTCAE in caDSR</span>{/if}
 			</span>
 			{#if past}
 				<span class="next">

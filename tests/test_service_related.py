@@ -176,7 +176,11 @@ def _component(element: Element | None, role: str) -> Component:
     details = [] if element is None else element.findall('ConceptDetails/ConceptDetails_ITEM')
     marked = [each for each in details if each.findtext('PRIMARY_FLAG_IND') == 'Yes']
     primary = (marked[0].findtext('PREFERRED_NAME') or '').strip() if marked else None
-    ncit = bool(marked) and marked[0].findtext('ORIGIN') == NCIT and re.fullmatch(r'C\d+', primary or '') is not None
+    ncit = (
+        bool(marked)
+        and marked[0].findtext('ORIGIN') in {NCIT, 'CTCAE'}
+        and re.fullmatch(r'C\d+', primary or '') is not None
+    )
     listed = element.find('ConceptDetails') if element is not None else None
     concepts = [] if listed is None else concepts_of(role)(listed)
     return Component(_named(element), _trimmed_codes(details), primary or None, ncit, concepts)
@@ -472,7 +476,8 @@ class Row(TypedDict, total=False):
 
 class Export:
     """Writes data element rows whose parts keep one id for one content. A component is written as its concept codes:
-    `*` marks the primary one, `~` a code of another origin, `_` a blank the export writes beside the code."""
+    `*` marks the primary one, `~` a code of another origin, `^` one labelled CTCAE, `_` a blank the export
+    writes beside the code."""
 
     def __init__(self) -> None:
         self.ids: dict[str, str] = {}
@@ -484,9 +489,9 @@ class Export:
     def _concepts(self, codes: str) -> str:
         items = ''
         for place, token in enumerate(codes.split()):
-            origin = 'CTCAE' if '~' in token else NCIT
+            origin = 'NCI Metathesaurus' if '~' in token else 'CTCAE' if '^' in token else NCIT
             flag = 'Yes' if '*' in token else 'No'
-            code = token.rstrip('*~').replace('_', ' ')
+            code = token.rstrip('*~^').replace('_', ' ')
             items += (
                 f'<ConceptDetails_ITEM><PREFERRED_NAME>{code}</PREFERRED_NAME><ORIGIN>{origin}</ORIGIN>'
                 f'<EVS_SOURCE>NCI_CONCEPT_CODE</EVS_SOURCE><PRIMARY_FLAG_IND>{flag}</PRIMARY_FLAG_IND>'
@@ -1770,3 +1775,30 @@ def test_an_answer_is_one_the_contract_allows(
     schema = schemathesis.openapi.from_path(CONTRACT)  # pyright: ignore[reportUnknownMemberType]
     for response in responses:
         _ = schema[route]['GET'].validate_response(response)  # pyright: ignore[reportUnknownMemberType]
+
+
+def test_a_component_labelled_ctcae_is_ncits_in_the_hierarchy_and_named_in_its_group(
+    database: Database, reader: Reader, tmp_path: Path
+) -> None:
+    """Given an object class labelled CTCAE, then it is narrower than and broader than concepts as one labelled NCI
+    Thesaurus is, and a group of its primary concept names its concepts (D52)."""
+    del reader
+    parents, _ = load_releases(database, tmp_path)
+    export = Export()
+    domain = export.domain('listed', numbered(1, 2))
+    export.add(100, ('C900111*', PR), domain)
+    export.add(201, ('C900113*^', PR), domain)
+    export.add(202, ('C900111*^ C900500^', PR), domain)
+    load_export(database, tmp_path / 'export', *export.rows)
+    reading = Reading(rows_of(export.rows), parents)
+
+    with running_service() as client:
+        for ref in ('100@1', '201@1'):
+            assert_same_as_reading(client, reading, ref, retired=False)
+        groups = answered(client, '/registry/data-elements/100@1/related-groups')['objectClass']
+
+    assert [group['concept']['code'] for group in groups['narrower']['groups']] == ['C900113']
+    assert groups['samePrimary']['groups'][0]['concepts'] == [
+        {'code': 'C900111', 'name': 'C900111'},
+        {'code': 'C900500'},
+    ]

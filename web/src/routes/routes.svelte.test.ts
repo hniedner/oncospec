@@ -859,6 +859,16 @@ test('the results do not wait for the numbers of what is left out, which then st
 	});
 });
 
+test('a release whose index the service has not open says that, not that it has none', async () => {
+	const unbuilt = () => Promise.resolve(problem('search-not-built', 404));
+
+	await shown('q=kin', vi.fn(unbuilt));
+
+	expect(told()).toContain(
+		'The names of this release cannot be searched: the service has no search index of this release open.'
+	);
+});
+
 test.each([
 	['one of the requests fails', (stage: string) => stage === 'retired', 'internal-error', 500, false],
 	['the search by words is not built', () => true, 'search-not-built', 404, true]

@@ -73,11 +73,12 @@ apart below the tree, found by that name.
    "one of several alternatives", unless it stands in every member of the union and so always holds (four roles in
    26.09d). Only what the release states of the concept itself is shown, not what holds for it through its parents, and
    the page says so.
-   **Data elements** (#205) are a fifth group: those of caDSR's current export that name exactly this concept, with their
+   **Data elements** (#205) are a fifth group: those of caDSR's current export that name exactly this concept, labelled NCI Thesaurus or CTCAE (D52), with their
    statuses and what they use it as, 100 at a time, each a link. The export is named. All are listed at first, also
    those that caDSR has retired and archived; one button for each role and a switch for the retired ones narrow the list.
    The related data elements on a data element's own page start the other way round, with the retired ones left out.
-   The number on the button is read after the page stands and never holds it up. Without an export the group says so.
+   Data elements that write the code without such a label are not listed; their number is told (63 for C3099), and the
+   button can be pressed for that alone. The number on the button is read after the page stands and never holds it up. Without an export the group says so.
    Until the list of another role or of the switch is there, the one before stands with its buttons, so the focus stays
    on the pressed one; where it does not come, the page says so there and offers "Try again".
    "Every member" is every member that has a role: the API numbers the members and does not say how many there are.

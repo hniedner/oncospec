@@ -33,6 +33,7 @@ export function usesOf(all: Use[], listed = all, next: string | null = null): co
 			representation: count('representation'),
 			'value meaning': count('value meaning')
 		},
+		otherwiseLabelled: 0,
 		dataElements: listed,
 		next,
 		nextCursor: next && 'c'
