@@ -16,15 +16,19 @@ info:
     `deprecated` are projections of entries; all of them stay in
     `properties`. An entry's `type` is the label the release declares for its property; a property the release does
     not declare (in 26.09d `rdfs:label`, `rdfs:comment` and `owl:deprecated`) is typed by its local name. Nothing
-    is defaulted: what the release does not hold is absent, never null.
+    is defaulted but `stage`, which is this project's reading of the release: it says `active` of every concept that the
+    release does not mark as deprecated, obsolete or retired, also one without any status. What the release does not
+    hold is absent, never null.
     The closed lists of values (a concept's status, the source of a hierarchy) and the order of codes are those of the
     terminology named in `state`: another terminology may add values, and orders its codes its own way.
     A path is matched as decoded (`%40` reads as `@`), but one that holds an encoded slash (`%2F`) is
     `/problems/unknown-route`: an encoded slash never stands for a separator of the path.
 
 
-    Paging (X4). A list of A4, and the top concepts (A17), are read in pages of 100, a search (A8, S1) in pages of 20, by an opaque
-    cursor, and state their `total`. Parents, children and top concepts are ordered by code number; ancestors and descendants by depth, then code number; paths as
+    Paging (X4). A list of A4, and the top concepts (A17), are read in pages of 100, a search by words (A8) in pages of 20,
+    by an opaque cursor, and state their `total`. The search by meaning (S1) is read in pages of 20 too, but has no
+    number of matches: it states `offered`, how many hits its pages hold together, at most 100. Parents, children and top
+    concepts are ordered by code number; ancestors and descendants by depth, then code number; paths as
     `PathList` says. Its `next` and `nextCursor` name the next page and are null on the last
     one, so a list never ends silently. A cursor is bound to its list, its concept, the release read and, for
     descendants, its `maxDepth`, so a walk that began on `current` stays on that release. It is taken only as
@@ -832,8 +836,9 @@ paths:
       description: >-
         A search by words. A concept is found where one of its names, its preferred name (`P108`) or a synonym (`P90`), holds
         at least one of the words of `q`. Case and accents are set aside, and nothing else: words are compared whole
-        and as the release spells them, so `neoplasm` does not find `neoplasms`. Retired concepts are found too, and
-        say so.
+        and as the release spells them, so `neoplasm` does not find `neoplasms`. A word is a run of letters and digits.
+        Every other sign separates words, so `IL-2` is searched as the two words `il` and `2`, and `match=any` also
+        finds every name with a `2` of its own. Retired concepts are found too, and say so.
 
         The match and the order are computed by this project, not published by the source: `ranking` names the
         package, its version and its rules. A name equal to `q` comes before the others; how the rest is ordered is
@@ -4157,7 +4162,9 @@ components:
       name: 'view'
       in: 'query'
       required: false
-      description: '`summary` (the default): code, name, status, semantic types, deprecated. `full`: also every annotation.'
+      description: >-
+        `summary` (the default): code, name, status, semantic types, deprecated, and `stage`, this project's reading.
+        `full`: also every annotation.
       schema:
         $ref: '#/components/schemas/View'
     valueSet:
@@ -4238,7 +4245,9 @@ components:
       description: >-
         Keeps the concepts that have this property, as a P code of the release (`P363`), or have it with exactly this value,
         letter case included, after the first colon (`P363:Malignant`). A value has at most 200 characters; longer ones
-        cannot be searched for.
+        cannot be searched for. Only what stands on the concept itself is read. A property that a release writes only
+        as a note on another entry (a name, a definition or a mapping), such as Term Source (`P384`) in NCIt 26.09d,
+        finds nothing: a `total` of 0 then does not say that no concept has it.
       schema:
         $ref: '#/components/schemas/PropertyFilter'
     searchedValueSet:
@@ -5107,8 +5116,8 @@ components:
             $ref: '#/components/schemas/SearchHit'
         total:
           description: >-
-            The number of concepts with at least one of the words in one of their names. It is no measure of how many
-            are of use: every word more finds more.
+            The number of concepts with at least one of the words in one of their names that pass the filters. It is no
+            measure of how many are of use: every word more finds more.
           type: 'integer'
           minimum: 0
         next:

@@ -2,7 +2,7 @@
 says each of many codes was merged into, by the rules of every batch (`keys`).
 
 A code is answered where the release holds a concept or a history row of it; where it holds rows alone, the concept
-is the code alone, as an item of A4 is, and a batch's result has no `active`. A state built without the history file
+is the code alone, as an item of A4 is, and a batch's result has no `stage`. A state built without the history file
 answers `history-not-published` for every code. Edits are not in the file (the owner's choice, #48), and the history
 says so.
 """

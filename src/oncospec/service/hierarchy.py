@@ -4,9 +4,9 @@ several (A18), which are not paged.
 
 A list's answer names its content state (X1), carries the licence statement (X8) and its total, and names the next
 page by a path pinned to the release read and by the bare cursor, both null on the last page. An item is A2's summary
-of its concept with `active` (true exactly when the release does not mark it `owl:deprecated`, D23), or its code alone
-where the state holds no concept of it; parents and children add their edges and, as a top concept does, the number of
-their children (`childCount`); ancestors and descendants their depth.
+of its concept, its `stage` among it (D45), or its code alone where the state holds no concept of it; parents and
+children add their edges and, as a top concept does, the number of their children (`childCount`); ancestors and
+descendants their depth.
 A page of paths holds each path's codes, from the concept up, and every concept on them once, as such an item with
 its `childCount`.
 

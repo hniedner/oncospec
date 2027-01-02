@@ -95,8 +95,10 @@ only on a quiet machine; its row counts do not depend on load.
   address but this machine's, and no library leaves a file to be sent. What a library would send by itself, and
   without a file, it cannot see, so each new version of ONNX Runtime is looked at again.
 - **An index by meaning is checked for what is missing, not for what was changed.** Lost rows or tables stop the start.
-  Changed numbers of a vector are not noticed and rank wrongly; a changed code of a concept is refused when it is found
-  (503). Only the loader's role can write there.
+  Changed numbers of a vector are not noticed and rank wrongly. A changed code of a concept is not refused. A code that
+  the release lacks is shown alone at its place (200), and the log says so. A code changed into another concept's code is
+  not noticed: that concept's name and stage stand beside the found text of the first, and nothing is logged. Only the
+  loader's role can write there.
 - **The texts that are searched stand in the access log,** of A8 and of S1, since they are part of the address. People
   may type a description of a patient. Whoever runs the service for others decides how long that log is kept.
 - **The database's image** in `compose.yaml` is pgvector's, not the official one of PostgreSQL, also for who never
