@@ -2348,10 +2348,10 @@ preferred names that another active concept also has did not find the concept ca
   slower without pauses than the one of D44, that was the load. A first try of this comparison is not counted: a third
   server had used up the connections the reader role may have.
 
-## D54 · A search by words asks for all of them first (supervisor, 2027-01-01)
+## D54 · A search by words asks for all of them first (owner, 2027-01-01)
 
-This is the supervisor's decision, put to the owner on 2027-01-01, 21:25 PST; the answer is open. It is easy to take
-back: the page's first question is one line, and the API keeps both ways.
+The owner said yes to it on 2027-01-01, 21:31 PST, with its cost named: a concept whose words are spread over two names,
+or a text with a misspelled word, is found one link further on. In 2 of the 30 texts measured below no concept had all.
 
 A search found the concepts with any of the words, and a sign splits a word, so "IL-2" found 16,710 concepts. With
 `word_match='all'` of `terminology-semantic-index` 1.1 a concept needs one name that holds every word. Measured on
