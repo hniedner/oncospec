@@ -58,18 +58,25 @@ _PRIMARY: Final = {
 
 _FOLDED: Final = r"""lower(regexp_replace({} collate "pg_c_utf8", '\s', '', 'g'))"""
 """A text without its blanks and its letter case, by Unicode's rules whatever the database's locale is."""
-_ELEMENTS: Final = """select e.domain_id, e.domain_version, d.document->>'LongName', d.document->>'ValueDomainType',
-    (select count(*) from "{schema}".permissible_values p
-        where p.value_domain_id = e.domain_id and p.value_domain_version = e.domain_version),
-    case when e.public_id is null then array(select other.version from "{schema}".data_elements other
-        where other.public_id = a.id order by other.version::numeric, other.version) end
+_ELEMENTS: Final = """with asked as materialized (
+    select a.place, a.id, e.public_id, e.document->'VALUEDOMAIN'->>'PublicId' as domain_id,
+        e.document->'VALUEDOMAIN'->>'Version' as domain_version
     from unnest($1::text[], $2::text[]) with ordinality a(id, version, place)
-    left join lateral (select public_id, document->'VALUEDOMAIN'->>'PublicId' as domain_id,
-            document->'VALUEDOMAIN'->>'Version' as domain_version
-        from "{schema}".data_elements held where held.public_id = a.id and held.version = a.version) e on true
-    left join "{schema}".value_domains d on d.public_id = e.domain_id and d.version = e.domain_version
-    order by a.place"""
-# One row for each question: the element's domain with the number of its values, or the versions the element has.
+    left join "{schema}".data_elements e on e.public_id = a.id and e.version = a.version
+), domains as materialized (
+    select each.*, d.document->>'LongName' as name, d.document->>'ValueDomainType' as type,
+        (select count(*) from "{schema}".permissible_values p
+            where p.value_domain_id = each.domain_id and p.value_domain_version = each.domain_version) as held
+    from (select distinct domain_id, domain_version from asked where public_id is not null) each
+    left join "{schema}".value_domains d on d.public_id = each.domain_id and d.version = each.domain_version
+)
+select domain_id, domain_version, name, type, held,
+    case when public_id is null then array(select other.version from "{schema}".data_elements other
+        where other.public_id = asked.id order by other.version::numeric, other.version) end
+from asked left join domains using (domain_id, domain_version)
+order by place"""
+# One row for each question: the element's domain with the number of its values, or the versions the element has. Each
+# domain is counted once, however many questions ask for it.
 _VALUES: Final = r"""with asked as materialized (
     select place, domain_id, domain_version, value, FOLDED(value) as folded
     from unnest($1::text[], $2::text[], $3::text[]) with ordinality a(domain_id, domain_version, value, place)

@@ -2410,9 +2410,10 @@ paths:
         echoing its texts, also answers a question that repeats an earlier one, one of another form (a value that is a
         number, for one, since a stored value is text), a text longer than its `maxLength`, and a text with the
         character U+0000 or a lone surrogate, which no export can hold. A control character such as a tab or a line
-        break is taken: some values have one. The checks run in this order and the first that fails answers: the media
-        type, the body's size, the body's form and questions, the query, then the states. The answer carries no `ETag`
-        and is never stored. The route grants no cross-origin access.
+        break is taken: some values have one. A member given twice in the body is refused without a position. The checks
+        run in this order and the first that fails answers: the media type, the body's size, the body's form and
+        questions, the query, then the states. The answer carries no `ETag` and is never stored. The route grants no
+        cross-origin access.
       security:
         - {}
         - registryKey: []

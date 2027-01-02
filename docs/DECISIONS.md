@@ -2386,8 +2386,8 @@ S5 (`POST /semantic/values:resolve`, #231) takes up to 100 questions, each a dat
 a data file holds it. Measured on the caDSR export of 1 July 2026 and NCIt 26.09d.
 
 - **The value is compared as it was sent.** A value that differs only in letter case or in blanks is another value:
-  the outcome is `no-such-value`, and `alike` names those the domain has. In 49 groups of a domain's values this is
-  the only difference, so taking one for the other could change a meaning.
+  the outcome is `no-such-value`, and `alike` names those the domain has. In 57 groups of a domain's values this is
+  the only difference, and in 36 of them the meanings differ.
 - **Four outcomes:** `found`, `ambiguous`, `no-such-value` and `unknown-data-element`. 486 values stand more than once
   in their domain, up to 17 times and always with another meaning; all of them are given and none is preferred, also
   where one has an end date. Where only the version is unknown, the versions that the export has are named.

@@ -23,6 +23,7 @@ from tests.service_support import CONTRACT
 from tests.service_support import administer
 from tests.service_support import answered
 from tests.service_support import assert_problem
+from tests.service_support import contract
 from tests.store_support import FIXTURE_VERSION
 from tests.store_support import SYNTHETIC_VERSION
 from tests.store_support import load_current
@@ -258,6 +259,7 @@ OTHER_VALUES: Final = [
     'Grade3',
     'Gra de 3',
     'Grade\t3',
+    'Grade\u00a03',
     'Grade\n3',
     'Grade 3\n',
 ]
@@ -474,6 +476,14 @@ def test_texts_of_exactly_their_longest_length_are_taken(client: TestClient) -> 
     [result] = results(client, asked('i' * 64, '\u00e9' * 1000, 'v' * 64))
 
     assert result['outcome'] == 'unknown-data-element'
+
+
+def test_the_contract_states_the_longest_texts_that_are_taken() -> None:
+    question = contract()['components']['schemas']['StoredValueQuestion']['properties']
+    element = question['dataElement']['properties']
+
+    stated = (element['id']['maxLength'], element['version']['maxLength'], question['value']['maxLength'])
+    assert stated == (64, 64, 1000)
 
 
 BAD: Final = asked('101', SENTINEL)
