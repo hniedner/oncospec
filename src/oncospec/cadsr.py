@@ -1,18 +1,21 @@
 """Build a caDSR registry content state from the public caDSR XML export (`releasedCDEsXML-OD.zip`).
 
-`build(source, state_dir)` writes a format-2 state (`FORMAT`, issues #30 and #31) into a new directory:
+`build(source, state_dir)` writes a format-3 state (`FORMAT`, issues #30 and #31) into a new directory:
 
 - `data_elements.jsonl`, `data_element_concepts.jsonl`, `value_domains.jsonl`, `object_classes.jsonl`,
   `properties.jsonl`, `representations.jsonl`, `conceptual_domains.jsonl` (those of data element concepts and of
   value domains), `classification_schemes.jsonl` and `value_meanings.jsonl`: one line per distinct item, keyed by its
   public id and version, sorted by the id as a number and the version as its numbers. A value meaning with concept
   codes also holds `parsed_by_builder`: its codes, each with the origin and display order at its place when that list
-  has the codes' length, the limits `no-origin` and `compound` per code and `unequal-lists` for the lists;
+  has the codes' length, the limits `no-origin` and `compound` per code and `unequal-lists` for the lists. A list of
+  origins of another length, each of them NCI Thesaurus and as many as the codes of NCIt's form (`C` and digits
+  without a leading zero, alone or compound), is those codes' (D52);
 - `permissible_values.jsonl`: each value domain's permissible values, without their value meanings' fields, with
   `value_domain`, sorted by value domain and within one in the export's order;
 - `concept_usage.jsonl`, precomputed: one line per distinct use of a concept by a data element, through its object
   class, property, representation or a value meaning of its value domain, its code trimmed, with `ncit` true only
-  for a reference this project checks against NCIt (D4: a standalone code, `C` and digits, labelled NCI Thesaurus),
+  for a reference this project checks against NCIt (D4, D52: a standalone code, `C` and digits, labelled NCI
+  Thesaurus or CTCAE),
   the limit `compound` for a compound code, and `other-source` for a structured reference to NCIt whose `EVS_SOURCE`
   is not `NCI_CONCEPT_CODE`;
 - `export.json`: the members' names, unpacked sizes and SHA-256, and the builder's own counts;
@@ -76,9 +79,9 @@ if TYPE_CHECKING:
 
     from _typeshed import SupportsRead
 
-FORMAT = 2
-"""The manifest format this builder writes; a loader names the formats it reads. The files
-of format 1 look the same, but were built by the rule before D36 for which concepts refer to NCIt."""
+FORMAT = 3
+"""The manifest format this builder writes; a loader names the formats it reads. The files of formats 1 and 2 look the
+same, but were built by the rules before D36 and D52 for which concepts refer to NCIt."""
 MAX_MEMBER_BYTES = 256 * 1024 * 1024
 """The most bytes of one member read (the export of 1 July 2026: 105,100,424 at most); past it the build fails, whatever
 the zip's header claims."""
@@ -161,6 +164,9 @@ _MEANING = (
 )
 _LISTS = _MEANING[2:]  # the concept codes, their origins and their display orders, each joined by commas
 _NCIT = 'NCI Thesaurus'
+NCIT_ORIGINS: Final = (_NCIT, 'CTCAE')
+"""The origins that make a standalone code a reference to NCIt (D52)."""
+_NCIT_FORM = re.compile(r'C[1-9][0-9]*(:.*)?', re.DOTALL)  # a code NCIt could have issued, alone or compound
 _CONCEPT_ROLES = ('object class', 'property', 'representation')  # the kinds that hold concept items
 _DETAILS, _CODE = 'ConceptDetails', 'PREFERRED_NAME'
 # A structured concept's fields in concept usage, by the export's tag.
@@ -526,7 +532,8 @@ type Readings = dict[tuple[str, str], _Reading]
 
 def _reading(meaning: dict[str, Json]) -> _Reading | None:
     """The reading of a value meaning's concept lists, or None when it has no codes. An origin or a display order is
-    paired with a code by place only when its list has the codes' length."""
+    paired with a code by place only when its list has the codes' length; `_placed` says when a shorter list of origins
+    is paired all the same."""
     codes, origins, orders = (_tokens(meaning, tag) for tag in _LISTS)
     if not codes:
         return None
@@ -535,9 +542,20 @@ def _reading(meaning: dict[str, Json]) -> _Reading | None:
         raise BuildError(f'value meaning {label}: more than {MAX_CONCEPTS} concepts')
     if '' in codes:
         raise BuildError(f'value meaning {_label(meaning, _KEYS["value meaning"])}: an empty code in {_LISTS[0]}')
-    paired = [each if len(each) == len(codes) else [''] * len(codes) for each in (origins, orders)]
-    concepts = tuple(_Concept(*each) for each in zip(codes, paired[0], paired[1], strict=True))
+    displayed = orders if len(orders) == len(codes) else [''] * len(codes)
+    concepts = tuple(_Concept(*each) for each in zip(codes, _placed(codes, origins), displayed, strict=True))
     return _Reading(concepts, unequal=len(origins) != len(codes) or len(orders) != len(codes))
+
+
+def _placed(codes: list[str], origins: list[str]) -> list[str]:
+    """The origin of each code, '' for none. By place where the lists have one length. Else, where every origin written
+    is NCI Thesaurus and they are as many as the codes of NCIt's form, those codes have it (D52)."""
+    if len(origins) == len(codes):
+        return origins
+    formed = [_NCIT_FORM.fullmatch(code) is not None for code in codes]
+    if set(origins) == {_NCIT} and len(origins) == sum(formed):
+        return [_NCIT if each else '' for each in formed]
+    return [''] * len(codes)
 
 
 def _part(items: _Items, kind: str, reference: Json | None) -> tuple[tuple[str, str], dict[str, Json]] | None:
@@ -549,8 +567,9 @@ def _part(items: _Items, kind: str, reference: Json | None) -> tuple[tuple[str, 
 
 
 def is_ncit(code: str, origin: Json | None) -> bool:
-    """D4's rule for every concept, structured or a value meaning's: labelled NCI Thesaurus, with a standalone code."""
-    return origin == _NCIT and _STANDALONE.fullmatch(code) is not None
+    """D4's rule, widened by D52, for every concept, structured or a value meaning's: labelled NCI Thesaurus or CTCAE,
+    with a standalone code."""
+    return origin in NCIT_ORIGINS and _STANDALONE.fullmatch(code) is not None
 
 
 def limits_of(code: str, concept: dict[str, Json]) -> list[Json]:

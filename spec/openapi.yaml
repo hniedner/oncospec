@@ -2239,10 +2239,11 @@ paths:
       x-operation: 'B6'
       summary: 'The data elements of the current caDSR export that use an NCIt concept, with their roles for it.'
       description: >-
-        Every data element with a reference to exactly this code, not to a concept below it, that the export marks as
-        NCI Thesaurus's, whatever its workflow status: those with the status `RETIRED ARCHIVED` are left out only
+        Every data element with a reference to exactly this code, not to a concept below it, that the export labels
+        NCI Thesaurus or CTCAE, whatever its workflow status: those with the status `RETIRED ARCHIVED` are left out only
         where `retired` asks, and `retiredArchived` says how many of `total` carry it. `byRole` counts the data
-        elements in each role, whatever `role` asks for; one element can count in several. An item names every role it
+        elements in each role, whatever `role` asks for; one element can count in several. `otherwiseLabelled` says how
+        many more name the code without such a label; they are not listed. An item names every role it
         uses the concept in, also when `role` narrows the list. A page of 100, by public id as a number, then the
         decimal number the version is. The release that `terminology` names, or else the current one, which
         `Content-Location` then names, only says what the code is there: `concept.check`. A code the release lacks is
@@ -6508,7 +6509,7 @@ components:
             enum: ['no-origin', 'compound']
         check:
           description: >-
-            Only of a reference to NCIt: origin NCI Thesaurus and a code of `C` and digits (D4).
+            Only of a reference to NCIt: origin NCI Thesaurus or CTCAE and a code of `C` and digits (D4, D52).
           $ref: '#/components/schemas/ReferenceCheck'
     ValueMeaning:
       description: >-
@@ -6682,7 +6683,8 @@ components:
             enum: ['compound', 'other-source']
         check:
           description: >-
-            Only of a reference to NCIt: origin NCI Thesaurus and a code of `C` and digits (D36), read without the spaces
+            Only of a reference to NCIt: origin NCI Thesaurus or CTCAE and a code of `C` and digits (D36, D52), read without
+            the spaces
             around it.
           $ref: '#/components/schemas/ReferenceCheck'
     NamedItem:
@@ -7317,6 +7319,7 @@ components:
         - 'total'
         - 'retiredArchived'
         - 'byRole'
+        - 'otherwiseLabelled'
         - 'dataElements'
         - 'next'
         - 'nextCursor'
@@ -7357,6 +7360,13 @@ components:
             property: {type: 'integer', minimum: 0}
             representation: {type: 'integer', minimum: 0}
             value meaning: {type: 'integer', minimum: 0}
+        otherwiseLabelled:
+          description: >-
+            How many data elements name exactly this code only without a label of `NCI Thesaurus` or `CTCAE`: with none
+            or with another one. They are not in `total`, and `role` and `retired` do not change the number. A compound
+            code that begins with this one, such as `C45255::+120`, is another code and is not counted.
+          type: 'integer'
+          minimum: 0
         dataElements:
           type: 'array'
           maxItems: 100

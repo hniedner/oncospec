@@ -461,7 +461,7 @@ def test_a_service_that_answers_as_the_export_reads_passes(export_zip: Path, ser
         assert routes[f'B7 {name}'] == {'compared': 1, 'equal': 1}
     assert report['release'] == f'ncit@{FIXTURE_VERSION}'
     assert report['notCompared'] == list(cr.NOT_COMPARED)
-    assert report['references'] == {'absent': 448, 'active': 2}
+    assert report['references'] == {'absent': 456, 'active': 2}
     parts = {'value-domains': 31, 'data-element-concepts': 36, 'object-classes': 33, 'properties': 33}
     assert report['sample']['parts'] == {**parts, 'value-meanings': 110}
     assert (report['sample']['dataElements'], report['rows'], report['repeatedPairs']) == (36, 38, 2)

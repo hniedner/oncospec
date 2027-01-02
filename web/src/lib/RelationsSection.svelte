@@ -236,13 +236,14 @@
 		<div role="group" aria-label="Relations shown" class="row groups">
 			{#each groups as one (one.name)}
 				{const number = $derived(numberOf(one.of))}
+				{const empty = $derived(number === 0 && !(one.of === 'data-elements' && uses.all?.page.otherwiseLabelled))}
 				<button
 					type="button"
 					class="plain"
 					aria-pressed={one.of === group}
-					aria-disabled={number === 0 || undefined}
+					aria-disabled={empty || undefined}
 					onclick={() => {
-						if (number !== 0) group = one.of;
+						if (!empty) group = one.of;
 					}}
 				>
 					{one.name}{number === undefined ? '' : ` (${number.toLocaleString('en-US')})`}{one.of === 'data-elements' &&
