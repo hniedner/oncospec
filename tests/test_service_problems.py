@@ -448,11 +448,11 @@ def test_an_unexpected_failure_keeps_the_trace_and_the_origin_grant_and_is_logge
         'search by meaning',
     ],
 )
-@pytest.mark.parametrize('layout', [2, 4])
+@pytest.mark.parametrize('layout', [2, 5])
 def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
     database: Database, loaded: State, path: str, layout: int
 ) -> None:
-    """Given a catalogue row whose layout is 2 or 4, a state loaded before format 3 or 4 (the service reads layout 5),
+    """Given a catalogue row whose layout is 2, or 5 as loaded before the mappings (the service reads layout 6),
     when it is read, then 501 `unreadable-layout`, and the body names the state and both layouts."""
     sql(database, f'update oncospec.states set layout = {layout}')  # noqa: S608
 
@@ -461,7 +461,7 @@ def test_a_state_in_a_layout_the_service_cannot_read_is_not_implemented(
 
     assert body['state']['terminology'] == loaded.source
     assert body['state']['version'] == loaded.version
-    assert body['detail'] == f'ncit@26.09d has table layout {layout}; this service reads 5'
+    assert body['detail'] == f'ncit@26.09d has table layout {layout}; this service reads 6'
 
 
 @pytest.mark.parametrize(
@@ -1017,11 +1017,14 @@ def test_an_encoded_at_sign_is_read_as_the_at_sign(loaded: State) -> None:
 
 TERMINOLOGY_PARTS: Final = {'{t}': 'ncit', '{v}': '26.09d', '{code}': 'C12578', '{id}': 'C12578'}
 REGISTRY_PARTS: Final = {'{id}': '2178126', '{v}': '1'}
+_MAPS: Final = '/terminology/maps/'
+"""Where `{id}` is a map set's, not a value set's."""
 PARTS: Final = {
     'terminology': ('/terminology', TERMINOLOGY_PARTS, '{t}', '', 'n'),
     'version': ('/terminology', TERMINOLOGY_PARTS, '{v}', '', '2'),
     'code': ('/terminology', TERMINOLOGY_PARTS, '{code}', 'C', '1'),
     'valueSet': ('/terminology', TERMINOLOGY_PARTS, '{id}', 'C', '1'),
+    'mapSet': (_MAPS, TERMINOLOGY_PARTS, '{id}', '', 'n'),
     'itemId': ('/registry', REGISTRY_PARTS, '{id}', '', '1'),
     'itemVersion': ('/registry', REGISTRY_PARTS, '{v}', '1111.', '1'),
 }
@@ -1044,21 +1047,29 @@ def _paths_with(parameter: str, value: str) -> list[str]:
     """Every path of the contract that has `parameter`, with `value` there and short values elsewhere."""
     root, short, place, *_ = PARTS[parameter]
     paths = [path for path in contract()['paths'] if path.startswith(root) and place in path]
+    if parameter == 'valueSet':
+        paths = [path for path in paths if not path.startswith(_MAPS)]
     assert paths
-    for name, text in (short | {place: value}).items():
-        paths = [path.replace(name, text) for path in paths]
-    return paths
+    filled: list[str] = []
+    for path in paths:
+        parts = short | ({'{id}': 'ncit-gdc'} if path.startswith(_MAPS) else {}) | {place: value}
+        for name, text in parts.items():
+            path = path.replace(name, text)  # noqa: PLW2901 - one part after the other
+        filled.append(path)
+    return filled
 
 
 def _asked(client: TestClient, path: str) -> Response:
     """`path` asked by its operation: POST with one key on the routes that read by POST, GET with a text on the search,
-    GET on the others, A18 with one code."""
+    with a source on a set's mappings, GET on the others, A18 with one code."""
     if path.endswith((':batchGet', ':replacements')):
         return client.post(path, json={'codes': ['C12578']})
     if path.endswith(':nearby'):
         return client.get(path, params={'codes': 'C12578'})
     if path.endswith(':search'):
         return client.get(path, params={'q': 'neoplasm', 'match': 'any'})
+    if path.startswith('/terminology/maps/') and path.endswith('/maps'):
+        return client.get(path, params={'source': 'C12578'})
     return client.get(path)
 
 
