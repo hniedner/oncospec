@@ -196,3 +196,14 @@ test('a part that does not come a second time says so again', async () => {
 test('the concept itself fails the page', async () => {
 	await expect(open(['?view=full'])).rejects.toMatchObject({ type: '/problems/store-unavailable' });
 });
+
+test('the mapped codes stand there with the page, and do not come into it later', async () => {
+	const axioms = [
+		{ code: 'P393', type: 'Relationship_to_Target', value: 'Related To' },
+		{ code: 'P395', type: 'Target_Code', value: 'primary_widget' },
+		{ code: 'P396', type: 'Target_Terminology', value: 'GDC' }
+	];
+	await open([], answers({ properties: [{ code: 'P375', type: 'Maps_To', value: 'Widgetoma', axioms: [axioms] }] }));
+
+	expect(screen.getByRole('region', { name: 'Mapped codes: 1 GDC value' })).toBeDefined(); // at once, without a wait
+});
