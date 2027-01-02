@@ -23,6 +23,7 @@ from typing import cast
 import asyncpg
 
 from oncospec import cadsr
+from oncospec import maps
 from oncospec import meaning
 from oncospec import ncit
 from oncospec import search
@@ -38,6 +39,7 @@ if TYPE_CHECKING:
 
 
 _MOST_PROCESSES: Final = 16
+_WITHOUT_MAPS: Final = 'ONCOSPEC_WITHOUT_MAPS'
 _SAY_EVERY: Final = 60.0
 """How often a long build says how far it is, in seconds."""
 
@@ -57,6 +59,7 @@ class _Arguments(argparse.Namespace):
     search: Path | None = None
     search_processes: int = 0
     model: Path | None = None
+    without_maps: list[str] | None = None
 
 
 def _state(text: str) -> tuple[str, str]:
@@ -119,6 +122,21 @@ def _add_serve(server: argparse.ArgumentParser) -> None:
     _ = server.add_argument(
         '--meaning', type=Path, dest='model', help='also search by meaning, with the model in this folder'
     )
+    _ = server.add_argument(
+        '--without-maps',
+        action='append',
+        metavar='SET',
+        help=(
+            f'do not serve this map set, once for each ({", ".join(maps.SETS)}; also {_WITHOUT_MAPS}, separated by '
+            "commas): A10's reads, the list of states and the pages leave it out; a concept's full view does not"
+        ),
+    )
+
+
+def _withheld(options: list[str] | None) -> frozenset[str]:
+    """The map sets the option and the variable name, together: neither takes a set back that the other withholds."""
+    named = os.environ.get(_WITHOUT_MAPS, '').split(',')
+    return frozenset(name for name in (*(options or []), *(each.strip() for each in named)) if name)
 
 
 _STOPS: Final = (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
@@ -169,7 +187,13 @@ def _run(args: _Arguments) -> None:
     elif args.command == 'serve':
         model = None if args.model is None else _model(args.model, cores=1)
         service.serve(
-            args.host, args.port, args.pages, args.search, search_processes=args.search_processes, model=model
+            args.host,
+            args.port,
+            args.pages,
+            args.search,
+            search_processes=args.search_processes,
+            model=model,
+            without_maps=_withheld(args.without_maps),
         )
     else:
         asyncio.run(_store(args))

@@ -156,8 +156,8 @@ terminology:
     title: Map sets and maps, by exact source or target code
     form:
       - GET /terminology/maps/{id}@{v}
-      - GET /terminology/maps/{id}@{v}/maps?source=&target=&cursor=
-      - GET /terminology/{t}@{v}/concepts/{code}/maps
+      - GET /terminology/maps/{id}@{v}/maps?source=&target=&targetTerm=&cursor=
+      - GET /terminology/{t}@{v}/concepts/{code}/maps?cursor=
     requests: [CRh-EVS-05, CRh-EVS-06]
     mcp_tools: [get_concept_mappings, resolve_stored_value]
     scope: in
@@ -166,6 +166,8 @@ terminology:
       The maps carried inside the NCIt release (`Maps_To`, P375), to GDC and to ICD-O-3 in version 3.2 (docs/DECISIONS.md,
       D47 and D50; owner, 2027-01-01). Map sets published separately, and maps to other licensed code systems, need a
       source and a licence decision each (tracker D-6, #1164, open).
+      This project's additions to the form (docs/DECISIONS.md, D51): `targetTerm`, a GDC value or a term looked up whole,
+      letter case apart, and `cursor` on a concept's maps, which are paged as the other lists are.
   - id: A11
     title: Validate a code and display; test subsumption
     form:

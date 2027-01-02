@@ -151,6 +151,9 @@ UNKNOWN_ROUTES: Final = {
     'semantic types in an empty version': '/terminology/ncit@/semantic-types',
     'a search in an empty terminology': '/terminology/@26.09d/concepts:search?q=a&match=any',
     'a search in an empty version': '/terminology/ncit@/concepts:search?q=a&match=any',
+    'a map set in an empty version': '/terminology/maps/ncit-gdc@',
+    'a map set without an id': '/terminology/maps/@26.09d',
+    'the maps of a concept in an empty version': '/terminology/ncit@/concepts/C1/maps',
 } | {
     f'{route} {case}': f'{bad}/{route}'
     for route in ('parents', 'children', 'ancestors', 'descendants', 'history')
@@ -197,6 +200,9 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         (TYPES.replace('26.09d', '99.99z'), 'ncit@99.99z'),
         (SEARCH.replace('26.09d', '99.99z'), 'ncit@99.99z'),
         (SEMANTIC.replace('26.09d', '99.99z'), 'ncit@99.99z'),
+        ('/terminology/maps/ncit-gdc@99.99z', 'ncit@99.99z'),
+        ('/terminology/maps/ncit-gdc@99.99z/maps?source=C1', 'ncit@99.99z'),
+        (concept_path('C12578', '99.99z') + '/maps', 'ncit@99.99z'),
     ],
     ids=[
         'a version never loaded',
@@ -218,6 +224,9 @@ def test_a_path_that_is_no_route_is_an_unknown_route_and_is_not_redirected(clien
         'semantic types of a version never loaded',
         'a search of a version never loaded',
         'a search by meaning of a version never loaded',
+        'a map set of a version never loaded',
+        'its mappings of a version never loaded',
+        "a concept's maps of a version never loaded",
     ],
 )
 def test_a_state_that_is_not_loaded_is_an_unknown_state_with_no_state_in_the_body(
