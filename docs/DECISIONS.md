@@ -2461,6 +2461,10 @@ of a named NCIt release (#230; CRh-SSIS-01 and 02). B6 stays the list for one ex
   - A quarter of it, C2991 with 13,127: p95 38 ms. So five times the data elements cost twice the time.
   - With a status filter C20189's p95 was at most 86 ms, in one role at most 56 ms.
   - The 13 pages of the 1,230 uses in one data element: p95 10 ms.
-  - Nearly every question had a single page of about half a second among its 1,300 to 2,000 (the slowest 713 ms).
+  - The slowest single requests, half a second or a little more, were none of the service's: they fell together with the
+    runs of the check's own garbage collector, which holds both sources in memory. A client without them found no page
+    over 200 ms in 3,600 requests. The check now keeps its collector out of the timing.
+- **The related data elements (B14) read the newly numbered table.** `compare_registry_routes` ran on layout 7 on
+  2027-01-02, for 519 data elements: counts, pages and wordings of B14 agree, and B2, B3, B4 and B7 equal the export.
 - **On a concept's page** the switch "Include narrower concepts" stands in the list of data elements
   (`docs/CONCEPT-PAGE.md`).
