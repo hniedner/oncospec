@@ -74,8 +74,10 @@ apart below the tree, found by that name.
    **Data elements** (#205) are a fifth group: those of caDSR's current export that name exactly this concept, with their
    statuses and what they use it as, 100 at a time, each a link. The export is named. All are listed at first, also
    those that caDSR has retired and archived; one button for each role and a switch for the retired ones narrow the list.
-   The related data elements on a data element's own page leave the retired ones out. The number on the button is read
-   after the page stands and never holds it up. Without an export the group says so.
+   The related data elements on a data element's own page start the other way round, with the retired ones left out.
+   The number on the button is read after the page stands and never holds it up. Without an export the group says so.
+   Until the list of another role or of the switch is there, the one before stands with its buttons, so the focus stays
+   on the pressed one; where it does not come, the page says so there and offers "Try again".
    "Every member" is every member that has a role: the API numbers the members and does not say how many there are.
    A change of group takes the graph out of the page: the rows chosen, the filter, the
    order and the page come back, the drawing's zoom and moved nodes do not.
@@ -193,13 +195,20 @@ A page's address is the API's address of the same thing, without `/terminology`:
     related" holds the table's "no primary concept" too. Of the value domains, "same" holds the same domain and the same
     meanings; "overlap" holds "all these meanings and more", "part of these meanings", "half or more in common" and "same
     kind of entry".
-  - **Not asked for:** data elements that are retired and archived are not listed; the API has them with `retired=include`.
-    A change of the release keeps the data element and drops the choice, since the words can differ in another release.
+  - **Retired and archived ones** are left out at first, since a data element's relatives are for reuse. The switch "Hide
+    what caDSR has retired and archived (N)", on at first, says how many and shows them: counts, groups and list follow
+    it, and a shown one carries its status. N is the difference of two reads of the counts; the second is made after the
+    first and holds nothing up. Where only retired ones are related, the page does not say that none is.
+  - A change of the release keeps the data element and drops the choice, since the words can differ in another release.
 - **Group, filter, order and page do not go along** to the next concept, through a search, or to another release. Filter, order and page are those of the parents and children; the other groups' own are not in the address.
 - **The switch of a search goes along** to the next search and to another release, and not to a concept's page. Turning it
   writes the address without a step in the browser's history; the results stay as they are.
-- **Not in it:** the places of the grips, what was opened or moved in the graph, and the role and the switch of the list
-  of data elements that use a concept.
+- **Not in it:** the places of the grips, what was opened or moved in the graph, the role and the switch of the list of
+  data elements that use a concept, and the switch of the related data elements.
+- **What Back and Forward bring back,** held in memory until the page is loaded anew: the role, the switch and the rows
+  added of the data elements that use a concept; the opened permissible values; the switch and the rows of the related
+  data elements; the place in the details' and the table's pane. A link followed anew begins fresh. What was opened in
+  the hierarchy is not brought back, nor its place.
 - **While the reader types a filter** the address is written at most four times a second: WebKit refuses more than 100
   writes in 10 seconds, and then follows no link (#119).
 - **What the server answers.** A page is one built shell. The server gives it for `/` and for a GET whose first part has

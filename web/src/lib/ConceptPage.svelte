@@ -1,5 +1,6 @@
 <script lang="ts">
-	import type { Release, TableAddress } from './address';
+	import { untrack } from 'svelte';
+	import { conceptPath, type Release, type TableAddress } from './address';
 	import type { Api } from './api.svelte';
 	import {
 		counted,
@@ -29,6 +30,7 @@
 	import RelationsSection from './RelationsSection.svelte';
 	import Requests from './Requests.svelte';
 	import { Tile } from './tile.svelte';
+	import { scrollPlace } from './way';
 
 	interface Props {
 		release: Release;
@@ -55,6 +57,7 @@
 	const divided = new Divided();
 	let folded = $state(storedFold());
 	let chosen = $state.raw<readonly string[]>([]);
+	const detailsPlace = scrollPlace(untrack(() => `${conceptPath(release, concept.code)} details`));
 </script>
 
 {#snippet above()}
@@ -125,7 +128,13 @@
 	<div id="{id}-above" class={['pair', folded && 'folded']}>
 		<!-- It scrolls: by keyboard too. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<section id="{id}-details" class={['pane', 'details', !folded && 'first']} tabindex="0" aria-label="Details">
+		<section
+			{@attach detailsPlace}
+			id="{id}-details"
+			class={['pane', 'details', !folded && 'first']}
+			tabindex="0"
+			aria-label="Details"
+		>
 			<section aria-labelledby="definition">
 				<h2 id="definition">Definition</h2>
 				{#each definitions.own as entry, at (at)}

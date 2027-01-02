@@ -11,7 +11,7 @@
 	} from '@coding_doc/sveltedt';
 	import { createLocalSource } from '@coding_doc/sveltedt/local';
 	import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
-	import { partsTold, type Group, type TableAddress, type Release } from './address';
+	import { conceptPath, partsTold, type Group, type TableAddress, type Release } from './address';
 	import type { Api } from './api.svelte';
 	import { counted, statusWords, typesOf, typeWords, type Concept, type Item } from './concept';
 	import ConceptLink from './ConceptLink.svelte';
@@ -24,6 +24,7 @@
 	import { orderOf, rowKey, sortOf, type Row } from './relations';
 	import { Stated } from './stated.svelte';
 	import { Uses } from './uses.svelte';
+	import { kept, scrollPlace } from './way';
 
 	interface Props {
 		release: Release;
@@ -71,7 +72,10 @@
 	let both = $derived(parents !== undefined && children !== undefined);
 	let group = $state(initial.view.group);
 	const stated = untrack(() => new Stated(api, release, of.code));
-	const uses = untrack(() => new Uses(api, release, of.code));
+	// With what was chosen and read of the data elements, and the table's place, as they were left, after Back.
+	const here = untrack(() => conceptPath(release, of.code));
+	const uses = untrack(() => kept(`${here} uses`, () => new Uses(api, release, of.code)));
+	const place = scrollPlace(`${here} table`);
 	onMount(() => {
 		void stated.count();
 		void uses.count();
@@ -319,4 +323,4 @@
 	/>
 {/snippet}
 
-<Panes {divided} heading="relations" {table} graph={!group && both && total > 0 ? graph : undefined} {above} />
+<Panes {divided} heading="relations" {place} {table} graph={!group && both && total > 0 ? graph : undefined} {above} />

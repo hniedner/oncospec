@@ -246,3 +246,29 @@ test('a value domain that does not come costs its own box alone, and is read aga
 	await expect(box).not.toContainText('did not come');
 	await expect(box.getByRole('heading')).toBeFocused();
 });
+
+const hideRetired = (page: Page) => page.getByRole('checkbox', { name: /^Hide what caDSR has retired and archived/ });
+
+test('related elements that are retired and archived are counted, shown on demand, and kept with Back', async ({
+	page
+}) => {
+	await page.goto(address());
+	await expect(rows(page)).toHaveCount(3);
+	await expect(page.getByText('Hide what caDSR has retired and archived (1)')).toBeVisible();
+
+	await hideRetired(page).focus();
+	await page.keyboard.press('Space');
+
+	await expect(rows(page)).toHaveCount(4);
+	await expect(hideRetired(page)).toBeFocused();
+	await expect(page.getByRole('main')).toContainText('4 related data elements');
+	await expect(rows(page).filter({ hasText: 'RETIRED ARCHIVED' })).toHaveCount(1);
+	expect(await findings(page), 'light').toEqual([]);
+
+	await names(page).filter({ hasText: CONTACT }).click();
+	await expect(heading(page)).toHaveText(CONTACT);
+	await page.goBack();
+
+	await expect(rows(page)).toHaveCount(4);
+	await expect(hideRetired(page)).not.toBeChecked();
+});

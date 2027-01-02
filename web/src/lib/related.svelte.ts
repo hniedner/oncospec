@@ -6,12 +6,19 @@ import type { RelatedElement } from './related';
 type Schemas = components['schemas'];
 type Counts = Schemas['RelatedElementCounts'];
 type Groups = Schemas['RelatedElementGroups'];
+type Mode = 'current' | 'all';
+const RETIRED: Record<Mode, string> = { current: '', all: '&retired=include' };
 
 /** The data elements related to one: their counts once, and the list for what is chosen, page by page. */
 export class Related {
-	counts = $state.raw<Counts>();
+	/** Whether those that caDSR has retired and archived are listed and counted too. */
+	withRetired = $state(false);
+	/** The counts and the groups, without those and with them. */
+	#counts = $state.raw<Partial<Record<Mode, Counts>>>({});
+	#groups = $state.raw<Partial<Record<Mode, Groups>>>({});
 	countsFailed = $state(false);
-	groups = $state.raw<Groups>();
+	/** Whether the other counts, from which the number left out follows, did not come. */
+	hiddenFailed = $state(false);
 	groupsFailed = $state(false);
 	entries = $state.raw<RelatedElement[]>([]);
 	/** How many the list holds for the choice; nothing until its first page came. */
@@ -26,8 +33,10 @@ export class Related {
 	readonly #release: string;
 	/** Which read is the last; the answer of an earlier one is let go. */
 	#last = 0;
-	/** Whether the groups are being read or are there. */
-	#grouping = false;
+	/** The groups that are being read or are there. */
+	readonly #grouping: Partial<Record<Mode, boolean>> = {};
+	/** The path of the list that stands or is on its way, so that it is not asked for twice. */
+	#wanted: string | undefined;
 
 	constructor(api: Api, release: Release, item: string) {
 		this.#api = api;
@@ -35,33 +44,67 @@ export class Related {
 		this.#release = `?terminology=${release.terminology}@${release.version}`;
 	}
 
+	get #mode(): Mode {
+		return this.withRetired ? 'all' : 'current';
+	}
+
+	get counts(): Counts | undefined {
+		return this.#counts[this.#mode];
+	}
+
+	get groups(): Groups | undefined {
+		return this.#groups[this.#mode];
+	}
+
+	/** How many are retired and archived, once both counts came. */
+	get hidden(): number | undefined {
+		const { current, all } = this.#counts;
+		return current && all && all.total - current.total;
+	}
+
+	/** Reads the counts that the page shows, and after them the others, for the number that is left out. */
 	async count(): Promise<void> {
 		this.countsFailed = false;
+		this.hiddenFailed = false;
+		const shown = this.#mode;
+		if (!(await this.#count(shown))) this.countsFailed = true;
+		else if (!(await this.#count(shown === 'all' ? 'current' : 'all'))) this.hiddenFailed = true;
+	}
+
+	async #count(mode: Mode): Promise<boolean> {
+		if (this.#counts[mode]) return true;
 		try {
-			this.counts = await this.#api.read<Counts>(`${this.#at}/related-counts${this.#release}`);
+			const counts = await this.#api.read<Counts>(`${this.#at}/related-counts${this.#release}${RETIRED[mode]}`);
+			this.#counts = { ...this.#counts, [mode]: counts };
+			return true;
 		} catch (error) {
 			if (!(error instanceof ProblemError)) throw error;
-			this.countsFailed = true;
+			return false;
 		}
 	}
 
 	/** The groups of all three pictures: read as the first one opens, and once. */
 	async group(): Promise<void> {
-		if (this.#grouping) return;
-		this.#grouping = true;
+		const mode = this.#mode;
 		this.groupsFailed = false;
+		if (this.#grouping[mode]) return;
+		this.#grouping[mode] = true;
 		try {
-			this.groups = await this.#api.read<Groups>(`${this.#at}/related-groups${this.#release}`);
+			const groups = await this.#api.read<Groups>(`${this.#at}/related-groups${this.#release}${RETIRED[mode]}`);
+			this.#groups = { ...this.#groups, [mode]: groups };
 		} catch (error) {
 			if (!(error instanceof ProblemError)) throw error;
 			this.groupsFailed = true;
-			this.#grouping = false;
+			this.#grouping[mode] = false;
 		}
 	}
 
 	/** The first page for the filters of a choice; what stood there goes once the new one is there. */
 	async choose(query: string): Promise<void> {
-		await this.#read(`${this.#at}/related${this.#release}${query}`, { whole: query === '' });
+		const path = `${this.#at}/related${this.#release}${RETIRED[this.#mode]}${query}`;
+		if (path === this.#wanted) return;
+		this.#wanted = path;
+		await this.#read(path, { whole: query === '' });
 	}
 
 	async more(): Promise<void> {
@@ -85,7 +128,10 @@ export class Related {
 			if (!(error instanceof ProblemError)) throw error;
 			if (this.#last !== read) return;
 			this.failed = true;
-			if (anew) [this.entries, this.total, this.next] = [[], undefined, null];
+			if (anew) {
+				[this.entries, this.total, this.next] = [[], undefined, null];
+				this.#wanted = undefined; // so that it can be asked for again
+			}
 		}
 		this.reading = false;
 	}
