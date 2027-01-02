@@ -440,7 +440,7 @@ def test_without_a_current_export_the_route_is_an_unknown_state(
 
 
 @every_route
-@pytest.mark.parametrize('layout', [3, 4, 6], ids=['two earlier', 'the one before', 'a later one'])
+@pytest.mark.parametrize('layout', [4, 5, 7], ids=['two earlier', 'the one before', 'a later one'])
 def test_an_export_in_another_table_layout_is_not_implemented(
     registry: TestClient, database: Database, route: Route, layout: int
 ) -> None:

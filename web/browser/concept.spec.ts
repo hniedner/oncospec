@@ -320,7 +320,8 @@ test("a direction mark left open in a name turns none of the page's own words", 
 		expect(await name.evaluate((element) => getComputedStyle(element).unicodeBidi)).toBe('isolate');
 });
 
-test('the mapped codes of a concept open under its synonyms, and axe finds nothing there', async ({ page }) => {
+/** From now on C15 is mapped to one value of GDC and to one code of ICD-O-3.2. */
+async function mapC15(page: Page) {
 	// Invented codes: no list of ICD-O-3 is in this repository (D47).
 	const stated = (terminology: string, code: string, version: string) => [
 		{ code: 'P393', type: 'Relationship_to_Target', value: 'Related To' },
@@ -336,6 +337,10 @@ test('the mapped codes of a concept open under its synonyms, and axe finds nothi
 		body.concept.properties = [{ code: 'P375', type: 'Maps_To', value: 'Widgetoma', axioms }];
 		await route.fulfill({ response: answer, json: body });
 	});
+}
+
+test('the mapped codes of a concept open under its synonyms, and axe finds nothing there', async ({ page }) => {
+	await mapC15(page);
 	await page.goto(at('C15'));
 
 	await page.getByText('Mapped codes: 1 GDC value, 1 code of ICD-O-3.2').click();
@@ -344,6 +349,30 @@ test('the mapped codes of a concept open under its synonyms, and axe finds nothi
 	await expect(mapped).toContainText('primary_widget');
 	await expect(mapped).toContainText('0000/2');
 	expect(await findings(page)).toEqual([]);
+});
+
+test('a script for the mapped codes that does not come costs its own place alone, and is read again there', async ({
+	page
+}) => {
+	await mapC15(page);
+	let away = true;
+	await page.route(/\/_app\/immutable\/.*\.js$/, async (route) => {
+		const answer = await route.fetch();
+		if (away && (await answer.text()).includes('Mapped codes')) await route.abort();
+		else await route.fulfill({ response: answer });
+	});
+	await page.goto(at('C15'));
+
+	await expect(heading(page)).toHaveText('Ewing Sarcoma');
+	const details = region(page, 'Details');
+	await expect(details).toContainText('The mapped codes did not come.');
+	await expect(history(page)).toContainText('History (1)');
+	expect(await findings(page)).toEqual([]);
+	away = false;
+	await details.getByRole('button', { name: 'Try again' }).click();
+
+	await expect(details).toContainText('Mapped codes: 1 GDC value, 1 code of ICD-O-3.2');
+	await expect(details).toBeFocused();
 });
 
 test('a history that does not come costs its own place alone, and is read again there', async ({ page }) => {

@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 import { expect, test } from 'vitest';
 import { Api } from './api.svelte';
 import Predecessors from './Predecessors.svelte';
+import { Uses } from './uses.svelte';
 import { use, usesOf } from './uses.support';
 
 const release = { terminology: 'ncit', version: '26.09d', current: true };
@@ -26,10 +27,11 @@ function line(
 		asked.push(code);
 		return Promise.resolve(answer(code));
 	};
+	const api = new Api(fetcher as unknown as typeof fetch);
 	const { container } = render(Predecessors, {
 		release,
 		predecessors,
-		api: new Api(fetcher as unknown as typeof fetch)
+		usesOf: (code: string) => new Uses(api, release, code)
 	});
 	const told = () => container.textContent.replace(/\s+/g, ' ').trim();
 	return { asked, told };
