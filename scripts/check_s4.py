@@ -32,6 +32,7 @@ Unless `--untimed`, a p95 over `LIMIT_MS` (D6) is a failure.
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+import gc
 import http
 import json
 import os
@@ -263,6 +264,7 @@ def run(options: argparse.Namespace) -> dict[str, Any]:
     check = _Check(cast('str', options.base_url), files, _names(ncit), export, release)
     asked = questions(reference, files)
     compared = [check.compared(question) for question in asked]
+    gc.freeze()  # the files held here are out of the collector's way, whose half a second would count as a page's
     before = os.getloadavg()
     reported: list[dict[str, Any]] = []
     for question, (counts, paths) in zip(asked, compared, strict=True):
