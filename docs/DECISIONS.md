@@ -2399,6 +2399,7 @@ advisor agreeing):
 - **Statuses narrow the data elements of a concept** (B6; CRh-caDSR-16 and 18). `workflowStatus` and
   `registrationStatus` take the values of the export's own lists (B7), several of them, and `none` for a data element
   without one. A value that is not in the list is refused, so a misspelt status never gives a list that looks narrowed.
+  An export that itself has the word `none` as a status or a context is not built, since the word would mean two things.
   This replaces `retired=exclude`, the addition of 2027-01-01, whose opposite default in the list of related data
   elements (B14) made one name mean two things. B14 keeps `retired=include`, which looks at `RETIRED ARCHIVED` alone.
 - **`primary=true`** keeps the data elements in which the export marks the concept as the primary one. The export does
