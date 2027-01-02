@@ -2486,8 +2486,8 @@ a data file holds it. Measured on the caDSR export of 1 July 2026 and NCIt 26.09
 - **No new index and no other table layout.** One statement reads each domain that is asked for once. The largest has
   7,016 values, the 100 largest together 75,417. The statement alone, on a Mac under a load of 9: 100 questions on the
   largest domain 8 ms, and 22 ms with four times the values; on the 100 largest domains 62 ms, and 216 ms.
-- **Checked on the full export** (1 January 2027, 22:49 PST): `check_s5` asked for every different value of every domain,
+- **Checked on the full export** (2 January 2027, 00:22 PST): `check_s5` asked for every different value of every domain,
   195,118 questions, and 14,008 more that have no such value or data element; every result was the files'
-  (`docs/evidence/m3.1-s5-26.09d-2026-07-01.json`). **The time is open:** the widest calls had a p95 of 134 ms with four
-  callers, against the limit of 300 ms, but the Mac was under a load of 14 to 18, so it has to be measured again.
+  (`docs/evidence/m3.1-s5-26.09d-2026-07-01.json`). The widest calls had a
+  p95 of 65 ms with four callers on a quiet Mac (load 5), against the limit of 300 ms.
 - **No page yet.** The pages show what a value means from the data element's side (M3.1).
