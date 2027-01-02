@@ -19,8 +19,10 @@
 - `manifest.json`: its format, the registry and version, the source zip's name, size and SHA-256, and the SHA-256
   of each file above.
 
-The version is the day the member names carry (`cde_xml_<yyyymmdd><hhmmss>_<n>.xml`), as `yyyy-mm-dd`; a name of no
-calendar day fails the build.
+The version is the day that the name of the first member carries (`cde_xml_<yyyymmdd><hhmmss>_<n>.xml`, the first by
+`<n>`), as `yyyy-mm-dd`. caDSR writes the members one after another, which can take past midnight: the times of the
+later members never fall and lie within 24 hours of the first. Any other times, and a name of no calendar day or of no
+time of day, fail the build.
 
 Each item is converted with the export's own element names as keys, renaming nothing. A leaf is its text, as the XML
 parser reports it; an element holding no value (empty, blank, or holding only such elements) is absent. An element
@@ -42,6 +44,10 @@ from collections import Counter
 from dataclasses import dataclass
 from dataclasses import field
 from datetime import date
+from datetime import datetime
+from datetime import time
+from datetime import timedelta
+from decimal import Decimal
 import hashlib
 import re
 from typing import TYPE_CHECKING
@@ -101,7 +107,10 @@ bounded; past it the build fails (D26)."""
 type Json = str | list[Json] | dict[str, Json]
 type Use = dict[str, object]  # a line of concept usage
 
-_MEMBER = re.compile(r'cde_xml_(?P<year>[0-9]{4})(?P<month>[0-9]{2})(?P<day>[0-9]{2})[0-9]{6}_[0-9]+\.xml')
+_MEMBER = re.compile(
+    r'cde_xml_(?P<year>[0-9]{4})(?P<month>[0-9]{2})(?P<day>[0-9]{2})(?P<time>[0-9]{6})_(?P<number>[0-9]+)\.xml'
+)
+_LONGEST_RUN = timedelta(hours=24)  # from the first member's time to the last's
 _ID = re.compile(contract.pattern('itemId'))  # the forms a route can address
 _STANDALONE = re.compile(r'C[0-9]+')  # D4: a standalone code, the only form an NCIt reference has
 _VERSION = re.compile(contract.pattern('itemVersion'))
@@ -407,27 +416,37 @@ def _label(value: Json | None, names: tuple[str, str] = _ROW_KEY) -> str:
 
 
 def export_day(names: list[str]) -> str:
-    """The day the member names carry, as `yyyy-mm-dd`: the export's version. Refuse a name of another form or of no
-    calendar day, and names of a second day."""
+    """The day of the first member, by the members' numbers, as `yyyy-mm-dd`: the export's version. Refuse a name of
+    another form, of no calendar day or of no time of day, and a later member whose time falls behind the one before it
+    or lies more than 24 hours after the first's."""
     if not names:
         raise BuildError('the export holds no members')
-    days: set[str] = set()
-    for name in names:
-        days.add(_day(name))
-        if len(days) > 1:
-            raise BuildError(f'{name}: names another day than {names[0]}')
-    return next(iter(days))
+    written = sorted(_written(name) for name in names)
+    _, first, first_name = written[0]
+    last, before = first, first_name
+    for _, when, name in written[1:]:
+        if not last <= when <= first + _LONGEST_RUN:
+            raise BuildError(f'{name}: not written after {before} and within 24 hours of {first_name}')
+        last, before = when, name
+    return first.date().isoformat()
 
 
-def _day(name: str) -> str:
+def _written(name: str) -> tuple[Decimal, datetime, str]:
+    """A member's number and the time its name carries, with the name."""
     matched = _MEMBER.fullmatch(name)
     if matched is None:
         raise BuildError(f'{quoted(name)}: not a member name of the export (cde_xml_<yyyymmdd><hhmmss>_<n>.xml)')
     written = f'{matched["year"]}-{matched["month"]}-{matched["day"]}'
     try:
-        return date(int(matched['year']), int(matched['month']), int(matched['day'])).isoformat()
+        day = date(int(matched['year']), int(matched['month']), int(matched['day']))
     except ValueError as error:
         raise BuildError(f'{name}: names the day {written}, which is no calendar day') from error
+    try:
+        hour, minute, second = (int(matched['time'][start : start + 2]) for start in (0, 2, 4))
+        at = time(hour, minute, second)
+    except ValueError as error:
+        raise BuildError(f'{name}: names no time of day') from error
+    return Decimal(matched['number']), datetime.combine(day, at), name
 
 
 def _names(infos: list[zipfile.ZipInfo]) -> list[str]:
