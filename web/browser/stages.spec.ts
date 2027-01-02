@@ -220,6 +220,62 @@ test('a search by meaning has the steps too, and names what is left out without 
 	await expect(main(page)).toContainText('Nothing is left out.');
 });
 
+const LACKING = 'No active concept has all of these words in one name. These have some of them.';
+/** The address as the page writes it, with `+` for a blank. */
+const written = (q: string, more: string) => `/ncit@99.02b/search?q=${q}${more}`;
+const offer = (page: Page) => page.getByRole('link', { name: /Show also those with some of the words/ });
+
+test('a text of two words finds the concepts with both, and offers those with one of them', async ({ page }) => {
+	await page.goto(address('amber lantern'));
+
+	await expect(links(page)).toHaveText(['Amber Lantern']);
+	await expect(main(page)).toContainText('1 of 1 concept with all of the words');
+	await expect(main(page)).toContainText('Nothing is left out.');
+	await expect(main(page)).not.toContainText(LACKING);
+	await expect(offer(page)).toHaveText(/\(2 concepts\)/);
+
+	await offer(page).click();
+
+	await expect(page).toHaveURL(written('amber+lantern', '&words=some'));
+	await expect(links(page)).toHaveCount(2);
+	await expect(main(page)).toContainText('2 of 2 concepts with at least one of the words');
+	await expect(main(page)).toContainText(
+		'Left out: 2 deprecated, 3 obsolete and 4 retired concepts with at least one of the words'
+	);
+	await expect(offer(page)).toHaveCount(0);
+	await page.goBack();
+	await expect(links(page)).toHaveText(['Amber Lantern']);
+	await expect(main(page)).toContainText('with all of the words');
+});
+
+test('the choice of some of the words stays through a step, and not for the next text', async ({ page }) => {
+	await page.goto(address('amber lantern', '&words=some'));
+
+	await step(page, '+ retired').click();
+
+	await expect(page).toHaveURL(written('amber+lantern', '&upto=retired&words=some'));
+	await expect(links(page)).toHaveCount(11);
+
+	await openCode(page, 'stale lantern');
+
+	await expect(page).toHaveURL(written('stale+lantern', '&upto=retired'));
+});
+
+test('where no concept at the chosen steps has all of the words, the page says so and shows some', async ({ page }) => {
+	await page.goto(address('stale lantern'));
+
+	await expect(main(page)).toContainText(LACKING);
+	await expect(main(page)).toContainText('2 of 2 concepts with at least one of the words');
+	await expect(links(page)).toHaveText(await names(page, 'stale+lantern', ['active']));
+
+	await step(page, '+ obsolete').click();
+
+	await expect(links(page)).toHaveCount(3);
+	await expect(main(page)).toContainText('3 of 3 concepts with all of the words');
+	await expect(main(page)).not.toContainText('These have some of them.');
+	await expect(main(page)).toContainText('Nothing is left out.');
+});
+
 /** The release's concepts of the statuses, which the small test service does not hold; `C43637` stays unknown to it. */
 const STATUSES: Record<string, string> = {
 	C43634: 'Not to be used except in old data.',

@@ -83,7 +83,7 @@ def rows(database: Database, query: str, *arguments: str) -> list[tuple[Any, ...
     return database.run(fetch)
 
 
-def test_a_registry_state_is_loaded_into_a_schema_of_its_own_in_layout_five(database: Database, tmp_path: Path) -> None:
+def test_a_registry_state_is_loaded_into_a_schema_of_its_own_in_layout_six(database: Database, tmp_path: Path) -> None:
     """Given the caDSR fixture built, when it is loaded, then its catalogue row says kind `registry`, source `cadsr`,
     version 2026-07-01 and layout 6, it resolves to a schema `state_<n>`, and nothing is made current."""
     load(database, build_registry_state(tmp_path / 'registry'))

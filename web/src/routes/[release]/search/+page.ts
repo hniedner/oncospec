@@ -8,8 +8,8 @@ import type { PageLoad } from './$types';
 export const load: PageLoad = async ({ fetch, parent, url }) => {
 	const { release } = await parent();
 	const text = searchedText(url);
-	const { meaning, upto } = switchesOf(url);
-	const how = { meaning: release.meaning === true && meaning, upto };
+	const { meaning, upto, some } = switchesOf(url);
+	const how = { meaning: release.meaning === true && meaning, upto, some };
 	const held = way.back ? heldSearch(release, text, how) : undefined;
 	const api = new Api(fetch);
 	const code = held ? undefined : await codeOf(api, release, text);

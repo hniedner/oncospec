@@ -941,7 +941,7 @@ A2 (pages 10, 11 and 17), so these are this project's.
 - **Problem types.** RFC 9457 problems with a closed list of types, each with one fixed title and one status,
   published as an enum in the contract (tracker #1217, CRh-EVS-21): `invalid-request` 400, `unknown-route` 404,
   `unknown-state` 404, `unknown-concept` 404, `unknown-value-set` 404 (A9, #45), `unknown-registry-item` 404
-  (B2, #166; B3, #163; B4, #162; D37), `method-not-allowed` 405, `internal`
+  (B2, #166; B3, #163; B4, #162; D37), `unknown-map-set` 404 (A10; D51), `method-not-allowed` 405, `internal`
   500, `unreadable-layout` 501 and `store-unavailable` 503. The list grows only by decision: a route that needs a type
   of its own adds it here and to the contract's enum, in the pull request that builds the route. A type is the relative
   reference `/problems/<name>`, compared as the string given. RFC 9457 (section 3.1.1) allows relative references and
@@ -2249,6 +2249,44 @@ let OncoSpec build the walk as in the picture". The plan is on the issues of mil
   to allow this from the start: the page of a code, its place in a tree or a list, and a mapping work without anything
   that only NCIt has.
 
+## D51 · The mappings that NCIt carries, as they are stored and served (coordinator, advisor agreeing, 2027-01-01)
+
+A10 is built for the maps inside the NCIt release (D50). These are the choices made while building it. The release file
+and the built state do not change; the database's table layout for NCIt goes from 5 to 6, so a built state is loaded
+again into a new database.
+
+- **What is stored.** The loader derives two map sets from the `Maps_To` values (P375) and their qualifiers, one row for
+  each set of qualifiers: the NCIt code, the target code, the target's term, the relation and the term type, as the
+  release writes them. What the release does not state stays absent. GDC has no codes, so the target code is the GDC
+  field and the term is the value; the two are a pair and are never joined into one text. Beside the sets the loader
+  stores which concepts are no longer in use, with their stage (D45), for a later list of the data elements that use
+  one, and it indexes the history by the concept a merge went into, for the line "Took the place of" of a concept's page (A7's
+  `predecessors`).
+- **Ids and versions.** The sets are `ncit-gdc` and `ncit-icdo3-3.2`. The release names no version of a set, so a set's
+  version is the NCIt release that carries it (`ncit-gdc@26.09d`). The target's version is what the rows state: 3.2 for
+  ICD-O-3, and none for GDC in 26.09d. Should every GDC row one day state the same version, it is stored as the target's
+  version and the id stays. Rows of different versions stop the load, since the id would then lack a part.
+- **Letter case.** A lookup by term finds one whole written value, whatever its letter case, with blanks at the ends
+  removed and runs of blanks taken as one. No part of a value is found and nothing is ranked beyond this: rows that
+  write the value as it was asked for come first. A target code or a GDC field is matched exactly.
+- **What is left out is counted,** not dropped silently: ICD-O-3 in version 3.1, MedDRA, and the ICD-9 and ICD-10
+  families, by terminology and version, with the reason. The counts are answered by the read of a set and by the list
+  of states. NCIt's property P334 is no source of mappings.
+- **Withholding a set.** An installation can be started without a set (`--without-maps` or `ONCOSPEC_WITHOUT_MAPS`),
+  for a public one before the question of D32, point 2, is answered. The set is then not in A10's three reads or the
+  list of states, and so not in the pages that read them. **This does not cover everything:** the concept's full view
+  (A2) and the search by a property still hold the release's `Maps_To` values, including the ICD-O codes. An
+  installation that must not publish them at all needs more than this option.
+- **A mapping whose concept the release lacks** stands with its code alone (D49).
+- **A problem type of its own,** `unknown-map-set` 404: the release has no such set, or the installation withholds it.
+  D16's list names it too.
+- **Additions to the catalogue's form:** `targetTerm` on the mappings of a set, and `cursor` on a concept's maps, which
+  are paged as the other lists are.
+- **Checked on the full release** (26.09d, 2027-01-01, 21:57 to 22:08 PST, load 4 to 12): `check_a10` found both sets as
+  the release states them, and its slowest group of reads, the 4,480 rows of the widest GDC target, had a p95 of 25 ms
+  against the limit of 300 ms (`docs/evidence/m3.1-a10-26.09d.json`). `check_a7` compared all 214,851 histories and
+  replacements with the files and found no difference; p95 3 and 11 ms (`docs/evidence/m3.1-a7-26.09d.json`).
+
 ## D52 · A code labelled CTCAE is a reference to NCIt (owner, 2027-01-01)
 
 Asked whether OncoSpec shall count data elements whose NCIt codes are labelled "CTCAE" in caDSR, and show that label, the
@@ -2313,3 +2351,31 @@ preferred names that another active concept also has did not find the concept ca
   and 1.76 s, 19 and 26 of 180 refused after the 2 s of the database. So the order costs no time, and where the check was
   slower without pauses than the one of D44, that was the load. A first try of this comparison is not counted: a third
   server had used up the connections the reader role may have.
+
+## D54 · A search by words asks for all of them first (owner, 2027-01-01)
+
+The owner said yes to it on 2027-01-01, 21:31 PST, with its cost named: a concept whose words are spread over two names,
+or a text with a misspelled word, is found one link further on. In 2 of the 30 texts measured below no concept had all.
+
+A search found the concepts with any of the words, and a sign splits a word, so "IL-2" found 16,710 concepts. With
+`word_match='all'` of `terminology-semantic-index` 1.1 a concept needs one name that holds every word. Measured on
+26.09d, ten hits, the middle of three runs, **on a Mac under a load of about 90**, so the times compare the ways and are
+no measure of speed: "IL-2" 216 concepts in 10 ms instead of 16,710 in 117 ms; "non-small cell lung cancer" 44 in 11 ms
+instead of 18,133 in 106 ms. In 2 of 30 texts `all` found nothing ("HER2/neu positive breast cancer", where the concept
+meant exists, and "5-FU toxicity", which is no concept of NCIt).
+
+- **The API takes `match=all` beside `any`** (A8). Words spread over several names do not count. Both refuse more than 64
+  words. The cursor of one is refused with the other.
+- **The page asks `all` first** for a text of several words, and `any` where that finds nothing, which it says. Where
+  `all` finds some, a link gives those with some of the words, so that every hit of `any` stays in reach
+  (`docs/CONCEPT-PAGE.md`, Search).
+- **The number of words is the package's own count.** The service counts with `find_words` of the package's module `words`
+  and compares with `MAX_QUERY_WORDS` of `searching`, both among the public names of `terminology-semantic-index`, so a
+  refusal can name the number.
+- **Checked on the full release** (the same run as in D51): `check_a8` walked texts with all words and with any to their
+  last page, and every kind of question reached its floor; with four callers every question was answered within a
+  second, the longer ones at a p95 of 37 ms, very common words at 297 ms (`docs/evidence/m3.1-a8-26.09d.json`). With
+  filters the slowest group had a p95 of 359 ms (`docs/evidence/m3.1-a8-filters-26.09d.json`).
+- **The search by meaning stays:** the package's hybrid search has no `all`.
+- **Not done: `phrase`,** the words next to each other in their order. It finds a little less than `all` and lost one
+  more of the 30 texts ("anti-PD-1 antibody").

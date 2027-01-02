@@ -142,13 +142,14 @@ class Fake:
             text = ''.join(f'{json.dumps(line)}\n' for line in lines)
             _ = (directory / f'{name}.jsonl').write_text(text, encoding='utf-8')
 
-    def hit(self, code: str, asked: set[str]) -> Body:
+    def hit(self, code: str, asked: set[str], *, every: bool = False) -> Body:
         entries = self.lines[code]['annotations']
         values = {
             kind: [e['value'] for e in entries if e['code'] == kind]
             for kind in ('P108', 'P310', 'P106', 'owl:deprecated')
         }
-        named = any(split(row['text']) & asked for row in self.names[code] if row['kind'] == 'P108')
+        preferred_names = (row['text'] for row in self.names[code] if row['kind'] == 'P108')
+        named = any(asked <= split(name) if every else split(name) & asked for name in preferred_names)
         return {
             'code': code,
             'name': values['P108'][0],
@@ -170,6 +171,10 @@ class Fake:
         """The codes that pass the filters of the query, and the filters as the answer repeats them."""
         return codes, {}
 
+    def holding(self, code: str, text: str) -> bool:
+        """Whether one name of the concept holds every word of `text`."""
+        return any(split(text) <= split(row['text']) for row in self.names[code])
+
     def found(self, text: str) -> list[str]:
         counts: dict[str, int] = {}
         for word in split(text):
@@ -182,11 +187,13 @@ class Fake:
             return
         query = parse_qs(scope['query_string'].decode())
         text, offset = query['q'][0], int(query.get('cursor', ['0'])[0])
-        codes, filters = self.filtered(self.found(text), query)
+        every = query['match'] == ['all']
+        found = self.found(text)
+        codes, filters = self.filtered([code for code in found if not every or self.holding(code, text)], query)
         more = offset + 20 < len(codes)
         following = f'{scope["path"]}?{scope["query_string"].decode().split("&cursor=")[0]}&cursor={offset + 20}'
         body = {
-            'hits': [self.hit(code, split(text)) for code in codes[offset : offset + 20]],
+            'hits': [self.hit(code, split(text), every=every) for code in codes[offset : offset + 20]],
             'total': len(codes),
             'filters': filters,
             'next': following if more else None,
@@ -384,6 +391,7 @@ def test_a_question_is_drawn_only_from_a_name_of_the_length_its_kind_asks(check:
 
     reported = {text for text, _ in check_a8.REPORTED}
     preferred_names = {first for first, *_ in names.values()}
+    reported |= set(check_a8.SIGNED)
     others = [text for text in dict.fromkeys(check.asked()) if text not in reported | preferred_names]
     from_words = [text for text in others if split(text) & split('four long words here')]
     assert {text for text in others if text not in from_words and not text.endswith('s')} == {'QBB', 'QCCCCC'}
@@ -453,7 +461,7 @@ def test_each_floor_is_held_to_one_question(check: Run, kind: str, measure: str,
 
     def change(url: str, _times: int, body: Body) -> tuple[int, Body]:
         text = text_of(url)
-        if 'cursor' in url or not any(names_it(n, text) for n in range(1, ALL + 1)):
+        if 'cursor' in url or 'match=all' in url or not any(names_it(n, text) for n in range(1, ALL + 1)):
             return 200, body
         asked, code = wanted(text)
         if asked == kind and (text in missed or len(missed) < FEW - floor + short_by):
@@ -895,3 +903,93 @@ def test_another_status_in_a_timed_part_is_a_failure(check: Run) -> None:
 
     assert status == 1
     assert [failure for failure in report['failures'] if 'HTTP 500' in failure]
+
+
+def test_the_signed_texts_and_the_three_word_questions_are_asked_with_all_too(check: Run) -> None:
+    """Given a service that agrees with the files, when the check runs, then it asks with `match=all` the texts with a
+    sign and the questions of three words, and reports how many found nothing."""
+    status, report = check('--untimed')
+
+    asked = [text_of(url) for url in check.front.urls() if 'match=all' in url]
+    three = [text for _, text in drawn(check.directory)[KINDS[3]]]
+    assert (status, report['failures']) == (0, [])
+    assert asked == [*check_a8.SIGNED, *three, *check_a8.SIGNED]  # the last ones are walked
+    walks = [{'q': text, 'total': 0, 'pages': 1, 'served': 0} for text in check_a8.SIGNED]
+    assert report['all_words'] == {
+        'texts': len(check_a8.SIGNED) + len(three),
+        'nothing': len(check_a8.SIGNED),
+        'walks': walks,
+        'speed': {},
+    }
+
+
+@pytest.mark.parametrize(
+    ('fault', 'said'), [(None, ''), (repeated, 'a concept is served twice'), (lost, 'served, total')]
+)
+def test_a_text_with_a_sign_is_walked_to_its_end_with_all_words(
+    check: Run, monkeypatch: pytest.MonkeyPatch, fault: Callable[[Body], object] | None, said: str
+) -> None:
+    """Given a text that every concept holds whole, when a page after the first is at fault, then the walk names it."""
+    monkeypatch.setattr(check_a8, 'SIGNED', ('thing',))
+
+    def change(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        if fault and text_of(url) == 'thing' and 'match=all' in url and 'cursor=40' in url:
+            _ = fault(body)
+        return 200, body
+
+    check.front.change = change
+
+    status, report = check('--untimed')
+
+    [walk] = report['all_words']['walks']
+    assert walk['pages'] > 2
+    assert status == bool(fault), report['failures']
+    assert all(failure.startswith("all words: walk of 'thing': ") for failure in report['failures'])
+    assert any(said in failure for failure in report['failures']) is bool(fault)
+
+
+def _every_concept(code: str, text: str) -> bool:
+    """A fake that keeps, where all words are asked, what any of them found."""
+    return bool(code and text)
+
+
+def test_a_service_that_finds_by_any_word_where_all_are_asked_fails(
+    check: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(check.fake, 'holding', _every_concept)
+
+    status, report = check('--untimed')
+
+    three = [text for _, text in drawn(check.directory)[KINDS[3]]]
+    assert status == 1
+    assert all(failure.startswith('all words: ') for failure in report['failures'])
+    shared = next(text for text in three if 'thing' in text.split())  # the word that every concept has
+    assert any(f'{shared!r}: total ' in failure for failure in report['failures'])
+
+
+def test_a_hit_with_all_words_must_name_a_name_that_holds_them_all(check: Run) -> None:
+    """Given hits of `match=all` whose `matched` kind has no name that holds every word, when the check runs, then each
+    is named."""
+
+    def change(url: str, _times: int, body: Body) -> tuple[int, Body]:
+        if 'match=all' in url and body['hits']:
+            body['hits'][0]['matched'] = 'P99'
+        return 200, body
+
+    check.front.change = change
+
+    status, report = check('--untimed')
+
+    assert status == 1
+    assert all(failure.startswith('all words: ') for failure in report['failures'])
+    assert 'no P99 name of it has every word of the question' in report['failures'][0]
+
+
+def test_the_speed_with_all_words_is_reported_and_never_judged(check: Run) -> None:
+    check.seconds = lambda text, _beside: 5.0 if text in check_a8.SIGNED else 0.001
+
+    status, report = check('--passes', '1')
+
+    assert (status, report['failures']) == (0, [])
+    part = report['all_words']['speed']
+    assert (part['n'], part['within']) == (report['all_words']['texts'], report['all_words']['texts'] - 6)

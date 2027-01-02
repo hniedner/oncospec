@@ -832,13 +832,16 @@ paths:
     get:
       operationId: 'searchConcepts'
       x-operation: 'A8'
-      summary: 'A page of the concepts with a word of a text in one of their names, best first.'
+      summary: 'A page of the concepts with the words of a text in their names, best first.'
       description: >-
-        A search by words. A concept is found where one of its names, its preferred name (`P108`) or a synonym (`P90`), holds
-        at least one of the words of `q`. Case and accents are set aside, and nothing else: words are compared whole
-        and as the release spells them, so `neoplasm` does not find `neoplasms`. A word is a run of letters and digits.
-        Every other sign separates words, so `IL-2` is searched as the two words `il` and `2`, and `match=any` also
-        finds every name with a `2` of its own. Retired concepts are found too, and say so.
+        A search by words. The names of a concept are its preferred name (`P108`) and its synonyms (`P90`). `match` says
+        which words of `q` a concept has to have. `any`: at least one of them, in any of its names. `all`: every one of
+        them in one and the same name, in whatever order; words spread over several names of a concept do not count.
+        Retired concepts are found too, and say so.
+
+        A word is a run of letters and digits. Case and accents are set aside, every sign other than a letter or digit
+        separates words, so `IL-2` is searched as `il` and `2` (a sign that never shows, such as a soft hyphen, counts as
+        not there). Words are compared whole and as the release spells them, so `neoplasm` does not find `neoplasms`.
 
         The match and the order are computed by this project, not published by the source: `ranking` names the
         package, its version and its rules. A name equal to `q` comes before the others, and among the concepts with such a name
@@ -849,7 +852,7 @@ paths:
         filters `stage`, `status`, `property` and `valueSet` must all hold where they are given; they narrow the search
         before its order, its total and its pages are made, and `filters` in the answer repeats them. A status, property or
         value set that the release does not have is `/problems/invalid-request`, never an empty answer. A text of more than 64 words is
-        `/problems/invalid-request`.
+        `/problems/invalid-request`, with either `match`.
 
         Few searches run at once. One that finds no free place, and still has none when a quarter of the operation's
         time limit has passed since the request began, or that has no answer within the whole, is
@@ -1156,7 +1159,8 @@ paths:
 
         A code is answered where the release holds a concept or a row of it. The file names codes the release holds no
         concept of: `concept` is then the code alone, which is the only sign of it. For a concept without a row,
-        `events` is empty. A code with neither is `/problems/unknown-concept`. Where the content state was built without the
+        `events` is empty. A code with neither is `/problems/unknown-concept`. `predecessors` reads the file's merges the
+        other way: the codes merged into this one. Where the content state was built without the
         history file, every code is `/problems/history-not-published`, whether or not the release holds the concept.
       parameters:
         - $ref: '#/components/parameters/terminology'
@@ -1943,6 +1947,294 @@ paths:
       responses:
         '200':
           description: 'The headers of the members answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/terminology/maps/{id}@{v}':
+    get:
+      operationId: 'getMapSet'
+      x-operation: 'A10'
+      summary: 'A map set the release carries.'
+      description: >-
+        All mappings of the NCIt release `v` to one target, as its `Maps_To` rows state them: `ncit-gdc` (to GDC) and
+        `ncit-icdo3-3.2` (to ICD-O-3 in version 3.2). The release names no version of a set, so a set's version is the
+        release's. `leftOut` counts the `Maps_To` rows that are in no set. A set that the service was started without
+        (`--without-maps`) answers as one that does not exist: `/problems/unknown-map-set`. The route takes no query
+        parameter.
+      parameters:
+        - $ref: '#/components/parameters/mapSet'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The answer, in the content state it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MapSetAnswer'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headMapSet'
+      x-operation: 'A10'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/mapSet'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/terminology/maps/{id}@{v}/maps':
+    get:
+      operationId: 'getMappings'
+      x-operation: 'A10'
+      summary: 'A page of the mappings of a set, by source code, target code or term.'
+      description: >-
+        At least one of `source`, `target` and `targetTerm`; those given narrow together. 100 a page, by the concept's
+        code number and then the release's order; with `targetTerm`, the rows that write the value as it was asked for
+        come first. A query parameter the route does not take is `/problems/invalid-request`, naming it. A concept the
+        release lacks stands with its code alone.
+      parameters:
+        - $ref: '#/components/parameters/mapSet'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/mapSource'
+        - $ref: '#/components/parameters/mapTarget'
+        - $ref: '#/components/parameters/targetTerm'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The answer, in the content state it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MapList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headMappings'
+      x-operation: 'A10'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/mapSet'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/mapSource'
+        - $ref: '#/components/parameters/mapTarget'
+        - $ref: '#/components/parameters/targetTerm'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problemHead'
+        '404':
+          $ref: '#/components/responses/problemHead'
+        '405':
+          $ref: '#/components/responses/methodNotAllowedHead'
+        '500':
+          $ref: '#/components/responses/problemHead'
+        '501':
+          $ref: '#/components/responses/problemHead'
+        '503':
+          $ref: '#/components/responses/storeUnavailableHead'
+  '/terminology/{t}@{v}/concepts/{code}/maps':
+    get:
+      operationId: 'getConceptMappings'
+      x-operation: 'A10'
+      summary: 'A page of the mappings of a concept, over every set that is served.'
+      description: >-
+        For a reader who does not read the full view: the concept's mappings in all sets, by set id and then the
+        release's order, 100 a page. `setsWithheld` says whether this service was started without a set, whose rows are
+        then left out here; the concept's full view (A2) still holds the release's `Maps_To` values.
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The answer, in the content state it was read from.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Vary:
+              $ref: '#/components/headers/Vary'
+            Content-Location:
+              $ref: '#/components/headers/ContentLocation'
+            traceparent:
+              $ref: '#/components/headers/traceparent'
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AccessControlAllowOrigin'
+            Access-Control-Expose-Headers:
+              $ref: '#/components/headers/AccessControlExposeHeaders'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConceptMapList'
+        '304':
+          $ref: '#/components/responses/notModified'
+        '400':
+          $ref: '#/components/responses/problem'
+        '404':
+          $ref: '#/components/responses/problem'
+        '405':
+          $ref: '#/components/responses/methodNotAllowed'
+        '500':
+          $ref: '#/components/responses/problem'
+        '501':
+          $ref: '#/components/responses/problem'
+        '503':
+          $ref: '#/components/responses/storeUnavailable'
+    head:
+      operationId: 'headConceptMappings'
+      x-operation: 'A10'
+      summary: 'The status and headers the GET of the same request answers with, without a body (RFC 9110, 9.3.2).'
+      parameters:
+        - $ref: '#/components/parameters/terminology'
+        - $ref: '#/components/parameters/version'
+        - $ref: '#/components/parameters/code'
+        - $ref: '#/components/parameters/cursor'
+        - $ref: '#/components/parameters/ifNoneMatch'
+        - $ref: '#/components/parameters/traceparent'
+      responses:
+        '200':
+          description: 'The headers of the answer, without its body.'
           headers:
             ETag:
               $ref: '#/components/headers/ETag'
@@ -4201,6 +4493,44 @@ components:
         type: 'string'
         pattern: '^C[1-9][0-9]{0,8}(,C[1-9][0-9]{0,8}){0,2}$'
         maxLength: 32
+    mapSet:
+      name: 'id'
+      in: 'path'
+      required: true
+      description: 'A map set''s id: `ncit-gdc` or `ncit-icdo3-3.2`.'
+      schema:
+        type: 'string'
+        pattern: '^[a-z][a-z0-9.-]*$'
+        maxLength: 40
+    mapSource:
+      name: 'source'
+      in: 'query'
+      required: false
+      description: 'An NCIt concept code, matched exactly.'
+      schema:
+        type: 'string'
+        pattern: '^C[1-9][0-9]*$'
+        maxLength: 10
+    mapTarget:
+      name: 'target'
+      in: 'query'
+      required: false
+      description: 'A target code, or for GDC a field (`primary_site`), matched exactly.'
+      schema:
+        type: 'string'
+        pattern: '^[!-~]+$'
+        maxLength: 100
+    targetTerm:
+      name: 'targetTerm'
+      in: 'query'
+      required: false
+      description: >-
+        One whole written value or term of the target, letter case apart, with blanks trimmed and runs of them taken as
+        one; no part of a value matches. This parameter is this project's addition to the catalogue's form of A10.
+      schema:
+        type: 'string'
+        pattern: '^[^\x00-\x1F\x7F]*[^\s\x00-\x1F\x7F][^\x00-\x1F\x7F]*$'
+        maxLength: 500
     searchText:
       name: 'q'
       in: 'query'
@@ -4216,11 +4546,11 @@ components:
       in: 'query'
       required: true
       description: >-
-        How the words must match, always said. `any`: at least one of them. Further values are added when they are
-        built; what a value means never changes.
+        How the words must match, always said. `any`: a concept has at least one of them in a name. `all`: one of its
+        names holds every one of them. Further values are added when they are built; what a value means never changes.
       schema:
         type: 'string'
-        enum: ['any']
+        enum: ['any', 'all']
     stage:
       name: 'stage'
       in: 'query'
@@ -4706,6 +5036,7 @@ components:
         - '/problems/unknown-state'
         - '/problems/unknown-concept'
         - '/problems/unknown-value-set'
+        - '/problems/unknown-map-set'
         - '/problems/unknown-registry-item'
         - '/problems/history-not-published'
         - '/problems/search-not-built'
@@ -4942,8 +5273,8 @@ components:
                 type: 'string'
               layout:
                 description: >-
-                  The table layout the state is stored in: 5 for a terminology and 5 for a registry, two
-                  layouts with numbers of their own. The routes read no other.
+                  The table layout the state is stored in: 6 for a terminology and 6 for a registry, two
+                  layouts that are numbered apart, so equal numbers say nothing. The routes read no other.
                 type: 'integer'
               manifestSha256:
                 description: 'The SHA-256 the loader recorded for the manifest file the state was built with.'
@@ -4961,6 +5292,19 @@ components:
                 items:
                   type: 'string'
                   enum: ['words', 'meaning']
+              maps:
+                description: >-
+                  The map sets of a terminology release that this service serves (A10); a set it was started without
+                  is not here. Absent for a registry export and for a state of a layout the service does not read.
+                type: 'array'
+                maxItems: 2
+                items:
+                  $ref: '#/components/schemas/MapSet'
+              mapsLeftOut:
+                description: 'The release''s `Maps_To` rows that are in no set. Present where `maps` is.'
+                type: 'array'
+                items:
+                  $ref: '#/components/schemas/MapsLeftOut'
     LimitList:
       description: >-
         The time limit, in seconds, of every built operation, ordered by operation id (X10). One entry per operation
@@ -5102,14 +5446,15 @@ components:
           description: 'The text as it was read.'
           type: 'string'
         match:
+          description: 'The `match` asked.'
           type: 'string'
-          enum: ['any']
+          enum: ['any', 'all']
         filters:
           $ref: '#/components/schemas/SearchFilters'
         ranking:
           description: >-
-            What computed the match and the order, in words: the package, its version, the way of matching, its
-            ranking and its rule for words. A text to show and to compare, not to parse.
+            What computed the match and the order, in words: the package, its version, the way of matching (`any word`
+            or `all words in one name`), its ranking and its rule for words. A text to show and to compare, not to parse.
           type: 'string'
         hits:
           type: 'array'
@@ -5118,8 +5463,9 @@ components:
             $ref: '#/components/schemas/SearchHit'
         total:
           description: >-
-            The number of concepts with at least one of the words in one of their names that pass the filters. It is no
-            measure of how many are of use: every word more finds more.
+            The number of concepts found that pass the filters: with `match=any`, those with at least one of the words in a
+            name, where every word more finds more; with `match=all`, those with a name that holds every word, where every
+            word more finds fewer. It is no measure of how many are of use.
           type: 'integer'
           minimum: 0
         next:
@@ -5750,7 +6096,7 @@ components:
     HistoryAnswer:
       type: 'object'
       additionalProperties: false
-      required: ['state', 'license', 'concept', 'events', 'notIncluded']
+      required: ['state', 'license', 'concept', 'events', 'predecessors', 'notIncluded']
       properties:
         state:
           $ref: '#/components/schemas/State'
@@ -5766,6 +6112,17 @@ components:
           maxItems: 100
           items:
             $ref: '#/components/schemas/HistoryEvent'
+        predecessors:
+          description: >-
+            The other codes that a `merge` row of the history file names this code as what remains of, the direct ones
+            only, one for each code and date, ordered by date and then by the number of the code. The rule is that of a
+            code's replacements, read the other way: a split, a retirement and the superconcept it names are no
+            predecessor. Empty where there is none. A release with more than 100 for one code is not built, so the list
+            is never cut.
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Predecessor'
         notIncluded:
           description: >-
             The kinds of event EVS records that `events` leaves out: edits of a concept (`modify`), which only its full
@@ -5836,6 +6193,30 @@ components:
       description: >-
         A `merge` row of the history file: its date, and the concept that remains, as a list names it (only `code` where
         the release holds no concept of it).
+      type: 'object'
+      additionalProperties: false
+      required: ['code', 'action', 'date']
+      properties:
+        code:
+          type: 'string'
+        name:
+          $ref: '#/components/schemas/Concept/properties/name'
+        status:
+          $ref: '#/components/schemas/Concept/properties/status'
+        semanticTypes:
+          $ref: '#/components/schemas/Concept/properties/semanticTypes'
+        deprecated:
+          $ref: '#/components/schemas/Concept/properties/deprecated'
+        stage:
+          $ref: '#/components/schemas/Concept/properties/stage'
+        action:
+          const: 'merge'
+        date:
+          $ref: '#/components/schemas/HistoryEvent/properties/date'
+    Predecessor:
+      description: >-
+        A `merge` row of the history file, read from the concept that remains: its date, and the code that was merged
+        into it, as a list names it (only `code` where the release holds no concept of it).
       type: 'object'
       additionalProperties: false
       required: ['code', 'action', 'date']
@@ -6006,6 +6387,170 @@ components:
           uniqueItems: true
           items:
             type: 'string'
+    MapSet:
+      type: 'object'
+      additionalProperties: false
+      required: ['id', 'version', 'target', 'rows']
+      properties:
+        id:
+          type: 'string'
+        version:
+          description: 'The NCIt release that carries the set; the release names no version of a set.'
+          type: 'string'
+        target:
+          description: 'The release''s word for the target (`GDC`, `ICDO3`).'
+          type: 'string'
+        targetVersion:
+          description: 'The target''s version as the release writes it; absent where it states none.'
+          type: 'string'
+        rows:
+          type: 'integer'
+          minimum: 0
+    MapsLeftOut:
+      type: 'object'
+      additionalProperties: false
+      required: ['rows', 'why']
+      properties:
+        target:
+          description: 'The release''s word for the terminology; absent where a row states none.'
+          type: 'string'
+        targetVersion:
+          type: 'string'
+        rows:
+          type: 'integer'
+          minimum: 1
+        why:
+          type: 'string'
+    MapSetAnswer:
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'set', 'leftOut']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        set:
+          $ref: '#/components/schemas/MapSet'
+        notice:
+          description: 'Present where the set has no rows, which it says.'
+          type: 'string'
+        leftOut:
+          type: 'array'
+          items:
+            $ref: '#/components/schemas/MapsLeftOut'
+    MappedConcept:
+      description: >-
+        The NCIt concept of a mapping, as a list names it: A2's summary. Its code alone where the release holds no
+        concept of it.
+      type: 'object'
+      additionalProperties: false
+      required: ['code']
+      properties:
+        code:
+          type: 'string'
+        name:
+          $ref: '#/components/schemas/Concept/properties/name'
+        status:
+          $ref: '#/components/schemas/Concept/properties/status'
+        semanticTypes:
+          $ref: '#/components/schemas/Concept/properties/semanticTypes'
+        deprecated:
+          $ref: '#/components/schemas/Concept/properties/deprecated'
+        stage:
+          $ref: '#/components/schemas/Concept/properties/stage'
+    Mapping:
+      type: 'object'
+      additionalProperties: false
+      required: ['concept', 'targetName']
+      properties:
+        concept:
+          $ref: '#/components/schemas/MappedConcept'
+        targetCode:
+          description: 'The target''s code as the release writes it; for GDC the field. Absent where it states none.'
+          type: 'string'
+        targetName:
+          description: 'The target''s term as the release writes it; for GDC the value.'
+          type: 'string'
+        relation:
+          description: 'The release''s word for the relation (`Has Synonym`, `Related To`); absent where it states none.'
+          type: 'string'
+        termType:
+          description: 'The release''s term type of the target''s term; absent where it states none.'
+          type: 'string'
+    ConceptMapping:
+      type: 'object'
+      additionalProperties: false
+      required: ['set', 'concept', 'targetName']
+      properties:
+        set:
+          description: 'The id of the set the row is in.'
+          type: 'string'
+        concept:
+          $ref: '#/components/schemas/MappedConcept'
+        targetCode:
+          description: 'The target''s code as the release writes it; for GDC the field. Absent where it states none.'
+          type: 'string'
+        targetName:
+          description: 'The target''s term as the release writes it; for GDC the value.'
+          type: 'string'
+        relation:
+          description: 'The release''s word for the relation (`Has Synonym`, `Related To`); absent where it states none.'
+          type: 'string'
+        termType:
+          description: 'The release''s term type of the target''s term; absent where it states none.'
+          type: 'string'
+    MapList:
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'id', 'maps', 'total', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        id:
+          type: 'string'
+        maps:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Mapping'
+        total:
+          description: 'The number of mappings in the whole list, every page together.'
+          type: 'integer'
+          minimum: 0
+        next:
+          $ref: '#/components/schemas/ChildList/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/ChildList/properties/nextCursor'
+    ConceptMapList:
+      type: 'object'
+      additionalProperties: false
+      required: ['state', 'license', 'code', 'maps', 'total', 'setsWithheld', 'next', 'nextCursor']
+      properties:
+        state:
+          $ref: '#/components/schemas/State'
+        license:
+          $ref: '#/components/schemas/License'
+        code:
+          type: 'string'
+        maps:
+          type: 'array'
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ConceptMapping'
+        total:
+          description: 'The number of mappings in the whole list, every page together.'
+          type: 'integer'
+          minimum: 0
+        setsWithheld:
+          description: 'Whether the service was started without a set, whose rows are then not listed.'
+          type: 'boolean'
+        next:
+          $ref: '#/components/schemas/ChildList/properties/next'
+        nextCursor:
+          $ref: '#/components/schemas/ChildList/properties/nextCursor'
     ValueSetAnswer:
       type: 'object'
       additionalProperties: false

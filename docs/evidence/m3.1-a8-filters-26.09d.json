@@ -1,0 +1,402 @@
+{
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "cpus": 16,
+    "load": {
+      "start": [
+        4.8125,
+        10.580078125,
+        13.02001953125
+      ],
+      "before": [
+        4.15283203125,
+        9.66552734375,
+        12.5703125
+      ],
+      "after": [
+        5.3056640625,
+        9.0625,
+        12.162109375
+      ]
+    }
+  },
+  "state": {
+    "terminology": "ncit",
+    "version": "26.09d"
+  },
+  "passes": 5,
+  "timed": true,
+  "limit_ms": 1000.0,
+  "filters": {
+    "stage=active": {
+      "concepts": 204706,
+      "walks": [
+        {
+          "q": "Interferon Alfa/Isotretinoin/Paclitaxel",
+          "total": 622,
+          "pages": 32,
+          "served": 622
+        },
+        {
+          "q": "hanlding section trial",
+          "total": 979,
+          "pages": 49,
+          "served": 979
+        },
+        {
+          "q": "log10 plauqe unit",
+          "total": 957,
+          "pages": 48,
+          "served": 957
+        },
+        {
+          "q": "Posterior Capsule Opacification",
+          "total": 359,
+          "pages": 18,
+          "served": 359
+        }
+      ]
+    },
+    "stage=deprecated": {
+      "concepts": 0,
+      "walks": [
+        {
+          "q": "Interferon Alfa/Isotretinoin/Paclitaxel",
+          "total": 0,
+          "pages": 1,
+          "served": 0
+        },
+        {
+          "q": "hanlding section trial",
+          "total": 0,
+          "pages": 1,
+          "served": 0
+        },
+        {
+          "q": "log10 plauqe unit",
+          "total": 0,
+          "pages": 1,
+          "served": 0
+        }
+      ]
+    },
+    "stage=obsolete": {
+      "concepts": 3180,
+      "walks": [
+        {
+          "q": "Interferon Alfa/Isotretinoin/Paclitaxel",
+          "total": 359,
+          "pages": 18,
+          "served": 359
+        },
+        {
+          "q": "hanlding section trial",
+          "total": 0,
+          "pages": 1,
+          "served": 0
+        },
+        {
+          "q": "log10 plauqe unit",
+          "total": 0,
+          "pages": 1,
+          "served": 0
+        },
+        {
+          "q": "Carboplatin/Filgrastim",
+          "total": 339,
+          "pages": 17,
+          "served": 339
+        }
+      ]
+    },
+    "stage=retired": {
+      "concepts": 5638,
+      "walks": [
+        {
+          "q": "Interferon Alfa/Isotretinoin/Paclitaxel",
+          "total": 7,
+          "pages": 1,
+          "served": 7
+        },
+        {
+          "q": "hanlding section trial",
+          "total": 7,
+          "pages": 1,
+          "served": 7
+        },
+        {
+          "q": "log10 plauqe unit",
+          "total": 16,
+          "pages": 1,
+          "served": 16
+        },
+        {
+          "q": "Murine Trigeminal Nuclei",
+          "total": 848,
+          "pages": 43,
+          "served": 848
+        }
+      ]
+    },
+    "stage=deprecated&stage=obsolete&stage=retired": {
+      "concepts": 8818,
+      "walks": [
+        {
+          "q": "Interferon Alfa/Isotretinoin/Paclitaxel",
+          "total": 366,
+          "pages": 19,
+          "served": 366
+        },
+        {
+          "q": "hanlding section trial",
+          "total": 7,
+          "pages": 1,
+          "served": 7
+        },
+        {
+          "q": "log10 plauqe unit",
+          "total": 16,
+          "pages": 1,
+          "served": 16
+        },
+        {
+          "q": "Pituitary Gland Mixed Acidophil-Basophil Adenoma",
+          "total": 243,
+          "pages": 13,
+          "served": 243
+        }
+      ]
+    },
+    "status=Concept_Pending_Approval": {
+      "concepts": 1,
+      "walks": [
+        {
+          "q": "Interferon Alfa/Isotretinoin/Paclitaxel",
+          "total": 0,
+          "pages": 1,
+          "served": 0
+        },
+        {
+          "q": "hanlding section trial",
+          "total": 0,
+          "pages": 1,
+          "served": 0
+        },
+        {
+          "q": "log10 plauqe unit",
+          "total": 0,
+          "pages": 1,
+          "served": 0
+        },
+        {
+          "q": "Suprachoroidal Route of Administration",
+          "total": 1,
+          "pages": 1,
+          "served": 1
+        }
+      ]
+    },
+    "property=P310%3AConcept_Pending_Approval": {
+      "concepts": 1,
+      "walks": [
+        {
+          "q": "Interferon Alfa/Isotretinoin/Paclitaxel",
+          "total": 0,
+          "pages": 1,
+          "served": 0
+        },
+        {
+          "q": "hanlding section trial",
+          "total": 0,
+          "pages": 1,
+          "served": 0
+        },
+        {
+          "q": "log10 plauqe unit",
+          "total": 0,
+          "pages": 1,
+          "served": 0
+        },
+        {
+          "q": "Suprachoroidal Route of Administration",
+          "total": 1,
+          "pages": 1,
+          "served": 1
+        }
+      ]
+    },
+    "property=P108": {
+      "concepts": 213524,
+      "walks": [
+        {
+          "q": "Interferon Alfa/Isotretinoin/Paclitaxel",
+          "total": 988,
+          "pages": 50,
+          "served": 988
+        },
+        {
+          "q": "hanlding section trial",
+          "total": 986,
+          "pages": 50,
+          "served": 986
+        },
+        {
+          "q": "log10 plauqe unit",
+          "total": 973,
+          "pages": 49,
+          "served": 973
+        },
+        {
+          "q": "Late-Onset Retinal Degeneration",
+          "total": 527,
+          "pages": 27,
+          "served": 527
+        }
+      ]
+    },
+    "valueSet=C61410": {
+      "concepts": 33183,
+      "walks": [
+        {
+          "q": "Interferon Alfa/Isotretinoin/Paclitaxel",
+          "total": 20,
+          "pages": 1,
+          "served": 20
+        },
+        {
+          "q": "hanlding section trial",
+          "total": 446,
+          "pages": 23,
+          "served": 446
+        },
+        {
+          "q": "log10 plauqe unit",
+          "total": 340,
+          "pages": 17,
+          "served": 340
+        },
+        {
+          "q": "Transabdominal Ultrasound",
+          "total": 18,
+          "pages": 1,
+          "served": 18
+        }
+      ]
+    },
+    "valueSet=*": {
+      "concepts": 138660,
+      "walks": [
+        {
+          "q": "Interferon Alfa/Isotretinoin/Paclitaxel",
+          "total": 541,
+          "pages": 28,
+          "served": 541
+        },
+        {
+          "q": "hanlding section trial",
+          "total": 862,
+          "pages": 44,
+          "served": 862
+        },
+        {
+          "q": "log10 plauqe unit",
+          "total": 701,
+          "pages": 36,
+          "served": 701
+        },
+        {
+          "q": "Threshold",
+          "total": 26,
+          "pages": 2,
+          "served": 26
+        }
+      ]
+    },
+    "stage=active&valueSet=C61410": {
+      "concepts": 33178,
+      "walks": [
+        {
+          "q": "Interferon Alfa/Isotretinoin/Paclitaxel",
+          "total": 20,
+          "pages": 1,
+          "served": 20
+        },
+        {
+          "q": "hanlding section trial",
+          "total": 446,
+          "pages": 23,
+          "served": 446
+        },
+        {
+          "q": "log10 plauqe unit",
+          "total": 340,
+          "pages": 17,
+          "served": 340
+        },
+        {
+          "q": "MDS-UPDRS - Apathy",
+          "total": 155,
+          "pages": 8,
+          "served": 155
+        }
+      ]
+    }
+  },
+  "speed": {
+    "property=P310%3AConcept_Pending_Approval, longer questions, four at once": {
+      "n": 1000,
+      "p50": 9.09,
+      "p95": 12.99,
+      "p99": 14.16,
+      "max": 15.41,
+      "within": 1000,
+      "refused": 0
+    },
+    "property=P310%3AConcept_Pending_Approval, very common words, four at once": {
+      "n": 100,
+      "p50": 40.47,
+      "p95": 50.9,
+      "p99": 52.03,
+      "max": 52.33,
+      "within": 100,
+      "refused": 0
+    },
+    "property=P108, longer questions, four at once": {
+      "n": 1000,
+      "p50": 50.54,
+      "p95": 73.44,
+      "p99": 84.87,
+      "max": 116.98,
+      "within": 1000,
+      "refused": 0
+    },
+    "property=P108, very common words, four at once": {
+      "n": 100,
+      "p50": 283.56,
+      "p95": 359.32,
+      "p99": 371.49,
+      "max": 372.86,
+      "within": 100,
+      "refused": 0
+    },
+    "valueSet=C61410, longer questions, four at once": {
+      "n": 1000,
+      "p50": 24.06,
+      "p95": 30.83,
+      "p99": 36.25,
+      "max": 41.93,
+      "within": 1000,
+      "refused": 0
+    },
+    "valueSet=C61410, very common words, four at once": {
+      "n": 100,
+      "p50": 78.44,
+      "p95": 95.68,
+      "p99": 102.72,
+      "max": 104.93,
+      "within": 100,
+      "refused": 0
+    }
+  },
+  "failures": []
+}

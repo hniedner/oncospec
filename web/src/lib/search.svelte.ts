@@ -58,10 +58,32 @@ export class Found {
 	}
 }
 
+/** Which words of a text a concept has to have: all of them in one of its names, or any of them. */
+export type Match = 'all' | 'any';
+
+/** How many concepts have some of the words, where those shown have all: read once, and nothing waits for it. */
+export class WithSome {
+	total = $state.raw<number>();
+
+	constructor(api: Api, path: string) {
+		void this.#read(api, path);
+	}
+
+	async #read(api: Api, path: string): Promise<void> {
+		try {
+			this.total = (await api.read<Schemas['SearchPage']>(path)).total;
+		} catch {
+			// the offer stands without its number
+		}
+	}
+}
+
 /** What a search leaves out, by words: how many concepts at each stage, and those that have the text as their name. */
 export class LeftOut {
 	readonly stages: readonly Stage[];
-	/** The concepts at each stage with at least one of the words, once all numbers came. */
+	/** How the numbers count: as the results do. */
+	readonly match: Match;
+	/** The concepts at each stage with the words, once all numbers came. */
 	numbers = $state.raw<Partial<Record<Stage, number>>>();
 	failed = $state(false);
 	named = $state.raw<Hit[]>([]);
@@ -72,7 +94,8 @@ export class LeftOut {
 	readonly #api: Api;
 	readonly #at: string;
 
-	constructor(api: Api, release: Release, text: string, upto: Stage) {
+	constructor(api: Api, release: Release, text: string, upto: Stage, match: Match) {
+		this.match = match;
 		this.#api = api;
 		this.#at = `/terminology/${release.terminology}@${release.version}/concepts`;
 		this.stages = STAGES.slice(STAGES.indexOf(upto) + 1);
@@ -80,7 +103,7 @@ export class LeftOut {
 	}
 
 	async #read(api: Api, release: Release, text: string): Promise<void> {
-		const path = wordsPath(release, text);
+		const path = wordsPath(release, text, this.match);
 		try {
 			const pages = await Promise.all(
 				this.stages.map((stage) => api.read<Schemas['SearchPage']>(`${path}&stage=${stage}`))
@@ -129,6 +152,10 @@ export type Outcome =
 			ranking: string;
 			attribution: string;
 			meaning?: Meant | undefined;
+			/** No concept has all of the words, so these have some of them. */
+			lacking?: boolean;
+			/** The shown have all of the words; how many have some. */
+			more?: WithSome;
 			/** The search by meaning was asked for and did not answer, so this one is by words alone. */
 			byWords?: boolean;
 	  }
@@ -141,18 +168,27 @@ export type Search = Outcome & { asked: string[] };
  */
 const made: Record<string, Search | undefined> = {};
 
-const wordsPath = ({ terminology, version }: Release, text: string) =>
-	`/terminology/${terminology}@${version}/concepts:search?q=${encodeURIComponent(text)}&match=any`;
+const wordsPath = ({ terminology, version }: Release, text: string, match: Match) =>
+	`/terminology/${terminology}@${version}/concepts:search?q=${encodeURIComponent(text)}&match=${match}`;
+
+/**
+ * Whether the text has more than one word, as the search splits it: every sign but a letter or digit separates. It is
+ * a second copy of the index's rule; where the two differ on one word, `all` and `any` find the same.
+ */
+const severalWords = (text: string) => (text.normalize('NFC').match(/[\p{L}\p{N}]+/gu)?.length ?? 0) > 1;
+
+/** What a search by words asks first. */
+const matchOf = (text: string, some: boolean): Match => (!some && severalWords(text) ? 'all' : 'any');
 
 /** How a text is searched. */
-type Way = Pick<Switches, 'meaning' | 'upto'>;
+type Way = Pick<Switches, 'meaning' | 'upto' | 'some'>;
 
-function pathOf(release: Release, text: string, { meaning, upto }: Way): string {
+function pathOf(release: Release, text: string, { meaning, upto, some }: Way): string {
 	const { terminology, version } = release;
 	const shown = upto === 'retired' ? [] : STAGES.slice(0, STAGES.indexOf(upto) + 1); // all of them are no filter
 	const path = meaning
 		? `/semantic/search?q=${encodeURIComponent(text)}&types=concept&mode=hybrid&terminology=${terminology}@${version}`
-		: wordsPath(release, text);
+		: wordsPath(release, text, matchOf(text, some));
 	return path + shown.map((stage) => `&stage=${stage}`).join('');
 }
 
@@ -160,32 +196,63 @@ export const heldSearch = (release: Release, text: string, way: Way) => made[pat
 
 export async function loadSearch(api: Api, release: Release, text: string, way: Way): Promise<Search> {
 	const path = pathOf(release, text, way);
-	const left = () => new LeftOut(api, release, text, way.upto);
 	try {
-		const search = { ...(await outcome(api, text && path, left)), asked: api.asked };
+		const outcome = way.meaning ? await byMeaning(api, release, text, way) : await byWords(api, release, text, way);
+		const search = { ...outcome, asked: api.asked };
 		made[path] = search.found && search;
 		return search;
 	} catch (error) {
 		if (!way.meaning || !(error instanceof ProblemError) || error.type !== '/problems/search-unavailable') throw error;
 	}
 	// Not kept: the next visit asks by meaning again.
-	const found = await outcome(api, pathOf(release, text, { ...way, meaning: false }), left);
+	const found = await byWords(api, release, text, { ...way, meaning: false });
 	return { ...found, ...(found.found && { byWords: true }), asked: api.asked };
 }
 
-async function outcome(api: Api, path: string, leftOut: () => LeftOut): Promise<Outcome> {
-	if (!path) return { reason: 'no text' };
+/** The first page of a search, or why nothing was searched. */
+type Read = { first: First } | { first?: never; reason: 'no text' | 'not built' | 'refused' };
+
+async function read(api: Api, text: string, path: string): Promise<Read> {
+	if (!text) return { reason: 'no text' };
 	try {
-		const first = await api.read<First>(path);
-		const meaning = 'model' in first ? { model: first.model, texts: first.texts } : undefined;
-		const { ranking, license } = first;
-		return { found: new Found(api, first), left: leftOut(), ranking, attribution: license.attribution, meaning };
+		return { first: await api.read<First>(path) };
 	} catch (error) {
 		const type = error instanceof ProblemError ? error.type : undefined;
 		if (type === '/problems/search-not-built') return { reason: 'not built' };
 		if (type === '/problems/invalid-request') return { reason: 'refused' };
 		throw error;
 	}
+}
+
+/** What a first page shows; what is left out is counted by `match`. */
+function shownOf(api: Api, release: Release, text: string, upto: Stage, match: Match, first: First) {
+	const meaning = 'model' in first ? { model: first.model, texts: first.texts } : undefined;
+	const { ranking, license } = first;
+	const left = new LeftOut(api, release, text, upto, match);
+	return { found: new Found(api, first), left, ranking, attribution: license.attribution, meaning };
+}
+
+/** By meaning any of the words counts, and so does what is left out. */
+async function byMeaning(api: Api, release: Release, text: string, way: Way): Promise<Outcome> {
+	const answer = await read(api, text, pathOf(release, text, way));
+	return answer.first ? shownOf(api, release, text, way.upto, 'any', answer.first) : answer;
+}
+
+/** The concepts with all of the words, where the text has several; where there is none, those with some of them. */
+async function byWords(api: Api, release: Release, text: string, way: Way): Promise<Outcome> {
+	const match = matchOf(text, way.some);
+	const answer = await read(api, text, pathOf(release, text, way));
+	if (!answer.first) return answer;
+	if (match === 'any') return shownOf(api, release, text, way.upto, match, answer.first);
+	const some = pathOf(release, text, { ...way, some: true });
+	if ('total' in answer.first && answer.first.total > 0) {
+		const shown = shownOf(api, release, text, way.upto, match, answer.first);
+		return { ...shown, more: new WithSome(api, some) };
+	}
+	const any = await read(api, text, some);
+	if (!any.first) return any;
+	const shown = shownOf(api, release, text, way.upto, 'any', any.first);
+	return { ...shown, lacking: shown.found.hits.total > 0 };
 }
 
 /**

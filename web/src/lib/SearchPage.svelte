@@ -2,7 +2,7 @@
 	import '@coding_doc/sveltedt/styles.css';
 	import { DataTable, type DataTableColumn } from '@coding_doc/sveltedt';
 	import { tick } from 'svelte';
-	import { releaseName, STAGES, type Release, type Switches } from './address';
+	import { releaseName, searchPath, STAGES, type Release, type Switches } from './address';
 	import { ProblemError } from './api.svelte';
 	import { counted, typeWords } from './concept';
 	import ConceptLink from './ConceptLink.svelte';
@@ -30,11 +30,15 @@
 	let nowhere = $derived(
 		Object.values((search.found && search.left.numbers) ?? { retired: 1 }).every((number) => number === 0)
 	);
-	let nothing = $derived(
-		nowhere
-			? 'No name holds any of these words.'
-			: `No ${STAGES.slice(0, STAGES.indexOf(switches.upto) + 1).join(' or ')} concept has any of these words in a name.`
+	/** "No active concept", by the stages that are shown. */
+	let none = $derived(
+		switches.upto === 'retired'
+			? 'No concept'
+			: `No ${STAGES.slice(0, STAGES.indexOf(switches.upto) + 1).join(' or ')} concept`
 	);
+	let nothing = $derived(nowhere ? 'No name holds any of these words.' : `${none} has any of these words in a name.`);
+	let all = $derived(!!search.found && search.left.match === 'all');
+	let withSome = $derived(search.found ? search.more : undefined);
 	let box = $state<HTMLElement>();
 	let growing = $state(false);
 	/** Why the next rows did not come: the service failed, or refuses the search, as after its index was made anew. */
@@ -83,6 +87,12 @@
 	{:else if row.matched === 'P90'}<br /><span class="quiet">found by another of its names</span>{/if}
 {/snippet}
 
+{#snippet typed()}
+	<p class="quiet">
+		Letter case and accents make no difference, and signs separate words, so “IL-2” is searched as “IL” and “2”.
+	</p>
+{/snippet}
+
 {#snippet standing({ row }: { row: Hit })}{row.stage === 'active' ? 'Active' : ''}
 	<Marks concept={row} />{/snippet}
 
@@ -106,7 +116,10 @@
 		</p>
 	{/if}
 	{#if search.meaning}
-		<p class="quiet">Best match first, by words and meaning together, in OncoSpec's order, not NCIt's.</p>
+		<p class="quiet">
+			Best match first, by words and meaning together, in OncoSpec's order, not NCIt's. A concept need not have all of
+			the words.
+		</p>
 		<details>
 			<summary>How is this ordered?</summary>
 			<p class="quiet">
@@ -114,22 +127,27 @@
 				texts of the concepts ({search.meaning.texts}) are compared by their words and, for their meaning, by the model
 				{search.meaning.model.name} ({search.meaning.model.revision}). The order is worked out by {search.ranking}.
 			</p>
+			{@render typed()}
 		</details>
 	{:else}
 		{#if total === 0}<p><strong>{nothing}</strong></p>{/if}
+		{#if search.lacking}<p><strong>{none} has all of these words in one name. These have some of them.</strong></p>{/if}
 		<p class="quiet">
-			Concepts with any of these words in one of their names, best match first in OncoSpec's order, not NCIt's.
+			Concepts with {all ? 'all' : 'any'} of these words in one of their names, best match first in OncoSpec's order, not
+			NCIt's.
 		</p>
 		<details>
 			<summary>How is this ordered?</summary>
 			<p class="quiet">
 				Words are compared as NCIt writes them: “neoplasm” does not find “neoplasms”. The order is worked out by {search.ranking}.
 			</p>
+			{@render typed()}
 		</details>
 	{/if}
 {:else if search.reason === 'not built'}
 	<p>
-		The names of this release cannot be searched: it has no search index. The code of a concept, typed above, opens it.
+		The names of this release cannot be searched: the service has no search index of this release open. The code of a
+		concept, typed above, opens it.
 	</p>
 {:else if search.reason === 'refused'}
 	<p>This text cannot be searched: at most 200 characters and 64 words, and no control characters.</p>
@@ -161,7 +179,7 @@
 						{number(hits.length)} of the {number(total)} best
 					{:else}
 						{number(hits.length)} of {number(total)}
-						{total === 1 ? 'concept' : 'concepts'} with at least one of the words
+						{total === 1 ? 'concept' : 'concepts'} with {all ? 'all of the words' : 'at least one of the words'}
 					{/if}
 				</span>
 				{#if step > 0}
@@ -175,6 +193,15 @@
 					</button>
 				{/if}
 			</p>
+			{#if withSome && withSome.total !== total}
+				<p>
+					<a href={searchPath(release, text, { ...switches, some: true })}>
+						Show also those with some of the words{withSome.total === undefined
+							? ''
+							: ` (${number(withSome.total)} concepts)`}
+					</a>
+				</p>
+			{/if}
 			{#if failure === 'away'}
 				<p role="alert">The next concepts did not come. Try once more.</p>
 			{:else if failure}
