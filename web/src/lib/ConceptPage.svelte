@@ -21,7 +21,7 @@
 	import HierarchyTree from './HierarchyTree.svelte';
 	import HistoryList from './HistoryList.svelte';
 	import Merges from './Merges.svelte';
-	import MappedCodes from './MappedCodes.svelte';
+	import type MappedCodes from './MappedCodes.svelte';
 	import Marks from './Marks.svelte';
 	import ParentsLine from './ParentsLine.svelte';
 	import type { History, Path } from './page';
@@ -39,13 +39,16 @@
 		paths: Part<Growing<Path>>;
 		parents: Part<ListPage<Item>>;
 		children: Part<ListPage<Item>>;
+		/** The script for the mapped codes, of a concept that has some. */
+		maps?: Part<{ default: typeof MappedCodes }> | undefined;
 		api: Api;
 		asked: string[];
 		address: string;
 		view: TableAddress & { unknown: string[] };
 		onview: (view: TableAddress) => void;
 	}
-	let { release, concept, history, paths, parents, children, api, asked, address, view, onview }: Props = $props();
+	let { release, concept, history, paths, parents, children, maps, api, asked, address, view, onview }: Props =
+		$props();
 
 	let { code } = $derived(concept);
 	let name = $derived(concept.name ?? code);
@@ -159,7 +162,11 @@
 					<p class="quiet">The release holds no synonym.</p>
 				{/if}
 			</section>
-			<MappedCodes {concept} />
+			{#if maps?.value}
+				<maps.value.default {concept} />
+			{:else if maps}
+				<PartLost part={maps} what="The mapped codes" />
+			{/if}
 			<HistoryList {release} {code} {history} />
 		</section>
 		{#if !folded}

@@ -58,7 +58,15 @@ export async function loadConcept(fetcher: typeof fetch, release: Release, code:
 		parentsAt(`${at}/parents`).then((list) => readOn(list, Infinity, parentsAt, () => true))
 	);
 	const children = Part.of(() => api.read<Schemas['ChildList']>(`${at}/children`).then(childrenOf));
-	const [way, above, below] = await Promise.all([paths, parents, children]);
+	// Few concepts have mapped codes: the script for them comes only then, and before the page, which so does not move.
+	const mapped = held.concept.properties?.some((entry) => entry.code === 'P375')
+		? Part.of(() =>
+				import('./MappedCodes.svelte').catch((error: unknown) => {
+					throw new ProblemError(`the script for the mapped codes: no answer (${String(error)})`);
+				})
+			)
+		: undefined;
+	const [way, above, below, maps] = await Promise.all([paths, parents, children, mapped]);
 	return {
 		kind: 'concept' as const,
 		...common,
@@ -66,7 +74,8 @@ export async function loadConcept(fetcher: typeof fetch, release: Release, code:
 		concept: held.concept,
 		paths: way,
 		parents: above,
-		children: below
+		children: below,
+		maps
 	};
 }
 
